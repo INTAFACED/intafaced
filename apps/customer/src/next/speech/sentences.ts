@@ -165,6 +165,8 @@ export const SENTENCES = {
     'Link not found': 'No encontramos este enlace',
     'Ask the sender for a new one. Nothing was charged.': 'Pedile uno nuevo a quien te lo mandó. No se cobró nada.',
     'This page can’t be loaded right now': 'No podemos cargar esta página ahora',
+    'We can’t reach INTAFACED for a moment. This page opens by itself as soon as we can. If you have paid already, don’t pay again.':
+      'Por un momento no podemos conectarnos con INTAFACED. Esta página se abre sola en cuanto podamos. Si ya pagaste, no pagues de nuevo.',
     'Simulated funds. No real dollars move.': 'Fondos simulados. No se mueven dólares reales.',
     'Seller since {day}': 'Vende acá desde {day}',
     '{name}, seller since {day}': '{name}, vende acá desde {day}',
@@ -218,6 +220,10 @@ export const SENTENCES = {
     'Nobody is charged for it any more. Ask the sender for a new one.': 'Ya no se le cobra a nadie. Pedile uno nuevo a quien te lo mandó.',
     'Already paid': 'Ya está pagado',
     'Nothing more is due.': 'No se debe nada más.',
+    'Did you pay this? Your receipt also says what was given back.': '¿Lo pagaste vos? Tu comprobante también dice si te devolvieron algo.',
+    'Open it in your INTAFACED account': 'Verlo en tu cuenta de INTAFACED',
+    'Paid without an account? Open your private link, or this page in the browser of the wallet you paid with.':
+      '¿Pagaste sin cuenta? Abrí tu enlace privado, o esta página en el navegador de la billetera con la que pagaste.',
     'Payment in progress': 'Pago en curso',
     'Someone is paying this now. If their payment fails, you can pay here.':
       'Alguien está pagando esto ahora. Si su pago falla, podés pagar acá.',
@@ -876,6 +882,14 @@ export const REFUSED = {
     'Frenaste los pagos de tu billetera. No se envió nada.',
   ],
   'personal_pay.yourself': ['That is you.', 'Ese sos vos.'],
+  // What stands between the page and the service says these, so neither may sound as if it knew what became of a payment.
+  'edge.upstream_unavailable': ['This is not available right now.', 'No podemos conectarnos ahora. Probá de nuevo en un momento.'],
+  'edge.upstream_unwired': ['This is not available right now.', 'No podemos conectarnos ahora. Probá de nuevo en un momento.'],
+  'edge.unanswered': [
+    'No clear answer came back. It may have gone through: check that before you try again.',
+    'No llegó una respuesta clara. Puede haber salido: fijate antes de probar de nuevo.',
+  ],
+  'edge.rate_limited': ['Too many requests. Wait a moment.', 'Demasiados intentos seguidos. Esperá un momento.'],
   'next.broke': [
     'Something went wrong. Check the status before you try again.',
     'Algo salió mal. Revisá cómo quedó antes de probar de nuevo.',
