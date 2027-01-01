@@ -2,9 +2,7 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-const f=globalThis.__f; const nm=(await text(f)).match(/You are @(\S+)/)?.[1]; const W=(ms)=>new Promise(r=>setTimeout(r,ms));
-await step('pay',async()=>{await open(ph,'/money');await ph.page.getByRole('button',{name:/^Pay$/}).first().tap();const d=ph.page.getByRole('dialog').last();const ins=d.locator('input');await ins.first().waitFor();const names=await ins.evaluateAll((a)=>a.map((x)=>x.getAttribute('aria-label')+'/'+x.placeholder));await ins.nth(0).fill('10');await ins.nth(1).fill(nm);await W(1500);await d.getByText('@'+nm).last().tap();await W(1000);const l=await dlg(ph);const b=d.getByRole('button').last();const n=await b.innerText();await b.tap();await W(2500);return names.join()+' ### '+l+' ### '+n+' ### '+await dlg(ph)});await step('p',()=>ph.snap('payreview'));
-await step('hold',async()=>{await ph.page.getByRole('button',{name:/^Hold to /}).last().click({delay:1300});await W(7000);return await dlg(ph)});await step('p',()=>ph.snap('paid'));
-await step('friend has',async()=>{await open(f,'/money');return (await text(f)).slice(0,200)});
-await step('mine',async()=>{await open(ph,'/money');return (await text(ph)).slice(0,250)}); await step('lap',async()=>{await open(lt,'/money');return (await text(lt)).slice(0,200)});
-for(const r of ['/more/card','/more/payday','/my/card','/card']) await step(r,async()=>{await open(ph,r);return ph.page.url()+' '+(await text(ph)).slice(0,500)});
+const W=(ms)=>new Promise(r=>setTimeout(r,ms));
+await step('word',async()=>{const r=[];for(const q of ['save long sol $100 stop 140 as dip','star LINK']){await open(lt,'/trade/futures');r.push(q+' => '+await lt.ask(q));await lt.page.keyboard.press('Enter');await W(1500);r.push((await dlg(lt)).slice(0,400));}return r.join(' ## ')}); await step('p',()=>lt.snap('word'));
+await step('words page',async()=>{await open(lt,'/trade/futures');const a=await lt.ask('dip');return a});
+
