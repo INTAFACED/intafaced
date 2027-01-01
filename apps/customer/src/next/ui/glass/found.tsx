@@ -1113,7 +1113,7 @@ function CoinLook({
         <Pair name="Month" t={tone(f?.month)}>
           {pct(f?.month)}
         </Pair>
-        <Pair name="Usual day">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
+        <Pair name="Median daily move">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
       </dl>
       {has.length ? (
         <dl className="mine">
