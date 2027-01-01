@@ -1,10 +1,10 @@
 const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname.replace('/api/v1/venue/','')); }; page.on('request',on);
 const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,350):'(no window)'};
-const drag=async(x,y,to)=>{await page.mouse.move(x,y); await page.mouse.down(); await page.mouse.move(x,(y+to)/2,{steps:5}); await page.mouse.move(x,to,{steps:8}); await page.mouse.up(); await page.waitForTimeout(1600);};
-await drag(810,566,545); print('4 drag stop: '+await win()+' posts '+JSON.stringify(posts)); await t.snap('drag-stop');
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print(' after Enter: '+await win()+' posts '+JSON.stringify(posts)); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-posts.length=0; await drag(810,589,615); print('15 drag limit: '+await win()+' posts '+JSON.stringify(posts)); await t.snap('drag-limit');
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print(' after Enter: '+await win()+' posts '+JSON.stringify(posts)); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-posts.length=0; await page.evaluate(()=>document.activeElement?.blur()); await page.keyboard.press('e'); await page.waitForTimeout(1500); print('11 E: '+await win()+' / '+((await page.locator('[role=status],[aria-live]').allInnerTexts()).join(' ').replace(/\s+/g,' ').slice(0,250))); 
-await page.keyboard.press('Escape'); await page.waitForTimeout(500); await t.snap('after-drags');
+await page.keyboard.press('Escape'); await page.waitForTimeout(600); await page.evaluate(()=>document.activeElement?.blur());
+await t.snap('before-stop-drag');
+const tag=page.locator('.summit').getByText('Stop',{exact:true}).filter({visible:true}); print('stop tags '+await tag.count());
+const bx=await tag.first().boundingBox(); print(JSON.stringify(bx));
+await page.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2); await page.waitForTimeout(200); await page.mouse.down(); await page.mouse.move(bx.x+bx.width/2,bx.y-10,{steps:4}); await page.mouse.move(bx.x+bx.width/2,bx.y-30,{steps:6}); await page.mouse.up(); await page.waitForTimeout(1800);
+print('4 drag stop: '+await win()+' posts '+JSON.stringify(posts)); await t.snap('drag-stop');
+if(/Review/.test(await win())){ await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print(' after Enter: '+await win()+' posts '+JSON.stringify(posts)); await page.keyboard.press('Escape'); }
 page.off('request',on);
