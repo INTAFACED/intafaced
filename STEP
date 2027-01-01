@@ -1,8 +1,8 @@
 const p = await home('phone'); const P=p.page;
-const see = async (n)=>{ const b=await P.locator('body').innerText(); print('--'+n+'\n'+b.slice(b.lastIndexOf('01%')).slice(0,1500)); await p.snap(n); };
-const press = (re)=>P.evaluate((s)=>{const r=new RegExp(s); const b=[...document.querySelectorAll('button')].filter(x=>!x.closest('[inert]')&&!x.disabled&&r.test(x.textContent.trim())); if(!b.length) return false; b[0].click(); return true;}, re);
-await P.getByRole('button',{name:/^Protect your money/}).first().click(); await P.waitForTimeout(3000);
-const f = P.getByLabel(/^A friend:/), n=P.getByLabel('What you call them');
-for (const a of ['a1','b2','c3','d4']) { await f.fill('0x'+a.repeat(20)); await P.waitForTimeout(400); if(await n.isVisible().catch(()=>false)) await n.fill('Friend '+a); print(a, await press('^Add$')); await P.waitForTimeout(1200); }
-await see('k2'); print('review', await press('^Review$')); await P.waitForTimeout(3000); await see('k3');
-const h=P.getByRole('button',{name:/^Hold to protect/}).last(); await h.click({delay:2000,timeout:6000}).catch(e=>print(String(e).slice(0,300))); await P.waitForTimeout(15000); await see('k4');
+const tail=async(k=1200)=>{const b=await P.locator('body').innerText(); return b.slice(b.lastIndexOf('01%')).slice(0,k);};
+const press = (re)=>P.evaluate((s)=>{const r=new RegExp(s); const b=[...document.querySelectorAll('button')].filter(x=>!x.closest('[inert]')&&!x.disabled&&r.test(x.textContent.trim())); if(!b.length) return false; b.at(-1).click(); return true;}, re);
+const limits=async(n)=>{ await P.goto('/my/limits'); await P.waitForTimeout(5000); const b=await P.locator('body').innerText(); print('LIMITS '+n, b.match(/In one day[\s\S]{0,260}/)?.[0], b.match(/Can still go\n[\s\S]{0,300}/)?.[0]); await p.snap('limits-'+n); };
+const deposit=async(amount)=>{ await P.goto('/home'); await P.waitForTimeout(3000); print('open', await press('^(Protect your money|Protected money)')); await P.waitForTimeout(3500); print('dep', await press('^Deposit')); await P.waitForTimeout(2000);
+ await P.getByLabel('Amount to deposit').fill(amount); await P.waitForTimeout(800); print('rev', await press('^Review')); await P.waitForTimeout(3000); print((await tail(900)).slice(-420));
+ await P.getByRole('button',{name:/^Hold to deposit/}).last().click({delay:2000,timeout:8000}).catch(e=>print(String(e).slice(0,200))); await P.waitForTimeout(12000); print('after', (await tail(700))); };
+print(new Date().toISOString()); await limits('0'); await deposit('30'); await limits('1');
