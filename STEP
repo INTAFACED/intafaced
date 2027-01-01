@@ -1,3 +1,3 @@
-await page.getByRole('button', { name: /Set aside a bill/ }).click(); await page.waitForTimeout(3000);
+await page.getByText('Set aside a bill', {exact:true}).click(); await page.waitForTimeout(2000);
 await t.snap('bill-form');
-const s = await page.locator('body').ariaSnapshot(); const i = s.search(/Set aside|bill/i); print(s.slice(i, i+2500));
+const s = await page.getByRole('dialog').ariaSnapshot(); print(s.slice(0,2500));
