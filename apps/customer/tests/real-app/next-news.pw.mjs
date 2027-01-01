@@ -46,9 +46,9 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
   await expect.poll(devices, wait).toBe(1);
   await account();
   await page.getByRole('button', { name: /Password.*Change/i }).click(wait);
-  await page.getByLabel(/^The one you have/).fill(who.password);
-  await page.getByLabel(/^The new one/).fill(value());
-  await page.getByRole('button', { name: 'Change it', exact: true }).click();
+  await page.getByLabel(/^Current password/).fill(who.password);
+  await page.getByLabel(/^New password/).fill(value());
+  await page.getByRole('button', { name: 'Save password', exact: true }).click();
   await expect.poll(() => lines('password-changed').length, wait).toBe(1);
   expect(lines('password-changed').some((s) => s.includes('anti_phishing='))).toBe(false);
   await page.getByRole('button', { name: 'What happened', exact: true }).click(wait);

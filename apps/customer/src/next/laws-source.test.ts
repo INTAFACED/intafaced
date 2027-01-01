@@ -10995,7 +10995,7 @@ ui/you/form.tsx
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Take a new password Try again One moment… One moment… One mo → takes
+  …Change password Try again One moment… One moment… One mo → takes
 ui/you/letters.tsx
   =words → current.value
   =write → current.value

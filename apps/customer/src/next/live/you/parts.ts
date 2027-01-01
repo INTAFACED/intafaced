@@ -68,7 +68,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.step_up_used': 'That proof was used already. Start again.',
   'identity.self_freeze_lift_wait_unset': 'We haven’t set how long the wait is, so it can’t be opened here. Support can.',
   'identity.self_freeze_lift_not_asked': 'Ask to open it first. Then a wait begins.',
-  'identity.self_freeze_lift_new_password': 'Take a new password first. Then it can be opened.',
+  'identity.self_freeze_lift_new_password': 'Change your password before you unfreeze the account.',
   'identity.close_disabled': 'An account can’t be closed here yet. Support can help.',
   'identity.close_cooling_off_unset': 'An account can’t be closed here yet. Support can help.',
   'identity.close_account_not_active': 'It can’t be closed while it is frozen. Open it again first.',

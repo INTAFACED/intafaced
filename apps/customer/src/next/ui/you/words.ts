@@ -52,7 +52,7 @@ export function safeOf(s: Security, st: Standing | null, d: Devices | null, mail
     return {
       is: 'now',
       title: 'Your second step is being taken away',
-      words: `Somebody asked for it with your password and a code from your mail. Unless you stop it, your authenticator is gone on ${dateWords(s.reset.until, { weekday: 'long', day: 'numeric', month: 'long' })} at ${timeWords(s.reset.until, { hour: '2-digit', minute: '2-digit' })}, and every device is signed out.`,
+      words: `Someone requested a reset with your password and an email code. Unless you cancel, we’ll remove your authenticator on ${dateWords(s.reset.until, { weekday: 'long', day: 'numeric', month: 'long' })} at ${timeWords(s.reset.until, { hour: '2-digit', minute: '2-digit' })}, and every device is signed out.`,
       act: { words: 'Stop it', to: { do: 'stop the reset' } },
     };
   const first = todo[0] ? { words: nameOf(todo[0], s), to: stepOf(todo[0], s) } : null;
@@ -60,21 +60,21 @@ export function safeOf(s: Security, st: Standing | null, d: Devices | null, mail
     return {
       is: 'now',
       title: 'Your account is frozen',
-      words: 'Whoever got in is out and can do nothing now. Take a new password first, then go through the rest.',
+      words: 'All devices were signed out. Change your password first, then finish the security checks.',
       act: first,
     };
   if (st?.is === 'frozen')
     return {
       is: 'now',
       title: 'Your account is frozen',
-      words: `${limit?.words ?? ''} You can still close a trade, take back an order and be paid.`.trim(),
-      act: { words: 'Open it again', to: { do: 'unfreeze' } },
+      words: `${limit?.words ?? ''} You can still close positions, cancel orders and receive payments.`.trim(),
+      act: { words: 'Unfreeze account', to: { do: 'unfreeze' } },
     };
   if (todo.length)
     return {
       is: 'now',
       title: todo.length === 1 ? 'One thing left to look at' : `${todo.length} things left to look at`,
-      words: 'You said that somebody got in. Go through these one by one, then it is yours alone again.',
+      words: 'You reported unauthorized access. Complete each security check.',
       act: first,
     };
   if (st?.closing)
@@ -104,11 +104,11 @@ export function safeOf(s: Security, st: Standing | null, d: Devices | null, mail
   const key = has('passkey');
   return {
     is: 'open',
-    title: has('mailed code') ? 'Whoever reads your mail gets in' : 'Whoever knows your password gets in',
+    title: has('mailed code') ? 'Email alone can grant access' : 'Password-only sign-in',
     words: has('mailed code')
       ? key
         ? 'A code to your mail is enough, and nobody asks for your passkey. One press changes that.'
-        : 'A code to your mail is enough, without your password. A passkey on this device closes that in a minute.'
+        : 'An email code is enough to sign in. Add a passkey to require another step.'
       : 'Nothing else is asked. A passkey on this device closes that in a minute.',
     act: key
       ? { words: 'Ask for my passkey every time', to: { do: 'ask for my passkey' } }
@@ -148,13 +148,13 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
   switch (act.do) {
     case 'prove email':
       return one('Confirm your mail address', 'Send me the code', () => ({ do: 'prove email' }), {
-        lead: 'With the code we know that the address is yours. Until then new orders wait.',
+        lead: 'Verify your email to place new orders.',
         asks: true,
       });
     case 'renew password':
-      return one('Take a new password', 'Send code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
-        lead: 'We send a code to your mail. Only a password set that way opens your account again, so that nobody can do it who knows the old one.',
-        fields: [{ id: 'password', label: 'The new one', kind: 'password new', hint: '12 characters or more' }],
+      return one('Change password', 'Send code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
+        lead: 'Confirm the change with the code we email you. Your old password won’t restore access.',
+        fields: [{ id: 'password', label: 'New password', kind: 'password new', hint: '12 characters or more' }],
         leaves: 'sign in',
       });
     case 'add passkey':
@@ -189,12 +189,12 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       });
     case 'replace authenticator':
       return one('Change your authenticator', 'Go on', () => ({ do: 'replace authenticator' }), {
-        lead: 'For a new phone. The old one stops working, you get new recovery codes, and your other devices are signed out.',
+        lead: 'Your old authenticator will stop working. You’ll get new recovery codes and sign out on other devices.',
         asks: true,
       });
     case 'new recovery codes':
       return one('Make new recovery codes', 'Go on', () => ({ do: 'new recovery codes' }), {
-        lead: 'Each one gets you in once when your phone is gone. You see the new ones here, one time only.',
+        lead: 'Save these recovery codes now. Each works once and won’t be shown again.',
         asks: true,
       });
     case 'remove way in':
@@ -208,10 +208,10 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         },
       );
     case 'change password':
-      return one('Take a new password', 'Change it', (v) => ({ do: 'change password', now: v['now'] ?? '', next: v['password'] ?? '' }), {
+      return one('Change password', 'Save password', (v) => ({ do: 'change password', now: v['now'] ?? '', next: v['password'] ?? '' }), {
         fields: [
-          { id: 'now', label: 'The one you have', kind: 'password now' },
-          { id: 'password', label: 'The new one', kind: 'password new', hint: '12 characters or more' },
+          { id: 'now', label: 'Current password', kind: 'password now' },
+          { id: 'password', label: 'New password', kind: 'password new', hint: '12 characters or more' },
         ],
       });
     case 'set idle sign-out':
@@ -220,9 +220,9 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       });
     case 'stop the reset':
       return one('Stop the reset', 'Stop it', () => ({ do: 'stop the reset' }), {
-        lead: 'Your second step stays as it is. If it wasn’t you who asked, somebody knows your password: take a new one right after.',
+        lead: 'Your sign-in method won’t change. If you didn’t request this reset, someone knows your password. Change it now.',
         always: true,
-        next: { words: 'Take a new password', to: { do: 'change password' } },
+        next: { words: 'Change password', to: { do: 'change password' } },
       });
     case 'sign out':
       return one('Sign out here', 'Sign out', () => ({ do: 'sign out' }), { leaves: 'home', always: true });
@@ -230,7 +230,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       return one('Sign out everywhere else', 'Sign them out', () => ({ do: 'sign out the others' }), {
         lead: 'Only this device stays in. Each of the others has to sign in again.',
         always: true,
-        next: { words: 'Take a new password too', to: { do: 'change password' } },
+        next: { words: 'Change password', to: { do: 'change password' } },
       });
     case 'sign out device':
       return one(`Sign out ${device?.name ?? 'it'}`, 'Sign it out', () => ({ do: 'sign out device', id }));
@@ -238,13 +238,13 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       return one('That wasn’t you', 'Throw it out', () => ({ do: 'forget device', id }), {
         lead: `${device?.name ?? 'That device'} is signed out and forgotten. It can’t come back with only a password.`,
         asks: true,
-        next: { words: 'Take a new password too', to: { do: 'change password' } },
+        next: { words: 'Change password', to: { do: 'change password' } },
       });
     case 'that was me':
       return one('That was you', 'Yes, that was me', () => ({ do: 'that was me', id }));
     case 'let in':
-      return one('Let that device in', 'Let it in', () => ({ do: 'let in', id }), {
-        lead: 'Only if you are holding it in your hand right now.',
+      return one('Approve device', 'Approve sign-in', () => ({ do: 'let in', id }), {
+        lead: 'Approve only if you have the device with you and started this sign-in.',
         asks: true,
       });
     case 'freeze': {
@@ -257,8 +257,8 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       });
     }
     case 'someone got in':
-      return one('Somebody got into my account', 'Hold to throw them out', () => ({ do: 'someone got in' }), {
-        lead: 'We freeze everything now. When you sign in again, we go through it with you, one thing at a time.',
+      return one('Unauthorized account access', 'Hold to freeze account', () => ({ do: 'someone got in' }), {
+        lead: 'This freezes your account and signs out every device. Sign in again to review access.',
         leaves: 'sign in',
         asks: true,
         grave: true,
@@ -266,8 +266,8 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       });
     case 'unfreeze':
     case 'ask to unfreeze':
-      return one('Open it again', 'Open it', () => ({ do: 'unfreeze' }), {
-        lead: 'Trading, moving money and changes work again. The keys that ended stay ended.',
+      return one('Unfreeze account', 'Unfreeze account', () => ({ do: 'unfreeze' }), {
+        lead: 'Trading, transfers and account changes resume. Revoked keys stay revoked.',
       });
     case 'looked over':
       return one(id === 'addresses' ? 'I looked over my addresses' : 'I looked over my devices', 'Yes, all of them are mine', () => ({
@@ -275,8 +275,8 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         what: id === 'addresses' ? 'addresses' : 'devices',
       }));
     case 'tell of stolen money':
-      return one('Tell us what is missing', 'Send it to us', (v) => ({ do: 'tell of stolen money', words: v['reason'] ?? '' }), {
-        lead: 'What went, when, and where to, as far as you know. A person here reads it.',
+      return one('Report missing funds', 'Send report', (v) => ({ do: 'tell of stolen money', words: v['reason'] ?? '' }), {
+        lead: 'Include the amount, time and destination if you know them.',
         fields: [{ id: 'reason', label: 'What happened', kind: 'long' }],
       });
     case 'change handle':
