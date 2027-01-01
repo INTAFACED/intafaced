@@ -21,7 +21,7 @@ import { leastOf } from '../../base/smaller-next.ts';
 import { useSmallerNext } from '../../base/use-smaller-next.ts';
 import { LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
-import { openPart } from '../../base/cover.ts';
+import { heldByUs, openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { useFrozen } from '../../base/frozen.ts';
@@ -1889,7 +1889,7 @@ export function ExitForm({
             <Fact
               name={
                 stops
-                  ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now`
+                  ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} ${heldByUs(p) ? 'on our server, stays' : 'until now'}`
                   : standing
                     ? 'Your first target until now'
                     : 'Your target until now'

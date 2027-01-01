@@ -14,6 +14,8 @@ import { short } from './said.ts';
 
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
   MANY: readonly number[] = [3, 4, 5, 7];
+/** Said before anything is made: with only two, one who can't help would close the way back. */
+const THREE = 'Three are needed and two of them bring you back, so you can lose one and still get in.';
 export const first = (friends = 5, dollarsADay: Dec = '500'): Choice => ({ dollarsADay, friends, ...proposed(friends) });
 
 export function Square({ of, label }: { of: string; label: string }): JSX.Element | null {
@@ -102,22 +104,22 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
         <h1>A stolen everyday wallet gets {cash(choice.dollarsADay, false, 0)} a day, not everything</h1>
         <p>
           Your money moves to an address of its own. Your everyday wallet pays out of it, up to your limit. The main key stays on your
-          phone. If you lose it, your friends bring you back.
+          phone. If you lose it, your friends bring you back: name three or more, and two of three are enough.
         </p>
       </div>
       <div className="k-choose">
         <label>
-          <small>A day out of it</small>
+          <small>Daily limit</small>
           <Chips
             all={DAILY}
             on={choice.dollarsADay ?? ''}
             set={(dollarsADay) => set({ ...choice, dollarsADay })}
             say={(x) => cash(x, false, 0)}
-            label="Dollars a day"
+            label="Daily limit"
           />
         </label>
         <label>
-          <small>Friends who bring you back</small>
+          <small>Friends, three or more</small>
           <Chips
             all={MANY}
             on={choice.friends}
@@ -135,7 +137,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
 /** Theirs stands already, and this browser doesn't know its key: after a sign-out, or when its page was closed before it said so. */
 const There = ({ small }: { small?: boolean }): JSX.Element => (
   <>
-    <p className="y-say">Is your protected account there already? Then its main key brings it back here.</p>
+    <p className="y-say">Have a protected account already? Its main key opens it here.</p>
     <FindKey account={null} {...(small ? { small } : {})} />
   </>
 );
@@ -158,12 +160,12 @@ export function OnPhone({ link, offer }: { link: string; offer: Offer | null }):
           <small>and sign in as you</small>
         </li>
         <li>
-          <b>Your face or finger makes the main key</b>
+          <b>Create the main key with your face or finger</b>
           <small>asked twice, so that it is sure to come back</small>
         </li>
         <li>
-          <b>Say who your friends are, and hold to protect</b>
-          <small>what you chose here comes along</small>
+          <b>Name three friends or more, and hold to protect</b>
+          <small>by @name or wallet address. What you chose here comes along</small>
         </li>
       </ol>
       <p className="y-say k-wait">
@@ -260,25 +262,26 @@ export function Setting({
         <KeyLine of={key} both={everyday !== null && offer.everydayHere} />
       ) : null}
       <div className="k-part">
-        <h3>A day out of it</h3>
+        <h3>Daily limit</h3>
         <Chips<Dec>
           all={DAILY.includes(dollarsADay) ? DAILY : [dollarsADay, ...DAILY]}
           on={dollarsADay}
           set={(to) => typing({ dollarsADay: to })}
           say={(x) => cash(x, false, 0)}
-          label="Dollars a day"
+          label="Daily limit"
         />
       </div>
       <div className="k-part">
         <h3>
-          Friends who bring you back <small>{people.length ? `${people.length} so far` : 'three or more'}</small>
+          Friends <small>{people.length < 3 ? `${people.length} of 3 needed` : `${choice.need} of ${people.length} bring you back`}</small>
         </h3>
+        {people.length < 3 ? <p className="y-say">{THREE}</p> : null}
         <Friends all={people} set={(to) => typing({ people: to })} />
         <p className="y-say">Two friends mustn’t be one person, and none of them you.</p>
       </div>
       <div className="k-part">
         <h3>
-          Who gets it when you are gone <small>you can leave this open</small>
+          Heir <small>optional, gets it when you are gone</small>
         </h3>
         <Friends all={heir} set={(to) => typing({ heir: to })} most={1} />
         {heir[0] && offer.heirLater ? (
@@ -355,12 +358,14 @@ function KeyFirst(): JSX.Element {
   return (
     <div className="k-set">
       <p className="y-lead">
-        Your main key is made out of your face or finger on this phone. We never see it, and nobody can give it back to you but your
-        friends.
+        Your main key is made with your face or finger on this phone. We never see it, and nobody can bring you back but your friends.
+      </p>
+      <p className="y-say">
+        <b>Have three friends ready</b>, by @name or wallet address. {THREE}
       </p>
       {said ? <Heard of={said} /> : null}
       <Press off={busy} press={() => void make()}>
-        {busy ? 'Your phone asks you twice…' : 'Make my main key'}
+        {busy ? 'Your phone asks you twice…' : 'Create main key'}
       </Press>
       <There />
     </div>

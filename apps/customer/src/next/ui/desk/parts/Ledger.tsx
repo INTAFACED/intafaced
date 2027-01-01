@@ -172,13 +172,14 @@ const PositionRow = memo(function PositionRow({
                 : !stop.full && stop.status === 'After liquidation'
                   ? 'This stop doesn’t clear liquidation'
                   : stop.unsure
-                    ? 'This stop may not hold: ' + unsureSays({ is: 'unsure', at: '', why: stop.unsure }, 'stop')
+                    ? (stop.unsure === 'server' ? 'Edit exits: ' : 'This stop may not hold: ') +
+                      unsureSays({ is: 'unsure', at: '', why: stop.unsure }, 'stop')
                     : `Edit exits · ${listed(stopKeys.key)} to move stop`
             }
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
-            {stop.unsure && 'Unsure '}
+            {stop.unsure && (stop.unsure === 'server' ? 'Server ' : 'Unsure ')}
             {stop.full
               ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
               : stop.status === 'After liquidation'
