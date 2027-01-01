@@ -1,12 +1,7 @@
 const q=ph.page; const out=[];
-const mode=async()=>{const h=await q.locator('[role=dialog]').last(); const p=await h.locator('[aria-pressed=true],[aria-selected=true],[aria-checked=true]').allInnerTexts(); return p.filter(x=>x.trim()).join('+')+' fields:'+(await q.getByLabel('Limit price').filter({visible:true}).count()?'limit':'')+(await q.getByLabel(/^From/).filter({visible:true}).count()?'ladder':'');};
-out.push('now '+await mode());
-await q.mouse.click(288,101); await ph.draws(8); out.push('after Long '+await mode());
-await q.getByText('Ladder',{exact:true}).last().click(); await ph.draws(10); out.push('after Ladder '+await mode());
-await ph.snap('g15-ladder');
-await q.mouse.click(288,101); await ph.draws(12); out.push('after Short '+await mode());
-await ph.snap('g16-after-short');
-await q.getByText('Ladder',{exact:true}).last().click(); await ph.draws(10); out.push('after Ladder again '+await mode());
-await q.mouse.click(96,101); await ph.draws(12); out.push('after Long again '+await mode());
-await ph.snap('g17-after-long');
+const inp=async()=>{const a=await q.locator('[role=dialog]').last().locator('input:visible').evaluateAll(x=>x.filter(e=>e.type!=='checkbox'&&e.type!=='range').map(e=>e.getAttribute('aria-label')+'='+e.value)); const p=await q.locator('[role=dialog]').last().locator('[aria-pressed=true],[aria-selected=true],[aria-checked=true]').allInnerTexts(); return p.filter(s=>s.trim()).join('+')+' '+a.join(', ');};
+out.push('before '+await inp());
+await q.mouse.click(288,101); await ph.draws(15); out.push('pressed Short '+await inp());
+await q.mouse.click(96,101); await ph.draws(15); out.push('pressed Long '+await inp());
+await q.mouse.click(288,101); await ph.draws(15); out.push('pressed Short '+await inp());
 return out.join('\n');
