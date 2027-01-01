@@ -511,7 +511,12 @@ export class Watch {
       });
     }
     // Control calls are owner-signed and versioned. They share this relayer's nonce queue.
-    for (const { row, call, steps } of await cardChanges(app, head)) {
+    // A missed card read leaves its instruction in the outbox. It must not delay a refund.
+    const changes = await cardChanges(app, head).catch(() => {
+      app.log.warn('Card changes could not be read. Trying again next round.');
+      return [];
+    });
+    for (const { row, call, steps } of changes) {
       await this.submit(relayer, call, { ...steps, still, place: () => placeIn(row, call), raise: holdsUp(row) });
     }
     const spends = await sql<SpendRow[]>`
