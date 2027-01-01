@@ -6,6 +6,7 @@ const bills = ids.map((id, i) => ({ id, name: names[i], amount: '2.45', dueAt: i
 const orders = ids.map((id, i) => ({ id, plan: id, payee: payees[i], minor: i ? '245' : '40000', currency: i ? 'USD' : 'IDR', debit: '245', fee: '0', dueMs: String(due), leftMs: String(due + 2000), arrivedMs: String(due + 4000), stage: 'arrived', cadence: 'once', number: '1', times: '1', ...(i ? { billLabel: names[i] } : { shop: 'Test Warung' }) }));
 const home1 = { directory: [], payees: [{ id: payees[2], name: 'Test Apartment', country: 'US', currency: 'USD', tail: '0001' }], orders, invoices: [], receiving: null };
 const show = async (p, name) => {
+  await p.unrouteAll({ behavior: 'ignoreErrors' });
   await p.route(/bankPay\.home/, (r) => r.fulfill({ json: { result: { data: home1 } } }));
   const got = p.waitForResponse((r) => /payYourself\.summary/.test(r.url()) && r.ok(), { timeout: 15000 });
   await p.goto('https://app.local-test.invalid/money');
