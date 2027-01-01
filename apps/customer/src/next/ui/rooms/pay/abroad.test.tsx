@@ -4,10 +4,11 @@ import { createRoot } from 'react-dom/client';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Dec, Plug } from '../../../plug.ts';
+import type { Account, Dec, Plug } from '../../../plug.ts';
 import type { Pay, PayNow } from '../../../plug/pay.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import type { AbroadPaid, AbroadPart, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
+import type { Way } from '../../../plug/money.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { localAmount } from './abroad.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
@@ -133,7 +134,7 @@ it.each<[string, Partial<PayNow>, string]>([
 
 // Catches: a loan for what lies in savings, one while Trading has enough, and a shop somebody can really open that offers none.
 it('offers a loan for what wallet, savings and Trading together lack, and only for that', async () => {
-  const at = async (most: Dec) => {
+  const at = async (most: Dec, now: Partial<PayNow> = {}, off: Way['off'] = null) => {
     scan('the code');
     const borrow = partial<BorrowPart>({
         owner: { read: () => 'one', watch: () => () => undefined },
@@ -141,7 +142,18 @@ it('offers a loan for what wallet, savings and Trading together lack, and only f
           is: 'known',
           at: 1,
           value: partial<BorrowNow>({
-            ...{ asset: 'USDC', owed: '0', cost: '0', changes: 1, yearly: '0.05', most: '0.2', least: '5', sells: null, mayLeave: '0' },
+            ...{
+              asset: 'USDC',
+              owed: '0',
+              cost: '0',
+              changes: 1,
+              since: 1,
+              yearly: '0.05',
+              most: '0.2',
+              least: '5',
+              sells: null,
+              mayLeave: '0',
+            },
             coins: [{ coin: 'BTC', free: '0.1', behind: '0', price: '60000', room: '1200', soldBelow: '0.165', sellsAt: '0.75' }],
           }),
         }),
@@ -151,13 +163,15 @@ it('offers a loan for what wallet, savings and Trading together lack, and only f
       page = await draw(
         { shop: async () => shop, price: async () => ({ ...price, amount: '64.95' }) },
         {
-          now: { most: '50', saved: '40', beside: true },
+          now: { most: '50', saved: '40', beside: true, ...now },
           more: {
+            account: still({ is: 'known', at: 2, value: partial<Account>({}) }),
+            positions: still({ is: 'known', at: 2, value: [] }),
             person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'known', at: 1, value: { is: 'open' } as never }) }),
             money: partial<NonNullable<Plug['money']>>({
               ways: still({ is: 'known', at: 1, value: [] }),
               moves: still({ is: 'known', at: 1, value: [] }),
-              preview: (() => ({ way: { fee: '1', most }, problems: [] })) as never,
+              preview: (() => ({ way: { fee: '1', most, off }, problems: [] })) as never,
             }),
             more: partial<NonNullable<Plug['more']>>({
               rooms: still({ is: 'known', at: 1, value: [{ name: 'borrow' }] as never }),
@@ -180,6 +194,14 @@ it('offers a loan for what wallet, savings and Trading together lack, and only f
   ])
     expect(short).toContain(words);
   expect(await at('15.95')).not.toContain('You borrow');
+  // Savings that are on take in what comes, and give back up to a millionth less: a cent more comes along.
+  const on = await at('3.5', { savings: 'on' });
+  expect(on).toContain('Your wallet and savings are $14.95 short.');
+  expect(on).toContain('You borrow$12.46');
+  // Catches: a loan although their own money lies in savings, or for dollars that can't leave Trading.
+  expect(await at('3.5', { beside: undefined })).not.toContain('You borrow');
+  expect(await at('3.5', { savings: 'reading' })).not.toContain('You borrow');
+  expect(await at('0', {}, { words: 'Not real money. It can’t leave INTAFACED.', until: null, closed: true })).not.toContain('You borrow');
 });
 
 // Catches: a second payment after a lost answer, and one number for two different prices.

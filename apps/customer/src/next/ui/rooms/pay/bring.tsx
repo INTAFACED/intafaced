@@ -108,6 +108,9 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, l
   const way = money.preview(moved(lacks)).way,
     fee = noLess(way?.fee ?? '0'),
     leaves = leavesFor(noLess(lacks), { fee });
+  // It can't leave for a reason that more dollars there wouldn't take away.
+  if (way?.off && (way.off.closed || (way.most !== null && cmp(way.most, way.least ?? '0') > 0)))
+    return { ...none, move: { why: way.off.words } };
   if (way && way.fee !== null && way.most !== null && cmp(leaves, way.most) > 0)
     return { ...none, move: 'less', less: { leaves, fee, has: max('0', noBetter(way.most)) } };
   const stop = money.preview(moved(leaves)).problems.find((one) => one.weight === 'stops');

@@ -2,7 +2,7 @@
 import type { JSX } from 'react';
 import { WAYS, type WayId } from '@intafaced/money-contract/ways';
 import { noBetter, noLess } from '../../../base/cents.ts';
-import { cmp, isZero, sign, sub } from '../../../base/dec.ts';
+import { add, cmp, isZero, sign, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
@@ -33,6 +33,12 @@ export function shortOf(now: PayNow | undefined, costs: Dec, alone = false): Dec
   const left = sub(sub(costs, noBetter(has)), noBetter(now.saved));
   return sign(left) > 0 ? left : null;
 }
+/** Savings take in what comes, and give back up to a millionth less. So one cent more is brought, or the bill would be a cent short again. */
+export const bringFor = (now: PayNow | null | undefined, short: Dec | null, alone = false): Dec | null =>
+  short !== null && !alone && now?.beside && now.savings === 'on' ? add(noLess(short), '0.01') : short;
+/** Their own money goes before a loan: some of it lies in savings and can't join here, or nobody has said yet whether any does. */
+export const savingsFirst = (now: PayNow | null | undefined, alone = false): boolean =>
+  now?.savings === 'reading' || ((alone || !now?.beside) && !!now?.saved && sign(noBetter(now.saved)) > 0);
 /** That in words. What lies in savings and can't help here is named too. */
 export const shortSays = (now: PayNow, short: Dec, alone = false): string =>
   !now.saved || isZero(now.saved)
@@ -47,6 +53,10 @@ export interface OwnWallet {
   readonly no: (costs: Dec) => string | null;
   /** What is missing for it, where nothing else stands in its way. `most`: of one payment, if that isn't a shop's abroad. Null: nothing is, or more dollars wouldn't help. */
   readonly lacks: (costs: Dec, most?: Dec | null) => Dec | null;
+  /** So much is brought for it: that, and a cent where savings take it in. */
+  readonly brings: (short: Dec | null) => Dec | null;
+  /** No loan yet: savings still have something of theirs that can't join here, or aren't read. */
+  readonly savingsFirst: boolean;
   /** What it takes out of each, where the wallet alone has too little and savings can pay the rest in the same step. */
   readonly parts: (costs: Dec) => Parts | null;
   /** When it was last read. */
@@ -62,6 +72,8 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'sh
   return {
     has,
     parts,
+    brings: (lacks) => bringFor(now, lacks, alone),
+    savingsFirst: savingsFirst(now, alone),
     at: read.is === 'known' ? read.at : null,
     lacks: (costs, most = WAYS[way].most) =>
       now && !now.stopped && (most === null || cmp(costs, most) <= 0) && !(now.today && cmp(costs, now.today.left) > 0)

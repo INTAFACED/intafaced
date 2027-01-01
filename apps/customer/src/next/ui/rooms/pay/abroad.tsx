@@ -20,7 +20,7 @@ import { Bring, useTopUp } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, FromBoth, partsOf, shortOf, shortSays } from './pay-from.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -166,9 +166,10 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     today = now?.today && price && cmp(price.amount, now.today.left) > 0 ? now.today.left : null,
     stops = frozen ? FROZEN : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
     ready = !!price && !busy && frozen === false && !stops && !over && !today && has !== undefined && has !== null && !lacks,
+    brings = bringFor(now, lacks),
     isShort = !!lacks && !stops && !over && !today,
     // Trading goes before a loan, so that one is offered only where Trading hasn't enough either.
-    { less } = useTopUp(isShort ? lacks : null, wallet.is === 'known' ? wallet.at : null, 'wallet', () => undefined);
+    { less } = useTopUp(isShort ? brings : null, wallet.is === 'known' ? wallet.at : null, 'wallet', () => undefined);
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !is) return;
@@ -230,12 +231,12 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           <p className="rk-warn" role="status">
             {shortSays(now, lacks)}
           </p>
-          {less ? (
+          {less && !savingsFirst(now) ? (
             <LoanFor lacks={less}>
-              <Bring goes={bring} needs={lacks} />
+              <Bring goes={bring} needs={brings ?? lacks} />
             </LoanFor>
           ) : (
-            <Bring goes={bring} needs={lacks} />
+            <Bring goes={bring} needs={brings ?? lacks} />
           )}
           <button type="button" className="press quiet" onClick={() => leave?.({ room: 'money', part: 'add' })}>
             Add money

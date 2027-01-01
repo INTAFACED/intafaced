@@ -140,6 +140,13 @@ export function createBorrow(
     return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
   }
 
+  // A loan that was made elsewhere, or whose answer got lost, changes the count as well.
+  let stood: { readonly owner: string; readonly changes: number; readonly since: number } | null = null;
+  const since = (owner: string, changes: number, at: number): number => {
+    if (stood?.owner !== owner || stood.changes !== changes) stood = { owner, changes, since: at };
+    return stood.since;
+  };
+
   return {
     owner: userId,
     now: live(
@@ -157,6 +164,7 @@ export function createBorrow(
             owed,
             cost: charged,
             changes,
+            since: since(owner, changes, one.at),
             yearly,
             most,
             least,

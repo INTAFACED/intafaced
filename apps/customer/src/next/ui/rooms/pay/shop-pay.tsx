@@ -325,7 +325,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       move,
       more: fifty,
       less,
-    } = useTopUp(lacks, isOwn ? own.at : (asked.is?.at ?? null), from, () => {
+    } = useTopUp(isOwn ? own.brings(lacks) : lacks, isOwn ? own.at : (asked.is?.at ?? null), from, () => {
       if (began.current) bring(null);
       began.current = false;
       void asked.again();
@@ -545,7 +545,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             </button>
           ) : null}
           {brings ? <MoveCosts fee={brings.fee} more={fifty} isOwn={isOwn} /> : null}
-          {isOwn && less ? <LoanFor lacks={less} /> : null}
+          {isOwn && less && !own.savingsFirst ? <LoanFor lacks={less} /> : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })

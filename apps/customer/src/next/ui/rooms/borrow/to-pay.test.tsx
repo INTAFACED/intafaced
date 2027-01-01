@@ -3,7 +3,7 @@ import { act, type ComponentProps } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Dec, Plug } from '../../../plug.ts';
+import type { Account, Dec, Plug, Position } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { LoanFor, ToPay, type Lacks } from './to-pay.tsx';
@@ -16,6 +16,7 @@ const now: BorrowNow = {
   owed: '0',
   cost: '0',
   changes: 3,
+  since: 10,
   yearly: '0.05',
   most: '0.2',
   least: '20',
@@ -28,10 +29,13 @@ interface Case {
   readonly most?: Dec | null;
   readonly now?: Partial<BorrowNow>;
   readonly lacks?: Lacks;
-  readonly standing?: 'open' | 'frozen' | null;
+  readonly standing?: 'open' | 'frozen' | 'unknown' | null;
   readonly open?: ReturnType<BorrowPart['open']['read']>;
+  /** When Trading was read, and how many trades are open. */
+  readonly readAt?: number;
+  readonly trades?: number;
 }
-async function draw({ most = '500', now: more = {}, lacks = LACKS, standing = 'open', open = null }: Case) {
+async function draw({ most = '500', now: more = {}, lacks = LACKS, standing = 'open', open = null, readAt = 11, trades = 0 }: Case) {
   const borrow = vi.fn<BorrowPart['borrow']>().mockResolvedValue(null),
     part = vi.fn(async () =>
       partial<BorrowPart>({
@@ -43,8 +47,16 @@ async function draw({ most = '500', now: more = {}, lacks = LACKS, standing = 'o
       }),
     ),
     plug = partial<Plug>({
+      account: still({ is: 'known', at: readAt, value: partial<Account>({}) }),
+      positions: still({ is: 'known', at: readAt, value: Array.from({ length: trades }, () => partial<Position>({})) }),
       person: partial<NonNullable<Plug['person']>>({
-        standing: still(standing === null ? { is: 'loading' } : { is: 'known', at: 1, value: { is: standing } as never }),
+        standing: still(
+          standing === null
+            ? { is: 'loading' }
+            : standing === 'unknown'
+              ? { is: 'unknown', why: '' }
+              : { is: 'known', at: 1, value: { is: standing } as never },
+        ),
       }),
       more: partial<NonNullable<Plug['more']>>({ rooms: still({ is: 'known', at: 1, value: [{ name: 'borrow' }] as never }), part }),
     }),
@@ -90,7 +102,7 @@ it('counts what is free in Trading first, and says when the least loan brings mo
 
 // Catches: a loan offered to somebody who never switched it on, whose account is frozen or may be, or beyond what they allowed.
 it('offers none while it is off, the account is frozen or unread, or the limit would be passed', async () => {
-  for (const one of [{ most: null }, { standing: 'frozen' }, { standing: null }] satisfies Case[]) {
+  for (const one of [{ most: null }, { standing: 'frozen' }, { standing: null }, { standing: 'unknown' }] satisfies Case[]) {
     const page = await draw(one);
     expect(page.text).toBe('');
     page.end();
@@ -99,6 +111,22 @@ it('offers none while it is off, the account is frozen or unread, or the limit w
   expect(over.text).toBe('A $31.00 loan would go over your limit of $60.00, and you owe $30.00 already. You set it in Borrow.');
   expect(over.button).toBeNull();
   over.end();
+});
+
+// Catches: a second loan for the same bill. Right after the first one what is free in Trading still says what it said before.
+it('offers the next one only once Trading was read after the last, and none while open trades hold everything there', async () => {
+  for (const readAt of [9, 10]) {
+    const page = await draw({ readAt });
+    expect(page.text).toBe('Checking Trading…');
+    expect(page.button).toBeNull();
+    page.end();
+  }
+  const held = await draw({ trades: 1 });
+  expect(held.text).toBe('No loan for this bill: your open trades hold all that is in Trading.');
+  held.end();
+  const some = await draw({ trades: 1, lacks: { leaves: '31', fee: '1', has: '5' } });
+  expect(some.text).toContain('You borrow$26.00');
+  some.end();
 });
 
 it('says so when nobody answered the loan before, so that no second one is taken for it', async () => {

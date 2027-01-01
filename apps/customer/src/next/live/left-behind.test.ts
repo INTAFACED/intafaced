@@ -38,6 +38,8 @@ const GOES = [
   'last-risk',
   // Which lost trades they played again.
   'lived-again',
+  // Up to what a payment may offer a loan: whoever signs in next hasn't allowed any.
+  'loan-to-pay',
   'pay-links',
   'pay-made',
   'pay-waits',

@@ -3,6 +3,8 @@ import { useEffect, useState, type FormEvent, type JSX, type ReactNode } from 'r
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { add, cmp, isDec, max, sign, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
+import { NOT_YET } from '../../../base/known.ts';
+import { still } from '../../../base/still.ts';
 import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
 import type { BorrowPart } from '../../../plug/rooms/borrow.ts';
@@ -72,6 +74,7 @@ export function LoanFor({ lacks, children }: { lacks: Lacks; children?: ReactNod
     { more } = plug,
     lends = known(useLive(more?.rooms ?? NO_ROOMS))?.some((one) => one.name === 'borrow') === true,
     frozen = useFreeze(plug),
+    isSaid = known(useLive(plug.person?.standing ?? NOT_YET)) !== null,
     [engine, set] = useState<BorrowPart | null>(null);
   useEffect(() => {
     if (!lends || !more) return;
@@ -82,7 +85,7 @@ export function LoanFor({ lacks, children }: { lacks: Lacks; children?: ReactNod
     );
     return () => void (here = false);
   }, [lends, more]);
-  return engine && frozen === false ? (
+  return engine && isSaid && frozen === false ? (
     <Offer engine={engine} lacks={lacks}>
       {children}
     </Offer>
@@ -90,10 +93,7 @@ export function LoanFor({ lacks, children }: { lacks: Lacks; children?: ReactNod
     <>{children}</>
   );
 }
-const NO_ROOMS: NonNullable<ReturnType<typeof usePlug>['more']>['rooms'] = {
-  read: () => ({ is: 'known', value: [], at: 0 }),
-  watch: () => () => undefined,
-};
+const NO_ROOMS: NonNullable<ReturnType<typeof usePlug>['more']>['rooms'] = still({ is: 'known', value: [], at: 0 });
 
 function Offer({ engine, lacks, children }: { engine: BorrowPart; lacks: Lacks; children: ReactNode }): JSX.Element {
   const is = useBorrow(engine),
@@ -121,11 +121,30 @@ function Loan({
   lacks: Lacks;
   children: ReactNode;
 }): JSX.Element {
+  const { account, positions } = usePlug(),
+    trading = useLive(account),
+    trades = known(useLive(positions));
   const mine = theirs(now),
     missing = noLess(sub(lacks.leaves, lacks.has)),
     amount = max(missing, noLess(now.least)),
     coin = mine.find((one) => stops(now, one, amount) === null),
     behind = coin ? takes(now, coin, amount) : null;
+  // What is free there was read before this loan, so what it brought would be missing in it, and the same would be borrowed twice.
+  if (trading.is !== 'known' || trading.at <= now.since)
+    return (
+      <>
+        <p role="status">Checking Trading…</p>
+        <Bad is={is} />
+      </>
+    );
+  // It never says how far below nothing that is, so nobody knows how much of a loan would stay behind the trades.
+  if (sign(lacks.has) <= 0 && trades?.length !== 0)
+    return (
+      <>
+        {children}
+        <p className="rk-note">No loan for this bill: your open trades hold all that is in Trading.</p>
+      </>
+    );
   if (cmp(add(now.owed, amount), most) > 0)
     return (
       <>

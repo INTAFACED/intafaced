@@ -1,5 +1,5 @@
 /** Dollars borrowed on coins a person keeps: what there is, what it costs, and when the exchange would sell. */
-import type { Dec, Live, Refused } from '../../plug.ts';
+import type { Dec, Live, Refused, Time } from '../../plug.ts';
 
 /** One value that is always there. */
 interface Store<T> {
@@ -29,6 +29,8 @@ export interface BorrowNow {
   readonly cost: Dec;
   /** How often it changed so far, by a press or by a sale. Whoever presses says which one they read, so that one wish on two devices is done once. */
   readonly changes: number;
+  /** By the exchange's clock: this loan, as it is now, stood there then. What was read of trading before that may not have it in it. */
+  readonly since: Time;
   /** A year, as a share of one: "0.05" is 5%. Null: not known, and then nothing is lent. */
   readonly yearly: Dec | null;
   /** The most that is lent, as a share of the coin's worth, and the least at once. */

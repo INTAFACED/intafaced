@@ -43,8 +43,12 @@ export function Fill({ amount, bring }: { amount: Dec; bring(page: Page | null):
   if (move === 'less')
     return (
       <>
-        <p role="status">{say('Trading doesn’t have enough either. Add money first.')}</p>
-        {less ? <LoanFor lacks={less} /> : null}
+        <p role="status">
+          {own.savingsFirst
+            ? say('Trading doesn’t have enough either. Move money from savings to your wallet, or add some.')
+            : say('Trading doesn’t have enough either. Add money first.')}
+        </p>
+        {less && !own.savingsFirst ? <LoanFor lacks={less} /> : null}
       </>
     );
   if ('why' in move) return <p role="status">{move.why}</p>;
