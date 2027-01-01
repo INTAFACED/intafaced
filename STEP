@@ -1,0 +1,8 @@
+await t.snap('l-home');
+const seen = [];
+page.on('request', r => { const u = r.url(); if (r.method()==='POST' && /info|venue|exchange/i.test(u)) seen.push(u + ' ' + (r.postData()||'').slice(0,80)); });
+await t.go('/money');
+await page.waitForTimeout(2500);
+await t.snap('l-money');
+console.log((await page.locator('body').innerText()).slice(0,3000));
+console.log([...new Set(seen)].slice(0,15));
