@@ -1,4 +1,5 @@
-import { dec, roundScaled, str, times } from '../../../data/decimal';
+import { dec, str } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { refusalCopy } from '../../../data/refusals';
 import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
@@ -42,11 +43,9 @@ export function shown(value: string): string {
 export function cents(value: string): string {
   const amount = dec(value);
   if (amount === null) return value;
-  const loses = amount < 0n;
-  const bare = loses ? -amount : amount;
-  const down = roundScaled(bare, 2, 'down');
-  const [whole = '0', fraction = ''] = str(loses && down !== bare ? down + 10n ** 16n : down).split('.');
-  return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
+  const down = centsDown(amount);
+  const [whole = '0', fraction = ''] = str(down < 0n ? -down : down).split('.');
+  return `${down < 0n ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
 }
 
 /** A copy took the place of the account that was reviewed, or it was cleared: in this tab, in another one or on another device. */
@@ -75,9 +74,8 @@ export const TRADING_FIRST: Refusal = {
 /** Our fee as the exchange takes it, in percent of what an order is worth: "0.05%". Null: we take none, or it can't be read. */
 export function feeShare(up: Pick<VenueUp, 'builder'> | null): string | null {
   const bps = dec(up?.builder?.feeBps);
-  return bps === null ? null : `${shown(str(times(bps, HUNDREDTH)))}%`;
+  return bps === null ? null : `${shown(str(bps / 100n))}%`;
 }
-const HUNDREDTH = dec('0.01')!;
 /** What somebody agrees to, before they do: the number stands in it. The exchange holds us to it, so more needs another yes of their wallet. */
 export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
   const share = feeShare(up);

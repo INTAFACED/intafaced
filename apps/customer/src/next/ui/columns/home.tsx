@@ -253,7 +253,7 @@ export function soon(plug: Plug): Soon[] {
       });
   for (const o of orders)
     if (o.role !== 'stop' && o.role !== 'target') {
-      const at = o.price ?? o.trigger;
+      const at = o.trigger ?? o.price;
       if (at)
         out.push({
           id: `order:${o.id}`,

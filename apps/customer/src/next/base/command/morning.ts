@@ -330,7 +330,7 @@ function before(s: Seen): MorningLine | null {
     return { id: 'before', part: null, title: 'Still open from before', note: 'Your trades can’t be read right now.', off: null, next: [] };
   const names = marketsOf(s.plug),
     also = alsoNow(s.plug.also?.read()),
-    waits = list(s.plug.orders).filter((o) => !o.trigger).length,
+    waits = list(s.plug.orders).filter((o) => !o.trigger || o.role === 'entry').length,
     bare = open.filter((p) => coverOf(p).is === 'none'),
     stops = list(s.plug.dangers).filter((d) => d.kind === 'stop' && d.cost && sign(d.cost) > 0),
     name = (id: MarketId): string => names.by.get(id)?.base ?? id;

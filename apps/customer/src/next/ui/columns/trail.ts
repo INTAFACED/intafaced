@@ -84,6 +84,7 @@ export type Page =
       /** What a sentence said already: in dollars, how many times, the price it waits for, and where it ends. */ amount?: string;
       lever?: number;
       at?: Dec;
+      /** The price a stop entry waits for: buy above, sell below. */ when?: Dec;
       stop?: Dec;
       target?: Dec;
       /** In dollars, instead of an amount: what it may lose at its stop, which gives its size. Empty: as a share of what they trade with. */ risk?:

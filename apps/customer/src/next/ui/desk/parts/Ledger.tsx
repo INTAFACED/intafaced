@@ -174,7 +174,7 @@ const PositionRow = memo(function PositionRow({
               : stop.status === 'After liquidation'
                 ? 'Late ' + price(stop.trigger, m)
                 : stop.status}{' '}
-            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
@@ -262,7 +262,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
       <td className="capitalize">
-        {r.role === 'entry' && r.kind === 'stop' ? 'Entry trigger' : r.kind}
+        {r.role === 'entry' && r.kind === 'stop' ? 'Stop entry' : r.kind}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>

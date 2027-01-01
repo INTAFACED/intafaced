@@ -70,7 +70,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     await expect(panel.getByText('Size · Value', { exact: true }).locator('..')).toContainText(fromUnits(expectedSize) + ' BTC', wait);
     for (const [kind, price] of [
       ['Stop loss', stop],
-      ['Target', target],
+      ['Take profit', target],
     ]) {
       if (price)
         await expect(button(panel, new RegExp('^' + kind + ', from now ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
@@ -105,12 +105,12 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const ticket = page.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
   await fill(ticket, /^Worth/, '607');
   await fill(ticket, 'Stop loss, a price', '57000');
-  await fill(ticket, 'Target, a price', '63000');
+  await fill(ticket, 'Take profit, a price', '63000');
   const asked = new Set();
   await review(ticket, asked);
   const entry = await confirm('long BTC', asked);
   await expect(entry.dialog.getByText(/^Stop loss at 57,000/)).toBeVisible();
-  await expect(entry.dialog.getByText(/^Target at 63,000/)).toBeVisible();
+  await expect(entry.dialog.getByText(/^Take profit at 63,000/)).toBeVisible();
   await expect(reviewedSize(entry.dialog)).toHaveText('0.01 BTC');
   const submitted = '**/api/v1/venue/submit';
   let lost = 0;
@@ -145,12 +145,12 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   for (const [label, value] of [
     ['Now', '0.01 BTC'],
     ['SL covers', 'all 0.01 BTC, at 57,000'],
-    ['Target', 'all of it, at 63,000'],
+    ['Take profit', 'all of it, at 63,000'],
   ]) {
     const line = restored.getByText(label, { exact: true }).locator('..');
-    await expect(label === 'Target' ? line.filter({ hasText: 'all of it, at' }) : line).toContainText(value, wait);
+    await expect(label === 'Take profit' ? line.filter({ hasText: 'all of it, at' }) : line).toContainText(value, wait);
   }
-  await button(restored, 'Look at Bitcoin').tap(wait);
+  await button(restored, 'Open market · Bitcoin').tap(wait);
   await show(page, '57000', '63000');
   const second = await context.newPage();
   try {
@@ -205,7 +205,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const move = async (what, price) => {
     const panel = bitcoin(page);
     if (what === 'target') await button(panel, 'More').tap();
-    await button(panel, what === 'stop' ? 'Move stop loss' : 'Target').tap();
+    await button(panel, what === 'stop' ? 'Move stop loss' : 'Take profit').tap();
     await fill(page, what === 'stop' ? /^Sell if the mark price falls to/ : /^Sell when the mark price reaches/, price);
     await review(
       page
@@ -215,7 +215,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     );
     const { hold, dialog } = await confirm('set the ' + what, edited);
     await expect(
-      dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop loss' : 'Target') + ' at ' + BigInt(price).toLocaleString('en-US'))),
+      dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop loss' : 'Take profit') + ' at ' + BigInt(price).toLocaleString('en-US'))),
     ).toBeVisible();
     await hold.click({ delay: 1200 });
     await expect(page.getByRole('heading', { name: 'Your ' + what + ' stands', exact: true })).toBeVisible(wait);
@@ -243,7 +243,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await state(size / 2n, '58000', '64000');
   const half = page.getByRole('dialog', { name: 'BTC is smaller now', exact: true });
   await expect(half.getByText('SL covers', { exact: true }).locator('..')).toContainText('all 0.005 BTC, at 58,000', wait);
-  await expect(half.getByText('Target', { exact: true }).locator('..')).toContainText('all of it, at 64,000', wait);
+  await expect(half.getByText('Take profit', { exact: true }).locator('..')).toContainText('all of it, at 64,000', wait);
   await show(page, '58000', '64000', size / 2n);
   await closeSheets();
   const remove = async (what) => {

@@ -311,7 +311,7 @@ export const Track = memo(function Track({
                     ? `${stopCap(side)} fired`
                     : noStopStatus(side)}
           </small>
-          <small className={T || unsure ? undefined : 'none'}>{T ? priced(m, target) : unsure ? 'Target –' : 'No target'}</small>
+          <small className={T || unsure ? undefined : 'none'}>{T ? priced(m, target) : unsure ? 'Take profit –' : 'No take profit'}</small>
         </>
       )}
     </span>

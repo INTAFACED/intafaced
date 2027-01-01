@@ -1,6 +1,7 @@
 /** Prepare monthly statements when somebody opens them. The price history stays available to the desk independently. */
 import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedures';
 import { dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { centsNear } from '../../base/cents.ts';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
 import * as account from '../account';
@@ -10,7 +11,7 @@ import { listed } from './lists';
 import { keep, keptMonths } from './months-kept';
 import { keptAlone, monthsOf } from './months';
 import { spendingThen, withSpendingOf } from './months-spending';
-import { inCents, type Past } from './past';
+import { type Past } from './past';
 import { spending } from './reads';
 import { settled, whichOne } from './settled';
 import { answer, pastFor, usesSpending } from './then';
@@ -49,7 +50,7 @@ function standingNow(whose: string, corrected: Dec, value: readonly Statement[])
 function endsOn(months: readonly Statement[], lies: Scaled | undefined): readonly Statement[] {
   const [newest, ...over] = months;
   if (!newest?.running || lies === undefined) return months;
-  const end = inCents(lies);
+  const end = centsNear(lies);
   const unlisted = sub(end, dec(newest.end)!);
   return unlisted === ZERO ? months : [{ ...newest, unlisted: str(unlisted), end: str(end) }, ...over];
 }

@@ -8,7 +8,8 @@
  * Who asks what their stop saved them gets the same comparison (`createStopSold`), also after "OK" and when the price hasn't gone on.
  */
 import type { VenueFill } from '../../../features/trade/plain';
-import { dec, fractionDigits, ratio, roundScaled, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
+import { dec, fractionDigits, ratio, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
+import { centsDown, usd } from '../../base/cents.ts';
 import { money, price } from '../../base/format.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Known, Live, Market, MarketId, Quote, Side, Time } from '../../plug.ts';
@@ -89,7 +90,7 @@ function goneOn(sold: StopSold, mark: Dec | null) {
 export function furtherNow(sold: StopSold, mark: Dec | null): Dec | null {
   const exact = goneOn(sold, mark);
   if (exact === null) return null;
-  const by = roundScaled(exact, 2, 'down');
+  const by = centsDown(exact);
   return by > ZERO ? str(by) : null;
 }
 
@@ -111,7 +112,7 @@ export function soldLine(sold: StopSold, mark: Dec | null, market: Pick<Market, 
   return {
     id: `sold:${sold.id}`,
     moment: 'sold',
-    words: `${soldAt(sold, at)} The price is now $${money(by)} ${WAY[sold.side]} for your ${size}.`,
+    words: `${soldAt(sold, at)} The price is now ${usd(by)} ${WAY[sold.side]} for your ${size}.`,
     button: 'OK',
     press: { open: 'dismiss' },
     stake: by,

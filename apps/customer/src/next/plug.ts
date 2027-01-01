@@ -333,7 +333,7 @@ export interface Order {
   role?: 'entry' | 'stop' | 'target';
   /** The order this one waits for. */
   waitsFor?: string;
-  /** For a limit order: the stop and the target that start the moment any part of it fills. */
+  /** For an entry that waits for its price: the stop and the target that are set the moment any part of it fills. Null: it has none. Absent: not read. */
   stop?: Dec | null;
   target?: Dec | null;
 }
@@ -705,7 +705,7 @@ export interface Aim {
 export type Draft = /** `wait`: the waiting order it carries out. Once it went out, that one is over. */ { wait?: string } & (
   | {
       do: 'open';
-      spread?:SpreadTerms;
+      spread?: SpreadTerms;
       market: MarketId;
       side: Side;
       size: Size;
@@ -1275,13 +1275,18 @@ export interface OwnWallet {
   address(): Promise<string | null>;
 }
 
-export interface SpreadTerms {minutes:number; vary:boolean}
-export type Spread=import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
+export interface SpreadTerms {
+  minutes: number;
+  vary: boolean;
+}
+export type Spread = import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
 export interface Plug {
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
-  spreads?:{orders:Live<readonly Spread[]>; change(row:Spread,action:'stop'|'pause'|'resume'):Promise<boolean>};
+  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> };
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
-  previewBill?(bill: Pick<import('./plug/payday.ts').DueBill, 'id'|'name'|'amount'|'dueAt'>): Promise<import('./plug/payday.ts').BillEstimate | null>;
+  previewBill?(
+    bill: Pick<import('./plug/payday.ts').DueBill, 'id' | 'name' | 'amount' | 'dueAt'>,
+  ): Promise<import('./plug/payday.ts').BillEstimate | null>;
   editPayday?(change: import('./plug/payday.ts').PaydayEdit): Promise<import('./plug/payday.ts').PaydayReply>;
   payFills?: Live<readonly Fill[]>;
   readPayHistory?(address: string, signal: AbortSignal): Promise<import('./plug/payday.ts').PastPay | null>;
@@ -1292,6 +1297,10 @@ export interface Plug {
   trails?: Live<boolean>;
   /** The exchange takes several targets, each for a part. Absent or false: no screen offers it. */
   manyTargets?: Live<boolean>;
+  /** The exchange holds an entry until the price breaks through, and its stop is set as it fills. Absent or false: no screen offers it. */
+  stopEntries?: Live<boolean> & {
+    /** What reads a typed one. It comes late, with the reader of every other line. */ reader?(): typeof import('./base/command/stop-entry.ts') | null;
+  };
 
   who: Live<Who>;
   markets: Live<readonly Market[]>;

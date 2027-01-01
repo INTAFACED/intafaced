@@ -424,7 +424,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
             </button>
           )}
         </Field>
-        <Field label="Target price" value={target} change={aim} step={step(target)} unit={m.quote} />
+        <Field label="Take profit price" value={target} change={aim} step={step(target)} unit={m.quote} />
         <div className="facts">
           <Pair name="Order size">{v?.size ? units(v.size) + ' ' + m.base : '—'}</Pair>
           <Pair name={`At ${stopNoun(side)} · after fees`}>
