@@ -1,17 +1,5 @@
 const p = await open('phone');
-const hold = async (name) => { const b = p.page.getByRole('button', { name }).first(); const r = await b.boundingBox(); await p.page.mouse.move(r.x + r.width/2, r.y + r.height/2); await p.page.mouse.down(); await p.page.waitForTimeout(2300); await p.page.mouse.up(); };
-await p.page.getByRole('button', { name: 'Close this page' }).first().click(); await p.page.waitForTimeout(1500);
-await p.page.getByRole('button', { name: /^BTC stop loss/ }).first().click().catch(async()=>{ await p.page.getByText(/BTC stop loss/).first().click(); });
-await p.page.waitForTimeout(2000);
-await p.page.getByRole('button', { name: 'Fixed price', exact: true }).click();
-await p.page.waitForTimeout(800);
-await p.page.getByRole('textbox', { name: /Sell if the mark price falls to/ }).fill('46700');
-await p.page.waitForTimeout(800);
-await p.page.getByRole('button', { name: 'Review', exact: true }).click();
-await p.page.waitForTimeout(2000);
-const a = (await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,400);
-await p.snap('p16-fixed-review');
-await hold(/^Hold/);
-await p.page.waitForTimeout(7000);
-await p.snap('p17-fixed-set');
-return [a, (await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,300), await kit.pressable(p.page).then(x=>String(x).slice(-400))]
+await p.page.getByRole('button', { name: 'Close this page' }).last().click();
+await p.page.waitForTimeout(1500);
+await p.snap('p16-closed');
+return await kit.pressable(p.page).then(x=>String(x).slice(-600))
