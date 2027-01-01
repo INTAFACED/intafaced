@@ -1,7 +1,0 @@
-var p = page; var at = async (path) => { if (!p.url().endsWith(path)) await p.goto(new URL(path, p.url()).href, {waitUntil:"domcontentloaded"}); await ready(); };
-var all = async () => (await p.locator("body").innerText()).replace(/\n+/g," | ").replace(/^.*?Desk \| /,"");
-var ready = async () => { await p.getByText('Opening…').first().waitFor({state:'detached',timeout:25000}).catch(()=>{}); await p.waitForTimeout(1200); };
-var show = async (n, len=900) => { await ready(); print(n, p.url().replace(/.*\/my/,'/my'), (await all()).slice(0,len)); };
-var tap = async (re) => { await p.getByRole('button',{name:re}).filter({visible:true}).first().click({timeout:8000}); await p.waitForTimeout(1500); };
-var ui = async () => { print('BTN', JSON.stringify(await p.locator('button:visible').evaluateAll(a=>a.slice(9).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' / ').slice(0,50)+(x.disabled?' (off)':''))))); print('IN', JSON.stringify(await p.locator('input:visible').evaluateAll(a=>a.slice(1).map(x=>(x.getAttribute('aria-label')||x.placeholder||x.closest('label')?.innerText)+'='+x.value)))); };
-p = t.page; var f0=await at('/my/pay'); await p.waitForTimeout(1200); var f=p.getByLabel('Pay to'); await f.fill('Invoice: INV-92 Pay to: Test House IBAN: DE09000000000000000001 Total: EUR 5.00 Due: 2027-01-20'); await f.press('Enter'); await p.waitForTimeout(3000); print('ENTER', p.url(), (await p.locator('.py-main').first().innerText()).replace(/\n+/g,' | ').slice(0,300));
