@@ -1,5 +1,5 @@
-const url=globalThis.buyer.url(); await globalThis.buyer.close();
-await page.goto(url); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:'Pay from an exchange'}).click(); await page.waitForTimeout(5000);
-await t.snap('g-exch');
-return (await page.locator('body').innerText()).slice(0,2500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1800);
+await page.getByRole('textbox',{name:'Name in the group'}).fill('walker');
+await page.getByRole('button',{name:'1 month'}).click(); await page.waitForTimeout(800);
+await page.getByRole('button',{name:'Show address'}).click(); await page.waitForTimeout(8000);
+await t.snap('g-exch-addr');
+return (await page.locator('body').innerText()).slice(0,2000)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500);
