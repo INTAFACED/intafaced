@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: /^ETH Long 1×/ }).click();
-await t.draws(5).catch(()=>{});
-console.log(await page.evaluate(() => location.pathname));
-console.log((await kit.pressable(page)).toString().slice(0, 2500));
-await t.snap('eth-page');
+await page.getByRole('button', { name: /^Stop loss Set stop loss/ }).click();
+await t.draws(5);
+console.log(JSON.stringify(await kit.pressable(page)).slice(0, 2500));
+await t.snap('eth-stop-form');
