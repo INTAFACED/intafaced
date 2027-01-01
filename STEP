@@ -1,4 +1,4 @@
 const o = globalThis.froz;
-try { await kit.signIn(o, o.who); } catch (e) { return 'signIn: ' + e.message.split('\n')[0].replace(o.who.password, '[hidden]').replace(o.who.email, '[hidden]').slice(0,200) + ' @ ' + new URL(o.page.url()).pathname + '\n' + (await o.page.locator('body').innerText()).slice(0,1500); }
-await o.page.waitForTimeout(8000); await o.snap('frozen-signed-in-l');
+await o.page.getByRole('button', { name: /Your account/ }).first().click(); await o.page.waitForTimeout(8000);
+await o.snap('frozen-account-l');
 return (await o.page.locator('body').innerText()).slice(0,2500) + '\nURL ' + new URL(o.page.url()).pathname;
