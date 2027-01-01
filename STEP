@@ -1,3 +1,4 @@
-const p=await open('phone'), P=p.page;
-await P.getByRole('textbox',{name:'Worth'}).first().fill('500'); await kit.wait(1200); print(await p.snap('n14-phone-long-500')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600)); 
-await P.getByRole('button',{name:/^Review/}).last().click({timeout:5000}).catch(e=>print('review?',String(e).slice(0,90))); await kit.wait(1500); print(await p.snap('n15-phone-review')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-800)); print(String(await kit.pressable(P)).slice(-300));
+const p=await open('phone'), P=p.page; 
+await P.getByRole('button',{name:/^Allow trading, agree/}).click(); await kit.wait(2500); print(await p.snap('n16-phone-allowed')); print(String(await kit.pressable(P)).slice(-250));
+const b=P.getByRole('button',{name:/Hold|Confirm/i}).last(); if(await b.count()){const bb=await b.boundingBox();await P.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);await P.mouse.down();await kit.wait(1800);await P.mouse.up();await kit.wait(2500);}
+print(await p.snap('n17-phone-in')); print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700)); print(kit.bookLine(await kit.venueBook(user)));
