@@ -1,4 +1,2 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
-const no = page.getByRole('button',{name:'Close',exact:true}); 
-print(await page.locator('[class*=ticket]').first().innerText().catch(e=>String(e)));
+await page.waitForTimeout(1500);
+const txt = await page.locator('[class*=ticket]').first().innerText(); print(txt.includes('Waiting for account') ? 'WAITING '+txt.slice(0,400) : 'ready');
