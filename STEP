@@ -1,11 +1,12 @@
-const ask = async (at, body) => { const r = await fetch(kit.here.exchange + at, body ? { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body)} : {}); return [r.status, (await r.text()).slice(0, 900)]; };
-const v = JSON.parse((await ask('/venue'))[1].slice(0,0) || '{}');
-const ve = (await (await fetch(kit.here.exchange + '/venue')).json()).venue;
-const account = { venueId: ve.id, owner: user, subAccount: null };
-const seen = [];
-page.on('request', (r) => { if (r.url().includes('/api/') ) seen.push(r.method() + ' ' + new URL(r.url()).pathname + ' ' + (r.method()==='POST' ? (r.postData()||'').slice(0,260) : new URL(r.url()).search.slice(0,160))); });
-print(await t.long('BTC', 1000, { stop: 58000, target: 65000 }));
-for (const p of ['/positions','/open-orders','/balances','/orders','/fills','/trades','/leverage','/order-history','/recent-orders','/account']) print(p, JSON.stringify(await ask(p, { account, since: new Date(Date.now()-3600e3).toISOString(), limit: 50 })));
-print([...new Set(seen)].join('\n'));
-print(await page.evaluate(() => { const o = (s) => [...document.querySelectorAll(s)].filter(e=>e.checkVisibility()).map(e=>e.outerHTML.slice(0,1800)); return { pos: o('table.openPositions'), ord: o('table.openOrders'), wallet: o('section.wallet') }; }));
-await t.snap('desk');
+const strip = (h) => h.replace(/<svg[\s\S]*?<\/svg>/g,'<svg/>').replace(/ style="[^"]*"/g,'').replace(/\s+/g,' ');
+const grab = (s) => page.evaluate((s) => [...document.querySelectorAll(s)].filter(e=>e.checkVisibility()).map(e=>e.outerHTML), s).then(a => a.map(strip));
+await page.keyboard.press('Escape'); await kit.wait(1500);
+print('POS', (await grab('table.openPositions')).join('\n').slice(0,4500));
+print('WALLET', (await grab('section.wallet')).join('\n').slice(0,1200));
+const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Open orders/ }); if (await tab.count()) { await tab.click(); await kit.wait(600); print('ORD', (await grab('table.openOrders')).join('\n').slice(0,3500)); }
+print('FORM', (await grab('form[aria-label^="Order for"]')).join('\n').slice(0,7000));
+await t.snap('desk2');
+print('REVIEW', await t.short('ETH', 500, { send: false }));
+print('DIALOG', (await grab('[role=dialog]')).filter(x=>!x.includes('boxMenu')).join('\n----\n').slice(0,4000));
+await t.snap('review');
+print(await kit.pressable(page));
