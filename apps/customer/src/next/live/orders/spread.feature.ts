@@ -7,7 +7,7 @@ export default {
     'The parts together never come to more than was confirmed.',
     'A part without an answer is found out before the next one goes.',
     'A full exit stops the spread, a partial one doesn’t. Stopping leaves fills and their stop.',
-    'No protected part fills without its stop.',
+    'No protected part fills without its stop. Where the exchange can’t keep one for all of it, each part brings its own.',
   ],
   note: 'Goes on with the browser closed. Forms say slippage above the fee.',
   reads: ['price', 'balance', 'permission', 'protection'],

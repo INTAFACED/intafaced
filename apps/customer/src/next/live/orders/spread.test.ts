@@ -55,6 +55,20 @@ it('reviews full-size loss and sends one protected schedule without an immediate
   expect(starts[0]?.[1]).toMatchObject({ stop: '47000', totalQty: '0.4' });
   expect(x.held('BTC-PERP')).toBe('0');
 });
+// Catches: a large order offered on an exchange whose pieces would fill without a stop, or told as if one stop covered all of it.
+it('says on an exchange that holds a stop per piece who holds it, and sends the same one schedule', async () => {
+  const x = exchange();
+  x.state.spreads = true;
+  const calls = vi.spyOn(x.asked.api, 'call');
+  const tab = x.tab();
+  const made = await tab.review({ ...order, stop: '47000' });
+  if ('refused' in made) throw new Error(made.words);
+  expect(made.words).toContain('Each piece leaves with its own stop, and the exchange holds it.');
+  expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+  const starts = calls.mock.calls.filter(([r]) => r.name === 'trade.spread.start');
+  expect(starts.map(([, sent]) => sent)).toEqual([expect.objectContaining({ stop: '47000', totalQty: '0.4', side: 'buy' })]);
+  expect(x.held('BTC-PERP')).toBe('0');
+});
 it('never silently drops an exit, time instruction, or market restriction', async () => {
   const x = exchange();
   x.state.practice = true;

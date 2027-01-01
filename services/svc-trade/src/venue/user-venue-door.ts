@@ -1626,6 +1626,8 @@ export class UserVenueDoor {
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
       severalTargets: (takesSeveralTargets(venue.venue) || targetsByPart) && this.deps.closeSlippageBps != null,
       targetsByPart,
+      spreads: takesSpreads(venue.venue) && this.deps.stopSpreads !== undefined && this.deps.closeSlippageBps != null,
+      spreadStopsByPiece: venue.venue.practice !== true,
       entersOnTrigger: takesTriggerEntry(venue.venue),
       exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),

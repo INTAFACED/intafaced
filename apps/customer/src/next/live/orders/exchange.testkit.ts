@@ -100,6 +100,8 @@ export function exchange() {
     trails: false,
     /** Such a stop goes out alone once the trade is open, and the exchange knows it by its number only. */
     trailsAlone: false,
+    /** It takes a large order over time, each piece with its own stop. */
+    spreads: false,
     severalTargets: false,
     /** It takes one target with an entry, for all of it, and that one takes its stop along when it fills (Hyperliquid's `normalTpsl`). */
     byPart: false,
@@ -860,6 +862,7 @@ export function exchange() {
         closeSlippageBps: 1000,
         exitsWithEntry: true,
         ...(state.breakouts ? { entersOnTrigger: true, exitsOnTriggerEntry: true } : {}),
+        ...(state.practice || state.spreads ? { spreads: true, spreadStopsByPiece: !state.practice } : {}),
         ...(state.trails ? { trailsStops: true } : {}),
         ...(state.trailsAlone ? { trailsStopsAlone: true } : {}),
         ...(state.severalTargets ? { severalTargets: true } : {}),

@@ -1,0 +1,141 @@
+/** A large order over time on an exchange that holds a stop for each piece, as on Hyperliquid: our real engine and its real key, over the line. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
+import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { NO_PAUSES } from '../controls/platform-pauses.js';
+import { MemoryFreezeRead } from '../quant/live-run/ports.js';
+import { InMemoryServerAgentKeyStore } from './server-agent-keys.js';
+import { InMemorySpotConditionalStore } from './spot-conditional-store.js';
+import { VenueSpotConditionals } from './spot-conditionals.js';
+import { pieceKeys } from './spread.js';
+import { ethPerp, TestVenueDoor } from './test-venue-door.testkit.js';
+import { InMemoryVenueAlgoStore } from './venue-algo-store.js';
+import { VenueAlgoOrders } from './venue-algo.js';
+import type { UserVenueDoor } from './user-venue-door.js';
+
+const a = parseAmount;
+const ETH = 'ETH-PERP';
+const REGION = 'SG';
+let kit: TestVenueDoor;
+let door: UserVenueDoor;
+let agent: VenueSpotConditionals;
+let store: InMemoryVenueAlgoStore;
+let engine: () => VenueAlgoOrders;
+beforeEach(async () => {
+  kit = await TestVenueDoor.start();
+  kit.sim.setMark(ETH, a('3000'));
+  const now = () => new Date(kit.clock);
+  store = new InMemoryVenueAlgoStore();
+  door = kit.door({ stopSpreads: (exit) => engine().stopSpreads(exit) });
+  agent = new VenueSpotConditionals({
+    door,
+    store: new InMemorySpotConditionalStore(),
+    keys: new InMemoryServerAgentKeyStore(),
+    keySeed: 'intafaced unit TEST seed of a spread',
+    liveTier: async () => 'basic',
+    freeze: new MemoryFreezeRead(),
+    now,
+  });
+  engine = () =>
+    new VenueAlgoOrders({
+      door,
+      store,
+      agent,
+      closeSlippageBps: 1000,
+      pauses: { snapshot: async () => NO_PAUSES, symbolPausedMs: async () => 0 },
+      now,
+    });
+  const asked = await agent.prepareAgent(kit.principal, kit.owner);
+  await door.submit(kit.principal, asked.actionKey, await kit.sign(asked.prepared, kit.wallet));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  return kit.stop();
+});
+
+const start = (over: { stop?: string } = { stop: '2850' }) =>
+  engine().startSpread(
+    kit.principal,
+    { owner: kit.owner, symbol: ETH, side: 'buy', totalQty: '0.1', minutes: 5, vary: false, slipBps: 50, clientAlgoId: 'by-piece', ...over },
+    REGION,
+  );
+/** Every look starts from what was written down, as after a restart. */
+const later = async (ms = 30_000) => {
+  kit.setClock(kit.clock + ms);
+  await engine().tick();
+};
+const stops = async () =>
+  (await kit.sim.openOrders(kit.account)).value.map((o) => `${o.side} ${formatAmount(o.remaining)} at ${o.trigger && formatAmount(o.trigger.price)}`);
+const held = async () => formatAmount((await kit.sim.positions(kit.account)).value.find((p) => p.symbol === ETH)?.size ?? 0n);
+const row = async (id: string) => store.get(kit.principal.userId, id);
+const PIECE = 'sell 0.01 at 2850';
+
+// Catches: a piece that leaves without its stop, or twice because its answer was lost; and an order that buys more than was confirmed.
+it('brings a stop with every piece, sends one whose answer was lost only once, and ends at the whole size', async () => {
+  const id = await start();
+  kit.wire = 'answer lost';
+  await later(0);
+  kit.wire = 'through';
+  expect([await held(), await stops()]).toEqual(['0.01', [PIECE]]);
+  await later(1_000);
+  expect([await held(), await stops()]).toEqual(['0.01', [PIECE]]);
+  for (let piece = 2; piece <= 10; piece += 1) await later();
+  await later();
+  expect([await held(), await stops()]).toEqual(['0.1', Array(10).fill(PIECE)]);
+  expect(await row(id)).toMatchObject({ status: 'completed', nextSlice: 10, failure: null });
+  const [shown] = (await engine().spreads(kit.principal, kit.owner)).orders;
+  expect(shown).toMatchObject({ filled: '0.1', stop: '2850', sent: 10, status: 'completed' });
+  kit.sim.setMark(ETH, a('2849'));
+  expect([await held(), await stops()]).toEqual(['0', []]);
+});
+
+// Catches: pieces that go on buying after the stop got somebody out, or after they took it off themselves.
+it.each(['fired', 'taken off'] as const)('sends nothing more once its stop was %s', async (how) => {
+  const id = await start();
+  await later(0);
+  await later();
+  if (how === 'fired') {
+    kit.sim.setMark(ETH, a('2840'));
+    kit.sim.setMark(ETH, a('3000'));
+  } else kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, 1).stop });
+  const before = await held();
+  await later();
+  await later();
+  expect([await held(), (await row(id))?.failure]).toEqual([before, 'stop-ended']);
+  expect(await stops()).toEqual(how === 'fired' ? [] : [PIECE]);
+});
+
+// Catches: a piece that filled, whose stop the exchange refused, and that is left open with nothing behind it; or closed twice.
+it('closes what filled without its stop again, once, and ends', async () => {
+  const id = await start();
+  const send = agent.sendAsAgent.bind(agent);
+  vi.spyOn(agent, 'sendAsAgent').mockImplementation(async (one, intent, opts) => {
+    const { stop } = pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, 0);
+    const answer = await send(one, intent, opts);
+    if (intent.kind !== 'place_orders' || answer.kind !== 'done') return answer;
+    const stands = (await kit.sim.orderByClientId(kit.account, venueClientOrderId(kit.sim.venue.id, stop))).value?.status === 'open';
+    if (stands) kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: stop });
+    return { ...answer, bare: 'TEST the price is already past this stop' };
+  });
+  kit.wire = 'answer lost';
+  await later(0);
+  kit.wire = 'through';
+  await later(1_000);
+  await later();
+  expect([await held(), await stops()]).toEqual(['0', []]);
+  expect(await row(id)).toMatchObject({ status: 'failed', nextSlice: 1, failure: 'TEST the price is already past this stop' });
+});
+
+// Catches: an order that buys back in after somebody closed the whole trade, and one that ends although they closed only half.
+it('ends with a close of all of it and goes on after a close of a part', async () => {
+  const id = await start();
+  await later(0);
+  await later();
+  const close = (key: string, amount: string) =>
+    kit.send(door, ethPerp(key, { side: 'sell', type: 'market', timeInForce: 'IOC', amount: a(amount), price: a('2990'), reduceOnly: true }));
+  expect(await close('close:part', '0.005')).toMatchObject({ accepted: true });
+  expect((await row(id))?.status).toBe('active');
+  expect(await close('close:all', '0.015')).toMatchObject({ accepted: true });
+  await later();
+  expect([await held(), (await row(id))?.status]).toEqual(['0', 'cancelled']);
+});
