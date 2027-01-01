@@ -1,0 +1,1 @@
+return [String(kit.another).slice(0,300), String(kit.freshTester).slice(0,200), String(kit.signIn).slice(0,200), String(kit.nameHere).slice(0,200)];
