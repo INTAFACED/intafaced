@@ -1,4 +1,5 @@
 const b = globalThis.b
-const h = b.page.getByRole('button',{name:'Hold to pay $12'})
-await h.hover(); await b.page.mouse.down(); await b.page.waitForTimeout(2500); await b.page.mouse.up(); await b.page.waitForTimeout(15000)
-await b.snap('paid'); return (await b.page.locator('body').innerText()).slice(0,900) + '\n' + await kit.pressable(b.page)
+await b.go('/activity'); await b.page.waitForTimeout(6000); await b.snap('activity')
+await t.go('/activity'); await page.waitForTimeout(8000); await t.snap('activity')
+const p = await home('phone'); await open('phone'); await p.go('/activity'); await (p.page??page).waitForTimeout(5000); await p.snap('activity')
+return 'seller:\n'+(await page.locator('body').innerText()).slice(0,900) + '\nbuyer:\n' + (await b.page.locator('body').innerText()).slice(0,900)
