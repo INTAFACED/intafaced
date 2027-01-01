@@ -1031,6 +1031,22 @@ describe('one press is one transaction', () => {
     void plug.send(again);
     expect(await plug.out(again)).toBe(false);
   });
+  // Catches: "the network has the stop" when our service never answered, and the freeze behind it signs this device out.
+  it('says that a stop is out only once our service took it', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    landed = 'unseen';
+    const outOf = async (): Promise<boolean> => {
+      const reviewed = await plug.review({ do: 'stop all', account: SAFE });
+      if ('refused' in reviewed) throw new Error(reviewed.words);
+      void plug.send(reviewed);
+      return plug.out(reviewed);
+    };
+    holds = { from: 1, code: 'protocol.test_no_answer' };
+    expect(await outOf()).toBe(false);
+    holds = null;
+    expect(await outOf()).toBe(true);
+  });
 
   // Catches: "confirm it with your face" and then "the wallet can't send this", for whoever has a wallet that only signs (31 Dec 2026).
   it('says before anybody signs that the wallet only signs, and asks nothing of it', async () => {

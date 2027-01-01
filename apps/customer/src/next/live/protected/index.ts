@@ -307,7 +307,6 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }),
     goesOut = (one: Sealed, tx: string): void => {
       one.tx = tx;
-      one.out.done(true);
       if (one.pays) paying.set({ is: 'known', value: [{ ...one.pays, tx }, ...(valueOf(paying.read()) ?? [])].slice(0, 8), at: 0 });
     };
 
@@ -791,7 +790,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       return refuse(no(paid.refused, paid.words.replace('Nothing left.', 'Nothing was sent.')));
     }
     fly({ ...flight, hash: paid.hash });
-    if (of) goesOut(of, paid.hash);
+    if (of) {
+      goesOut(of, paid.hash);
+      of.out.done(true);
+    }
     return settled(flight, await landing(chainId, paid.hash, null, gone));
   }
   /** Null: the network didn't say, and then nobody is told that it is too little. */
@@ -905,7 +907,12 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
     const { signed, hash } = out.data,
       flight: Flight = { from: s.from, chainId, nonce: good.nonce, hash, data: s.data },
-      handIn = () => api().send(chainId, signed);
+      // Without an answer nobody knows whether the network has it, also where it may well have.
+      handIn = async () => {
+        const said = await api().send(chainId, signed);
+        if (said.ok) s.out.done(true);
+        return said;
+      };
     // One tab at a time, and only for this moment.
     const turn = await inTurn(s.from, urgent, async (): Promise<ProtectedOutcome | null> => {
       const now = await asNow(s);
