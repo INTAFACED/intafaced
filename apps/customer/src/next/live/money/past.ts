@@ -60,7 +60,7 @@ export interface Said {
 export interface Parts {
   readonly deposits: Scaled;
   readonly withdrawals: Scaled;
-  /** To and from sub-accounts and vaults, which nothing here counts. */
+  /** To and from sub-accounts and vaults, and to their own main key, which nothing here counts. */
   readonly apart: Scaled;
   readonly trading: Scaled;
   readonly funding: Scaled;
@@ -198,7 +198,8 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only'
     if (value === null) return null;
     put = add(put, value);
   }
-  if (one.kind === 'apart') return { ...parts, apart: put };
+  // $6.56 for the fees of their own main key stood under "Went out", beside payments of $50.14 (the beta, 2 Jan 2027)
+  if (one.kind === 'apart' || one.toOwnKey) return { ...parts, apart: put };
   return put >= ZERO ? { ...parts, deposits: put } : { ...parts, withdrawals: put };
 }
 
