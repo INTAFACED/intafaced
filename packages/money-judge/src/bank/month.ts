@@ -20,6 +20,8 @@ export interface MonthOptions extends BankDayOptions {
   readonly people: number;
   readonly shops: number;
   readonly days: number;
+  /** So many people act at the same moment. */
+  readonly busy: number;
   /** What every process of this town reads the time from (libfaketime). */
   readonly clock: string;
   /** What each evening came to, as soon as it did. */
@@ -70,7 +72,6 @@ async function each<T>(all: readonly T[], most: number, does: (one: T) => Promis
   };
   await Promise.all(Array.from({ length: most }, worker));
 }
-const AT_ONCE = 10;
 /** Whoever has so much unclear puts the phone away for today. */
 const PATIENCE = 4;
 const HOUR = 3_600_000;
@@ -106,7 +107,7 @@ class Town {
   async begins(): Promise<void> {
     const { story, paydays } = this;
     story.calm = true;
-    await each(story.people, AT_ONCE, (who) =>
+    await each(story.people, this.options.busy, (who) =>
       this.as(`${who.name} begins`, async (dice) => {
         await story.at.remembers(who.id, who.wallet, 0n);
         await story.funds(who, BigInt(dice.whole(150, 2_500)) * 100n);
@@ -116,8 +117,8 @@ class Town {
       }),
     );
     await story.keeps();
-    await each(story.people, AT_ONCE, (who) => story.findsSpace(who));
-    await each(this.shops.owners, AT_ONCE, async (owner) => {
+    await each(story.people, this.options.busy, (who) => story.findsSpace(who));
+    await each(this.shops.owners, this.options.busy, async (owner) => {
       if (!(await this.shops.opens(owner))) story.wrong('6 settles', `${owner.name} can't open a shop`);
     });
   }
@@ -264,7 +265,7 @@ class Town {
     const open = story.visits.filter(
       (one) => one.open !== null || (one.yes === true && !one.isOver && Date.now() - (one.purchase.heard[0]?.first ?? 0) < 6 * DAY_MS),
     );
-    await each(open, AT_ONCE, (one) =>
+    await each(open, this.options.busy, (one) =>
       this.as(one.purchase.id, async (dice) => {
         for (let n = dice.whole(0, 2); n > 0; n--) await story.goesOn(one);
       }),
@@ -348,13 +349,13 @@ class Town {
     const upkeep = this.holdsUp(away === 'bank' ? null : away);
     const trouble = this.as('trouble', (dice) => this.breaks(cuts, dice));
     await this.cards();
-    await each(this.folk, AT_ONCE, (who) => this.as(who.name, (dice) => this.lives(who, dice)));
+    await each(this.folk, this.options.busy, (who) => this.as(who.name, (dice) => this.lives(who, dice)));
     if (away === 'bank') {
       story.rough = Date.now();
       town.bank.kill();
       story.say('(the bank loses its power)');
     }
-    await each(this.shops.owners, AT_ONCE, (who) => this.as(who.name, (dice) => this.tends(who, dice)));
+    await each(this.shops.owners, this.options.busy, (who) => this.as(who.name, (dice) => this.tends(who, dice)));
     await this.as('exchange', async (dice) => {
       for (let n = dice.whole(2, 12); n > 0; n--) await this.paydays.exchangeWorks();
     });
@@ -404,7 +405,7 @@ class Town {
     await town.wallets?.grows(2);
     await story.stays('not everybody has their money back after a start', async () => (await story.keeps(), town.isWhole), 60_000);
     await town.issuer.tell({ recover: true });
-    await each(story.people, AT_ONCE, (who) => this.hears(who));
+    await each(story.people, this.options.busy, (who) => this.hears(who));
     for (const visit of story.visits)
       if (visit.open !== null)
         await story.stays(
@@ -414,7 +415,7 @@ class Town {
         );
     await each(
       story.tills.filter((one) => one.took === true && one.payers.length > 0 && (one.said === null || one.said === 'checking')),
-      AT_ONCE,
+      this.options.busy,
       (till) =>
         story.stays(
           'a till is still checking',
@@ -426,7 +427,7 @@ class Town {
           30_000,
         ),
     );
-    await each(story.people, AT_ONCE, async (who) => {
+    await each(story.people, this.options.busy, async (who) => {
       await story.stays(
         `money that arrived for ${who.name} isn't in Spending`,
         async () =>
@@ -441,7 +442,7 @@ class Town {
     });
     await shops.partner();
     await shops.ours();
-    await each(story.people, AT_ONCE, async (who) => {
+    await each(story.people, this.options.busy, async (who) => {
       await look.person(who);
       await look.bills(who);
       await look.today(who);
@@ -531,7 +532,7 @@ class Town {
       async () => {
         let isRead = true;
         sums = { have: 0n, waits: 0n, paid: 0n, came: 0n };
-        await each([...story.people.map(({ id }) => id), ...OURS], AT_ONCE, async (owner) => {
+        await each([...story.people.map(({ id }) => id), ...OURS], this.options.busy, async (owner) => {
           const rows = await story.at.partner('/accounts', owner);
           if (rows === null) isRead = false;
           for (const row of rows ?? []) {
@@ -630,7 +631,10 @@ export async function playMonth(options: MonthOptions): Promise<Month> {
     seed,
     wrongs: story.wrongs,
     log: story.log,
-    told: `${failure instanceof Error ? `${failure.stack}\n` : ''}${bank.bank.said.slice(-60).join('')}\n${bank.wallets?.station.said.slice(-20).join('') ?? ''}\n${bank.said.slice(-20).join('\n')}`,
+    told: `${failure instanceof Error ? `${failure.stack}\n` : ''}${bank.bank.said.slice(-60).join('')}\n${bank.wallets?.station.said.slice(-20).join('') ?? ''}\n${bank.said
+      .filter((line) => !line.startsWith('loop: '))
+      .slice(-200)
+      .join('\n')}`,
     purchases: story.purchases.size,
     calls: story.calls,
     starts: bank.bank.starts,

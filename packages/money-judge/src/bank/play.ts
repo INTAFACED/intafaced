@@ -32,6 +32,8 @@ const { values: v } = parseArgs({
     month: { type: 'string' },
     people: { type: 'string', default: '50' },
     shops: { type: 'string', default: '3' },
+    /** So many people of a town act at the same moment. */
+    busy: { type: 'string', default: '10' },
   },
 });
 const root = resolve(v.root);
@@ -129,6 +131,7 @@ const worker = async (): Promise<void> => {
             people: Number(v.people),
             shops: Number(v.shops),
             days: Number(v.month),
+            busy: Number(v.busy),
             evening: evening(seed),
           });
     post.end();
