@@ -97,7 +97,7 @@ describe('what we tell somebody', () => {
     expect(deviceOnly).not.toMatch(/reaches you|nothing reaches/);
     const chat = reachOf([...none, way('telegram', 'on')]);
     expect(chat).toContain(
-      'On Telegram you hear of your alerts, of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.',
+      'On Telegram you hear of your alerts, of orders that fill, of low margin and a trade in danger, of a bill that didn’t go out and of a request on your own protected money.',
     );
     expect(chat).not.toMatch(/reaches you|nothing reaches/);
     const mail = reachOf([way('app', 'on'), way('email', 'on'), way('sms', 'off'), way('push', 'off'), way('telegram', 'on')]);

@@ -5355,7 +5355,8 @@ live/you/orders.ts
   .prove email → ask
   .renew password → ask
   .tell me about → told
-  .tell me by → told ×4
+  .tell me by → told ×5
+  =answer → told
   =now → value
   =opensAt → data.ask
   =s → max·1
@@ -14225,6 +14226,7 @@ ui/you/telling.tsx
   On this device Confirming… Confirm this device → about
   onChange=6-digit verification code → target.value | target
   tands in What happened, and reaches you # too. → on
+  to=<Telegram → to
   you hear of #, also with the app close → told
   …On this device Confirming… Confirm this device → about
 ui/you/words.ts

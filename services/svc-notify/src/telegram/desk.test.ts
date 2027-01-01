@@ -263,10 +263,10 @@ describe('what happened to somebody', () => {
 describe('our bot', () => {
   const answers = (status: number, body: unknown) => {
     const asked: string[] = [];
-    const fetcher = (async (url: string) => {
-      asked.push(url);
+    const fetcher = async (url: string | URL | Request) => {
+      asked.push(String(url));
       return new Response(JSON.stringify(body), { status });
-    }) as unknown as typeof fetch;
+    };
     return { asked, bot: telegramBot('1:key', { fetcher })! };
   };
 
@@ -278,9 +278,9 @@ describe('our bot', () => {
 
   it('never says its key in an error', async () => {
     const bot = telegramBot('1:key', {
-      fetcher: (async (url: string) => {
-        throw new TypeError(`Failed to parse URL from ${url}`);
-      }) as unknown as typeof fetch,
+      fetcher: async (url) => {
+        throw new TypeError(`Failed to parse URL from ${String(url)}`);
+      },
     })!;
     const err = await bot.send(CHAT, 'x').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(Error);
