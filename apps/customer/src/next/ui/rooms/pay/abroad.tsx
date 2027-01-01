@@ -15,6 +15,7 @@ import { Letter, ReceiptNo, Sum, afterSays, canUse, useAsked, useOne } from '../
 import { Code } from '../till/ticket.tsx';
 import { Bring } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
+import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
@@ -267,7 +268,7 @@ function Much({
   );
 }
 
-const STATE: Readonly<Record<SpendState, string>> = {
+export const STATE: Readonly<Record<SpendState, string>> = {
   to_sign: 'Not paid yet',
   sending: 'Paying',
   held: 'Paying',
@@ -324,7 +325,8 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
 }
 
 /** A rupiah shop's receipt is the one the bank keeps, under the same number. */
-const placeOf = ({ id, way }: { id: string; way: string }): string => `shop/${way === 'shop' ? '' : AWAY}${id}`;
+export const placeOf = ({ id, way }: { id: string; way: string }): string =>
+  way === 'pass' ? `${PASSES}${id}` : `shop/${way === 'shop' ? '' : AWAY}${id}`;
 /** Where a receipt is found again. Nothing while there is none, or nobody can say. */
 export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: string) => void }): JSX.Element | null {
   const list = useAsked(
@@ -334,7 +336,7 @@ export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: s
   return list?.length ? (
     <section className="py-tries">
       <h3>Paid lately</h3>
-      {list.map((one) => (
+      {list.slice(0, FEW).map((one) => (
         <button key={one.id} type="button" className="py-hit" onClick={() => to(placeOf(one))}>
           <Letter of={one.shop} />
           <span>

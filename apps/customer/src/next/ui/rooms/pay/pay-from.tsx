@@ -1,4 +1,4 @@
-/** What a shop is paid with: the dollars in somebody's own wallet, or Spending. */
+/** What a shop or a bill is paid with: the dollars in somebody's own wallet, or Spending. */
 import type { JSX } from 'react';
 import { WAYS, type WayId } from '@intafaced/money-contract/ways';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
@@ -14,7 +14,7 @@ export interface OwnWallet {
   readonly no: (costs: Dec) => string | null;
 }
 /** `way`: what it is paid for, because each has a most of its own. */
-export function useOwnWallet(way: Extract<WayId, 'shop' | 'pass'> = 'shop'): OwnWallet {
+export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'shop'): OwnWallet {
   const now = useKnown(usePlug().pay?.now);
   const has = now ? (now.most === null || now.saved === null ? null : sub(now.most, now.saved ?? '0')) : undefined;
   return {
@@ -23,11 +23,12 @@ export function useOwnWallet(way: Extract<WayId, 'shop' | 'pass'> = 'shop'): Own
       if (!now) return 'Your wallet is still being read.';
       if (now.stopped) return 'You stopped payments from your wallet, so nothing goes out of it.';
       if (has === null || has === undefined) return 'Your wallet can’t be read right now.';
-      const { most } = WAYS[way];
-      if (cmp(costs, most) > 0)
-        return way === 'pass'
-          ? `One pass can be ${cash(most)} at most.`
-          : `One payment from your wallet to a shop can be ${cash(most)} at most.`;
+      if (cmp(costs, WAYS[way].most) > 0)
+        return way === 'bill'
+          ? `One bill from your wallet can be ${cash(WAYS.bill.most)} at most.`
+          : way === 'pass'
+            ? `One pass can be ${cash(WAYS.pass.most)} at most.`
+            : `One payment from your wallet to a shop can be ${cash(WAYS.shop.most)} at most.`;
       if (cmp(costs, has) > 0)
         return `Your wallet is ${cash(sub(costs, has))} short.${now.saved && !isZero(now.saved) ? ` ${canUse(now.saved)} more is in Savings.` : ''}`;
       const left = now.today?.left;

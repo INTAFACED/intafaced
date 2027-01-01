@@ -5,6 +5,7 @@ import desk from './desk.ts';
 import door from './door.ts';
 import drawn from './drawn.ts';
 import follow from './follow.ts';
+import ideas from './ideas.ts';
 import lab from './lab.ts';
 import laptop from './laptop.ts';
 import manual from './manual.ts';
@@ -14,6 +15,7 @@ import orders from './orders.ts';
 import path from './path.ts';
 import pay from './pay.ts';
 import phone from './phone.ts';
+import rest from './rest.ts';
 import screens from './screens.ts';
 import search from './search.ts';
 import sent from './sent.ts';
@@ -27,6 +29,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...door,
   ...drawn,
   ...follow,
+  ...ideas,
   ...lab,
   ...laptop,
   ...manual,
@@ -36,6 +39,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...path,
   ...pay,
   ...phone,
+  ...rest,
   ...screens,
   ...search,
   ...sent,

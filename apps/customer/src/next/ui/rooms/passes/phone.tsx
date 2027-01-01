@@ -27,7 +27,7 @@ const Head = ({ children }: { children: string }): JSX.Element => (
   </div>
 );
 function Mine({ engine, at, to }: ScreenProps<PassesPart>): JSX.Element {
-  const [kind, shop] = at.split('/'),
+  const [kind, shop, said] = at.split('/'),
     all = useLive(engine.all),
     isNew = 'value' in all && !all.value.length;
   useAhead(engine);
@@ -41,6 +41,7 @@ function Mine({ engine, at, to }: ScreenProps<PassesPart>): JSX.Element {
               key={shop}
               engine={engine}
               id={shop}
+              said={said}
               to={to}
               hold={({ off, go, words }) => (
                 <Hold off={off} go={go} thumb>

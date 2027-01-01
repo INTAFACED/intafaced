@@ -131,7 +131,7 @@ interface FormProps {
   readonly to: (at: string) => void;
   readonly hold: HoldOf;
 }
-export function Buy({ id, ...rest }: FormProps & { id: string }): JSX.Element {
+export function Buy({ id, ...rest }: FormProps & { id: string; said?: string | undefined }): JSX.Element {
   const asked = useShops(rest.engine),
     shop = asked.is?.find((one) => one.id === id),
     back = (): void => rest.to('');
@@ -157,8 +157,9 @@ export function Buy({ id, ...rest }: FormProps & { id: string }): JSX.Element {
 }
 const choiceSays = ({ toPay, stays }: Choice): string =>
   toPay ? `${cash(toPay)} still to pay at the till` : stays ? `${cash(stays)} stays on the pass` : 'The whole price';
-function Form({ engine, shop, to, hold }: FormProps & { shop: PassShop }): JSX.Element {
-  const [typed, type] = useState(''),
+/** `said`: the price, where somebody typed it with the shop's name in Pay. */
+function Form({ engine, shop, said = '', to, hold }: FormProps & { shop: PassShop; said?: string | undefined }): JSX.Element {
+  const [typed, type] = useState(said),
     [picked, pick] = useState<Dec | null>(null),
     // One number for this form. A second press, or one after a lost answer, is the same pass again.
     [id, renew] = useState(() => crypto.randomUUID()),

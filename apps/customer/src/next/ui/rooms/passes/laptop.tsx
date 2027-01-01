@@ -25,7 +25,7 @@ export function Passes(props: ScreenProps<PassesPart>): JSX.Element {
   );
 }
 function Mine({ engine, at, to }: ScreenProps<PassesPart>): JSX.Element {
-  const [kind, shop] = at.split('/');
+  const [kind, shop, said] = at.split('/');
   useAhead(engine);
   return (
     <div className="ps">
@@ -37,6 +37,7 @@ function Mine({ engine, at, to }: ScreenProps<PassesPart>): JSX.Element {
               key={shop}
               engine={engine}
               id={shop}
+              said={said}
               to={to}
               hold={({ off, go, words }) => (
                 <Hold off={off} go={go}>

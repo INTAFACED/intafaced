@@ -58,8 +58,7 @@ const paidOf = ({ way, state, final, amount, agreed, refunded, payee, title, cre
 /** The shops a wallet paid last, in Indonesia too. What was never signed or never left isn't one of them. */
 export const shopsIn = (spends: readonly Spend[]): readonly (AbroadPaid & { readonly id: string })[] =>
   spends
-    .filter(({ way, state }) => (way === 'shop' || way.startsWith('shop-')) && state !== 'to_sign' && state !== 'missed')
-    .slice(0, 5)
+    .filter(({ way, state }) => (way === 'shop' || way === 'pass' || way.startsWith('shop-')) && state !== 'to_sign' && state !== 'missed')
     .map((one) => ({ id: one.id, ...paidOf(one) }));
 export function abroadPay(deps: SpendDeps): AbroadPart {
   const ask = asksPay(deps.api),
@@ -79,7 +78,11 @@ export function abroadPay(deps: SpendDeps): AbroadPart {
       if (!is.ok) throw new Error('No answer from the payments.');
       return paidOf(is.data);
     },
-    lately: async () => shopsIn(sure(await ask(SPENDS_LIST)).spends),
+    async lately() {
+      const r = await ask(SPENDS_LIST);
+      // Where nobody can pay from a wallet, nobody did.
+      return !r.ok && r.code === 'personal_pay.spends_unset' ? [] : shopsIn(sure(r).spends);
+    },
     // None is an answer too: then nothing of this is shown.
     codes: async () => sure(await ask(ABROAD_CODES)).codes,
   };
