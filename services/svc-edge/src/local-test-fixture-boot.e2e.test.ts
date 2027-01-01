@@ -1,12 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EDGE_PRINCIPAL_REFUSE_CODE, LOCAL_TEST_FIXTURE_REFUSE_CODE } from '@intafaced/config';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bundleEntrypoint } from './test-entrypoint.js';
+import { ANY_PORT, portIn } from './test-ports.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let entrypoint: Awaited<ReturnType<typeof bundleEntrypoint>>;
@@ -19,27 +18,15 @@ const ZZ_LIST = 'ZZ:local-test-stand-in';
 const REAL_LIST = 'KP:UN resolution ref,XK:counsel-reviewed ref';
 const REAL_SOURCE = 'counsel-reviewed-2026-10';
 
-async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address() as AddressInfo;
-      probe.close(() => resolve(port));
-    });
-  });
-}
-
 type Outcome = { listened: boolean; exitCode: number | null; output: string };
 
 async function boot(extra: Record<string, string | undefined>): Promise<Outcome> {
-  const port = await freePort();
   const childEnv: Record<string, string> = {
     PATH: process.env.PATH ?? '',
     SERVICE_NAME: 'svc-edge',
     HTTP_HOST: '127.0.0.1',
-    HTTP_PORT: String(port),
-    LOG_LEVEL: 'fatal',
+    HTTP_PORT: ANY_PORT,
+    LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     JWT_ACCESS_SECRET: 'j'.repeat(48),
     EDGE_PRINCIPAL_PRIVATE_KEY: generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'),
@@ -75,14 +62,10 @@ async function boot(extra: Record<string, string | undefined>): Promise<Outcome>
   const deadline = Date.now() + 60_000;
   let listened = false;
   while (Date.now() < deadline && alive()) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2_000) });
-      if (res.ok) {
-        listened = true;
-        break;
-      }
-    } catch {}
-    if (!alive()) break;
+    if (portIn(output) !== null) {
+      listened = true;
+      break;
+    }
     await Promise.race([closed, new Promise((r) => setTimeout(r, 200))]);
   }
   let forceKill: ReturnType<typeof setTimeout> | undefined;
