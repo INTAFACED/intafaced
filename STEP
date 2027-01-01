@@ -1,4 +1,1 @@
-await sp.evaluate(() => { window.__c=''; navigator.clipboard.writeText = async (x) => { window.__c = x; }; });
-await sp.getByLabel('Amount in dollars').fill('4.10'); await sp.getByLabel('What for?').fill('Two coffees'); await sp.getByRole('button',{name:'Show code'}).click(); await sp.waitForTimeout(3000);
-print(await pl(sp)); const c = sp.getByRole('button',{name:/Copy/}).first(); await c.click().catch(()=>{}); await sp.waitForTimeout(500); globalThis.saleUrl = await sp.evaluate(()=>window.__c); print(saleUrl); print((await sp.locator('body').innerText()).slice(60,600));
-if (saleUrl) { await pp.goto(saleUrl.replace(/^https?:\/\/[^/]+/, new URL(page.url()).origin)); await pp.waitForTimeout(4000); print(pp.url()); print((await pp.locator('body').innerText()).slice(0,900)); await pp.screenshot({path: kit.here.out+'/card-till.png'}); print(await pl(pp)); }
+const code=/\/pay\/([^#]+)/.exec(saleUrl)[1]; await pp.goto(new URL('/my/till/pay/'+code, page.url()).href); await pp.waitForTimeout(4500); print(pp.url(), (await pp.locator('body').innerText()).slice(0,700)); await pp.screenshot({path: kit.here.out+'/card-till2.png'}); print(await pl(pp));
