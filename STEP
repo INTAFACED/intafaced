@@ -1,5 +1,2 @@
-await page.goto('/money'); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:/^Withdraw|Move it to your wallet/}).first().click(); await page.waitForTimeout(1500);
-print(await page.evaluate(()=>document.body.innerText.replace(/\n+/g,' | ').slice(-1500))); await t.snap('shift');
-await page.goto('/activity'); await page.waitForTimeout(2500); await t.snap('activity');
-print(await page.evaluate(()=>document.body.innerText.replace(/\n+/g,' | ').slice(0,900)));
+const out=[]; page.on('response', async r=>{ if(/trpc|venue|exchange|terms/.test(r.url())&&r.request().method()!=='OPTIONS') { let b=''; try{b=await r.text()}catch{} if(/withdraw|held|chainId/i.test(b)&&!/\.js/.test(r.url())) out.push(r.url().replace(/.*invalid/,'').slice(0,80)+' => '+b.replace(/^.*?(?=("withdraw|"held|"balances))/s,'').slice(0,500)); }});
+await page.goto('/money'); await page.waitForTimeout(5000); print(out.join('\n\n'));
