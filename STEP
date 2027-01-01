@@ -1,8 +1,9 @@
 const out = {};
-const txt = async () => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ').slice(0,900);
-await page.getByText('BTC sold', { exact: true }).first().click(); await page.waitForTimeout(3000);
-await t.snap('w10-receipt'); out.receipt = await txt();
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await page.getByText('Upcoming', { exact: true }).first().click(); await page.waitForTimeout(2000);
-await t.snap('w10-upcoming'); out.up = await txt();
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Desk', exact: true }).first().click(); await page.waitForTimeout(3000);
+out.long = await t.long('BTC', 1000).catch(e=>e.message.slice(0,300));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await t.ask('buy btc $500'); await page.waitForTimeout(3000);
+await t.snap('w11-search-add');
+out.ask = (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-45).join(' | ');
 return out;
