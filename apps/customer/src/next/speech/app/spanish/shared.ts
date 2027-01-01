@@ -305,7 +305,6 @@ export default {
   'Dollars to spend': 'Dólares para gastar',
   'Set aside': 'Apartado',
   Borrowed: 'Prestado',
-  'Some stop losses and targets aren’t known right now.': 'Ahora no se conocen algunos stop losses y objetivos.',
   '{baseOf} alert, {alertStateLabel}': 'Alerta de {baseOf}, {alertStateLabel}',
   'Reading upcoming activity…': 'Leyendo la próxima actividad…',
   'No scheduled activity or pending price triggers.': 'No hay actividad programada ni precios de activación pendientes.',
@@ -316,8 +315,6 @@ export default {
   'Funding on 1 trade': 'Funding de 1 operación',
   'Funding on {length} trades': 'Funding de {length} operaciones',
   '{baseOf} {stopNoun}, {shareCovered} of it': '{stopNoun} de {baseOf}, {shareCovered} de ella',
-  '{baseOf} targets from, {shareCovered} of it': 'Objetivos de {baseOf} desde, {shareCovered} de ella',
-  '{baseOf} targets from': 'Objetivos de {baseOf} desde',
   '{baseOf} {what}, {shareCovered} of it': '{what} de {baseOf}, {shareCovered} de ella',
   '{asset} you own, stop loss': '{asset} que tienes, stop loss',
   '{asset} you own, partial stop loss': '{asset} que tienes, stop loss parcial',
@@ -381,9 +378,6 @@ export default {
   'in dollars': 'en dólares',
   'Your orders': 'Tus órdenes',
   'It isn’t there any more: filled or cancelled.': 'Ya no está: se ejecutó o se canceló.',
-  'It can only make your trade smaller': 'Solo puede reducir tu operación',
-  'Stop entry, goes by itself once the price rises there': 'Entrada stop, se envía sola cuando el precio suba hasta ahí',
-  'Stop entry, goes by itself once the price falls there': 'Entrada stop, se envía sola cuando el precio baje hasta ahí',
   'Waits for its price': 'Espera su precio',
   'Trigger price': 'Precio de activación',
   At: 'En',
@@ -447,7 +441,6 @@ export default {
   'Your trades, ideas and copies, exits inside': 'Tus operaciones, ideas y copias, con las salidas',
   'Your trades, exits inside': 'Tus operaciones, con las salidas',
   'Stop losses reached': 'Stop losses alcanzados',
-  'Targets reached': 'Objetivos alcanzados',
   'It is': 'Es',
   'It would be': 'Sería',
   'not counted': 'sin contar',
@@ -461,8 +454,6 @@ export default {
   'Kept by: {keptBy}': 'Custodiado por: {keptBy}',
   'What lies here can’t be read right now.': 'Ahora no se puede leer lo que hay aquí.',
   'Nothing lies here yet.': 'Todavía no hay nada aquí.',
-  '{side}, by its stop': '{side}, por su stop',
-  '{side}, at its target': '{side}, en su objetivo',
   '{side}, liquidated': '{side}, liquidada',
   'No way to add money from outside is open for you right now.': 'Ahora no tienes ninguna vía abierta para añadir dinero desde fuera.',
   'You can send up to {gets} from your trading account.': 'Puedes enviar hasta {gets} desde tu cuenta de trading.',
@@ -730,16 +721,7 @@ export default {
   'This needs your account.': 'Esto necesita tu cuenta.',
   'Open a new review': 'Abrir una revisión nueva',
   'Look at it again': 'Mirarlo de nuevo',
-  'Set the targets': 'Poner los objetivos',
-  'Your targets stand': 'Tus objetivos están puestos',
-  'Change the {what}': 'Cambiar {what}',
-  'Your {what} are changed': '{what}: cambiados',
   'Take the {what} away': 'Quitar {what}',
-  'The {what} are gone': '{what}: quitados',
-  'The {what} is gone': '{what}: quitado',
-  'Set the {what}': 'Poner {what}',
-  'Your {what} stand': '{what}: puestos',
-  'Your {what} stands': 'Puesto: {what}',
   '{replace} of': '{replace} de',
   'Close {part}everything except {names}': 'Cerrar {part}todo excepto {names}',
   'Close {part}everything': 'Cerrar {part}todo',
@@ -812,8 +794,6 @@ export default {
   '{makes} from now': '{makes} desde ahora',
   '– from now': '– desde ahora',
   'Not set yet': 'Todavía sin poner',
-  '{left} has no target.': '{left} no tiene objetivo.',
-  '+ Another target': '+ Otro objetivo',
   'Download tax report': 'Descargar informe de impuestos',
   'No tax reports yet.': 'Todavía no hay informes de impuestos.',
   'Closed futures trades': 'Operaciones de futuros cerradas',
@@ -881,7 +861,6 @@ export default {
     '{length} órdenes siguen en espera en {replace} y pueden abrir operaciones nuevas.',
   'Cancel the {coin} order': 'Cancelar la orden de {coin}',
   'Cancel these {n} orders': 'Cancelar estas {n} órdenes',
-  'This takes your {join} away.': 'Esto quita tu {join}.',
   'stop loss': 'stop loss',
   'stop losses': 'stop losses',
   target: 'objetivo',
@@ -890,4 +869,294 @@ export default {
   Targets: 'Objetivos',
   buy: 'comprar',
   sell: 'vender',
+  'Buys once the mark price rises to the trigger. The exchange holds the order, also with the app closed.':
+    'Compra cuando el precio de marca sube hasta el precio de activación. El exchange guarda la orden, también con la app cerrada.',
+  'Sells once the mark price falls to the trigger. The exchange holds the order, also with the app closed.':
+    'Vende cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con la app cerrada.',
+  '{stopCap} already set here': '{stopCap} ya puesto aquí',
+  'Take profit already set here': 'Take profit ya puesto aquí',
+  'Stop losses and take profits stay, and you can always close.': 'Los stop losses y take profits se quedan, y siempre puedes cerrar.',
+  'Open positions, fees and funding count. Stop losses and take profits stay, and you can always close.':
+    'Cuentan las posiciones abiertas, las comisiones y el funding. Los stop losses y take profits se quedan, y siempre puedes cerrar.',
+  'Open positions, fees and funding count. Stop losses and take profits on your own trades stay, and you can always close.':
+    'Cuentan las posiciones abiertas, las comisiones y el funding. Los stop losses y take profits de tus propias operaciones se quedan, y siempre puedes cerrar.',
+  'One exit still needs it. Close that trade or remove its stop loss and take profit first.':
+    'Una salida todavía lo necesita. Primero cierra esa operación o quita su stop loss y su take profit.',
+  '{uses} exits still need it. Close that trade or remove its stop loss and take profit first.':
+    '{uses} salidas todavía lo necesitan. Primero cierra esa operación o quita su stop loss y su take profit.',
+  'Take back the permission for stop losses and take profits': 'Retirar el permiso para stop losses y take profits',
+  'the change to your {base} stop loss': 'el cambio de tu stop loss de {base}',
+  'the change to your {base} take profit': 'el cambio de tu take profit de {base}',
+  'You have {n} open {kind} excluding stop losses and take profits': 'Tienes {n} {kind} abiertas, sin contar stop losses ni take profits',
+  'Remove take profit': 'Quitar take profit',
+  'Enter each take profit as a price.': 'Escribe cada take profit como precio.',
+  'One take profit per trade here, for the whole size.': 'Aquí, un take profit por operación, para todo el tamaño.',
+  'Set several take profits together on one trade, with no other take profit.':
+    'Pon varios take profits juntos en una sola operación que no tenga otro take profit.',
+  'No open trade for these take profits.': 'No hay ninguna operación abierta para estos take profits.',
+  'The exchange holds the order, also with the app closed.': 'El exchange guarda la orden, también con la app cerrada.',
+  '{said} It didn’t get the stop loss or take profit you asked for. Check it.':
+    '{said} No recibió el stop loss o take profit que pediste. Compruébalo.',
+  '{said} One of them didn’t get the stop loss or take profit you asked for. Check it.':
+    '{said} Una de ellas no recibió el stop loss o take profit que pediste. Compruébalo.',
+  'Set the stop loss and take profit after the coin is bought. Leave them out of this order.':
+    'Pon el stop loss y el take profit después de comprar la moneda. No los incluyas en esta orden.',
+  'Take profit on a coin is a limit sell: “sell {toLowerCase} at …”.':
+    'El take profit de una moneda es una venta límite: “sell {toLowerCase} at …”.',
+  'Your {base} has a linked stop loss and take profit, set on the desk. Cancel that pair there first, then set a new stop loss.':
+    'Tu {base} tiene un stop loss y un take profit vinculados, puestos en el escritorio. Primero cancela ese par allí y luego pon un nuevo stop loss.',
+  'A linked stop loss and take profit was set in {coin} meanwhile. Nothing was sent. Review it again.':
+    'Mientras tanto se pusieron un stop loss y un take profit vinculados en {coin}. No se envió nada. Revísalo de nuevo.',
+  'Its {join} stay with it.': 'Sus {join} siguen con ella.',
+  'Its {join} stays with it.': 'Su {join} sigue con ella.',
+  'stop loss at {shown}': 'stop loss a {shown}',
+  'take profit at {shown}': 'take profit a {shown}',
+  'Your account is frozen, so its stop loss and take profit can’t be changed. You can still close all or part of the trade. Nothing was sent.':
+    'Tu cuenta está bloqueada, así que su stop loss y su take profit no se pueden cambiar. Todavía puedes cerrar la operación entera o una parte. No se envió nada.',
+  'Your account is frozen, so the stop loss and take profit of an open trade can’t be cancelled. You can still close the trade and cancel open orders. Nothing was sent.':
+    'Tu cuenta está bloqueada, así que el stop loss y el take profit de una operación abierta no se pueden cancelar. Todavía puedes cerrar la operación y cancelar órdenes abiertas. No se envió nada.',
+  'INTAFACED places the {guard} at {shown} once it fills.': 'INTAFACED pone el {guard} a {shown} cuando se ejecute.',
+  'INTAFACED places the take profit at {shown} once it fills.': 'INTAFACED pone el take profit a {shown} cuando se ejecute.',
+  'Its stop loss at {shown}': 'Su stop loss a {shown}',
+  'Its take profit at {shown}': 'Su take profit a {shown}',
+  'The new stop loss in {coin} at {shown}': 'El nuevo stop loss en {coin} a {shown}',
+  'The new take profit in {coin} at {shown}': 'El nuevo take profit en {coin} a {shown}',
+  'The old {roleSaid} at {shown} is still open too. Cancel it if only the new one should stay.':
+    'El antiguo {roleSaid} a {shown} sigue abierto también. Cancélalo si solo debe quedar el nuevo.',
+  '{trailShown} trailing stop': 'trailing stop de {trailShown}',
+  'take profit': 'take profit',
+  'take profits': 'take profits',
+  'The take profit at {shown} ends with the order: its share of the fill is below the minimum.':
+    'El take profit a {shown} termina con la orden: su parte de lo ejecutado está por debajo del mínimo.',
+  "{coin} leverage can't be read right now. Nothing was sent. Review it again.":
+    'Ahora no se puede leer el apalancamiento de {coin}. No se envió nada. Revísalo de nuevo.',
+  '{coin} leverage or margin has changed since your review. Nothing was sent. Review it again.':
+    'El apalancamiento o el margen de {coin} cambió desde tu revisión. No se envió nada. Revísalo de nuevo.',
+  'Each has its own {guard} at {shown} and take profit at {shown2}.':
+    'Cada una tiene su propio {guard} a {shown} y take profit a {shown2}.',
+  'No {guard} on these orders. {covers} Each has its own take profit at {shown}.':
+    'Estas órdenes no tienen {guard}. {covers} Cada una tiene su propio take profit a {shown}.',
+  'Each has its own take profit at {shown}, with no {guard}.': 'Cada una tiene su propio take profit a {shown}, sin {guard}.',
+  'No {guard} on these orders. {covers}': 'Estas órdenes no tienen {guard}. {covers}',
+  "{coin} leverage can't be read right now. Try again in a moment.":
+    'Ahora no se puede leer el apalancamiento de {coin}. Inténtalo de nuevo en un momento.',
+  '{shown} is on the wrong side of its own stop loss or take profit':
+    '{shown} está en el lado equivocado de su propio stop loss o take profit',
+  '{its} changes to {leverageSaid}.': '{its} cambia a {leverageSaid}.',
+  '{its} stays at {leverageSaid}.': '{its} sigue en {leverageSaid}.',
+  'Set {coinOf} leverage to {leverageSaid}.': 'Poner el apalancamiento de {coinOf} a {leverageSaid}.',
+  '{coinOf} leverage': 'El apalancamiento de {coinOf}',
+  'Margin held for your open {coinOf} order': 'El margen retenido para tu orden abierta de {coinOf}',
+  'Margin held for your open {coinOf} orders': 'El margen retenido para tus órdenes abiertas de {coinOf}',
+  'Margin held for your {many} open {coinOf} orders': 'El margen retenido para tus {many} órdenes abiertas de {coinOf}',
+  '{those} changes by an unknown amount.': '{those} cambia en un importe desconocido.',
+  '{those} rises by {said} {paidIn}.': '{those} sube en {said} {paidIn}.',
+  '{those} falls by {said} {paidIn}.': '{those} baja en {said} {paidIn}.',
+  '{said} {quote} of its margin is already held for your open sell orders.':
+    '{said} {quote} de su margen ya están retenidos para tus órdenes de venta abiertas.',
+  '{said} {quote} of its margin is already held for your open buy orders.':
+    '{said} {quote} de su margen ya están retenidos para tus órdenes de compra abiertas.',
+  "An old stop is still open in {coin} and wasn't set here. Cancel it where you set it, or it would apply to this trade.":
+    'Un stop antiguo sigue abierto en {coin} y no se puso aquí. Cancélalo donde lo pusiste, o se aplicaría a esta operación.',
+  'The old stop loss or take profit in {coin} is cancelled first.': 'Primero se cancela el stop loss o take profit anterior en {coin}.',
+  'The old stop losses and take profits in {coin} are cancelled first.':
+    'Primero se cancelan los stop losses y take profits anteriores en {coin}.',
+  'An old reduce-only {coin} order is cancelled first.': 'Primero se cancela una orden reduce-only anterior de {coin}.',
+  '{length} old reduce-only {coin} orders are cancelled first.': 'Primero se cancelan {length} órdenes reduce-only anteriores de {coin}.',
+  'if the order fills at {shown}': 'si la orden se ejecuta a {shown}',
+  ': est. loss on this order {leads} {paidIn}, {fees}{beside}{leaps}':
+    ': pérdida est. en esta orden {leads} {paidIn}, {fees}{beside}{leaps}',
+  ': est. loss {leads} {paidIn}, {fees}{beside}{leaps}': ': pérdida est. {leads} {paidIn}, {fees}{beside}{leaps}',
+  'no take profit': 'sin take profit',
+  'take profit {shown}': 'take profit {shown}',
+  'The {name} trails the price.': 'El {name} sigue al precio.',
+  "Your {name} is at {shown} and doesn't trail the price.": 'Tu {name} está a {shown} y no sigue al precio.',
+  'The fixed {name} sent with the order is cancelled. The trailing one is active.':
+    'El {name} fijo enviado con la orden está cancelado. El que sigue al precio está activo.',
+  'The fixed {name} at {shown} sent with the order is still open beside it.':
+    'Junto a él sigue abierto el {name} a {shown}, el fijo que se envió con la orden.',
+  'If the price gaps past {shown}, you can lose more: est. {replace} {paidIn} at {shown2}.':
+    'Si el precio salta más allá de {shown}, puedes perder más: est. {replace} {paidIn} a {shown2}.',
+  'If the price gaps past {shown}, you can lose more.': 'Si el precio salta más allá de {shown}, puedes perder más.',
+  '{Guard} {from} {shown}: est. loss {replace} {paidIn} at current prices, fees included. You can lose more if you enter at the limit or the price gaps past your {guard}.{onward}':
+    '{Guard} {from} {shown}: pérdida est. {replace} {paidIn} a los precios actuales, comisiones incluidas. Puedes perder más si entras en el límite o si el precio salta más allá de tu {guard}.{onward}',
+  '{Guard} {from} {shown}: est. loss on this order {lost} {paidIn}, fees included. {more}{onward}':
+    '{Guard} {from} {shown}: pérdida est. en esta orden {lost} {paidIn}, comisiones incluidas. {more}{onward}',
+  '{Guard} {from} {shown}: est. loss on this order {lost} {paidIn}, fees included. If the price gaps past it, you can lose more than {shown2} {paidIn2}.{onward}':
+    '{Guard} {from} {shown}: pérdida est. en esta orden {lost} {paidIn}, comisiones incluidas. Si el precio salta más allá, puedes perder más de {shown2} {paidIn2}.{onward}',
+  'Placed as {length} orders at the exchange, each with its own {guard} and take profit.':
+    'Se ponen como {length} órdenes en el exchange, cada una con su propio {guard} y take profit.',
+  'Placed as {length} orders at the exchange, each with its own take profit.':
+    'Se ponen como {length} órdenes en el exchange, cada una con su propio take profit.',
+  'Buy {shown} {coin} {how}, once the mark price rises to {shown2}. The exchange holds the order, also with this page closed.':
+    'Comprar {shown} {coin} {how}, cuando el precio de marca suba a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'Buy {shown} {coin} {how}, once the mark price falls to {shown2}. The exchange holds the order, also with this page closed.':
+    'Comprar {shown} {coin} {how}, cuando el precio de marca baje a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'Sell {shown} {coin} {how}, once the mark price rises to {shown2}. The exchange holds the order, also with this page closed.':
+    'Vender {shown} {coin} {how}, cuando el precio de marca suba a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'Sell {shown} {coin} {how}, once the mark price falls to {shown2}. The exchange holds the order, also with this page closed.':
+    'Vender {shown} {coin} {how}, cuando el precio de marca baje a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'INTAFACED places the {join} once it fills.': 'INTAFACED pone el {join} cuando se ejecute.',
+  'If they trigger, {what} loses about {replace} {quote}, fees included.':
+    'Si se activan, {what} pierde unos {replace} {quote}, comisiones incluidas.',
+  'If they trigger, {what} makes about {replace} {quote}, fees included.':
+    'Si se activan, {what} gana unos {replace} {quote}, comisiones incluidas.',
+  'No {guard} on this order.': 'Esta orden no tiene {guard}.',
+  'Nothing closes until the limit fills. Your {stopNoun} is unchanged.':
+    'No se cierra nada hasta que se ejecute el límite. Tu {stopNoun} no cambia.',
+  'Nothing closes until the limit fills.': 'No se cierra nada hasta que se ejecute el límite.',
+  'At the current price the whole trade loses about {replace} {paidIn}, {fees}.':
+    'Al precio actual toda la operación pierde unos {replace} {paidIn}, {fees}.',
+  'At the current price the whole trade makes about {replace} {paidIn}, {fees}.':
+    'Al precio actual toda la operación gana unos {replace} {paidIn}, {fees}.',
+  'At the current price it loses about {replace} {paidIn}, {fees}.': 'Al precio actual pierde unos {replace} {paidIn}, {fees}.',
+  'At the current price it makes about {replace} {paidIn}, {fees}.': 'Al precio actual gana unos {replace} {paidIn}, {fees}.',
+  'At the current price that loses about {replace} {paidIn}, {fees}.': 'Al precio actual eso pierde unos {replace} {paidIn}, {fees}.',
+  'At the current price that makes about {replace} {paidIn}, {fees}.': 'Al precio actual eso gana unos {replace} {paidIn}, {fees}.',
+  "One {coin} stop wasn't set here and can't be moved here. Remove it and set a new one.":
+    'Un stop de {coin} no se puso aquí y no se puede mover aquí. Quítalo y pon uno nuevo.',
+  'Trail {what}, for all of it, starting at {shown}. {trailWords}':
+    'Hacer que {what} siga al precio, para toda la posición, desde {shown}. {trailWords}',
+  'Trail {what}, for {shown} of it, starting at {shown2}. {trailWords}':
+    'Hacer que {what} siga al precio, para {shown} de la posición, desde {shown2}. {trailWords}',
+  'Remove the {nameOf} at {shown} from your {coin} {side}.': 'Quitar el {nameOf} a {shown} de tu {coin} {side}.',
+  'Your {nameOf} no longer trails the price.': 'Tu {nameOf} ya no sigue al precio.',
+  'Your take profit keeps its share: {shown} {coin} at {shown2}.': 'Tu take profit conserva su parte: {shown} {coin} a {shown2}.',
+  'Your take profits keep their shares: {andOf}.': 'Tus take profits conservan sus partes: {andOf}.',
+  'The old take profits {where} are cancelled.': 'Los take profits anteriores {where} están cancelados.',
+  'The old take profit {where} is cancelled.': 'El take profit anterior {where} está cancelado.',
+  'Your old take profits {where} are still open.': 'Tus take profits anteriores {where} siguen abiertos.',
+  'Your old take profit {where} is still open.': 'Tu take profit anterior {where} sigue abierto.',
+  'If its stop loss or take profit is cancelled with the order, the filled part can’t get a new one. You can close that part.':
+    'Si su stop loss o take profit se cancela con la orden, la parte ejecutada no puede recibir uno nuevo. Puedes cerrar esa parte.',
+  '{coin} stop loss at {shown}': 'stop loss de {coin} a {shown}',
+  '{coin} take profit at {shown}': 'take profit de {coin} a {shown}',
+  'Its {join} are cancelled too.': 'Sus {join} también se cancelan.',
+  'Its {join} is cancelled too.': 'Su {join} también se cancela.',
+  'stop losses and take profits': 'stop losses y take profits',
+  "{coin} leverage can't be read right now. Set it yourself.": 'Ahora no se puede leer el apalancamiento de {coin}. Ponlo tú.',
+  'At {x}× your open {coin} orders need {lacks}. Cancel some first, or use higher leverage.':
+    'A {x}× tus órdenes abiertas de {coin} necesitan {lacks}. Cancela algunas primero, o usa más apalancamiento.',
+  'Set a fixed stop loss first. It can trail the price once the order has filled.':
+    'Pon primero un stop loss fijo. Podrá seguir al precio cuando la orden se haya ejecutado.',
+  'Set one take profit for the whole order first. You can split it once the order has filled.':
+    'Pon primero un take profit para toda la orden. Podrás dividirlo cuando la orden se haya ejecutado.',
+  'A stop can trail the price only once the trade is open. Set a fixed price, or trade at market.':
+    'Un stop solo puede seguir al precio cuando la operación ya está abierta. Pon un precio fijo, u opera a mercado.',
+  'This order can fill while you are away. Allow INTAFACED to place the stop loss once it does. The same step agrees to our fee. {feeWords}':
+    'Esta orden puede ejecutarse mientras no estás. Permite que INTAFACED ponga el stop loss cuando eso pase. El mismo paso acepta nuestra comisión. {feeWords}',
+  'This order can fill while you are away. Allow INTAFACED to place the stop loss once it does.':
+    'Esta orden puede ejecutarse mientras no estás. Permite que INTAFACED ponga el stop loss cuando eso pase.',
+  'Your stop loss and take profit already close all of your {coin}, so a limit close for all of it can’t be added. Move take profit instead, or close a part.':
+    'Tu stop loss y tu take profit ya cierran todo tu {coin}, así que no se puede añadir un cierre límite para todo. Mejor mueve el take profit, o cierra una parte.',
+  'Your stop loss and take profit already close all of your {coin}, so a limit close for all of it can’t be added. Close at the market instead, or close a part.':
+    'Tu stop loss y tu take profit ya cierran todo tu {coin}, así que no se puede añadir un cierre límite para todo. Mejor cierra a mercado, o cierra una parte.',
+  'That stop loss is no longer open.': 'Ese stop loss ya no está abierto.',
+  'That take profit is no longer open.': 'Ese take profit ya no está abierto.',
+  'the take profit': 'el take profit',
+  'Set up to {MOST_TARGETS} take profits.': 'Pon hasta {MOST_TARGETS} take profits.',
+  'Your take profits close more than the whole trade. Reduce one.': 'Tus take profits cierran más que toda la operación. Reduce uno.',
+  'Two take profits are at the same price. Move or remove one.': 'Dos take profits están al mismo precio. Mueve o quita uno.',
+  '{closes}, below the exchange’s minimum order. Increase its share, use fewer take profits, or increase the size.':
+    '{closes}, por debajo de la orden mínima del exchange. Aumenta su parte, usa menos take profits o aumenta el tamaño.',
+  'without a take profit': 'sin un take profit',
+  'for the take profit at {shown}': 'para el take profit a {shown}',
+  'Each take profit is a separate order here. The {shown} {coin} {whose} is below the minimum. Increase its share, use fewer take profits, or increase the size.':
+    'Aquí cada take profit es una orden aparte. Los {shown} {coin} {whose} están por debajo del mínimo. Aumenta su parte, usa menos take profits o aumenta el tamaño.',
+  'The other {shown} {coin} has no take profit.': 'Los otros {shown} {coin} no tienen take profit.',
+  'This {guard} is fixed. The existing one still trails the price.': 'Este {guard} es fijo. El que ya existe sigue al precio.',
+  'No take profit: there is no price that far away.': 'Sin take profit: no existe un precio tan lejos.',
+  'Stop losses, take profits and orders are set one market at a time.':
+    'Los stop losses, take profits y órdenes se ponen mercado por mercado.',
+  'At which take profit price?': '¿A qué precio de take profit?',
+  'Which take profit? One order takes one.': '¿Qué take profit? Una orden acepta uno.',
+  'Two different take profits. Keep one.': 'Dos take profits distintos. Deja uno.',
+  'Enter a take profit price.': 'Escribe un precio de take profit.',
+  'Set a stop loss before using R for take profit.': 'Pon un stop loss antes de usar R para el take profit.',
+  'Reading the market. Your take profit comes with it.': 'Leyendo el mercado. Tu take profit viene con él.',
+  'Set different prices for stop loss and take profit.': 'Pon precios distintos para el stop loss y el take profit.',
+  'For a coin you own, set them one at a time: first the stop loss, then the take profit.':
+    'Para una moneda que ya tienes, ponlos uno por uno: primero el stop loss, luego el take profit.',
+  'Take profit on a coin is a limit sell. Cancel that order.': 'El take profit de una moneda es una venta límite. Cancela esa orden.',
+  'stop loss or take profit': 'stop loss o take profit',
+  'A conditional order takes one take profit. Add more once it is open.':
+    'Una orden condicional acepta un take profit. Añade más cuando esté abierta.',
+  'A conditional order takes only a size, a price, a stop loss and a take profit.':
+    'Una orden condicional acepta solo un tamaño, un precio, un stop loss y un take profit.',
+  'take profit to {at}': 'take profit a {at}',
+  'remove stop loss': 'quitar stop loss',
+  'remove take profit': 'quitar take profit',
+  'The permission for stop losses and take profits has ended.': 'El permiso para stop losses y take profits terminó.',
+  'Some stop losses and take profits can’t be read right now.': 'Ahora no se pueden leer algunos stop losses y take profits.',
+  'No stop loss, take profit, order or alert waits for a price.': 'Ningún stop loss, take profit, orden o alerta espera un precio.',
+  '{baseOf} take profits from, {shareCovered} of it': 'Take profits de {baseOf} desde, {shareCovered} de ella',
+  '{baseOf} take profits from': 'Take profits de {baseOf} desde',
+  '{baseOf} take profit, {shareCovered} of it': 'Take profit de {baseOf}, {shareCovered} de ella',
+  '{baseOf} take profit': 'Take profit de {baseOf}',
+  'Stop entry, triggers once the mark price rises there': 'Entrada stop, se activa cuando el precio de marca sube hasta ahí',
+  'Stop entry, triggers once the mark price falls there': 'Entrada stop, se activa cuando el precio de marca baja hasta ahí',
+  'Take profits hit': 'Take profits alcanzados',
+  '{side}, at stop loss': '{side}, en stop loss',
+  '{side}, at take profit': '{side}, en take profit',
+  '{join} not set yet.': '{join}: aún sin poner.',
+  'Set take profits': 'Poner take profits',
+  'Take profits placed': 'Take profits puestos',
+  'Change {what}': 'Cambiar {what}',
+  '{What} changed': '{What}: cambiado',
+  '{What} removed': '{What}: quitado',
+  '{What} placed': '{What}: puesto',
+  '{left} has no take profit.': '{left} no tiene take profit.',
+  '{left} has no take profit': '{left} no tiene take profit',
+  '+ Add take profit': '+ Añadir take profit',
+  'This removes your {join}.': 'Esto quita tu {join}.',
+  'A {stopNoun} or a take profit is missing · Check open orders': 'Falta un {stopNoun} o un take profit · Revisa las órdenes abiertas',
+  'Set {coin} take profits': 'Poner take profits de {coin}',
+  'Set {coin} trailing stop {trailShown}': 'Poner trailing stop de {coin} {trailShown}',
+  'Remove {coin} stop loss and take profit': 'Quitar stop loss y take profit de {coin}',
+  'Set {coin} stop loss and take profit': 'Poner stop loss y take profit de {coin}',
+  'Remove {coin} stop loss, set take profit': 'Quitar stop loss de {coin}, poner take profit',
+  'Remove {coin} take profit, set stop loss': 'Quitar take profit de {coin}, poner stop loss',
+  'no stop loss · TP {shown}': 'sin stop loss · TP {shown}',
+  'no stop loss': 'sin stop loss',
+  '{cash} because it ended at take profit': '{cash} porque terminó en take profit',
+  'Open for {long}, at take profit': 'Abierta durante {long}, en take profit',
+  'Open for {long}, ended at take profit': 'Abierta durante {long}, terminó en take profit',
+  'Pending stop losses, take profits, orders, alerts and transfers.':
+    'Stop losses, take profits, órdenes, alertas y transferencias pendientes.',
+  'Enter a price and a size for each take profit.': 'Escribe un precio y un tamaño para cada take profit.',
+  '{side}, at {stopNoun}': '{side}, en {stopNoun}',
+  'at stop loss': 'en stop loss',
+  'at take profit': 'en take profit',
+  'How you set take profit': 'Cómo poner el take profit',
+  'Set the trigger price. The exchange keeps the take profit active when you close the app. The fill price can differ.':
+    'Pon el precio de activación. El exchange mantiene activo el take profit aunque cierres la app. El precio de ejecución puede ser distinto.',
+  'Type “undo” here. It reverses a stop loss, a take profit, an open order, an alert or a withdrawal that hasn’t left. Fills and sent money can’t be undone.':
+    'Escribe “undo” aquí. Deshace un stop loss, un take profit, una orden abierta, una alerta o un retiro que aún no ha salido. Las ejecuciones y el dinero enviado no se pueden deshacer.',
+  'Hit their stop loss': 'Alcanzan su stop loss',
+  'Hit their take profit': 'Alcanzan su take profit',
+  'take profit at': 'take profit a',
+  'liquidation at': 'liquidación a',
+  'No {guard}es, take profits or liquidations.': 'Sin {guard}es, take profits ni liquidaciones.',
+  ', at take profit {#0}': ', en take profit {#0}',
+  'At take profit {#0}': 'En take profit {#0}',
+  'Hold the order button to send a limit order up to {upTo} straight to the exchange, without a review. Price, stop loss and take profit show above the button. Every other order still opens a review.':
+    'Mantén pulsado el botón de la orden para enviar una orden límite de hasta {upTo} directamente al exchange, sin revisión. El precio, el stop loss y el take profit se ven encima del botón. Cualquier otra orden sigue abriendo una revisión.',
+  'No {guard} or take profit hit': 'No se alcanza ningún {guard} ni take profit',
+  '{list} would be liquidated': '{list}: habría liquidación',
+  'liquidation can’t be ruled out': 'no se puede descartar una liquidación',
+  'Hits stop loss': 'Alcanza el stop loss',
+  'Hits take profit': 'Alcanza el take profit',
+  'No {guard} or take profit is hit.': 'No se alcanza ningún {guard} ni take profit.',
+  'Stop losses and take profits': 'Stop losses y take profits',
+  'hit take profit': 'alcanzó el take profit',
+  'Check take profit price': 'Revisa el precio del take profit',
+  'Buys once the mark price rises to the trigger. The exchange holds the order, also with this page closed.':
+    'Compra cuando el precio de marca sube hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Buys once the mark price falls to the trigger. The exchange holds the order, also with this page closed.':
+    'Compra cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Sells once the mark price rises to the trigger. The exchange holds the order, also with this page closed.':
+    'Vende cuando el precio de marca sube hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Sells once the mark price falls to the trigger. The exchange holds the order, also with this page closed.':
+    'Vende cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Reduce only': 'Solo reducir',
 };
