@@ -4915,15 +4915,17 @@ describe('protected money', () => {
     ['not there yet, and as much came from the wallet', '549', [{ from: '0xANN' }], '2048', 1],
     ['there, and nobody can read what came in', '549', null, '1549', 0],
   ] as const)('counts what trading pays straight into it once: %s', async (_, holds, came, total, flying) => {
+    const readNow = (value: unknown) => ({ ...ok(value), at: Date.now() });
     account('0xann', 'ann', '1000');
+    w.answers.set('b:0xann', readNow([{ asset: 'USDC', free: '1000', locked: '0', total: '1000' }]));
     const [now, asked] = [Date.now(), Date.now() - 40_000];
     const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
     w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
-    w.answers.set('wallet', ok({ block: '20', rows: [], unread: [] }));
-    w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: 1, whole: 20, coins: null, costs: [], rows: [] }));
+    w.answers.set('wallet', readNow({ block: '20', rows: [], unread: [] }));
+    w.answers.set('passage', readNow({ network: 'Test', chainId: 84532, from: 1, whole: 20, coins: null, costs: [], rows: [] }));
     const fees = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '1' } };
     const row = { nonce: '7', asset: 'USDC', amount: '500', destination: SAFE, status: 'pending', askedAt: new Date(asked).toISOString() };
-    w.answers.set('next-withdrawals:0xann', ok([{ ...row, ...fees }]));
+    w.answers.set('next-withdrawals:0xann', readNow([{ ...row, ...fees }]));
     const paidIn = { asset: 'USDC', amount: '499', from: '0xbridge', at: now - 20_000, tx: '0xin', block: 12 };
     const list = came && { came: { since: now - 500_000, assets: ['USDC'], all: came.map((one) => ({ ...paidIn, ...one })) } };
     await joins(says(kept({ chainId: 84532, block: 20, ...list }, holds)));
