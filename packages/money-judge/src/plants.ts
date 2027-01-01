@@ -561,9 +561,10 @@ const GET_PAID: readonly Plant[] = [
   },
   {
     name: 'it is sent before anybody has said yes',
-    file: 'watch.js',
-    from: "AND p.kind = 'pay' AND NOT p.waits AND NOT p.asks",
-    by: "AND p.kind = 'pay' AND NOT p.waits",
+    // Written down as one that nobody has to be asked about. Three places look at that, so one of them alone changes nothing.
+    file: 'buys.js',
+    from: 'by_user = ${payer}, asks = ${no !== null}',
+    by: 'by_user = ${payer}, asks = false',
     beside: true,
   },
   {

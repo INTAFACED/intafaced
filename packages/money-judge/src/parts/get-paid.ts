@@ -1052,6 +1052,7 @@ export class GetPaid implements Part {
     const hash = transaction === null ? null : hexOf(transaction.hash);
     const good =
       hash !== null &&
+      book.mayStand(hash) &&
       book.everMoved(hash).some((m) => usd(m.units) === amount && m.nonce !== null && deal.numbers.includes(lower(m.nonce)));
     book.must('4 receipts', good, () => `${name}: ${state} with ${hash}, and no block ever held that`);
     if (state === 'paid' && hash !== null)

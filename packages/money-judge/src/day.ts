@@ -280,6 +280,16 @@ async function play(options: DayOptions): Promise<Day> {
     for (const s of stations) s.plan(null);
     for (const s of stations) await starts(s);
     await everyPart((part) => part.front.arrive());
+    // Blocks are taken back once more, and then the network stands still. Whatever arrived in one of them has to be said anew by now.
+    const end = new Dice(`day ${seed} end`);
+    if (world.replaceable > 1) {
+      const keep = end.one(['none', 'all', 0.5] as const);
+      await world.replace({ blocks: { upTo: end.whole(1, Math.min(6, world.replaceable - 1)) }, keep });
+      book.replaced = world.seconds;
+    }
+    book.isStill = (await rounds()) && (await rounds()) && (await rounds());
+    if (book.isStill) await everyPart(async (part) => part.reads?.());
+    book.isStill = false;
     // What has less time left than this needn't make it any more: a try that the network turned down a moment ago has to be made again first.
     const soon = BigInt(world.seconds) + 600n;
     const late = new Set(book.deals.filter((d) => d.validBefore <= soon));

@@ -40,6 +40,8 @@ export interface Part {
   begins(): Promise<void>;
   /** After each step: some of what it says is read, and held against the book. */
   looks(): Promise<void>;
+  /** The network stands still, and every service has seen where: all that is said to have arrived is read once. */
+  reads?(): Promise<void>;
   /** What is still under way. Something planned for a day that hasn't come doesn't count, and says so. */
   unsettled(): Promise<string[]>;
   /** Nothing goes wrong any more and everybody has the money: they do what somebody would who wants what they bought. */
