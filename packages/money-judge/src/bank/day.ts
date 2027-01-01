@@ -490,7 +490,9 @@ async function outside(
       await until(
         `${wire.name} is ${wire.stage} and comes to no end`,
         async () => {
-          if (Date.now() - since > 20_000 && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
+          // After many days it has hundreds to ask for before it comes to this one, and with each night to all of them again.
+          const rest = wire.stage === 'arrived' && story.nights.length > 5 ? 90_000 : 20_000;
+          if (Date.now() - since > rest && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
             await night();
             await story.keeps();
             since = Date.now();
