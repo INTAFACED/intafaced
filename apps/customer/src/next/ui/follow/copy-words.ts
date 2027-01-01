@@ -7,7 +7,7 @@ import type { AloneHeld } from '../../plug/alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from '../../plug/follow.ts';
 import type { FollowCopy, NotCopied, TheirTrade } from '../../plug/follow-copy.ts';
 import { when } from '../columns/kit.tsx';
-import { day, dollars, late, many, percent, rangeWords } from './words.ts';
+import { costs, day, dollars, late, many, percent, rangeWords } from './words.ts';
 
 export const COPY_TITLE = 'Copy trader';
 /** Just begun, or its service just started: it asks for them at once, and an answer comes in seconds. */
@@ -66,7 +66,7 @@ export function doesWords(t: FollowTerms, { mostLoss, sharpest }: Pick<FollowAns
     `Copy *new* trades *as soon as they are known*, mostly within seconds.${t.delaySeconds ? ` The estimate assumed ${late(t.delaySeconds)}.` : ''} Existing positions are excluded.`,
     `*No leverage.* Copied positions together never cost more than *${dollars(t.money)}*, even if the trader uses leverage. If their value reaches 2.5 times that, part is sold.`,
     ...(t.stop === null ? [] : [`Every order has a stop loss *${percent(t.stop)} away*.`]),
-    `At a loss of *${dollars(mul(t.money, mostLoss, 'floor'))}*, copying stops permanently and all copied positions close.`,
+    `At a loss of *${costs(mul(t.money, mostLoss, 'ceil'))}*, copying stops permanently and all copied positions close.`,
     // A stop is no promise: how far a price really went in one hour says what can lie beyond it.
     `A gap past a stop loss can increase losses up to the full *${dollars(t.money)}* allocation. ${sharpest ? `While they traded, a price in their markets moved by up to *${percent(sharpest.part, { up: true })} in one hour* (${sharpest.coin}, ${day(sharpest.at)}). The next jump can be larger.` : 'The largest price jump in their markets is unknown.'}`,
     'If the trader may have exited, the copied position closes.',

@@ -1452,7 +1452,7 @@ export default {
   'Gain or loss unclear: {end}.': 'Ganancia o pérdida, no está claro: {end}.',
   'I understand that it may be a loss': 'Entiendo que puede ser una pérdida',
   '*No leverage.* Copied positions together never cost more than *{dollars}*, even if the trader uses leverage. If their value reaches 2.5 times that, part is sold.':
-    '*Sin apalancamiento.* Las posiciones copiadas juntas nunca cuestan más de *{dollars}*, aunque el trader use apalancamiento. Si su valor llega a 2,5 veces eso, se vende una parte.',
+    '*Sin apalancamiento.* Las posiciones copiadas juntas nunca cuestan más de *{dollars}*, aunque el trader use apalancamiento. Si su valor llega a 2.5 veces eso, se vende una parte.',
   'A gap past a stop loss can increase losses up to the full *{dollars}* allocation. The largest price jump in their markets is unknown.':
     'Un salto más allá de un stop loss puede aumentar las pérdidas hasta los *{dollars}* completos. El mayor salto de precio en sus mercados es desconocido.',
   'Waiting for': 'Esperando',
@@ -1552,11 +1552,11 @@ export default {
   'At the traders’ own prices, {less} would have lost you money.': 'A los precios de los traders, {less} te habrían hecho perder dinero.',
   'At the traders’ own prices, none would have lost you money.': 'A los precios de los traders, ninguno te habría hecho perder dinero.',
   '{more} would have made a profit. With fills 0.1% worse, {gone} of those loses it.':
-    '{more} habrían dado ganancias. Con ejecuciones un 0,1% peores, {gone} de esos las pierde.',
+    '{more} habrían dado ganancias. Con ejecuciones un 0.1% peores, {gone} de esos las pierde.',
   '{more} would have made a profit. With fills 0.1% worse, {gone} of those lose it.':
-    '{more} habrían dado ganancias. Con ejecuciones un 0,1% peores, {gone} de esos las pierden.',
+    '{more} habrían dado ganancias. Con ejecuciones un 0.1% peores, {gone} de esos las pierden.',
   '{more} would have made a profit. With fills 0.1% worse, none of those lose it.':
-    '{more} habrían dado ganancias. Con ejecuciones un 0,1% peores, ninguno de esos las pierde.',
+    '{more} habrían dado ganancias. Con ejecuciones un 0.1% peores, ninguno de esos las pierde.',
   'None would have made a profit.': 'Ninguno habría dado ganancias.',
   '{unsure} unclear.': '{unsure} sin claridad.',
   'Of the {length} traders with a known result, {lost} lost money.':

@@ -1683,6 +1683,7 @@ export default {
   'All of it is {x}': 'Todo está {x}',
   'You could spend': 'Podrías gastar',
   'No spendable balance outside Trading': 'No hay saldo para gastar fuera de Trading',
+  'Your money is in Trading. Transfer it out to spend it': 'Tu dinero está en Trading. Transfiérelo para gastarlo',
   'Checking available funds in Trading…': 'Comprobando los fondos disponibles en Trading…',
   'Review {idOf} {stopNoun} at {waitsAt}': 'Revisar el {stopNoun} de {idOf} a {waitsAt}',
   'Available transfer from Trading unknown.': 'No se sabe cuánto se puede transferir desde Trading.',

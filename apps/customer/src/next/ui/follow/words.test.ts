@@ -9,6 +9,7 @@ import {
   aheadOf,
   allDrawnWords,
   apartWords,
+  costs,
   atTheirsWords,
   cannotWords,
   elsewhereWords,
@@ -177,11 +178,11 @@ describe('both ends', () => {
   // Catches: money that holding brought in a list of costs as if it had been paid, and the other way round.
   it('says which way holding went', () => {
     expect(heldWords('0.2182')).toEqual(['Funding received', '+$0.21']);
-    expect(heldWords('-50.129')).toEqual(['Funding paid', '$50.12']);
+    expect(heldWords('-50.129')).toEqual(['Funding paid', '$50.13']);
     expect(heldWords('0')).toEqual(['Funding paid', '$0']);
     // What isn't known is no zero, and a part of it isn't all of it.
     expect(heldWords('0', false)).toEqual(['Funding', 'Unknown']);
-    expect(heldWords('-50.129', false)).toEqual(['Funding paid, as far as known', '$50.12']);
+    expect(heldWords('-50.129', false)).toEqual(['Funding paid, as far as known', '$50.13']);
   });
   // Catches: a gain in green where the lower end is a loss.
   it('have no colour while one of them is a gain and the other a loss', () => {
@@ -207,8 +208,29 @@ describe('a result that looks impossible', () => {
     expect(reasonsOf(holder, terms)?.all[0]).toEqual({
       step: 'exchange_fee',
       words: 'the exchange’s fee, higher than theirs',
-      amount: '$36.11',
+      amount: '$36.12',
     });
+  });
+  // Catches: one fee as $36.11 in the sentence and −$36.12 on its bar (#22443).
+  it('gives each amount the same cents as its bar, and no cost smaller than it was', () => {
+    let seen = 0;
+    for (const a of [holder, scalper, strange])
+      for (const { step } of a.steps) {
+        // Alone, so that it is among the two that are told, whatever its size beside the others.
+        const only = { ...a, steps: a.steps.filter((one) => one.step === step) },
+          told = reasonsOf(only, terms)?.all[0];
+        if (!told) continue;
+        seen++;
+        expect(told.amount).toBe(
+          wayOf(only, terms)
+            .find((one) => one.key === step)!
+            .says.replace(/^[−+]/, ''),
+        );
+      }
+    expect(seen).toBeGreaterThan(5);
+    const fee = (amount: string) => reasonsOf({ ...holder, steps: [{ step: 'exchange_fee', amount }] }, terms)?.all[0]?.amount;
+    expect([fee('-36.1101'), fee('-36.11')]).toEqual(['$36.12', '$36.11']);
+    expect([costs('36.1101'), costs('36.11'), costs('0')]).toEqual(['$36.12', '$36.11', '$0']);
   });
   // Catches: a cost that is said to have spared somebody money.
   it('never calls a cost something that spared them money', () => {

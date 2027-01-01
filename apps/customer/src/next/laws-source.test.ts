@@ -5077,6 +5077,41 @@ live/shared.ts
   =seen → elsewhere
   =takingOf → best
   their entry, #. → entry
+live/spend/index.ts
+  .amount → amount
+  .fee → way.fee ×2
+  .goes → mayLeave
+  .least → least
+  .mayLeave → out
+  .part → amount | value
+  .reaches → open
+  .stop → price
+  .to → to ×2
+  =all → from
+  =amount → amount
+  =back → refill
+  =beside → goes
+  =byName → amount
+  =fee → fee
+  =goesAnyway → promised
+  =isUnsaid → value
+  =lacks → lacks
+  =leftSince → from
+  =may → mayLeave
+  =most → most
+  =moves → amount
+  =noFee → noFee
+  =paid → today.left | today
+  =promised → promised
+  =read → goes
+  =room → day.left
+  =there → value
+  =value → value ×2
+  =valueOf → value
+  =way → to | off.closed
+  at # → stop ×2
+  fromSavings() dec#0 → saved
+  notPromised() dec#0 → saved
 live/spend/plug.ts
   .trading → trading
   paydayAllowed() matchesPayday#0 → value
@@ -8678,6 +8713,37 @@ ui/first/welcome.tsx
   =v → current.value | target.value | target
   Your money → everything
   onClick=<button → open
+ui/follow/copy-words.ts
+  # would have become → money
+  .amount → cut#0:amount
+  .lit → abs#0:total
+  .name → size ×2
+  .reasons → amount
+  .rest → sub#0:amount | cut#0:amount
+  =amount → add#0:amount | add#1:cent
+  =apart → sub#0:byCopy | sub#1:byPage | add#1:amount | sub#0:apart | sub#1:cent
+  =bare → stop
+  =by → sub#0:byCopy | sub#1:byPage
+  =cut → noLess#0:of | noBetter#0:of
+  =total → noBetter#0:made.total | noBetter#0:made
+  =traded → size
+  At a loss of *#*, copying stops permanen → mul·ceil | mul#0:money | mul#1:mostLoss
+  Every order has a stop loss *# away*. → stop
+  From # up to → from
+  Only # → orders.closed
+  Stop loss # away → stop
+  Stop loss # → stop.at ×2 | stop ×2
+  Trader activity can’t be read since # → upTo
+  Your balance is # → abs#0:by
+  at # → price ×2
+  inCents() cmp#0 → rest
+  inCents() cmp#1 → rest
+  inCents() → cut#0:byPage | cut#0:byCopy | amount
+  on #. → terms.money ×2
+  ositions together never cost more than *#*, even where the trader → money
+  oss can increase losses up to the full *#* allocation. → money
+  price in their markets moved by up to *# in one hour* ( → part
+  since # → began
 ui/follow/copy.tsx
   , # still on it → left
   =b → value ×2
@@ -8695,6 +8761,42 @@ ui/follow/copy.tsx
   className=<dd → amount
   disabled=<button → waits ×9
   key=<button → says
+ui/follow/parts.tsx
+  #ch → max·2 | max#1:money.length
+  , and → amount
+  , at worst # → least
+  .width → max·2 | max#1:percent ×2 | max·3
+  : likely #, at worst → left
+  =made → sub#0:left | sub#1:money
+  =span → min·0
+  =tones → gain
+  =up → max·0
+  Begun on #: likely → from
+  Begun on : likely , at worst → from ×2
+  Bought and sold in all → orders.dollars
+  Certain already: → soFar
+  Costs() dollars#0 → least
+  Facts() map#0 → value
+  How much is read, and the time so far → percent
+  It rests on only #, so it may just as well → orders.closed
+  Paid to INTAFACED → paid.app | paid.funding
+  Paid to the exchange → paid.exchange
+  Starts() dollars#0 → left | least
+  Starts() shortDay#0 → from
+  Stop loss → one
+  Your orders → orders.sent
+  an leave: it goes on without you, and the answer waits here. → before | soFar.trades | soFar
+  aria-pressed=<button → size | stop
+  aria-valuenow=How much is read → percent
+  at is . It rests on only #, so it may just as well be luck.# → says
+  className=<dd → sub#0:least | sub#1:money
+  disabled=<button → away ×7
+  from # → enough
+  key=<button → says
+  key=Begun on #: likely #, at worst ### → from
+  of=<Elsewhere → elsewhere
+  onChange=<input → target.value ×2 | target ×2
+  onFocus=<input → target
 ui/follow/words.ts
   # ago → hours
   # ended it on → sub#0:money | sub#1:mul·floor | mul#0:money | mul#1:mostLoss
@@ -8704,7 +8806,7 @@ ui/follow/words.ts
   # to → least ×2
   , a stop loss # away → stop
   , since #, the price → from
-  , which is # on your money. → noBetter#0:onYourMoney | onYourMoney
+  , which is # on your money. → onYourMoney ×2
   .amount → amount
   .known → gain | least
   .least → sub#0:least | sub#1:of
@@ -8716,6 +8818,7 @@ ui/follow/words.ts
   =all → from | to | range.least | range.most
   =at → add#0:at | add#1:amount
   =begins → sub#0:began | sub#1:money
+  =costs → noLess#0:of
   =cut → round·1 | abs#0:of | mul#2:way | round#2:way | abs#0:part
   =dollars → noBetter#0:of
   =down → left | began
@@ -8734,7 +8837,7 @@ ui/follow/words.ts
   =rowTerms → money | days
   =s → noBetter#0:of | max·0
   =signed → neg#0:cut
-  =size → abs#0:of
+  =size → noBetter#0:of
   =termsWords → money | days
   =toldWords → says | unknown
   =took → most
@@ -13574,7 +13677,7 @@ ui/spend/said.ts
   .figure → of.now
   .stop → stop
   =from → value
-  =told → spend.trading
+  =told → spend.trading | spend
   From Trading # · Fee → most
   at # → stop
   on # → due
@@ -14152,6 +14255,7 @@ live/services.ts → 18 | 6
 live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 12
+live/spend/index.ts → 27 | 18
 live/spend/plug.ts → 1 | 0
 live/spend/you-can-spend.feature.ts → 0 | 1
 live/standing.ts → 1 | 0
@@ -14355,7 +14459,9 @@ ui/first/risk.tsx → 3 | 8
 ui/first/scenario.tsx → 8 | 8
 ui/first/trade-risks.tsx → 25 | 11
 ui/first/welcome.tsx → 1 | 13
+ui/follow/copy-words.ts → 0 | 12
 ui/follow/copy.tsx → 17 | 12
+ui/follow/parts.tsx → 6 | 19
 ui/follow/words.ts → 0 | 25
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1

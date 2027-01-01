@@ -30,6 +30,7 @@ import {
   certainWords,
   clockOf,
   count,
+  costs,
   dollars,
   DRAWN,
   ELSEWHERE,
@@ -637,8 +638,8 @@ export function Costs({ look, answer: a }: { look: FollowLook; answer: FollowAns
 export function Paid({ answer: a }: { answer: FollowAnswer }): JSX.Element | null {
   if (!a.paid || !a.orders) return null;
   const all: readonly (readonly [string, string])[] = [
-    ['Paid to the exchange', dollars(a.paid.exchange)],
-    ['Paid to INTAFACED', dollars(a.paid.app)],
+    ['Paid to the exchange', costs(a.paid.exchange)],
+    ['Paid to INTAFACED', costs(a.paid.app)],
     heldWords(a.paid.funding, !a.unsure.includes('funding')),
     ['Your orders', count(a.orders.sent)],
     ['Total volume', dollars(a.orders.dollars)],
