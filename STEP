@@ -1,14 +1,7 @@
 const p = await home('phone');
-await p.page.evaluate(()=>{ for (const k of Object.keys(localStorage)) if (/tell-asks/.test(k)) localStorage.setItem(k,'0'); });
-await p.page.reload(); await p.page.waitForTimeout(7000);
-print(await p.long('DOGE', 500));
-await p.page.waitForTimeout(3000);
-const state = async (label) => print(label, await p.page.evaluate(()=>({mark:window.__mark||null, back:!!document.querySelector('.ph > .scene.back'), bars:[...document.querySelectorAll('.tellme')].map(e=>(e.textContent||'').slice(0,40)+' '+getComputedStyle(e).visibility)})));
-await p.page.evaluate(()=>{ window.__mark = 'same page'; new MutationObserver(ms=>{for (const m of ms) for (const n of m.removedNodes) if (n.classList?.contains('tellme-bar')) window.__gone = (window.__gone||'')+ 'removed@'+Math.round(performance.now())+' ';}).observe(document.body,{childList:true,subtree:true}); });
-await state('sheet open');
-const xs = await p.page.locator('button:visible').evaluateAll(bs=>bs.map(b=>({l:b.getAttribute('aria-label'), t:b.textContent, r:b.getBoundingClientRect()})).filter(b=>b.r.x>320 && b.r.width<60));
-print(xs);
-await p.page.mouse.click(xs[0].r.x+xs[0].r.width/2, xs[0].r.y+xs[0].r.height/2);
-for (const ms of [300, 1000, 3000]) { await p.page.waitForTimeout(ms); await state('after '+ms); }
-print(await p.page.evaluate(()=>window.__gone||'never removed'), p.page.url());
-await p.snap('phone-bar4');
+const state = async (label) => print(label, await p.page.evaluate(()=>({mark:window.__mark||null, gone:window.__gone||null, back:!!document.querySelector('.ph > .scene.back'), bars:[...document.querySelectorAll('.tellme')].map(e=>(e.textContent||'').slice(0,40)+' '+getComputedStyle(e).visibility)})), p.page.url());
+await state('before');
+await p.page.mouse.click(355, 153);
+await p.page.waitForTimeout(2500); await state('after receipt closed'); await p.snap('phone-bar5');
+const b = p.page.getByRole('button', { name: 'Close this page' });
+if (await b.count()) { await b.first().click(); await p.page.waitForTimeout(3000); await state('after coin page closed'); await p.snap('phone-bar6'); }
