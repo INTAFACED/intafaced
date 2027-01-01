@@ -1,7 +1,0 @@
-const g = await page.evaluate(() => { const s = window.__s, r = document.querySelector('canvas[aria-label^="BTC chart"]').getBoundingClientRect(); s.__log = []; const l = s.labels.find((l) => l.kind === 'stop'); return { box: [r.x, r.y, r.width, r.height], h: s.h, l: { at: l.at, left: l.left, right: l.right } }; });
-const size = g.box[3] / g.h, x = g.box[0] + (g.l.left + g.l.right) / 2 * size, y = g.box[1] + g.l.at * size;
-await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 10, { steps: 4 });
-const now = () => page.evaluate(() => { const s = window.__s; return [s.drag?.to, Math.round(s.range.lo), Math.round(s.range.hi)].join(' '); });
-await page.waitForTimeout(400); print('10 px down', await now());
-for (let k = 1; k <= 4; k++) { for (let i = 0; i < 30; i++) await page.mouse.move(x + (i % 2), y + 10); await page.waitForTimeout(250); print(k * 30, 'tiny sideways moves', await now()); }
-await page.mouse.up(); await page.waitForTimeout(500); await page.keyboard.press('Escape');
