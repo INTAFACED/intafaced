@@ -1,4 +1,5 @@
 // Records the screen with the feedback button's own script in real Chrome and Brave on Windows, sends it, and plays back what arrived.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -9,6 +10,16 @@ const { chromium } = createRequire(path.join(process.env.RUNNER_TEMP, 'pw', 'pac
 const PAGE = fs.readFileSync('tooling/beta/beta-tell-page.js');
 fs.mkdirSync('out', { recursive: true });
 let bad = 0;
+const whole = (file) =>
+  spawnSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${file}')`,
+    ],
+    { stdio: 'inherit' },
+  );
 for (const [name, exe] of [
   ['chrome', null],
   ['brave', process.env.WINDOWS_BRAVE],
@@ -37,7 +48,7 @@ for (const [name, exe] of [
     res
       .writeHead(200, { 'content-type': 'text/html', 'permissions-policy': 'camera=(self), microphone=(self), display-capture=(self)' })
       .end(
-        '<!doctype html><title>desk</title><body style="background:#0b0f0e;color:#fff;font:20px sans-serif"><button data-tell>Feedback</button><button id="stop">Stop loss price</button><h1 id="n">0</h1><script>let i=0;setInterval(()=>n.textContent=++i,50)</script><script src="/tell.js"></script>',
+        '<!doctype html><meta charset=utf-8><title>desk</title><body style="background:#0b0f0e;color:#fff;font:20px sans-serif"><button data-tell>Feedback</button><button id="stop">Stop loss price</button><h1 id="n">0</h1><script>let i=0;setInterval(()=>n.textContent=++i,50)</script><script src="/tell.js"></script>',
       );
   });
   const film = () => Buffer.concat([...[...parts].find(([k]) => k.startsWith('video-'))[1]].sort((a, b) => a[0] - b[0]).map(([, b]) => b));
@@ -46,7 +57,7 @@ for (const [name, exe] of [
   const browser = await chromium.launch({
     ...(exe ? { executablePath: exe } : { channel: 'chrome' }),
     headless: false,
-    args: ['--auto-accept-this-tab-capture', '--use-fake-device-for-media-stream', '--start-maximized'],
+    args: ['--auto-accept-this-tab-capture', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--start-maximized'],
   });
   try {
     const ctx = await browser.newContext({ viewport: null, permissions: ['microphone'] });
@@ -73,7 +84,9 @@ for (const [name, exe] of [
     const rec = page.locator('#beta-tell [data-do=film]');
     await rec.click({ timeout: 8000 });
     await wait(3000);
-    await page.locator('#stop').click();
+    whole(`${process.cwd()}/out/${name}-whole-screen.png`);
+    console.log(name, 'pressed record:', JSON.stringify(await say()));
+    await page.locator('#stop').click({ timeout: 8000 });
     await wait(17000);
     console.log(
       name,
