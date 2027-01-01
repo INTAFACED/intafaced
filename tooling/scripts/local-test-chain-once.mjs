@@ -8,7 +8,11 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
-/** Who signed these payments until each stack got a key of its own. What it paid counts as paid, where it is the very same payment. */
+/**
+ * Who signed these payments until each stack got a key of its own. Its key stands in the public code, so anybody could sign under a name with it:
+ * the very same payment counts as paid, and any other one says nothing about this name. Whether a name was asked for with other terms is judged by what
+ * this stack's own key signed, and by the list below.
+ */
 const BEFORE = '0x699e17fc9f24efae71fcf4d011fc0a67f79c95e5';
 const MINTS = '0x0000000000000000000000000000000000ba1d01';
 const ALWAYS = 'f'.repeat(64),
@@ -102,7 +106,7 @@ export function sendOnce(payment) {
   line = mine.catch(() => {});
   return mine;
 }
-async function pay({ ask, mined, token, to, units, key, house }) {
+async function pay({ ask, mined, token, to, units, key, house, old = BEFORE }) {
   const { address: from, hash, named, sign } = await houseOf(house);
   const at = token.address,
     number = numberOf(key),
@@ -114,7 +118,7 @@ async function pay({ ask, mined, token, to, units, key, house }) {
         address: at,
         fromBlock: '0x0',
         toBlock: 'latest',
-        topics: [named('AuthorizationUsed(address,bytes32)'), `0x${word(from)}`, `0x${number}`],
+        topics: [named('AuthorizationUsed(address,bytes32)'), `0x${word(by)}`, `0x${number}`],
       },
     ]);
     if (!said) throw new Error('it was paid, and the chain no longer knows in which transaction');
@@ -128,9 +132,11 @@ async function pay({ ask, mined, token, to, units, key, house }) {
     );
     return same ? said.transactionHash : false;
   };
-  const before = (await madeBefore(from)) ?? ((await madeBefore(BEFORE)) || null);
-  if (before === false) throw new OtherTerms('this key was sent with other terms');
-  if (before) return before;
+  const own = await madeBefore(from);
+  if (own === false) throw new OtherTerms('this key was sent with other terms');
+  if (own) return own;
+  const byOld = await madeBefore(old);
+  if (byOld) return byOld;
   const amount = word(units.toString(16)),
     terms = `${word(from)}${word(to)}${amount}${NEVER}${ALWAYS}${number}`;
   const TYPE = named(

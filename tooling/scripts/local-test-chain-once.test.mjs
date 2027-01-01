@@ -79,6 +79,22 @@ test(
     assert.equal(await holds(), 1_000_000_024n);
     await assert.rejects(sendOnce({ ask, mined, token: { address: TOKEN }, to: ann, units: 1n, key: 'home:six' }), /no key/);
 
+    // What the key before this one paid isn't paid again. Anybody can sign with that key, so another payment of its doesn't take the name away.
+    const former = '66'.repeat(32);
+    const byFormer = (key, to, units) => sendOnce({ ask, mined, token: { address: TOKEN }, to, units, key, house: former });
+    const paidThen = await byFormer('home:then', ann, 8n);
+    const used = `0x${Buffer.from('AuthorizationUsed(address,bytes32)').toString('hex')}`;
+    const { logs } = await ask('eth_getTransactionReceipt', [paidThen]);
+    const topic = await ask('web3_sha3', [used]);
+    const old = `0x${logs.find((one) => one.topics[0] === topic).topics[1].slice(-40)}`;
+    const now = (key, units) => sendOnce({ ask, mined, token: { address: TOKEN }, to: ann, units, key, house: HOUSE, old });
+    assert.equal(await now('home:then', 8n), paidThen);
+    await byFormer('home:taken', ben, 0n);
+    await now('home:taken', 2n);
+    await now('home:taken', 2n);
+    await assert.rejects(now('home:taken', 3n), OtherTerms);
+    assert.equal(await holds(), 1_000_000_034n);
+
     // The chain dies and goes on from its last copy. Nobody asks for anything, and what it had forgotten is there again, once.
     const file = path.join(ownTemp(), 'paid.jsonl');
     const named = (key, amount) => ({ key, to: ann, asset: 'USDC', amount: String(amount) });
@@ -91,12 +107,12 @@ test(
     list.put(named('home:eight', 4));
     await send(named('home:eight', 4));
     assert.equal(await ask('evm_revert', [copy]), true);
-    assert.equal(await holds(), 1_000_000_027n);
+    assert.equal(await holds(), 1_000_000_037n);
     fs.appendFileSync(file, '{"key":"home:ni');
     const after = paidList(file);
     assert.deepEqual(await after.again({ has, pay: send }), { asked: 2, again: 1, failed: 0 });
     assert.deepEqual(await after.again({ has, pay: send }), { asked: 2, again: 0, failed: 0 });
-    assert.equal(await holds(), 1_000_000_031n);
+    assert.equal(await holds(), 1_000_000_041n);
     assert.throws(() => after.put(named('home:eight', 5)), OtherTerms);
     after.put(named('home:nine', 6));
     assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 3, 'a line that was cut off is gone, and the next one is whole');
