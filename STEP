@@ -1,14 +1,10 @@
 const b = async (n = 9000) => (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n).replace(/@\w+/g, '@X');
-const t0 = Date.now(), at = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
-const month = async () => { await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); let m = ''; for (let i = 0; i < 20; i++) { await page.waitForTimeout(2000); m = await b(); if (/It began with/.test(m)) break; } const i = m.indexOf('Month by month'); return m.slice(i, i + 620); };
-globalThis.mm = month;
-await t.out(664); print(at(), 'out');
-print(at(), 'month at first:', await month());
 await page.goto(kit.PUBLIC + '/my/savings'); await kit.settlePage(page);
-const level = page.getByRole('textbox', { name: /^Keep in wallet/ }); await level.waitFor({ timeout: 60000 }); await level.fill('340'); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Turn on savings', exact: true }).click({ timeout: 20000 });
-for (let i = 0; i < 40; i++) { await page.waitForTimeout(1000); if (/One month later/.test(await b()) && /Interest earned/.test(await b())) break; }
-await page.waitForTimeout(6000); print(at(), 'on:', (await b(1500)).slice(50, 700));
-await page.getByRole('button', { name: /One month later/ }).first().click({ timeout: 15000 }); await page.waitForTimeout(5000);
-print(at(), 'a month later:', (await b(1500)).slice(50, 450));
-print(at(), 'month while on:', await month()); await t.snap('while-on');
+await page.getByRole('button', { name: /^Turn off and withdraw all/ }).click({ timeout: 20000 });
+for (let i = 0; i < 45; i++) { await page.waitForTimeout(1000); if (/Turn on savings/.test(await b(1500))) break; }
+const look = async () => { await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); let m = ''; for (let i = 0; i < 20; i++) { await page.waitForTimeout(2000); m = await b(); if (/It began with/.test(m)) break; } await page.waitForTimeout(4000); m = await b(); const c = (w, n) => { const i = m.indexOf(w); return i < 0 ? `NO ${w}` : m.slice(i, i + n); }; return [c('Month by month', 330), c('What moved lately', 330), c('You can spend', 120)].join('\n   '); };
+print('after off:', await look()); await t.snap('after-off');
+await page.waitForTimeout(25000); print('again, loaded anew:', await look());
+print('correction anywhere:', /Correction|found only later/.test(await b()));
+const phone = await home('phone'); await phone.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(phone.page); await phone.page.waitForTimeout(9000);
+const p = (await phone.page.locator('body').innerText()).replace(/\s+/g, ' ').replace(/@\w+/g, '@X'); const i = p.search(/Month by month|It began with|January 2027/); print('phone:', i < 0 ? 'no month on this page; correction: ' + /Correction/.test(p) : p.slice(i, i + 400)); await phone.snap('phone');
