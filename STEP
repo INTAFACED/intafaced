@@ -1,10 +1,15 @@
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.ask('import my hyperliquid account');
-await page.getByRole('button', { name: /^Open/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: 'Your account', exact: true }).filter({ visible: true }).last().click(); await page.waitForTimeout(1500);
+const look = page.getByRole('button', { name: /First look/ }).filter({ visible: true }).first();
+if (!(await look.count())) { await t.snap('you'); print(await page.getByRole('button').filter({ visible: true }).allInnerTexts()); }
+else {
+await look.click(); await page.waitForTimeout(2000);
 const book = page.locator('.ft-alt button').filter({ visible: true }).first();
-await book.waitFor({ timeout: 25000 }).catch(() => print('no book'));
+await book.waitFor({ timeout: 20000 }).catch(() => print('no book'));
 await t.snap('import');
-if (await book.count()) { await book.click(); await page.waitForTimeout(5000); await t.snap('read');
+if (await book.count()) { await book.click();
 const copy = page.getByRole('button', { name: 'Copy it here', exact: true });
-if (await copy.count()) { await copy.click(); await page.waitForTimeout(8000); }
-await t.snap('copied'); print((await page.locator('body').innerText()).slice(0, 700)); }
+await copy.waitFor({ timeout: 12000 }).catch(() => print('no question'));
+if (await copy.count()) await copy.click();
+await page.waitForTimeout(6000);
+await t.snap('copied'); print((await page.locator('body').innerText()).slice(0, 500)); } }
