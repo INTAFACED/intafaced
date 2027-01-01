@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","ETH short is open, filled 0.3094 at 1,616.0, stop loss covers all of it at 1,647.6. Good. Let me close this and see it on the chart."]);
+await globalThis.nc.do(print, ["press","709","658"]);
