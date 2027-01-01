@@ -1,4 +1,8 @@
-await page.getByRole('button', { name: /^Alerts on this device/ }).click(); await page.waitForTimeout(8000);
-await t.snap('l-on');
+await page.waitForTimeout(8000);
+const code = (await kit.phone()).filter(m => m.kind === 'notify.channel.verify').at(-1).body.match(/\b\d{6}\b/)[0];
+const box = page.getByRole('textbox').last();
+const had = await page.getByRole('textbox').count();
+if (had) { await box.fill(code); await box.press('Enter'); await page.waitForTimeout(4000); }
+await t.snap('l-on2');
 const s = await page.locator('body').innerText();
-return { s: s.slice(s.indexOf('What happened')), phone: await kit.phone() };
+return { had, s: s.slice(s.indexOf('What happened')) };
