@@ -226,7 +226,8 @@
   }
 }
 /* Paying out stands behind taking money in. */
-.till-today > .press {
+.till .till-today > .press {
+  width: calc(100% - 16px);
   margin-inline: 8px;
   justify-content: center;
 }
@@ -240,6 +241,7 @@
 }
 .till-done {
   min-height: 44px;
+  padding-inline: 8px;
   color: var(--w2);
   &:hover {
     color: var(--w1);
