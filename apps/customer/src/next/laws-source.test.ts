@@ -13524,6 +13524,8 @@ ui/rooms/pay/invoice.tsx
   =similar → due
   =useSpending → amount | spend
   Due → due
+  From savings · → is
+  From your wallet · → sub#0:all | sub#1:is
   Only $# can still be set aside t → left
   Only $# more can leave Spending → left
   off=<Hold → left
@@ -14806,7 +14808,7 @@ live/rooms/limits/limits.feature.ts → 0 | 1
 live/rooms/passes/closed.ts → 2 | 0
 live/rooms/passes/index.ts → 5 | 8
 live/rooms/pay/abroad.ts → 0 | 5
-live/rooms/pay/bank.ts → 0 | 2
+live/rooms/pay/bank.ts → 0 | 3
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
