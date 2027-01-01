@@ -30,6 +30,15 @@ pub struct BillToNewPayee {
     pub set_up_at: String,
 }
 
+/// A code with the name of somebody's shop pays another number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherShopNumber {
+    pub user_id: String,
+    pub name: String,
+    pub number: String,
+    pub yours: String,
+}
+
 /// The time to pay a bill ran out before the bank took it, and the bank has confirmed that nothing left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BillExpired {
@@ -115,6 +124,26 @@ impl Notices<'_> {
                 ("assetId", Json::str(n.asset_id.clone())),
                 ("leavesAt", Json::str(n.leaves_at.clone())),
                 ("setUpAt", Json::str(n.set_up_at.clone())),
+            ]),
+            valid,
+        )
+    }
+
+    /// Once for each number, however often its code is scanned.
+    pub fn other_shop_number(&self, n: &OtherShopNumber) -> Result<(), String> {
+        let valid = is_guid(&n.user_id)
+            && between(&n.name, 128)
+            && between(&n.number, 32)
+            && between(&n.yours, 32);
+        self.publish(
+            "otherShopNumber",
+            "intafaced.bank.shop_number.disputed",
+            &format!("bank.shop_number:{}:{}", n.user_id, n.number),
+            Json::obj([
+                ("userId", Json::str(n.user_id.clone())),
+                ("name", Json::str(n.name.clone())),
+                ("number", Json::str(n.number.clone())),
+                ("yours", Json::str(n.yours.clone())),
             ]),
             valid,
         )

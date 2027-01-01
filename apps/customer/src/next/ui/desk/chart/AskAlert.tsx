@@ -1,6 +1,7 @@
 /** An alert on what was pressed on the chart: a study, or a line somebody drew. */
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Market } from '../../../plug';
+import { goesSays } from '../../../base/alerts';
 import { roomOf } from '../../../base/size';
 import { Condition } from '../../alerts/Condition';
 import { onLine, onStudy } from '../../alerts/draft';
@@ -53,7 +54,7 @@ export function AskAlert({ x, y, on, step, m, close }: AskedAlert & { m: Market;
         }}
         done={(a) => {
           close();
-          tell(`Alert set: ${m.base} ${a.on?.says ?? `at ${a.price}`}`, true);
+          tell(`Alert set: ${m.base} ${a.on ? goesSays(a.on, true) : `at ${a.price}`}`, true);
         }}
       />
     </div>

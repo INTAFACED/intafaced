@@ -1,5 +1,5 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
-import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
+import { alertSubtext, hasPlace, isOpen, followsName, goesSays } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
 import { openPart } from '../../base/cover.ts';
@@ -1684,7 +1684,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           done={(x) => {
             gone(false);
             tell({
-              words: `${ALERT_SET} · ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}`,
+              words: `${ALERT_SET} · ${a?.name ?? id}, ${x.on ? goesSays(x.on, true) : `at ${priced(m, x.price)}`}`,
               good: true,
               alert: true,
             });

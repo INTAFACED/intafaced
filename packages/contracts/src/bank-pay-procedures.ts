@@ -103,6 +103,7 @@ const dollars = z.string().regex(/^\d+(?:\.\d+)?$/);
 const shopCode = z.string().regex(/^[\x20-\x7e]{20,512}$/);
 const sampleCode =
   '00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004Ubud63042934';
+const numberEnd = z.string().regex(/^[0-9A-Z]{4}$/);
 export const BANK_PAY_SHOP = defineProcedure({
   ...write,
   name: 'bank.bankPay.shop',
@@ -116,6 +117,8 @@ export const BANK_PAY_SHOP = defineProcedure({
         name: z.string(),
         city: z.string(),
         tail: z.string().length(4),
+        // This name and town are known here by a number that ends so, and the code has another: it may be somebody else's.
+        usual: numberEnd.nullable(),
         minor: unit.nullable(),
         // One bill, which can be paid once. `taken`: somebody has. `paid`: this person's own payment of it.
         once: z.boolean(),
@@ -419,6 +422,8 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     previousPayment: id.optional(),
     previousInvoice: z.union([id, z.literal('first')]).optional(),
     shopCode: shopCode.optional(),
+    /** The end of the number they were told this shop is known by, where the code has another. */
+    warned: numberEnd.optional(),
     billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,

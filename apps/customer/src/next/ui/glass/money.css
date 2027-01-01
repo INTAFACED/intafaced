@@ -3228,3 +3228,85 @@
     width: 60px;
   }
 }
+
+/* What the places need is measured against the room they really have: a fourth line in the sum above them takes it away in a tall window too. What doesn't fit
+   gives way in this order: savings and what somebody sells share a line, then a wallet of its own purpose stands only in the bar above, which opens it as well. */
+@media (min-width: 1161px) {
+  .money .f-right {
+    container: places / size;
+  }
+  @container places (max-height: 604px) {
+    .money .people {
+      flex: 0 1000 auto;
+      min-height: 32px;
+    }
+    /* A person is there whole or not at all. */
+    .money .people .title {
+      height: 32px;
+    }
+    .money .people .p-in {
+      display: flex;
+      flex-flow: column wrap;
+      align-content: flex-start;
+      /* The first of a column is never sent to the next one, so it is this, and not a person. */
+      &::before {
+        content: '';
+        width: 100%;
+        height: 0.1px;
+      }
+    }
+    .money .p-one {
+      width: 100%;
+      flex: none;
+      height: 36px;
+    }
+    .money .m-pair:has(.aparts + .aparts) {
+      display: flex;
+      gap: 11px;
+      margin-top: 11px;
+      & .aparts {
+        flex: 1 1 0;
+        min-width: 0;
+        margin-top: 0;
+      }
+      /* It has a name and no amount. The rest is for the one that has both. */
+      & .aparts:has(.sells) {
+        flex: 0 0 132px;
+      }
+      & .v-head {
+        height: 46px;
+        padding-inline: 6px;
+      }
+      & .v-head > button {
+        padding-inline: 6px;
+      }
+      & .v-head small {
+        display: none;
+      }
+      & .v-head strong {
+        font-size: 15px;
+        padding-inline-end: 6px;
+      }
+    }
+    .money .f-right > .aparts:has(.vessel:nth-child(3)) {
+      display: none;
+    }
+  }
+  @container places (max-height: 528px) {
+    .money .f-right > .aparts {
+      display: none;
+    }
+  }
+  @container places (max-height: 462px) {
+    .money .f-right :is(.outside, .wallet),
+    .money .f-right.pays .people {
+      margin-bottom: 22px;
+    }
+  }
+  /* The form beside it takes every amount, these three as well. */
+  @container places (max-height: 304px) {
+    .money .vessel.spending .v-in > :not(.v-head) {
+      display: none;
+    }
+  }
+}

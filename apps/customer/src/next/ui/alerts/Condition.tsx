@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { studyOf } from '@intafaced/conditions';
+import { goesSays } from '../../base/alerts.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
 import { still } from '../../base/known.ts';
 import type { Candle, Known, Market, Plug } from '../../plug.ts';
@@ -366,7 +367,7 @@ export function Condition({ plug, market, first, edits, done, waits, close }: Co
       <p className="cond-says">
         {watch ? (
           <b>
-            {market.base} {saysOf(watch)} {reached ? '' : whenOf(watch)}
+            {market.base} {goesSays({ watch, says: saysOf(watch) }, true)} {reached ? '' : whenOf(watch)}
           </b>
         ) : (
           <b>

@@ -4,9 +4,10 @@ export default {
   called: ['qris', 'scan to pay', 'pay a shop', 'rupiah'],
   for: 'Scan an Indonesian till’s code and pay from dollars. The shop gets rupiah.',
   never: [
-    'Price, rate and rounding stand there before the hold. One bill is paid once.',
-    'Each payment ends as paid, not paid or money back. Told to pay another way, they get it back.',
-    'Two payments without an answer stop new ones, and Pay says so before a scan.',
+    'Price, rate and rounding stand before the hold. One bill is paid once.',
+    'A payment ends as paid, not paid or money back.',
+    'Two payments without an answer stop new ones.',
+    'A known name with another number is said before the hold. The shop hears of it.',
     'Every screen says SIMULATED MONEY, NOT A REAL PAYMENT. A real shop’s code is refused before a hold.',
   ],
   reads: ['spendable'],
@@ -21,6 +22,7 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/ui/rooms/pay/shop-pay.test.tsx',
+    'crates/svc-bank/tests/shop_number_db.rs',
     'crates/svc-bank/tests/shop_payments_db.rs',
     'crates/svc-bank/tests/shop_sure_ends_db.rs',
     'packages/pretend-rails/src/shops.test.mjs',

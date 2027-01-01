@@ -13,6 +13,7 @@ import { PUSH_NEEDS_CODE } from '../../plug/person.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
+import { goesSays } from '../alerts.ts';
 import { firstLook, pageNow } from '../first-look.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
@@ -485,7 +486,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     one('alert', 'Set a price alert', 'alarm notify tell me when price', { to: 'line', text: 'alert ' });
     for (const a of val(d.alerts.read())?.list ?? []) {
       const m = names.by.get(a.market),
-        at = a.on ? a.on.says : m ? price(a.price, m.priceStep(a.price)) : a.price,
+        at = a.on ? goesSays(a.on) : m ? price(a.price, m.priceStep(a.price)) : a.price,
         base = m ? label(m, names.by) : a.market,
         paused = a.state === 'paused' || a.state === 'stopped';
       const change = async (p: string): Promise<Do> => {
