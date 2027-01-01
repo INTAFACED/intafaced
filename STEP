@@ -1,29 +1,30 @@
-// The stand-in device: `says` is what the browser's question is answered with.
-globalThis.standIn = async (page, { says = 'granted', ua, home = false, id = 'test-phone-of-a-walk' } = {}) => {
-  await page.addInitScript(({ says, ua, home, id }) => {
-    if (window.walkOn) return; window.walkOn = 1;
-    const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/' + id, options: {}, expirationTime: null,
-      toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } }; },
-      getKey(n) { return new Uint8Array(n === 'auth' ? 16 : 65).buffer; }, async unsubscribe() { sessionStorage.removeItem('walk-push'); return true; } };
-    if (typeof PushManager !== 'undefined') {
-      PushManager.prototype.subscribe = async function (o) { sub.options = o ?? {}; sessionStorage.setItem('walk-push', '1'); return sub; };
-      PushManager.prototype.getSubscription = async function () { return sessionStorage.getItem('walk-push') ? sub : null; }; }
-    let now = sessionStorage.getItem('walk-perm') ?? 'default';
-    Object.defineProperty(Notification, 'permission', { get: () => now });
-    Notification.requestPermission = async () => { now = window.walkSays ?? says; sessionStorage.setItem('walk-perm', now); window.walkAsked = (window.walkAsked ?? 0) + 1; return now; };
-    if (ua) Object.defineProperty(navigator, 'userAgent', { get: () => ua });
-    if (home) Object.defineProperty(navigator, 'standalone', { get: () => true });
-  }, { says, ua, home, id });
-  await page.reload(); await page.waitForTimeout(6000);
-};
-// What the service worker does when the push comes: it hands its words to the page.
-globalThis.arrives = (page, body) => page.evaluate((body) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body } })), body);
-globalThis.tellText = (page) => page.evaluate(() => [...document.querySelectorAll('.tellme')].map((e) => (e.className + ' [' + getComputedStyle(e).visibility + '] ' + e.innerText).replace(/\n+/g, ' | ')));
-await standIn(page, { id: 'walk-price' });
-await t.long('ETH', 300); await page.waitForTimeout(2500);
-await page.locator('.tellme button').filter({ hasText: 'Yes, tell me' }).first().click({ timeout: 8000 }); await page.waitForTimeout(3500);
-await arrives(page, kit.phone().at(-1)?.body); await page.waitForTimeout(2500);
-const n = kit.phone().length;
-await t.long('BTC', 120000, { leverage: 20, stop: false });
-for (let i = 0; i < 30 && !kit.phone().slice(n).some((x) => x.kind === 'trade.fill'); i++) await new Promise((r) => setTimeout(r, 1000));
-print(JSON.stringify(kit.phone().slice(n).map((x) => [x.title, x.body, x.quiet?.body])));
+for (const [j,screen] of [t,await home('phone')].entries()){
+ const p=screen.page
+ const price=j?89000:90000
+ await screen.go('/home')
+ const response=await screen.ask(j?'alert btc 89000':'alert me when bitcoin is near 90000')
+ print({initial:response.slice(0,188)})
+ await p.getByRole('combobox').filter({visible:true}).last().press('Enter')
+ await p.waitForTimeout(850)
+ const submit=p.getByRole('button',{name:/^Set (price alert|the alert)/}).filter({visible:true}).last()
+ if (await submit.isVisible()) await submit.click({timeout:2500})
+ await p.waitForTimeout(1000)
+ const all=await p.locator('body').innerText()
+ const at=all.indexOf('Alert set')
+ print({saved:at>=0,what:at>-1?all.slice(at,at+227):all.slice(-372)})
+ await screen.snap('alert-result')
+ if(j&&at<0){
+  await screen.go('/coin/BTC')
+  await p.waitForTimeout(500)
+  const press=p.getByRole('button',{name:/^(Set price alert|Alert|Set alert|Price alert|Tell me)/}).filter({visible:true}).first()
+  if(await press.isVisible()){
+   await press.click()
+   const box=p.locator('.sh-body input').filter({visible:true}).first()
+   await box.fill(String(price),{timeout:3000})
+   await submit.click({timeout:3000})
+   await p.waitForTimeout(750)
+   print((await p.locator('body').innerText()).slice(-505))
+   await screen.snap('coin-alert')
+  } else print((await p.locator('body').innerText()).slice(-300))
+ }
+}
