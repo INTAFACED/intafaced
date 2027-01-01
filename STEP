@@ -1,14 +1,17 @@
-const sweep = (css) => page.evaluate((css) => {
+const sweep = (css) => page.evaluate(async (css) => {
+  const two = () => new Promise((ok) => setTimeout(ok, 40));
   const st = document.createElement('style'); st.textContent = css; document.head.append(st);
   const s = document.querySelector('.money .m-spend'), right = document.querySelector('.money .f-right'), was = right.className, out = [];
+  document.getElementById('x')?.remove();
   const add = document.createElement('p'); s.append(add);
-  const q = (x) => document.querySelector('.money ' + x)?.getBoundingClientRect();
-  for (const pays of [false, true]) { right.classList.toggle('pays', pays); let first = null, line = '';
-    for (let h = 0; h < 200; h += 2) { add.style.height = h + 'px'; const end = Math.max(...[...right.querySelectorAll('.pane')].map((e) => e.getBoundingClientRect().bottom));
-      if (end > q('.flow').bottom + 0.5 && first === null) { first = h; line = `first overflow: total ${q('.m-total').height.toFixed(0)} places ${q('.f-right').height.toFixed(1)}`; } }
-    out.push(`pays ${pays}: ${line || 'never'}; at 198 places ${q('.f-right').height.toFixed(0)}`); add.style.height = '0px'; }
-  const kids = [...right.children].map((e) => Math.round(e.getBoundingClientRect().height)).join(',');
-  add.remove(); st.remove(); right.className = was; return `${innerWidth}x${innerHeight} kids ${kids}\n` + out.join('\n'); }, css);
+  const q = (x) => document.querySelector('.money ' + x).getBoundingClientRect();
+  for (const pays of [false, true]) { right.classList.toggle('pays', pays); const bad = []; let hid = null, fill = null;
+    for (let h = 0; h < 180; h += 9) { add.style.height = h + 'px'; await two();
+      const end = Math.max(...[...right.querySelectorAll('.pane')].map((e) => e.getBoundingClientRect().bottom)), T = q('.m-total').height.toFixed(0);
+      if (end > q('.flow').bottom + 0.5) bad.push(`${T}:${(end - q('.flow').bottom).toFixed(0)}`);
+      if (!q('.m-pair .aparts').height && !hid) hid = T; if (!document.querySelector('.money .spending .v-fill')?.offsetHeight && !fill) fill = T; }
+    out.push(`pays ${pays}: over ${bad.join(' ') || 'never'}; fill goes at ${fill}; pair goes at ${hid}`); }
+  add.remove(); st.remove(); right.className = was; return `${innerWidth}x${innerHeight}\n` + out.join('\n'); }, css);
 const CSS = `/* Between the lowest windows and the tall ones the sum above can take several lines more, as it does for whoever has bills, savings and trades. Then the
    wallet's lower lines give way, and after them the three amounts of spending, so that savings and Get paid stand whole above the months. */
 @media (min-width: 1161px) and (min-height: 861px) {
@@ -34,10 +37,7 @@ const CSS = `/* Between the lowest windows and the tall ones the sum above can t
     }
   }
 }`;
-for (const [w, h] of [[1440, 900], [1440, 862], [1440, 940], [1710, 980], [1280, 900], [2560, 1100]]) {
-  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(700);
-  print('FIX ' + await sweep(CSS)); }
-await page.setViewportSize({ width: 1440, height: 900 });
-await page.evaluate(() => { const a = document.createElement('p'); a.id = 'x'; a.style.height = '100px'; document.querySelector('.money .m-spend').append(a); });
-await page.waitForTimeout(500); await t.snap('tall-main');
-await page.addStyleTag({ content: CSS }); await page.waitForTimeout(500); await t.snap('tall-fix');
+await page.goto('/money'); await page.waitForTimeout(6000);
+for (const [w, h] of [[1440, 900], [1440, 862], [1440, 940], [1710, 980], [1280, 900]]) {
+  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(500);
+  print((h === 900 && w === 1440 ? 'MAIN ' + await sweep('') + '\n' : '') + 'FIX ' + await sweep(CSS)); }
