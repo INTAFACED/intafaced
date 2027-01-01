@@ -1,21 +1,20 @@
-const f = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-print(await t.long('BTC', 1200, { stop: false }));
-const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
-await f.windowsAway(page);
-await form.getByRole('button',{name:'Buy / Long',exact:true}).click();
-await form.getByRole('button',{name:'market',exact:true}).click();
-await f.sizeIn(form,'base');
-await form.getByRole('textbox',{name:'Size'}).fill('0.06');
-await form.getByRole('checkbox',{name:/^Stop loss$/}).uncheck();
-await form.getByRole('checkbox',{name:'Spread over time',exact:true}).check();
-await form.getByRole('spinbutton',{name:'Minutes',exact:true}).fill('30');
-const act = f.theTrade(page);
-const review = await f.review(act);
-print(review);
-if (!review.sends) throw Error('Spread unavailable');
-await f.send(act);
-print(await f.answer(act));
-await f.windowsAway(page);
-const running = await f.spreadShown(page,'BTC-PERP');
-print(await running.innerText({timeout:20000}));
-print(await t.snap('order'));
+for (const size of ['laptop','phone']) {
+  const tester = await home(size);
+  const p = tester.page;
+  const phone = size === 'phone';
+  const row = p.getByText(/Buy BTC spread.*left/).filter({visible:true}).first();
+  await row.waitFor({timeout:20000});
+  await row.scrollIntoViewIfNeeded();
+  print([size, 'Upcoming',await row.innerText()]);
+  print(await tester.snap('upcoming'));
+  if (!phone) await p.keyboard.press('Control+k');
+  const input=p.getByRole('combobox').filter({visible:true}).last();
+  const answer=p.locator('.found, .inkbody').filter({visible:true}).last();
+  for (const query of ['my orders','what do i have open']) {
+    await input.fill(query);
+    await answer.getByText(/Buy BTC spread/).first().waitFor({timeout:15000});
+    await kit.wait(500);
+    print([size, query,await answer.innerText()]);
+    print(await tester.snap(query.replaceAll(' ','-')));
+  }
+}
