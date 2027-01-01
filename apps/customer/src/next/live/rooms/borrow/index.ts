@@ -18,11 +18,11 @@ const LOOKS_MS = 10_000,
   /** How often it asks what became of something nobody answered, and how long somebody waits for that on this page. */
   SETTLES_MS = [500, 1_500, 3_000, 5_000];
 const no = (refused: string, words: string): Refused => ({ refused, words });
-export const AWAY = 'This can’t be read right now. We keep trying.';
+export const AWAY = 'This can’t be read right now. We’ll keep checking.';
 const NOTHING = 'Nothing changed.';
-const UNSURE = no('next.loan_unsure', 'The exchange hasn’t said yet whether that worked. We keep asking, and nothing is done twice.');
-const CHANGED = no('next.loan_changed', `Your loan changed after you opened this. Look at it again, then press. ${NOTHING}`);
-const DIFFERS = no('next.not_what_was_asked', 'Your wallet was handed something else than you read here. Nothing was signed.');
+const UNSURE = no('next.loan_unsure', 'Request unconfirmed. We’ll keep checking, and nothing is done twice.');
+const CHANGED = no('next.loan_changed', `Your loan changed after you opened this. Review it again. ${NOTHING}`);
+const DIFFERS = no('next.not_what_was_asked', 'The request doesn’t match what you reviewed. Nothing was signed.');
 
 export function createBorrow(
   deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave'> & {
@@ -77,7 +77,7 @@ export function createBorrow(
       }
       if (state === 'refused' || state === 'never_sent' || state === 'lapsed') {
         note(owner, null);
-        return why ?? no('next.loan_not_done', `That didn’t happen. ${NOTHING}`);
+        return why ?? no('next.loan_not_done', `Request failed. ${NOTHING}`);
       }
       await wait(ms);
     }
@@ -90,7 +90,7 @@ export function createBorrow(
       return result.outcome.accepted ? null : no(result.outcome.refusal.code, said(result.outcome.refusal.detail, NOTHING));
     }
     if (result.kind === 'unknown') return settle(owner, open);
-    if (result.kind === 'rejected') return settle(owner, open, no('next.wallet_rejected', `You turned it down in your wallet. ${NOTHING}`));
+    if (result.kind === 'rejected') return settle(owner, open, no('next.wallet_rejected', `You declined in your wallet. ${NOTHING}`));
     if (result.kind === 'waiting') return no('next.wallet_waiting', `Another request is still open in your wallet. ${NOTHING}`);
     // Only the book of our service proves that something signed never went out. Asking also takes it back for good.
     return settle(owner, open, no(('code' in result && result.code) || 'next.refused', said(result.message, NOTHING)));
@@ -100,13 +100,12 @@ export function createBorrow(
   async function does(changes: number, make: (key: string, loan: Loan['value']) => Asked | Refused): Promise<Refused | null> {
     const [user, owner, who] = [userId.read(), address.read(), whose()];
     if (user === null) return no('next.signed_out', 'Sign in first.');
-    if (owner === null) return no('next.no_wallet', 'Open your wallet first: it signs.');
+    if (owner === null) return no('next.no_wallet', 'Open your wallet first to sign.');
     const done = await alone(owner, async (): Promise<Refused | null> => {
       const before = kept(owner);
       if (before) {
         const why = await settle(owner, before);
-        if (why === null)
-          return no('next.loan_done_before', 'What you asked for before is done. Look at it, then press again if you want more.');
+        if (why === null) return no('next.loan_done_before', 'Your last request went through. Review it before you start another.');
         if (kept(owner)) return why;
       }
       // Asked anew right before it is signed, so that it is about what is there now.
@@ -136,7 +135,7 @@ export function createBorrow(
     });
     again(keyOf(owner));
     moved();
-    return done ? done.done : no('next.elsewhere', 'Your wallet is busy with something in another tab. Finish that first.');
+    return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
   }
 
   return {
@@ -144,9 +143,9 @@ export function createBorrow(
     now: live(
       (get) => `${get(userId) ?? ''} ${get(address) ?? ''}`,
       (get): Answer<BorrowNow> => {
-        if (get(userId) === null) return { missing: 'unread', why: 'Sign in to see it.', over: true };
+        if (get(userId) === null) return { missing: 'unread', why: 'Sign in to see your loan.', over: true };
         const owner = get(address);
-        if (owner === null) return { missing: 'unread', why: 'Open your wallet to see it.' };
+        if (owner === null) return { missing: 'unread', why: 'Open your wallet to see your loan.' };
         const [one, mayLeave] = [get(loanOf(owner)), get(deps.mayLeave)];
         if (!one.data) return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
         const { asset, owed, charged, changes, yearly, most, least, coins, sells } = one.data.value;
@@ -200,7 +199,7 @@ export function createBorrow(
     repay: ({ amount: wanted, changes }) =>
       does(changes, (moveKey, loan) => {
         const owed = dec(loan.owed) ?? ZERO;
-        if (owed === ZERO) return no('next.loan_none', 'You owe nothing here any more.');
+        if (owed === ZERO) return no('next.loan_none', 'Your loan is fully repaid.');
         // An hour may be over until it is signed. The exchange never takes more than is owed.
         const amount = wanted === 'all' ? str(toMicro(add(owed, add(times(owed, dec('0.001')!), dec('0.01')!)))) : wanted;
         return { kind: 'repay', asset: loan.asset, amount, moveKey, changes };

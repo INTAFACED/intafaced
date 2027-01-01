@@ -228,7 +228,7 @@ it('says that somebody turned it down, and lets them press again', async () => {
   const page = w.open();
   expect(await page.borrow(WISH)).toEqual({
     refused: 'next.wallet_rejected',
-    words: 'You turned it down in your wallet. Nothing changed.',
+    words: 'You declined in your wallet. Nothing changed.',
   });
   expect(w.done()).toEqual([]);
   w.is.signs = 'signed';

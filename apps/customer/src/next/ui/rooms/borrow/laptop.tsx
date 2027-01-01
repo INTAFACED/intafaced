@@ -22,7 +22,7 @@ export function Borrow({ engine, door }: ScreenProps<BorrowPart>): JSX.Element {
             </button>
           </Tells>
         ) : !now ? (
-          <p className="rk-note">{is.unread ?? 'Reading what you can borrow'}</p>
+          <p className="rk-note">{is.unread ?? 'Loading loan details'}</p>
         ) : (
           <>
             {owes ? <There now={now} old={is.old} /> : <Tells isSaid={theirs(now).length > 0} />}
@@ -33,8 +33,8 @@ export function Borrow({ engine, door }: ScreenProps<BorrowPart>): JSX.Element {
       </Pane>
       {now && owes ? (
         <div className="sv-side">
-          <Pane label="Pay it back">
-            <Title>Pay it back</Title>
+          <Pane label="Repay">
+            <Title>Repay</Title>
             <Back is={is} engine={engine} now={now} />
           </Pane>
         </div>
