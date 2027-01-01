@@ -148,3 +148,14 @@ it('stops asking for a proof once the service says that Support holds the lock',
   await act(async () => line()!.click());
   expect(go.mock.calls).toEqual([[{ do: 'letters' }]]);
 });
+
+// Catches: one fact said twice, and a press that asks for an unlock nobody can have.
+it('an unlock that can’t be asked for says why once, and where to go', async () => {
+  const words = 'Support locked them. Only Support can unlock them.',
+    person: PersonHere = { ...personOf({ lock: { is: 'locked', by: 'us', until: null } }), before: () => ({ refused: words, takes: [] }) },
+    page = await show('unlock', person);
+  expect(page.textContent!.split(words)).toHaveLength(2);
+  expect(page.querySelectorAll('form .press')).toHaveLength(0);
+  await act(async () => line()!.click());
+  expect(go.mock.calls).toEqual([[{ do: 'letters' }]]);
+});

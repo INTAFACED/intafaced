@@ -84,6 +84,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     open = useRef<Ask | null>(null),
     on = useRef(true),
     order = useMemo(() => deed.order({}), [deed]),
+    lock = useKnown(p.security)?.lock,
     before = p.before(order),
     { href } = useContext(HouseIs),
     speech = useSpeech(),
@@ -168,7 +169,10 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
         ? { words: 'Add a passkey', to: { do: 'add passkey' } }
         : null;
 
-  const locked = byLock(wrong?.code);
+  const locked = byLock(wrong?.code),
+    // Its line says why the unlock can't be asked for, so that isn't said a second time.
+    lineSays = !!before.refused && order.do === 'ask to unlock' && !!lock && lock.is !== 'open',
+    line = <LockLine go={go} asking={order.do === 'ask to unlock'} />;
   if (done)
     return done.once.length ? (
       <Once of={done.once} words={done.words} kept={() => setDone({ ...done, once: [] })} />
@@ -211,8 +215,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
         <CantStop all={!(order.do === 'freeze' && order.why === 'a break')} />
       ) : null}
       {order.do === 'unfreeze' && phone ? <BeforeOpening /> : null}
-      {before.refused ? <p className="y-wrong">{before.refused}</p> : null}
-      {locked || (before.refused && order.do === 'ask to unlock') ? <LockLine go={go} asking={order.do === 'ask to unlock'} /> : null}
+      {lineSays ? line : before.refused ? <p className="y-wrong">{before.refused}</p> : null}
       {ask ? (
         <Prove
           key={ask.id}
@@ -231,6 +234,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           ))}
           {order.do === 'set idle sign-out' ? <After p={p} on={after} set={setAfter} /> : null}
           {wrong ? <Wrongly of={wrong} /> : null}
+          {locked && !lineSays ? line : null}
           {before.refused || locked ? null : wrong?.code === NEW_FIRST ? (
             <Press press={() => go({ do: 'renew password' })}>Change password</Press>
           ) : lacks ? (
