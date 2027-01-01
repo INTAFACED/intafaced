@@ -1,4 +1,1 @@
-const f = F.page; f.setDefaultTimeout(10000); await f.bringToFront(); await f.goto(kit.PUBLIC + '/my/pay'); await f.getByRole('button', { name: /^Let others find me/ }).first().click(); print('found? ' + (/.{0,40}(find|found).{0,120}/.exec(await til(f, /can find|find you|Stop being found/, 8))?.[0]));
-await page.bringToFront(); await page.getByRole('button', { name: 'Continue' }).click(); await page.getByRole('button', { name: 'Share card', exact: true }).click();
-print('OWNER ' + (/More cards.{0,400}/.exec(await til(page, /Cards you share.{0,120}(Ready|left)/, 25))?.[0])); await t.snap('shared-card-made');
-await f.bringToFront(); await f.goto(kit.PUBLIC + '/my/card'); print('FRIEND ' + (/Cards shared with you.{0,250}/.exec(await til(f, /Cards shared with you/, 12))?.[0] ?? (await txt(f)).slice(-400)));
+const f = F.page; print('OWNER ' + (/More cards.{0,300}/.exec(await txt(page))?.[0])); print('PAY ' + (await txt(f)).slice(0, 900));
