@@ -191,6 +191,14 @@ const equity = async (w: World, who: Person): Promise<Amount> => (await w.venue.
 const coinsOf = async (w: World, who: Person) =>
   Object.fromEntries((await w.venue.balances(who.account)).value.map(({ asset, total }) => [asset, f(total)]));
 
+// Catches: an entry worked out from rounded dollars, which read 40.8999 for a real trade that the exchange prints at 40.9.
+it('names the entry as the exchange prints it, not as the value less the result comes to', async () => {
+  // Its value came in as 2067236.9312499999: a millionth of a dollar too little, and the price falls a whole step.
+  const silver = { ...long('xyz:TSLA', '4', { from: '390', now: '400' }), profit: a('40.000001'), entry: a('390') };
+  const { reading } = await pasted(start(reads(there({ dollars: '9000', open: [silver] }))), person('reader'));
+  expect(reading?.found?.positions.map(({ entry }) => f(entry))).toEqual(['390']);
+});
+
 describe('a copied account is worth here what it is worth there', () => {
   /** The same run for the same seed. */
   const dice = (seed: number) => {

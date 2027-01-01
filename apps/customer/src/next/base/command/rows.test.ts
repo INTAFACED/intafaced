@@ -2534,7 +2534,7 @@ const takesAway = (trades: Live<readonly Trade[]>): Plug => {
     security: live(
       partial<Security>({
         ways: [],
-        lock: partial<Security['lock']>({ on: false }),
+        lock: { is: 'open' },
         idle: partial<Security['idle']>({ seconds: 0 }),
         mailWord: null,
       }),

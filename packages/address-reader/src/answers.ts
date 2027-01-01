@@ -62,6 +62,7 @@ function positionOf(raw: Answer): RealPosition {
     size,
     value: size < ZERO !== value < ZERO ? -value : value,
     profit: amountOf(position.unrealizedPnl, 'an open profit'),
+    ...(position.entryPx != null && { entry: amountOf(position.entryPx, 'an entry price') }),
     margin: amountOf(position.marginUsed, 'a position’s margin'),
     ...leverageOf(position.leverage),
   };

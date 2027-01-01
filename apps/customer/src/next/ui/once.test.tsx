@@ -348,6 +348,12 @@ for (const [terms, title, lead, label] of [
     'Limit price',
   ],
   [{ side: 'long', kind: 'limit', price: '3000' }, 'Buy ETH futures · Limit order', 'Buy at 3,000.0 or lower.', 'Limit price'],
+  [
+    { side: 'long', kind: 'limit', price: '3000', lasts: 'maker only' },
+    'Buy ETH futures · Limit order',
+    'Buy at 3,000.0 or lower.',
+    'Limit price, post only',
+  ],
   [{ side: 'short', kind: 'limit', price: '2950' }, 'Sell ETH futures · Limit order', 'Sell at 2,950.0 or higher.', 'Est. fill'],
   [
     { side: 'long', kind: 'market', spread: { minutes: 30, vary: false } },

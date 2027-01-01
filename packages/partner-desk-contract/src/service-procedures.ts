@@ -210,3 +210,17 @@ export const PARTNER_DESK_LEAVE_FROM_APP = defineProcedure({
 });
 
 export type OrdersPlacedElsewhere = z.output<typeof PARTNER_DESK_PLACED_ELSEWHERE.input>;
+
+/** The part of the app's fee that a leader gets where nothing else was agreed, out of 100,000. Some leaders have another one. Null: the owner hasn't set it. */
+export const PARTNER_DESK_LEADERS_PART = defineProcedure({
+  ...ofSvcTrade,
+  name: 'partnerDesk.service.leadersPart',
+  path: '/internal/leaders-part',
+  refusals: refusalsOf('request.invalid', 'service.required', 'service.not_allowed'),
+  input: z.object({}),
+  output: z.object({ usual: z.number().int().min(0).max(100_000).nullable() }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 'all' },
+  ],
+});
