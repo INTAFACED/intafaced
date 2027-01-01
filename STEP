@@ -1,0 +1,2 @@
+const cp = await import('node:child_process'); const sh = (c) => { try { return cp.execSync(c, { encoding: 'utf8', timeout: 15000 }).trim().slice(0, 1200); } catch (e) { return 'ERR ' + String(e.message).slice(0, 300); } };
+print(sh('hostname; pwd; whoami; sudo -n true && echo sudo; which psql docker faketime; ls')); print(sh("ps axo args | grep -iE 'svc-bank|transfer-bank|bank.mjs|postgres:|anvil' | grep -v grep | cut -c1-110 | head -12")); print(Object.keys(kit).join(' '));
