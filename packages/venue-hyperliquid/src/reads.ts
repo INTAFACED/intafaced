@@ -80,8 +80,6 @@ import {
   FILLS_PAGE_CAP,
   FUNDING_PAGE_CAP,
   HL_SUB_ACCOUNT_VOLUME,
-  HL_TESTNET_BRIDGE_CHAIN_ID,
-  HL_TESTNET_BRIDGE_PAYS,
   HyperliquidCore,
   PERP_COLLATERAL_ASSET,
   WITHDRAWAL_ARRIVAL_SECONDS,
@@ -101,24 +99,18 @@ import {
   parseJson,
   HOUR_MS,
   NO_ACCOUNT,
-  type HyperliquidTestnetOptions,
+  type HyperliquidOptions,
   type OpenMarketStream,
   type Json,
   type Traded,
   numberOfOrder,
 } from './core.js';
-import {
-  fastWithdrawalChain,
-  OPENING_FEE,
-  owesOpeningFee,
-  USDC_SYSTEM_ADDRESS,
-  type FastWithdrawalArrival,
-  type FastWithdrawals,
-} from './fast-withdrawal.js';
+import { OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival, type FastWithdrawals } from './fast-withdrawal.js';
 import { accountFeeRates } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
 import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
+import type { HlNetwork } from './network.js';
 import { ordersMayLack } from './wire-json.js';
 import {
   BUILDER_FEE_CAP_BPS,
@@ -352,8 +344,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   private readonly lastLoans = new Map<string, ReadonlyMap<number, HlLoan>>();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
-  protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
-    super(options, openStream);
+  protected constructor(options: HyperliquidOptions, network: HlNetwork, openStream?: OpenMarketStream) {
+    super(options, network, openStream);
   }
 
   async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
@@ -2034,7 +2026,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           networkFee: kept === null ? { known: false } : { known: true, value: kept },
           txHash,
           requestedAt: new Date(Number(nonce)),
-          arrivesOn: HL_TESTNET_BRIDGE_PAYS,
+          arrivesOn: this.network.bridgePays,
           arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
         },
         typeof time === 'number' ? time : undefined,
@@ -2186,7 +2178,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     readonly landed: FastWithdrawalArrival | null;
   }): Promise<UserVenueWithdrawal> {
     const { nonce, landed } = of;
-    const to = landed?.chain ?? (of.chainId === undefined ? null : fastWithdrawalChain(of.chainId));
+    const to = landed?.chain ?? this.network.circle.chains.find((c) => c.chainId === of.chainId) ?? null;
     return {
       nonce,
       asset: PERP_COLLATERAL_ASSET,
@@ -2242,7 +2234,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       fee: { known: false },
       networkFee: { known: true, value: WITHDRAWAL_FEE },
       arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
-      arrivesOn: HL_TESTNET_BRIDGE_PAYS,
+      arrivesOn: this.network.bridgePays,
       ...(account && account.subAccount === null && this.fastWithdrawals
         ? { fast: await this.fastRoutes(this.fastWithdrawals, account) }
         : {}),
@@ -2466,7 +2458,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const txHash = str(e.hash, `${kind} hash`).toLowerCase();
       if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: ${kind} hash ${txHash} is not a 32-byte hash`);
       const at = new Date(int(e.time, `${kind} time`));
-      const base = kind === 'deposit' ? `${HL_TESTNET_BRIDGE_CHAIN_ID}:${txHash}` : `transfer:${txHash}`;
+      const base = kind === 'deposit' ? `${this.network.bridgePays.chainId}:${txHash}` : `transfer:${txHash}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       const inUsdc = delta.type === 'deposit' || delta.type === 'internalTransfer';

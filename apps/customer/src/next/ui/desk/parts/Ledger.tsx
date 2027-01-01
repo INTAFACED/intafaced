@@ -3,7 +3,7 @@ import { workingSpread } from '../../../base/spread';
 import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
-import { coverAll, coverOf, unsureSays } from '../../../base/cover.ts';
+import { coverAll, coverOf, endSays, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
 import { stopEntry } from '../../../base/distance.ts';
@@ -26,6 +26,7 @@ import { Head } from '../look';
 import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
 import { Note } from '../after/Note';
+import { StopClears } from './StopClears';
 import { UsualLine, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
@@ -90,13 +91,15 @@ const PositionRow = memo(function PositionRow({
     [tabbed, tab] = useState(false);
   const cover = coverOf(r),
     part = !old && !watching && !coming && cover.is === 'part' ? cover : null,
-    rest = part && coverAll(r);
+    rest = part && coverAll(r),
+    /** The liquidation comes before its stop, or a day of fees can bring it there. */
+    threat = !old && !watching && !coming && p.replayAt === undefined && r.guardsRead === 'known' ? endSays(r, r.stop?.trigger) : null;
   const usual =
       bare && !result
         ? usualFor(p, m, habit, r.side, r.entry, (at) => ({ do: 'protect', market: r.market, stop: at, target: 'keep' }))
         : null,
     // A stop that is being moved already needs no offer.
-    toEntry = !old && !coming && !result ? offer : null;
+    toEntry = !old && !coming && !result && !threat ? offer : null;
   return (
     <>
       <tr
@@ -162,12 +165,12 @@ const PositionRow = memo(function PositionRow({
         <td>
           <button
             disabled={watching}
-            className={old ? 'past' : (stop.unsure || (!stop.full && !stop.all)) && p.replayAt === undefined ? 'warn' : ''}
+            className={old ? 'past' : (stop.unsure || threat || (!stop.full && !stop.all)) && p.replayAt === undefined ? 'warn' : ''}
             title={
               old
                 ? 'Not checked'
                 : !stop.full && stop.status === 'After liquidation'
-                  ? 'Liquidation comes before this stop'
+                  ? 'This stop doesn’t clear liquidation'
                   : stop.unsure
                     ? 'This stop may not hold: ' + unsureSays({ is: 'unsure', at: '', why: stop.unsure }, 'stop')
                     : `Edit exits · ${listed(stopKeys.key)} to move stop`
@@ -216,7 +219,7 @@ const PositionRow = memo(function PositionRow({
           </td>
         </tr>
       )}
-      {(usual || rest || toEntry) && (
+      {(usual || rest || toEntry || (threat && !result)) && (
         <tr className="offerRow">
           {/* The same columns as the row above it, so it stands under the stop at every width. */}
           <td />
@@ -228,6 +231,7 @@ const PositionRow = memo(function PositionRow({
           <td />
           <td className="extra" />
           <td>
+            {threat && !result && <StopClears of={r} says={threat} m={m} />}
             {usual && <UsualLine of={usual} m={m} tab={!tabbed} take={() => review(usual.draft)} />}
             {toEntry && (
               <span className="offer">
@@ -239,7 +243,7 @@ const PositionRow = memo(function PositionRow({
                 </button>
               </span>
             )}
-            {part && rest && (
+            {part && rest && !threat && (
               <button type="button" className="offer" onClick={() => review(rest)}>
                 <span className="keep" data-own>
                   {units(part.bare)} has no {stopNoun(r.side)}.

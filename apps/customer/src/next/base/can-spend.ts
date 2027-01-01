@@ -1,11 +1,10 @@
 /** "What can I spend", asked in Search: the same sum as "You can spend" on Money, in one sentence and the places it lies in. */
 import { cmp } from './dec.ts';
-import { keepsSays } from './spend-day.ts';
+import { spendNow } from './spend-now.ts';
 import type { Dec, Live, Plug } from '../plug.ts';
 import type { Pocket, SpendNow } from '../plug/spend.ts';
 
-const IN: Record<Pocket, string> = { spending: 'in Spending', savings: 'in savings', wallet: 'in your wallet' },
-  LATE_MS = 60_000;
+const IN: Record<Pocket, string> = { spending: 'in Spending', savings: 'in savings', wallet: 'in your wallet' };
 export const asksSpend = (text: string): boolean =>
   /^(?:what|how much)(?: money)? (?:can|could|may) i (?:still )?spend(?: (?:now|right now|today))?\s*\?*$/i.test(text.trim());
 
@@ -38,20 +37,16 @@ export interface CanSpend {
 }
 /** Null: there is no sum of theirs to tell, and the question is answered in general. */
 export function canSpend(plug: Plug, shown: (amount: Dec) => string, at = Date.now()): CanSpend | null {
-  const now = plug.spend?.now.read(),
-    standing = plug.person?.standing.read();
+  const now = spendNow(plug.spend?.now.read(), plug.pay?.now.read(), plug.person?.standing.read(), at);
   if (!now) return null;
-  if (now.is === 'loading' || standing?.is === 'loading') return { title: 'Reading what you can spend…', words: '' };
+  if (now.is === 'reading') return { title: 'Reading what you can spend…', words: '' };
   if (now.is === 'unknown') return { title: 'What you can spend isn’t known right now', words: now.why };
-  if (now.value === null) return null;
-  if (standing && 'value' in standing && standing.value.is === 'frozen')
-    return { title: `You can spend ${shown('0')}`, words: 'Your account is frozen, so nothing goes out.', sum: '0' };
-  if (now.is === 'old' && at - now.at >= LATE_MS) return { title: 'What you can spend is being checked', words: 'It takes a moment.' };
-  const day = plug.pay?.now.read(),
-    kept = keepsSays(now.value, day && 'value' in day ? day.value?.today : undefined, shown),
-    sum = (kept === null ? undefined : now.value.today) ?? now.value.now,
-    there = now.value.parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
-    unread = now.value.parts.filter(({ amount }) => amount === null);
+  if (now.is === 'late') return { title: 'What you can spend is being checked', words: 'It takes a moment.' };
+  const { sum, held } = now,
+    kept = now.says(shown);
+  if (held === 'frozen') return { title: `You can spend ${shown(sum)}`, words: kept!, sum };
+  const there = now.of.parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
+    unread = now.of.parts.filter(({ amount }) => amount === null);
   return {
     title: `You can spend ${shown(sum)}${kept ? ' now' : ''}`,
     words: [

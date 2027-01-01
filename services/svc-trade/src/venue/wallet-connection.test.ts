@@ -355,7 +355,8 @@ describe('wireUserVenue wires walletConnection from PROTOCOL_URL and fails close
     process.env.TRADE_USER_VENUE_URL = 'http://127.0.0.1:1';
     process.env.TRADE_USER_VENUE_URLS = '';
     process.env.TRADE_USER_VENUE_TEST_LISTINGS = '';
-    process.env.TRADE_AGENT_KEY_SEED = 'a'.repeat(64);
+    // 32 different bytes: a real server refuses a seed that isn't random.
+    process.env.TRADE_AGENT_KEY_SEED = Array.from({ length: 32 }, (_, i) => (i * 7 + 1).toString(16).padStart(2, '0')).join('');
     process.env.PROTOCOL_URL = opts.protocolUrl;
 
     vi.resetModules();

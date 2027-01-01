@@ -1,4 +1,4 @@
-import { isExplicitDevOrTest } from './app-env.js';
+import { BETA_POSTURE_ENV, BETA_POSTURE_VALUE, isExplicitDevOrTest } from './app-env.js';
 
 type Env = Record<string, unknown>;
 
@@ -175,9 +175,26 @@ function credentialIssues(key: string, value: string, env: Env): string[] {
   return issues;
 }
 
+/** One seed stands behind the keys of many people, or behind what we earn, and whoever guesses it has all of them: at least 32 random bytes, as `openssl rand -hex 32` gives them. */
+const KEY_SEEDS = ['TRADE_AGENT_KEY_SEED', 'TRADE_BUILDER_KEY_SEED'] as const;
+const LEAST_SEED_DIGITS = 16;
+
+const isRandomSeed = (value: string): boolean =>
+  /^(?:[0-9a-f]{2}){32,}$/i.test(value) && new Set(value.toLowerCase().match(/../g)).size >= LEAST_SEED_DIGITS;
+
+function keySeedIssues(env: Env): string[] {
+  return KEY_SEEDS.filter((key) => {
+    const value = env[key];
+    if (typeof value !== 'string' || value.trim() === '') return false;
+    // The beta's fees are play money, and the key they go to is a public TEST one.
+    if (key === 'TRADE_BUILDER_KEY_SEED' && env[BETA_POSTURE_ENV] === BETA_POSTURE_VALUE) return false;
+    return !isRandomSeed(value.trim());
+  }).map((key) => `${key} must be at least 32 random bytes in hex (openssl rand -hex 32)`);
+}
+
 export function productionPostureIssues(env: Env = process.env): string[] {
   if (!isProductionPosture(env)) return [];
-  const issues: string[] = [];
+  const issues: string[] = keySeedIssues(env);
   for (const [key, raw] of Object.entries(env)) {
     if (typeof raw !== 'string') continue;
     const value = raw.trim();
