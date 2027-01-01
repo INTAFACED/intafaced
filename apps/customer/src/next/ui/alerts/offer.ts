@@ -18,6 +18,8 @@ export function canOf(told: Telling | null, moment: Moment, host: PushHost = bro
   const push = told.ways.find((one) => one.way === 'push');
   if (!push || push.state === 'off') return 'cant';
   if (push.state === 'on' && push.here) {
+    // No switch for a kind holds these back.
+    if (moment === 'protected') return 'here';
     const kind = told.about.find((one) => one.id === kindOf(moment));
     return kind?.can.includes('push') && !kind.on.includes('push') ? 'quiet' : 'here';
   }
@@ -76,6 +78,7 @@ export function deviceOf({ navigator: nav }: PushHost = browserHost()): Device {
 /** The question, for what just happened. */
 export function askOf(moment: Moment, { name }: Device, inside = false, too = false): string {
   const ask = `Shall we tell you on this ${name}${too ? ' too' : ''}`;
+  if (moment === 'protected') return `You can stop a request only before it takes effect. ${ask}, also with the app closed?`;
   if (inside) return `${ask}?`;
   if (moment === 'alert' && !too) return `This alert rings only while the app is open. ${ask}?`;
   if (moment === 'home') return `You are on your home screen now. ${ask}?`;

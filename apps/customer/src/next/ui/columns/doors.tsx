@@ -37,13 +37,20 @@ export function useKeptCount(plug: Plug): number | null {
   if (!person || plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined) return null;
   return here && count !== undefined && (count > 0 || sends) ? count : null;
 }
-/** For whoever has none: the row among their places in Money. */
+/** They have some, and no device of theirs hears of it with the app closed. What nobody could read says nothing. */
+export function useKeptSilent(plug: Plug): boolean {
+  const some = (useKeptCount(plug) ?? 0) > 0,
+    told = known(useLive(plug.person?.telling ?? NOT_YET));
+  return some && !!told && !told.ways.some((one) => one.way === 'push' && one.state === 'on');
+}
+/** The row among their places in Money for whoever has none. `silent`: beside one they have, by `useKeptSilent`. */
 export const KEPT_ROW = {
   name: KEPT_TITLE,
   does: 'Daily limit, main key, recovery',
   press: 'Set up',
+  silent: 'Warnings only while the app is open',
   to: { k: 'account', act: { do: 'protect' } },
-} as const satisfies { to: Page } & Record<'name' | 'does' | 'press', string>;
+} as const satisfies { to: Page } & Record<'name' | 'does' | 'press' | 'silent', string>;
 export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
   const { leave } = useContext(HouseIs),
     person = known(useLive(plug.who))?.as === 'person',
