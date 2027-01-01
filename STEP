@@ -1,7 +1,6 @@
-await page.mouse.click(1030,482);
-await page.waitForTimeout(8000);
-await t.snap('60-book-row');
-const a=JSON.stringify(await t.book().catch(e=>String(e.message)));
-await page.mouse.move(450,470); await page.waitForTimeout(2000);
-await t.snap('61-chart-hover');
-return a;
+await page.mouse.click(1030,496);
+await page.waitForTimeout(3000);
+await t.snap('62-book-row-again');
+const txt=(await page.locator('body').innerText()).match(/.{0,80}(Placed|Not sent|too long|no answer|Sending|Take it back).{0,160}/gs)?.join('|');
+await page.waitForTimeout(5000);
+return (txt||'no message')+'\n'+JSON.stringify(await t.book().catch(e=>String(e.message)));
