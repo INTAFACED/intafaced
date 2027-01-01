@@ -1,6 +1,12 @@
-await page.reload();
-await page.waitForTimeout(4000);
-await t.ask('can I walk away');
-await page.waitForTimeout(2000);
-await t.snap('walk6');
-return 'ok';
+const grab = async () => { const s = await page.locator('body').innerText(); const m = s.match(/(Reading your account…|No\. [^\n]*|Yes[.,][^\n]*)/); const w = s.match(/After (\w+)’s worst day/); return (m ? m[0] : '-') + (w ? ' | ' + w[1] : ''); };
+const out = [];
+for (let i = 0; i < 10; i++) {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.reload();
+  await t.ask('can I walk away');
+  const first = await grab();
+  await page.waitForTimeout(3000);
+  const later = await grab();
+  out.push(first + '  =>  ' + later);
+}
+return out;
