@@ -147,7 +147,7 @@ pub fn open(
 ) -> Result<Store, String> {
     if ssl {
         return Err(
-            "DATABASE_SSL=true: svc-ledger's Rust port has no TLS client yet; it refuses to connect without it"
+            "DATABASE_SSL=true: say sslmode=verify-full in DATABASE_URL instead; svc-ledger has no encrypted line that checks nobody"
                 .to_owned(),
         );
     }

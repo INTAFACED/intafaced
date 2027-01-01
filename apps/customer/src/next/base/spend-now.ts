@@ -1,0 +1,85 @@
+/**
+ * "You can spend", decided here for every screen that says it: Money, Pay, the statement of the day and Search. What there is comes from `plug.spend`; what of
+ * it goes at this moment hangs on the freeze, on a stop of their own, on the service that pays and on the limit for 24 hours as well.
+ */
+import { cmp, isZero, min, sub } from './dec.ts';
+import { fromWhen, untilWhen } from './from-when.ts';
+import { NOT_YET } from './known.ts';
+import { FROZEN, STOPPED } from './stopped.ts';
+import { useLive } from './use-live.ts';
+import type { Dec, Known, Plug, Time } from '../plug.ts';
+import type { PayNow } from '../plug/pay.ts';
+import type { Standing } from '../plug/person.ts';
+import type { SpendNow } from '../plug/spend.ts';
+
+interface Limited {
+  /** What there is, and what of it can go now. */
+  readonly all: Dec;
+  readonly now: Dec;
+  /** When more of it can go, and how much more. Null: nobody can say. */
+  readonly more: { readonly from: Time; readonly amount: Dec } | null;
+}
+/** `shown`: an amount as the screen writes it. */
+export function limitSays({ all, now, more }: Limited, shown: (amount: Dec) => string, at = Date.now()): string {
+  const isUsed = isZero(now),
+    from = more && fromWhen(more.from, at),
+    begins = `${shown(all)} is there in all. Your limit for 24 hours ${isUsed ? 'is used up' : 'keeps the rest'}`;
+  if (more === null) return `${begins}${isUsed ? '' : ' for now'}.`;
+  if (cmp(more.amount, sub(all, now)) < 0) return `${begins}. ${shown(more.amount)}${isUsed ? '' : ' more'} can go ${from}.`;
+  return isUsed ? `${begins}. All of it can go ${from}.` : `${begins} ${untilWhen(more.from, at)}.`;
+}
+/** What of it goes now. `held`: what keeps the rest here. `says`: that in words, with amounts as the screen writes them. */
+export interface Goes {
+  readonly sum: Dec;
+  readonly held: 'frozen' | 'stopped' | 'limit' | null;
+  says(shown: (amount: Dec) => string): string | null;
+}
+export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean): Goes {
+  if (frozen) return { sum: '0', held: 'frozen', says: () => FROZEN };
+  const some = of.today ?? of.now,
+    stopped = of.stopped ?? pay?.stopped ?? false,
+    /** The wallet pays nobody. A stop that was just pressed is known here before the sum is. */ only = stopped || !!pay?.off,
+    sum = only && !of.stopped ? min(some, of.atShop ?? '0') : some,
+    day = pay?.today;
+  if (cmp(sum, of.now) >= 0) return { sum, held: null, says: () => null };
+  if (!only)
+    return {
+      sum,
+      held: 'limit',
+      // The wallet's own limit knows when more fits. Where Spending has one of its own, nobody says when.
+      says: (shown) => limitSays({ all: of.now, now: sum, more: day && shown(day.left) === shown(sum) ? day.more : null }, shown),
+    };
+  const why = !stopped ? pay!.off! : isZero(sum) ? STOPPED : 'You stopped payments from your wallet, so only Spending pays.';
+  return { sum, held: 'stopped', says: (shown) => `${shown(of.now)} is there in all. ${why}` };
+}
+
+/** An older reading says nothing about what can go at this moment. */
+const LATE_MS = 60_000;
+export type CanSpendNow =
+  | { readonly is: 'reading' }
+  | { readonly is: 'unknown'; readonly why: string }
+  | { readonly is: 'late'; readonly at: Time; readonly of: SpendNow }
+  | ({ readonly is: 'now'; readonly of: SpendNow } & Goes);
+/** Null: whoever looks has no account of their own here. */
+export function spendNow(
+  spend: Known<SpendNow | null> | undefined,
+  pay: Known<PayNow> | undefined,
+  standing: Known<Standing> | undefined,
+  at = Date.now(),
+): CanSpendNow | null {
+  if (!spend || ('value' in spend && spend.value === null)) return null;
+  // A freeze makes the figure nothing, so no figure stands before somebody has said whether there is one.
+  if (spend.is === 'loading' || standing?.is === 'loading') return { is: 'reading' };
+  if (spend.is === 'unknown') return { is: 'unknown', why: spend.why };
+  const of = spend.value!,
+    frozen = !!standing && 'value' in standing && standing.value.is === 'frozen';
+  if (!frozen && spend.is === 'old' && at - spend.at >= LATE_MS) return { is: 'late', at: spend.at, of };
+  return { is: 'now', of, ...goesNow(of, pay && 'value' in pay ? pay.value : null, frozen) };
+}
+export function useSpendNow(plug: Plug): CanSpendNow | null {
+  const spend = useLive<SpendNow | null>(plug.spend?.now ?? NOT_YET),
+    pay = useLive<PayNow>(plug.pay?.now ?? NOT_YET),
+    // Asked once there is a figure for it to change, and not among the questions the first page waits for.
+    standing = useLive<Standing>((spend.is !== 'loading' && plug.person?.standing) || NOT_YET);
+  return spendNow(plug.spend && spend, pay, plug.person && standing);
+}

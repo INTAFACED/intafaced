@@ -184,7 +184,7 @@ it('is the figure without a stop past the forced close, and the price alone befo
         const way = side === 'long' ? -1 : 1,
           end = String(50_000 + way * off * 50_000),
           { tab, danger } = await trade({ side, end, ...(alone ? { alone } : {}) });
-        for (const at of [0.004, 0.019, 0.035]) {
+        for (const at of [0.004, 0.018, 0.035]) {
           if (at >= off) continue;
           const stop = String(50_000 + way * at * 50_000),
             { preview } = await reviewed(tab, stopAt(stop)),
