@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Worth"]);
+await globalThis.nc.do(print, ["say","6","OK, 'You can use ,000.00', so I have money. The 3% button is lit but the stop says -3.3%, a bit odd. Fine. Type 100."]);
