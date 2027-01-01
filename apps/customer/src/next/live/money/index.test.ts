@@ -3179,6 +3179,73 @@ describe('whose money it is', () => {
     reading('next-wallet:').set(dollars('486'));
     expect([month(), await saved(), began()]).toEqual([months('1515.5'), expect.stringContaining('At the start,1500'), '0']);
   });
+  // Catches: "It began with" $5 too high until the wallet was read again, for whoever has a second network that can't be read (#20052): then nobody
+  // compared the other one with its list either.
+  it('keeps what a month began with while another network of the wallet can’t be read, whichever of the two tells of a payment first', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-28T00:00:00Z') });
+    onTestFinished(() => void vi.useRealTimers());
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    const { value } = (w.answers.get('passage') as { data: { value: { rows: Record<string, unknown>[] } } }).data;
+    const up = {
+      ...(w.venueSays.read() as { value: object }).value,
+      chainId: 421614,
+      withdrawalNetworks: [{ chainId: 421614, token: '0xdollar' }],
+    };
+    w.venueStatus.set({ up, closed: null });
+    w.venueSays.set({ value: up, at: 3 });
+    w.answers.set('wallet', no);
+    w.answers.set('passage', no);
+    const now = (of: unknown) => ({ ...ok(of), at: Date.now() });
+    const [{ change }, { have }, { listed }] = [await load('./then'), await load('./index'), await load('./lists')];
+    // asks for both networks before anybody asks for a past
+    void [have.read(), listed.read()];
+    const reading = (start: string, chain: string) => [...w.readings].find(([key]) => key.startsWith(start) && key.includes(chain))![1];
+    const lies = (amount: string) =>
+      reading('next-wallet:', ':84532:').set(now({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] }));
+    let rows = value.rows;
+    const tells = (id: string) => {
+      rows = [...rows, { ...rows[0], id, hash: id, at: Date.now() - 1_000, amount: '5', with: '0xben' }];
+      reading('next-passage:', ':84532 ').set(now({ ...value, rows }));
+    };
+    reading('next-passage:', ':84532 ').set(now(value));
+    const other = { ...value, network: 'Arbitrum Sepolia', chainId: 421614 };
+    // what moved on the silent network is in no total, and nobody waits for it
+    const there = { ...rows[1], id: 'there', hash: '0x09', network: 'Arbitrum Sepolia', amount: '70' };
+    const arbitrum = (...rows: unknown[]) => reading('next-passage:', ':421614 ').set(now({ ...other, rows }));
+    arbitrum(there);
+    lies('491');
+    const month = change('1W', 'everything');
+    const ends = () => {
+      const is = month.read();
+      return 'value' in is ? [is.value.from, is.value.withdrawals, is.value.to] : is;
+    };
+    expect(have.read()).toMatchObject({ value: { gaps: [{ id: 'wallet-Arbitrum Sepolia' }] } });
+    expect(ends()).toEqual(['0', '0', '1520.5']);
+    vi.setSystemTime(Date.now() + 10_000);
+    tells('0x01');
+    arbitrum({ ...there, id: 'more', hash: '0x08', at: Date.now() - 1_000, amount: '3' }, there);
+    expect(ends()).toEqual(['0', '0', '1520.5']);
+    lies('486');
+    expect(ends()).toEqual(['0', '-5', '1515.5']);
+    // and the other way round
+    vi.setSystemTime(Date.now() + 10_000);
+    lies('481');
+    expect(ends()).toEqual(['0', '-5', '1515.5']);
+    tells('0x02');
+    expect(ends()).toEqual(['0', '-10', '1510.5']);
+    // the browser wallet goes to the silent one at the very moment when a list is the first to tell, and comes back. $7 lay there before its list begins
+    vi.setSystemTime(Date.now() + 10_000);
+    tells('0x03');
+    w.answers.set('wallet', now({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '80' }], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 421614 });
+    expect(ends()).toEqual(['0', '-10', '1510.5']);
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    vi.setSystemTime(Date.now() + 10_000);
+    lies('476');
+    expect(ends()).toEqual(['7', '-15', '1585.5']);
+  });
   // Catches: a week that is still loading a minute after the wallet and its list agreed, because the list had told of a payment first and nobody had
   // seen a week yet (an outside reader, 28 Dec 2026). And one that stands $5 too high for a minute where somebody had.
   it.each([
