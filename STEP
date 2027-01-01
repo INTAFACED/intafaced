@@ -1,19 +1,5 @@
-globalThis.M = { missing: '243', on: true };
-M.wire = async (q) => {
-  const ok = (data) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { data } }) });
-  await q.route(/bankPay\.(shop|shopCodes|shopsOpen|quote)(\?|$)/, async (route) => {
-    const u = route.request().url();
-    if (/shopCodes/.test(u)) return route.fulfill(ok([{ name: 'Simulated Kopi Satu', about: 'A café bill. It can be paid once.', minor: '45000', code: '00020101021251360014ID.CO.QRIS.WWW0215ID00000000000016304ABCD' }]));
-    if (/shopsOpen/.test(u)) return route.fulfill(ok({ open: true }));
-    if (/quote/.test(u)) return route.fulfill(ok({ payee: 'a0000000-0000-4000-8000-000000000001', minor: '45000', currency: 'IDR', debit: '243', fee: '0', preview: { atMs: String(Date.now()), perDollar: '18522', dayLeft: '5000', nowLeft: '1000', ...(M.missing ? { missing: M.missing } : {}) } }));
-    return route.fulfill(ok({ shop: { payee: 'a0000000-0000-4000-8000-000000000001', name: 'Simulated Kopi Satu', city: 'Jakarta', tail: '0001', minor: '45000', once: true, taken: false, paid: null } }));
-  });
-};
-globalThis.P = await home('phone');
-const q = P.page; await M.wire(q); await M.wire(page);
-M.txt = async (p) => (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1300);
-M.open = async (p) => { await p.goto(new URL('/my/pay/shop', p.url()).href); await p.getByRole('button', { name: /^Simulated Kopi|Kopi Satu/ }).first().click({ timeout: 20000 }); await p.waitForTimeout(3500); };
-await M.open(q); print('PHONE ' + await M.txt(q)); await P.snap('bill-short');
-await q.getByRole('button', { name: /from Trading/ }).click({ timeout: 5000 }).catch((e) => print('no button ' + String(e).slice(0, 100)));
-await q.waitForTimeout(2500); print('FORM ' + (await M.txt(q)).slice(-700)); await P.snap('move-form');
-await M.open(page); print('LAPTOP ' + (await M.txt(page)).slice(0, 900)); await t.snap('laptop-bill-short');
+const q = P.page; await q.getByRole('button', { name: 'Review', exact: true }).first().click({ timeout: 5000 }); await q.waitForTimeout(3000);
+print('REVIEW ' + (await M.txt(q)).slice(-500));
+const hold = q.locator('button.hold:visible, .hold button:visible, button:visible').filter({ hasText: /Hold/i }).last(); print('hold: ' + await hold.innerText().catch((e) => 'none'));
+const b = await hold.boundingBox(); await q.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await q.mouse.down(); await q.waitForTimeout(1400); await q.mouse.up();
+await q.waitForTimeout(2500); print('SENT ' + (await M.txt(q)).slice(0, 900)); await P.snap('on-its-way');
