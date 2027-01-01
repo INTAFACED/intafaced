@@ -2,7 +2,7 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-const me = await kit.another('phone','payer'); const p=me.page; p.setDefaultTimeout(8000);
+const me = await kit.another('phone','payer'); const p=me.page; p.setDefaultTimeout(8000); const wait=kit.wait;
 await kit.price('SOL',150); await me.long('SOL',1000,{stop:140}); await kit.price('SOL',165); await me.close('SOL');
 await me.go('/money/activity').catch(()=>{}); 
 await p.getByText('SOL sold').last().tap(); await p.getByText('View trade history').last().tap();
