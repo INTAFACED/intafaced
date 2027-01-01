@@ -140,6 +140,21 @@ describe('what a freeze stops on the network', () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  // Catches: a stop that is "on its way" for good, because the network's yes and its refusal came at the same moment. It was never sent again.
+  it('sends it again when it was refused at the very moment the network said it had it', async () => {
+    const later = <T>(value: T): Promise<T> => new Promise((resolve) => void setTimeout(() => resolve(value), 5)),
+      send = vi
+        .fn<(of: ProtectedReviewed) => Promise<ProtectedOutcome>>()
+        .mockImplementationOnce(() => later({ result: 'refused', code: 'x', words: '' }))
+        .mockResolvedValue({ result: 'done', words: '' }),
+      { review } = stand([account()]),
+      part = { here: live(true), offer: live(partial<Offer>({})), accounts: live([account()]), review, send, out: () => later(true) },
+      one = stopsToo(part, 300);
+    expect(await one.run()).toContain('isn’t surely stopped');
+    expect(await one.run()).toBe('Your protected money is stopped on the network too.');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   // Catches: a freeze out of Search, where nobody has read the accounts yet, that passes an open everyday wallet over in silence.
   it('waits for the accounts to be read, asks for them, and says it when it couldn’t look', async () => {
     let now: Known<readonly Account[]> = { is: 'loading' };

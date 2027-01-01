@@ -87,11 +87,14 @@ export function stopsToo(part: Part, most = MOST_MS): StopsToo {
       ({ result }) => result === 'done',
       () => false,
     );
+    let isOver = false;
     void ended.then((went) => {
+      isOver = true;
       out.delete(account);
       if (went) done.set(account, Date.now());
     });
-    if ((await part.out(reviewed)) && !isDone(account)) out.set(account, ended);
+    // Over already, whichever way: it isn't on its way any more, and what came of it is noted.
+    if ((await part.out(reviewed)) && !isOver) out.set(account, ended);
     else await ended;
   }
   return {
