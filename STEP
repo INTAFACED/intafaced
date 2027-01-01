@@ -1,4 +1,14 @@
-const p = await home('phone'); const pg = p.page ?? page; 
-const txt = async () => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-await pg.waitForTimeout(2500); print('PHONE HOME', (await txt()).slice(0,1300)); await p.snap('phone-home');
-for (const a of ['scanner','settings','save as','test an idea','desks']) { try { await p.ask(a); await pg.waitForTimeout(900); print('PASK', a, '=>', (await txt()).slice(0,300)); await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); } catch (e) { print('PASK', a, 'ERR', String(e).slice(0,150)); } }
+t = await home('laptop').catch(() => t);
+const pg = t.page ?? page; const txt = async () => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+await pg.goto(new URL('/home', pg.url()).href); await pg.waitForTimeout(2000);
+await t.ask('eth'); await pg.waitForTimeout(700);
+const field = async () => pg.evaluate(() => { const a = document.activeElement; return [a?.tagName, a?.value ?? a?.textContent?.slice(0,40)] });
+print('FIELD', await field());
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(700); print('SECOND KEY on Home', await field(), 'ACTIONS?', /Actions/.test(await txt()));
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(700); print('REOPENED', await field());
+await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+await pg.goto(new URL('/trade/futures', pg.url()).href); await pg.waitForTimeout(3500);
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(500); await pg.keyboard.type('partner desk'); await pg.waitForTimeout(900); print('DESK ASK', (await txt()).slice(-10), await field());
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(600); print('SECOND KEY on desk', await field());
+await pg.keyboard.press('Escape');await pg.keyboard.press('Escape');await pg.keyboard.press('Escape');
+const tick = await pg.evaluate(() => [...document.querySelectorAll('button,label')].map(e=>(e.innerText||'').trim()).filter(x=>/stop|profit|sell|half|click/i.test(x)).slice(0,25)); print('TICKET WORDS', tick);
