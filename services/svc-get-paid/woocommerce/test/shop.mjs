@@ -185,6 +185,7 @@ export async function startShop({ change } = {}) {
       '--innodb-buffer-pool-size=64M',
       '--performance-schema=OFF',
       '--mysqlx=OFF',
+      `--socket=${join(folder, 'mysql.sock')}`,
       '--skip-log-bin',
       '--innodb-flush-log-at-trx-commit=2',
     ];
