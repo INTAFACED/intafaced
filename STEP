@@ -1,3 +1,5 @@
+await page.getByRole('button',{name:/desk/i}).last().click().catch(e=>print(e.message.slice(0,300)));
+await page.waitForTimeout(2500);
 print(page.url());
-const b = await page.getByRole('navigation').first().innerText().catch(e=>e.message); print(b.slice(0,300));
-await t.snap('now');
+print((await page.locator('.summit').first().innerText()).replace(/\n+/g,' | ').slice(0,2500));
+await t.snap('desk');
