@@ -1,0 +1,10 @@
+const say = (x, n = 1000) => (x || 'NONE').replace(/\s*\n+\s*/g, ' | ').slice(0, n);
+const go = async (name, f) => { try { await f(); } catch (e) { print('FAIL', name, String(e).slice(0, 260)); } };
+page.setDefaultTimeout(6000);
+const text = () => page.evaluate(() => document.body.innerText);
+const buttons = () => page.evaluate(() => [...document.querySelectorAll('button, a')].filter((b) => b.offsetParent).map((b) => (b.innerText || b.ariaLabel || '').replace(/\n+/g, ' ')).filter(Boolean).join(' ; '));
+const ask = async (w, n = 420) => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(400); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w); await page.waitForTimeout(1700); print('ASK', w, '=>', say(await page.evaluate(() => { let e = document.activeElement; while (e.parentElement && e.innerText?.length < 60) e = e.parentElement; return e.innerText; }), n)); };
+await page.goto('/home'); await page.waitForTimeout(4500);
+for (const w of ['walk away', 'can i walk away', 'send 20 to friend', 'ask friend for 20', 'split 60', 'get paid', 'protected money', 'somebody got in', 'freeze', 'everything you can do', 'fees', 'what are the fees', 'my fees this month', 'scanner', 'new payment link', 'show me coins down today']) await go(w, () => ask(w));
+await page.keyboard.press('Escape'); 
+for (const r of ['pay', 'more', 'more/get-paid', 'more/paid', 'account', 'account/security', 'more/walk-away', 'protected', 'more/protected']) await go(r, async () => { await page.goto('/' + r); await page.waitForTimeout(2500); print('ROOM', r, page.url().split('/').slice(3).join('/'), say(await text(), 700)); });
