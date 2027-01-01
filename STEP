@@ -1,13 +1,15 @@
 const ticket = page.locator('[class*=ticket]').first();
-const key = ticket.getByRole('button',{name:/now$/});
-const sent=[]; const on=(r)=>{ if(r.method()==='POST' && /order|exchange|venue|trade/i.test(r.url())) sent.push(r.url().replace(/^https?:\/\/[^/]+/,'')+' '+(r.postData()||'').slice(0,60)); }; page.on('request',on);
-const box = await key.boundingBox(); const x=box.x+box.width/2,y=box.y+box.height/2;
-await page.mouse.move(x,y); await page.waitForTimeout(600);
-// two separate presses 700 ms apart (not a browser double click), then look
-await page.mouse.click(x,y); await page.waitForTimeout(700); await page.mouse.click(x,y);
-await page.waitForTimeout(500); print('said 1:', await page.locator('.oneClickSaid').allInnerTexts()); await t.snap('oc-double');
-await page.waitForTimeout(2500); print('said 2:', await page.locator('.oneClickSaid').allInnerTexts());
-print('row:', await page.locator('tr,[role=row]').filter({hasText:'Long 1×'}).allInnerTexts());
-page.off('request',on); print(sent);
-await t.snap('oc-after');
-print(await t.user?.venue?.fills?.().catch(()=>null) ?? Object.keys(t.user??{}));
+const size = ticket.getByRole('textbox',{name:/^Size/}).first();
+await size.fill('2000'); await page.waitForTimeout(900);
+print('over:', await page.locator('.oneClick').allInnerTexts(), await ticket.getByRole('button',{name:/now$|^Review/}).allInnerTexts());
+await ticket.getByRole('button',{name:/now$|^Review/}).click(); await page.waitForTimeout(900);
+await t.snap('oc-over'); print('review open:', await page.getByText('Review · Buy BTC futures').count());
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await size.fill('300'); await page.waitForTimeout(900);
+const row = page.locator('.depth [data-price="59990"]').first(); 
+if (!(await row.count())) print(await page.locator('.depth [data-price]').evaluateAll(x=>x.map(e=>e.dataset.price)));
+await row.hover(); await page.waitForTimeout(500); print('book:', await page.locator('.oneClick').allInnerTexts());
+await row.click(); await page.waitForTimeout(1800);
+print('said:', await page.locator('.oneClickSaid').allInnerTexts()); await t.snap('oc-book');
+await page.getByRole('button',{name:'Take it back'}).click(); await page.waitForTimeout(2500);
+print('said:', await page.locator('.oneClickSaid').allInnerTexts(), await page.getByText(/^Open orders/).first().innerText());
