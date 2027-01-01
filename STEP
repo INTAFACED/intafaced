@@ -1,8 +1,5 @@
 t = await open('phone'); const ph=t.page; const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname); }; ph.on('request',on);
-const top=async()=>{const d=ph.locator('[role=dialog], dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(-450):'(none)'};
-await ph.getByRole('button',{name:'Allow trading'}).click(); await ph.waitForTimeout(4000);
-print('allowed: '+await top()); await t.snap('margin-review'); posts.length=0;
-const c=ph.getByRole('button',{name:/^Add margin$|^Confirm|^Add \$/}).last(); print('confirm label '+await c.innerText().catch(e=>'-'));
-await c.dblclick(); await ph.waitForTimeout(4000);
-print('after: '+await top()); print('posts '+JSON.stringify(posts)); await t.snap('margin-done');
+const body=async()=>(await ph.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500);
+const h=ph.getByRole('button',{name:'Hold to add margin to SOL'}); await h.click({delay:2500}); await ph.waitForTimeout(4000);
+print('after: '+await body()); print('posts '+JSON.stringify(posts)); await t.snap('margin-done');
 ph.off('request',on);
