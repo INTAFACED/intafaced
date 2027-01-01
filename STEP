@@ -1,7 +1,7 @@
 t = await home('phone'); const p = t.page ?? page;
 await p.getByRole('button',{name:/Solana/}).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Long',exact:true}).last().click(); await p.waitForTimeout(1500); await t.snap('ph3');
-print('tabs '+await p.getByText('Stop entry').count());
-for (const b of await p.locator('input').all()) print('i '+await b.getAttribute('aria-label')+' = '+await b.inputValue());
-await p.getByText('Stop entry').first().click(); await p.waitForTimeout(1000); await t.snap('ph4');
-for (const b of await p.locator('input').all()) print('i '+await b.getAttribute('aria-label')+' = '+await b.inputValue());
+await p.getByRole('button',{name:'Long',exact:true}).last().click(); await p.waitForTimeout(1500);
+await p.getByText('Stop entry').first().click(); await p.waitForTimeout(600);
+await p.getByLabel('Worth').first().fill('500'); await p.waitForTimeout(800);
+await p.getByRole('button',{name:'Review'}).last().click(); await p.waitForTimeout(3000); await t.snap('ph5');
+print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1500));
