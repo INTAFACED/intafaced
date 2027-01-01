@@ -1,9 +1,4 @@
-await t.go('/trade/futures'); await page.waitForTimeout(2000);
-for(let i=0;i<2;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-await page.getByRole('button',{name:/^ETH 3,/}).first().click(); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'Market',exact:true}).or(page.getByRole('button',{name:'market',exact:true})).first().click(); await page.waitForTimeout(500);
-await page.locator('input:visible:not([type=checkbox])').first().fill('3000');
-await page.getByRole('button',{name:'+ Take profit'}).click(); await page.waitForTimeout(800);
-await t.snap('tg-form');
-const btn=await page.getByRole('button').allInnerTexts();
-return btn.filter(x=>/target|take|split|add|\+|%/i.test(x)).join(' | ');
+await page.getByRole('button',{name:'+ Another target'}).click(); await page.waitForTimeout(800);
+await t.snap('tg-two');
+const ins=await page.locator('input:visible').evaluateAll(e=>e.map((x,i)=>[i,x.type,x.value,(x.closest('label')?.innerText||x.parentElement.innerText).replace(/\n/g,' ').slice(0,40)].join('|')));
+return ins.join('\n');
