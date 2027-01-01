@@ -28,7 +28,7 @@ export default {
       has: [
         {
           steps: [
-            'On the Desk, press the pencil under **SL / TP**, then **Share this trade**.',
+            'On the Desk, press the pencil under **SL / TP**, then **Share this trade**. On the phone, open the trade and press **More**, then **Share**.',
             'Read what the link gives away. It stands beside it.',
             'Press **Copy link** and send it yourself. We send nothing.',
           ],
