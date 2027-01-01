@@ -8,7 +8,7 @@ import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
 import type { Wallets } from '../../plug/person.ts';
 import type { Account, Allowance } from '../../plug/protected.ts';
-import type { BankHome } from '../../plug/rooms/bank.ts';
+import type { BankHome, BankOrder } from '../../plug/rooms/bank.ts';
 import type { UnderWay } from '../../plug/rooms/pay.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
@@ -109,8 +109,10 @@ describe('what a freeze leaves', () => {
         bills: bills(bill({})),
         bank: known({
           payees: [],
-          orders: [{ id: 'o1', plan: 'o1', cadence: 'once', debit: '247', dueMs: '1', stage: 'on_way', shop: 'Warung Ibu Sari' }],
-        } as unknown as Pick<BankHome, 'orders' | 'payees'>),
+          orders: [
+            { id: 'o1', plan: 'o1', cadence: 'once', debit: '247', dueMs: '1', stage: 'on_way', shop: 'Warung Ibu Sari' } as BankOrder,
+          ],
+        }),
         moves: known([
           { id: 'spent:bill:o1', kind: 'send', words: 'To the shop', state: 'moving', canStop: false, now: { words: 'It waits.' } } as Move,
         ]),
