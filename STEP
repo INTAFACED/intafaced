@@ -1,5 +1,9 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
-await page.keyboard.type('what moved most today', {delay:15}); await page.waitForTimeout(1500);
-print((await page.locator('[role=dialog]:visible').last().innerText()).slice(0,700));
-const opts = page.locator('[role=option]:visible'); print('options', await opts.count()); if (await opts.count()) print(await opts.first().innerText());
-await t.snap('z-desk-search1');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1200);
+for (const line of ["what moved most today", "top gainers", "biggest losers today", "highest funding", "negative funding", "new listings", "oi increase", "most volume", "oversold coins", "rsi below 30", "breakouts", "show me markets with rising open interest", "show me markets with falling open interest", "falling open interest", "which coins are oversold right now", "outperforming btc", "is the market up today", "why is eth down", "btc dominance", "liquidations", "biggest trades on btc", "who is buying btc right now", "show the spread", "link", "how is the market", "eth funding rate", "what is sol trading at", "what is a stop loss", "add ema 200", "ema 200", "add rsi", "bollinger bands", "vwap", "clear indicators", "btc 4h", "15m", "show me btc on the 15 minute chart", "daily chart of eth", "split screen eth sol", "4 charts", "volume profile", "log scale", "draw a trendline", "save indicators as breakout", "btc funding", "calculator", "25% of 8500", "500 usd in btc", "how big for 100 risk btc stop 2%", "1% of my account", "buying power", "max leverage eth", "long btc 5000 stop 2%", "buy eth", "short sol 1000 10x"]) {
+  await page.keyboard.press('Control+a'); await page.keyboard.press('Backspace'); await page.keyboard.type(line, {delay:8}); await page.waitForTimeout(900);
+  let d = page.locator('[role=dialog]:visible').last();
+  if (!(await d.count())) { await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type(line,{delay:8}); await page.waitForTimeout(900); d = page.locator('[role=dialog]:visible').last(); }
+  let s = await d.innerText({timeout:3000}).catch(e=>'NO DIALOG');
+  print('>> '+line+' => '+s.replace(/^Esc\n/,'').replace(/\n+/g,' / ').slice(0,260));
+}
