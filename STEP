@@ -1,15 +1,9 @@
 const { a } = mm; const p = a.page;
-const x = p.getByRole('dialog').getByRole('button', { name: 'Close' }); if (await kit.vis(x)) await x.click();
+// Writes down each question to MetaMask and its answer: the method, the code and the first words. No signature.
+mm.tap = () => p.evaluate(() => new Promise((r) => { window.__log = []; addEventListener('eip6963:announceProvider', (e) => { if (e.detail.info.rdns !== 'io.metamask') return; const pr = e.detail.provider; if (pr.__tapped) return r('already'); const real = pr.request; try { pr.request = async (q) => { const t0 = Date.now(); try { const x = await real.call(pr, q); window.__log.push([q.method, 'ok', Date.now() - t0]); return x; } catch (err) { window.__log.push([q.method, err?.code, String(err?.message).slice(0, 220), Date.now() - t0]); throw err; } }; pr.__tapped = true; r(pr.request !== real); } catch (x) { r('no ' + x.message); } }); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(r, 3000, 'none'); }));
+mm.log = async () => JSON.stringify(await p.evaluate(() => window.__log.splice(0)));
+print('tapped', await mm.tap());
 const allow = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
-await allow.click(); await kit.wait(2000);
-// Answer yes to whatever MetaMask asks, and say what each question was.
-mm.yes = async (most = 5, tag = 'yes') => { for (let i = 1; i <= most; i++) {
-  const n = await mm.ask(); const ids = await mm.ids(n);
-  const ok = n.locator('[data-testid="confirm-footer-button"]:visible, [data-testid="confirm-btn"]:visible, [data-testid="confirmation-submit-button"]:visible').first();
-  if (!(await kit.vis(ok))) { print('MM asks nothing more:', ids.slice(0, 120)); return i - 1; }
-  print(`MM ${tag} ${i}:`, (await mm.words(n)).slice(0, 420)); await n.screenshot({ path: `${kit.here.out}/b8-${tag}-${i}.png` });
-  await ok.click({ timeout: 8000 }).catch((e) => print('confirm', kit.why(e))); await kit.wait(2500);
-  print('   then, network', await mm.chain(), '| form:', (await mm.form()).slice(0, 260));
-} };
-await mm.yes(5, 'allow');
-await a.snap('b8-11-after-yes');
+await allow.click(); await kit.wait(4000);
+print('form:', (await mm.form()).slice(0, 260)); print(await mm.log());
+await mm.yes(4, 'sign'); print(await mm.log());
