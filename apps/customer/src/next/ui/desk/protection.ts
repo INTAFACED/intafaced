@@ -42,7 +42,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   const unsure = kind === 'stop' && exit?.unsure ? { unsure: exit.unsure } : {};
   const trigger = orders ? whole?.trigger : exit?.trigger;
   if (p.guardsRead !== 'known') return { status: p.guardsRead === 'old' ? 'Check exits' : 'Unknown', full: false };
-  if (orders?.some((g) => g.state === 'lost')) return { status: 'Lost ' + kind, full: false };
+  if (orders?.some((g) => g.state === 'lost')) return { status: kind === 'stop' ? 'Lost stop' : 'Lost take profit', full: false };
   if (!orders && kind === 'stop' && exit && comesLate(p, exit.trigger))
     return { status: 'After liquidation', full: false, trigger: exit.trigger };
   if (!orders && exit && !forAll(exit)) {
@@ -55,7 +55,13 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
     const covers = add(...active.map((g) => g.covers));
     const late = armed!.length > inTime!.length && allAt(armed) ? { lateToo: true } : {};
     if (active.length > 1 && cmp(covers, p.size) >= 0)
-      return { status: new Set(active.map((g) => plain(g.trigger))).size + ' ' + kind + 's', full: false, all: true, ...unsure, ...late };
+      return {
+        status: new Set(active.map((g) => plain(g.trigger))).size + (kind === 'stop' ? ' stops' : ' take profits'),
+        full: false,
+        all: true,
+        ...unsure,
+        ...late,
+      };
     return {
       status: partOf(p, covers),
       uncovered: sub(p.size, covers),

@@ -3094,7 +3094,7 @@ If SOL rises #, your short costs about # more than your SOL makes. → 10% $253
 If Solana falls #, you make # → 14% $380.53 | 20% $586.61
 If Solana rises #, you lose # → 20% $191.88
 If every stop loss fires → −$539.91
-If every target is reached → +$887.31
+If every take profit is reached → +$887.31
 If everything falls #, you lose # → 10% $372.51 | 25% $269.82
 If everything falls #, you’d lose about #. Of your trades, one would e → 10% $373
 If everything goes to zero, you make # → $318.01

@@ -2834,7 +2834,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Price alert\b/, is('alert')],
   [/^Close this page$/, (d) => d === ('shut' as never)],
   [/\b(long|short) ([\d.,]+ −|no stop loss)|\byou own, stop loss\b/, is('exit', { what: 'stop' })],
-  [/\b(long|short) ([\d.,]+ \+|no target)/, is('exit', { what: 'target' })],
+  [/\b(long|short) ([\d.,]+ \+|no take profit)/, is('exit', { what: 'target' })],
   [/^(Buy|Sell) [\d.,]+ [\d.,]+ /, is('order')],
   [/\bPlay back\b/, (d) => d['room'] === 'desk'],
   [/^Try long\b/, (d) => (d['intent'] as { action?: string } | undefined)?.action === 'Try trade'],

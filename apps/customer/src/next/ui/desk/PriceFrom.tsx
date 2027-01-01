@@ -42,7 +42,7 @@ export function draftWords(t: Typed, m: Market | undefined, coin: string, taking
         ]),
     // A price that was typed for the other side goes with it.
     !t.reduce && t.protect !== false && t.stop && side === t.side ? `stop ${at(t.stop)}` : null,
-    !t.reduce && t.targetEnabled && t.target && side === t.side ? `target ${at(t.target)}` : null,
+    !t.reduce && t.targetEnabled && t.target && side === t.side ? `take profit ${at(t.target)}` : null,
     t.lasts === 'maker only' ? 'post only' : null,
   ]
     .filter(Boolean)

@@ -164,6 +164,48 @@ it('pays an address: confirmed once, without a fee, and only the one who pays ha
   );
 });
 
+// Catches: dollars out of a wallet that somebody else connected, by another wallet's signature, twice, or out of the wallet we made instead.
+it('pays from another wallet of theirs once, and from nobody else’s', async () => {
+  const [uma, max] = [await w.person('uma', { dollars: 20 }), await w.person('max', { dollars: 20 })];
+  const own = { ...uma, wallet: privateKeyToAccount(generatePrivateKey()) };
+  const from = own.wallet.address;
+  const to = `0x${'a6'.repeat(20)}` as const;
+  await w.chain.mint(from, usd(150));
+  const make = (who: Human, more: object = {}) => ({ body: { id: randomUUID(), from, to, amount: '150', note: '', ...more } });
+  // Nobody showed yet that it is theirs, then it was so long ago, and then somebody else names it.
+  expect(await w.no(uma, call.SENDS_CREATE, make(uma))).toBe('404 personal_pay.not_your_wallet');
+  w.brought.set(uma.id, [{ address: from, status: 'expired' }]);
+  expect(await w.no(uma, call.SENDS_CREATE, make(uma))).toBe('404 personal_pay.not_your_wallet');
+  w.brought.set(uma.id, [{ address: from, status: 'live' }]);
+  expect(await w.no(max, call.SENDS_CREATE, make(max))).toBe('404 personal_pay.not_your_wallet');
+
+  const one = make(uma);
+  const at = { id: one.body.id };
+  const made = await w.ok(uma, call.SENDS_CREATE, one);
+  const words = made.toSign[0]?.typedData.message ?? {};
+  expect([words['from'], words['to'], words['value']].map((one) => String(one).toLowerCase())).toEqual([
+    from.toLowerCase(),
+    to,
+    '150000000',
+  ]);
+  // The same id for the same payment out of another wallet is another payment.
+  const { from: _, ...plain } = one.body;
+  expect(await w.no(uma, call.SENDS_CREATE, { body: plain })).toBe('409 personal_pay.id_used');
+  // The wallet we made for them can't say it for the other one.
+  expect(await w.no(uma, call.PAYMENT_SIGN, { at, body: await w.sign(uma, made.toSign) })).toMatch(/personal_pay\.signature_wrong$/);
+  const sign = { at, body: await w.sign(own, made.toSign) };
+  await Promise.all([1, 2, 3].map(() => w.ok(uma, call.PAYMENT_SIGN, sign)));
+  await until('it to arrive', () => w.chain.transfers(from, to), { good: (all) => all.length > 0 });
+  await w.chain.finish();
+  await paid(uma, at.id);
+  // Whatever became of the connection since, what was made before is told and never made anew.
+  w.brought.delete(uma.id);
+  expect((await w.ok(uma, call.SENDS_CREATE, one)).toSign).toEqual([]);
+  await w.rounds();
+  expect(await w.chain.transfers(from, to)).toEqual([usd(150)]);
+  expect([await w.balance(own), await w.balance(uma)]).toEqual([0n, usd(20)]);
+});
+
 // Catches: money that nobody can ever get back out, sent to a contract or past a mistyped letter.
 it('refuses an address where the money would be lost', async () => {
   const yan = await w.person('yan', { dollars: 20 });
