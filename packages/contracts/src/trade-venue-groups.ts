@@ -13,7 +13,9 @@ export const groupCostSchema = z.strictObject({
   exchangeBps: bps,
   leaderBps: bps,
   appBps: bps,
-  /** What the wallet signs: no order may ever carry more than this beside the exchange's own fee. */
+  /** Our fee on the same trade for somebody in no group. */
+  aloneBps: bps,
+  /** What the wallet signs: no order may ever carry more than this beside the exchange's own fee. Selling a coin can cost more than a trade. */
   mostBps: bps,
 });
 

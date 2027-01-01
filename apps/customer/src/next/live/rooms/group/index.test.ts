@@ -12,7 +12,7 @@ const INVITE: GroupInvite = {
   ledBy: '@nightdesk',
   leader: '0x2222222222222222222222222222222222222222',
   version: 1,
-  cost: { exchangeBps: '4.5', leaderBps: '0.3', appBps: '0.2', mostBps: '0.5' },
+  cost: { exchangeBps: '4.5', leaderBps: '0.3', appBps: '0.2', aloneBps: '0.5', mostBps: '2' },
 };
 const box = <T>(first: T): Store<T> & { put(next: T): void } => {
   let now = first;
@@ -33,7 +33,7 @@ const ok = <T>(data: T): ApiResult<T> => ({ ok: true, data });
 const silent: ApiResult<never> = { ok: false, reason: 'uncertain', message: 'No answer.' };
 
 beforeEach(() => localStorage.clear());
-function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string } = {}) {
+function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string; most?: string } = {}) {
   let said: GroupInvite | null = over.invite ?? INVITE,
     group: GroupInvite | null = null,
     agreed = over.agreed ?? false;
@@ -59,7 +59,7 @@ function setUp(over: { invite?: GroupInvite; agreed?: boolean; fee?: string } = 
     userId: user,
     wallet,
     open: async () => null,
-    fee: () => ({ bps: over.fee ?? '0.5', agreed }),
+    fee: () => ({ bps: over.fee ?? '0.5', most: over.most ?? '2', agreed }),
     look: async () => undefined,
     agree,
   };
@@ -78,9 +78,15 @@ describe('a leader’s link inside the app', () => {
   // Catches: a part that is rounded, so that the three no longer make up what the trade costs.
   it('keeps every digit of the three parts', async () => {
     const { plug } = setUp({
-      invite: { ...INVITE, cost: { exchangeBps: '4.5', leaderBps: '0.299997', appBps: '0.200003', mostBps: '0.5' } },
+      invite: { ...INVITE, cost: { exchangeBps: '4.5', leaderBps: '0.299997', appBps: '0.200003', aloneBps: '0.5', mostBps: '2' } },
     });
-    expect((await read(plug)).cost).toEqual({ exchange: '0.00045', leader: '0.0000299997', ours: '0.0000200003', most: '0.00005' });
+    expect((await read(plug)).cost).toEqual({
+      exchange: '0.00045',
+      leader: '0.0000299997',
+      ours: '0.0000200003',
+      alone: '0.00005',
+      most: '0.0002',
+    });
   });
 
   // Catches: a second press that signs or joins once more.
@@ -97,11 +103,11 @@ describe('a leader’s link inside the app', () => {
 
   // Catches: somebody who joins on terms that changed after they read them, or whose wallet signs another number than the page says.
   it.each([
-    ['another version', { ...INVITE, version: 2 }, '0.5'],
-    ['another price', { ...INVITE, cost: { ...INVITE.cost, leaderBps: '0.4', appBps: '0.1' } }, '0.5'],
+    ['another version', { ...INVITE, version: 2 }, '2'],
+    ['another price', { ...INVITE, cost: { ...INVITE.cost, leaderBps: '0.4', appBps: '0.1' } }, '2'],
     ['another number to sign', INVITE, '2.5'],
-  ])('signs nothing on %s', async (_what, then, fee) => {
-    const { plug, door, agree, say } = setUp({ fee }),
+  ])('signs nothing on %s', async (_what, then, most) => {
+    const { plug, door, agree, say } = setUp({ most }),
       group = await read(plug);
     say(then);
     expect(await plug.join(group)).toMatchObject({ refused: 'next.group_changed' });

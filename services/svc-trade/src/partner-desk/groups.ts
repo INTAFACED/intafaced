@@ -5,7 +5,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { groupCodeSchema, groupJoinSchema, groupLeaveSchema, type GroupInvite } from '@intafaced/contracts/trade-venue-groups';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
+import { formatAmount, max, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { GroupInApp } from '@intafaced/partner-desk-contract';
 import type { z } from 'zod';
 import { privateRead, privateWrite, publicRead } from '../route-inventory.js';
@@ -43,6 +43,8 @@ export interface Fee {
   /** What the exchange takes for an order that fills at once, and what we do, in basis points. Null: we take none. */
   readonly exchangeBps: Amount;
   readonly oursBps: Amount | null;
+  /** What a wallet signs: the most of ours that any order carries. Selling a coin can cost more than a trade. */
+  readonly mostBps: Amount | null;
 }
 
 /** What the person reads. Null where nothing true can be said: without a fee of ours, or when the exchange couldn't pay this leader. */
@@ -61,7 +63,8 @@ export function inviteOf({ code, name, ledBy, leader, terms }: GroupInApp, fee: 
       exchangeBps: formatAmount(fee.exchangeBps),
       leaderBps: formatAmount(leaderBps),
       appBps: formatAmount(carried.feeBps - leaderBps),
-      mostBps: formatAmount(fee.oursBps),
+      aloneBps: formatAmount(fee.oursBps),
+      mostBps: formatAmount(max(fee.oursBps, fee.mostBps ?? fee.oursBps)),
     },
   };
 }
@@ -69,7 +72,7 @@ export function inviteOf({ code, name, ledBy, leader, terms }: GroupInApp, fee: 
 export interface GroupsDeps {
   readonly desk: DeskGroups;
   readonly leaderParts: Pick<LeaderParts, 'told'>;
-  readonly door: Pick<UserVenueDoor, 'publicFees' | 'publishedBuilderAddress' | 'readableAccount' | 'venue'>;
+  readonly door: Pick<UserVenueDoor, 'mostOfOurFee' | 'publicFees' | 'publishedBuilderAddress' | 'readableAccount' | 'venue'>;
 }
 
 export class Groups {
@@ -83,6 +86,7 @@ export class Groups {
       builder,
       exchangeBps: market.takerFeeBps.value,
       oursBps: market.builderFeeBps.known ? (market.builderFeeBps.value ?? null) : null,
+      mostBps: this.deps.door.mostOfOurFee(),
     };
   }
 

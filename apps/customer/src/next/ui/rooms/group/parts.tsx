@@ -147,10 +147,17 @@ export const earns = (g: Group): string =>
   isZero(g.cost.leader)
     ? `INTAFACED takes no part of a trade now, so ${leaderOf(g)} earns nothing from yours.`
     : `${capital(leaderOf(g))} earns ${exactly(mul(g.cost.leader, '1000', 'half-up'))} each time you buy or sell for $1,000.`;
+/** What the one signature allows: the most of our fee on any order. Selling a coin can cost more than a trade, so both are said where they differ. */
+export function signs({ cost }: Group): string {
+  const trade = add(cost.leader, cost.ours);
+  return cmp(trade, cost.most) === 0
+    ? `One signature: never more than ${percentOf(cost.most)} on top of the exchange’s own fee.`
+    : `One signature for the app fee: ${percentOf(trade)} on a trade like this, and never more than ${percentOf(cost.most)} on any order.`;
+}
 /** What the same trade costs somebody who is in no group. */
 export function without({ cost }: Group, dollars: Dec): string {
   const here = costsOf(cost, dollars).all,
-    alone = add(mul(cost.exchange, dollars, 'half-up'), mul(cost.most, dollars, 'half-up'));
+    alone = add(mul(cost.exchange, dollars, 'half-up'), mul(cost.alone, dollars, 'half-up'));
   return cmp(here, alone) === 0 ? `Without the group you pay the same ${exactly(here)}.` : `Without the group you pay ${exactly(alone)}.`;
 }
 
@@ -231,7 +238,7 @@ export function Sees({ group }: { group: Group }): JSX.Element {
 const NEVER = [
   ['Touch your money', 'It stays in your own wallet.'],
   ['Trade for you', 'Every order is yours.'],
-  ['Raise what you pay', 'That takes your signature.'],
+  ['Raise what you pay', 'New terms need your yes.'],
 ] as const;
 export function Cannot({ group }: { group: Group }): JSX.Element {
   return (
@@ -281,7 +288,7 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
             ? `You left. ${capital(leaderOf(group))} gets nothing from what you trade from now on.`
             : visitor
               ? 'You come back to this page after it.'
-              : `One signature: never more than ${percentOf(group.cost.most)} on top of the exchange’s own fee. Leave whenever you like.`;
+              : `${signs(group)} Leave whenever you like.`;
   return (
     <div className="gi-join">
       <button type="button" className="press" disabled={busy || !who || !!other} onClick={at.press}>

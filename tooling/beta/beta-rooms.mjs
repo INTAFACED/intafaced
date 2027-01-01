@@ -516,7 +516,8 @@ export function keep(
       tables = wanted;
     }
     if (stopping) return;
-    if (practises(room, paths) && network === null) throw new Error('the practice network ended (see practice.log)');
+    if (practises(room, paths) && network === null)
+      throw new Error(`the practice network ended${room.practice.withTheApp ? '' : ' (see practice.log)'}`);
     const child = start(on, stand);
     const gone = new Promise((resolve) => {
       child.once('error', (err) => resolve(err.message));

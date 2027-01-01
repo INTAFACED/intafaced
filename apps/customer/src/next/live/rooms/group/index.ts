@@ -20,8 +20,8 @@ export interface GroupDeps {
   readonly wallet: Store<string | null>;
   /** Opens it where it isn't. A wallet made with their account asks nothing. */
   open(): Promise<Refused | null>;
-  /** The fee our orders carry now, in basis points, and whether this wallet agreed to it. Null: nobody could say. */
-  fee(): { readonly bps: Dec; readonly agreed: boolean } | null;
+  /** In basis points: our fee on a trade, the most of it that the wallet signs for any order, and whether it did. Null: nobody could say. */
+  fee(): { readonly bps: Dec; readonly most: Dec; readonly agreed: boolean } | null;
   look(): Promise<void>;
   /** The one signature: the most a trade may pay beside the exchange. */
   agree(): Promise<Refused | null>;
@@ -35,7 +35,13 @@ export const readAs = ({ code, name, ledBy, leader, version, cost }: GroupInvite
   ledBy,
   leader,
   version,
-  cost: { exchange: share(cost.exchangeBps), leader: share(cost.leaderBps), ours: share(cost.appBps), most: share(cost.mostBps) },
+  cost: {
+    exchange: share(cost.exchangeBps),
+    leader: share(cost.leaderBps),
+    ours: share(cost.appBps),
+    alone: share(cost.aloneBps),
+    most: share(cost.mostBps),
+  },
 });
 
 export const CHANGED = 'What a trade costs changed after you opened this. Read it again, then join.';
@@ -115,7 +121,7 @@ export function createGroup(deps: GroupDeps): GroupPart {
     if (!fee) return UNREAD;
     // The wallet signs the number that stands on the page, and no other.
     const parts = add(said.cost.leaderBps, said.cost.appBps);
-    if (cmp(said.cost.mostBps, fee.bps) !== 0 || cmp(parts, fee.bps) > 0) return { refused: 'next.group_changed', words: CHANGED };
+    if (cmp(said.cost.mostBps, fee.most) !== 0 || cmp(parts, fee.bps) > 0) return { refused: 'next.group_changed', words: CHANGED };
     if (!fee.agreed) {
       const no = await deps.agree();
       if (no) return no;

@@ -2,15 +2,15 @@
 import { describe, expect, it } from 'vitest';
 import { add } from '../../../base/dec';
 import type { Group } from '../../../plug/rooms/group';
-import { costsOf, exactly, earns, percentOf, without } from './parts';
+import { costsOf, exactly, earns, percentOf, signs, without } from './parts';
 
-const group = (leader: string, ours: string, most: string): Group => ({
+const group = (leader: string, ours: string, alone: string, most = alone): Group => ({
   code: 'F3VgSKeCTZf1anc5',
   name: 'Night desk',
   ledBy: '@nightdesk',
   leader: '0x2222222222222222222222222222222222222222',
   version: 1,
-  cost: { exchange: '0.00045', leader, ours, most },
+  cost: { exchange: '0.00045', leader, ours, alone, most },
 });
 
 describe('what an invitation says about money', () => {
@@ -32,5 +32,12 @@ describe('what an invitation says about money', () => {
     const none = group('0', '0', '0');
     expect(earns(none)).toContain('earns nothing');
     expect(without(none, '1000')).toBe('Without the group you pay the same $0.45.');
+  });
+  // Catches: a promise below what the wallet signs.
+  it('names the number that is signed', () => {
+    expect(signs(group('0.00003', '0.00002', '0.00005'))).toContain('never more than 0.005% on top');
+    expect(signs(group('0.0000625', '0.0001875', '0.00025', '0.001'))).toBe(
+      'One signature for the app fee: 0.025% on a trade like this, and never more than 0.1% on any order.',
+    );
   });
 });

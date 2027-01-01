@@ -1952,6 +1952,11 @@ export class UserVenueDoor {
     return this.deps.builderAddress ?? this.deps.builder?.address ?? null;
   }
 
+  /** What somebody agrees to once: the most of our fee that any order of theirs carries, a coin they sell among them. Null: we take none. */
+  mostOfOurFee(): Amount | null {
+    return this.deps.builder ? mostOfOurs(this.deps.builder) : null;
+  }
+
   /**
    * External: Our builder fee on an order: the builder-fee version in force now for its venue and market group, else the boot
    * owner value; blank refuses before the venue is asked to prepare. A spot buy carries none and so never needs it

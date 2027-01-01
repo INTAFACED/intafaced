@@ -8,7 +8,9 @@ export interface GroupCost {
   readonly leader: Dec;
   /** What is left for INTAFACED. */
   readonly ours: Dec;
-  /** What the wallet signs: no trade may ever cost more than this beside the exchange. */
+  /** What INTAFACED takes of the same trade where there is no group. */
+  readonly alone: Dec;
+  /** What the wallet signs: no order may ever cost more than this beside the exchange. Selling a coin can cost more than a trade. */
   readonly most: Dec;
 }
 export interface Group {
@@ -39,7 +41,7 @@ export interface GroupPart {
   /** The group this person trades in. Null: none. */
   readonly mine: Live<Group | null>;
   /**
-   * Joins on the terms that were read, never on others, or says yes to newer ones of the group they are in. The wallet signs the most a trade may ever pay beside the exchange, and nothing where it
+   * Joins on the terms that were read, never on others, or says yes to newer ones of the group they are in. The wallet signs the most an order may ever pay beside the exchange, and nothing where it
    * already did. Pressed twice, it happens once.
    */
   join(group: Group): Promise<Refused | null>;

@@ -1313,9 +1313,9 @@ const rooms = later(async () => {
         const mine = connected(),
           on = access.status();
         if (!mine || !on) return null;
-        if (!on.builder) return { bps: '0', agreed: true };
+        if (!on.builder) return { bps: '0', most: '0', agreed: true };
         const agreed = access.feeAgreed(mine);
-        return agreed === null ? null : { bps: on.builder.feeBps, agreed };
+        return agreed === null ? null : { bps: on.builder.feeBps, most: mostOfOurs(on) ?? on.builder.feeBps, agreed };
       },
       look: () => access.look(),
       agree: () => allow('fee'),

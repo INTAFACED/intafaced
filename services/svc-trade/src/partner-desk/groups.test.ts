@@ -28,7 +28,7 @@ const group = (over: Partial<GroupInApp['terms']> = {}): GroupInApp => ({
     ...over,
   },
 });
-const fee = (oursBps: Amount | null) => ({ builder: OURS, exchangeBps: a('4.5'), oursBps });
+const fee = (oursBps: Amount | null, mostBps = oursBps) => ({ builder: OURS, exchangeBps: a('4.5'), oursBps, mostBps });
 
 describe('what the page says a trade costs', () => {
   // Catches: a page that names another cost than the order carries, or a group that makes a trade dearer.
@@ -43,7 +43,7 @@ describe('what the page says a trade costs', () => {
     const carried = withLeadersPart({ builder: OURS, feeBps: a(ours) }, { basis: 'answered', terms });
     expect(a(cost.leaderBps) + a(cost.appBps)).toBe(carried.feeBps);
     expect(a(cost.leaderBps)).toBe((carried.feeBps * BigInt(share)) / 100_000n);
-    expect(a(cost.mostBps)).toBeLessThanOrEqual(a(ours));
+    expect([cost.aloneBps, cost.mostBps]).toEqual([ours, ours]);
     expect(cost.exchangeBps).toBe('4.5');
   });
 
@@ -60,8 +60,8 @@ afterEach(async () => {
 });
 
 /** The routes with a desk behind them that knows one group. `state` is what a test changes. */
-function open(over: Partial<{ ours: Amount | null; signed: Amount; fails: Error | null }> = {}) {
-  const state = { ours: a('0.5') as Amount | null, signed: a('0.5'), fails: null as Error | null, group: group(), ...over };
+function open(over: Partial<{ ours: Amount | null; most: Amount; signed: Amount; fails: Error | null }> = {}) {
+  const state = { ours: a('0.5') as Amount | null, most: a('2'), signed: a('2'), fails: null as Error | null, group: group(), ...over };
   const members = new Map<string, GroupInApp>();
   const joins: Parameters<DeskGroups['join']>[0][] = [];
   const told: [string, boolean][] = [];
@@ -86,6 +86,7 @@ function open(over: Partial<{ ours: Amount | null; signed: Amount; fails: Error 
   const known = <T>(value: T) => ({ known: true as const, value });
   const door = partial<GroupsDeps['door']>({
     publishedBuilderAddress: () => OURS,
+    mostOfOurFee: () => state.most,
     publicFees: async () =>
       ({ value: { markets: [{ symbol: 'BTC-PERP', takerFeeBps: known(a('4.5')), builderFeeBps: known(state.ours) }] } }) as never,
     readableAccount: async (owner: string) => ({ venueId: 'intafaced-practice', owner, subAccount: null }) as never,
@@ -113,10 +114,10 @@ describe('in and out of a group inside the app', () => {
   it('reads the invitation, joins on it, and leaves; the next order hears of both', async () => {
     const { joins, told, invite, join, mine, leave } = open();
     const read = await invite();
-    expect(read.cost).toEqual({ exchangeBps: '4.5', leaderBps: '0.3', appBps: '0.2', mostBps: '0.5' });
+    expect(read.cost).toEqual({ exchangeBps: '4.5', leaderBps: '0.3', appBps: '0.2', aloneBps: '0.5', mostBps: '2' });
     expect(await mine()).toMatchObject({ status: 200, group: null });
     expect(await join(read)).toMatchObject({ status: 200, group: read });
-    expect(joins).toEqual([{ account: OWNER.toLowerCase(), code: CODE, version: 3, agreedMaxTenthsBp: 5 }]);
+    expect(joins).toEqual([{ account: OWNER.toLowerCase(), code: CODE, version: 3, agreedMaxTenthsBp: 20 }]);
     expect(await mine()).toMatchObject({ group: read });
     // A late press on another group's button ends nothing.
     expect(await leave('anothergroup')).toMatchObject({ status: 200, group: read });
@@ -136,7 +137,7 @@ describe('in and out of a group inside the app', () => {
     expect(await ask('GET', '/api/v1/groups/invites/cut')).toMatchObject({ status: 200, invite: null });
   });
 
-  // Catches: somebody who joins at a price they never read, or whose wallet never agreed to the fee.
+  // Catches: a page that names less than the wallet signs for all its orders, or somebody who joins at a price they never read.
   it('joins nobody on other costs than they read, nor without their wallet’s yes', async () => {
     const { state, joins, invite, join } = open();
     const read = await invite();
@@ -146,7 +147,11 @@ describe('in and out of a group inside the app', () => {
     state.group = group({ version: 4 });
     expect(await join(read)).toMatchObject({ status: 409, intafacedCode: 'trade.group_changed' });
     state.group = group();
-    state.signed = a('0.4');
+    state.most = a('3');
+    expect(await join(read)).toMatchObject({ status: 409, intafacedCode: 'trade.group_changed' });
+    state.most = a('2');
+    // Enough for a trade, and not for what the page says is signed.
+    state.signed = a('0.5');
     expect(await join(read)).toMatchObject({ status: 409, intafacedCode: 'trade.group_refused' });
     expect(joins).toEqual([]);
   });
