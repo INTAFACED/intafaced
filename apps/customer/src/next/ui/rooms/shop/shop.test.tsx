@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { HOLD } from '../../../base/use-hold.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Cashier, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
@@ -47,13 +48,18 @@ async function draw(at: string, part: Partial<ShopPart>) {
   return { host, to, write, send, press, close: () => act(async () => root.unmount()) };
 }
 /** Holds the one button that is held, with Enter, until it is full. */
-const hold = (host: HTMLElement) =>
-  act(async () => {
-    const button = host.querySelector('.hold')!;
-    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await new Promise((done) => setTimeout(done, 750));
-    button.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
-  });
+const hold = async (host: HTMLElement) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const press = (type: string) =>
+    act(async () => host.querySelector('.hold')!.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', bubbles: true })));
+  try {
+    await press('keydown');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(HOLD + 50)));
+    await press('keyup');
+  } finally {
+    vi.useRealTimers();
+  }
+};
 const shop: Shop = { name: 'Kopi Satu', city: 'Ubud', number: 'ID9000000000001' };
 const till = (sales: ShopSale[], checked = true, is: Shop | null = shop): Pick<ShopPart, 'sell' | 'day'> => ({
   sell: vi.fn(async () => {}),

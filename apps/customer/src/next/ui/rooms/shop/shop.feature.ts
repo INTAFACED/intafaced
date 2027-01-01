@@ -8,7 +8,7 @@ export default {
   never: [
     'A shop gets and reads only rupiah.',
     'It is named before it sells.',
-    'It keeps its national number.',
+    'Its national number stays.',
     'A sale takes one payment.',
     'Only the owner gives back, at most what came.',
     'Cashiers read only their own sales.',
