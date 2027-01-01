@@ -1,0 +1,5 @@
+page.setDefaultTimeout(10000);
+globalThis.txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+globalThis.til = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(0, 900); };
+await t.out(500); globalThis.F = await kit.another('phone', 'may'); print('friend @' + F.who.handle);
+await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/card'); const x = await til(page, /[Ss]hare/, 15); print(x.slice(0, 900)); print('BTN ' + (await page.getByRole('button', { name: /share|card/i }).allInnerTexts()).join(' / ').replace(/\n/g, ' '));
