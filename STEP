@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:'Unfreeze account'}).click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Unfreeze account',exact:true}).click(); await page.waitForTimeout(5000);
 await t.snap('l-unfreeze');
-return [(await page.locator('body').ariaSnapshot()).slice(-1200), await kit.pressable(page).then(x=>x.slice(-500))];
+return [(await page.locator('body').ariaSnapshot()).slice(-1000)];
