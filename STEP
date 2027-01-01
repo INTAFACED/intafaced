@@ -1,5 +1,5 @@
 const ready = async (p, re, n = 30) => { for (let i = 0; i < n; i++) { if (re.test(await words(p))) return true; await kit.wait(700); } return false; };
-await page.getByRole('button', { name: /Sell in Indonesia/ }).click(); await kit.wait(2500); print('RUPIAH', (await words(page)).slice(50, 700));
-print('FIELDS', await page.locator('input').evaluateAll((a) => a.map((i) => i.getAttribute('aria-label') || i.placeholder || i.closest('label')?.innerText)), (await page.getByRole('button').allInnerTexts()).slice(3, 20));
-const name = page.getByLabel(/name/i).last(), town = page.getByLabel(/town|city/i).last();
-if (await name.count() && await town.count()) { await name.fill('Kopi Satu'); await town.fill('Jakarta'); await kit.wait(400); print('NOW', (await page.getByRole('button').allInnerTexts()).slice(3, 20)); }
+await page.getByRole('button', { name: 'Open the shop' }).click(); await kit.wait(3000); print('SHOP', (await words(page)).slice(50, 400));
+await page.goto(new URL('/my/pay/shop', page.url()).href); await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click({ timeout: 30000 }); await ready(page, /may not be/); print('SCAN', (await words(page)).slice(50, 400));
+await kit.wait(6000); print('GOT', JSON.stringify(kit.phone()).slice(-900));
+await page.goto(new URL('/my', page.url()).href).catch(() => {}); await t.go('/inbox').catch((e) => print('no inbox', String(e).slice(0, 200))); await kit.wait(2500); print('INBOX', page.url(), (await words(page)).slice(50, 900)); await t.snap('owner');
