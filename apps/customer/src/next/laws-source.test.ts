@@ -3767,6 +3767,7 @@ live/risk/dangers.ts
   .fell → by
   .fix → one
   .lost → change
+  .size → size
   .words → lost
   : # of → sub#0:size | sub#1:covered
   : # short → shortVal
@@ -3776,8 +3777,6 @@ live/risk/dangers.ts
   =covered → covers
   =end → liquidationPrice.value | liquidationPrice
   =exits → worth
-  =far → sub#1:mark
-  =left → size | sub#0:left | sub#1:part
   =loss → cost
   =mark → markPrice ×3
   =near → add#0:mark
@@ -3788,8 +3787,7 @@ live/risk/dangers.ts
   =rate → rate
   =sameLiq → value ×2
   =shortVal → shortfallAfter
-  =size → size ×2
-  =stopEntries → worth | by
+  =size → size
   =stops → by ×2 | worth
   =unread → liquidationPrice ×2
   =until → sub#0:reach | sub#1:HAIR
@@ -12579,7 +12577,7 @@ live/rest/told.ts → 8 | 17
 live/rest/when.ts → 0 | 3
 live/rewind-belief.ts → 5 | 1
 live/risk/bills.ts → 1 | 0
-live/risk/dangers.ts → 8 | 12
+live/risk/dangers.ts → 14 | 16
 live/risk/draft-impact.ts → 31 | 60
 live/risk/impact-adapter.ts → 16 | 9
 live/risk/index.ts → 21 | 4

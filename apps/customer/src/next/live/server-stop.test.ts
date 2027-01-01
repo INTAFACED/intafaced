@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { followedStop } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import type { ProtectionView, VenueOrder, VenuePosition } from '../../features/trade/venue-api';
-import { coverOf, unsureSays } from '../base/cover';
+import { coverOf, several, unsureSays } from '../base/cover';
 import { exitChange, heldIn } from '../base/held';
 import { positionOf } from './account';
 import { standsAt } from './figures';
+import { leavingOf } from './risk/dangers';
 import { coverage, heldByUs, movable } from '../ui/desk/protection';
 import { marksOf } from '../ui/desk/chart/marks';
 
@@ -85,7 +86,11 @@ describe('a stop that our server holds', () => {
 
   it('leaves full cover to the exchange’s own stop, and is told once where both hold the same', () => {
     const both = told([atExchange('90')], [ours()]);
-    expect(coverOf(both).is).toBe('whole');
+    expect(coverOf(both)).toEqual({ is: 'whole', at: '90' });
+    // Its price and its sums are those of the stop that can be counted on: 2 × 10, not 2 × 5.
+    expect(both.stop).toMatchObject({ trigger: '90', open: '-20' });
+    expect(coverage(both)).toMatchObject({ status: 'Active', full: true, trigger: '90' });
+    expect(several(both)).toBe(0);
     expect(both.guards!.map((g) => [g.trigger, g.rests])).toEqual([['95', 'ours'], ['90', 'exchange']]); // prettier-ignore
     expect(told([atExchange('95.0', '0')], [ours()]).guards!.map((g) => g.rests)).toEqual(['exchange']);
   });
@@ -101,6 +106,20 @@ describe('a stop that our server holds', () => {
     expect(at([], read([ours()], true))).toEqual(['old', undefined]);
     expect(at([atExchange('90')], unread)).toEqual(['known', undefined]);
     expect(at([atExchange('90', '1')], unread)).toEqual(['unknown', undefined]);
+  });
+
+  // Catches: "SOL has no stop loss you can count on" while the list of our server was still on its way.
+  it('is not missed on the way out before our server’s list was read', () => {
+    const words = (protections: ProtectionView[] | null) =>
+      leavingOf({
+        account: { positions: [trade()], orders: [], protections, markets: null, mode: 'standard', crossAvailable: null },
+        equity: null,
+        fills: [],
+        closed: () => null,
+        silent: () => false,
+      } as never).words;
+    expect(words(null)).toBe('Nothing of yours waits at the exchange. Not every stop loss on BTC is read yet.');
+    expect(words([])).toBe('Nothing of yours waits at the exchange. BTC has no stop loss you can count on.');
   });
 
   it('is never offered to be moved here, and its own price can be set at the exchange', () => {

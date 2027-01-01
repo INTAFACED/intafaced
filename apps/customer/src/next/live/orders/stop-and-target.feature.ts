@@ -26,7 +26,7 @@ export default {
     'One that waits for its entry, was only asked for or failed never counts as protection.',
     'A stop past the forced close protects nothing.',
     'Moving it never leaves the trade bare in between.',
-    'A stop that our server holds is never told as no stop, nor as full cover: every screen says who holds it.',
+    'One that our server holds is never told as none or full cover.',
   ],
   note: 'The exchange fires it by the mark price, not the last trade. Several exits can share one trade.',
   reads: ['position', 'price', 'permission'],

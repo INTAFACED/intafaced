@@ -20,9 +20,11 @@ export type Cover =
   /** Nobody may say that it has none. */
   | { readonly is: 'unread' };
 
-/** Count distinct armed prices. Two orders at 123 and 123.0 stand at one price. */
+/** Count distinct armed prices at the exchange: one that our server holds is named by itself. Two orders at 123 and 123.0 stand at one price. */
 export function several(p: Pick<Position, 'guards'> | null | undefined, kind: 'stop' | 'target' = 'stop'): number {
-  const prices = new Set(p?.guards?.filter((g) => g.kind === kind && g.state === 'armed').map((g) => plain(g.trigger)));
+  const prices = new Set(
+    p?.guards?.filter((g) => g.kind === kind && g.state === 'armed' && g.rests !== 'ours').map((g) => plain(g.trigger)),
+  );
   return prices.size > 1 ? prices.size : 0;
 }
 /** At one and the same price the exchange comes first. */

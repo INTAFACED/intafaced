@@ -35,7 +35,8 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   // Several resting stops may cover the same units. Only one price for the
   // entire size establishes full coverage without an allocation record: an
   // order that takes the old stop along leaves two at that price.
-  const whole = allAt(active);
+  // The price that is counted on is one at the exchange, also where our server holds a nearer one.
+  const whole = allAt(active?.filter((g) => g.rests !== 'ours')) ?? allAt(active);
   const unsure = kind === 'stop' && exit?.unsure ? { unsure: exit.unsure } : {};
   const trigger = orders ? whole?.trigger : exit?.trigger;
   if (p.guardsRead !== 'known') return { status: p.guardsRead === 'old' ? 'Check exits' : 'Unknown', full: false };

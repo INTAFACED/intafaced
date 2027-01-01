@@ -531,9 +531,9 @@ export function positionOf(
   ];
   const resting = orders ? exitTold(one, orders, 'stop_loss', trade) : null;
   const ours = orders && has(held) ? serverStops(one, held.value, restingExits(one, orders, 'stop_loss')) : [];
-  const stop = orders && ours.length > 0 ? exitTold(one, orders, 'stop_loss', trade, ours) : resting;
-  // Where the exchange's own stops close all of it, nothing that our server holds can change the answer.
+  // Where the exchange's own stops close all of it, they are the answer, with their price and their sums. What our server holds stands among the guards.
   const whole = !!resting && forAll(resting);
+  const stop = orders && ours.length > 0 && (!whole || resting.unsure) ? exitTold(one, orders, 'stop_loss', trade, ours) : resting;
   const isBehind = has(open) && !resting && mayMiss(one.symbol, open);
   const isComing = has(open) && !open.late && (isBehind ? comesSoon(one.symbol) : !whole && !has(held) && held.missing === 'loading');
   const fired = orders ? firedOf(one, orders) : null;

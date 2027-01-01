@@ -214,7 +214,7 @@ function saidOf(p: Position): string {
       : c.is === 'late'
         ? 'part Late,'
         : c.is === 'unsure'
-          ? 'part Unsure,'
+          ? `part ${c.why === 'server' ? 'On our server' : 'Unsure'},`
           : c.is === 'fired'
             ? 'fired'
             : '';
