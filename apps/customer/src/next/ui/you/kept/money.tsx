@@ -537,7 +537,7 @@ function Change({
         {/* Where one press fills a wallet the network is ours, and nothing that somebody sends from outside ever arrives there. */}
         {closedWords(account) === null && !offer.notYet && !offer.walletFill ? (
           <>
-            <p className="y-lead">Or send to this address from any wallet, only on {account.network} only.</p>
+            <p className="y-lead">Or send to this address from any wallet, on {account.network} only.</p>
             {phone ? null : <Square of={account.address} label="The address as a code" />}
             <p className="k-address">{account.address}</p>
             <Press quiet press={() => void navigator.clipboard.writeText(account.address)}>
