@@ -1,3 +1,7 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(1500); await t.snap('pay-review');
+const boxes = page.getByRole('textbox');
+const a = page.getByRole('textbox', { name: /You never sent to this address/ });
+const ph = await a.getAttribute('aria-label');
+const b = page.getByRole('textbox', { name: /I am not located in/ });
+const ph2 = await b.getAttribute('aria-label');
 const tx0=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return tx0.slice(0,300)+' ... '+tx0.slice(tx0.indexOf('Pay by name')-300, tx0.indexOf('Pay by name')+900) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-600);
+return ph+'\n'+ph2+'\n'+tx0.slice(tx0.indexOf('Back')-100, tx0.indexOf('Back')+1200);
