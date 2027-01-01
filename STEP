@@ -44,15 +44,16 @@ K.slept = async (ms = 25000) => { for (const end = Date.now() + ms; Date.now() <
 /** The screen from the press on: each new wording once, with its second. */
 K.watch = (pg, t0) => { const seen = []; let on = true, last = ''; const done = (async () => { while (on) { const w = await pg.evaluate(() => { const d = document.querySelector('dialog.review'); return d ? `[${d.ariaLabel}] ` + d.innerText : '(no window)'; }).catch((e) => 'ERR ' + e.message.slice(0, 60)); const s = w.replace(/\s+/g, ' ').slice(0, 260), k = s.replace(/\d/g, '#'); if (k !== last) { seen.push([((Date.now() - t0) / 1000).toFixed(1), s]); last = k; } await kit.wait(120); } })(); return { seen, stop: async () => { on = false; await done; return seen; } }; };
 K.front = () => import(path.join(process.cwd(), 'apps/customer/tests/real-app', 'next-front.mjs'));
+K.watchNet = (pg, t0) => { K.net = []; if (K.onNet) K.onPg.off('response', K.onNet); K.onPg = pg; K.onNet = (r) => { const p = new URL(r.url()).pathname; if (/\/api\/v1\/venue\//.test(p) && r.request().method() === 'POST') { const e = { s: ((Date.now() - t0) / 1000).toFixed(1), p: p.split('/venue/')[1].replace(/[^/]*(:|%3A)[^/]*/, '<key>'), st: r.status() }; K.net.push(e); r.text().then((x) => (e.b = x.replace(/.*"(outcome|state|withdrawn|answer|code)":/, '$1:').slice(0, 110))).catch(() => {}); } }; pg.on('response', K.onNet); };
 /** moment: 'sign' | 'out' | 'answer' with how, or a number of ms after the press. */
 K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, most = 45000, shot }) => {
   const f = await K.front(); const before = await K.history(), fillsB = (await K.fills()).length; const [{ n: n0 }] = await K.sql`SELECT coalesce(max(n),0) AS n FROM walk.trace`;
   const ready = await f.review(act); if (!ready.sends) { K.print(`${name}: REVIEW REFUSED ${ready.words}`); return; }
   await K.sql`DELETE FROM walk.hook`; if (typeof moment === 'string') await K.sql`INSERT INTO walk.hook VALUES (${moment}, ${how === 'rollback' ? 3 : how === 'freeze' ? 0.5 : 0.25}, 1)`;
   const yes = pg.locator('dialog.review .confirmFoot').getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
-  const t0 = Date.now(); const at = () => ((Date.now() - t0) / 1000).toFixed(2); const w = K.watch(pg, t0); const clicked = yes.click(); const more = also?.(t0).catch((e) => 'ALSO ' + e.message.slice(0, 300));
-  let killed = null, note = '';
-  if (typeof moment === 'number') { await kit.wait(Math.max(0, moment - (Date.now() - t0))); process.kill(K.trade.pid, 'SIGKILL'); killed = at(); }
+  const t0 = Date.now(); const at = () => ((Date.now() - t0) / 1000).toFixed(2); const w = K.watch(pg, t0); const clicked = yes.evaluate((b) => b.click()); K.watchNet?.(pg, t0); const more = also?.(t0).catch((e) => 'ALSO ' + e.message.slice(0, 300));
+  let killed = null, note = '', up = null, upWait = null; const revive = () => { K.again(); upWait = (async () => { for (const end = Date.now() + 40000; Date.now() < end && !up; await kit.wait(40)) if (await K.health()) up = at(); })(); };
+  if (typeof moment === 'number') { await kit.wait(Math.max(0, moment - (Date.now() - t0))); process.kill(K.trade.pid, 'SIGKILL'); killed = at(); revive(); }
   else { const pids = await K.slept(); if (!pids) { note = 'MOMENT NEVER CAME '; }
     else {
       if (how === 'freeze') { process.kill(K.venuePid, 'SIGSTOP'); await kit.wait(1100); process.kill(K.trade.pid, 'SIGKILL'); killed = at(); await K.sql`DELETE FROM walk.hook`; await kit.wait(150); process.kill(K.venuePid, 'SIGCONT'); }
@@ -60,7 +61,7 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
     } }
   await K.sql`DELETE FROM walk.hook`; await clicked.catch((e) => (note += e.message.slice(0, 200)));
   const [st] = await K.sql`SELECT string_agg(what, ' > ' ORDER BY n) AS s FROM walk.trace WHERE n > ${n0}`;
-  let up = null; if (killed) { K.again(); for (const end = Date.now() + 40000; Date.now() < end && !up; await kit.wait(40)) if (await K.health()) up = at(); }
+  if (killed && !upWait) revive(); await upWait;
   let pressed2 = ''; if (press) pressed2 = await press(at).catch((e) => 'PRESS ' + e.message.slice(0, 200));
   const settled = () => pg.evaluate(() => /^(Receipt|Declined|Exchange answered|Didn.t go through)$/.test(document.querySelector('dialog.review')?.ariaLabel ?? '') ).catch(() => false);
   let yesAt = null; for (const end = t0 + most; Date.now() < end && !yesAt; await kit.wait(60)) if (await settled()) yesAt = at();
@@ -69,13 +70,14 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
   const ids = fresh.map((o) => o.venueClientOrderId); const tr = await K.sql`SELECT extract(epoch from at)*1000 AS ms, left(md5(key),4) AS k, kind, what FROM walk.trace WHERE n > ${n0} ORDER BY n`;
   K.print(`### ${name} | killed ${killed} after: ${st.s ?? 'nothing'} | up ${up} | answer ${yesAt} ${note}${pressed2}${other ? ' | other: ' + JSON.stringify(other) : ''}`);
   for (const [s, x] of seen) K.print(`   ${s}s ${x}`);
+  { let l = '', n = 0, o = []; for (const e of K.net ?? []) { const k = `${e.p} ${e.st} ${e.b}`.replace(/\d+/g, '#'); if (k === l) { n++; continue; } if (n) o.push(`(+${n} the same)`); n = 0; l = k; o.push(`${e.s} ${e.p} ${e.st} ${e.b}`); } if (n) o.push(`(+${n} the same)`); K.print('   asked: ' + o.join(' | ')); }
   K.print('   trace: ' + tr.map((r) => `${((r.ms - t0) / 1000).toFixed(2)} ${r.k} ${r.kind} ${r.what}`).join(' | '));
   K.print(`   exchange: ${fresh.length} new orders, ${new Set(ids).size} names, fills +${(await K.fills()).length - fillsB}: ` + fresh.map((o) => `${o.side} ${o.amount} ${o.symbol} ${o.type}${o.reduceOnly ? ' reduce' : ''}${o.trigger ? ' stop' : ''} ${o.status} ${o.filled}`).join('; '));
   K.print('   ' + kit.bookLine(await kit.venueBook(K.user)));
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
 ; const f = await K.front(); await page.keyboard.press('Escape');
-await t.long('SOL', 500, { limit: 55, stop: 50, send: false }); await page.keyboard.press('Escape');
-const got = []; let z = Date.now(); const on = async (r) => { if (/venue\/(submit|prepare|order)/.test(new URL(r.url()).pathname)) got.push(`${((Date.now() - z) / 1000).toFixed(1)} ${new URL(r.url()).pathname.split('/').pop()} ${r.status()} ${(await r.text().catch(() => '')).replace(/"prepared":\{.*?"typedData".*?\}\}/, '').slice(0, 260)}`); }; page.on('response', on);
-await K.try({ name: '2b SOL, first order there: the leverage change before it, killed right before it leaves', act: f.theTrade(page), moment: 'out', shot: 'k7', most: 110000 });
-page.off('response', on); let l = ''; for (const g of got) { const k = g.replace(/^\S+/, '').replace(/\d/g, '#'); if (k !== l) print('   ' + g); l = k; }
+const two = await page.context().newPage(); await two.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await two.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).waitFor(); 
+const fill = async (p) => { const form = p.getByRole('form', { name: 'Order for BTC-PERP', exact: true }); await f.windowsAway(p); await form.getByRole('button', { name: 'Buy / Long', exact: true }).click(); await form.getByRole('button', { name: 'market', exact: true }).click(); await f.sizeIn(form, 'quote'); await form.getByRole('textbox', { name: 'Size' }).fill('600'); await form.getByRole('textbox', { name: /^Stop loss price$/ }).fill('45000'); for (let i = 0; i < 12; i++) { const a = form.getByRole('button', { name: /^(Allow trading|Agree to the fee|Allow stops|Open your wallet|Open )/ }).first(); if (await kit.vis(a)) { print('second window asks: ' + await a.innerText()); await a.click().catch(() => {}); } await kit.wait(300); } };
+await fill(two); print('second window: ' + (await two.locator('form .orderAction').innerText()).replace(/\s+/g, ' ')); await fill(page);
+globalThis.TWO = two; globalThis.FILL = fill; await two.screenshot({ path: kit.here.out + '/two.png' }).catch((e) => print(e.message.slice(0, 100)));
