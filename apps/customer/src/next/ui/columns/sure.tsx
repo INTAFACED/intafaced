@@ -111,12 +111,13 @@ export function entryReview(d: Draft, m: Market | null, b: string, cuts?: string
   return { title: `${heading} · Limit order`, lead: d.price ? `${action} at ${at(d.price)} or ${buy ? 'lower' : 'higher'}.` : '' };
 }
 export function priceIs(d: Draft, v: Preview): string {
+  const limit = 'lasts' in d && d.lasts === 'maker only' ? 'Limit price, post only' : 'Limit price';
   if (d.do === 'open' && d.spread) return 'Current estimate';
   if (d.do === 'open' && v.price) {
     if (d.kind === 'market' && d.when && cmp(v.price, d.when) === 0) return 'Trigger price';
-    if (d.kind === 'limit' && d.price) return cmp(v.price, d.price) === 0 ? 'Limit price' : 'Est. fill';
+    if (d.kind === 'limit' && d.price) return cmp(v.price, d.price) === 0 ? limit : 'Est. fill';
   }
-  return 'kind' in d && d.kind === 'limit' && v.worst === null ? 'Limit price' : 'Est. fill';
+  return 'kind' in d && d.kind === 'limit' && v.worst === null ? limit : 'Est. fill';
 }
 /** What reaches him once all of a coin's order has gone through, every fee taken off. */
 export const arrives = (x: NonNullable<Preview['arrives']>): string =>
