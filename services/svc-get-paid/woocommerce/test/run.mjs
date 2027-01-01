@@ -232,27 +232,22 @@ group('buying', async () => {
   });
 });
 
-/**
- * Sends the message of a new order three times at once, until all three were in the plugin before the first one was done. A shop that
- * is still warming up handles them one after the other, which would prove nothing.
- */
+/** Sends the message of a new order three times at once. The first one is answered only when all three are in the plugin. */
 async function threeAtOnce(prepare, verify) {
-  const arrivals = async () =>
-    (await readFile(join(shop.folder, 'arrived.log'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map(Number);
-  for (let round = 0; round < 6; round++) {
-    const { o, stock } = await prepare();
-    const message = office.message(o.id);
-    const before = (await arrivals()).length;
-    const done = [];
-    office.slowRead = 1_500;
-    const answers = await Promise.all([1, 2, 3].map(() => deliver(message).finally(() => done.push(Date.now()))));
-    office.slowRead = 0;
-    const came = (await arrivals()).slice(before);
-    assert.equal(came.length, 3);
-    await verify(o, answers.map((a) => a.result).sort(), stock);
-    if (Math.max(...came) < Math.min(...done)) return;
+  const arrived = async () => (await readFile(join(shop.folder, 'arrived.log'), 'utf8').catch(() => '')).split('\n').filter(Boolean).length;
+  const { o, stock } = await prepare();
+  const message = office.message(o.id);
+  const before = await arrived();
+  let open;
+  office.gate = new Promise((done) => (open = done));
+  const all = Promise.all([1, 2, 3].map(() => deliver(message)));
+  try {
+    await shop.sees(async () => (await arrived()) === before + 3);
+  } finally {
+    office.gate = null;
+    open();
   }
-  assert.fail('the three never overlapped');
+  await verify(o, (await all).map((a) => a.result).sort(), stock);
 }
 
 group('messages', async () => {
@@ -406,10 +401,15 @@ group('killed', async () => {
     const o = await buy();
     office.pay(o.id);
     const before = await kept(o);
-    const holding = shop.inside('hold_stock', { id: mug, seconds: 8 });
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the other request runs in PHP and can't tell us
-    await new Promise((done) => setTimeout(done, 1_500));
+    const holding = shop.inside('hold_stock', { id: mug });
+    await shop.sees(() =>
+      access(join(shop.folder, 'holding')).then(
+        () => true,
+        () => false,
+      ),
+    );
     assert.equal((await tell(o)).status, 503);
+    await writeFile(join(shop.folder, 'let-go'), '');
     await holding;
     assert.deepEqual(await kept(o), before);
     assert.equal((await tell(o)).result, 'applied');

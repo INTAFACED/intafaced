@@ -2,10 +2,9 @@
 // Everything lives in a folder outside the repository. Needs `php` 8.x and a MySQL 8 server program; downloads WordPress and WooCommerce.
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { watch } from 'node:fs';
 import { cp, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
-import { connect } from 'node:net';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +35,7 @@ const exists = (path) =>
 /** Doesn't block, so that a test can prepare other things meanwhile. */
 function run(program, args, { timeout = 420_000, env = {} } = {}) {
   return new Promise((done, fail) => {
-    const child = spawn(program, args, { timeout, env: { ...process.env, ...env }, windowsHide: true });
+    const child = spawn(program, args, { timeout, env: { ...process.env, ...env } });
     let out = '';
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (part) => (out += part));
     const no = (why) => {
@@ -81,16 +80,26 @@ function freePort() {
   });
 }
 
-async function answers(port, seconds, child) {
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- another program opens its port when it is ready
-  for (const until = Date.now() + seconds * 1000; Date.now() < until; await sleep(200)) {
-    if (child.exitCode !== null) throw new Error('A server stopped while starting.');
-    const open = await new Promise((done) => {
-      const socket = connect(port, '127.0.0.1', () => done(true) || socket.destroy()).on('error', () => done(false));
+/** Until a server that was just started says on its own output that it listens. */
+function ready(child, says) {
+  return new Promise((done, fail) => {
+    let out = '';
+    child.once('exit', () => fail(new Error(`A server stopped while starting: ${out.slice(-1_000)}`)));
+    child.stderr.setEncoding('utf8').on('data', (part) => {
+      if (out !== null && says.test((out += part))) done((out = null));
     });
-    if (open) return;
-  }
-  throw new Error(`Nothing answers on port ${port}.`);
+  });
+}
+/** Until `test` is true. It is asked again whenever something changes in the folder. */
+function sees(folder, test) {
+  return new Promise((done, fail) => {
+    const look = () => test().then((yes) => yes && done(), fail);
+    const eyes = watch(folder, look).on('error', fail);
+    const late = AbortSignal.timeout(60_000);
+    late.addEventListener('abort', () => fail(new Error('the shop never got that far')));
+    look();
+    done = ((finish) => () => (eyes.close(), finish()))(done);
+  });
 }
 
 /** Downloads once, checks, unpacks once. */
@@ -156,19 +165,10 @@ export async function startShop({ change } = {}) {
           }),
       ),
     );
-    // Windows lets go of the files a moment later.
-    for (let i = 0; i < 20; i++) {
-      try {
-        await rm(folder, { recursive: true, force: true });
-        return;
-      } catch {
-        // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the operating system lets go of the files
-        await sleep(500);
-      }
-    }
+    await rm(folder, { recursive: true, force: true, maxRetries: 10 });
   }
   const start = (program, args, env = {}) => {
-    const child = spawn(program, args, { stdio: 'ignore', windowsHide: true, env: { ...process.env, ...env } });
+    const child = spawn(program, args, { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
     children.add(child);
     child.once('exit', () => children.delete(child));
     child.once('error', () => children.delete(child));
@@ -178,15 +178,7 @@ export async function startShop({ change } = {}) {
 
   try {
     const mysqld = await mysqlProgram();
-    // Without --no-monitor MySQL on Windows runs in a second process, which would outlive the one we stop.
-    const base = [
-      '--no-defaults',
-      '--no-monitor',
-      `--datadir=${data}`,
-      '--innodb-redo-log-capacity=8M',
-      `--log-error=${join(folder, 'mysql.log')}`,
-    ];
-    if (process.platform !== 'win32') base.splice(1, 1);
+    const base = ['--no-defaults', `--datadir=${data}`, '--innodb-redo-log-capacity=8M'];
     await run(mysqld, [...base, '--initialize-insecure']);
     const dbPort = await freePort();
     const small = [
@@ -198,7 +190,7 @@ export async function startShop({ change } = {}) {
     ];
     // Two seconds instead of fifty, so that a test can see WooCommerce lose a change to a lock.
     const db = start(mysqld, [...base, ...small, '--innodb-lock-wait-timeout=2', '--bind-address=127.0.0.1', `--port=${dbPort}`]);
-    await answers(dbPort, 90, db);
+    await ready(db, /ready for connections/);
 
     const port = await freePort();
     const url = `http://localhost:${port}`;
@@ -241,7 +233,7 @@ export async function startShop({ change } = {}) {
       child.once('exit', () => {
         if (!stopping) hire(i).then(next, () => {});
       });
-      await answers(workerPort, 300, child);
+      await ready(child, /Development Server .* started/);
       workers[i] = { port: workerPort, busy: false };
     };
     const queue = [];
@@ -303,7 +295,14 @@ export async function startShop({ change } = {}) {
       if (!response.ok) throw new Error(`${op} answered ${response.status}: ${text.slice(0, 500)}`);
       return JSON.parse(text);
     };
-    return { url, folder, inside, stop, log: () => readFile(join(folder, 'php.log'), 'utf8').catch(() => '') };
+    return {
+      url,
+      folder,
+      inside,
+      sees: (test) => sees(folder, test),
+      stop,
+      log: () => readFile(join(folder, 'php.log'), 'utf8').catch(() => ''),
+    };
   } catch (err) {
     const log = await readFile(join(folder, 'php.log'), 'utf8').catch(() => '');
     await stop();

@@ -253,12 +253,16 @@ $shop_ops = array(
 		delete_transient( 'intafaced_asked_' . $a['id'] );
 		return array();
 	},
-	/** Another customer's request that sits on the product's stock for a while. */
-	'hold_stock'   => static function ( $a ) {
+	/** Another customer's request that sits on the product's stock until the test lets go. */
+	'hold_stock'   => static function ( $a ) use ( $shop_folder ) {
 		global $wpdb;
 		$wpdb->query( 'START TRANSACTION' );
 		$wpdb->query( $wpdb->prepare( "UPDATE $wpdb->postmeta SET meta_value = meta_value + 0 WHERE post_id = %d AND meta_key = '_stock'", $a['id'] ) );
-		sleep( $a['seconds'] );
+		touch( "$shop_folder/holding" );
+		for ( $i = 0; $i < 300 && ! is_file( "$shop_folder/let-go" ); $i++ ) {
+			clearstatcache();
+			usleep( 100000 );
+		}
 		$wpdb->query( 'ROLLBACK' );
 		return array();
 	},

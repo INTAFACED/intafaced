@@ -28,8 +28,8 @@ export async function startOffice({ port = 0 } = {}) {
     hook: null,
     /** Every call that came in, as "METHOD /order". */
     calls: [],
-    /** Milliseconds before it answers a read, to make two requests overlap for certain. */
-    slowRead: 0,
+    /** A promise that every read waits for, to make requests overlap for certain. */
+    gate: null,
     /** Set to true, or to a function of the call, to be out of order: it answers 503. */
     down: false,
   };
@@ -115,8 +115,7 @@ export async function startOffice({ port = 0 } = {}) {
       if (!path.startsWith(ROOT)) throw new No(404, 'not_found');
       if (request.headers['x-get-paid-shop-key'] !== key) throw new No(401, 'get_paid.shop_key', 'This key isn’t known.');
       const said = answer(request.method, name, act, raw === '' ? undefined : JSON.parse(raw));
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- makes two requests overlap in another program
-      if (request.method === 'GET') await new Promise((done) => setTimeout(done, office.slowRead));
+      if (request.method === 'GET') await office.gate;
       send(200, said);
     } catch (err) {
       if (!(err instanceof No)) console.error('stand-in:', err);
