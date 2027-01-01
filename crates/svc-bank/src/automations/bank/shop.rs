@@ -103,6 +103,7 @@ impl Bank {
         let Some(shop) = self.read_shop(code)? else {
             return Ok(Json::obj([("shop", Json::Null)]));
         };
+        super::ours::learn(d, user)?;
         let usual = known_by(d, user, &shop)?;
         if let Some((number, Some(owner))) = &usual {
             // Told again with the next scan if it didn't get through now. Who scanned it is nobody's business.
@@ -244,8 +245,8 @@ pub(super) fn record(
     tx: &mut postgres::Transaction<'_>,
     plan: &str,
     user: &str,
-    code: &str,
-    once: bool,
+    (code, once): (&str, bool),
+    ours: i64,
 ) -> Result<(), Refusal> {
     if once {
         tx.execute(
@@ -265,8 +266,8 @@ pub(super) fn record(
         }
     }
     tx.execute(
-        "INSERT INTO bank.shop_payments(plan,user_id,code,once) VALUES($1::text::uuid,$2,$3,$4)",
-        &[&plan, &user, &code, &once],
+        "INSERT INTO bank.shop_payments(plan,user_id,code,once,ours) VALUES($1::text::uuid,$2,$3,$4,$5)",
+        &[&plan, &user, &code, &once, &ours],
     )
     .map(|_| ())
     .map_err(|e| pg(&e))

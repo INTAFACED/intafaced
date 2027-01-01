@@ -50,11 +50,11 @@ export default {
         {
           steps: [
             'Open Pay and scan the QRIS code at the till, or press **Pay a shop in Indonesia**.',
-            'Read the price in rupiah, what it costs you in dollars, and the rate. Cents are rounded up.',
+            'Read the price in rupiah and in dollars. At most 2% of it is ours, and nothing on your first $300 a month if you trade here.',
             'Hold the button. The dollars leave Spending and the shop gets rupiah.',
           ],
         },
-        'Only simulated shops can be paid so far. If a shop you know suddenly has another number, you’re warned first. If the shop can’t be paid, your dollars come back. If no answer comes, the app looks it up and never pays twice. After 20 seconds you can press **I paid another way**, and you get it back.',
+        'Only simulated shops can be paid so far. If a shop you know suddenly has another number, you’re warned first. If the shop can’t be paid, your dollars come back. Without an answer it never pays twice, and after 20 seconds **I paid another way** gets you the money back.',
       ],
     },
     {
@@ -82,7 +82,7 @@ export default {
             'Whoever opens it pays into your wallet, with or without an account here.',
           ],
         },
-        'A monthly price can include a place in your Telegram group or Discord server. If somebody stands in front of you, choose **Take a payment**: you type the sum, and they scan it.',
+        'A monthly price can include a place in your Telegram group or Discord server. Face to face, choose **Take a payment**: you type the sum, they scan it.',
       ],
     },
     {

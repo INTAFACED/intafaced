@@ -70,7 +70,7 @@ it('says the price, the rate and the rounding before the hold, and looks a lost 
   scan('the code');
   const schedule = vi.fn<BankPart['schedule']>().mockRejectedValue(new Error('No answer.')),
     page = await draw({ shop: async () => shop, quote, schedule });
-  for (const words of [MARK, 'Rp 45,000', 'You pay$2.43', '$1 = Rp 18,522', 'Up to the next cent', 'FeeNone', 'Hold to pay $2.43'])
+  for (const words of [MARK, 'Rp 45,000', 'You pay$2.43', '$1 = Rp 18,522', 'Up to the next cent', 'Our partNone', 'Hold to pay $2.43'])
     expect(page.text()).toContain(words);
   await act(async () => page.holds()!.click());
   expect(schedule).toHaveBeenCalledTimes(1);
@@ -154,4 +154,23 @@ it('says what the shop gave back', async () => {
   const page = await draw({ orders: async () => [{ ...order('arrived'), backCents: '81' }] }, 'sent');
   expect(page.text()).toContain('The shop gave back $0.81');
   page.end();
+});
+
+it('says our part of the price before the hold, and why it is so', async () => {
+  const at =
+    (ours: string, free?: string): BankPart['quote'] =>
+    async (payee, minor) => ({
+      ...{ payee, minor, currency: 'IDR', debit: String(243 + Number(ours)), fee: '0' },
+      preview: { atMs: '1', perDollar: '18522', dayLeft: '5000', nowLeft: '1000', ours, ...(free ? { free } : {}) },
+    });
+  for (const [ours, free, words] of [
+    ['4', undefined, ['You pay$2.47', 'Our part$0.04 of it, at most 2%', 'If you trade here, your first $300 a month in shops has none']],
+    ['0', '29757', ['You pay$2.43', 'Our partNone', 'You trade here', '$297.57 of it is left']],
+    ['4', '0', ['You pay$2.47', 'You have paid shops $300 this month without our part']],
+  ] as const) {
+    scan('the code');
+    const page = await draw({ shop: async () => shop, quote: at(ours, free) });
+    for (const one of words) expect(page.text()).toContain(one);
+    await page.end();
+  }
 });

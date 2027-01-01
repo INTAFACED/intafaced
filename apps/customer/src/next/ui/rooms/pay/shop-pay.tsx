@@ -23,6 +23,8 @@ export const scan = (code: string | null): void => {
 };
 const NOT_NOW = 'Shops can’t be paid right now. Nothing was sent. Pay another way.';
 type Bank = PayPart['bank'];
+/** A part of nothing is none. */
+const taken = (ours: string | undefined): boolean => !!ours && ours !== '0';
 type HoldOf = (p: { off: boolean; go(): void; words: string }) => ReactNode;
 interface Props {
   readonly engine: PayPart;
@@ -120,6 +122,19 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
       ) : null}
     </>
   );
+}
+
+/** Why our part is what it is. Nothing where nobody could say whether they trade here. */
+function Terms({ ours, free }: { ours?: string | undefined; free?: string | undefined }): JSX.Element | null {
+  const why =
+    free === undefined
+      ? taken(ours)
+        ? 'Our part is already in the price. If you trade here, your first $300 a month in shops has none.'
+        : null
+      : free === '0'
+        ? 'You have paid shops $300 this month without our part. That starts again with the new month.'
+        : `You trade here, so your first $300 a month in shops has no part of ours. ${cash(fromMinor(free))} of it is left.`;
+  return why ? <p className="rk-note">{why}</p> : null;
 }
 
 interface BillProps {
@@ -259,8 +274,8 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
             <dd>Up to the next cent</dd>
           </div>
           <div>
-            <dt>Fee</dt>
-            <dd>{price ? 'None' : '…'}</dd>
+            <dt>Our part</dt>
+            <dd>{preview ? (taken(preview.ours) ? `${cash(fromMinor(preview.ours!))} of it, at most 2%` : 'None') : '…'}</dd>
           </div>
           <div>
             <dt>From Spending</dt>
@@ -268,6 +283,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
           </div>
         </dl>
       ) : null}
+      {preview ? <Terms {...preview} /> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
       {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
@@ -305,7 +321,9 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     if (back === null)
       return {
         state: 'Paid',
-        means: order.inDoubt ? `${costs} left Spending. Paid another way too? Then you get it back.` : `${costs} left Spending. No fee.`,
+        means: order.inDoubt
+          ? `${costs} left Spending. Paid another way too? Then you get it back.`
+          : `${costs} left Spending${taken(order.ours) ? `, ${cash(fromMinor(order.ours!))} of it for us` : ''}.`,
       };
     return order.elsewhere
       ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in your Spending.` }

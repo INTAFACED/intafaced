@@ -5,6 +5,7 @@ const read = { ...base, kind: 'query', access: { caller: 'scope', scope: 'bank:r
 const write = { ...base, kind: 'mutation', access: { caller: 'scope', scope: 'bank:write', module: 'bank' } } as const;
 const id = z.string().guid();
 const unit = z.string().regex(/^[1-9]\d{0,11}$/);
+const cents = z.string().regex(/^(?:0|[1-9]\d{0,11})$/);
 const destination = z.object({
   name: z.string().min(1).max(80),
   country: z.enum(['DE', 'GB', 'US', 'ID']),
@@ -28,6 +29,8 @@ const order = price.extend({
   shop: z.string().optional(),
   // Dollars of it that came back: the shop gave it back, or they had paid another way too.
   backCents: unit.optional(),
+  // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
+  ours: unit.optional(),
   // At a till: no answer for so long that they may pay another way. `elsewhere`: they have said that they did.
   inDoubt: z.literal(true).optional(),
   elsewhere: z.literal(true).optional(),
@@ -298,6 +301,9 @@ export const BANK_PAY_QUOTE = defineProcedure({
         leavesMs: z.string().optional(),
         // A shop's partner can't pay it at this moment, so nobody is asked to.
         notNow: z.literal(true).optional(),
+        // At a shop: cents of `debit` that are ours. `free`: cents left this month on which somebody who trades here pays us nothing.
+        ours: cents.optional(),
+        free: cents.optional(),
       })
       .optional(),
   }),

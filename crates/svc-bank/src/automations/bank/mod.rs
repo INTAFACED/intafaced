@@ -4,6 +4,7 @@ mod days;
 mod incoming;
 mod monthly;
 pub(crate) mod orders;
+mod ours;
 mod rail;
 mod refund;
 mod shop;
@@ -174,9 +175,16 @@ impl Bank {
             ("monthlyBills", Json::Bool(online && d.monthly_bills)),
         ]))
     }
-    fn price(&self, d: &Deps<'_>, user: &str, payee: &str, minor: &str) -> Result<Json, Refusal> {
-        positive(minor)?;
-        let row=with(d.store(),|c|c.query_opt("SELECT token,currency FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2",&[&payee,&user]).map_err(|e|pg(&e)))?.ok_or_else(invalid)?;
+    fn price(
+        &self,
+        d: &Deps<'_>,
+        user: &str,
+        payee: &str,
+        minor: &str,
+        plan: Option<&str>,
+    ) -> Result<Json, Refusal> {
+        let local = positive(minor)?;
+        let row=with(d.store(),|c|c.query_opt("SELECT token,currency,shop FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2",&[&payee,&user]).map_err(|e|pg(&e)))?.ok_or_else(invalid)?;
         let token: String = row.get(0);
         let currency: String = row.get(1);
         let charge = self.ask(Json::obj([
@@ -191,8 +199,15 @@ impl Bank {
         {
             return Err(invalid());
         }
-        let debit = field(&charge, "debit")?;
-        let cents = positive(debit)?;
+        let cost = positive(field(&charge, "debit")?)?;
+        let per_dollar = field(&charge, "perDollar")?;
+        let ours = if row.get(2) {
+            let rate = positive(per_dollar)?;
+            Some(ours::of(d, user, (cost, local, rate), plan)?)
+        } else {
+            None
+        };
+        let cents = cost + ours.as_ref().map_or(0, |ours| ours.cents);
         let now = d.now();
         let wait = new_payee::preview(
             d,
@@ -205,7 +220,7 @@ impl Bank {
         let room = bank.bill_room(user, now)?;
         let mut preview = Json::obj([
             ("atMs", Json::str(now.0.to_string())),
-            ("perDollar", Json::str(field(&charge, "perDollar")?)),
+            ("perDollar", Json::str(per_dollar)),
             (
                 "dayLeft",
                 Json::str(service_kit::money::format_amount(room)),
@@ -227,6 +242,14 @@ impl Bank {
         {
             fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
         }
+        if let Some(ours) = ours
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("ours".to_owned(), Json::str(ours.cents.to_string())));
+            if let Some(free) = ours.free {
+                fields.push(("free".to_owned(), Json::str(free.to_string())));
+            }
+        }
         // Only a shop's partner says this: it has too few rupiah for it right now, or it doesn't answer others.
         if (charge.get("enough") == Some(&Json::Bool(false))
             || (charge.get("enough").is_some() && rail::stopped(d)?))
@@ -239,7 +262,7 @@ impl Bank {
             ("payee", Json::str(payee)),
             ("minor", Json::str(minor)),
             ("currency", Json::str(currency)),
-            ("debit", Json::str(debit)),
+            ("debit", Json::str(cents.to_string())),
             ("fee", Json::str("0")),
         ]))
     }
@@ -263,7 +286,7 @@ impl Bank {
             }
             "bankPay.home" => Self::home(d, user),
             "bankPay.orders" => orders::list(d, user),
-            "bankPay.quote" => bank()?.price(d, user, v("payee"), v("minor")),
+            "bankPay.quote" => bank()?.price(d, user, v("payee"), v("minor"), None),
             "bankPay.save" => {
                 may_pay(d, user)?;
                 bank()?.verify(d, user, ctx)
@@ -395,13 +418,18 @@ impl Bank {
             "USDC",
             service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
         )?;
-        let price = self.price(d, user, payee, v("minor"))?;
+        let price = self.price(d, user, payee, v("minor"), Some(id))?;
         if field(&price, "debit")? != v("debit")
             || field(&price, "currency")? != currency
             || field(&price, "fee")? != v("fee")
         {
             return Err(invalid());
         }
+        let ours = price
+            .get("preview")
+            .and_then(|p| field(p, "ours").ok())
+            .and_then(|cents| cents.parse::<i64>().ok())
+            .unwrap_or(0);
         let at_shop = self.at_shop(d, user, ctx, &price)?;
         let now = d.now().0;
         // Only the order gets the actual time, set once by this bank.
@@ -448,7 +476,7 @@ impl Bank {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
                     if let Some(once) = at_shop {
-                        shop::record(tx, id, user, v("shopCode"), once)?;
+                        shop::record(tx, id, user, (v("shopCode"), once), ours)?;
                     }
                     if let Some(next) = next {
                         monthly::start(tx, id, zone, next)?;
