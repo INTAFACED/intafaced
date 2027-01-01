@@ -1,8 +1,5 @@
-await page.keyboard.press('Escape');
-const b = await page.locator('body').innerText();
-const done = page.getByRole('button',{name:/^Done/}); if (await done.count()) await done.first().click();
-await t.go('/money').catch(()=>{}); await page.waitForTimeout(1500);
-await page.getByRole('tab',{name:/^Home/}).click(); await page.waitForTimeout(3000);
-await t.snap('m-home-pos');
+await page.getByText('Long 10×, $497').click(); await page.waitForTimeout(3000);
+await t.snap('m-doge-pos');
 const h = await page.locator('body').innerText();
-return { h: h.slice(0,1200), m: kit.phone().length }
+const i = h.search(/liquidat|forced|closed at/i);
+return { h: h.slice(Math.max(0,i-500), i+500), m: kit.phone().slice(4).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,'')]) }
