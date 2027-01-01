@@ -1,8 +1,10 @@
-const c = S.cashier, o = S.owner, g = S.g1, r = {}; const P = (k, v) => { r[k] = v; print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v))); };
-const tap = async (ph, n, x = true) => { await S.B(ph, n, x).click(); };
-let a; for (const x of [c,o,g]) x.page.setDefaultTimeout(25000); await S.B(c,'Take another payment').click(); await S.see(S.amt(c)); await S.code(c, 850000); a = S.now(); await tap(c, 'Cancel this code'); await S.see(c.page.getByText('Nobody can pay this code any more.')); P('cancelMs', S.now() - a); await S.next(c);
-// wrong amount, paid: what can the cashier do, and what does the owner get, who isn't there
-const w = await S.code(c, 185000); await S.bill(g, w.code); await S.pay(g); await S.got(c); await S.wait(1500); await c.snap('8-too-much-cashier'); P('wrongPaidCashier', (await S.text(c)).slice(0, 330)); P('cashierCanGiveBack', await S.B(c, 'Give money back').isVisible()); await S.next(c);
-// the owner at home: phone in the pocket, then opens the app
-await o.page.goto('/home'); await S.wait(5000); P('ownerHome', (await S.text(o)).slice(0, 500));
-a = S.now(); await o.page.goto('/my/shop'); await o.page.getByRole('button', { name: /185,000/ }).first().click(); await tap(o, 'Give money back'); await o.page.getByLabel(/^Give back in rupiah/).fill('100000'); await o.snap('9-owner-refund'); const h = await S.hold(o, /^Hold to give back/); await S.see(o.page.getByText(/100,000 given back/).first()); P('ownerRefundMs', { all: S.now() - a, afterHold: S.now() - h }); await o.snap('9-owner-refund-done'); P('ownerRefund', (await S.text(o)).slice(0, 360)); await S.next(o);
+const c = S.cashier, g = S.g1; for (const x of [c,g]) x.page.setDefaultTimeout(25000); const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
+// one table of four: three phones, one in cash
+let a = S.now(); await S.amt(c).fill('487000'); await S.B(c, 'Split this bill').click(); let taps = 1; const marks = [];
+for (let i = 0; i < 4; i++) {
+  await S.see(S.B(c, i < 3 ? new RegExp('^1/' + (4 - i) + ' ') : /^The rest/)); await S.B(c, i < 3 ? new RegExp('^1/' + (4 - i) + ' ') : /^The rest/).click(); taps++;
+  if (i < 3) { await S.B(c, /^Show code for/).click(); await S.see(S.B(c, 'Copy code')); const code = await S.copy(c, 'Copy code'); await S.bill(g, code); await S.pay(g); await S.got(c); taps += 2; await S.B(c, /^Back to the bill/).click(); if (i === 1) { await S.wait(500); await c.snap('10-split'); } }
+  else { await S.B(c, 'Paid in cash').click(); await S.B(c, 'Cash received').click(); await S.see(c.page.getByRole('heading', { name: /in cash$/ })); taps += 2; }
+  marks.push(S.now() - a);
+}
+await S.wait(800); P('split', { marks, taps }); await c.snap('10-split-done'); P('splitEnd', (await S.text(c)).slice(0, 500)); await S.B(c, /^(Take another payment|Back to the bill)/).click(); await S.see(S.amt(c)).catch(() => {});
