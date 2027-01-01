@@ -1,7 +1,5 @@
-await page.getByRole('button',{name:/@trader_e1f1358365a8 you never/}).click()
-await page.getByRole('textbox',{name:/They get/}).fill('7')
-await page.getByRole('button',{name:'Every week'}).click()
-await t.draws(20)
+await page.getByRole('button',{name:'Review Enter'}).click()
+await t.draws(30)
+await t.snap('06-weekly-review')
 const a = await page.locator('body').innerText()
-await t.snap('05-weekly-form')
-return {first:a.slice(a.indexOf('They get'), a.indexOf('They get')+700), p:(await kit.pressable(page)).slice(-600)}
+return {first:a.slice(a.indexOf('People'), a.indexOf('People')+900), p:(await kit.pressable(page)).slice(-600)}
