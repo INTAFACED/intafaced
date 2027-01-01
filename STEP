@@ -1,1 +1,5 @@
-return (await page.locator('body').innerText()).slice(0,2000);
+await page.keyboard.press('Escape');
+t = await home('phone');
+const r = await t.long('BTC', 940, { limit: 47000, stop: 46060, send: false });
+await t.snap('p-review-23');
+return r;
