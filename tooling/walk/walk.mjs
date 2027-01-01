@@ -15,6 +15,7 @@
  *   await t.both('/money')                 the room as a picture on the laptop and on the phone
  *   await t.ask('what needs me')           types it into the search and leaves the answer open; also t.safe(8000) in Money
  *   await kit.price('SOL', 144)            only with --own-prices: moves a price, so that a stop goes off, an alert rings, a gain grows
+ *   const mm = await kit.metamask()        the real MetaMask beside a page of its own: mm.t, mm.asks(), mm.yes(), mm.no(), mm.lock() (metamask.mjs)
  *   kit.phone()                            what the phone got: kind, title, body, and `quiet` for whoever hides amounts
  *
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
@@ -201,6 +202,7 @@ export async function claim() {
 
 /** Waits for one answer of the run and puts its pictures into `out`. */
 async function answer(run, name, out, until = Infinity) {
+  const since = Date.now();
   for (let i = 0; ; i++) {
     if (Date.now() > until) throw new Error('no machine was ready in time');
     const found = (await patient(() => api(`/actions/runs/${run}/artifacts?per_page=5&name=${name}`))).artifacts?.[0];
@@ -219,11 +221,12 @@ async function answer(run, name, out, until = Infinity) {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
-    if (i % 12 === 11) {
+    if (i % 6 === 5) {
       const now = await patient(() => api(`/actions/runs/${run}`));
       if (now.status === 'completed') throw new Error(`the machine has ended (${now.conclusion}): ${now.html_url}`);
     }
-    await wait(name === 'ready' ? 1000 : 300);
+    // Every question is a program of its own on this computer. The longer it takes, the rarer they get: an answer is never seen more than a twentieth late.
+    await wait(Math.min(5000, Math.max(name === 'ready' ? 1000 : 300, (Date.now() - since) / 20)));
   }
 }
 

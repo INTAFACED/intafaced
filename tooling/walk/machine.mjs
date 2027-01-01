@@ -25,7 +25,7 @@ const sh = (cmd, args, opts = {}) => {
 /** The beta's own settings, read from the version being walked, with a name that leads nowhere and wallets at the TEST provider. */
 async function settings() {
   const { stackEnv } = await app('tooling/beta/beta-host.mjs');
-  const { partSettings } = await app('tooling/beta/beta-rooms-list.mjs');
+  const { partSettings, ROOMS } = await app('tooling/beta/beta-rooms-list.mjs');
   const { ownPrices } = JSON.parse(readFileSync('.walk/START', 'utf8'));
   const env = {
     ...stackEnv({ state: process.env.LOCAL_STACK_STATE }, {}, false, null),
@@ -36,6 +36,8 @@ async function settings() {
     LOCAL_STACK_ROOMS: 'all',
     ...partSettings('all'),
     BETA_PUSH_GATEWAY: 'off',
+    // A leader is paid by what their members trade here, so their part is on every order.
+    LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${ROOMS.find((room) => room.service === 'svc-partner-desk').port}`,
     // No message leaves this machine: what a phone would get is written down, and `kit.phone()` reads it.
     NOTIFY_PUSH_TEST_OUTBOX: path.join(process.env.LOCAL_STACK_STATE, 'push-outbox.log'),
     NOTIFY_PUSH_PUBLIC_KEY: createECDH('prime256v1').generateKeys('base64url'),
@@ -61,6 +63,8 @@ async function rooms(state, sha) {
     ROOMS.map((room) => {
       const began = Date.now();
       const settings = Object.fromEntries(Object.entries(room.settings).map(([name, value]) => [name, kit.nameHere(value)]));
+      // The pretend web shop of `kit.webShop()` is the only one that Get paid sends messages to.
+      if (room.name === 'get-paid') settings.GET_PAID_HOOK_ORIGINS = kit.WEB_SHOP;
       const kept = keep({ ...room, settings }, { paths, say: (line) => console.log(`${room.name}: ${line} (${Date.now() - began} ms)`) });
       const answers = () =>
         fetch(`http://127.0.0.1:${room.port}/`, { redirect: 'manual' }).then(
