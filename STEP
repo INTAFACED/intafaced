@@ -1,0 +1,2 @@
+globalThis.sq = async (p, n = 900) => { const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }).last(); return (await (await d.count() ? d : p.locator('body')).innerText()).replace(/\s+/g, ' ').slice(0, n); };
+await page.goto('https://desks.local-test.invalid/'); await t.settle(); await kit.wait(1500); print(await sq(page, 2500)); print(await kit.pressable(page)); await t.snap('desk');
