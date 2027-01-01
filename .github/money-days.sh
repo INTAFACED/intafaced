@@ -22,6 +22,7 @@ JNYDwEN6Jl83
 -----END CERTIFICATE-----
 PEM
 cd packages/money-judge
+export O
 cat > /tmp/patch.py <<'P'
 import re
 def ed(p,rs):
@@ -40,5 +41,6 @@ python3 /tmp/patch.py
 one() { timeout 200 node dist/play.js --part people-pay --from 1740104 --days 1 --at-once 1 --steps 8 --log --out "$O/r$0" > "$O/known-$0.txt" 2>&1; x=$?; echo "$0 exit $x" >> "$O/known.txt"; if [ $x = 0 ] && [ $0 -gt 3 ]; then rm -rf "$O/r$0"; fi; }
 export -f one
 seq ${N:-150} | timeout 1900 xargs -P 4 -I{} bash -c one {}
+test "$(wc -l < "$O/known.txt")" -gt 20 && ls "$O"/r1/day-1740104.txt
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
