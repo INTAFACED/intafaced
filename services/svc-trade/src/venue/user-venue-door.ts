@@ -741,7 +741,7 @@ const lapsesAt = ({ expiresAtMs, signedExpiryMs }: PreparedVenueAction): number 
 };
 
 /**
- * The owner's wallet signs this one order itself, and it only closes: no newer proof that the wallet is theirs is needed than that very signature, which is
+ * The owner's wallet signs this one action itself, and it only closes a trade or pays back a loan: no newer proof that the wallet is theirs is needed than that very signature, which is
  * checked before anything leaves. Only where they proved it before, so nobody asks for another person's. A frozen account couldn't give a new proof.
  */
 const provesItself = (
@@ -752,7 +752,7 @@ const provesItself = (
   why.code === 'trade.wallet_connection_expired' &&
   signer?.role === 'owner' &&
   signer.address.toLowerCase() === owner.toLowerCase() &&
-  closesAtOnce(intent);
+  (closesAtOnce(intent) || intent.kind === 'repay');
 const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean => signedExpiryMs !== undefined && at >= signedExpiryMs;
 
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
@@ -5003,6 +5003,11 @@ export class UserVenueDoor {
         if (recorded.claimCleared === true) claim.cleared = true;
         if (!recorded.recorded) return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
         throw markedBeforeSending(held);
+      }
+      // Its answer was lost, and by now something that trades by itself can have this account. It would open beside that.
+      if (row.signature && !(await this.deps.store.mayGoAgain(signed, this.deps.now()))) {
+        const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+        return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
       }
       // Only after this exit has been authorised and recorded. The practice exchange also
       // checks any piece that was signed before the schedule could be turned off.

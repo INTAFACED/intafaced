@@ -909,3 +909,63 @@ fn a_handoff_waits_for_its_receipt_when_the_same_bank_reopens_an_earlier_book() 
     ));
     assert_eq!(k.money().moves(&format!("dated-bill:{id}:pay")).len(), 1);
 }
+
+#[test]
+fn a_pause_after_an_unanswered_lookup_retries_only_the_unconfirmed_stop() {
+    use svc_bank::transfers::ports::Pauses;
+    let bank = PretendBank::start();
+    let Some((mut k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    // The directory still answers but the first lookup cannot complete.
+    edit_book(&bank, "ALTER TABLE orders RENAME TO earlier_orders");
+    assert_eq!(
+        schedule(&k, &payee, &id, k.door.now().0, "new"),
+        "submitting"
+    );
+    let now = k.door.now().0;
+    let lock = MemoryIdentity::default();
+    lock.pauses.lock().unwrap().insert(
+        HOLDER.into(),
+        Pauses {
+            observed: now,
+            periods: vec![(now, None)],
+        },
+    );
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::new(lock),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    edit_book(&bank,"ALTER TABLE earlier_orders RENAME TO orders;
+        CREATE TRIGGER unavailable BEFORE INSERT ON cancelled BEGIN SELECT RAISE(ABORT,'not yet'); END;");
+    let retry = || {
+        k.db.client()
+            .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+    };
+    retry();
+    assert_eq!(stage(&k, &id), "cancelling");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    edit_book(&bank, "DROP TRIGGER unavailable");
+    for _ in 0..2 {
+        retry();
+        assert_eq!(stage(&k, &id), "cancelled");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert_eq!(k.money().moves(&format!("dated-bill:{id}:return")).len(), 1);
+    }
+    let attempted: bool =
+        k.db.client()
+            .query_one(
+                "SELECT attempted FROM bank.bank_orders WHERE id=$1::text::uuid",
+                &[&id],
+            )
+            .unwrap()
+            .get(0);
+    assert!(!attempted);
+}

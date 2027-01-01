@@ -1,3 +1,4 @@
+import { useHomeDollars } from '../columns/home-dollars.ts';
 import { usePay } from '../pay/here.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { dayIn } from '../../base/day.ts';
@@ -19,7 +20,7 @@ import { coverOf } from '../../base/cover.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
@@ -100,7 +101,7 @@ import { useKept } from '../columns/kept.ts';
 const PLACE = {
   trading: 'Dollars in trading',
   wallet: 'Dollars in your wallet',
-  spending: 'Dollars to spend',
+  spending: 'In Spending',
   protected: 'Protected money',
   ideas: 'Your ideas',
   orders: 'Dollars for orders from your wallet',
@@ -226,11 +227,10 @@ function GlassBody({
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
-    pushOffer = usePushOffer(plug),
     // What a stop sold asks for nothing, so it never stands in the place of what does.
     oneLine =
       oneLineMode && rawOneLine && laterId !== rawOneLine.id && !(rawOneLine.moment === 'sold' && need.length > 0) ? rawOneLine : null,
-    { room: lineRoom, quiet: unsaid } = useLineRoom(plug, oneLine, { on: oneLineMode && laterId === null && !pushOffer.open, card: true }),
+    { room: lineRoom, quiet: unsaid } = useLineRoom(plug, oneLine, { on: oneLineMode && laterId === null, card: true }),
     /** A trade without its whole protection of which nothing was said last time: then no card stands here, and none is drawn while it is read again. */
     bare = unsaid && !!last?.all.some((p) => coverOf(p).is !== 'whole'),
     next = reading?.snapshot ? [] : soon(before ? asSeen(plug) : plug);
@@ -244,7 +244,7 @@ function GlassBody({
       (a, b) => worth(b.asset) - worth(a.asset),
     ),
   );
-  const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
+  const dollars = useHomeDollars(plug, holdings, !reading && !scenario),
     /** What stands there is from the last visit, and the newest is on its way. */
     again = !!holdings?.length && [plug.holdings, plug.account].some((one) => one.read().is === 'loading'),
     trades = ownFirst(
@@ -338,23 +338,13 @@ function GlassBody({
             {oneLineMode ? (
               <>
                 {/* Nothing stands before an unanswered order or a transfer waiting on a code/signature, and nothing has to be put off first. */}
-                {standing.length && (oneLine || pushOffer.open) ? <Needs all={standing} /> : null}
-                {oneLine && urgencyOf(oneLine) === 'forced' ? (
+                {standing.length && oneLine ? <Needs all={standing} /> : null}
+                {oneLine ? (
                   <OneLineNeed
                     line={oneLine}
                     onLater={(line) => {
                       setLaterId(line.id);
-                      pushOffer.afterLater(line);
-                    }}
-                  />
-                ) : pushOffer.open ? (
-                  <PushOfferNeed offer={pushOffer} />
-                ) : oneLine ? (
-                  <OneLineNeed
-                    line={oneLine}
-                    onLater={(line) => {
-                      setLaterId(line.id);
-                      pushOffer.afterLater(line);
+                      putOff(line);
                     }}
                   />
                 ) : need.length || (!first.visible && (calm || calmBefore) && !bare) ? (
@@ -362,7 +352,7 @@ function GlassBody({
                 ) : lineRoom ? (
                   <LineRoom trades={trades.length > 0} calm={calm} />
                 ) : null}
-                {first.visible && !trades.length && !need.length && !oneLine && !pushOffer.open ? (
+                {first.visible && !trades.length && !need.length && !oneLine ? (
                   <Pane label="Your money">
                     <Balance />
                   </Pane>
@@ -477,9 +467,18 @@ function GlassBody({
               {coins.map((h) => (
                 <Have key={h.asset} asset={h.asset} name={h.name ?? h.asset} />
               ))}
-              {dollars.map((h) => (
-                <Cash key={h.where} where={h.where} />
-              ))}
+              {dollars.map((h) =>
+                'name' in h ? (
+                  <Item key={h.name} to={placePage(h.where)} className="have">
+                    <Face of="USDC" />
+                    <span className="name">{h.name}</span>
+                    <span className="n">{cash(h.value)}</span>
+                    <span className="n far" />
+                  </Item>
+                ) : (
+                  <Cash key={h.where} where={h.where} />
+                ),
+              )}
               {coins.length || dollars.length ? null : (
                 <Why
                   what={holdingsTitle}
@@ -676,58 +675,6 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
             {line.button}
           </button>
         ) : null}
-      </div>
-    </Pane>
-  );
-}
-function PushOfferNeed({ offer }: { offer: PushOfferState }): JSX.Element {
-  const [code, setCode] = useState('');
-  return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
-      <Title
-        more={
-          <button type="button" className="dim" onClick={offer.dismiss}>
-            Not now
-          </button>
-        }
-      >
-        Needs you
-      </Title>
-      <div className="one-line-body">
-        <p className="one-line-copy">{offer.words}</p>
-        {offer.note ? <p className="words">{offer.note}</p> : null}
-        {offer.needsCode ? (
-          <form
-            className="one-line-body"
-            onSubmit={(e) => {
-              e.preventDefault();
-              offer.confirm(code);
-            }}
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="6-digit code"
-              aria-label="6-digit verification code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              disabled={offer.busy}
-            />
-            <button type="submit" className="press one-line-cta" disabled={offer.busy || code.trim().length < 6}>
-              {offer.busy ? 'Confirming…' : 'Confirm'}
-            </button>
-          </form>
-        ) : offer.needsStep ? (
-          <button type="button" className="press one-line-cta" onClick={offer.dismiss}>
-            Got it
-          </button>
-        ) : (
-          <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
-            {offer.busy ? 'Turning on…' : 'Allow alerts'}
-          </button>
-        )}
       </div>
     </Pane>
   );
