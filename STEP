@@ -1,2 +1,0 @@
-const r = await t.close('SOL').catch(e=>String(e.message));
-return JSON.stringify(await t.book().catch(e=>String(e.message)));
