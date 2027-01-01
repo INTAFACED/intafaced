@@ -1,11 +1,2 @@
-const { spawn } = await import('node:child_process');
 const fs = await import('node:fs');
-const env = { ...process.env, ANVIL: `${process.env.RUNNER_TEMP}/anvil` };
-fs.writeFileSync('/tmp/s5.sh', String.raw`cd /home/runner/work/intafaced/intafaced
-git fetch -q origin get-paid/raise-in-place && git checkout -q FETCH_HEAD -- services/svc-get-paid/test/fee.test.ts
-cd services/svc-get-paid; pnpm typecheck 2>&1 | tail -4; npx vitest run test/fee.test.ts 2>&1 | tail -40
-sed -i 's/what: .payment:.{p.id}.,/what: (stops === null ? "pay:" : "stop:") + p.id,/' src/watch.ts; git diff --stat -- src; npx vitest run test/fee.test.ts 2>&1 | grep -E "^ +(✓|×)|Tests "; git checkout -q -- src
-echo DONE
-`.replace('.payment:.{p.id}.', '`payment:${p.id}`'.replace(/[$]/g, '[$]')));
-spawn('bash', ['-c', 'bash /tmp/s5.sh > /tmp/fee.log 2>&1'], { env, detached: true, stdio: 'ignore' }).unref();
-print('started');
+print(fs.readFileSync('/tmp/fee.log', 'utf8').replace(/\x1b\[[0-9;]*m/g, '').slice(-6000));
