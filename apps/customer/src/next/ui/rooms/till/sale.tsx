@@ -127,7 +127,7 @@ function Return({
           <label>
             {say('Amount to refund in dollars')}
             <span className="till-amount">
-              {money('$')}
+              <span>{money('$')}</span>
               <input
                 aria-label={say('Amount to refund in dollars')}
                 inputMode="decimal"

@@ -139,7 +139,7 @@ function Start({ sales, to, typing, plug }: StartProps): JSX.Element {
         <label>
           {say('Amount')}
           <span className="till-amount">
-            {money('$')}
+            <span>{money('$')}</span>
             <input
               aria-label={say('Amount in dollars')}
               inputMode="decimal"

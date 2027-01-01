@@ -97,7 +97,7 @@ export const SENTENCES = {
     '1 sale': '1 venta',
     '{n} sales': '{n} ventas',
     '{taken} taken, {returned} given back': '{taken} cobrados, {returned} devueltos',
-    '{n} more just paid': '{n} más recién pagadas',
+    '{n} more just paid': 'recién pagadas: {n}',
     'Couldn’t check just now. A new sale can be missing here.': 'No pudimos revisar recién. Puede faltar una venta nueva.',
     '{amount} more came that isn’t a sale. Give it back.': 'Llegaron {amount} que no son de una venta. Devolvelos.',
     'just paid': 'recién pagado',
@@ -145,7 +145,7 @@ export const SENTENCES = {
   },
   /** The payment page that opens by its link, without an account. */
   page: {
-    'Create your own payment link': 'Creá tu propio enlace de cobro',
+    'Create your own payment link': 'Cobrá con un enlace',
     Loading: 'Cargando',
     'Link not found': 'No encontramos este enlace',
     'Ask the sender for a new one. Nothing was charged.': 'Pedile uno nuevo a quien te lo mandó. No se cobró nada.',
@@ -339,7 +339,7 @@ export const SENTENCES = {
     'you never paid them': 'nunca le pagaste',
     'last {day}': 'último pago: {day}',
     'paid you {day}': 'te pagó: {day}',
-    'By link': 'Con un enlace',
+    'By link': 'Enlace',
     'Whoever has the link': 'Quien tenga el enlace',
     'You send it yourself. It can be taken back until somebody collects it.':
       'Lo mandás vos. Podés recuperarlo hasta que alguien lo cobre.',

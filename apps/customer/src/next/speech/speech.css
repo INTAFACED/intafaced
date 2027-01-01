@@ -2,7 +2,7 @@
 .speaks {
   display: contents;
 }
-.speech-switch {
+:is(.till, .till-today, .gp-page) .speech-switch {
   align-self: flex-end;
   min-width: 44px;
   min-height: 44px;

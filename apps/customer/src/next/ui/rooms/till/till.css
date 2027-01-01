@@ -79,6 +79,7 @@
   }
   & .till-amount > span {
     flex: none;
+    white-space: nowrap;
   }
   & .till-part {
     display: grid;
