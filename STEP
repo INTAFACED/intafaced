@@ -1,2 +1,2 @@
-print(String(await t.long('SOL', 9000, { leverage: 20 }).catch((e) => String(e).slice(0, 500))).slice(0, 500));
-print(JSON.stringify((await kit.venueBook(t.user?.() ?? undefined).catch((e) => String(e).slice(0, 200)))).slice(0, 600));
+const show = (a) => JSON.stringify(a.map((x) => [x.kind, x.title, (x.quiet?.body ?? x.body).replace(/^TEST.*?sent\. /, ''), x.tag]));
+print('so far: ' + show(kit.phone()));
