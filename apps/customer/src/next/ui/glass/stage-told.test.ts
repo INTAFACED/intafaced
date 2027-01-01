@@ -1589,6 +1589,10 @@ it('answers both open lists with the exchange’s TWAPs alongside ordinary order
   for (const t of ['my orders', 'what do i have open']) {
     const view = (change: Partial<Plug>) => asked({ ...plug, ...change }, t, false)!;
     expect(view({ overTime: live([row]) }).title).toContain('1 order');
+    const last = view({ overTime: staleRows([row]) });
+    expect(last.foot).toContain('TWAP orders are being checked');
+    expect(last.title).not.toContain('1 order');
+    expect(last.lines).toEqual([]);
     const all = view({ overTime: live([row, waiting]), orders: live([order, { ...order, role: 'stop' }]) });
     expect(all.title).toContain('3 orders');
     expect(all.lines).toHaveLength(3);

@@ -106,7 +106,7 @@ export async function checkTwaps(page, size, seen = () => {}) {
   const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
   const visible = async (scope, text) => scope.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 30000 });
   await page.goto(origin + '/home');
-  await visible(page, /Sell BTC TWAP/);
+  await visible(page, /Sell BTC TWAP · 0\.3 left · 0\.2 of 0\.5 filled/);
   await seen('home');
   if (!phone) await page.keyboard.press('Control+k');
   const input = page.getByRole('combobox').filter({ visible: true }).last();

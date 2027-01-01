@@ -333,7 +333,7 @@ describe('/api/v1/venue/*', () => {
     const sig = await other.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
     await post('/submit', { prepared: opened, signature: { digest: opened.digest, signature: sig, signedBy: otherMain.owner } });
     const sibling = (await post<{ value: { subAccount: string }[] }>('/sub-accounts', { account: otherMain })).value[0]!.subAccount;
-    for (const path of ['positions', 'balances', 'orders/open']) {
+    for (const path of ['positions', 'balances', 'orders/open', 'orders/over-time']) {
       const res = await app.inject({ method: 'GET', url: `/api/v1/venue/${path}?owner=${owner}&subAccount=${sibling}` });
       expect(res.statusCode, path).toBe(403);
       expect(res.json().intafacedCode).toBe('trade.venue_sub_account_not_own');
