@@ -52,7 +52,8 @@ export function BankLine({
     unread = desk.home.orders.some((o) => o.id === order.id) ? 'Recipient details unavailable' : 'Checking recipient',
     // The day beside the line is the invoice's own already.
     dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
-    next = !desk.home.unavailable && again && againOf(order, again.label, Date.now(), shownZone());
+    // It fills in the form that sets a bill aside, and there is none where only the wallet pays.
+    next = !desk.home.unavailable && !desk.home.onlyWallet && again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
   return (
