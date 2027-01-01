@@ -312,12 +312,8 @@ const firstInWallet = perObject((moved: readonly Moved[]) =>
   }),
 );
 const LACKS = 'Something moved in your wallet that its list of payments doesn’t show, so what you had before then isn’t known.';
-/** Why a past isn't known. What was told before a payment was missing doesn't go on standing beside that. */
-export const unsaid = (why: string): Extract<Answer<never>, { missing: 'unread' }> => ({
-  missing: 'unread',
-  why,
-  ...(why === LACKS ? { over: true } : {}),
-});
+/** What was told before a payment was missing doesn't go on standing beside that. */
+export const overBy = (why: string): { readonly over?: true } => (why === LACKS ? { over: true } : {});
 /** Where the wallet can't be followed back, and what to say about it. `range`: whose first moment may lie a hole later than it should. */
 function reaches(get: Get, lists: Listed, now: Time, range: Range = 'ALL'): PastIn['known'] {
   const seen = answer(get(have));
@@ -720,7 +716,7 @@ export const pastFor = perKey((key) => {
       },
       way,
     );
-    if ('why' in past) return unsaid(past.why);
+    if ('why' in past) return { missing: 'unread', why: past.why, ...overBy(past.why) };
     const older = of === 'everything' && firstMove(lists.moved) < past.moments[0]!.t - HOLE[range];
     // the first month that is kept begins where the past does: not where a price is missing for a while
     const early = 'unpriced' in past && pinned?.made.size === 0;
@@ -1001,7 +997,7 @@ const changes = perKey((key) =>
     if (!has(now)) return now;
     const why = unread(now.value, range);
     // prices that are still on their way aren't missing
-    if (why !== null) return now.value.waiting ? LOADING : unsaid(why);
+    if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why, ...overBy(why) };
     const rows = within(now.value, range);
     return { ...now, value: changeFrom(get, key, [rows[0]!, rows.at(-1)!], now.value.note) };
   }),
@@ -1120,8 +1116,8 @@ const sinces = perKey((key) =>
     const now = answer(get(pastFor(`${range} everything`)));
     if (!has(now)) return now;
     const near = nearestTo(now.value.moments, from);
-    if (!near || Math.abs(near.t - from) > HOLE[range] / 2)
-      return now.value.waiting ? LOADING : unsaid(now.value.stopped ?? 'Some prices of that time are missing.');
+    const why = now.value.stopped ?? 'Some prices of that time are missing.';
+    if (!near || Math.abs(near.t - from) > HOLE[range] / 2) return now.value.waiting ? LOADING : { missing: 'unread', why, ...overBy(why) };
     return { ...now, value: changeOf(near, now.value.moments.at(-1)!, now.value.note) };
   }),
 );
