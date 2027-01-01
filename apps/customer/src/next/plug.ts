@@ -563,6 +563,8 @@ export interface Event {
   /** What it did to everything somebody has, its fee inside. Null: nobody knows. Absent: this list doesn't say. */
   effect?: Dec | null;
   state: 'done' | 'on its way' | 'failed';
+  /** The coin that the exchange sold to pay back their loan. Nobody pressed anything for it. */
+  forLoan?: string;
   /** What the order did, all its fills together, where the exchange shows it: on a public account that is watched. The price is their average. */
   did?: { size: Dec; price: Dec; value: Dec; fee: Dec | null };
 }

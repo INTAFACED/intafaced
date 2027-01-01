@@ -25,6 +25,7 @@ import {
   venueUrgentNotice,
   venueUnwatched,
   venueLoanNear,
+  venueLoanSold,
   venueOrderStays,
   strategyPermissionEnds,
   strategyRunEnded,
@@ -695,6 +696,7 @@ export async function subscribeNotificationEvents(
           venueUrgentNotice,
           venueUnwatched,
           venueLoanNear,
+          venueLoanSold,
           venueOrderStays,
           strategyRunEnded,
           strategyPermissionEnds,
@@ -882,6 +884,32 @@ export async function subscribeNotificationEvents(
           href: LOAN_PAGE,
           severity: 'critical',
           sourceSubject: venueLoanNear.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueLoanSold', venueLoanSold.subject, 'notify-venue-loan-sold', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.loan_sold',
+          titleKey: 'notify.trade.urgent.loan_sold.title',
+          bodyKey: `notify.trade.urgent.loan_sold.body${payload.owed === '0.00' ? '_over' : ''}`,
+          params: {
+            amount: payload.sold.map(({ coin, amount }) => `${amount} ${coin}`).join(' and '),
+            value: payload.paid,
+            left: payload.owed,
+            soldAt: payload.soldAt,
+          },
+          href: LOAN_PAGE,
+          severity: 'critical',
+          sourceSubject: venueLoanSold.subject,
           sourceIdempotencyKey: payload.noticeKey,
           outOfApp: true,
           askedChannels: ['push'],

@@ -870,6 +870,26 @@ export const venueLoanNear = defineEvent(
   'The coins behind a loan at the exchange are near the price at which it sells them (under 10%, told again under 5% and under 2%, and anew after 15%). svc-trade publishes before it marks the step as told; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
 );
 
+export const venueLoanSold = defineEvent(
+  'trade',
+  'venue_loan_sold',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    sold: z
+      .array(z.object({ coin: z.string().min(1).max(32), amount: amountSchema }))
+      .min(1)
+      .max(20),
+    /** In dollars and cents, as it is said: what is owed less for it, and what is still owed. "0.00": nothing. */
+    paid: z.string().min(1).max(40),
+    owed: z.string().min(1).max(40),
+    soldAt: z.string().datetime({ offset: true }),
+  }),
+  'The exchange sold of the coins behind a loan, because their price had fallen too far. svc-trade publishes once for each sale, from the moves that Activity lists; svc-notify dedupes on (noticeKey), and it goes to the phones of people who allowed pushes.',
+);
+
 export const venueOrderStays = defineEvent(
   'trade',
   'venue_order_stays',
@@ -1227,6 +1247,7 @@ export const EVENT_CATALOG = {
   venueUrgentNotice,
   venueUnwatched,
   venueLoanNear,
+  venueLoanSold,
   venueOrderStays,
   venueAutoTopUpEnded,
   strategyRunEnded,

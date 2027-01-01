@@ -62,7 +62,8 @@ import { paydayAllowed, spendPart } from './spend/plug';
 import { billsForReview, dailyWinPrompt, matchesPayday } from '../base/payday-bills';
 import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
-import { everyFundingKey, leftRead } from './money/lists';
+import { apart, everyFundingKey, leftRead } from './money/lists';
+import { eventsWith } from './money/loan-sold';
 import { depositCoin } from '../../features/protocol/plain';
 import { signsOnly } from '../../features/protocol/wallet/signs-only';
 import { placeDollars, protectedWhere } from './money/place-dollars';
@@ -152,6 +153,7 @@ import {
   connect,
   connected,
   neverConnected,
+  openOurs,
   ownWallets,
   pick,
   picking,
@@ -1059,6 +1061,8 @@ const spend = later(() =>
       plan: payPlan,
       have: money.have,
       ways: liveMoney.ways,
+      home: derive((get) => get(madeNow)?.wallet?.address.toLowerCase() ?? null),
+      openOurs,
       moves: liveMoney.moves,
       withdrawable: tradingWithdrawable,
       around: risk.around,
@@ -1354,6 +1358,7 @@ const rooms = later(async () => {
     },
     acting: access.acting,
     mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
+    apart,
     loanToPay: kept<Dec | null>('loan-to-pay', null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,
@@ -1460,7 +1465,7 @@ const plug: Plug = {
   },
   measured: lazyLive(() => import('./measured').then(({ measured }) => measured)),
   past: account.past,
-  events: account.events,
+  events: eventsWith(account.events),
   dangers: liveDangers,
   dangersWith: risk.dangersWith,
   leaving,

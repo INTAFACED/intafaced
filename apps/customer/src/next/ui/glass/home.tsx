@@ -26,7 +26,7 @@ import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
 import { TINY, countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
+import type { Dec, Event, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { Beside } from '../columns/beside.tsx';
 import { DOORS_TITLE, useDoors, type Door } from '../columns/doors.tsx';
@@ -52,6 +52,7 @@ import {
   seenOf,
   tone,
   useKnown,
+  useSomeRead,
   useMarket,
   useOpen,
   usePlug,
@@ -857,19 +858,20 @@ export function While(): JSX.Element {
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
     t = is ? told(is, big ? 5 : 3) : null;
-  const did = (lines ?? known(plug.events.read()) ?? [])
-    .filter(
-      (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
-    )
-    .slice(0, big ? 5 : 2);
+  // A sale for their loan is no trade of theirs, and comes before those.
+  const sales = useSomeRead(plug.events).filter((e) => e.forLoan && e.at > from && e.at < came);
+  const trading = (lines ?? known(plug.events.read()) ?? []).filter(
+    (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
+  );
+  const did: readonly (Event | (typeof trading)[number])[] = [...sales, ...trading].slice(0, big ? 5 : 2);
   const trades = !!is && hasTrades(plug, is, blank, did),
     sum = (v: Dec, at = ''): JSX.Element =>
       blank ? <span className={`${at} dim`}>–</span> : <span className={`${at} ${tone(v)}`}>{cash(v, true)}</span>;
   // They stand there also when nobody can say what the day came to: that they happened is known.
   const happened = did.map((e) => (
     <Item key={e.id} to={{ k: 'line', id: e.id }} className="soon">
-      <Face of={baseOf(plug, e.market!)} share={share(plug, e.market!)} />
-      <span className="name dim">{swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}</span>
+      {e.market ? <Face of={baseOf(plug, e.market)} share={share(plug, e.market)} /> : <Face of={('forLoan' in e && e.forLoan) || ''} />}
+      <span className="name dim">{(e.market && (swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market)))) || plain(e.words)}</span>
       <span className="n far">{when(e.at)}</span>
     </Item>
   ));

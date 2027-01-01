@@ -9,7 +9,7 @@ import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { brief, Chips, Sum, useOne } from '../family.tsx';
-import { backStops, costSays, many, rateSays, sellsSays, share, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
+import { backStops, costSays, many, rateSays, sellsSays, share, soldSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 import '../savings/savings.css';
 import './borrow.css';
 
@@ -86,6 +86,11 @@ export function There({ now, old }: { now: BorrowNow; old: number | null }): JSX
       {old === null ? null : <p className="rk-warn">Last updated {when(old)}. We’ll keep checking.</p>}
     </div>
   );
+}
+/** The newest sale of a week, also once nothing is owed any more. */
+export function Sold({ engine }: { engine: BorrowPart }): JSX.Element | null {
+  const sold = useLive(engine.sold);
+  return 'value' in sold && sold.value ? <p className="rk-note">{soldSays(sold.value, when(sold.value.at))}</p> : null;
 }
 /** What the last press came to. */
 export const Bad = ({ is }: { is: Borrow }): JSX.Element | null =>

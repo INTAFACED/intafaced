@@ -55,6 +55,7 @@ export default {
               'You hear of it before.',
               'Home says so once the price is under 10% away. Your phone gets a message there, and again at 5% and 2%, if you allowed them.',
             ],
+            ['You hear of a sale.', 'Your phone, Borrow and Activity say what was sold and how much that took off your loan.'],
             ['Locked coins can’t be sold', 'until you repay.'],
             ['Borrowed dollars aren’t yours.', 'The app never counts them in what you have.'],
             ['A lost answer never makes a second loan.', 'Press again, and it first finds out what happened to the last one.'],

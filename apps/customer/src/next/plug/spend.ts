@@ -24,9 +24,16 @@ export interface SpendNow {
   readonly elsewhere?: Dec;
   /**
    * The open wallet is one they brought, by its `name`, and Pay uses the one we made. So nothing of either is in `now`. `amount`: the dollars in the open one. Null:
-   * they couldn't be read. `ours`: what the one we made could pay, once it is the open one. `move`: what of `amount` can go into Spending. Left out: none, or nobody can tell.
+   * they couldn't be read. `ours`: what the one we made could pay, once it is the open one. `move`: what of `amount` can go into Spending.
+   * `home`: what of it can be sent to the one we made, by the way to any address, and where that is. Left out: none, or nobody can tell.
    */
-  readonly brought?: { readonly name: string; readonly amount: Dec | null; readonly ours?: Dec; readonly move?: Dec };
+  readonly brought?: {
+    readonly name: string;
+    readonly amount: Dec | null;
+    readonly ours?: Dec;
+    readonly move?: Dec;
+    readonly home?: { readonly to: string; readonly amount: Dec };
+  };
   /** What lies in Spending for bills: it is no part of `now`. `name` and `due`: the first of them. Null: nothing does, or nobody can tell. */
   readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string; readonly due: number } | null;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
@@ -63,6 +70,8 @@ export interface SpendPart {
   mayLeave(out: Dec): boolean;
   /** The network, by its number, on which savings come back into the wallet and payments by name go out. Null: nobody can say. */
   savesOn?(): number | null;
+  /** Opens the wallet we made instead of the one they brought, so that Pay can use it. */
+  openOurs?(): Promise<void>;
 }
 /** What the open trades feel when an amount leaves trading, in one sentence. `holds`: each still reaches its stop. */
 export interface Behind {
