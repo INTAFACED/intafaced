@@ -1,27 +1,10 @@
 t = await open('phone'); const ph = t.page;
-await ph.addInitScript(() => {
-  const b = (u) => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  let sub = null;
-  const make = async () => {
-    let kept = localStorage.getItem('standin');
-    if (!kept) {
-      const k = await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'}, true, ['deriveBits']);
-      kept = JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/standin-' + b(crypto.getRandomValues(new Uint8Array(12))), p256dh: b(await crypto.subtle.exportKey('raw', k.publicKey)), auth: b(crypto.getRandomValues(new Uint8Array(16))) });
-      localStorage.setItem('standin', kept);
-    }
-    const s = JSON.parse(kept);
-    return { endpoint: s.endpoint, expirationTime: null, options: {}, toJSON: () => ({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }), unsubscribe: async () => { localStorage.removeItem('standin'); return true; }, getKey: () => null };
-  };
-  Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
-  Notification.requestPermission = async () => 'granted';
-  if (self.PushManager) {
-    PushManager.prototype.subscribe = async () => make();
-    PushManager.prototype.getSubscription = async () => (localStorage.getItem('standin') ? make() : null);
-  }
-});
-await ph.reload(); await ph.waitForTimeout(8000);
-await ph.getByRole('button', { name: /Your account/ }).first().click(); await ph.waitForTimeout(2500);
-await ph.getByText('Notifications', { exact: true }).first().click(); await ph.waitForTimeout(4000);
-await t.snap('p-tell');
+await t.snap('p-tell-before');
+await ph.getByRole('button', { name: /^Alerts on this device/ }).or(ph.getByRole('switch', { name: /Alerts on this device/ })).first().click();
+await ph.waitForTimeout(16000);
+let codes = (await kit.phone()).filter(m => m.kind === 'notify.channel.verify');
+const box = ph.getByRole('textbox').last();
+if (await ph.getByRole('textbox').count()) { await box.fill(codes.at(-1).body.match(/\b\d{6}\b/)[0]); await box.press('Enter'); await ph.waitForTimeout(6000); }
+await t.snap('p-on');
 const s = await ph.locator('body').innerText();
-return s.slice(s.indexOf('What happened'));
+return { codes: codes.length, s: s.slice(s.indexOf('On this device'), s.indexOf('On this device') + 500), got: (await kit.phone()).map(m => [m.kind, m.title, Object.keys(m).join()]) };
