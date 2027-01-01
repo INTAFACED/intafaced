@@ -1,4 +1,0 @@
-await page.waitForTimeout(25000); await page.goto('/money'); await page.waitForTimeout(6000); await t.snap('arrived');
-print(await page.evaluate(()=>(document.body.innerText.match(/You can spend[^]{0,300}/)||[''])[0].replace(/\n/g,' ')));
-await page.goto('/trade/futures'); await page.waitForTimeout(3000);
-print('OFFERS '+await page.evaluate(()=>[...document.querySelectorAll('.payLine,.payWord')].map(x=>x.innerText).join(';')));
