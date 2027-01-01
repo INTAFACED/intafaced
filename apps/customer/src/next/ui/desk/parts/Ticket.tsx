@@ -1198,7 +1198,11 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           >
             {guest ? null : line != null ? (
               line
-            ) : emptySize && !t.warning ? null : !emptySize && t.issue && dollars(t.issue) ? (
+            ) : emptySize && !t.warning ? (
+              byLoss && !t.next ? (
+                LOSS_EMPTY
+              ) : null
+            ) : !emptySize && t.issue && dollars(t.issue) ? (
               <>
                 {t.next && does && <span className="does">{does}</span>}
                 {dollars(t.issue)}
@@ -1237,7 +1241,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               </>
             ) : byLoss ? (
               t.next ? null : (
-                (does ?? (t.sizeText === '' ? LOSS_EMPTY : null))
+                does
               )
             ) : t.trail && !selected ? (
               `${stopCap(side)} ${t.when != null || t.kind === 'limit' ? 'from the fill' : 'now'} ${price(t.stopValue, m)} · ${trailBehind(t.trail, side, (x) => price(x, m))}`
