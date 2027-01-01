@@ -1,9 +1,8 @@
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-const inputs = await page.locator('input').evaluateAll((a) => a.map((x, i) => `${i}:${x.type}:${!!x.offsetParent}:${x.closest('section,form,.lm-set,dialog')?.className}:${x.closest('label')?.innerText ?? ''}`));
-print(inputs.join(' | '));
-print((await page.locator('.lm-now, .lm-set').allInnerTexts()).join(' || '));
+await page.goto(new URL('/my/limits', page.url()).href); await nap(6000);
 await page.locator('.lm-set').getByText('Another', { exact: true }).click({ timeout: 8000 });
 await nap(600);
+print((await page.locator('input').evaluateAll((a) => a.map((x, i) => `${i}:${x.type}:${x.closest('.lm-set') ? 'set' : ''}:${x.getAttribute('aria-label') ?? ''}`))).join(' | '));
 await page.locator('.lm-set input[type=text], .lm-set input:not([type])').first().fill('60');
 await nap(400);
 print('BUTTONS', (await page.locator('.lm-set').getByRole('button').allInnerTexts()).join(' | '));
