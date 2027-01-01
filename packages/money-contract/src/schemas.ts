@@ -116,7 +116,6 @@ export type Carry = z.infer<typeof carrySchema>;
  * - `released`: it will never move. `why` says how that is certain.
  */
 export const promiseStateSchema = z.enum(['later', 'taken', 'arrived', 'final', 'released']);
-export type PromiseState = z.infer<typeof promiseStateSchema>;
 /**
  * `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. `let_go`: the savings service gave it up before anybody had it.
  * The network is still looked at, and should it move after all, it reads `arrived`.

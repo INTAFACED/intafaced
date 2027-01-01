@@ -1179,9 +1179,6 @@ p + .who-has {
 .making .aside > .rules {
   flex: 1 0 auto;
 }
-.col3 {
-  flex-wrap: wrap;
-}
 .samples .acts .press {
   flex: 1 1 auto;
   --bp: 10px;

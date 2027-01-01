@@ -58,12 +58,12 @@ export function freezeFromSetting({
 }
 
 /** They take nothing out and loosen nothing, whatever stands in them. */
-const TIGHTENS: ReadonlySet<string> = new Set(['alive', 'stop']);
+const TIGHTENS: ReadonlySet<string> = new Set(['alive', 'stop', 'stopAll']);
 /**
  * How somebody gets their account back, or takes over one that is left to them, with a key that isn't in a wallet of ours. `make` and `take` also name
  * friends, an heir and limits that count at once, so none of these tightens anything: a wallet of ours signs them only while nothing holds it.
  */
-const TAKES_OVER: ReadonlySet<string> = new Set(['make', 'recover', 'take', 'inherit']);
+const TAKES_OVER: ReadonlySet<string> = new Set(['make', 'makeWith', 'recover', 'take', 'inherit']);
 const address = z.string().transform((value) => getAddress(value));
 const [onSafe, daily, limit, cap] = [
   z.tuple([address]).rest(z.unknown()),
@@ -71,6 +71,8 @@ const [onSafe, daily, limit, cap] = [
   z.tuple([address, address, z.object({ perDay: z.bigint(), perPayee: z.bigint() })]),
   z.tuple([address, address, address, z.bigint()]),
 ];
+/** An allowance of nothing a day ends the one there is. */
+const allowance = z.tuple([address, address, z.object({ perDay: z.bigint() })]);
 const perDayAndPayee = z.tuple([z.bigint(), z.bigint()]);
 const perDayOfCap = z.tuple([z.bigint(), z.boolean()]);
 const ownerOf = z.object({ owner: address });
@@ -90,7 +92,9 @@ interface Named {
 }
 /** No everyday wallet at all is what somebody does whose wallet was stolen. */
 const tightensAlways = ({ name, args }: Named): boolean =>
-  TIGHTENS.has(name) || (name === 'setDaily' && daily.safeParse(args).data?.[1] === zeroAddress);
+  TIGHTENS.has(name) ||
+  (name === 'setDaily' && daily.safeParse(args).data?.[1] === zeroAddress) ||
+  (name === 'allow' && allowance.safeParse(args).data?.[2].perDay === 0n);
 /** Handed in at once, and nobody is asked. */
 const goesAtOnce = (what: Named): boolean => TAKES_OVER.has(what.name) || tightensAlways(what);
 

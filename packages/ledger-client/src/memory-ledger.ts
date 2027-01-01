@@ -432,10 +432,3 @@ export function hashTxV2(tx: HashableTxV2, previousHash: string | null): string 
       .digest('hex')
   );
 }
-
-export function hashTx(tx: HashableTx, previousHash: string | null): string {
-  if (tx.idempotencyKey !== undefined) {
-    return hashTxV2({ ...tx, idempotencyKey: tx.idempotencyKey }, previousHash);
-  }
-  return hashTxV1(tx, previousHash);
-}
