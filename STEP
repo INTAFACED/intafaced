@@ -1,7 +1,6 @@
 const p=await home('phone');
-await p.page.getByRole('button',{name:/Take profit first at/}).first().click(); await p.page.waitForTimeout(7000);
-await p.snap('tp-phone-page');
+await p.page.getByRole('button',{name:/^SOL targets from/}).click(); await p.page.waitForTimeout(8000);
+await p.snap('tp-phone-targets');
 const txt=await p.page.locator('body').innerText();
-const i=txt.search(/Change the targets|from now/i);
 const inputs=await p.page.locator('input:visible:not([type=checkbox])').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||'?')+'='+x.value));
-return {inputs, t:txt.slice(Math.max(0,i-400),i+700)};
+return {inputs, t:txt.slice(-1400)};
