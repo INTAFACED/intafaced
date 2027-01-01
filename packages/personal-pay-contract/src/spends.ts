@@ -44,6 +44,17 @@ export const spendSchema = z.object({
   createdAt: instantSchema,
 });
 export type Spend = z.infer<typeof spendSchema>;
+/** What the number that is signed stands for, beside the amount, the payer and `agreed`, so that whoever signs can work it out. */
+export const spendTermsSchema = z.object({
+  chainId: z.number().int(),
+  token: addressSchema,
+  partner: addressSchema,
+  guard: addressSchema,
+  ours: amountSchema,
+  /** In unix seconds, as it is signed. `0`: nothing waits. */
+  until: z.string().regex(/^\d{1,12}$/),
+});
+export type SpendTermsSaid = z.infer<typeof spendTermsSchema>;
 /** The same for the service that offered it, with what its partner needs. */
 export const offeredSchema = z.object({
   spend: spendSchema,
@@ -254,7 +265,7 @@ export const SPEND_WORDS = defineProcedure({
     /** The service made it for a wallet that they don't have any more. */
     'personal_pay.over': 'CONFLICT',
   },
-  output: z.object({ spend: spendSchema, toSign: z.array(toSignSchema) }),
+  output: z.object({ spend: spendSchema, toSign: z.array(toSignSchema), terms: spendTermsSchema.nullable() }),
 });
 /** The person's yes. svc-money promises the dollars first, and then they go. */
 export const SPEND_SIGN = defineProcedure({

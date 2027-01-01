@@ -121,7 +121,8 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, landed: () =>
 export const topUpPage = (amount: Dec): Page => ({ k: 'shift', from: 'trading', to: 'spending', amount });
 
 export const useSource = (plug: Plug): Source | null => sourceOf(useKnown(plug.money?.ways));
-export function Bring({ goes }: { goes(page: Page): void }): JSX.Element | null {
+/** `needs`: what is missing for the payment it stands under, so that much stands in the form at first. */
+export function Bring({ goes, needs }: { goes(page: Page): void; needs?: Dec }): JSX.Element | null {
   const plug = usePlug(),
     coming = useComing(),
     source = useSource(plug);
@@ -134,20 +135,30 @@ export function Bring({ goes }: { goes(page: Page): void }): JSX.Element | null 
         </button>
       </div>
     );
-  return source && plug.money ? <Much key={source.from} source={source} preview={plug.money.preview} goes={goes} /> : null;
+  return source && plug.money ? (
+    <Much
+      key={`${source.from} ${needs ?? ''}`}
+      source={source}
+      preview={plug.money.preview}
+      goes={goes}
+      needs={needs ? noLess(needs) : null}
+    />
+  ) : null;
 }
 function Much({
   source,
   preview,
   goes,
+  needs,
 }: {
   source: Source;
   preview: NonNullable<Plug['money']>['preview'];
   goes(page: Page): void;
+  needs: Dec | null;
 }): JSX.Element {
   const whole = lands(source),
     few = FEW.filter((one) => cmp(one, whole) < 0),
-    [text, type] = useState<string>(few.includes('100') ? '100' : (few[0] ?? whole)),
+    [text, type] = useState<string>(needs && cmp(needs, whole) <= 0 ? needs : few.includes('100') ? '100' : (few[0] ?? whole)),
     field = useNumber(text, type, { group: true }),
     arrives = isDec(text) && !isZero(text) ? text : null,
     draft =

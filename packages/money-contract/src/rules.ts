@@ -163,7 +163,10 @@ export interface Way extends Counted {
   /** Null: it was asked for before anybody wrote that down. */
   readonly to: string | null;
 }
-/** Money that somebody paid in a shop and that goes back to them, said before it is signed and proven by what came in. */
+/**
+ * A payment that counts for no limit: money that somebody paid in a shop and that goes back to them, said before it is signed and proven by what came in, or
+ * money that goes into its person's own protected account, as whoever keeps the wallets has looked up.
+ */
 export interface GoesBack {
   readonly to: string;
   readonly units: bigint;

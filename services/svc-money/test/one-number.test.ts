@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import type { Terms } from '@intafaced/money-contract';
+import { lowerHex } from '@intafaced/feature-kit';
+import { payOnceAddress } from '@intafaced/personal-pay-vault';
 import type { Hex } from 'viem';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Service, USD } from './support/world.js';
 
 /** One number of a wallet goes once, whoever signed what under it, and only the network says what went. Its clock is five minutes behind ours here. */
@@ -358,4 +360,40 @@ it('asks a second time when the next block came while it read one', async () => 
   expect(BigInt(first ?? 0)).toBeLessThan((await network.newest()).number);
   await network.asOfNewest(async () => void asked++);
   expect(asked).toBe(3);
+});
+
+// The separate receipt tests prove the card's two transfers. Here the real promises and limits
+// have to accept exactly the merchant's return of those dollars, never another payment.
+it('returning a verified wallet card purchase does not spend a shop’s daily allowance', async () => {
+  const [shop, buyer] = [rich(), rich()];
+  const contract = lowerHex(payOnceAddress(USD));
+  const paid = payment('4.1', { key: 'spend:one:0', to: contract, what: { kind: 'purchase', title: 'Lunch', payee: 'Shop' } });
+  expect((await buyer.pay(paid)).ok).toBe(true);
+  await goes(buyer.wallet, paid);
+  await shop.asks.day('1');
+  const back = payment('4.1', { to: buyer.wallet, what: { kind: 'refund', title: 'Lunch', payee: null } });
+  const { nonce, to, amount, diesAt } = back;
+  const says = { userId: shop.me, wallet: shop.wallet, nonce, to, amount, diesAt, came: { from: buyer.wallet, nonce: paid.nonce } };
+  expect((await shop.signs(back)).no).toBe('over_day');
+  const { network } = s.running.app;
+  const block = (await network.head()).final;
+  const proof = vi.spyOn(network, 'brought').mockResolvedValue({ to: lowerHex(shop.wallet), units: 4_100_000n, block, viaCard: contract });
+  try {
+    const door = s.door('get-paid');
+    expect(await door.givesBack({ ...says, to: rich().wallet })).toEqual({ ok: false, code: 'money.refund_unknown' });
+    expect(await door.givesBack(says)).toEqual({ ok: true });
+    expect((await shop.signs(back)).no).toBeNull();
+    expect(await shop.used()).toBe('0');
+    expect(await door.givesBack({ ...says, nonce: payment('1').nonce })).toEqual({ ok: false, code: 'money.refund_too_much' });
+    expect((await door.take({ userId: shop.me, wallet: shop.wallet, takes: [back] })).ok).toBe(true);
+    expect((await buyer.asks.receipts())[0]?.refunded).toBe('0');
+    await goes(shop.wallet, back);
+    const [purchase] = await buyer.asks.receipts();
+    expect(purchase).toMatchObject({ refunded: '4.1', refundedBy: [{ amount: '4.1' }] });
+    const tx = purchase?.refundedBy[0]?.id.split(':')[1] ?? '';
+    expect((await buyer.asks.whatFor(tx)).refundOf).toEqual([purchase]);
+    expect((await rich().asks.whatFor(tx)).refundOf).toEqual([]);
+  } finally {
+    proof.mockRestore();
+  }
 });

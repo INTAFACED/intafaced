@@ -86,16 +86,18 @@
   & b,
   & small {
     display: block;
+  }
+  & b {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  & b {
     font-size: var(--rk-read);
     font-weight: 560;
     color: var(--w1);
   }
+  /* Until when it can go, or from when, is never cut: a long one takes a second line. */
   & small {
+    overflow-wrap: anywhere;
     font-size: var(--rk-small);
     line-height: 1.4;
     color: var(--w3);

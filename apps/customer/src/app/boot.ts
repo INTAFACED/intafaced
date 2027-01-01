@@ -142,7 +142,9 @@ export const bootScript = (
     } catch (e) {}
     var W = innerWidth / z, H = innerHeight / z, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Of a desk nobody knows here, only its outside: a box in a wrong place would jump. Of another room nothing but the words.
-    var boxes = !desk ? [] : theirs && !narrow ? [[4, 39, W - 8, H - 62]] : (${STILL})(signedIn ? 'open' : desk, narrow, W, H);
+    // An ultrawide begins on the Pro desk (\`next/ui/desk/boxes/desks.ts\`), whose many boxes aren't written here.
+    if (signedIn && desk) desk = 'open';
+    var boxes = !desk ? [] : !narrow && (theirs || (desk === 'open' && W >= 3008)) ? [[4, 39, W - 8, H - 62]] : (${STILL})(desk, narrow, W, H);
     var main = boxes[0] || [0, 0, W, H], what = !desk ? 'This page' : narrow ? 'Bitcoin' : 'The desk';
     var under = document.createElement('div'), line = document.querySelector('.opening'), size = 'calc(' + 1200 / innerWidth + ' * var(--vw, 1vw))';
     var rects = function (some, look) {

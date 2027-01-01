@@ -452,6 +452,7 @@ export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came
   ref: p.ref,
   for: w.offer.title,
   kind: w.offer.kind,
+  web: w.offer.web === true,
   code: w.offer.code,
   amount: toAmount(cameUnits(p)),
   back: toAmount(back),

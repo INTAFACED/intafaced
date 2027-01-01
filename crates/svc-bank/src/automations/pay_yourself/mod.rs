@@ -21,6 +21,8 @@ use realised::{Read, RealisedSource};
 #[derive(Default)]
 pub struct Wiring {
     pub realised: Option<Box<dyn RealisedSource>>,
+    /// Where a payday goes from now on: into the person's own wallet, or to Spending.
+    pub to_wallet: bool,
 }
 
 impl Wiring {
@@ -376,6 +378,14 @@ pub fn summary(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
                     .as_ref()
                     .is_some_and(|s| s.weekly_enabled()),
             ),
+        ),
+        (
+            "paydayTo",
+            Json::str(if d.w.pay_yourself.to_wallet {
+                "wallet"
+            } else {
+                "spending"
+            }),
         ),
         ("rule", rule.as_ref().map_or(Json::Null, Rule::json)),
     ]))

@@ -1066,6 +1066,10 @@ export class SignalRuns {
         intent: entryWithStop(admitted.order, plan),
         late: wish.late,
         until: wish.until,
+        // It was judged by these limits. Getting it signed can take a while, and its person can have changed one since.
+        isStill: async () =>
+          (await this.store.limits(r, this.deps.now()))?.version === held.version &&
+          this.isStill(personFigures, await this.deps.personLimits.get(person), (await this.store.person(person)).reachedAt),
       });
       if (sent.is === 'accepted' && sent.isPart && (await this.closesBare(r, terms, { venue, hands, symbol: wish.symbol })))
         return { is: 'unsure' };
@@ -1219,6 +1223,7 @@ export class SignalRuns {
       intent,
       late = () => null,
       until,
+      isStill = async () => true,
     }: {
       readonly hands: RunHands;
       readonly intent: PlaceUserOrderIntent | PlaceUserOrdersIntent;
@@ -1226,6 +1231,8 @@ export class SignalRuns {
       readonly late?: Wish['late'];
       /** The exchange itself refuses it from then on, however long it was on its way. A close is never too late. */
       readonly until?: Date;
+      /** Whether the limits it was judged by are still the ones in force. Asked right before it leaves. A close passes them all. */
+      readonly isStill?: () => Promise<boolean>;
     },
   ): Promise<Sent> {
     const { door } = this.deps;
@@ -1251,10 +1258,15 @@ export class SignalRuns {
     } catch (error) {
       return refused(messageOf(error));
     }
-    const leaves = async () => late() === null && (await this.store.mayLeave(order));
+    let isOther = false;
+    const leaves = async () => {
+      isOther = !(await isStill());
+      return !isOther && late() === null && (await this.store.mayLeave(order));
+    };
     // A close is a way out: turning the run off doesn't hold it back.
     const decision = order.reduceOnly ? undefined : await door.byItself.decide(r.userId, switchOf(r), leaves);
-    if (decision === null || (order.reduceOnly && !(await leaves()))) return refused(late() ?? 'it was taken back before it was sent');
+    if (decision === null || (order.reduceOnly && !(await leaves())))
+      return refused(late() ?? (isOther ? 'a limit was changed right before it was sent' : 'it was taken back before it was sent'));
     try {
       const { outcome } = await door.submit(hands.principal, order.actionKey, signature, {
         liveRun: true,

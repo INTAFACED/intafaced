@@ -174,7 +174,8 @@ pub(super) fn completed(
     let receipt = d.w.pay_yourself.realised.as_ref()?.completed(user, key)?;
     if !super::realised::lower_address(&receipt.owner)
         || !super::nonce_shape(&receipt.nonce)
-        || receipt.destination != rail.route(user)
+        // Their own wallet or their own Spending: either way it is this week's payday, also when the switch moved in between.
+        || (receipt.destination != receipt.owner && receipt.destination != rail.route(user))
         || receipt.tx_hash.len() != 66
         || !receipt
             .tx_hash
