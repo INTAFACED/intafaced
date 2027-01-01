@@ -1,10 +1,5 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: 'Loss', exact: true }).click();
+await p.page.getByRole('button', { name: /^Details/ }).first().click().catch(async()=>p.page.getByText('Details').first().click());
 await p.page.waitForTimeout(1500);
-await p.snap('p04-loss-empty');
-const a = (await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,600);
-await p.page.getByRole('button', { name: /^\$100/ }).first().click();
-await p.page.waitForTimeout(2000);
-await p.snap('p05-loss-100');
-const b = (await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,600);
-return [a, b]
+await p.snap('p06-details');
+return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,900), await kit.pressable(p.page).then(x=>String(x).slice(-900))]
