@@ -1,3 +1,1 @@
-const q = mm.t.page; await q.bringToFront(); const e = (method, params) => q.evaluate(([method, params]) => window.ethereum.request({ method, params }).then((x) => JSON.stringify(x).slice(0, 90), (x) => 'NO ' + x.message), [method, params]);
-print('CHAIN ' + (await e('eth_chainId', [])) + ' CODE ' + (await e('eth_getCode', [safe, 'latest'])) + ' BAL ' + (await e('eth_getBalance', [taker, 'latest'])) + ' BLOCK ' + (await e('eth_blockNumber', [])) + ' real ' + (await rpc('eth_blockNumber', [])));
-await q.goto(lnk); await q.waitForTimeout(4000); await q.getByLabel('Amount in USDC').last().fill('1.5'); await q.getByRole('button', { name: /^Review/ }).last().click(); await q.waitForTimeout(3500); const x = await txt(q); print(x.slice(x.indexOf('Left today')).slice(0, 800)); await mm.t.snap('draw-review');
+const fs = await import("node:fs"); for (const n of ["app","svc"]) print(fs.readFileSync("/tmp/plant-"+n+".log","utf8"));
