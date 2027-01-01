@@ -1,17 +1,9 @@
 const { a } = mm;
-const steps = await import('file://' + process.cwd() + '/.walk/tooling/walk/steps.mjs').catch((e) => (print('import', e.message), null));
-const own = (await a.page.evaluate(() => null), null);
-await kit.allowTrading(a);
-print('trading allowed');
-await a.snap('b7-2-desk');
-if (steps) {
-  Object.assign(a, { size: 'laptop' });
-  let address = null;
-  const seen = (r) => { const m = /0x[0-9a-f]{40}/i.exec(r.url()); if (m) address ??= m[0].toLowerCase(); };
-  a.page.on('request', seen);
-  mm.addr = () => address;
-  Object.assign(a, steps.everyday(a, () => address ?? kit.fail('no address seen')));
-}
-await a.go('/home'); await a.go('/trade/futures'); await kit.wait(1500);
-print('address', !!mm.addr?.());
-print('windows', mm.ctx.pages().map((p) => p.url().slice(0, 70)));
+print(await a.long('BTC', 1000));
+await a.snap('b7-3-trade');
+await a.go('/home');
+await a.page.getByRole('button', { name: 'Your account' }).first().click();
+await kit.wait(2500);
+print((await a.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+print(await kit.pressable(a.page));
+await a.snap('b7-4-account');
