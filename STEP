@@ -1,8 +1,7 @@
-await t.go('/home').catch(async()=>{ await t.go('/'); }); await page.waitForTimeout(1500);
-const lines = ['long btc risk 20 stop 2%','long btc $500 stop 2%','long btc $500 at 45000 stop 44000','buy btc above 90000 $500 stop 2%','buy $50 of btc','long btc 1000 with a 2% trailing stop','change btc leverage to 3x','long eth risk 50 stop 3%','show me coins down today','what can hurt me','what is funding','can i walk away','notifications','alert btc 65000','alert btc rsi above 70','fees','what did i pay in fees','send 20 to sam','ask sam for 20','split 60','get paid','protected money','freeze','somebody got in','scanner','stop to entry','what is a trailing stop loss','how do i close a trade'];
+const lines = ['how do i set a stop loss','how to close a trade','how does leverage work','how do i pay a friend','how do i get paid','what are fees','where is my money','how can i freeze my account','what is liquidation','how much can i spend','what are order types','what is a desk','what is the scanner','what is protected money','can i walk away'];
 for (const l of lines) {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type(l); await page.waitForTimeout(1400);
-  const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-  print(l, ' => ', s.split(/ \| (?:Live \| Your account|Your account)/)[0].slice(0,260));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type(l); await page.waitForTimeout(1300);
+  const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ').split(/ \| (?:Live \| Your account|Your account)/)[0];
+  print(l, ' => ', s.slice(0,200), /Read more|Help/.test(s)?'  [manual]':'  [no manual]');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
 }
