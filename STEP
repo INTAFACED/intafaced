@@ -1,2 +1,4 @@
-console.log('URL', page.url());
-return (await page.locator('body').innerText()).slice(0,600);
+await page.getByText('Everything you can do').click();
+await t.draws(30);
+await t.snap('everything');
+return (await page.locator('body').innerText()).slice(0,4500);
