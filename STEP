@@ -1,7 +1,4 @@
-const pg = P.page;
-await pg.getByRole('button', { name: 'Recover the account' }).last().click(); await pg.waitForTimeout(6000);
-await P.snap('recover-review');
-const rev = (await sheet(P)).slice(0, 1500);
-const holds = await pg.getByRole('button', { name: /^Hold/ }).allInnerTexts();
-const boxes = await pg.locator('input[type=checkbox]:visible, [role=checkbox]:visible').evaluateAll((e) => e.map((i) => (i.closest('label') || i.parentElement).innerText + ' =' + (i.checked ?? i.getAttribute('aria-checked'))));
-return { rev, holds, boxes };
+const full = await sheet(P, 'It is yours again\n');
+const btns = (await P.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8).map((x) => x.replace(/\n/g, ' ').slice(0, 60));
+await P.page.getByText(/withdraw up to \$200 a day/).last().scrollIntoViewIfNeeded(); await P.snap('unticked');
+return { full: full.slice(0, 2000), btns };
