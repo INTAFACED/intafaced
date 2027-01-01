@@ -1,4 +1,7 @@
-print(await t.out(500));
-await page.waitForTimeout(6000);
-print(typeof user === 'string' ? 'user is text' : typeof user);
-await t.snap('money-out');
+globalThis.nina = await kit.another('laptop','nina');
+const p = nina.page;
+await p.goto(`${kit.PUBLIC}/my/pay`); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:'Choose a name'}).first().click(); await p.waitForTimeout(1500);
+await nina.snap('choose-name');
+print((await p.locator('body').innerText()).slice(0,1500));
+print(await p.locator('input').evaluateAll(a=>a.map(i=>[i.name,i.placeholder,i.ariaLabel,i.id].join('|'))));
