@@ -1,3 +1,14 @@
-const sq = (s) => s.replace(/\s+/g, ' '), b = sq(await page.locator('body').innerText()); print('box', b.match(/Alerts .{0,420}/)?.[0]?.slice(0, 420)); print('line', await page.evaluate(() => [...document.querySelectorAll('.alertLine')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | ')));
-await t.snap('rang'); 
-const r = page.waitForResponse((x) => /notify\.list/.test(x.url()) && x.ok(), { timeout: 30000 }).then((x) => x.json()).catch((e) => e.message); print('notices', JSON.stringify(await r).slice(0, 1600));
+if (!(await page.getByRole('combobox', { name: 'Alert metric' }).count())) {
+  let nw = page.getByRole('button', { name: 'New alert' }).last();
+  if (!(await nw.count())) { await page.getByRole('button', { name: 'Add a box' }).click(); await page.waitForTimeout(500); await page.getByRole('dialog').last().getByText('Alerts', { exact: false }).first().click(); await page.waitForTimeout(1500); }
+  if (!(await page.getByRole('combobox', { name: 'Alert metric' }).count())) { await nw.click(); await page.waitForTimeout(700); }
+}
+const f = page.locator('form.cond').last();
+await f.getByRole('combobox', { name: 'Alert metric' }).selectOption('price'); 
+await f.getByRole('button', { name: 'Goes above' }).click(); await f.getByRole('button', { name: 'As soon as it happens' }).click(); await f.getByRole('button', { name: 'Once' }).click();
+await f.getByRole('textbox', { name: 'The number' }).fill('64500'); await page.waitForTimeout(500);
+await f.getByRole('button', { name: 'Set the alert' }).click(); await page.waitForTimeout(2500);
+const txt = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+print('alerts', txt.match(/.{20}rises to.{80}/)?.[0] ?? txt.match(/Alerts .{160}/)?.[0]);
+await t.snap('alert-set-2');
+
