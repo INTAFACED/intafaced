@@ -187,4 +187,21 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   await page.keyboard.press('Escape');
   await expect(mine).not.toContainText('Stop 3,100.0');
   expect(await orders()).toEqual(fresh);
+
+  // Catches: a take profit for only a part pushing Close off the table at 1440 × 900 (#22456).
+  await fillTicket(page, { market, side: 'short', size: '0.1234', stop: '3100', target: '2900' });
+  await confirm(theTrade(page), ['0.1234', '3100', '2900']);
+  await windowsAway(page);
+  await expect(mine.getByRole('button', { name: 'Edit ETH exits', exact: true })).toContainText('Partial · 0.1234', wait);
+  for (const name of ['Close half of ETH', 'Close'])
+    await expect
+      .poll(
+        () =>
+          mine.getByRole('button', { name, exact: true }).evaluate((button) => {
+            const end = (el) => el.getBoundingClientRect().right;
+            return end(button) <= end(button.closest('.scroll'));
+          }),
+        { ...wait, message: `${name} is whole` },
+      )
+      .toBe(true);
 });
