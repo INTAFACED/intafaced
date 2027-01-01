@@ -1,0 +1,7 @@
+const ph = await home('phone'), p = ph.page;
+await ph.draws(30); await new Promise(r=>setTimeout(r,3000));
+const probe = () => p.evaluate(()=>{ const s=document.querySelector('.ph .scene'); return {covered: document.querySelector('.ph')?.hasAttribute('data-covered'), sceneBack: s?.classList.contains('back'), filter: s && getComputedStyle(s).filter, card: 'card' in document.documentElement.dataset}; });
+await ph.snap('p-home');
+const r = { home: await probe() };
+await p.getByRole('button', { name: /^Solana SOL/ }).click(); await ph.draws(40); await ph.snap('p-coin'); r.coin = await probe();
+return r;
