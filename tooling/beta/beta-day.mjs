@@ -64,20 +64,34 @@ export function pageOf({ sha, at, rows, since, next = null, picture }) {
   const line = ([name, gets]) => {
     const row = rows.find((r) => r.row === name);
     const state = stateOf(row?.parts);
-    const says = { works: '✓ Works', broken: `✕ Broken since ${since[name] ? inBali(since[name]) : 'now'}`, soon: 'Not open yet', unwalked: 'Not walked yet' }[state];
+    const says = {
+      works: '✓ Works',
+      broken: `✕ Broken since ${since[name] ? inBali(since[name]) : 'now'}`,
+      soon: 'Not open yet',
+      unwalked: 'Not walked yet',
+    }[state];
     const of = (kind) => row?.parts.filter((one) => one.state === kind) ?? [];
     const list = (title, parts) =>
-      parts.length ? `<p class="${title ? 'less' : ''}">${title}${parts.map((one) => `<span title="${safe(one.why)}">${safe(one.what)}</span>`).join(' · ')}</p>` : '';
+      parts.length
+        ? `<p class="${title ? 'less' : ''}">${title}${parts.map((one) => `<span title="${safe(one.why)}">${safe(one.what)}</span>`).join(' · ')}</p>`
+        : '';
     const shots = (row?.pictures ?? [])
       .map((file) => [file, picture(file)])
       .filter(([, src]) => src)
-      .map(([file, src]) => `<button type="button" class="${path.basename(file).startsWith('phone') ? 'phone' : 'laptop'}"><img alt="${safe(name)} on the ${path.basename(file).startsWith('phone') ? 'phone' : 'laptop'}" src="${src}"></button>`);
+      .map(
+        ([file, src]) =>
+          `<button type="button" class="${path.basename(file).startsWith('phone') ? 'phone' : 'laptop'}"><img alt="${safe(name)} on the ${path.basename(file).startsWith('phone') ? 'phone' : 'laptop'}" src="${src}"></button>`,
+      );
     return `<li class="${state}"><div><h2>${safe(name)}</h2><p>${safe(gets)}</p><strong>${says}</strong>
 ${list('', of('broken'))}${state === 'soon' ? '' : list('Not open yet: ', of('soon'))}</div><div class="shots">${shots.join('')}</div></li>`;
   };
   const broken = DAY.map(([name]) => name).filter((name) => stateOf(rows.find((r) => r.row === name)?.parts) === 'broken');
   const walked = rows.some((r) => stateOf(r.parts) === 'works');
-  const first = broken.length ? `Broken now: ${broken.join(', ')}.` : walked ? 'Everything we walked works.' : 'Nobody has walked this version.';
+  const first = broken.length
+    ? `Broken now: ${broken.join(', ')}.`
+    : walked
+      ? 'Everything we walked works.'
+      : 'Nobody has walked this version.';
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="300">
 <title>One trader’s day</title><style>
 :root{color-scheme:dark light}
@@ -97,10 +111,18 @@ h2{font-size:20px;margin:0}li p{margin:2px 0;color:light-dark(#555,#a2a8b0)}li s
 
 /** What the walk of this version left, or null while it isn't finished. */
 function walked(sha, into) {
-  const runs = JSON.parse(gh('api', `repos/${REPO}/actions/workflows/real-app-journeys.yml/runs?branch=main&head_sha=${sha}&per_page=5`)).workflow_runs;
+  const runs = JSON.parse(
+    gh('api', `repos/${REPO}/actions/workflows/real-app-journeys.yml/runs?branch=main&head_sha=${sha}&per_page=5`),
+  ).workflow_runs;
   const run = runs.sort((a, b) => b.run_number - a.run_number)[0];
   if (!run) return null;
-  const jobs = gh('api', '--paginate', `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=30`, '--jq', '.jobs[] | select(.name | startswith("The day (")) | .status')
+  const jobs = gh(
+    'api',
+    '--paginate',
+    `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=30`,
+    '--jq',
+    '.jobs[] | select(.name | startswith("The day (")) | .status',
+  )
     .split('\n')
     .filter(Boolean);
   if (jobs.some((status) => status !== 'completed') || (!jobs.length && run.status !== 'completed')) return null;
@@ -108,7 +130,9 @@ function walked(sha, into) {
   fs.mkdirSync(into, { recursive: true, mode: 0o700 });
   if (jobs.length) gh('run', 'download', String(run.id), '--repo', REPO, '--pattern', `${KEPT}*`, '--dir', into);
   const parts = fs.readdirSync(into).map((dir) => ({ dir, ...readJson(path.join(into, dir, 'rows.json'), { rows: [] }) }));
-  const rows = parts.flatMap(({ dir, rows: some }) => some.map((r) => ({ ...r, pictures: r.pictures.map((file) => path.join(dir, file)) })));
+  const rows = parts.flatMap(({ dir, rows: some }) =>
+    some.map((r) => ({ ...r, pictures: r.pictures.map((file) => path.join(dir, file)) })),
+  );
   return { sha, at: run.updated_at, rows };
 }
 

@@ -13,6 +13,9 @@ on:
       day:
         type: string
         required: true
+    secrets:
+      INTAFACED_SANCTIONS_REGIONS:
+      INTAFACED_SANCTIONS_LIST_SOURCE:
 
 permissions:
   contents: read
@@ -46,7 +49,8 @@ jobs:
         if: inputs.day
         env:
           DAY: ${{ inputs.day }}
-        run: jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, day: env.DAY}' > .walk/START
+        run: |
+          jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, day: env.DAY}' > .walk/START
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

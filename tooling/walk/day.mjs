@@ -89,7 +89,9 @@ async function losesTheAnswer(t, sent, work) {
   cdp.on('Fetch.requestPaused', async ({ requestId }) => {
     const drop = !lost && (await sent().catch(() => false));
     if (drop) lost++;
-    await cdp.send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) }).catch(() => {});
+    await cdp
+      .send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) })
+      .catch(() => {});
   });
   await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
   const said = await work().then(() => 'the page took it as answered', why);
@@ -102,11 +104,15 @@ const ROWS = {
     /** They say what they can lose, and it is never more than that at the stop. */
     async Size({ lt, ph, at, part }) {
       const fits = async (coin, stop, risk) => {
-        await until(`${coin} is open with its stop`, async () => Boolean((await at.position(coin)) && (await at.exits(coin, STOP)).length === 1));
+        await until(`${coin} is open with its stop`, async () =>
+          Boolean((await at.position(coin)) && (await at.exits(coin, STOP)).length === 1),
+        );
         const p = await at.position(coin);
         const size = units(p.size);
         const entry = units(p.entryPrice);
-        const paid = (await at.fills()).filter((f) => f.symbol === `${coin}-PERP`).reduce((n, f) => n + signed(f.venueFee) + signed(f.builderFee), 0n);
+        const paid = (await at.fills())
+          .filter((f) => f.symbol === `${coin}-PERP`)
+          .reduce((n, f) => n + signed(f.venueFee) + signed(f.builderFee), 0n);
         const loses = times(size, entry - units(stop)) + 2n * paid;
         const most = units(risk);
         if (loses > most || loses < (most * 3n) / 4n) fail(`${coin} loses ${dollars(loses)} at its stop, and they said $${risk}`);
@@ -123,7 +129,11 @@ const ROWS = {
     /** It goes out once, exactly as read, with its stop. */
     async Enter({ lt, ph, at, part }) {
       await part('At market, pressed twice and with the answer lost', async () => {
-        await losesTheAnswer(lt, async () => (await at.entries('SOL')) > 0, () => lt.long('SOL', 600, { stop: 140 }));
+        await losesTheAnswer(
+          lt,
+          async () => (await at.entries('SOL')) > 0,
+          () => lt.long('SOL', 600, { stop: 140 }),
+        );
         await until('the order has its stop', async () => (await at.exits('SOL', STOP)).length === 1 || 'no stop');
         await lt.page.goto(`${kit.PUBLIC}/trade/futures`);
         await settlePage(lt.page);
@@ -150,7 +160,10 @@ const ROWS = {
         await until('one stop at 59,000 covers all of it', async () => {
           const all = await at.exits('BTC', STOP);
           const p = await at.position('BTC');
-          return (all.length === 1 && units(all[0].trigger.price) === units('59000') && units(all[0].remaining) >= units(p.size)) || JSON.stringify(all);
+          return (
+            (all.length === 1 && units(all[0].trigger.price) === units('59000') && units(all[0].remaining) >= units(p.size)) ||
+            JSON.stringify(all)
+          );
         });
         await shows(ph, '/coin/BTC', ['59,000']);
       });
@@ -177,7 +190,10 @@ const ROWS = {
         await form.getByRole('button', { name: '+ Another target', exact: true }).click();
         await form.getByRole('textbox', { name: 'Target 2', exact: true }).fill('24');
         await form.locator('button[type="submit"]').click();
-        await lt.page.getByRole('button', { name: /^Confirm/ }).last().click();
+        await lt.page
+          .getByRole('button', { name: /^Confirm/ })
+          .last()
+          .click();
         await until('two targets and one stop', async () => {
           const [aims, stops, p] = [await at.exits('LINK', TARGET), await at.exits('LINK', STOP), await at.position('LINK')];
           const sum = aims.reduce((n, o) => n + units(o.remaining), 0n);
@@ -205,7 +221,8 @@ const ROWS = {
         await lt.page.getByRole('button', { name: 'Close all', exact: true }).first().click();
         await lt.page.getByRole('button', { name: /^Confirm close all/ }).click();
         await until('nothing is open', async () => {
-          for (const coin of ['BTC', 'ETH', 'LINK']) if ((await at.position(coin)) || (await at.exits(coin, STOP)).length) return `${coin} is there`;
+          for (const coin of ['BTC', 'ETH', 'LINK'])
+            if ((await at.position(coin)) || (await at.exits(coin, STOP)).length) return `${coin} is there`;
           return true;
         });
       });
@@ -242,11 +259,13 @@ export async function day(name, { home, user, print }) {
         parts.push({ what, state: soon ? 'soon' : 'works', ...(soon && { why: soon }) });
       } catch (e) {
         parts.push({ what, state: 'broken', why: why(e) });
-        print(`  could be pressed: ${await kit.pressable((kit.usedLast() ?? lt.page)).catch(why)}`.slice(0, 900));
+        print(`  could be pressed: ${await kit.pressable(kit.usedLast() ?? lt.page).catch(why)}`.slice(0, 900));
         for (const t of [lt, ph]) await t.snap(`broken-${row}-${parts.length}`).catch(() => {});
       }
     };
-    await walk({ lt, ph, part, print, user, ...person(user, lt, ph) }).catch((e) => parts.push({ what: row, state: 'broken', why: why(e) }));
+    await walk({ lt, ph, part, print, user, ...person(user, lt, ph) }).catch((e) =>
+      parts.push({ what: row, state: 'broken', why: why(e) }),
+    );
     const pictures = [await lt.snap(`day-${row}`).catch(why), await ph.snap(`day-${row}`).catch(why)];
     done.push({ row, parts, pictures, seconds: Math.round((performance.now() - began) / 1000) });
     for (const { what, state, why: said } of parts) print(`${state} | ${row} | ${what}${said ? ` | ${said}` : ''}`);

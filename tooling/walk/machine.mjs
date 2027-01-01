@@ -285,7 +285,8 @@ async function stand() {
       }
     }
   });
-  if (start.day) return (process.exitCode = (await walkDay(start, ready && { home, user: () => user }, path.join(env.RUNNER_TEMP, 'day'))) ? 0 : 1);
+  if (start.day)
+    return (process.exitCode = (await walkDay(start, ready && { home, user: () => user }, path.join(env.RUNNER_TEMP, 'day'))) ? 0 : 1);
   if (!ready) return (process.exitCode = 1);
   if (!start.first) await kit.within(20_000, kit.rest(), 'late').catch(() => {});
 

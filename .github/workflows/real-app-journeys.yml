@@ -582,7 +582,9 @@ jobs:
     uses: ./.github/workflows/walk.yml
     with:
       day: ${{ matrix.part }}
-    secrets: inherit
+    secrets:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
