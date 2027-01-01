@@ -1,5 +1,4 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.getByRole('button',{name:/Set aside a bill/}).click(); await q.waitForTimeout(6000);
+await q.getByText('Set aside a bill').first().click(); await q.waitForTimeout(6000);
 await lap.snap('g-bill');
-const d=q.getByRole('dialog').last();
-return [(await d.innerText()).slice(0,1500), await q.evaluate(()=>[...document.querySelectorAll('[role=dialog] input,[role=dialog] button')].filter(b=>b.offsetParent).map(b=>(b.innerText||b.getAttribute('aria-label')||b.placeholder||'').replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | '))];
+return [(await q.locator('body').innerText()).match(/Pay yourself\n[\s\S]{0,1500}/)?.[0], await q.evaluate(()=>[...document.querySelectorAll('input,button')].filter(b=>b.offsetParent).map(b=>(b.innerText||b.getAttribute('aria-label')||b.placeholder||'').replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>/bill|review|name|account|amount|day|again|before|invoice|more/i.test(s)).join(' | '))];
