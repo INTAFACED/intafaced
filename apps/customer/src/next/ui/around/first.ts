@@ -3,7 +3,6 @@
  * It is the very picture that the window begins with (`index.tsx`, held to it by `first.test.tsx`), which takes its place without anybody seeing it. What was
  * pressed meanwhile counts from then on.
  */
-import { MARKETS } from '../first/words.ts';
 import type { Pressed } from '../../base/around';
 import sheet from './first.css?inline';
 import moves from './entrance.css?inline';
@@ -15,7 +14,7 @@ import { asksFor, holds, types, type Held } from './held';
 const AHEAD = 'around-ahead',
   HERE = 'intafaced.next.around.at';
 
-const HELLO = `<img src="/brand/mark-small.svg" alt="" draggable="false"><h1>Welcome to INTAFACED</h1><p>${MARKETS}</p><button type="button" class="ar-button"><span>Watch the tour</span></button><button type="button" class="ar-quiet">Skip</button>`;
+const HELLO = `<img src="/brand/mark-small.svg" alt="" draggable="false"><h1>Welcome to INTAFACED</h1><p>Trade futures on crypto, US stocks, gold and oil.</p><button type="button" class="ar-button"><span>Watch the tour</span></button><button type="button" class="ar-quiet">Skip</button>`;
 
 /** The window's own size, as `index.tsx` has it. */
 export const largest = (): number =>
