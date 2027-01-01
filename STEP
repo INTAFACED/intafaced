@@ -1,11 +1,5 @@
-const ph = await open('phone'); t = ph; const p=ph.page; const lap = await open('laptop'); const q=lap.page;
-const line=async(x)=>((await x.locator('body').innerText()).match(/\$[\d,.]+ to pay with[^\n]*/)||['-'])[0];
-const b=p.getByRole('button',{name:'Hold to make the link'}); await b.scrollIntoViewIfNeeded(); const box=await b.boundingBox();
-await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
-const t0=Date.now(); await p.waitForTimeout(500);
-const out=[];
-const rv=q.getByRole('button',{name:/^Review/}); await rv.click({timeout:8000});
-for (let i=0;i<9;i++){ await q.waitForTimeout(1500); const x=await q.locator('body').innerText(); const m=x.match(/Comes out of savings\n\$[\d,.]+\nAfter it\n[^\n]+/); out.push(((Date.now()-t0)/1000).toFixed(1)+'s '+await line(q)+' | review: '+(m?m[0].replace(/\n/g,' '):'-')); if(i===1) await lap.snap('g-review300b'); }
-await lap.snap('g-review300b-later'); await ph.snap('g-ph-link600');
-out.push((await p.locator('body').innerText()).slice(-350));
-return out.join('\n');
+const lap = await open('laptop'); t = lap; const q=lap.page;
+await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(8000);
+await t.ask('what can leave'); await q.waitForTimeout(3000);
+await lap.snap('g-ask-leave');
+return [(await q.locator('body').innerText()).slice(0,900), JSON.stringify(await kit.pressable(q)).slice(0,900)];
