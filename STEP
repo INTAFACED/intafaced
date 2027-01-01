@@ -1,30 +1,19 @@
-const fs = await import('node:fs');
-const box = () => fs.readFileSync(process.env.LOCAL_STACK_STATE + '/email-outbox.log', 'utf8').split('\n');
-L.mails = (to) => box().filter((l) => l.includes(` email=${to} `)).map((l) => ({ purpose: /purpose=(\S+)/.exec(l)?.[1], code: /\bcode=(\S+)/.exec(l)?.[1] }));
 let last = '';
 L.proof = async (scope, purpose, fields) => {
-  const b = await L.call('stepUp.begin', { scope, purpose, fields });
+  const b = await L.call('stepUp.begin', { scope, purpose, fields, target: Object.values(fields)[0] });
   if (b.status !== 200) return b;
-  let code; do { code = L.totp(L.secret); if (code === last) await new Promise((r) => setTimeout(r, 1000)); } while (code === last);
-  last = code;
-  const c = await L.call('stepUp.complete', { challengeId: b.data.challengeId, totpCode: code });
-  return c.data ? { id: c.data.approvalId ?? c.data.stepUpApprovalId, keys: Object.keys(c.data) } : c;
-};
-last = L.totp(L.secret);
-const co = await L.call('totp.confirm', { secret: L.secret, code: last });
-print('authenticator', co.status, co.code, co.said);
-L.old = user?.email ?? t.user?.email ?? box().map((l) => / email=(\S+@local-test\.invalid) /.exec(l)?.[1]).filter(Boolean).at(-1);
-L.fresh = 'moved' + Date.now().toString(36) + '@local-test.invalid';
-L.change = async (to) => {
-  const p = await L.proof('identity.step_up.email_change', 'account.email.change', { newEmail: to });
-  if (!p.id) return { proof: p };
-  return L.call('account.email.begin', { newEmail: to, stepUpApprovalId: p.id });
+  let c;
+  for (let i = 0; i < 40; i++) {
+    const code = L.totp(L.secret);
+    if (code !== L.last) { L.last = code; c = await L.call('stepUp.complete', { challengeId: b.data.challengeId, totpCode: code }); if (c.status === 200) break; }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return c?.data ? { id: c.data.approvalId ?? c.data.stepUpApprovalId, keys: Object.keys(c.data) } : c;
 };
 print('change asked', JSON.stringify(await L.change(L.fresh)));
 await new Promise((r) => setTimeout(r, 1500));
-const code = L.mails(L.fresh).at(-1)?.code;
-print('mail to the new address', L.mails(L.fresh).map((m) => m.purpose));
-const done = await L.call('account.email.confirm', { code });
+print('mail to the new address', JSON.stringify(L.mails(L.fresh).map((m) => [m.purpose, m.code?.length])));
+const done = await L.call('account.email.confirm', { code: String(L.mails(L.fresh).at(-1)?.code) });
 print('change confirmed', done.status, done.code, done.said);
 await new Promise((r) => setTimeout(r, 8000));
 print('mail to the old address', L.mails(L.old).map((m) => m.purpose));
