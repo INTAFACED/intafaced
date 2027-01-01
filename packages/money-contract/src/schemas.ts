@@ -1,5 +1,5 @@
+import { parseAmount } from '@intafaced/money-math';
 import { z } from 'zod';
-import { toUnits } from './units.js';
 
 /**
  * WHAT SOMEBODY HAS PROMISED AWAY FROM THEIR OWN WALLET, whichever part of the app they promised it in. It is no balance: what a wallet has, only the
@@ -84,7 +84,7 @@ const payer = { userId: userSchema, wallet: walletSchema };
 const inOrder = (one: { validFrom: string | null; diesAt: string }) =>
   one.validFrom === null || Date.parse(one.validFrom) < Date.parse(one.diesAt);
 const isPartOfIt = ({ amount, beside }: { amount: string; beside?: string | undefined }) =>
-  beside === undefined || toUnits(beside) <= toUnits(amount);
+  beside === undefined || parseAmount(beside) <= parseAmount(amount);
 const noTwice = (all: readonly { key: string; nonce: string }[]) =>
   new Set(all.map((one) => one.key)).size === all.length && new Set(all.map((one) => one.nonce)).size === all.length;
 
