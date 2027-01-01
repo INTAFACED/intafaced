@@ -1,2 +1,2 @@
-await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(4000); await t.snap('f1-account');
-print((await kit.pressable(page)).slice(-900));
+await t.go('/money'); await page.waitForTimeout(4000); await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(4000); await t.snap('f1-account');
+print((await kit.pressable(page)).split('tab "Activity", ')[1]?.slice(0,900));
