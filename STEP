@@ -1,7 +1,19 @@
-t = await home('laptop'); page = t.page; await page.setViewportSize({ width: 1710, height: 980 });
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(2500);
-const px = Number((await page.locator('body').innerText()).match(/Mark\s+([\d,]{5,7})/)?.[1].replace(',', '') || 0); print('mark', px);
-print(await t.long('BTC', 1000, { stop: String(Math.round(px * 0.98)) }).then(() => 'ok').catch((e) => 'long: ' + e.message.slice(0, 200)));
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(2500);
-await page.getByRole('button', { name: /How many charts/ }).click(); await page.waitForTimeout(300); await page.locator(':popover-open').getByText('3', { exact: true }).first().click(); await page.waitForTimeout(900); await page.keyboard.press('Escape');
-print(await t.snap('ready'));
+const fits = () => page.evaluate(() => { const p = document.querySelector('.askAlert'); if (!p) return 'no window'; const r = p.getBoundingClientRect(); const bs = [...p.querySelectorAll('.cond-either button, .cond-go button, .cond input, .cond select')]; const over = [];
+  for (const b of bs) if (b.scrollWidth > b.clientWidth + 1 && b.tagName === 'BUTTON') over.push('cut: ' + b.innerText);
+  const rect = (e) => e.getBoundingClientRect(); const inline = bs.filter((b) => !b.closest('.cond-go'));
+  for (let i = 0; i < inline.length; i++) for (let j = i + 1; j < inline.length; j++) { const a = rect(inline[i]), c = rect(inline[j]); if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) over.push('over: ' + (inline[i].innerText || inline[i].ariaLabel) + ' / ' + (inline[j].innerText || inline[j].ariaLabel)); }
+  return JSON.stringify({ box: [r.x, r.y, r.width, r.height].map(Math.round), win: [innerWidth, innerHeight], scrolls: p.scrollHeight > p.clientHeight + 1, over }); });
+const draw = async () => {
+  const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox();
+  await page.getByRole('button', { name: 'Draw', exact: true }).first().click(); await page.waitForTimeout(250);
+  await page.locator(':popover-open').getByText('Line', { exact: true }).first().click();
+  const a = [c.x + c.width * 0.3, c.y + c.height * 0.3], b = [c.x + c.width * 0.6, c.y + c.height * 0.5];
+  for (const [x, y] of [a, b]) { await page.mouse.move(x, y, { steps: 3 }); await page.mouse.click(x, y); await page.waitForTimeout(150); }
+  await page.waitForTimeout(500); await page.mouse.click((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); await page.waitForTimeout(500);
+};
+const ask = async (name) => { await page.getByRole('button', { name: /alert/i }).filter({ visible: true }).filter({ hasNotText: /alerts/i }).first().click().catch((e) => print(e.message.slice(0, 120))); await page.waitForTimeout(700); print(name, await fits()); print(await shot(name)); };
+const shot = async (name) => { const r = await page.locator('.askAlert').boundingBox(); const w = await page.evaluate(() => [innerWidth, innerHeight]); const x = Math.max(0, r.x - 200), y = Math.max(0, r.y - 60); return t.snap(name, { type: 'png', clip: { x, y, width: Math.min(w[0] - x, r.width + 400), height: Math.min(w[1] - y, r.height + 120) } }); };
+const again = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(300); const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); await page.mouse.click(c.x + c.width * 0.45, c.y + c.height * 0.4); await page.waitForTimeout(500); };
+await draw(); await ask('alert-1710');
+await page.locator('.askAlert').getByRole('button', { name: 'Get an order ready' }).click(); await page.waitForTimeout(700); print('order', await fits()); print(await shot('alert-order'));
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
