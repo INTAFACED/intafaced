@@ -1,7 +1,4 @@
 const p = await open('phone'), pg = p.page;
-const box = () => pg.getByRole('combobox',{name:'Search or say what to do'}).first();
-await box().click(); await pg.waitForTimeout(1200);
-await pg.getByRole('button',{name:/^Set up my morning/}).click(); await pg.waitForTimeout(4000);
+await pg.getByRole('option',{name:/^Set up your morning/}).click(); await pg.waitForTimeout(4000);
 await p.snap('zf-ph-morning');
-const txt = (await pg.locator('body').innerText()).split('Your morning').pop().slice(0,600);
-return { txt, can: String(await kit.pressable(pg)).slice(-500) };
+return { can: String(await kit.pressable(pg)).slice(-500), txt: (await pg.locator('body').innerText()).slice(-700) };
