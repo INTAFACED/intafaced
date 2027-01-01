@@ -334,7 +334,7 @@ const TWAP_PIECES = {
 };
 
 /** External: a claim in dollars names no token (`token: ""`), one in another coin names it. */
-const claimedIn = (delta: Record<string, unknown>): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
+const claimedIn = (delta: { readonly [key: string]: Json }): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
 
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
