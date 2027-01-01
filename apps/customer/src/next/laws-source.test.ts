@@ -2501,15 +2501,27 @@ live/moves/sending/index.ts
   passedOn() one#2 → amount ×2
 live/moves/sending/pace.ts
   =one → value
+live/moves/sending/pay.ts
+  .ceiling → ceiling
+  =at → waits
+  =pay → waits
 live/moves/sending/person.ts
   =alike → to
   =before → to
   This is another address than #, which you sent to befor → alike
+live/moves/sending/raise.ts
+  =inWei → decimals
+  =never → decimals
+  =step → max·0
+  =wants → amount
+  =was → most
+  It would be at most # → most
 live/moves/sending/rows.ts
   # to → coin
   .amount → amount ×2
   .expected → takes
   .fee → fee
+  .most → raise.most | raise
   =amount → amount
   =arrived → out
   =arrives → sub#0:amount | sub#1:fee
@@ -2530,13 +2542,15 @@ live/moves/sending/send.ts
   # arrives → arrives | coin
   . # arrives there → arrives | coin
   . # takes → exchange
-  . The network takes about # → amount ×2
   .amount → amount ×8
+  .ceiling → most
   .decimals → decimals
-  .fee → fee | amount ×4
+  .fee → fee
+  .gas → amount ×3
   .has → gas.amount
   .may → sub#0:may | sub#1:waits | sub#0:has
   .onSigned → add#0:id
+  .ours → ours
   .signed → amount | arrives
   .takes → takes
   .terms → data.value
@@ -2544,8 +2558,9 @@ live/moves/sending/send.ts
   .words → takes ×3
   : # before, → was | coin
   =elsewhere → decimals
-  =facts → data.value ×2 | amount
+  =facts → data.value ×2
   =fits → to
+  =gas → amount
   =goal → to
   =here → to
   =left → entry.to | entry
@@ -2560,9 +2575,9 @@ live/moves/sending/send.ts
   =sameWay → amount ×2
   =shares → size
   =signed → sub#0:amount | sub#1:beside
-  =step → max·0
   =to → to ×2
   =trades → data.value
+  =turn → raise
   =units → amount ×4
   =what → amount | coin
   Circle carries it over and keeps # → fee | coin
@@ -2571,16 +2586,12 @@ live/moves/sending/send.ts
   It goes through your wallet, and arrives#. → takes
   Move # from trading to Spending → amount | coin
   Move # from your wallet to Spen → amount | coin
-  Move # from your wallet to Spending. It can be spent#.# once .shown → amount
   Move # from your wallet to trad → amount | coin
-  Move # from your wallet to trading. ##.## arrives# It’s ther .shown → amount
   Once more: # → amount | coin
   Send # from trading to → amount | coin
-  Send # from your wallet to # on #.# .shown → amount
   Send # from your wallet to → arrives | coin
   Take # out of trading. → amount | coin
   The fee is # now, and you saw → coin
-  The network takes about # → amount
   The network’s fee went up to about # → amount
   You sent # this way at → amount | coin
   Your wallet signs for #. → signed | coin
@@ -5656,6 +5667,8 @@ ui/columns/money-asked.ts
   .arrives → arrives
 ui/columns/money.tsx
   #|sum → v
+  .amount → raise ×2 | raise.most
+  .raise → raise.most | raise
   =END → to
   =START → from
   =all → ahead
@@ -5669,7 +5682,7 @@ ui/columns/money.tsx
   You can send up to # from your trading accoun → most
   You have now → now.all
   Your coins → ahead ×4 | ahead.change | ahead.byIdeas
-  Your trades and ideas, exits inside Your trades, exits insid → ahead ×3 | ahead.byIdeas
+  Your trades, ideas and copies, exits inside Your trades, exi → ahead ×3 | ahead.byIdeas
   a=Dollars → amount
   b=<Fact → end | amount
   b=<Part → amount
@@ -5725,6 +5738,7 @@ ui/columns/outcome.ts
   =from → from
   =left → amount
   =link → to ×2
+  =network → worth
   =out → to ×2
   =ownFee → from
   =paid → to ×3
@@ -5736,9 +5750,9 @@ ui/columns/outcome.ts
   Amount → amount
   Fee → also.amount
   Left Leaves → left | amount
-  about # → amount | worth
   and a # fee → also.amount
   dueWords() → plain#0:now.words
+  feeAhead() → most
 ui/columns/outside.ts
   =crossing → add#0:effect | add#1:fee
   useOutside() map#0 → amount
@@ -9112,11 +9126,12 @@ ui/glass/money-form.tsx
   #, frozen → most
   #ch → max·1 | max#1:value
   .address → to
-  .amount → amount
+  .amount → amount | raise ×2 | raise.most
   .from → from ×6 | to ×2
   .lands → arrives
   .leaves → amount
   .note → target.value | target
+  .raise → raise.most | raise
   .text → amount ×3
   .to → to ×6 | from ×2
   .words → amount
@@ -13005,9 +13020,9 @@ ui/you/kept/send-in.tsx
   =ready → agreed
   =send → move
   =way → from | to
-  About → gas.amount
   Adds dollars to your wallet, up to $ → upTo
   Amount, # in your wallet → most
+  At most About → amount | gas.most
   Deposit → preview.arrives
   Your account → address
   onChange=<input → target
@@ -13220,6 +13235,7 @@ live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 1
 live/moves/sending/person.ts → 0 | 4
+live/moves/sending/raise.ts → 7 | 1
 live/moves/sending/rows.ts → 32 | 3
 live/moves/sending/send.feature.ts → 0 | 1
 live/moves/sending/send.ts → 62 | 24
