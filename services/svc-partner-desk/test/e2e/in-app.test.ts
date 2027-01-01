@@ -15,6 +15,7 @@ import {
   PARTNER_DESK_GROUP_OF_ACCOUNT,
   PARTNER_DESK_JOIN_FROM_APP,
   PARTNER_DESK_LEAVE_FROM_APP,
+  type DeskView,
   type GroupInApp,
   type OrdersPlacedElsewhere,
 } from '@intafaced/partner-desk-contract';
@@ -228,6 +229,8 @@ it('a trade in the app reaches the leader as exactly what it paid them, and says
     (day) => day.state === 'closed',
   );
   expect(closed).toMatchObject({ result: 'matched', earned: '0.0694956', recipients: [{ address: leader.address, difference: '0' }] });
+  // Who came in through the app has signed the fee before: nobody reads that it's still to do.
+  expect((await leader.get<DeskView>(`/v1/desks/${desk.id}`)).members).toMatchObject([{ here: true, feeSigned: true, trades: true }]);
 
   // Whoever left pays their old leader nothing more, and what was earned stays.
   expect(await leaveAs(member)).toBeNull();

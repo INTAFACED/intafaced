@@ -63,7 +63,11 @@ const schema = baseEnvSchema
             .map((one) => one.toLowerCase().split('=')),
         )
         .refine(
-          (list) => list.every(([who, share, more]) => /^0x[0-9a-f]{40}$/.test(who ?? '') && /^[1-9]\d{0,5}$/.test(share ?? '') && Number(share) <= 100_000 && more === undefined),
+          (list) =>
+            list.every(
+              ([who, share, more]) =>
+                /^0x[0-9a-f]{40}$/.test(who ?? '') && /^[1-9]\d{0,5}$/.test(share ?? '') && Number(share) <= 100_000 && more === undefined,
+            ),
           'must be wallet addresses, each with its part: 0x…=60000, with commas between them',
         )
         .transform((list) => list.map(([who, share]) => [who as string, Number(share)] as const))

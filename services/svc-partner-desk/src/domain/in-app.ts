@@ -41,7 +41,9 @@ export async function groupOfAccount(ctx: Context, account: string): Promise<Gro
   // What their orders carry, and nothing beside it: so the page never says anything else than what is paid.
   const terms = await deskTermsOf(ctx, account);
   if (!terms) return null;
-  const [desk] = await ctx.sql<DeskRow[]>`SELECT id, invite_code AS code, name, led_by, leader FROM partner_desk.desks WHERE id = ${terms.deskId}`;
+  const [desk] = await ctx.sql<
+    DeskRow[]
+  >`SELECT id, invite_code AS code, name, led_by, leader FROM partner_desk.desks WHERE id = ${terms.deskId}`;
   return desk ? inApp(desk, terms) : null;
 }
 
@@ -53,10 +55,14 @@ export async function joinFromApp(
   if (!desk)
     throw new Refusal('invite.not_found', 'This link leads to no group. Ask whoever sent it for the whole link, and open that one.');
   await onceIn(
-    ctx.sql.begin((tx) =>
+    ctx.sql.begin(async (tx) => {
       // Never more than the wallet signed over there, and never more than the group's own terms.
-      enter(tx, { account, deskId: desk.id, version, most: (fee) => Math.min(fee, agreedMaxTenthsBp), cameBy: null }),
-    ),
+      await enter(tx, { account, deskId: desk.id, version, most: (fee) => Math.min(fee, agreedMaxTenthsBp), cameBy: null });
+      // It is signed already: svc-trade asked the exchange before it came here. So the leader doesn't read that somebody still has it to do.
+      await tx`
+        UPDATE partner_desk.members SET venue_max_tenths_bp = agreed_max_tenths_bp, venue_max_read_ms = ${ctx.venue.about() ?? Date.now()}
+        WHERE account = ${account} AND desk_id = ${desk.id} AND left_at IS NULL AND venue_max_read_ms IS NULL`;
+    }),
   );
   return groupOfAccount(ctx, account);
 }

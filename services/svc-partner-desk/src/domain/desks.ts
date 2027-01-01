@@ -76,8 +76,10 @@ async function nobodyElses(tx: Tx, leader: string, names: readonly string[]): Pr
   await tx`SELECT pg_advisory_xact_lock(hashtext('partner_desk.names'))`;
   const others = await tx<{ name: string; led_by: string | null }[]>`
     SELECT name, led_by FROM partner_desk.desks WHERE leader <> ${leader} AND status = 'active'`;
-  const taken = new Set(others.flatMap(({ name, led_by }) => [name, led_by ?? '']).map(seen));
-  if (names.map(seen).some((one) => one !== '' && taken.has(one)))
+  // '@harbour' is the handle of Harbour. Inside a name the sign stands for an a.
+  const read = (name: string) => seen(name.trim().replace(/^@/, ''));
+  const taken = new Set(others.flatMap(({ name, led_by }) => [name, led_by ?? '']).map(read));
+  if (names.map(read).some((one) => one !== '' && taken.has(one)))
     throw new Refusal(
       'desk.name_someone_elses',
       'Another group or leader goes by this name already, and members would take one for the other. Choose another one.',

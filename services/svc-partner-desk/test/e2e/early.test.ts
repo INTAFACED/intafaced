@@ -26,7 +26,9 @@ it('each leader gives out as much as the owner gave them, and what stands stays'
     PARTNER_DESK_EARLY_LEADERS: addressOf(early),
   });
   const most = async (who: Awaited<ReturnType<World['person']>>, name: string, share: number) => {
-    await expect(who.createDesk(name, [{ address: who.address, share: share + 1 }])).rejects.toEqual(refusedWith('split.shares_above_leader_part'));
+    await expect(who.createDesk(name, [{ address: who.address, share: share + 1 }])).rejects.toEqual(
+      refusedWith('split.shares_above_leader_part'),
+    );
     return who.createDesk(name, [{ address: who.address, share }]);
   };
   const anybody = await world.person('0');
@@ -35,7 +37,10 @@ it('each leader gives out as much as the owner gave them, and what stands stays'
     desk = await most(named, 'Known', 60_000),
     member = await world.member(desk);
   expect(desk.leaderPart).toMatchObject({ share: 60_000, until: null });
-  expect((await most(await world.person('0', early), 'Early', 70_000)).leaderPart).toMatchObject({ share: 70_000, afterwardsPercent: '25%' });
+  expect((await most(await world.person('0', early), 'Early', 70_000)).leaderPart).toMatchObject({
+    share: 70_000,
+    afterwardsPercent: '25%',
+  });
 
   await world.restart(undefined, { PARTNER_DESK_LEADER_SHARES: '' });
   const now = await named.get<typeof desk>(`/v1/desks/${desk.id}`);
