@@ -1,6 +1,6 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-await t.ask('set up my morning: ETH and SOL, risk 1% stop 2%, alert me if BTC breaks yesterday’s high, no trades before 9');
-await page.waitForTimeout(2000);
-await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-await t.snap('l43-morning-page');
-return (await page.locator('dialog, [role=dialog]').last().innerText().catch(async()=>(await page.locator('body').innerText()))).slice(0,1500)
+await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+await t.ask('day limit 400'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(2000);
+await t.snap('l44-day-limit-review');
+const r = (await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,600);
+return [r, await kit.pressable(page).then(x=>String(x).slice(0,600))]
