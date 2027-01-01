@@ -1,6 +1,15 @@
-const S = kit.wait; const { q } = B2, v = q.page, { c, id } = q.keys;
-await v.getByRole('button', { name: /Something waits. Look at it now/ }).last().click(); await S(2000); const k = v.getByRole('button', { name: /^My main key is on this device/ }).first();
-{ const { credentials } = await c.send('WebAuthn.getCredentials', { authenticatorId: id }); print(credentials.map((x) => x.userName ?? x.userDisplayName ?? '?').join(' | '));
-  for (const x of credentials) if (!/main key/i.test(`${x.userName} ${x.userDisplayName}`)) await c.send('WebAuthn.removeCredential', { authenticatorId: id, credentialId: x.credentialId }); }
-await k.click().catch(() => print('no finder')); await S(6000); const n = await v.getByRole('button', { name: 'Stop it', exact: true }).count(); print('stop buttons ' + n); await q.snap('s-found');
-if (n) { await v.getByRole('button', { name: 'Stop it', exact: true }).last().click(); await S(3000); const x = await X.text(v, 30000); const i = x.lastIndexOf('What happens'); print('REVIEW ' + x.slice(i, i + 350)); await X.hold(v, /^Hold to stop it/); await S(9000); await q.snap('s-stopped'); const y = await X.text(v, 30000); print('AFTER stop buttons ' + await v.getByRole('button', { name: 'Stop it', exact: true }).count() + ', still waits: ' + y.includes('900 USDC a day can leave') + ' ' + (y.match(/A day out of it \$[\d,]+ left today/)?.[0] ?? '')); }
+const a = await kit.another('laptop', 'first');
+await a.long('BTC', 500);
+const ask = (one) => one.page.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^Allow/ }).first();
+for (const name of ['second', 'third']) {
+  const one = await kit.sameAt('laptop', a, a.who, { shotName: (x) => `${name}-${x}.webp` });
+  await kit.go(one.page, '/trade/futures');
+  await ask(one).click({ timeout: 30000 });
+  await ask(one).waitFor({ state: 'hidden', timeout: 30000 });
+}
+const p = await kit.sameAt('phone', a, a.who, { shotName: (x) => `fourth-phone-${x}.webp` });
+await kit.go(p.page, '/home');
+await kit.wait(9000);
+await p.close('BTC', { send: false }).then(print, (e) => print('refused: ' + e.message));
+await p.snap('review');
+print((await kit.squash(p.page.locator('body'))).slice(0, 700));
