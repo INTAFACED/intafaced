@@ -1,6 +1,8 @@
 const p = t.page;
-await p.getByText('Limit',{exact:true}).first().click(); await p.waitForTimeout(700);
-const names = await p.locator('input:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||'').replace(/\s+/g,' ')+'='+e.value));
-const inp = p.locator('input:visible[type=text], input:visible:not([type])');
-const n = await inp.count();
-return JSON.stringify(names) + ' n=' + n;
+const cut = await p.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.scrollWidth>e.clientWidth+2 && /one press/.test(e.textContent) && e.children.length<3).map(e=>[e.tagName, e.className, e.textContent.slice(0,80), e.scrollWidth, e.clientWidth, e.getAttribute('title')]).slice(0,6));
+await p.mouse.click(1183,124); await p.waitForTimeout(700);
+const inputs = await p.locator('input:visible').all();
+const names = [];
+for (const i of inputs) names.push([await i.getAttribute('aria-label'), await i.inputValue(), await i.evaluate(e=>e.closest('label')?.innerText?.replace(/\s+/g,' ')||'')]);
+await t.snap('k-oc-limit');
+return JSON.stringify(cut) + '\n' + JSON.stringify(names);
