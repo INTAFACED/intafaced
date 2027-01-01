@@ -1,7 +1,10 @@
-const q = globalThis.t5, p = q.page;
-await p.reload(); await p.waitForTimeout(6000);
-await q.go('/money'); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: 'Get paid', exact: true }).click(); await p.waitForTimeout(4000);
-await p.getByRole('button', { name: /Trading group/ }).first().click(); await p.waitForTimeout(4000);
-await q.snap('90-seller-members');
-return (await p.locator('body').innerText()).slice(-1100).replace(/0x[0-9a-fA-F…]+/g,'<a>').replace(/\S+\/pay\/\S+/g,'<link>');
+const ph = await open('phone'); const p = ph.page;
+await ph.go('/money'); await p.waitForTimeout(3000);
+await p.getByRole('button', { name: /^Get paid/ }).first().click(); await p.waitForTimeout(5000);
+await p.getByRole('textbox', { name: /Product and price/ }).fill('Study room 30 a month, first week free'); await p.waitForTimeout(3000);
+await ph.snap('91-phone-line');
+await p.getByRole('button', { name: 'Create link' }).click(); await p.waitForTimeout(7000);
+await ph.snap('92-phone-link');
+const s = await p.locator('body').innerText();
+const at = s.indexOf('/pay/'); globalThis.link2 = at > 0 ? s.slice(at).split(/\s/)[0] : null;
+return { found: !!globalThis.link2, words: s.match(/days free[^\n]*|free[^\n]*then[^\n]*|first week[^\n]*/gi) };
