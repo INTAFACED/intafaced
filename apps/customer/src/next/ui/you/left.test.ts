@@ -9,6 +9,7 @@ import type { DueBill } from '../../plug/payday.ts';
 import type { Wallets } from '../../plug/person.ts';
 import type { Account, Allowance } from '../../plug/protected.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
+import type { UnderWay } from '../../plug/rooms/pay.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
 
@@ -97,6 +98,36 @@ describe('what a freeze leaves', () => {
     });
     const unread = { is: 'unknown', why: '' } as const;
     expect(names(leftOf({ moves, card: unread, bills: unread }, true)).runs).toHaveLength(3);
+  });
+  // Catches: a payment from their own wallet that is still under way, missing from what goes on, or the same one twice, once more as the bank's.
+  it('names a payment from the wallet that waits at a partner, once, and says what can still become of it', () => {
+    const until = Date.parse('2027-01-01T16:00:00Z'),
+      one = (id: string, state: UnderWay['state'], payee = 'Warung Ibu Sari'): UnderWay => ({ id, state, payee, amount: '2.47', until }),
+      underWay = known([one('b1', 'sending', 'Rent'), one('o1', 'held'), one('s1', 'unclear')]),
+      from: LeftFrom = {
+        underWay,
+        bills: bills(bill({})),
+        bank: known({
+          payees: [],
+          orders: [{ id: 'o1', plan: 'o1', cadence: 'once', debit: '247', dueMs: '1', stage: 'on_way', shop: 'Warung Ibu Sari' }],
+        } as unknown as Pick<BankHome, 'orders' | 'payees'>),
+        moves: known([
+          { id: 'spent:bill:o1', kind: 'send', words: 'To the shop', state: 'moving', canStop: false, now: { words: 'It waits.' } } as Move,
+        ]),
+      };
+    const { runs, waits, decide } = leftOf(from, true);
+    expect([waits, decide]).toEqual([[], []]);
+    expect(runs.map((x) => [x.id, x.name])).toEqual([
+      ['spend b1', '$2.47 to Rent'],
+      ['spend o1', '$2.47 to Warung Ibu Sari'],
+      ['spend s1', '$2.47 to Warung Ibu Sari'],
+    ]);
+    expect(runs[0]!.more).toMatch(/may have left already.*only goes with a new yes/);
+    expect(runs[1]!.more).toMatch(/has left your wallet.*comes back to your wallet by itself, from /);
+    expect(runs[2]!.more).toMatch(/can’t see right now/);
+    // Before the press nothing of it is promised: a freeze hasn't dropped anything yet.
+    expect(leftOf({ underWay }, false).runs[0]!.more).toBe('You signed it, and it may have left already.');
+    expect(leftOf({ underWay: { is: 'unknown', why: '' } }, true).unread).toEqual(['your payments from your wallet']);
   });
   // Catches: somebody who freezes everything and believes that nothing costs them anything any more.
   it('says that a loan goes on, and where it is paid back', () => {
