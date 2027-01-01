@@ -492,7 +492,7 @@ export default {
   'Quantity of line {n}': 'Cantidad de la línea {n}',
   'Price of line {n}': 'Precio de la línea {n}',
   'Remove line {n}': 'Quitar la línea {n}',
-  'Website design': 'Diseño web',
+  'Your work or product': 'Tu trabajo o producto',
   'Another item': 'Otro concepto',
   'Add a line': 'Añadir una línea',
   'After this day the link can’t be paid any more.': 'Después de ese día ya no se puede pagar el enlace.',

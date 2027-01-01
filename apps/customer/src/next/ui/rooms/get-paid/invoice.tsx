@@ -111,7 +111,7 @@ export function InvoicePage(): JSX.Element {
                       autoComplete="off"
                       autoFocus={r.id > 0}
                       aria-label={`What line ${i + 1} is for`}
-                      placeholder={i === 0 ? 'Website design' : 'Another item'}
+                      placeholder={i === 0 ? 'Your work or product' : 'Another item'}
                       onChange={(e) => change(r.id, { words: e.target.value })}
                     />
                   </span>
