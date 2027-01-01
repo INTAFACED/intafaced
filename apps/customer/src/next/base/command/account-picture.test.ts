@@ -51,6 +51,15 @@ it('every stop: the rows, the parts and the drop are one amount, to the cent', (
   expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-155019.6');
 });
 
+// Catches: "With no stop loss" above a row that shows that very stop with "may not hold".
+it('never says of a trade whose stop may not hold that it has none', () => {
+  const may = trade('BTC', '1', '100', '0', '90');
+  const open = { ...may, stop: { ...may.stop!, unsure: 'limit' as const } };
+  const x = stopsPicture(facts({ positions: [trade('ETH', '1', '100', '0', '90'), open], dangers: [hit('ETH', '10')] }), nobody, 'said')!;
+  expect(x).toMatchObject({ says: 'If BTC’s stop loss doesn’t hold', unsaid: 'Not known', after: null, change: null });
+  expect(x.rows[0]).toMatchObject({ market: 'BTC-PERP', cover: 'unsure', makes: null });
+});
+
 // Catches: "Not known" for what a stop costs on an account that somebody only looks at (seen on the beta), and that figure without a word on the fees.
 it('somebody else’s account: from now to its stop, before fees, and it says so', () => {
   const stopped = (coin: string, profit: string, open: string): Position => ({

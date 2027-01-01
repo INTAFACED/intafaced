@@ -191,6 +191,8 @@ const NEEDED_MS = 15 * 60_000,
 /** One as `moves/sending/send.ts` writes it down. */
 const move = (id: string, more: Partial<Entry>): Entry => ({
   id,
+  call: null,
+  by: null,
   kind: 'deposit',
   to: null,
   into: null,
@@ -223,6 +225,7 @@ const move = (id: string, more: Partial<Entry>): Entry => ({
   why: null,
   back: false,
   doubt: false,
+  ended: null,
   ...more,
 });
 const book = (...moves: readonly Entry[]): (() => string[]) => {

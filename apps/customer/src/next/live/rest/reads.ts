@@ -60,9 +60,7 @@ export const valueOf = <T>(one: Pick<Live<T>, 'read'>): T | null => {
 const scaled = (amount: Dec | null | undefined) => dec(amount) ?? ZERO;
 export const isAbove = (amount: Dec | null | undefined): boolean => scaled(amount) > ZERO;
 /** It has no stop, and that was read. */
-export const isBare = (one: Position): boolean => !one.stop && !one.fired && one.guardsRead !== 'unknown' && one.guardsRead !== 'old';
-/** Its stop closes only a part of it, or nothing because the liquidation comes first. */
-export const isWeak = (one: Position): boolean => /part|late/.test(coverOf(one).is);
+export const isBare = (one: Position): boolean => coverOf(one).is === 'none';
 
 /** It left and nobody has seen it arrive. */
 export const isUnderWay = (one: Move): boolean => one.endedAt === null;

@@ -1,8 +1,9 @@
+import { hundredths } from '../../../base/cents.ts';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Draft, Position } from '../../../plug';
 import { plainly } from '../../../base/command/numbers';
-import { add, cmp, div, isDec, mul, round, sub, toStep } from '../../../base/dec';
+import { add, cmp, div, isDec, mul, sub, toStep } from '../../../base/dec';
 import { base, number, units, useFeed, usePlug } from '../core';
 import { later } from '../../columns/later.tsx';
 import './keep.css';
@@ -29,7 +30,7 @@ function amount(raw: string, r: Position, step: string) {
   return !pct && cmp(n, r.size) <= 0 && cmp(n, toStep(n, step, 'floor')) === 0 ? n : null;
 }
 const ratio = (value: string, equity: string) =>
-  cmp(equity, '0') > 0 ? number(round(div(value, equity, 'half-up'), 2, 'half-up')) + '×' : 'Unknown';
+  cmp(equity, '0') > 0 ? number(hundredths(div(value, equity, 'half-up'), 'half-up')) + '×' : 'Unknown';
 
 export function useKeep(active: boolean) {
   const p = usePlug(),

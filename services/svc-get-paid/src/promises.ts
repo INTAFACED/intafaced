@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { messageOf, Refusal } from '@intafaced/feature-kit';
 import {
   MOST_CARRIED_AT_ONCE,
@@ -12,6 +13,8 @@ import { transact, type Db, type Sql } from './db.js';
 import { toAmount } from './money.js';
 import type { PaymentRow } from './rows.js';
 
+/** So long somebody who presses waits for its answer. */
+const LONGEST_MS = 8_000;
 /** What svc-money knows a payment by. */
 const keyOf = ({ id, promise_no, take_no }: Pick<PaymentRow, 'id' | 'promise_no' | 'take_no'>): string =>
   `payment:${id}:${promise_no ?? take_no ?? 0}`;
@@ -115,6 +118,8 @@ export class Promises {
   /** A question got no answer. It may have lost what we told it, and telling it again changes nothing where it hasn't. */
   private tellsAgain = false;
   private going: Promise<void> | null = null;
+  /** The part of it that somebody who presses may wait for. */
+  private telling: Promise<void> = Promise.resolve();
   constructor(private readonly parts: Parts) {}
 
   /** The number of the next question. */
@@ -258,6 +263,21 @@ export class Promises {
     }
   }
 
+  /**
+   * Whether it has heard everything by now. One answer can be lost or late on a busy day, and then whoever presses waits for the next one instead of
+   * reading that nobody can see the network. The first look may be one that was on its way already, so there are two.
+   */
+  async hears(): Promise<boolean> {
+    if (this.told) return true;
+    const end = sleep(LONGEST_MS, undefined, { ref: false });
+    for (let looks = 0; looks < 2 && !this.told; looks++) {
+      this.round();
+      await Promise.race([this.telling, end]);
+      // It failed, and is over in a moment. Only then does the next look begin anew.
+      if (!this.told) await Promise.race([this.going, end]);
+    }
+    return this.told;
+  }
   /** Beside the rounds that look at the network, and never in their way: one that doesn't answer is slow. */
   round(): void {
     this.going ??= this.once().finally(() => (this.going = null));
@@ -267,7 +287,9 @@ export class Promises {
   }
   private async once(): Promise<void> {
     try {
-      await this.tell();
+      const telling = this.tell();
+      this.telling = telling.catch(() => undefined);
+      await telling;
       await this.askAgain();
     } catch (err) {
       this.told = false;

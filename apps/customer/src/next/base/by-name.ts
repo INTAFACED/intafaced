@@ -1,6 +1,6 @@
 /**
- * What of the wallet can be paid to somebody by name although the network's own coin is missing there. A payment by name needs none of it, an address
- * and every other move does. Only for telling it: `Place.mayLeave` stays what can go anywhere, and a payment asks its own service.
+ * What of the wallet can be paid to somebody by name although the network's own coin is missing there. A payment by name needs none of it, every other
+ * move does, and an address only where People pay doesn't pay it (`PayNow.addresses`). Only for telling it: `Place.mayLeave` stays what can go anywhere, and a payment asks its own service.
  */
 import { noBetter } from './cents.ts';
 import type { Dec, Known } from '../plug.ts';
@@ -45,7 +45,7 @@ export function byNameIn(p: Pick<Place, 'read' | 'at' | 'stuck'>, pay: Known<Pay
       return {
         amount,
         part,
-        needs: `Sending to an address, or moving it, needs ${x.lacks.coin} on ${x.lacks.network}`,
+        needs: `${pay.value.addresses ? 'Moving it between your own places' : 'Sending to an address, or moving it,'} needs ${x.lacks.coin} on ${x.lacks.network}`,
         stuck: p.stuck.flatMap((y, n) => (n !== i ? [y] : cmp(left, '0') > 0 ? [{ ...y, amount: left, parts }] : [])),
       };
     }

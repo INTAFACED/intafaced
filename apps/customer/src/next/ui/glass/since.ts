@@ -2,7 +2,8 @@
  * What became of everything since a moment, coins first: one sum, and what it is made of. The parts always add up to it. The card on Home, the page
  * behind it and the answer to "why am I down today" all ask here, so they never say two things.
  */
-import { add, round, sub, toPixel } from '../../base/dec.ts';
+import { nearest } from '../../base/cents.ts';
+import { add, sub, toPixel } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { exactGain, madeSince, missedIn, missedWords, sinceWords } from '../../base/made.ts';
 import { countedIn } from '../../base/total.ts';
@@ -43,8 +44,7 @@ export interface Became {
   put: Dec;
 }
 export const spanFrom = (from: number): Range => (SPANS.find(([, ms]) => Date.now() - from <= ms) ?? SPANS.at(-1)!)[0];
-const cents = (v: Dec): Dec => round(v, 2, 'half-up'),
-  sum = (all: readonly Dec[]): Dec => all.reduce((a, b) => add(a, b), '0'),
+const sum = (all: readonly Dec[]): Dec => all.reduce((a, b) => add(a, b), '0'),
   zero = (v: Dec): boolean => !Number(v);
 
 /**
@@ -65,7 +65,7 @@ export function sinceUnknown(all: Change | null | undefined, holdings: Plug['hol
   if (!all?.by) return null;
   // one of which a part went out again stands there with nothing made
   const isIn = (h: Holding): boolean =>
-      all.by!.some((x) => x.where === h.where && x.asset === h.asset && (h.day !== null || !zero(cents(x.exact)))),
+      all.by!.some((x) => x.where === h.where && x.asset === h.asset && (h.day !== null || !zero(nearest(x.exact)))),
     out = countedIn(known(holdings.read()) ?? []).filter((h) => LIES[h.where] && h.asset !== 'USDC' && Number(h.value) && !isIn(h)),
     names = [...new Set(out.map((h) => h.name ?? h.asset))],
     places = [...new Set(out.map((h) => LIES[h.where]!))];
@@ -105,7 +105,7 @@ function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['ho
   // the line of the day counts what a sale made as well, and beside the coins that are left it says so
   const parted = new Set(day ? own.flatMap((h) => (h.sold ? [h.asset] : [])) : []);
   const exact = exactGain(all),
-    made = cents(exact),
+    made = nearest(exact),
     by = new Map<string, CoinChange[]>();
   for (const x of all.by ?? [])
     if (!zero(x.made) || own.some((h) => h.asset === x.asset && h.day !== null)) by.set(x.asset, [...(by.get(x.asset) ?? []), x]);
@@ -120,7 +120,7 @@ function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['ho
         };
       })
       .sort((a, b) => Math.abs(Number(b.made)) - Math.abs(Number(a.made))),
-    coins = all.by ? sum(each.map((x) => x.made)) : cents(all.coins);
+    coins = all.by ? sum(each.map((x) => x.made)) : nearest(all.coins);
   return {
     made,
     still: zero(exact),
@@ -133,7 +133,7 @@ function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['ho
         })),
     coins,
     trades: sub(made, coins),
-    put: cents(add(all.deposits, all.withdrawals)),
+    put: nearest(add(all.deposits, all.withdrawals)),
   };
 }
 /** Whether the line of their trades stands there. One that ended while the sum is checked has its line at once, so nothing moves when the figure comes. */

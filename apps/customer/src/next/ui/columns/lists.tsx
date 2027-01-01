@@ -240,23 +240,23 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             <Fact name={t.side === 'long' ? 'Long' : 'Short'}>
               {many(t.size)} {b}
             </Fact>
-            <Fact name="In at">{priced(m, t.entry)}</Fact>
-            <Fact name="Out at">{priced(m, t.exit)}</Fact>
-            <Fact name="Held">{long(t.closedAt - t.openedAt)}</Fact>
-            <Fact name="Brought, all costs inside">
+            <Fact name="Entry price">{priced(m, t.entry)}</Fact>
+            <Fact name="Exit price">{priced(m, t.exit)}</Fact>
+            <Fact name="Time held">{long(t.closedAt - t.openedAt)}</Fact>
+            <Fact name="PnL after fees and funding">
               <b className={tone(t.result)}>{cash(t.result, true)}</b>
             </Fact>
-            {t.said ? <Fact name={`Its ${stopNoun(t.side)} had promised`}>{cash(t.said.amount, true)}</Fact> : null}
+            {t.said ? <Fact name={`Planned PnL at ${stopNoun(t.side)}`}>{cash(t.said.amount, true)}</Fact> : null}
           </>
         ) : null}
-        <Part name="From here" />
+        <Part name="Actions" />
         {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && x.market && (during || running) ? (
           <Row
             id="deal"
             to={{ k: 'deal', market: x.market, id: during?.id ?? null }}
             face={<Sign of="chart" />}
-            name="This trade, from its first order on"
+            name="View trade history"
           />
         ) : null}
         {x.market ? (
@@ -264,7 +264,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             id="coin"
             to={coinOf(plug, x.market)}
             face={<Face of={b!} share={m?.group === 'stock'} />}
-            name={`Look at ${m?.name ?? b}`}
+            name={`Open market · ${m?.name ?? b}`}
           />
         ) : (
           <Row id="worth" to={{ k: 'worth' }} face={<Sign of="wallet" />} name="Everything you have" />
@@ -315,7 +315,7 @@ export function Next(): JSX.Element {
         ))}
         {near.length ? (
           <>
-            <Part name="Nearest price triggers" a="at" b="from now" c="away" />
+            <Part name="Nearest price triggers" a="price" b="change" c="gap / time" />
             {near.map((x) => (
               <SoonRow key={x.id} x={x} />
             ))}
@@ -463,7 +463,12 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
           face={<Sign of="shut" />}
           name="Cancel it"
         />
-        <Row id="coin" to={coinOf(plug, o.market)} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} />
+        <Row
+          id="coin"
+          to={coinOf(plug, o.market)}
+          face={<Face of={b} share={m?.group === 'stock'} />}
+          name={`Open market · ${m?.name ?? b}`}
+        />
       </div>
     </>
   );

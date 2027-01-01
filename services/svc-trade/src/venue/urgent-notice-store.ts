@@ -21,12 +21,14 @@ export interface UrgentRead {
 export interface UrgentMark {
   readonly crossing: number;
   readonly armed: boolean;
+  /** How near a forced close was when it was last told (`nearnessOf`). 1 for every other danger. */
+  readonly step: number;
   readonly readAt: Date;
 }
 
 export interface UrgentMarkTarget extends UrgentAccount {
   readonly symbol: string;
-  readonly danger: UrgentDangerBucket;
+  readonly danger: UrgentDangerBucket | 'unwatched';
 }
 
 export interface UrgentMarkRecord extends UrgentMarkTarget {
@@ -98,9 +100,10 @@ const MarkRow = z.object({
   owner: z.string(),
   sub_account: z.string(),
   symbol: z.string(),
-  danger: z.enum(['forced_close', 'unprotected']),
+  danger: z.enum(['forced_close', 'unprotected', 'unwatched']),
   crossing: z.number().int(),
   armed: z.boolean(),
+  step: z.number().int(),
   read_at: z.date(),
 });
 
@@ -130,7 +133,7 @@ export class SqlUrgentNoticeStore implements UrgentNoticeStore {
   async marksForAccount(a: UrgentAccount) {
     const rows = MarkRow.array().parse(
       await this.sql`
-        SELECT user_id, venue_id, owner, sub_account, symbol, danger, crossing, armed, read_at
+        SELECT user_id, venue_id, owner, sub_account, symbol, danger, crossing, armed, step, read_at
         FROM trade.user_venue_urgent_marks
         WHERE user_id = ${a.userId} AND venue_id = ${a.venueId}
           AND owner = ${a.owner.toLowerCase()} AND sub_account = ${a.subAccount ?? SUB_MAIN}`,
@@ -142,19 +145,20 @@ export class SqlUrgentNoticeStore implements UrgentNoticeStore {
       subAccount: r.sub_account === SUB_MAIN ? null : r.sub_account,
       symbol: r.symbol,
       danger: r.danger,
-      mark: { crossing: r.crossing, armed: r.armed, readAt: r.read_at },
+      mark: { crossing: r.crossing, armed: r.armed, step: r.step, readAt: r.read_at },
     }));
   }
 
   async setMark(target: UrgentMarkTarget, m: UrgentMark) {
     await this.sql`
       INSERT INTO trade.user_venue_urgent_marks
-        (user_id, venue_id, owner, sub_account, symbol, danger, crossing, armed, read_at)
+        (user_id, venue_id, owner, sub_account, symbol, danger, crossing, armed, step, read_at)
       VALUES (${target.userId}, ${target.venueId}, ${target.owner.toLowerCase()}, ${target.subAccount ?? SUB_MAIN},
-        ${target.symbol}, ${target.danger}, ${m.crossing}, ${m.armed}, ${m.readAt})
+        ${target.symbol}, ${target.danger}, ${m.crossing}, ${m.armed}, ${m.step}, ${m.readAt})
       ON CONFLICT (user_id, venue_id, owner, sub_account, symbol, danger) DO UPDATE SET
         crossing = EXCLUDED.crossing,
         armed = EXCLUDED.armed,
+        step = EXCLUDED.step,
         read_at = EXCLUDED.read_at`;
   }
 }

@@ -18,7 +18,7 @@ import {
 } from '../../base/protected-said';
 import type { Refused } from '../../plug';
 import type { Account, ProtectedOrder } from '../../plug/protected';
-import { said } from '../orders/words';
+import { getsFree, said } from '../orders/words';
 
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 export const no = (refused: string, words: string): Refused => ({ refused, words });
@@ -33,6 +33,10 @@ export const GAVE_WAY = 'protocol.protected_account_gave_way';
 export const STILL_OUT = no(
   'protocol.protected_account_still_out',
   'You confirmed the same thing before, and it can still go through. So it isn’t sent a second time. Look here again in a minute. If it still hasn’t happened then, do something else with your main key first, and then this once more.',
+);
+export const STILL_OUT_OF_WALLET = no(
+  STILL_OUT.refused,
+  STILL_OUT.words.replace('do something else with your main key', 'send something else from your everyday wallet'),
 );
 /** What our service says too when it hands nothing in for a wallet that can't be the everyday one, or the owner, yet. */
 export const BROUGHT = no('protocol.protected_account_brought_wallet', BROUGHT_LATER);
@@ -125,6 +129,12 @@ export const NOT_EVERYDAY = no(
 );
 export const NO_WALLET = no('next.no_wallet', 'Open your everyday wallet first: it signs.');
 export const SENDING = no('next.still_sending', 'Something you confirmed is still on its way. Wait until it is through.');
+/** Out of the everyday wallet. What is on its way there can also be something that has nothing to do with protected money. */
+export const stillSends = (isOurs: boolean): Refused =>
+  no(
+    'next.still_sending',
+    `Something from your everyday wallet is still on its way, and it may be this very one. Nothing more was sent. Look again in a minute. ${getsFree(isOurs)}`,
+  );
 export const CLAIMED = no(
   'protected.claimed',
   'Somebody else’s claim stands on this account, and only more of your friends can overrule it. Go on under “Somebody else has my main key”.',
