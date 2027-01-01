@@ -1,9 +1,6 @@
-const r={};
-r.sol = await t.long('SOL', 20000, { leverage:10, stop:false }).catch(e=>'ERR '+e.message.slice(0,400));
-r.eth = await t.long('ETH', 20000, { leverage:10, stop:false }).catch(e=>'ERR '+e.message.slice(0,400));
-await t.go('/'); await page.waitForTimeout(9000); await t.snap('needs-you');
+await t.go('/'); await page.waitForTimeout(12000); await t.snap('needs-you2');
 const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-const i=a.indexOf('Needs you');
-r.card = i<0? a.slice(a.indexOf('Before you leave'), a.indexOf('Before you leave')+200) : a.slice(i, i+250);
-r.later = await page.getByRole('button',{name:'Later'}).count();
+const r={later: await page.getByRole('button',{name:'Later'}).count(), head:a.slice(0,200)};
+for (const w of ['Needs you','Before you leave']) { const i=a.indexOf(w); if (i>=0) r[w]=a.slice(i,i+250); }
+r.pos = a.slice(a.indexOf('Open positions'), a.indexOf('Open positions')+300);
 return r;
