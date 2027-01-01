@@ -354,9 +354,10 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       await town.remembers(who.id, who.wallet, 0n);
       await story.issues(who, undefined, scene === undefined ? undefined : 20_000n);
     }
+    // The beta's loop comes again and again. In a scene it looks once, so nothing gets lost there.
+    story.isScene = scene !== undefined;
     await story.keeps();
     for (const who of story.people) await story.findsSpace(who);
-    story.isScene = scene !== undefined;
     await scene?.({ story, look, dayComes: async (bill) => void (await itsDay(bill, false)) });
     for (let i = 1; scene === undefined && i <= steps; i++) {
       story.step = i;
