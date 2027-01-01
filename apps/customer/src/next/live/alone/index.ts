@@ -28,7 +28,7 @@ import type { Allowed } from './may-sign';
 import { asksItsTrades } from '../money/ideas';
 import { madeKey, OVER_MS } from '../money/ideas-reads';
 import { freeOf, ideaOf, nowOf, resultOf } from './shape';
-import { AGAIN_MS, createSigning, inOneTab, MOST_ROUNDS, no, type Signature } from './signing';
+import { AGAIN_MS, createSigning, hasRun, inOneTab, MOST_ROUNDS, no, type Signature } from './signing';
 
 /** The exchange behind the app, as it says itself. */
 export interface Venue {
@@ -290,6 +290,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
         first: (changed) => isOnlyOne(ask, changed),
         drop: () => drop(ask.id),
         stands: standsWords,
+        isThere: () => hasRun(api().call(STRATEGY_RUNS_LIST, {}), ask.id),
         call: (owner, signed) =>
           api().call(STRATEGY_RUNS_START, {
             runId: ask.id,

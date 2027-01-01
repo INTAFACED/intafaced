@@ -91,7 +91,7 @@ export async function wrongs(people, told, patience = 45) {
 }
 
 /** Ends the main process of these containers the hard way, as when the power goes; docker's own restart rule brings them back. */
-function kill(names) {
+export function kill(names) {
   const ids = names.map((name) => compose(['ps', '-q', name], { quiet: true }).stdout.trim()).filter(Boolean);
   const pids = run('docker', ['inspect', '--format', '{{.State.Pid}}', ...ids], { quiet: true })
     .stdout.split('\n')
@@ -228,6 +228,17 @@ async function offSwitch({ note, fail, told }) {
     );
 }
 
+/** Every container, disk, setting and image of ours is gone at once. Only who is outside goes on, and the founders still hold their sheet. */
+export function takeAway(outside) {
+  copyFileSync(`${ROOT}/.env.d/recovery-sheet.txt`, `${KEPT}/recovery-sheet.txt`);
+  const ours = services().filter((name) => !outside.includes(name));
+  kill(ours);
+  compose(['rm', '-sf', ...ours], { quiet: true });
+  const disks = run('docker', ['volume', 'ls', '-q', '--filter', 'name=intafaced_'], { quiet: true }).stdout.trim().split('\n');
+  run('docker', ['volume', 'rm', ...disks], { quiet: true });
+  for (const path of ['.env', '.env.d']) rmSync(`${ROOT}/${path}`, { recursive: true });
+}
+
 /**
  * The machine is gone: every container, every disk, every setting and every image of ours. What is left is what the founders
  * keep and what lies at the other place. The exchange goes on as if nothing had happened, and knows orders that we have forgotten.
@@ -257,19 +268,8 @@ async function lost({ note, fail, people, told }) {
   const { nonces, say } = await own.after();
   console.log(`  our own money when all is lost: ${say}`);
   await pause(75_000); // a change is at the other place within a minute
-  copyFileSync(`${ROOT}/.env.d/recovery-sheet.txt`, `${KEPT}/recovery-sheet.txt`);
-  const ours = services().filter((name) => !OUTSIDE.includes(name));
-  kill(ours);
   const from = Date.now();
-  compose(['rm', '-sf', ...ours], { quiet: true });
-  run(
-    'docker',
-    ['volume', 'rm', ...run('docker', ['volume', 'ls', '-q', '--filter', 'name=intafaced_'], { quiet: true }).stdout.trim().split('\n')],
-    {
-      quiet: true,
-    },
-  );
-  for (const path of ['.env', '.env.d']) rmSync(`${ROOT}/${path}`, { recursive: true });
+  takeAway(OUTSIDE);
   const to = minute.toISOString().slice(0, 16).replace('T', ' ');
   if (!onHost('back', `${KEPT}/recovery-sheet.txt`, '--to', to, '--store-ca', `${KEPT}/ca.pem`).ok)
     return fail('the lost machine did not come back');
