@@ -1,6 +1,7 @@
 /** "You can spend", the first figure of Money on the laptop. */
 import type { JSX } from 'react';
 import { useOpen } from '../columns/kit.tsx';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Said } from './said.ts';
 import './spend.css';
 
@@ -9,7 +10,10 @@ export function GlassSpend({ said: { label, figure, limit, parts, trading } }: {
     [whole, cents] = figure.split('.');
   return (
     <div className="m-spend">
-      <h2>{label}</h2>
+      <h2>
+        {label}
+        <ManualMark page="money" what="in this figure" />
+      </h2>
       <strong>
         {whole}
         {cents ? <i>{`.${cents}`}</i> : null}

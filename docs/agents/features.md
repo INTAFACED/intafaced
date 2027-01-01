@@ -33,4 +33,6 @@ The gate (`pnpm check` and CI) fails for a panel, desk, room, key, action or ser
 
 **A plan or a pull request missed a place?** Put that place into the record, or into `feature-map.ts` when several features share it. No page about it.
 
+**The manual.** A page for people lies in `apps/customer/src/next/manual/pages/` and names the features it is `about`. `pnpm feature` prints it for each of them: read it after your change and correct what is no longer true, in the same pull request. A new feature gets a few lines on the page where somebody would look, or a page of its own. How one is written stands in [kinds.ts](../../apps/customer/src/next/manual/kinds.ts).
+
 **What it can't see:** a behaviour that changes while every name stays the same. Read the record of what you change, and correct it; the reviewer asks for that.

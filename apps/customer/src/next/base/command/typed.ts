@@ -32,6 +32,7 @@ import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
 import { targetsLine } from './several-targets.ts';
 import { term } from './terms.ts';
+import { manual, pageAsked } from '../manual.ts';
 import { addLine, orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
 import { priceWord, whichDollars } from './numbers.ts';
@@ -867,6 +868,14 @@ export function reckon(t: string): Dec | null {
   }
 }
 
+/** What a word means, and the way to its page in the manual. */
+function explained(asked: string): Said | null {
+  const word = term(asked),
+    page = pageAsked(asked) ?? (word && pageAsked(`what is ${word.title}`)),
+    more: readonly Act[] = page ? [{ id: 'manual', title: 'Read more', do: { to: 'go', run: () => manual.open(page.id) } }] : [];
+  return word ? { ...word, more } : page && { title: page.title, note: page.opens, more };
+}
+
 export function answer(s: Seen, names: Shelf, text: string): Row | null {
   const asked = text
       .trim()
@@ -888,7 +897,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     ? mine(s, t)
     : n !== null
       ? { title: cash(n, false, 8), note: text.trim(), copy: n }
-      : (term(asked) ??
+      : (explained(asked) ??
         realMoney(s, t) ??
         mine(s, t) ??
         myResults(s, names, t) ??

@@ -37,6 +37,9 @@ export const NEXT_MY = '/my/';
 /** One trade's page: `/deal/BTC-PERP/<its first order>`, and without that order the trade that is open there. */
 export const NEXT_DEAL = /^\/deal\/[^/]+(?:\/[^/]+)?$/;
 
+/** The manual: `/manual/leverage`. It opens without an account, and no page of the app is fetched ahead for it. */
+export const MANUAL = /^\/manual(?:\/|$)/;
+
 /** The four pages the app is made of. One of them stands at a time, and each is a file of its own. */
 export type NextPage = 'desk' | 'home' | 'phone' | 'door';
 /** A screen or a window narrower than this gets the phone. */

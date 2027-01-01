@@ -8,6 +8,7 @@ import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
+import { ManualMark } from '../../../base/manual-mark';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
 import { watchRows } from './steady';
@@ -517,9 +518,13 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th>
                           Open P&amp;L<span className="roe"> / ROE</span>
                         </th>
-                        <th>Liquidation</th>
+                        <th>
+                          Liquidation <ManualMark page="leverage" what="liquidation" />
+                        </th>
                         <th className="extra">Margin</th>
-                        <th>Stop / target</th>
+                        <th>
+                          Stop / target <ManualMark page="stop-loss" what="a stop loss" />
+                        </th>
                         <th title={against ? 'Each trade by itself, from now, before fees' : undefined}>
                           {against ? `If ${against.percent}% against it` : watching ? '' : 'Exit'}
                         </th>

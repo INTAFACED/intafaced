@@ -1,14 +1,14 @@
 // What the gate on the feature records has to catch, each planted once in the repository as it stands.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answer, check, find, ofFile, listsOf, guide, load, NEXT, screensOf, wordsOf } from './feature.mjs';
+import { answer, check, find, ofFile, listsOf, guide, load, manualOf, NEXT, screensOf, wordsOf } from './feature.mjs';
 
 const world = await load();
 /** The repository with one file changed, or gone. Nothing is written. */
 const planted = ({ edit = {}, gone = [], ...more }) => {
   const read = (path) => (path in edit ? edit[path](world.read(path)) : world.read(path)),
     exists = (path) => !gone.includes(path) && world.exists(path);
-  return { ...world, read, exists, lists: listsOf(read, world.files), ...more };
+  return { ...world, read, exists, lists: listsOf(read, world.files), pages: manualOf(read, world.files), ...more };
 };
 const trailing = world.features.find((f) => f.name === 'Trailing stop');
 
@@ -158,6 +158,18 @@ test('a record says where it lives on the desktop and on the phone, and can’t 
   assert.match(
     answer(world, trailing, 'x'),
     /ON THE DESKTOP ui\/desk\/parts\/TrailField\.tsx\nON THE PHONE ui\/phone\/forms\.tsx#ExitForm/,
+  );
+});
+
+test('a feature names its page in the manual, and a page about a feature that is gone fails', () => {
+  const page = `${NEXT}/manual/pages/stop.ts`;
+  assert.match(answer(world, trailing, 'now'), /ITS PAGE IN THE MANUAL.*\n  \/manual\/stop-loss in /);
+  const wrong = check(
+    planted({ edit: { [page]: (s) => s.replace("'Trailing stop', 'Stop to entry", "'Following stop', 'Stop to entry") } }),
+  );
+  assert.deepEqual(
+    wrong.map((w) => w.startsWith(page) && w.includes('there is no feature "Following stop" any more')),
+    [true],
   );
 });
 

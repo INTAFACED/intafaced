@@ -44,6 +44,7 @@ import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswere
 import { goodUntil } from '../good-until.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
+import { bringManual } from '../manual.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -252,6 +253,7 @@ export class Command {
       if (text) this.type(text);
       return;
     }
+    void bringManual();
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));

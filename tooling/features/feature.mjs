@@ -95,6 +95,18 @@ export function listsOf(read, files) {
   };
 }
 
+/** The pages of the manual, each with the features it explains to a person. */
+export const manualOf = (read, files) =>
+  files
+    .filter((f) => f.startsWith(`${NEXT}/manual/pages/`) && f.endsWith('.ts'))
+    .map((path) => {
+      const text = read(path);
+      return { path, id: /^  id: '([\w-]+)'/m.exec(text)?.[1], about: all(block(text, '\n  about: '), /'([^']+)'|"([^"]+)"/g) };
+    });
+/** What a change of this feature may make untrue, for a person who reads it. */
+const explained = ({ pages }, f) =>
+  pages.filter((one) => one.about.includes(f.name)).map((one) => `/manual/${one.id} in ${short(one.path)}`);
+
 // ---------------------------------------------------------------- reading the repository
 
 export async function load(root = HERE) {
@@ -165,6 +177,7 @@ export async function load(root = HERE) {
     states: STATES,
     waysIn: WAYS_IN,
     lists: listsOf(read, files),
+    pages: manualOf(read, files),
     // A retired service keeps its folder for its migrations, without `src`.
     services: ['services', 'crates'].flatMap((d) =>
       readdirSync(join(root, d))
@@ -296,6 +309,15 @@ export function check(world) {
         `no record names it. Add where it starts to the \`code\` of the feature it serves, or write ${service}/<name>.feature.ts (${GUIDE})`,
       );
 
+  if (!world.pages.length)
+    say(`${NEXT}/manual/pages`, 'no page of the manual could be read there. Repair manualOf in tooling/features/feature.mjs');
+  for (const { path, id, about } of world.pages) {
+    if (!id || !about.length) say(path, 'it has to say its id and the features it is about');
+    for (const name of about)
+      if (!features.some((f) => f.name === name))
+        say(path, `there is no feature "${name}" any more. Name the one it explains now, or take the page away`);
+  }
+
   // A record or the map in the app would be downloaded by everybody.
   let importers = '';
   try {
@@ -402,7 +424,10 @@ function fileWords(world, path) {
   const { starts, proof, words, states } = ofFile(world, path),
     out = [path],
     list = (title, items) => items.length && out.push(title, ...items.map((x) => `  ${x}`)),
-    full = (f) => [`${f.name}: ${f.for}`, ...f.never.map((n) => `  never: ${n}`)].join('\n  ');
+    full = (f) =>
+      [`${f.name}: ${f.for}`, ...f.never.map((n) => `  never: ${n}`), ...explained(world, f).map((page) => `  manual: ${page}`)].join(
+        '\n  ',
+      );
   list('PART OF', starts.map(full));
   list('ALSO HOLDS WORDS OF', words.map(full));
   list(
@@ -430,6 +455,7 @@ export function answer(world, f, sha) {
   if (f.note) list('KNOW', [f.note]);
   out.push(`ON THE DESKTOP ${short(f.on.desktop)}`, `ON THE PHONE ${short(f.on.phone)}`);
   list('START HERE', f.code);
+  list('ITS PAGE IN THE MANUAL. Read it after your change, and correct what is no longer true', explained(world, f));
 
   const by = standsIn(world, f.marks ?? []),
     entries = LISTS.flatMap((l) => (f[l]?.length ? [`${l}: ${f[l].join(', ')}`] : []));

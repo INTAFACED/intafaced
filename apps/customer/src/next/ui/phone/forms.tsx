@@ -7,6 +7,7 @@ import { SpreadField, spreadBudget } from '../columns/spread';
 import { Condition, KINDS, TellInside } from '../alerts/later.ts';
 import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import { useTrail } from '../../base/use-trail.ts';
 import { standingAims } from '../../base/targets.ts';
 import { standingFields, useTargets } from '../../base/use-targets.ts';
@@ -930,6 +931,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             <div className="f-row">
               <span>
                 Leverage
+                <ManualMark page="leverage" what="leverage" />
                 {mode && !waiting ? (
                   <>
                     <br />
@@ -1614,7 +1616,12 @@ export function ExitForm({
           }
           market={market}
         />
-        {stops ? <div className="f-kind">{stopFormLabel(p.coin ? 'coin' : p.side)}</div> : null}
+        {stops ? (
+          <div className="f-kind">
+            {stopFormLabel(p.coin ? 'coin' : p.side)}
+            <ManualMark page="stop-loss" what="a stop loss" />
+          </div>
+        ) : null}
         {follows.offered ? (
           <div className="f-when">
             <div className="f-tabs">

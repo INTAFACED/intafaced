@@ -1,0 +1,90 @@
+/**
+ * The manual lies over the room somebody is in, so a half-written order stays as it is. Here stands only which page is open, and what Search knows of
+ * them. The pages (`manual/pages/`) come as a file of their own, the first time somebody asks for one or opens Search.
+ */
+import type { Place } from './command/rows.ts';
+
+export const MANUAL = '/manual';
+/** The address of a page; without one, of the list of them all. */
+export const manualHref = (id?: string): string => (id ? `${MANUAL}/${id}` : MANUAL);
+/** The page an address asks for. Empty: the list. Null: it is another address. */
+export function manualAt(pathname: string): string | null {
+  const hit = /^\/manual(?:\/([\w-]*))?\/*$/.exec(pathname);
+  return hit ? (hit[1] ?? '') : null;
+}
+
+/** What Search holds of a page. */
+export interface Head {
+  readonly id: string;
+  readonly title: string;
+  /** What it says first, in two sentences at most. */
+  readonly opens: string;
+  /** What people type when they want it. */
+  readonly asked: readonly string[];
+}
+export interface OpenAt {
+  /** Empty: the list of all pages. */ readonly id: string;
+  /** The side it lies on: away from what was pressed. */ readonly side: 'left' | 'right';
+}
+
+let now: OpenAt | null = null,
+  heads: readonly Head[] = [];
+const all = new Set<() => void>();
+const tell = (): void => {
+  for (const one of all) one();
+};
+export const manual = {
+  read: (): OpenAt | null => now,
+  heads: (): readonly Head[] => heads,
+  watch(one: () => void): () => void {
+    all.add(one);
+    return () => void all.delete(one);
+  },
+  open(id = '', side: OpenAt['side'] = now?.side ?? 'left'): void {
+    now = { id, side };
+    tell();
+  },
+  close(): void {
+    if (!now) return;
+    now = null;
+    tell();
+  },
+};
+let coming: Promise<void> | null = null;
+/** Search asks for them when it opens. Without them it answers as it did before. */
+export const bringManual = (): Promise<void> =>
+  (coming ??= import('../manual/index.ts').then(
+    ({ HEADS }) => {
+      heads = HEADS;
+      tell();
+    },
+    () => void (coming = null),
+  ));
+
+const QUESTION =
+  /^(?:(?:what|wtf)(?:['’]?s| is| are| does| do)?(?: an?| the| my)?|explain(?: to me)?(?: what)?(?: an?| the)?|how (?:does|do|to|can|is|are)(?: i| an?| the| my)*(?: (?:use|set|get|make|change|see|find|trade with))?(?: an?| the| my)?|(?:the )?meaning of(?: an?)?|tell me about(?: an?| the)?|help(?: me)?(?: with)?) /;
+const plain = (text: string): string =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[’]/g, "'")
+    .replace(/[?!.]+$/, '')
+    .replace(/\s+/g, ' ');
+/** The page that these words ask about, whole: "what is a trailing stop", "how does leverage work". A bare word is no question. Null: none. */
+export function pageAsked(text: string): Head | null {
+  const said = plain(text);
+  if (said.length > 60) return null;
+  const about = said.replace(QUESTION, '').replace(/ (?:mean|means|work|works|do|for|here)$/, '');
+  if (about === said) return null;
+  return heads.find(({ title, asked }) => [title, ...asked].some((one) => plain(one) === about)) ?? null;
+}
+/** Every page as a line of Search, under whatever else the words find. */
+export const manualPlaces = (): readonly Place[] =>
+  heads.map(({ id, title, opens, asked }) => ({
+    id: `manual-${id}`,
+    title,
+    kind: 'manual',
+    also: asked.join(' '),
+    now: () => opens,
+    go: () => manual.open(id),
+  }));
