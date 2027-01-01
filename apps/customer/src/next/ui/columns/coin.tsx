@@ -1,4 +1,5 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
+import { ownedOf } from '../../base/owned-of.ts';
 import { trailShown } from '../../base/trail.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { waitsWell, walletSays } from '../from-wallet/words.ts';
@@ -46,6 +47,7 @@ import {
   waitingOrder,
   when,
   rough,
+  useSomeRead,
 } from './kit.tsx';
 import { known, placePage } from './trail.ts';
 import { useKept } from './kept.ts';
@@ -197,7 +199,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
     stranger = useKnown(plug.who)?.as === 'visitor',
-    mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
+    mine = ownedOf(useSomeRead(plug.holdings), a.symbol).all,
     inOwn = walletSays(useWalletHas(a.symbol), a.symbol, !!a.own),
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
     owes = !!useKnown(p && plug.money?.activity({ what: 'funding', market: p.market }))?.lines.some((l) => l.pending),
@@ -233,10 +235,10 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Part name={unread ? SOME : 'You own'} a="amount" b="worth" c="24h" />
           {mine.map((h) => (
             <Row
-              key={h.where}
-              id={`own:${h.where}`}
+              key={`${h.where}${h.onItsWay ?? ''}`}
+              id={`own:${h.where}${h.onItsWay ? ':on its way' : ''}`}
               to={placePage(h.where)}
-              name={`In ${PLACE[h.where]}`}
+              name={h.onItsWay ? 'On its way' : `In ${PLACE[h.where]}`}
               a={<span data-own>{many(h.amount)}</span>}
               b={cash(inCents(h))}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}

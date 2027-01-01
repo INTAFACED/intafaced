@@ -324,6 +324,26 @@ describe('a coin’s own page', () => {
     expect(box.querySelector('.has-where b:last-child')!.textContent).toBe('+$0.99');
   });
 
+  // Catches: "You have nothing of Bitcoin yet" on the Mac, and the whole of it in Search and on the phone, while it goes from the wallet to trading.
+  it('says the same of a coin that is between two of their places as Search and the phone', async () => {
+    const w = world([OTHERS[0]!]),
+      coin = { asset: 'BTC', name: 'Bitcoin', price: '68', change24h: '0.01', day: '0.1', dayExact: '0.1' },
+      lies = { ...coin, amount: '0.5', value: '34', cents: '34', where: 'trading' },
+      goes = { ...coin, amount: '0.25', value: '17', cents: '17', where: 'trading', onItsWay: true };
+    for (const [all, amount, worth] of [
+      [[goes], '0.25', '$17.00'],
+      [[lies, goes], '0.75', '$51.00'],
+    ] as const) {
+      Object.assign(w.plug, { holdings: known(all) });
+      expect(asked(w.plug, 'how much btc do i have', false)?.title).toContain(amount);
+      await part(w, ['the column', (x: World) => outside(x, <Own id="BTC" />), '.own']);
+      expect(box.querySelector('.has .g-lead strong')!.textContent).toBe(worth);
+      expect(box.querySelector('.has-where')!.textContent).toContain('0.25 BTC on its way');
+      await act(async () => root.render(outside(w, <PhoneCoin id="BTC" at={0} />)));
+      expect(box.textContent).toContain('On its way');
+    }
+  });
+
   // Catches: "Long" there to press again beside an order in the same coin that nobody has an answer to, or that was lost, and not a word of it.
   it.each([
     ['the column with its buttons', (w: World) => outside(w, <Own id="NVDA" />), '.own', 1],

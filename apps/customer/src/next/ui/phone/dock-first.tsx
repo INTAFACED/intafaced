@@ -1,5 +1,7 @@
 /** What the dock shows before its search has understood anything: what one could say, and the frame of an answer. It comes with the first files. */
+import { someRead } from '../../base/known.ts';
 import { useMemo, type JSX, type ReactNode } from 'react';
+import { withSuggested } from '../../base/command/suggested.ts';
 import { idea } from '../first/entry.ts';
 import type { Plug } from '../../plug.ts';
 import { leads, sells } from '../columns/can.ts';
@@ -10,8 +12,8 @@ import { PRESSES } from './home.tsx';
 /** Before anything is typed: the four things done most, and what one could say, with the person's own coins and people in it. */
 export function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(p: Page): void }): JSX.Element {
   const lines = useMemo(() => {
-    const trade = [...(known(plug.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value))[0],
-      coin = [...(known(plug.holdings.read()) ?? [])]
+    const trade = [...someRead(plug.positions.read())].sort((a, b) => Number(b.value) - Number(a.value))[0],
+      coin = [...someRead(plug.holdings.read())]
         .filter((h) => {
           const x = h.asset === 'USDC' ? null : known(plug.daily?.asset(h.asset).read());
           return !!x && sells(plug, x, [h]);
@@ -28,7 +30,7 @@ export function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(
     if (quote) out.push([`tell me when btc hits ${Math.round((Number(quote) * 1.04) / 500) * 500}`, 'an alert']);
     const ask = known(plug.rest?.asks.read())?.find((x) => /fees|liquidation/i.test(x));
     out.push(ask ? [ask.replace(/\?$/, '').toLowerCase(), 'a question about your money'] : ['nvidia', 'any coin, share or metal']);
-    return out;
+    return withSuggested(plug, out);
   }, [plug]);
   return (
     <>

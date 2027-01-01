@@ -70,3 +70,45 @@ it('asks once, leads to that very trade, and waits until it knows what was lived
   expect([went, askedReplay()?.market, askedReplay()?.openedAt]).toEqual([1, 'SOL-PERP', trade.openedAt]);
   expect(again).toBe(null);
 });
+
+// Catches: the desk, which stays as it was behind Home, asking again about the loss they have just played from Home.
+it('is over on every screen at once', async () => {
+  const keeps = () => {
+      // As in the browser: each reader has a memory of its own, and hears nothing of another's.
+      let now: Known<readonly string[]> = { is: 'known', value: [], at: 0 };
+      const on = new Set<() => void>();
+      return {
+        read: () => now,
+        watch: (f: () => void) => {
+          on.add(f);
+          return () => void on.delete(f);
+        },
+        set: (value: readonly string[]) => {
+          now = { is: 'known', value, at: 0 };
+          on.forEach((f) => f());
+        },
+      };
+    },
+    plug = {
+      mode: 'practice',
+      replay: { ownAccount: {}, ownOwner: still({ is: 'known', value: { address: '0x1' }, at: 0 }) },
+      kept: keeps,
+    } as object as Plug,
+    trade = lost('SOL-PERP', '-36.49', 500, 480),
+    asks: Record<string, (() => void) | null> = {};
+  const Shows = ({ on }: { on: string }): JSX.Element => {
+    asks[on] = useAgainOnce(plug, trade, () => {});
+    return <i />;
+  };
+  await act(async () =>
+    createRoot(document.createElement('div')).render(
+      <>
+        <Shows on="Home" />
+        <Shows on="desk" />
+      </>,
+    ),
+  );
+  expect([!!asks['Home'], !!asks['desk']]).toEqual([true, true]);
+  await act(async () => asks['Home']!());
+  expect([asks['Home'], asks['desk']]).toEqual([null, null]);
+});

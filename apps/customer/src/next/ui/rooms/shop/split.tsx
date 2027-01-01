@@ -21,13 +21,13 @@ export function partsOf(split: Split, sales: readonly ShopSale[]): { parts: Shop
 export const shareOf = (left: string, people: number): string => (BigInt(left) / BigInt(people)).toString();
 
 export function SplitBill({
-  engine,
+  sell,
   split,
   sales,
   sure,
   to,
 }: {
-  engine: ShopPart;
+  sell: ShopPart['sell'];
   split: Split;
   sales: readonly ShopSale[];
   sure: boolean;
@@ -50,7 +50,7 @@ export function SplitBill({
     void run('open', async () => {
       const id = asked.get(amount) ?? crypto.randomUUID();
       asked.set(amount, id);
-      await engine.sell({ id, minor: amount, what: '', split });
+      await sell({ id, minor: amount, what: '', split });
       to(id);
     });
   return (

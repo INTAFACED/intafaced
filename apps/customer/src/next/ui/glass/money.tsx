@@ -16,7 +16,7 @@ import { gapLine, inCents, placesRead, pricesRead, tenthsText } from '../../base
 import { Guard } from '../columns/guard.tsx';
 import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
-import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
+import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
 import {
@@ -329,8 +329,8 @@ const FREE: Record<Where, string> = {
 function useSlices(): readonly Slice[] {
   const plug = usePlug(),
     places = useKnown(plug.money?.places) ?? [],
-    holdings = useKnown(plug.holdings) ?? [],
-    moves = useKnown(plug.money?.moves) ?? [],
+    holdings = useSomeRead(plug.holdings),
+    moves = useSomeRead(plug.money?.moves),
     gaps = useKnown(plug.money?.gaps) ?? [],
     byName = useByName(places.find((p) => p.where === 'wallet')),
     frozen = useFrozen(plug),

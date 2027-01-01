@@ -10,7 +10,7 @@ import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { dayOf } from './today.tsx';
 import { HouseIs, type House } from '../../columns/kit.tsx';
-import { CHOOSE } from '../../pay/my-name.tsx';
+import { CHOOSE_SHOP } from '../../pay/my-name.tsx';
 import { Counter, price } from './counter.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -129,7 +129,7 @@ it('asks a shop without a name for one before its first sale, and lets it go on'
   expect(host.textContent).toContain('Now that is @trader_29691ef02340.');
   expect(host.querySelector('input')).toBeNull();
   press('Choose a name');
-  expect(open).toHaveBeenCalledWith('home', 0, '', CHOOSE, undefined);
+  expect(open).toHaveBeenCalledWith('home', 0, '', CHOOSE_SHOP, undefined);
   press('Not now');
   expect(host.querySelector('input')).not.toBeNull();
   show('corner');

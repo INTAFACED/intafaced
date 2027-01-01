@@ -1,5 +1,5 @@
 /** Whether a closed trade that lost can be lived again now, and the way there. Every place that shows such a trade asks here, so that all of them offer it alike. */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cmp } from './dec.ts';
 import { NOT_YET } from './known.ts';
 import { askReplay, replayFrom, type AskedTrade } from './replay-of.ts';
@@ -52,9 +52,17 @@ export function worstOf<T extends Lost>(
 
 const nameOf = (t: AskedTrade): string => `${t.market}@${t.openedAt}`;
 const LIVED = 20;
+type Lived = Live<readonly string[]> & { set(next: readonly string[]): void };
+const lives = new WeakMap<Plug, Lived>();
+/** One for each plug: the desk stays as it was behind Home, and hears there what was lived again from here. */
+function livedOf(plug: Plug): Lived | undefined {
+  let one = lives.get(plug);
+  if (!one && plug.kept) lives.set(plug, (one = plug.kept<readonly string[]>('lived-again', [])));
+  return one;
+}
 /** The same as `useAgainWith`, once: who has lived a loss again isn't asked about it on that screen any more. */
 export function useAgainOnce(plug: Plug, trade: Lost | null, go: () => void): (() => void) | null {
-  const store = useMemo(() => plug.kept?.<readonly string[]>('lived-again', []), [plug]),
+  const store = livedOf(plug),
     lived = useLive(store ?? (NOT_YET as Live<never>)),
     had: readonly string[] = 'value' in lived ? lived.value : [],
     again = useAgainWith(plug, trade, go);
