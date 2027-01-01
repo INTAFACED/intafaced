@@ -1,3 +1,4 @@
-await page.getByRole('textbox', { name: 'Email, phone or handle' }).fill('trader_6783cad3cc8d'); await page.getByRole('button', { name: 'Passkey', exact: true }).click(); await page.waitForTimeout(8000); await t.draws(60);
-await t.snap('l-signed');
-return { url: page.url().replace(/^https?:\/\/[^/]+/,''), body: (await page.locator('body').innerText()).slice(0,1500), c: (await kit.pressable(page)).slice(0,700) };
+await page.getByRole('button', { name: 'Go on' }).click(); await page.waitForTimeout(6000); await t.draws(40);
+await page.getByRole('button', { name: /^Unfreeze account/ }).first().click(); await page.waitForTimeout(4000); await t.draws(30);
+await t.snap('l-unfreeze');
+return { body: (await page.locator('body').innerText()).slice(-900), c: (await kit.pressable(page)).slice(-500) };
