@@ -1,6 +1,6 @@
 import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { behindEnd } from '../../base/cover';
-import { add, cmp, div, max, min, mul, sub, toStep } from '../../base/dec';
+import { add, div, max, min, mul, sub, toStep } from '../../base/dec';
 import type { ReplayMarketInfo, ReplayPosition } from '../../plug/replay';
 
 export function replayStep(m: ReplayMarketInfo, price: string) {

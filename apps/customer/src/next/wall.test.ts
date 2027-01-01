@@ -908,7 +908,7 @@ const anyNamed = (parts: readonly Syntax[], prop: string): boolean =>
 /**
  * Whether a trade is protected is worked out once: on the screens by `coverOf` (with `forAll`, `bareOf`, `comesLate` and `behindEnd`) in `base/cover.ts`,
  * over the orders by `coverOfStops` and `standsAsExit` in `@intafaced/venue-contracts/cover`. A second sum beside them disagrees with them one day
- * (project-state#6079). `base/cover.ts` is the only exception.
+ * `base/cover.ts` is the only exception.
  */
 const ownProtection = wall(
   (text, rel) =>
@@ -1148,7 +1148,7 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
     expect(unguardedLiquidationNone(fault)).toEqual(['ui/columns/bad.tsx:1']);
   });
 
-  // Catches: "Every open trade has a stop for the full size" beside a risk list that says the opposite, because each worked it out itself (project-state#6079).
+  // Catches: "Every open trade has a stop for the full size" beside a risk list that says the opposite, because each worked it out itself.
   it('leaves the question whether a trade is protected to the one place that answers it', () => {
     expect(ownProtection(SRC)).toEqual([]);
     const fault = plant({
