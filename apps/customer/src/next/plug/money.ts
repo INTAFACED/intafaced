@@ -575,6 +575,8 @@ export interface Rate {
 export interface Fees {
   /** What this person pays, for each kind of market that costs something else. */
   trading: readonly { name: string; markets: readonly MarketId[]; now: Rate; waits: Rate }[];
+  /** How much less an order in futures pays that can only wait (post only). Absent: no less. */
+  postOnly?: Dec;
   /** What counts for a lower rate, and the next step down. */
   volume: Dec | null;
   next: { volume: Dec; now: Rate; waits: Rate } | null;

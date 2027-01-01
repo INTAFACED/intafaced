@@ -4,6 +4,7 @@ import type { VenueApi, VenuePosition } from '../../../features/trade/venue-api'
 import { accountChanged, accountHeard } from '../../../shared/account-stands';
 import type { Orders } from './engine';
 import { exchange, OWNER, type Exchange, type Fault } from './exchange.testkit';
+import { dec, str, sub } from '../../../data/decimal';
 import { openAfter } from './facts';
 
 const [BTC, ETH, SOL] = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'] as const;
@@ -288,6 +289,21 @@ describe('post only', () => {
     expect([order!.timeInForce, stop!.trigger!.price]).toEqual(['ALO', '44000']);
     await press(tab, { do: 'change order', orderId: order!.venueClientOrderId!, price: '46000' });
     expect(x.resting(BTC)[0]).toMatchObject({ price: '46000', timeInForce: 'ALO' });
+  });
+
+  // Catches: a review that names the ordinary fee for an order that the exchange would turn down rather than fill, or the lower one for a plain limit.
+  it('names our lower fee for it and for its stop, and the ordinary one for a limit that may fill at once', async () => {
+    const x = exchange();
+    Object.assign(x.state, { ourOther: { waitingFeeBps: '0.6', mostFeeBps: '1' } });
+    const tab = x.tab();
+    const ours = async (draft: Draft) => (await reviewed(tab, draft)).preview.feeParts?.platform;
+    expect(await ours(post())).toBe('1.08');
+    expect(await ours(post({ lasts: 'rests' }))).toBe('1.8');
+    const atStop = async (draft: Draft) => dec((await reviewed(tab, draft)).preview.ifStop)!;
+    // 0.4 bought at 45,000 and sold at 44,000: 35,600 in all, on which 0.004% less is taken.
+    expect(str(sub(await atStop(post()), await atStop(post({ lasts: 'rests' }))))).toBe('1.424');
+    await press(tab, post());
+    expect(await ours({ do: 'change order', orderId: x.resting(BTC)[0]!.venueClientOrderId!, price: '44500' })).toBe('1.068');
   });
 
   // Catches: an order that was only to wait, and trades at once with the fee of that.

@@ -18,6 +18,7 @@ import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
 import type { Dec } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
+import { mostOfOurs } from '../our-fee';
 import { metIn } from '../rest/met';
 import { behindMarket, belowZero, keptBy, opens, opposes, reckoned, spareFor, type Money } from './aside';
 import type { OwedExit } from './guards';
@@ -368,7 +369,7 @@ export async function readFacts(
       ? venue.builderFeeApproval(owner, signal).then((most) => {
           if (!most.ok) return;
           const { value } = most.data;
-          fee = { feeAllowed: compare(dec(value) ?? ZERO, dec(builder.feeBps) ?? ZERO) >= 0, feeAgreed: value };
+          fee = { feeAllowed: compare(dec(value) ?? ZERO, dec(mostOfOurs(status)) ?? ZERO) >= 0, feeAgreed: value };
         })
       : null,
     // Without a limit the day isn't counted, so an order costs the exchange nothing extra.

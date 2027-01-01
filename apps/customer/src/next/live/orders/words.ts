@@ -7,6 +7,7 @@ import { wentNowhere, type ApiResult } from '../../../shared/api';
 import { when } from '../../base/locale';
 import { moment } from '../../base/reviews';
 import type { Offered } from '../access';
+import { mostOfOurs, oursOn, type OurWay } from '../our-fee';
 import { nextDay } from '../rest/met';
 import { clock } from './names';
 
@@ -80,16 +81,26 @@ export const NO_ROOM =
   ' The exchange has no place left for it, and none of the others is a browser of yours. End one you no longer need first.';
 
 /** Our fee as the exchange takes it, in percent of what an order is worth: "0.05%". Null: we take none, or it can't be read. */
-export function feeShare(up: Pick<VenueUp, 'builder'> | null): string | null {
-  const bps = dec(up?.builder?.feeBps);
+export function feeShare(up: Pick<VenueUp, 'builder'> | null, way: OurWay = 'trade'): string | null {
+  const bps = dec(oursOn(up, way));
   return bps === null ? null : `${shown(str(bps / 100n))}%`;
+}
+/** The same for the button that agrees to all of them: their one yes reaches as far as the highest. */
+export function feeAgreedTo(up: Pick<VenueUp, 'builder'> | null): string | null {
+  const [usual, most] = [feeShare(up), dec(mostOfOurs(up))];
+  const share = usual === null || most === null ? usual : `${shown(str(most / 100n))}%`;
+  return share === null || share === usual ? usual : `up to ${share}`;
 }
 /** What somebody agrees to, before they do: the number stands in it. The exchange holds us to it, so more needs another yes of their wallet. */
 export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
-  const share = feeShare(up);
-  return share === null
-    ? 'What INTAFACED takes of an order can’t be read right now.'
-    : `INTAFACED takes ${share} of each order, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.`;
+  const [share, waits, sale] = [feeShare(up), feeShare(up, 'waits'), feeShare(up, 'sale')];
+  if (share === null) return 'What INTAFACED takes of an order can’t be read right now.';
+  const other = [
+    ...(waits !== null && waits !== share ? [`${waits} if it is post only`] : []),
+    ...(sale !== null && sale !== share ? [`${sale} when you sell a coin`] : []),
+  ];
+  const all = [share + ' of each order', ...other];
+  return `INTAFACED takes ${all.length < 2 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`}, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.`;
 };
 export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
   refused: 'next.fee_not_allowed',
