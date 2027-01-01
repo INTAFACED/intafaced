@@ -2297,14 +2297,18 @@ live/moves/sending/index.ts
   .decimals → decimals ×3
   .fee → fee
   .flying → to
+  .frozen → value
   .has → amount ×2
   .may → sub#0:may
   .places → value
   .price → mark
+  .value → value ×2
   .verified → value
   .watch → add#0:onChange
+  =behind → to ×2
   =facts → value ×2
   =flies → value
+  =handedIn → value
   =holds → amount | coins.value
   =look → value
   =match → value
@@ -11795,6 +11799,8 @@ ui/rooms/pay/bring.tsx
   onBlur=Amount to receive in your wallet → left
   value=Amount to receive in your wallet → value
   …available → most
+ui/rooms/pay/camera.tsx
+  =ratio → min·1 | max#0:videoWidth | max#1:videoHeight
 ui/rooms/pay/flowing.tsx
   # left after this. → sub#0:most | sub#1:leaves
   .amount → amount
@@ -11836,7 +11842,9 @@ ui/rooms/pay/phone.tsx
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
   # of it, at most 2% → ours
+  .back → cents
   .warned → usual
+  =code → target.value | target
   =here → elsewhere
   =ready → lost
   From Spending → sub#0:costs | sub#1:missing
@@ -11848,10 +11856,13 @@ ui/rooms/pay/shop-pay.tsx
   You pay → costs
   is known here by the number ending in → usual
   left Spending, # of it for us. → ours
+  onChange=<input → target.value | target
   onChange=Amount in rupiah → target.value | target
   onChange=Tip in rupiah → target.value | target
   onClick=<button → leaves
+  · bills up to → upTo
   …Hide code Show code to scan → about
+  …on → cents
 ui/rooms/pay/state.ts
   # bills → many
   # in Savings, withdrawn au → amount
@@ -11954,6 +11965,8 @@ ui/rooms/shop/split.tsx
   =parts → closed
   onChange=This part in rupiah → target.value | target
   paid · # open → sub#0:minor | sub#1:paid
+ui/rooms/shop/staff.tsx
+  onChange=<input → target.value ×2 | target ×2
 ui/rooms/things.ts
   =goes → more.goes
   useThings() useLive#0 → protected.here
@@ -12003,6 +12016,9 @@ ui/rooms/till/sale.tsx
   …back in Spending back in your wallet returned → back
   …going back → backComing
   …more is coming in for this sale. → amount
+ui/rooms/till/ticket.tsx
+  Ticket() cash#0 → amount
+  onFocus=Payment link → target
 ui/rooms/till/today.tsx
    be missing here. more came that isn’t a sale. Give it back. → amount
   # given back → back
@@ -12500,7 +12516,7 @@ live/moves/listed.ts → 9 | 1
 live/moves/owned.ts → 11 | 6
 live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 1
-live/moves/sending/index.ts → 26 | 6
+live/moves/sending/index.ts → 30 | 5
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 1
@@ -12508,7 +12524,7 @@ live/moves/sending/person.ts → 0 | 4
 live/moves/sending/rows.ts → 32 | 3
 live/moves/sending/send.feature.ts → 0 | 1
 live/moves/sending/send.ts → 49 | 17
-live/moves/sending/ways.ts → 1 | 4
+live/moves/sending/ways.ts → 1 | 5
 live/next-door.ts → 0 | 1
 live/notes.feature.ts → 0 | 1
 live/orders/as-it-stands.ts → 7 | 1
@@ -12891,7 +12907,7 @@ ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
 ui/rooms/pay/bring.tsx → 1 | 1
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 18 | 11
+ui/rooms/pay/parts.tsx → 19 | 11
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 14
 ui/rooms/pay/state.ts → 8 | 11

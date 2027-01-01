@@ -51,7 +51,10 @@ export function Cashiers({
       <>
         <header>
           <h2>{one.name}</h2>
-          <p>{one.name} opens this link on their own phone and types the PIN you chose.</p>
+          <p>
+            {one.name} opens this link on their own phone, signs in with an INTAFACED account of their own, or creates one, and types the
+            PIN you chose.
+          </p>
         </header>
         <Code url={linkOf(one.id)} words="Or scan it with the camera." />
         {bad ? <p role="alert">{bad}</p> : null}

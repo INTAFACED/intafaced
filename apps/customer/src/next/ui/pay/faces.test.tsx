@@ -836,6 +836,27 @@ test.each([
   expect(box.textContent).not.toContain(NO);
 });
 
+// Catches: a shop says "press Scan in Pay", and the Pay a guest finds in Money can't scan.
+test('Pay on the phone opens the room with the scanner, and asking stays the form', async () => {
+  const leave = vi.fn(),
+    plug = { ...plugOf(payOf({})), more: { rooms: live([{ name: 'pay' }]) } as never };
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, leave })}>
+        <Opens.Provider value={(page) => void opened.push(page as Page | null)}>
+          <PhonePeople address={null} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+  opened = [];
+  await press('Pay');
+  expect(leave).toHaveBeenCalledWith({ room: 'more', part: 'pay' });
+  expect(opened).toEqual([]);
+  await press('Ask');
+  expect(opened).toEqual([{ k: 'pay', way: 'ask' }]);
+});
+
 // Catches: "Nobody owes anybody anything." over a payment that may still go out, after a sign-out took this browser's own note of it: it is paid again.
 test.each([
   ['the phone', () => <PhonePeople address={null} />],

@@ -63,6 +63,7 @@ import {
   noWord,
 } from './acts.ts';
 import { Before } from './before.tsx';
+import { usePayRoom } from './here.ts';
 import { MyCode } from './my-code.tsx';
 import { TestMoney } from '../rooms/test-money.tsx';
 import './pay.css';
@@ -785,6 +786,7 @@ export function PhoneCollect({ at }: { at: number }): JSX.Element {
 export function PhonePeople({ address }: { /** The way to an address outside, which stays. */ address: ReactNode }): JSX.Element {
   const pay = usePlug().pay!,
     open = useOpens(),
+    room = usePayRoom(),
     people = useKnown(pay.people) ?? [],
     known = pay.items.read(),
     all = useBetween(pay),
@@ -797,7 +799,7 @@ export function PhonePeople({ address }: { /** The way to an address outside, wh
       <Title more={address}>People</Title>
       <div className="pay-three">
         {TABS.map(([way, w]) => (
-          <button key={way} type="button" className="press" onClick={() => open({ k: 'pay', way }, -1)}>
+          <button key={way} type="button" className="press" onClick={() => (way === 'pay' && room ? room() : open({ k: 'pay', way }, -1))}>
             {w}
           </button>
         ))}
