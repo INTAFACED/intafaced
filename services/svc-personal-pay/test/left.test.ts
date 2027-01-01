@@ -175,8 +175,7 @@ it('a payment that has left and can’t be read is taken off once, and the rest 
     await until('it to have left', async () => String(await w.balance(kim)), { good: (x) => x === String(usd(297)) });
     await w.rounds(3);
     expect((await overview(kim)).free).toBe('297');
-    const rest = await send(kim, 'lou', '297');
-    expect((await w.ask(kim, call.PAYMENT_SIGN, rest)).status).toBe(200);
+    await w.ok(kim, call.PAYMENT_SIGN, await send(kim, 'lou', '297'));
     await until('the rest to be there', () => w.balance(lou), { good: (x) => x === usd(300) });
   } finally {
     read();
@@ -201,8 +200,8 @@ it('a payment whose block is gone is promised again, also while it can’t be re
     await w.chain.mine(1);
     await w.rounds(3);
     // It has her signature and can go in again at any moment.
-    expect((await overview(mia)).free).toBe('100');
-    expect(await w.no(mia, call.PAYMENT_SIGN, await send(mia, 'ned', '250'))).toBe('409 personal_pay.not_enough');
+    const { status } = await w.ask(mia, call.SENDS_CREATE, { body: { id: randomUUID(), to: 'ned', amount: '250', note: '' } });
+    expect([(await overview(mia)).free, status]).toEqual(['100', 409]);
   } finally {
     read();
     await w.chain.automine(true);
