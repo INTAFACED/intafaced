@@ -1,0 +1,2 @@
+const { checkTwaps } = await import(process.cwd() + '/apps/customer/tests/real-app/twap-fixture.mjs');
+return await checkTwaps(page, t.size, async (name) => { await t.snap('own-' + t.size + '-' + name.replace(/\W+/g, '-')); });
