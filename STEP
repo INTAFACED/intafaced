@@ -1,1 +1,0 @@
-await t.go('/activity').catch(async () => page.getByRole('link', { name: 'Activity' }).first().click()); await until(page, /Yesterday|Today|Received|received|from/, 20); await kit.wait(3000); print('ACTIVITY', page.url(), (await words(page)).slice(0, 1500)); await t.snap('by-hand-activity');
