@@ -10,7 +10,8 @@ export type AskNetwork = (
 ) => Promise<unknown>;
 
 export type Landed =
-  | { readonly is: 'done'; readonly block: bigint | null }
+  /** It is in a block and did what it says. That block can still be taken back: `isUnder` says whether it can't any more. */
+  | { readonly is: 'done'; readonly block: bigint | null; readonly blockHash?: unknown }
   /** The network turned it down, too deep to be taken back. */
   | { readonly is: 'failed' }
   /** It can still go in. `nonce`: the number that it really has, where the network says so. `isDown`: it was turned down in a block that can be taken back. */
@@ -97,7 +98,7 @@ export async function landed(ask: AskNetwork, hash: string): Promise<Landed | nu
   const receipt = itself(await ask('eth_getTransactionReceipt', [hash]), hash, 'transactionHash');
   if (receipt === undefined) return null;
   const height = quantityOf(receipt?.blockNumber);
-  if (receipt?.status === '0x1') return { is: 'done', block: height };
+  if (receipt?.status === '0x1') return { is: 'done', block: height, blockHash: receipt.blockHash };
   if (receipt) {
     if (receipt.status !== '0x0') return null;
     return height !== null && (await isUnder(ask, height, receipt.blockHash))

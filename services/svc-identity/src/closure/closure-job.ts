@@ -18,18 +18,21 @@ function bodyLimit(body: unknown): unknown {
 }
 
 const CLOSED_PER_LOOK = 20;
+type Finish = (limit: number) => Promise<{ readonly closed: number; readonly blocked: number }>;
+type GraceClosures = { finalizeGraceClosures(limit: number): Promise<{ closed: string[]; held: unknown[] }> };
+
+/** One with something still open is asked again on every look, so it is no news, and a look takes more of them than could stand in the way. */
+export async function finishGraceClosures(controls: GraceClosures, limit: number): Promise<{ closed: number; blocked: number }> {
+  return { closed: (await controls.finalizeGraceClosures(limit * 5)).closed.length, blocked: 0 };
+}
 
 /** The day a person was told is the day it happens: whoever's waiting time is over is looked at once more, and then closed or told why not. */
-export function closeDueAccounts(
-  closure: Pick<AccountClosureService, 'finalize'>,
-  log: Pick<FastifyInstance['log'], 'info' | 'warn'>,
-): () => void {
+export function closeDueAccounts(finish: Finish, log: Pick<FastifyInstance['log'], 'info' | 'warn'>): () => void {
   let looking = false;
   return () => {
     if (looking) return;
     looking = true;
-    void closure
-      .finalize(CLOSED_PER_LOOK)
+    void finish(CLOSED_PER_LOOK)
       .then(({ closed, blocked }) => {
         if (closed + blocked > 0) log.info({ closed, blocked }, 'identity.accounts_closed');
       })
@@ -71,7 +74,7 @@ export function registerGraceClosureFinalize(
   deps: {
     secret: string;
     s2s?: IdentityS2s;
-    controls: { finalizeGraceClosures(limit: number): Promise<{ closed: string[]; held: unknown[] }> };
+    controls: GraceClosures;
   },
 ): void {
   app.post('/internal/jobs/finalize-grace-closures', async (req, reply) => {

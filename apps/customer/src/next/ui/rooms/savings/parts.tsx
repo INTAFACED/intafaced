@@ -7,6 +7,7 @@ import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/saving
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
 import {
+  dollarSays,
   earned,
   elsewhereSays,
   firstMove,
@@ -64,7 +65,7 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
     says = reach(now),
     loss = lossSays(now),
     next = nextSays(now),
-    held = heldSays(now),
+    held = heldSays(now) ?? (plan ? dollarSays(now) : null),
     elsewhere = elsewhereSays(now);
   return (
     <div className="sv-there">

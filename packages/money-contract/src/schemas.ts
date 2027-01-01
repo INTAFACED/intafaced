@@ -116,7 +116,6 @@ export type Carry = z.infer<typeof carrySchema>;
  * - `released`: it will never move. `why` says how that is certain.
  */
 export const promiseStateSchema = z.enum(['later', 'taken', 'arrived', 'final', 'released']);
-export type PromiseState = z.infer<typeof promiseStateSchema>;
 /**
  * `stopped`: the token took its number for nothing. `ran_out`: its time is over for good. `let_go`: the savings service gave it up before anybody had it.
  * The network is still looked at, and should it move after all, it reads `arrived`.
@@ -245,6 +244,20 @@ export const givesBackSchema = z
   })
   .strict();
 export type GivesBack = z.infer<typeof givesBackSchema>;
+/** Dollars that a contract of ours sent back to the wallet that had paid into it. */
+export const cameBackSchema = z
+  .object({
+    ...payer,
+    /** The promise they were paid with. */
+    key: keySchema,
+    /** Every transaction that brought something of it back, the earlier ones too. Only the network says how much. */
+    transactions: z
+      .array(z.string().regex(/^0x[0-9a-f]{64}$/))
+      .min(1)
+      .max(50),
+  })
+  .strict();
+export type CameBack = z.infer<typeof cameBackSchema>;
 
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();

@@ -5439,6 +5439,72 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
       vi.useRealTimers();
     }
   });
+  // Catches: "Correction +$126.66", then +$120.66 and +$114.05 within 13 minutes, where nothing was found and only the market moved (beta, 1 Jan 2027, #22266).
+  it.each([
+    // the figure that is kept says nothing of them: what they were counted with then stays a correction, and it stands still
+    ['a start from before that was written down', { value: '3020.5' }, '-0.2', ['0', '350.12', '-350.12']],
+    ['a start that counted them at $1,950', { value: '2970.31', unseen: [['0.9999', '1950']] }, undefined, ['49.99', '400.11', '-300.13']],
+    ['a start that counted half an ETH less', { value: '1995.31', unseen: [['0.4999', '1950']] }, '1000', ['24.99', '375.11', '-325.13']],
+    // nobody knows since when they lie there, so their price made nothing that could be told
+    ['no start yet', null, undefined, ['0', '300.12', '-300.13']],
+  ] as const)(
+    'tells what coins in the wallet for orders made that no list saw come with the coins, from %s',
+    async (_what, opens, late, made) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+      try {
+        account('0xann', 'ann', '1020.5');
+        history('0xann');
+        const line = (...of: [string, string][]) => ({
+          known: true,
+          value: of.map(([at, value]) => ({ at: `2026-12-${at}:00.000Z`, value })),
+        });
+        const record = ok({
+          pnl: line(['24T06:23', '20.5'], ['24T12:00', '20.5']),
+          accountValue: line(['24T06:23', '1020.5'], ['24T12:00', '1020.5']),
+        });
+        for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+        const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: '2026-12-24T06:00:00.000Z' };
+        w.answers.set('next-arrivals:0xann', ok([came]));
+        w.answers.set('wallet', ok({ rows: [], unread: [] }));
+        const unseen = opens && 'unseen' in opens ? opens.unseen.map(([amount, price]) => ({ asset: 'ETH', amount, price })) : null;
+        const opening = opens && {
+          at: '2026-12-24T06:23:00.000Z',
+          value: opens.value,
+          made: '20.5',
+          prices: [],
+          ...(unseen ? { unseen } : {}),
+        };
+        w.answers.set('months', ok({ opening, months: [] }));
+        const at = Date.parse('2026-12-24T06:30:00Z');
+        const given = [
+          { asset: 'USDC', amount: '10000', at },
+          { asset: 'ETH', amount: '6', at },
+        ];
+        const buy = bought({ at: at + 60_000, gives: { asset: 'USDC', amount: '5' }, got: { asset: 'ETH', amount: '0.0025' } });
+        const told: Row[] = [];
+        for (const mark of ['2000', '2050', '1950']) {
+          w.tickers = { 'ETH-USDC': { mark, last: mark, changePct: '0', change24h: '0' } };
+          alwaysAt('ETH-USDC', '2000');
+          reload();
+          const lists = { value: { list: [buy], more: false, given }, at: 1 };
+          await orders(desk({ have: { USDC: '9995', ETH: '6.0025' }, fuel: '0.9999', price: mark }), undefined, lists);
+          told.push(value<Row[]>((await openStatements()).moneyWith().statements)[0]!);
+        }
+        expect(told.map((one) => one.coins)).toEqual(made);
+        expect(told.map((one) => one.corrected)).toEqual([late, late, late]);
+        for (const one of told) {
+          const lines = ['in', 'out', 'trading', 'coins', 'funding', 'fees', 'corrected', 'rounding'].map(
+            (of) => (one[of] as string) ?? '0',
+          );
+          expect(sum([one.start as string, ...lines])).toBe(one.end);
+          expect(one.note).toMatch(/wallet for orders came isn’t known, so it counts here as if it had been there from the start/);
+        }
+        expect(told.map((one) => one.end)).toEqual(['25020.3', '25370.42', '24670.18']);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
   // Catches: "Ethereum +$210.95 +2.2%" in the last 24 hours about coins that came minutes before, and the same dollars in the sum of the day (beta, 31 Dec 2026).
   it.each([
     ['in the wallet for orders, whose past nobody keeps', 'orders'],

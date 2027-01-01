@@ -39,6 +39,7 @@ export default {
             ['“I couldn’t read…”', 'means that nobody can say right now. Take it as a no.'],
           ],
         },
+        'For any other Hyperliquid address, type `can i sleep`.',
         'This is about protection. It doesn’t say that the price will go your way.',
       ],
     },

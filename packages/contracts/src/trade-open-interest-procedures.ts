@@ -14,7 +14,6 @@ export const openInterestChangeSchema = z
     mark: z.string().regex(/^\d+(?:\.\d+)?$/),
   })
   .strict();
-export type OpenInterestChange = z.infer<typeof openInterestChangeSchema>;
 
 /** Our service keeps eight days of it. */
 export const MOST_INTEREST_HOURS = 192;

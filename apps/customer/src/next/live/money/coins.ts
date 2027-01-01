@@ -176,13 +176,37 @@ export function sinceNobodyKnows(one: Of, unlisted: Unlisted, covers: readonly C
   return left > ZERO && (AS_NOW.has(where) || cameUnseen(one, left, covers)) ? left : ZERO;
 }
 
+/** Coins that no move explains: how many, and what they are worth now. */
+export interface Unseen {
+  readonly asset: string;
+  readonly many: Scaled;
+  readonly value: Scaled;
+}
+function unseenOf(one: Of, worth: Scaled, unlisted: Unlisted, covers: readonly Covers[]): Unseen | null {
+  const [{ asset }, amount] = [one, dec(one.amount) ?? ZERO];
+  const old = sinceNobodyKnows(one, unlisted, covers);
+  if (old <= ZERO) return null;
+  return old >= amount ? { asset, many: amount, value: worth } : { asset, many: old, value: (worth * old) / amount };
+}
+/** All of them, each coin once. */
+export function unseenIn(holdings: readonly Of[], unlisted: (of: Of) => ReturnType<Unlisted>, covers: readonly Covers[]): Unseen[] {
+  const all = new Map<string, Unseen>();
+  for (const one of holdings) {
+    const worth = dec(one.value);
+    const is = worth === null ? null : unseenOf(one, worth, () => unlisted(one), covers);
+    const was = is && all.get(is.asset);
+    if (is) all.set(is.asset, was ? { ...is, many: add(was.many, is.many), value: add(was.value, is.value) } : is);
+  }
+  return [...all.values()];
+}
+
 type Counts = Pick<Holding, 'where'> & { readonly asset: string; readonly amount: Scaled; readonly value: Scaled };
 /** What a coin counts as in the past of the total. What no move explains stands as the dollars it is worth now, for nobody knows that its price made them anything. */
 export function countsAs(one: Of, worth: Scaled, unlisted: Unlisted, covers: readonly Covers[]): Counts[] {
   const [{ where, asset }, amount] = [one, dec(one.amount) ?? ZERO];
-  const old = sinceNobodyKnows(one, unlisted, covers);
-  if (old <= ZERO) return [{ where, asset, amount, value: worth }];
-  const still = old >= amount ? worth : (worth * old) / amount;
+  const left = unseenOf(one, worth, unlisted, covers);
+  if (left === null) return [{ where, asset, amount, value: worth }];
+  const [old, still] = [left.many, left.value];
   const known: Counts[] = old >= amount ? [] : [{ where, asset, amount: sub(amount, old), value: sub(worth, still) }];
   return [...known, { where, asset: 'USDC', amount: still, value: still }];
 }

@@ -43,7 +43,14 @@ function network({ keeps = Infinity, chain = CHAIN }: { keeps?: number; chain?: 
   const used = (height: number): number =>
     Math.max(0, ...blocks.slice(0, height + 1).flatMap(({ has }) => has.map(({ nonce }) => nonce + 1)));
   const top = (): number => blocks.length - 1;
-  const heightOf = (at: unknown): number => (at === 'latest' ? top() : at === 'finalized' ? final : Number(at));
+  const heightOf = (at: unknown): number =>
+    typeof at === 'object' && at !== null && 'blockHash' in at
+      ? blocks.findIndex(({ hash }) => hash === at.blockHash)
+      : at === 'latest'
+        ? top()
+        : at === 'finalized'
+          ? final
+          : Number(at);
   const own = (one: Sent) => ({ hash: one.hash, from: ME, to: one.to, nonce: hex(one.nonce), value: one.value, input: one.input });
   let before: () => void = () => undefined;
   const ask: Asks = async (method, params) => {

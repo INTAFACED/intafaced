@@ -304,12 +304,14 @@ function between(get: Get): Answer<readonly Way[]> {
       }),
       // From the wallet to a protected account only this browser says it, also once it is there: the two places are read apart.
       ...sent.flatMap((one): Way[] => {
-        const over = one.is === 'over' || (one.endedAt !== null && Date.now() - one.endedAt > UNSEEN_MS);
+        // The wallet's balance counts what is in a block, also while that one isn't final.
+        const inBlock = one.passed?.at ?? one.endedAt;
+        const over = one.is === 'over' || (inBlock !== null && Date.now() - inBlock > UNSEEN_MS);
         if (one.kind !== 'send' || !one.tx || over || !isProtected(one.to)) return [];
-        const end = one.endedAt === null ? { unsaid: true as const } : { there: true as const };
+        const end = inBlock === null ? { unsaid: true as const } : { there: true as const };
         const id = one.tx.toLowerCase();
         const departs = one.door ? { ...leaves(id), departs: departsOn(get, one.door.chainId, one.coin) } : {};
-        const when = { ...(one.sentAt === null ? {} : { leftAt: one.sentAt }), ...(one.endedAt === null ? {} : { cameAt: one.endedAt }) };
+        const when = { ...(one.sentAt === null ? {} : { leftAt: one.sentAt }), ...(inBlock === null ? {} : { cameAt: inBlock }) };
         return [
           { id, from: 'wallet', to: 'protected', asset: one.coin, amount: one.amount, takes: one.amount, ...departs, ...when, ...end },
         ];

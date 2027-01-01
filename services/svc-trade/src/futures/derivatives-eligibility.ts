@@ -1,25 +1,11 @@
 export const ELIGIBILITY_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
 export type EligibilityTier = (typeof ELIGIBILITY_TIERS)[number];
 
-const IDENTITY_LEVEL_INSUFFICIENT = 'trade.identity_level_insufficient' as const;
-const IDENTITY_LEVEL_UNAVAILABLE = 'trade.identity_level_unavailable' as const;
-const IDENTITY_LEVEL_UNSET = 'trade.identity_level_unset' as const;
-
-export type EligibilityRefusalCode = typeof IDENTITY_LEVEL_INSUFFICIENT | typeof IDENTITY_LEVEL_UNAVAILABLE | typeof IDENTITY_LEVEL_UNSET;
-
 export interface EligibilityQuestion {
   readonly id: string;
   readonly prompt: string;
   readonly options: readonly { readonly id: string; readonly text: string }[];
   readonly correctOptionId: string;
-}
-
-export interface EligibilityRules {
-  readonly version: number;
-  readonly questions: readonly EligibilityQuestion[];
-  readonly passMark: number;
-  readonly minKycTier: EligibilityTier;
-  readonly createdAt: Date;
 }
 
 export function validateEligibilityRules(input: {

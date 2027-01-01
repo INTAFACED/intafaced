@@ -29,7 +29,6 @@ export const wantsRequestSchema = z.strictObject({
   /** What was held at the closes before, the oldest first: each holds until the next one. */
   before: z.array(z.strictObject({ at: when, is: side })).max(2_000),
 });
-export type WantsRequest = z.input<typeof wantsRequestSchema>;
 export const wantsReplySchema = z.strictObject({
   until: when,
   /** What it wants to hold from here on. */

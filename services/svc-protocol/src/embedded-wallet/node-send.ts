@@ -263,7 +263,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     };
     try {
       // Before anybody counts it: what doesn't go takes nothing of a limit.
-      if (!isThere) goesOn(await sends.wouldTake(press, one, isOver));
+      if (!isThere) goesOn(await sends.claim(press, one, isOver));
       if (!wallet.test) await counted(userId, { chainId, unsigned: unsignedOf(signed) }, now());
       if (!isThere)
         await leaves(staysHere, userId, {
