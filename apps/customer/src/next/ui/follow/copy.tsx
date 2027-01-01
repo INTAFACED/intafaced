@@ -1,5 +1,6 @@
 /** Following somebody with practice money: the step after an answer, the yes, and the copy beside what the page would have said. */
 import { useState, type JSX } from 'react';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import { useLive, useNow } from '../../base/use-live.ts';
 import type { FollowCopy } from '../../plug/follow-copy.ts';
 import { signWords, SIGNS } from '../lab/alone/words.ts';
@@ -90,7 +91,9 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
       }}
     >
       <section>
-        <h3>Copy settings</h3>
+        <h3>
+          Copy settings <ManualMark page="follow" what="copying a trader" />
+        </h3>
         {first ? (
           <>
             <p className="lead">{first.says}</p>

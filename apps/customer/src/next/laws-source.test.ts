@@ -5121,6 +5121,7 @@ live/spend/index.ts
   =moves → amount
   =noFee → noFee
   =paid → today.left | today
+  =pays → value
   =promised → promised
   =read → goes
   =room → day.left
@@ -5505,10 +5506,10 @@ ui/columns/again.ts
   .result → net
 ui/columns/all-ends.tsx
   .share → share
-  =figures → ahead
+  =drawn → sum
+  =made → target.ahead | target
   =partial → share ×2
-  AllEnds() cash#0 → sum
-  at #, # open#one ### #s# one stays# stay#at every ## .sum → add#0:a | add#1:b
+  =whole → target ×2 | target.covers
   …Close all → sum
 ui/columns/alone.ts
   =reading → value
@@ -9922,7 +9923,7 @@ ui/glass/money.tsx
   …not counted , → amount
 ui/glass/palette.tsx
   .open → open
-  .visit → part ×3 | room ×2
+  .visit → part ×5 | room ×2
   =end → value
   =found → open
   Palette() setSelectionRange#0 → value
@@ -10986,11 +10987,16 @@ ui/lab/chart.tsx
 ui/lab/index.tsx
   =b → state.result
   =o → other
-  =r → state.result ×2
+  =r → state.result ×3
+  =result → result
+  =t → part ×2
   Try # → other
   Try ## .result → state.result | other
+  each=<Against → each
   from=<LabChart → from
+  key=<Room → part
   now with → apart
+  of # made money → lost
   ours=<Failed → state.ours
   wait=<Longer → waits
 ui/lab/parts.tsx
@@ -13706,7 +13712,6 @@ ui/spend/said.ts
   # is promised already → promised
   # is set aside for → amount
   # now# .figure → sum
-  .figure → of.now
   .stop → stop
   =from → value
   =told → spend.trading | spend
@@ -14289,7 +14294,7 @@ live/services.ts → 18 | 6
 live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 12
-live/spend/index.ts → 27 | 18
+live/spend/index.ts → 31 | 18
 live/spend/plug.ts → 1 | 0
 live/spend/you-can-spend.feature.ts → 0 | 1
 live/standing.ts → 1 | 0
@@ -14339,10 +14344,10 @@ ui/around/index.tsx → 3 | 0
 ui/around/says.ts → 1 | 0
 ui/columns/afford.tsx → 7 | 2
 ui/columns/again.ts → 1 | 0
-ui/columns/all-ends.tsx → 1 | 2
+ui/columns/all-ends.tsx → 3 | 5
 ui/columns/alone.ts → 7 | 3
 ui/columns/asks-trading.tsx → 0 | 1
-ui/columns/below.tsx → 4 | 2
+ui/columns/below.tsx → 4 | 3
 ui/columns/can.ts → 10 | 13
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
@@ -14542,7 +14547,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 76 | 109
+ui/glass/stage-told.ts → 76 | 110
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
@@ -14551,7 +14556,7 @@ ui/glass/would.ts → 4 | 0
 ui/lab/alone/parts.tsx → 18 | 27
 ui/lab/alone/state.ts → 19 | 3
 ui/lab/alone/words.ts → 15 | 11
-ui/lab/index.tsx → 6 | 2
+ui/lab/index.tsx → 12 | 2
 ui/lab/parts.tsx → 6 | 14
 ui/lab/phone.tsx → 6 | 2
 ui/lab/state.ts → 3 | 7
@@ -14641,7 +14646,7 @@ ui/rooms/pay/abroad.tsx → 1 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 30 | 16
+ui/rooms/pay/parts.tsx → 29 | 18
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
