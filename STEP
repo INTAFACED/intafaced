@@ -1,9 +1,7 @@
 const c = S.cashier, g = S.g1; const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
-for (const x of [c, g]) x.page.setDefaultTimeout(25000);
-const sleep = async (ph, on) => { ph.cdp ??= await ph.ctx.newCDPSession(ph.page); if (on) { await ph.page.evaluate(() => { const v = (value) => ({ configurable: true, value }); Object.defineProperties(document, { hidden: v(true), visibilityState: v('hidden') }); document.dispatchEvent(new Event('visibilitychange')); }); await ph.cdp.send('Page.setWebLifecycleState', { state: 'frozen' }); } else { await ph.cdp.send('Page.setWebLifecycleState', { state: 'active' }); await ph.page.evaluate(() => { delete document.hidden; delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); }); } };
-if (!(await S.amt(c).isVisible().catch(() => false))) { await S.B(c, 'Take another payment').click().catch(() => {}); await S.see(S.amt(c)); }
-for (const secs of [20, 75]) {
-  const k = await S.code(c, 70000 + secs); await S.B(g, 'Done').click().catch(() => {}); await S.bill(g, k.code); const before = await c.page.evaluate(() => window.__rings.length);
-  await sleep(c, true); await S.pay(g); await S.paid(g); await S.wait(secs * 1000); await sleep(c, false); const w = S.now(); await S.got(c); const ms = S.now() - w; await S.wait(1500);
-  P('lock' + secs, { paidShownAfterWakeMs: ms, rang: (await c.page.evaluate(() => window.__rings.length)) - before }); await S.next(c);
-}
+await S.net(c, false); await S.net(g, false); const r = [];
+for (const rp of [31000, 32000, 33000, 34000]) { const k = await S.code(c, rp); await S.bill(g, k.code); const h = await S.pay(g); const [t, p] = await Promise.all([S.got(c), S.paid(g)]); r.push({ codeMs: k.ms, tillMs: t - h, guestPaidMs: p - h }); await S.next(c); }
+P('fastLine', r);
+// how big things are under a thumb, at 360 wide
+P('sizes', await c.page.evaluate(() => [...document.querySelectorAll('.till button, .till input')].slice(0, 14).map((e) => { const b = e.getBoundingClientRect(); return [(e.innerText || e.getAttribute('aria-label') || e.tagName).slice(0, 22), Math.round(b.width) + 'x' + Math.round(b.height)]; })));
+P('sideways', await c.page.evaluate(() => document.documentElement.scrollWidth));
