@@ -1,3 +1,7 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-await t.snap('zl-review');
-return (await page.locator('body').innerText()).split('Ctrl K')[0].slice(0,300) + ' |||| ' + (await page.locator('body').innerText()).match(/(Size|Margin|Worth|Est\. fill|too little|Available|Cut to|Fee)[^\n]*(\n[^\n]*){0,3}/g)?.slice(0,12).join(' | ');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const p = await open('phone'), pg = p.page; await pg.reload(); await pg.waitForTimeout(6000);
+const box = pg.getByRole('combobox',{name:'Search or say what to do'}).first();
+await box.click(); await box.fill('long SOL $9000 stop 145'); await pg.waitForTimeout(3500);
+await p.snap('zm-ph-typed');
+const typed = (await pg.locator('body').innerText()).match(/[^\n]*(missing|safe money|too little)[^\n]*/gi);
+return { typed };
