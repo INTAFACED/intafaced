@@ -377,16 +377,6 @@
   flex: none;
 }
 
-/* ---- for the phone's own list of passwords, never to be seen */
-.dr .dr-whose {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  pointer-events: none;
-}
 /* ---- six digits, one field */
 .dr .dr-digits {
   position: relative;

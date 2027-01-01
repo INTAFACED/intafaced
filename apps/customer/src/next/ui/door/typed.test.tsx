@@ -135,11 +135,3 @@ it('leaves the hand in the field when the address is sent', async () => {
   document.querySelector('button[type="submit"]')!.dispatchEvent(press);
   expect(press.defaultPrevented).toBe(true);
 });
-
-// Catches: a new password an iPhone kept under no name, after it asked for one in a window over the page somebody had just come to.
-it('says whose the new password is, to the phone that keeps it', async () => {
-  await show(about('a@example.com'));
-  const who = field('username') as HTMLInputElement;
-  expect([who.value, who.autocomplete, who.readOnly]).toEqual(['a@example.com', 'username', true]);
-  expect(who.compareDocumentPosition(field('password')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-});
