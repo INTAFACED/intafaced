@@ -1,1 +1,0 @@
-return kit.day('trade', { home, elsewhere, user: () => user, print });
