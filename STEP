@@ -1,4 +1,4 @@
-const show = () => JSON.stringify(kit.phone().slice(1).map((x) => [x.kind.replace('trade.', ''), x.title, x.body, x.quiet?.body]));
-const wait = async (n, s) => { for (let i = 0; i < s; i++) { if (kit.phone().length >= n) return true; await new Promise((r) => setTimeout(r, 1000)); } return false; };
-const before = kit.phone().length; print('now ' + show());
-await kit.price('BTC', 58500); print('at 58500'); await wait(before + 1, 75); print(show());
+const show = (n) => JSON.stringify(kit.phone().slice(n).map((x) => [x.title, x.quiet?.body]));
+const before = kit.phone().length; const wait = async (n, s) => { for (let i = 0; i < s; i++) { if (kit.phone().length >= n) return; await new Promise((r) => setTimeout(r, 1000)); } };
+await kit.price('BTC', 56700); await wait(before + 1, 75); print('at 56700: ' + show(before));
+await t.snap('n5');
