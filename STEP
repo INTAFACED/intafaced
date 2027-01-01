@@ -1,1 +1,9 @@
-return await page.evaluate(() => [document.body.innerText.includes("Simulated"), [...document.querySelectorAll("small")].map(e=>e.textContent).slice(0,20)])
+await page.getByRole('button', { name: 'Account details' }).first().click();
+await page.waitForTimeout(1500);
+await t.snap('l03-account');
+const txt = await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>null);
+await page.keyboard.press('Escape');
+await page.getByText('Details', { exact: true }).first().click().catch(()=>{});
+await page.waitForTimeout(800);
+await t.snap('l04-details');
+return [txt, (await page.locator('body').innerText()).split('Buy / Long')[1]?.slice(0,900)]
