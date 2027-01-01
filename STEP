@@ -1,0 +1,7 @@
+t = await home('phone'); const pg = t.page; const btn = (n) => pg.getByRole('button', {name:n, exact:true}).last();
+await pg.goto('/coin/BTC'); await t.settle();
+await btn('Long').tap(); await kit.wait(1200); await btn('Worth').tap();
+await pg.locator('.f-unit').last().tap(); await pg.getByRole('textbox', {name:'Size'}).fill('0.05');
+await btn('At a price').tap(); await pg.getByText('Post only').tap(); await kit.wait(600); await t.snap('coins');
+await btn('Review').tap(); await kit.wait(2500); await t.snap('review');
+print(await kit.squash(pg.getByRole('dialog').last()));
