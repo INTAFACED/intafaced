@@ -1,0 +1,6 @@
+console.log(await t.long('SOL', 2000, { stop: 148 }).catch((e) => e.message));
+console.log(await t.long('ETH', 2000, { stop: false }).catch((e) => e.message));
+console.log(await t.long('BTC', 2000, { stop: false }).catch((e) => e.message));
+await t.go('/').catch(()=>{});
+console.log((await page.locator('body').innerText()).slice(0, 2500));
+await t.snap('home-open');
