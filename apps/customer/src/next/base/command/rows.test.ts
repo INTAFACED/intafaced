@@ -1608,8 +1608,8 @@ it('only offers the current safe-money move, and never an external send or an un
 // Catches: one trade without a stop named as if it were the only one, a shortfall without the bill and its day, and a question for advice that reads as
 // if nobody had understood it.
 it('names every trade without a full stop, the bill that is due first, and gives no advice', () => {
-  const trade = (market: string, stop: unknown = null) =>
-      ({ market, side: 'long', size: '1', mark: '100', profit: '0', guardsRead: 'known', stop }) as unknown as Position,
+  const trade = (market: string) =>
+      partial<Position>({ market, side: 'long', size: '1', mark: '100', profit: '0', guardsRead: 'known', stop: null }),
     said = (text: string, facts: Omit<QuestionFacts, 'now'>) => sentence(answerQuestion(questionOf(text)!, { now: 1, ...facts }));
   expect(said('where are my stops', { positions: [trade('ETH-PERP'), trade('BTC-PERP'), trade('SOL-PERP')] })).toBe(
     'Your ETH trade has no stop loss covering the full trade. Also not fully covered: BTC, SOL.',
