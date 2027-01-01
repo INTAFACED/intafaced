@@ -1,0 +1,12 @@
+print(new URL(page.url()).origin)
+await t.ask('is it down'); await t.snap('ask')
+const open1 = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null)
+await page.keyboard.press('Enter')
+const st = await open1
+print('search opened', st && st.url())
+const base = new URL(page.url()).origin
+const p = await page.context().newPage()
+await p.goto(base + '/status'); await p.locator('.op-parts').waitFor()
+print(await p.locator('main').innerText())
+print(await p.evaluate(() => fetch('/api/edge/status').then(r => r.text())))
+await t.snap('status', { page: p }).catch(e => print(String(e)))
