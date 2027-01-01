@@ -1,1 +1,4 @@
-print(await op.locator('.k-in').count(), (await k(op).innerText()).length, op.url(), (await box().allInnerTexts()).join('|').slice(0,300)); await op.screenshot({path: kit.here.out + '/dep.png'});
+const p = op; await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(8000); await tap(p.locator('.k-list .y-row',{hasText:'Deposit'}).first());
+for (let i = 0; i < 10 && !(await k(p).getByLabel('Amount to deposit').count()); i++) { await p.waitForTimeout(2000); const a = box().getByRole('button',{name:'Add dollars'}); if (i === 4 && await a.count()) await tap(a); }
+print((await box().innerText()).replace(/\n+/g,' / ').slice(0,300));
+await k(p).getByLabel('Amount to deposit').fill('250'); await tap(box().getByRole('button',{name:'Review'})); await p.waitForTimeout(7000); for (const c of await box().locator('input[type=checkbox]').all()) await c.check(); await hold(p, /Hold to deposit/); await p.waitForTimeout(14000); print('IN', (await say(p, 1500)).match(/\$\d[\d,.]*/)?.[0]);
