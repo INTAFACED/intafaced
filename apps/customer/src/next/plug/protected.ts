@@ -194,8 +194,8 @@ export interface Asked {
   readonly signed: readonly Someone[];
   /** `not one`: the wallet that is open here isn't a guardian of it. `no wallet`: none is open. */
   readonly me: 'can sign' | 'signed' | 'not one' | 'no wallet';
-  /** Why nobody can sign it any more. */
-  readonly over: 'too late' | 'answered' | null;
+  /** Why nobody can sign it any more. `settled`: it was handed in, or the key it is for has the account and nobody claims it. */
+  readonly over: 'too late' | 'answered' | 'settled' | null;
 }
 
 export interface LimitDraft {
