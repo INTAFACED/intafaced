@@ -1,9 +1,5 @@
-await t.go('/home'); const b = await page.context().newPage(); await b.goto(page.url()); await b.waitForTimeout(4000);
-await b.getByRole('tab', { name: 'Activity' }).or(b.getByRole('button', { name: 'Activity' })).first().click(); await b.waitForTimeout(4000); print('url', new URL(b.url()).pathname);
-const body = async (p) => (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-const act = await body(b); const i = act.indexOf('Desk |'); print('ACTIVITY', act.slice(i, i + 900)); await b.screenshot({ path: 'activity.png' }).catch(() => {});
-const home24 = (s) => (s.match(/Everything you have \| [^|]+\| ([−+]\$[\d.,]+)/) ?? [])[1], act24 = (s) => (s.match(/24 ?h[^|]*\| [^|]*\| ?[^|]*/i) ?? s.match(/[−+]\$[\d.,]+/g)?.slice(0, 4) ?? '').toString();
-for (let k = 0; k < 6; k++) { const [x, y] = await Promise.all([body(page), body(b)]); print('open  home', home24(x), '| activity', act24(y)); await page.waitForTimeout(1500); }
-print(await t.close('BTC').catch((e) => 'close: ' + String(e).slice(0, 200))); await t.go('/home'); await page.waitForTimeout(6000);
-for (let k = 0; k < 3; k++) { const [x, y] = await Promise.all([body(page), body(b)]); print('closed home', home24(x), '| activity', act24(y)); await page.waitForTimeout(1500); }
-globalThis.bb = b;
+const p = await home('phone'); globalThis.ph = p; await p.go('/money'); await p.page.waitForTimeout(4000);
+await p.page.getByRole('button',{name:'Withdraw'}).first().click(); await p.page.waitForTimeout(1500); await p.snap('withdraw-phone');
+await p.go('/money'); await p.page.waitForTimeout(2500); await p.page.getByRole('button',{name:'To an address'}).first().click(); await p.page.waitForTimeout(2000); await p.snap('address-phone');
+print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await t.go('/money'); await page.waitForTimeout(3000); await page.getByText('Withdraw',{exact:true}).first().click(); await page.waitForTimeout(1500); await t.snap('withdraw');
