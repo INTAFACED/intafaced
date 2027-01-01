@@ -1,11 +1,5 @@
-const ph = await open('phone');
-await ph.page.goto(new URL('/', ph.page.url()).href);
-await page.bringToFront();
-await page.goto(new URL('/', page.url()).href);
-await page.waitForTimeout(6000);
-print(await t.close('SOL'));
-print(await t.close('ETH'));
-await t.go('/');
-await page.waitForTimeout(8000);
-print('HOME: ' + (await page.locator('body').innerText()).split('\n').filter((l) => /Needs you|Later|bills|safe|^Move|lost|limit/i.test(l)).join(' | '));
-await t.snap('flat-home');
+await page.getByRole('button', { name: 'Move $5,001.35' }).first().click();
+await page.waitForTimeout(4000);
+await t.snap('move-review');
+print(kit.pressable ? JSON.stringify(await kit.pressable(page)).slice(0, 1200) : '');
+print((await page.locator('body').innerText()).split('\n').filter((l) => /5,0|fee|arrive|receive|hold|confirm|withdraw/i.test(l)).join(' | '));
