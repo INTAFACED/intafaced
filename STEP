@@ -1,0 +1,10 @@
+print(await t.out(989.69));
+await t.go('/money'); await page.waitForTimeout(6000);
+const top = async (p) => (await p.locator('.m-total').first().innerText({timeout:4000}).catch((e)=>'none: '+e.message.slice(0,60))).replace(/\n+/g,' | ').slice(0,240);
+print('before: '+await top(page));
+const asked = new Map(); 
+page.on('request', r => { const u=new URL(r.url()); if(!u.pathname.startsWith('/api/')) return; const ps=u.pathname.endsWith('/together')?u.searchParams.getAll('ask'):[u.pathname]; for(const p of ps) asked.set(p.split('?')[0],(asked.get(p.split('?')[0])??0)+1); });
+await page.reload(); await page.waitForTimeout(12000);
+print([...asked].map(([a,n])=>a+' '+n).sort().join('\n'));
+await t.go('/'); await page.waitForTimeout(3000);
+print('home: '+(await page.locator('main').first().innerText()).replace(/\n+/g,' | ').slice(0,900));
