@@ -63,8 +63,12 @@ export default {
       const amount = units((await move.innerText()).replace(/[^\d.]/g, ''));
       if (amount > (await closed(at, 'SOL'))) fail(`it offers ${dollars(amount)}, and the trade made ${dollars(await closed(at, 'SOL'))}`);
       await move.tap();
-      const arrives = units(/\$([\d,.]+) arrives/.exec(await sheet(ph).innerText())?.[1].replaceAll(',', '') ?? '');
-      if (!arrives) fail('the review doesn’t say what arrives');
+      let arrives;
+      await until('the review says what arrives', async () => {
+        const text = await sheet(ph).innerText();
+        arrives = units(/\$([\d,.]+) arrives/.exec(text)?.[1].replaceAll(',', '') ?? '');
+        return Boolean(arrives) || text;
+      });
       await holds(ph);
       await until(`${dollars(amount)} left trading`, async () => {
         const gone = before - (await at.equity());
@@ -223,8 +227,8 @@ export default {
     });
     await part('An order they hadn’t sent is not there, and none was sent', async () => {
       const [laptop, phone] = [await on('laptop'), await on('phone')];
-      const sent = await at.entries('BTC');
-      await visit(lt, '/trade/futures?symbol=BTC-PERP');
+      const sent = await at.entries('LINK');
+      await visit(lt, '/trade/futures?symbol=LINK-PERP');
       const size = (t) =>
         t.page
           .getByRole('form', { name: /^Order for / })
@@ -236,20 +240,17 @@ export default {
         .first()
         .fill('777');
       await wait(2500);
-      await visit(laptop, '/trade/futures?symbol=BTC-PERP');
+      await visit(laptop, '/trade/futures?symbol=LINK-PERP');
       await size(laptop).first().waitFor();
-      await visit(phone, '/coin/BTC');
-      await phone.page
-        .getByRole('button', { name: /^(Long|Add)$/ })
-        .last()
-        .tap();
+      await visit(phone, '/coin/LINK');
+      await phone.page.getByRole('button', { name: 'Long', exact: true }).last().tap();
       await sheet(phone).locator('input').first().waitFor();
       await wait(1500);
       for (const t of [laptop, phone]) {
         const typed = await t.page.locator('input').evaluateAll((all) => all.map((one) => one.value));
         if (typed.includes('777')) fail(`the ${t.size} there has the order they hadn’t sent`);
       }
-      if ((await at.entries('BTC')) !== sent) fail('an order went out');
+      if ((await at.entries('LINK')) !== sent) fail('an order went out');
     });
     for (const t of Object.values(there)) await t.ctx.close().catch(() => {});
   },
