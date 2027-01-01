@@ -453,7 +453,7 @@ function View({
         )}
         <More />
       </div>
-      <SpreadRows plug={plug} market={m.id} />
+      <SpreadRows plug={plug} markets={[m.id]} />
       <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />
