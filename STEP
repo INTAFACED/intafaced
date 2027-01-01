@@ -1,3 +1,7 @@
+page.setDefaultTimeout(6000);
+await page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).first().click().catch(() => {});
+await page.keyboard.press('Escape');
+await page.waitForTimeout(800);
 await page.getByText('Protect your money').filter({ visible: true }).first().click();
 await page.waitForTimeout(3000);
 print('AT', page.url(), (await page.evaluate(() => document.body.innerText)).slice(0, 900));
