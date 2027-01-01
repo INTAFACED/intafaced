@@ -650,7 +650,7 @@ it('leaves the outcome with the friend who signed', async () => {
 // Catches: somebody who comes back from a lost phone and leaves it signed in, because that is on another page.
 it('signs every other device out where the account is taken back, and says what came of it', async () => {
   const done = vi.fn(async () => ({ result: 'done' as const, words: 'The other device is signed out.' })),
-    one = { id: 'a', name: 'iPhone', signedIn: true, here: false },
+    one = partial<Devices['list'][number]>({ id: 'a', name: 'iPhone', signedIn: true, here: false }),
     plug = partial<Plug>({
       person: partial<NonNullable<Plug['person']>>({
         devices: is(partial<Devices>({ list: [one, { ...one, id: 'b', name: 'This one', here: true }] })),
