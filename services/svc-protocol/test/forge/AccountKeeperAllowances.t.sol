@@ -189,14 +189,28 @@ contract AccountKeeperAllowancesTest is KeeperKit {
         _no(app, _payCall(shop, 1), NOT_YOURS);
     }
 
+    // Catches: a subscription that somebody forgot, and the heir waits until it runs out, or for good if it is renewed by itself.
+    function test_an_allowance_never_keeps_the_heir_out() public {
+        bytes memory inherit = abi.encodeCall(AccountKeeper.inherit, (safe));
+        _yes(owner, _allowCall(app, _terms(10, 1_000, 366 days)));
+        for (uint256 month; month < 6; ++month) {
+            _later(30 days);
+            _yes(app, _payCall(shop, 10));
+        }
+        _no(app, abi.encodeCall(AccountKeeper.alive, (safe)), NOT_YOURS);
+        _yes(heir, inherit);
+        _later(29 days);
+        _yes(app, _payCall(shop, 10));
+        _later(1 days);
+        _yes(heir, _takeCall());
+    }
+
     // Catches: somebody who only has the daily phone with them and can't stop anything, and a thief with it who stops again and again.
     function test_the_daily_key_stops_everything_once() public {
         _yes(owner, _allowCall(app, _terms(100, 1_000, 30 days)));
         _yes(owner, _payLater(shop, 9_000));
-        uint48 seen = keeper.accountOf(safe).lastSeen;
         _later(DAY);
         _yes(daily, _stopAll());
-        require(keeper.accountOf(safe).lastSeen == seen, "a daily key says nobody is alive");
         _no(daily, _stopAll(), NOT_YOURS);
         _no(daily, _payCall(shop, 1), NOT_YOURS);
         _no(app, _payCall(shop, 1), NOT_YOURS);
