@@ -1,3 +1,0 @@
-await page.getByRole('button',{name:'Your account'}).first().click().catch(()=>{}); await page.waitForTimeout(6000);
-await t.snap('account');
-return (await page.locator('body').innerText()).split('\n').filter(x=>x.trim()).slice(0,90).join(' | ').slice(0,2200)+' ## '+(await kit.pressable(page)).toString().slice(0,1400);
