@@ -193,6 +193,7 @@ export async function iphone({ say }) {
   const touch = (moves) =>
     hand('POST', '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: moves }] });
   const move = (x, y, duration = 0) => ({ type: 'pointerMove', duration, x: Math.round(x), y: Math.round(y), origin: 'viewport' });
+  const press = (x, y, ms) => [move(x, y), { type: 'pointerDown' }, { type: 'pause', duration: ms }, { type: 'pointerUp' }];
   const quoted = (x) => `'${x.replaceAll("'", "\\'")}'`;
   const native = {
     find: (label) =>
@@ -207,12 +208,7 @@ export async function iphone({ say }) {
         if (one) {
           const at = await hand('GET', `/element/${Object.values(one)[0]}/rect`);
           // By its place: a click by name is not heard in iOS's own menus.
-          return touch([
-            move(at.x + at.width / 2, at.y + at.height / 2),
-            { type: 'pointerDown' },
-            { type: 'pause', duration: 80 },
-            { type: 'pointerUp' },
-          ]);
+          return touch(press(at.x + at.width / 2, at.y + at.height / 2, 80));
         }
         if (performance.now() > end) fail(`the phone itself shows no "${label}"`);
       }
@@ -229,36 +225,34 @@ export async function iphone({ say }) {
     /** Chooses from the list a field opened, which iOS draws itself. */
     async pick(label) {
       const { height } = await hand('GET', '/window/size');
-      for (let i = 0; i < 40; i++) {
-        // Only inside the list: the page may say the same word.
-        const [one] = await hand('POST', '/elements', {
-          using: 'xpath',
-          value: `//XCUIElementTypeCollectionView//XCUIElementTypeButton[@name="${label}"]`,
-        });
-        const at = one && (await hand('GET', `/element/${Object.values(one)[0]}/rect`));
-        if (at && at.y > 70 && at.y + at.height < height - 50)
-          return touch([
-            move(at.x + at.width / 2, at.y + at.height / 2),
-            { type: 'pointerDown' },
-            { type: 'pause', duration: 60 },
-            { type: 'pointerUp' },
-          ]);
+      const one = async (path) => {
+        const [el] = await hand('POST', '/elements', { using: 'xpath', value: path });
+        return el && hand('GET', `/element/${Object.values(el)[0]}/rect`);
+      };
+      const LIST = '//XCUIElementTypeCollectionView';
+      let box = null;
+      for (let i = 0; i < 60; i++) {
         // The list says how long it is; what stands around it says how much of it is drawn. It opens over the field or under it.
-        const [list] = await hand('POST', '/elements', { using: 'xpath', value: '//XCUIElementTypeCollectionView/..' });
-        if (!list) {
+        box = await one(`${LIST}/..`);
+        if (!box) {
           if (i > 5) fail('iOS shows no list to choose from');
           await wait(500);
           continue;
         }
-        const box = await hand('GET', `/element/${Object.values(list)[0]}/rect`);
+        // Only inside the list: the page may say the same word.
+        const at = await one(`${LIST}//XCUIElementTypeButton[@name="${label}"]`);
         const x = box.x + box.width / 2;
-        // A finger beside the list would close it, and one on Safari's bar opens the tabs.
-        const foot = Math.min(box.y + box.height - 30, height - 130);
-        // Held a moment before it is let go: a flick rolls past the one that is wanted.
+        const foot = Math.min(box.y + box.height, height - 100);
+        if (at && at.y > box.y + 5 && at.y + at.height < foot - 5) return touch(press(x, at.y + at.height / 2, 80));
+        // A finger beside the list would close it, and one on Safari's bar opens the tabs. Held a moment before it is let go: a flick rolls
+        // past the one that is wanted.
+        const far = at ? Math.min(160, (foot - box.y) / 2) : foot - box.y - 110;
+        const up = !at || at.y > box.y + 5;
+        const from = up ? foot - 50 : box.y + 60;
         await touch([
-          move(x, foot),
+          move(x, from),
           { type: 'pointerDown' },
-          move(x, box.y + 40, 350),
+          move(x, up ? from - far : from + far, 350),
           { type: 'pause', duration: 250 },
           { type: 'pointerUp' },
         ]);
@@ -288,7 +282,7 @@ export async function iphone({ say }) {
       const { width, height } = await hand('GET', '/window/size');
       return { x: width / 2, y: height * 0.4 };
     },
-    touch: (x, y, ms) => touch([move(x, y), { type: 'pointerDown' }, { type: 'pause', duration: ms }, { type: 'pointerUp' }]),
+    touch: (x, y, ms) => touch(press(x, y, ms)),
     drag: (from, to, ms) =>
       touch([move(from.x, from.y), { type: 'pointerDown' }, { type: 'pause', duration: 40 }, move(to.x, to.y, ms), { type: 'pointerUp' }]),
     type: (text) => hand('POST', '/wda/keys', { value: [text] }),
