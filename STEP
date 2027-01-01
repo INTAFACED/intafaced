@@ -1,3 +1,0 @@
-const p = await home('phone');
-print(await p.long('BTC', 100, { leverage: 2, send: false }));
-print(await p.long('ETH', 200));
