@@ -1,8 +1,9 @@
-await page.waitForTimeout(8000);
-const code = (await kit.phone()).filter(m => m.kind === 'notify.channel.verify').at(-1).body.match(/\b\d{6}\b/)[0];
-const box = page.getByRole('textbox').last();
-const had = await page.getByRole('textbox').count();
-if (had) { await box.fill(code); await box.press('Enter'); await page.waitForTimeout(4000); }
-await t.snap('l-on2');
-const s = await page.locator('body').innerText();
-return { had, s: s.slice(s.indexOf('What happened')) };
+const seen = new Set();
+const on = r => { const u = new URL(r.url()); if (/trpc|api/.test(u.pathname)) seen.add(u.pathname); };
+page.on('request', on);
+await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(8000);
+await page.reload(); await page.waitForTimeout(9000);
+page.off('request', on);
+await t.snap('l-desk');
+const ls = await page.evaluate(() => Object.keys(localStorage).filter(k => /here|gap/.test(k)).map(k => [k, localStorage.getItem(k).slice(0,60)]));
+return { url: page.url(), ls, seen: [...seen] };
