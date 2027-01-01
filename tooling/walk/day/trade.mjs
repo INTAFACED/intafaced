@@ -97,7 +97,7 @@ export default {
       await lt.long('LINK', 400, { stop: 19, target: 22, send: false }).catch(() => {});
       await lt.page.keyboard.press('Escape');
       await form.getByRole('button', { name: '+ Another target', exact: true }).click();
-      await form.getByRole('textbox', { name: 'Target 2', exact: true }).fill('24');
+      await form.getByRole('textbox', { name: 'Take profit 2', exact: true }).fill('24');
       await form.locator('button[type="submit"]').click();
       await lt.page
         .getByRole('button', { name: /^Confirm/ })
