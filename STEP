@@ -1,3 +1,6 @@
-const p=t.page; await p.goto('/my/limits'); await p.waitForTimeout(4000); print('OPEN', (await p.locator('main').last().innerText()).slice(0,2200)); await t.snap('limits-open');
-await p.goto('/uc/account'); await p.waitForTimeout(3000); await p.getByRole('button',{name:/^Freeze everything/}).first().click(); await p.waitForTimeout(2500);
-print((await p.getByRole('button').allInnerTexts()).slice(-12).join(' | ')); await t.snap('freeze'); 
+const p=t.page; await p.getByRole('button',{name:/^Hold to freeze/}).last().click({delay:2000}); await p.waitForTimeout(5000); print(p.url());
+const h=await home('laptop'); const q=h.page; print(q.url());
+await q.goto('/my/limits'); await q.waitForTimeout(6000); print('FROZEN', (await q.locator('main').last().innerText()).slice(0,2600)); await h.snap('limits-frozen');
+await q.goto('/money'); await q.waitForTimeout(4000); await q.getByText('People',{exact:true}).first().click(); await q.waitForTimeout(2500);
+const b=await q.locator('body').innerText(); print('LINE', b.match(/Between you and others[\s\S]{0,300}/)?.[0]); await h.snap('people-frozen');
+await q.getByRole('button',{name:/^Your link/}).last().click(); await q.waitForTimeout(2500); print('LINK', (await q.locator('body').innerText()).match(/Your link\n[\s\S]{0,350}/g)?.at(-1)); await h.snap('link-frozen');
