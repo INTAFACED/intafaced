@@ -1,7 +1,9 @@
-await P.page.getByText(/I am not located in/).last().click();
-await P.page.waitForTimeout(800);
-await hold(P, 'Hold to deposit');
-await P.page.waitForTimeout(20000);
-await P.snap('deposited');
+await P.page.getByRole('button', { name: /^Withdraw 300/ }).last().click();
+await P.page.waitForTimeout(3000);
+const inputs = await P.page.locator('input:visible').evaluateAll((e) => e.map((i) => i.getAttribute('aria-label') || i.placeholder));
+await P.page.getByLabel(/Amount/).last().fill('220');
+await P.page.waitForTimeout(3000);
+await P.snap('over-limit');
 const b = await P.page.locator('body').innerText();
-return { s: (b.split('Protected money\n').slice(-1)[0]).slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
+const btns = await P.page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.map((b) => b.innerText.replace(/\n/g, ' ') + (b.disabled ? ' (off)' : '')));
+return { inputs, s: b.split('Protected money\n').slice(-1)[0].slice(0, 700).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), btns: btns.slice(0, 16) };
