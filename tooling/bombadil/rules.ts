@@ -7,7 +7,7 @@ import { extract } from '@antithesishq/bombadil/browser';
 export { actions } from './moves.ts';
 
 /** One look at the page and the exchange together. Runs in the browser, so it holds everything it needs. */
-export const look = extract((state) => {
+const look = extract((state) => {
   const { document, window } = state;
   const text = (e) => (e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const number = (words) => (/-?[\d,]+(?:\.\d+)?/.exec((words ?? '').replace('−', '-'))?.[0] ?? '').replace(/,/g, '') || null;
