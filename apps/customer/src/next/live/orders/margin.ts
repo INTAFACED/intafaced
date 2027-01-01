@@ -77,7 +77,7 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
     stops(
       'market',
       'next.margin_shared',
-      `Your ${coin} ${position.side} shares the margin of your whole account, so all your free money holds it already.`,
+      `Your ${coin} ${position.side} uses cross margin. Your whole available balance already backs it.`,
     );
     return { problems, order: null, preview: figures() };
   }
@@ -124,7 +124,7 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
     problems.push({
       field: 'market',
       code: 'next.end_unknown',
-      words: "Where the exchange would close this trade by force afterwards can't be told right now.",
+      words: 'The new liquidation price is unknown right now.',
       weight: 'warns',
     });
   // Less margin can put that price in front of a stop, which then never comes to its turn.
@@ -133,7 +133,7 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
     problems.push({
       field: 'size',
       code: 'next.older_stop_too_late',
-      words: `The exchange would then close this trade near ${shown(after!.at)}, before your stop at ${shown(late.trigger!.price)} can fill.`,
+      words: `This trade would then be liquidated near ${shown(after!.at)}, before your stop loss at ${shown(late.trigger!.price)} can fill.`,
       weight: 'warns',
     });
   const change = adds ? amount : -(amount ?? ZERO);
@@ -187,13 +187,11 @@ const wordsOf = (
         ? `Take the most margin out of ${name}, up to ${shown(amount)} ${asset}.`
         : `Take ${shown(amount)} ${asset} of margin out of ${name}.`,
     ...(noLiquidationAfter
-      ? ['Then no price can make the exchange close it by force.']
+      ? ['It then has no liquidation price.']
       : then === null
         ? []
         : [
-            before === null
-              ? `The exchange then closes it by force at ${shown(then)}.`
-              : `The exchange then closes it by force at ${shown(then)}, where that is ${shown(before)} now.`,
+            before === null ? `Liquidation price after: ${shown(then)}.` : `Liquidation price after: ${shown(then)}, now ${shown(before)}.`,
           ]),
   ].join(' ');
 };

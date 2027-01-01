@@ -63,6 +63,8 @@ export interface QuestionFacts {
   withdrawable?: Dec | null;
   /** Activity for the requested period, only when every source answered. Negative means paid. */
   sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind' | 'missingFees' | 'pending'> | null;
+  /** A list those sums need couldn't be read, and nothing else is on its way. */
+  pastUnread?: boolean;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: { short: Dec; through: string | null } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
@@ -512,7 +514,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
           'yes',
           de
             ? 'der Check auf Zwangsschließungen ist bestanden, Verluste sind trotzdem möglich'
-            : 'the forced-close check passed, though losses are still possible',
+            : 'the liquidation check passed, though losses are still possible',
         )
       : reply(stake, 'yes', de ? 'ein plötzlicher Sprung kann mehr kosten' : 'a sudden jump can cost more');
   }
@@ -655,11 +657,11 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         return reply(
           f.also && !holdsNone(f.also)
             ? say(
-                'No open trade of your own has a forced-close price at its current size',
+                'No open trade of your own has a liquidation price at its current size',
                 'Bei der aktuellen Größe hat keiner deiner eigenen Trades einen Zwangsschließungskurs',
               )
             : say(
-                'No open trade has a forced-close price at its current size',
+                'No open trade has a liquidation price at its current size',
                 'Bei der aktuellen Größe hat kein Trade einen Zwangsschließungskurs',
               ),
         );
@@ -670,7 +672,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         distance = grouped(round(room, cmp(room, '1') < 0 ? 2 : 1, 'floor'), de ? '.' : ',', de ? ',' : '.');
       return reply(
         say(
-          `${name} is closest to a forced close at ${price}, ${distance}% away`,
+          `${name} is closest to liquidation at ${price}, ${distance}% away`,
           `${name} ist der Zwangsschließung bei ${price} am nächsten, mit ${distance} % Abstand`,
         ),
         'answer',
@@ -719,6 +721,11 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'fees':
     case 'funding':
     case 'result': {
+      if (f.pastUnread)
+        return reply(
+          say('Your past trades can’t be read right now', 'Deine bisherigen Trades können gerade nicht gelesen werden'),
+          'cant tell',
+        );
       if (intent !== 'funding' && f.sums?.missingFees) return unknown;
       // Funding that was taken and isn't told yet is no reason to say that nothing was paid.
       if (intent === 'funding' && f.sums?.pending && !sign(f.sums.funding)) return unknown;

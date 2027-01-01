@@ -412,8 +412,8 @@ export const CHECK: Readonly<Record<LabCheck['state'], readonly [sign: string, w
 };
 export const ENDED: Readonly<Record<LabTrade['ended'], string>> = {
   rule: 'by its rule',
-  stop: 'at the stop',
-  target: 'at its target',
+  stop: 'at stop loss',
+  target: 'at take profit',
   turned: 'turned around',
   end: 'still open',
   broke: 'with its money used up',

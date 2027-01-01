@@ -276,7 +276,7 @@ export const Candles = memo(function Candles({
         if (!written.has(i)) return [];
         // Outside the picture one price stands for all that wait there.
         const more = q.out ? quiet.filter((o) => o.out === q.out && o.kind === q.kind).length : 0;
-        return [{ ...q, name: more ? `${more + 1} ${q.kind}s` : q.out ? q.word : called.get(i) }];
+        return [{ ...q, name: more ? `${more + 1} ${q.kind === 'target' ? 'take profit' : q.kind}s` : q.out ? q.word : called.get(i) }];
       }),
       place = tags.map((q) => q.at),
       firm = (q: { bright: boolean }): boolean => q.bright;

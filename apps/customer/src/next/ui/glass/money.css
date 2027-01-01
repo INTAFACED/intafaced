@@ -300,22 +300,23 @@
     grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
     gap: 0 4px;
     & button {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
+      display: flex;
+      flex-wrap: wrap;
       column-gap: 5px;
       align-items: baseline;
+      align-content: start;
       padding-block: 2px 3px;
     }
     & span {
-      grid-column: 1 / -1;
+      flex: 0 0 100%;
     }
     & b {
       font-size: 13px;
       line-height: 17px;
     }
+    /* Beside a long sum there is no room for "not counted", so it goes under it, whole. */
     & small {
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
     }
     & em:is(.whole, .share) {
       display: none;

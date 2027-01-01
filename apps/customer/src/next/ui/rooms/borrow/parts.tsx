@@ -2,6 +2,7 @@
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { useState, useSyncExternalStore, type FormEvent, type JSX } from 'react';
 import { cmp, isDec, min, sign } from '../../../base/dec.ts';
+import { ManualMark } from '../../../base/manual-mark.tsx';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused } from '../../../plug.ts';
 import type { BorrowNow, BorrowPart } from '../../../plug/rooms/borrow.ts';
@@ -47,7 +48,9 @@ const typedDollars = (typed: string): Dec | null => {
 export function Tells({ children, isSaid = false }: { children?: JSX.Element; isSaid?: boolean }): JSX.Element {
   return (
     <div className="sv-tells">
-      <h2>Borrow against your coins</h2>
+      <h2>
+        Borrow against your coins <ManualMark page="borrow" what="a loan on your coins" />
+      </h2>
       <p>Use BTC or HYPE as collateral for a dollar loan. Its value still changes with the market.</p>
       <p className="rk-note">
         Interest accrues until you repay.

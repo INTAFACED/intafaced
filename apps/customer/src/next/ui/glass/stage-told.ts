@@ -26,7 +26,7 @@ import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { asksSpend, canSpend } from '../../base/can-spend.ts';
-import { pageAsked } from '../../base/manual.ts';
+import { pageAsked, pageHow } from '../../base/manual.ts';
 import { isOld, oldSince } from '../../base/old.ts';
 import { ageNow } from '../../base/prices.ts';
 import { whoIn } from '../../base/command/match.ts';
@@ -134,7 +134,7 @@ function roomFor(most: number, long: readonly number[]): readonly number[] {
 
 // ---------------------------------------------------------------- how something is done
 const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
-  buy: ['How you buy', 'Say how much, read the review, then hold the button. The coin is yours and stays in trading until you move it.'],
+  buy: ['How you buy', 'Say how much, read the review, then hold the button. The coin is yours and stays in trading until you sell it.'],
   sell: ['How you sell', 'Say how much of it, read the review, then hold the button. The dollars land where the coin was.'],
   long: [
     'How you go long',
@@ -156,7 +156,7 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
   ],
   withdraw: [
     'How you withdraw',
-    'Say how much, hold the button, then type the code from your authenticator. It goes from trading to your own wallet.',
+    'Say how much, read the review, then hold the button. If a code is asked for, type it. It goes from trading to your own wallet.',
   ],
   send: [
     'How you send money',
@@ -180,7 +180,8 @@ function howTo(plug: Plug, t: string): Asked | null {
       null,
     );
   const f = formsOf(plug, rest)[0];
-  return f ? read(HOW[f.deed][0], [HOW[f.deed][1]], [f.verb, f.page]) : null;
+  const page = f && pageHow(t);
+  return f ? { ...read(HOW[f.deed][0], [HOW[f.deed][1]], [f.verb, f.page]), ...(page ? { manual: page.id } : {}) } : null;
 }
 
 // ---------------------------------------------------------------- words of the trade
@@ -1179,7 +1180,7 @@ const holdsNow = ({ run }: Also['ideas'][number]): string =>
       : run.holds.length
         ? `holds ${run.holds.map((h) => `${many(h.size)} ${h.coin} ${h.side}`).join(', ')}`
         : 'holds nothing now';
-const THEIR_OWN = 'What trades by itself has money of its own, and the exchange can close what it holds by force too.';
+const THEIR_OWN = 'Ideas and copies have margin of their own and can be liquidated too.';
 const uncapital = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1);
 /** "You have no open trade", as far as it is true: an idea can hold one, and until that was read nobody says that there is none. */
 function noOpen(
@@ -1451,7 +1452,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
                   : all.length === 1 && firing[0]
                     ? `Your ${baseOf(plug, all[0]!.market)} ${stopNoun(all[0]!.side)} fired, ${firing[0].goes}`
                     : all.length === 1 && partly[0] && currentStop(partly[0]).is === 'late'
-                      ? `Your ${baseOf(plug, partly[0].market)} ${partly[0].side} closes by force before its ${stopNoun(partly[0].side)}`
+                      ? `Your ${baseOf(plug, partly[0].market)} ${partly[0].side} would be liquidated before its ${stopNoun(partly[0].side)}`
                       : all.length === 1
                         ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? `a ${stopNoun(all[0]!.side)} that doesn’t close all of it` : `no ${stopNoun(all[0]!.side)}`}`
                         : `None of your trades has a stop loss${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
@@ -1471,7 +1472,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         text: ((c) =>
           c.is === 'part'
             ? `${openPart(c, p.size, baseOf(plug, p.market), many)} has no ${stopNoun(p.side)}`
-            : `closed by force before its ${stopNoun(p.side)}`)(currentStop(p)),
+            : `would be liquidated before its ${stopNoun(p.side)}`)(currentStop(p)),
         good: false,
       })),
       // a price can fall to nothing and no further, and rise without end
@@ -1808,7 +1809,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     e === 'stop' ? ', hits its stop loss' : e === 'target' ? ', hits its take profit' : e === 'liquidation' ? ', would be liquidated' : '';
   /** Who the exchange closes, or that nobody can rule it out, and what is gone if it keeps the rest of their margin as well. */
   const out = (names: string, unsure: boolean, worst?: number | Dec | null): Line[] => [
-    ...(names || unsure ? [says('Closed by force', forced(names ? [names] : [], unsure))] : []),
+    ...(names || unsure ? [says('Liquidation', forced(names ? [names] : [], unsure))] : []),
     ...(worst == null ? [] : [gain('At worst', worst)]),
   ];
   const no = noCoins(plug) ?? noTrades(plug);
@@ -1877,7 +1878,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         met = (q?.met ?? []).map((o) => `your ${o.what} at ${priced(marketsBy(plug).get(m) ?? null, o.price)}`);
       // Where an order fills first, the stop or the target closes only what that one left.
       return met.length
-        ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then closed by force' : ''}`
+        ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then liquidation' : ''}`
         : ends(q?.ends ?? null);
     },
     trade = w.trades ?? '0',
