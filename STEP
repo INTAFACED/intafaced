@@ -1,0 +1,8 @@
+// The door is taken away from the holding only: the step must fail although it never lets go.
+const door = kit.here.door;
+await t.holdBack('fills', { fail: 503 });
+kit.here.door = '127.0.0.1:1';
+await page.goto('/trade/futures?symbol=BTC-PERP');
+await kit.wait(6000);
+kit.here.door = door;
+print('the step reached its end');
