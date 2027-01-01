@@ -1,0 +1,8 @@
+const A='0x52908400098527886E0F7030069857D2E4169EE7';
+const hold = async () => { const b = await page.getByRole('button',{name:/Hold to/}).last().boundingBox({timeout:2500}).catch(()=>null); if(!b) return false; await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(1700); await page.mouse.up(); return true; };
+const flat = async (l) => (await l.innerText({timeout:4000})).replace(/\n+/g,' | ');
+await t.go('/money'); await page.waitForTimeout(2000); print('top: '+(await flat(page.locator('.m-total').first())).slice(0,260));
+await page.getByRole('tab',{name:/Withdraw|Move/}).first().click(); await page.getByRole('radio',{name:'An address'}).click(); await page.waitForTimeout(400);
+await page.locator('input[placeholder="0x…"]').fill(A); await page.locator('.m-amount input').fill('120.55'); await page.waitForTimeout(900); await t.snap('laptop-form');
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(2000); await page.locator('.m-hand input').last().fill('9EE7'); await page.waitForTimeout(600); print('held '+await hold()+' '+await hold());
+await page.waitForTimeout(16000); print('card: '+(await flat(page.locator('.m-hand'))).slice(0,200)); print('trading '+await flat(page.locator('.vessel.trading strong').first())); print('top: '+(await flat(page.locator('.m-total').first())).slice(0,260)); await t.snap('laptop-sent');
