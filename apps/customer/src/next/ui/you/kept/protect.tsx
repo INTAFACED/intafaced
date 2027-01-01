@@ -35,7 +35,7 @@ export function Square({ of, label }: { of: string; label: string }): JSX.Elemen
     </svg>
   );
 }
-function Chips<T extends string | number>({
+export function Chips<T extends string | number>({
   all,
   on,
   set,
@@ -428,10 +428,12 @@ export function Friends({
   all,
   set,
   most = 10,
+  who = most === 1 ? 'Your heir' : 'A friend',
 }: {
   all: readonly Someone[];
   set(to: readonly Someone[]): void;
   most?: number;
+  /** What a screen reader calls them. */ who?: string;
 }): JSX.Element {
   const plug = usePlug(),
     part = plug.protected,
@@ -517,7 +519,7 @@ export function Friends({
               value={typed}
               onChange={(e) => type(e.target.value)}
               placeholder={byName ? '@name, or 0x…' : 'Their wallet, 0x…'}
-              aria-label={`${most === 1 ? 'Your heir' : 'A friend'}: ${byName ? 'their @name or ' : ''}the address of their wallet`}
+              aria-label={`${who}: ${byName ? 'their @name or ' : ''}the address of their wallet`}
               autoCapitalize="none"
               autoComplete="off"
               spellCheck={false}
@@ -527,7 +529,7 @@ export function Friends({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="What you call them"
-                aria-label={most === 1 ? 'What you call your heir' : 'What you call them'}
+                aria-label={who === 'Your heir' ? 'What you call your heir' : 'What you call them'}
                 maxLength={40}
               />
             ) : null}

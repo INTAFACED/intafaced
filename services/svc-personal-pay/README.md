@@ -73,6 +73,9 @@ there is no contract for them, and none is taken.
 With `PERSONAL_PAY_ADDRESSES=on` a wallet can be paid by its address too, and such a payment is over ten minutes after it was made. Blank is off: then only
 people are paid, and `standing` in the overview says so to the app.
 
+A payment leaves the wallet we made, or with `from` another one of theirs: svc-protocol has to know it as connected for trading by the same person at that
+moment, and only that wallet's own signature sends it.
+
 **A payment that lies there because the network's fee rose** is left in its place and never sent again behind itself. Whoever pays reads it (`hurry` on the
 payment), and one press (`PAYMENT_HURRY`) sends the very same call again under the same number with a higher fee, so the network can only ever take one of the
 two. What of ours stands in front of it and offers too little is raised with it, because nothing passes the one in front. Both hashes are written down before

@@ -31,6 +31,7 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Aside, Coin, Network, Spending } from './have';
 import { withPlace } from './place-dollars';
+import { goesThroughUs, handsIn } from '../moves/sending/hands-in';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
@@ -103,6 +104,12 @@ function nodeOf(get: Get, address: string, chainId: number): { via: string; node
         node: (method, params) => client.read(method, params, chainId),
         all: (asks) => createEmbeddedWalletApi(api.read()).readAll(asks, chainId),
       };
+  }
+  const byUs = goesThroughUs(get, address, chainId);
+  if (byUs === 'loading') return 'loading';
+  if (byUs) {
+    const { read, readAll } = createEmbeddedWalletApi(api.read());
+    return { via: 'brought', node: (method, params) => read(method, params, chainId), all: (asks) => readAll(asks, chainId) };
   }
   const now = get(walletNow);
   if (now.connected && now.address?.toLowerCase() === address && now.chainId === chainId) {
@@ -263,15 +270,18 @@ export function wallet(get: Get): Network[] {
   const read = walletReads(get);
   if (read === null) return [];
   const { up, chains } = read;
+  const hands = get(handsIn);
   return chains.map(({ chainId, state, sure, listed }): Network => {
     const { name } = networkLabel(chainId);
     const gas = nativeCurrency(chainId);
+    const byUs = has(hands) && hands.value?.brought && hands.value.chainId === chainId ? hands.value.token : null;
     const none = (coins: Network['coins']): Network => ({
       chainId,
       name,
       coins,
       unread: [],
       gas: gas?.symbol ?? null,
+      ...(byUs ? { byUs } : {}),
       ...(up?.venue.practice ? { play: true } : {}),
     });
     if (!has(state) || sure === null) return none(state as Network['coins']);
