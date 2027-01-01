@@ -1,6 +1,4 @@
 const ph = await open('phone'); const p = ph.page;
-await p.reload(); await p.waitForTimeout(6000);
-await ph.go('/money'); await p.waitForTimeout(4000);
-await p.getByRole('button', { name: /^Protected money/ }).first().click(); await p.waitForTimeout(7000);
-await ph.snap('110-phone-protected');
-return [(await p.locator('body').innerText()).slice(-900).replace(/0x[0-9a-fA-F…]+/g,'<a>'), await kit.pressable(p).then(x=>x.slice(-800).replace(/0x[0-9a-fA-F…]+/g,'<a>'))];
+await p.getByRole('button', { name: 'Create main key' }).click(); await p.waitForTimeout(8000);
+await ph.snap('111-mainkey');
+return [(await p.locator('body').innerText()).slice(-900).replace(/0x[0-9a-fA-F…]+/g,'<a>'), await kit.pressable(p).then(x=>x.slice(-600).replace(/0x[0-9a-fA-F…]+/g,'<a>'))];
