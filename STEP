@@ -1,2 +1,3 @@
 const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
-await page.getByRole('button',{name:/^Sending from trading costs/}).click(); await t.draws(60); print((await pane.innerText()).slice(0,900)); print((await kit.pressable(page)).slice(-1200));
+await t.go('/money'); await t.draws(60); await page.getByRole('button',{name:/Somebody new|^Pay somebody|^Send money/}).first().click(); await t.draws(60); await new Promise(r=>setTimeout(r,2000));
+print(page.url()); print((await page.locator('main').last().innerText()).slice(0,1200)); print((await kit.pressable(page)).slice(0,1200));
