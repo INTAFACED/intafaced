@@ -1,4 +1,4 @@
+await kit.clock('2027-02-01T20:00:00Z'); await kit.wait(45000);
 const o = globalThis.buyer, p = o.page;
-await p.getByRole('button', { name: 'Cancel membership' }).click(); await kit.wait(2500); print(await kit.pressable(p)); await o.snap('cancel-1');
-const yes = p.getByRole('button', { name: /cancel/i }).last(); const b = await yes.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await kit.wait(2500); await p.mouse.up(); await kit.wait(6000);
-print((await p.locator('body').innerText()).slice(0, 700)); await o.snap('cancel-2');
+await o.snap('ended'); print((await p.locator('body').innerText()).slice(0, 600));
+await t.snap('gp-7'); print('--leader\n' + (await page.locator('body').innerText()).slice(0, 900));
