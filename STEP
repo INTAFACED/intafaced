@@ -1,12 +1,14 @@
-const strip = (h) => h.replace(/<svg[\s\S]*?<\/svg>/g,'<svg/>').replace(/ style="[^"]*"/g,'').replace(/\s+/g,' ');
-const grab = (s) => page.evaluate((s) => [...document.querySelectorAll(s)].filter(e=>e.checkVisibility()).map(e=>e.outerHTML), s).then(a => a.map(strip));
-await page.keyboard.press('Escape'); await kit.wait(1500);
-print('POS', (await grab('table.openPositions')).join('\n').slice(0,4500));
-print('WALLET', (await grab('section.wallet')).join('\n').slice(0,1200));
-const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Open orders/ }); if (await tab.count()) { await tab.click(); await kit.wait(600); print('ORD', (await grab('table.openOrders')).join('\n').slice(0,3500)); }
-print('FORM', (await grab('form[aria-label^="Order for"]')).join('\n').slice(0,7000));
-await t.snap('desk2');
-print('REVIEW', await t.short('ETH', 500, { send: false }));
-print('DIALOG', (await grab('[role=dialog]')).filter(x=>!x.includes('boxMenu')).join('\n----\n').slice(0,4000));
-await t.snap('review');
-print(await kit.pressable(page));
+const got = [];
+page.on('request', (r) => { if (/\/venue\/(prepare|submit)$/.test(r.url())) got.push(r.url().split('/').pop() + ' ' + (r.postData()||'').slice(0, 2600)); });
+page.on('response', async (r) => { if (/\/venue\/(prepare|submit)$/.test(r.url())) got.push('-> ' + r.status() + ' ' + (await r.text().catch(()=> '')).slice(0, 1500)); });
+await page.keyboard.press('Escape');
+print(await t.long('SOL', 300, { limit: 140, stop: 130 }));
+print('1', got.splice(0).join('\n'));
+const tab = page.locator('[role="tab"]:visible').filter({ hasText: /^Open orders/ }); await tab.click().catch(()=>{});
+await page.getByRole('button', { name: /^Cancel SOL/ }).first().click(); await kit.wait(1500);
+const html = await page.evaluate(() => [...document.querySelectorAll('dialog')].filter(e=>e.open||e.checkVisibility()).map(e=>e.outerHTML.replace(/<svg[\s\S]*?<\/svg>/g,'<svg/>')).join('\n---\n').slice(0,3500));
+print('DIALOG', html);
+await t.snap('cancel');
+await page.locator('dialog.review .confirmFoot button').last().click().catch((e)=>print(kit.why(e))); await kit.wait(2500);
+print('2', got.splice(0).join('\n'));
+print(await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes('kept-trading-key')).map(([k, v]) => [k, v.replace(/0x[0-9a-f]{64}/g, '0x<64 hex>').slice(0, 500)])));
