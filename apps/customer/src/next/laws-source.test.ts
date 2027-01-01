@@ -1317,6 +1317,7 @@ live/market.ts
   .bid → bid | value.bid | value
   .bids → plain#0:value.bids ×2 | plain#0:value ×2
   .c → closePrice
+  .from → from
   .h → max#0:h | max#1:c | highPrice
   .high24h → high ×2
   .index → index
@@ -1338,7 +1339,6 @@ live/market.ts
   = → value
   =bookOf → plain#0:bids | plain#0:asks
   =comingFunding → funding
-  =covers → schedule.covers | session.value
   =facts → value.value | value
   =figures → price ×2
   =funding → funding.value | funding
@@ -1360,6 +1360,7 @@ live/market.ts
   =rows → data.value
   =sameListed → minOrderNotional ×2
   =since → value.value | value ×2
+  homeOf() → value
   sinceCloseOf() dec#0 → sinceClose.price
 live/markets/assets.ts
   .future → open
@@ -3629,6 +3630,7 @@ live/orders/turn.ts
   .size → size ×2
   .slip → preview.slip | slip
   .value → value ×2 | add#0:more | add#1:kept | preview.value
+  .worstEntry → intent.price
   =at → toStep#1:market
   =back → add#0:margin
   =bounds → price | intent.price
@@ -3645,12 +3647,14 @@ live/orders/turn.ts
   Est. entry → price
   Est. exit → preview.price
   Est. net PnL Est. PnL after close fee → earns.amount
-  If SL fills at # → stopReach.price
-  If SL fills at ## → stopReach.makes
+  If SL fills at # → reach.price | reach
+  If SL fills at ## → reach.makes | reach
   Leverage → leverage
-  Loss at worst entry → ifStop
+  Loss at worst entry → other.makes | other
+  PnL at worst entry → limit.makes | limit
   Reverse # → size
-  Stop loss # · Est. loss# → filled.ifStop | filled | ifStop
+  Stop loss # · Est. loss# → makes
+  Take profit # · Est. PnL# → makes
   Then open → size
   Worst entry → intent.price
   Worst exit → price
@@ -6507,6 +6511,7 @@ ui/desk/PriceFrom.tsx
 ui/desk/Review.tsx
    goes to the exchange. The one on our server stays as it is. → trigger ×3
    still waits. The rest is still open. Remainder unconfirmed. → preview.effect
+  #es## ## → stopResult
   , that loses about #, before fees. Sign in to → risk
   . Filled:# → filled
   .amount → fits | size
@@ -6648,6 +6653,7 @@ ui/desk/Review.tsx
   Stop on remainder → stopTo
   Take profit Take profit → makes
   Take profit on remainder → targetTo
+  Take profit → makes
   Take profit# → target ×2
   This doesn’t clear liquidation at . → trigger
   This exit waits for an entry fill. → stop | target | size
@@ -6664,7 +6670,7 @@ ui/desk/Review.tsx
   at# → price ×2
   away=<TrailField → away ×2
   className=<b → result
-  className=<span → earns.amount | makes ×3 | limit.makes | limit | amount | result
+  className=<span → earns.amount | makes ×5 | limit.makes ×2 | limit ×2 | amount | result
   closed → result
   disabled=<button → leverage | size
   doesn’t clear liquidation at → liquidation
@@ -6676,11 +6682,11 @@ ui/desk/Review.tsx
   left=<Rest → left
   name=#es## ## · what it covers → stays
   name=#es## ## → stop
-  name=<Pair → price | limit.price | limit
+  name=<Pair → price ×2 | limit.price ×2 | limit ×2
   name=Break-evenStop loss # · Est. loss## ## , about → at
   name=If SL fills at ## → price
   ng · Active · Active Checking Unconfirmed uncovered · Active → words
-  nown until fill Unknown of Remove Unknown until fill Unknown → stop | target
+  nown until fill Unknown of Remove Unknown until fill Unknown → stop ×2 | makes | target ×2 | limit ×2 | limit.makes
   of # → size
   onChange=<input → target ×2
   onChange=Margin mode → target.value | target
@@ -7636,7 +7642,7 @@ ui/desk/parts/Equity.tsx
   =span → max·0.01
   Equity over 24 hours, low# → low
 ui/desk/parts/Exposure.tsx
-  =exchange → open
+  =exchange → open ×2
   =more → exits.stop
   =pending → value
   =row → value
@@ -8877,7 +8883,7 @@ ui/follow/words.ts
   , a stop loss # away → stop
   , or # on your money. → onYourMoney ×2
   , since #, the price → from
-  .amount → amount
+  .amount → noBetter#0:amount | amount
   .known → gain | least
   .least → sub#0:least | sub#1:of
   .most → sub#0:most | sub#1:of
@@ -8886,6 +8892,7 @@ ui/follow/words.ts
   .tone → short
   =after → seconds
   =all → from | to | range.least | range.most
+  =amounts → amount
   =at → add#0:at | add#1:amount
   =begins → sub#0:began | sub#1:money
   =costs → noLess#0:of
@@ -8899,7 +8906,7 @@ ui/follow/words.ts
   =isOpen → least | most
   =late → seconds
   =least → mul·floor | mul#0:money
-  =made → sub#0:inBitcoin | sub#1:money
+  =made → sub#0:of | sub#1:money ×2 | sub#0:inBitcoin
   =partWords → div·floor | sub#0:end | sub#1:of | div#1:of
   =percent → money· | signed
   =pulls → abs#0:amount ×3
@@ -8913,6 +8920,7 @@ ui/follow/words.ts
   =took → most
   =usedUp → began | add#0:began | add#1:amount
   =way → worse
+  =whole → sub#0:left | sub#1:began
   Bitcoin return .says → made
   Closed trades .value → orders.closed
   Funding paid → funding
@@ -14275,7 +14283,7 @@ live/lines/sold.ts → 7 | 7
 live/lines/urgent-notice.ts → 2 | 1
 live/lists-kept.ts → 1 | 0
 live/lists.ts → 4 | 5
-live/market.ts → 44 | 10
+live/market.ts → 47 | 11
 live/markets/assets.ts → 2 | 0
 live/markets/away.ts → 7 | 0
 live/markets/day.ts → 2 | 0

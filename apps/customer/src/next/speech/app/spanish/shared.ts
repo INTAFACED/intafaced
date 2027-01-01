@@ -1337,7 +1337,7 @@ export default {
   'Add to watchlist': 'Añadir a la lista de seguimiento',
   'Add a bill and its amount counts as safe money until it’s paid.':
     'Añade una factura y su importe cuenta como dinero a salvo hasta que se pague.',
-  'Amount to keep out of trading': 'Cantidad para mantener fuera del trading',
+  'Keep out of trading': 'Mantener fuera del trading',
   'The safe money outside trading is unknown right now.': 'Ahora no se sabe cuánto dinero a salvo hay fuera de trading.',
   'Already hold dollars?': '¿Ya tienes dólares?',
   'Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.':
