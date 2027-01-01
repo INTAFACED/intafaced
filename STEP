@@ -1,0 +1,6 @@
+await t.go('/trade/futures?symbol=BTC-PERP')
+await page.waitForTimeout(800)
+print(await t.long('BTC',1000))
+await t.snap('opened')
+print(await t.close('BTC',{send:false}))
+await t.snap('close')
