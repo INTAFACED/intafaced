@@ -39,6 +39,7 @@ it('names each thing at each price once, and never what was no sale', () => {
       sold('Flat white', '5'),
       sold('Lost', '9', { stray: true }),
       sold('Course', '80', { kind: 'member' }),
+      sold('Order 16', '19.9', { web: true }),
       sold('Odd', '1.234567'),
     ]),
   ).toEqual([

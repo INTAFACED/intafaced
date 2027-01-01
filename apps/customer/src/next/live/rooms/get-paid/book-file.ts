@@ -1,11 +1,17 @@
 /** The book of whoever sells, for a spreadsheet: one line for each payment and one for each refund. */
 import type { Book, BookLine } from '@intafaced/get-paid-contract';
 import { deviceTimeZone, wallClock } from '../../../../shared/time.ts';
-import { add, sub } from '../../../base/dec.ts';
+import { add, sub, plain } from '../../../base/dec.ts';
 import { sheet } from '../../money/files.ts';
 
 const two = (n: number): string => String(n).padStart(2, '0');
 const DID: Record<BookLine['did'], string> = { sale: 'Sale', refund: 'Refund', other: 'Sent without a purchase' };
+
+/** With its cents, as every line of a book has them. A finer amount keeps each digit. */
+const cents = (sum: string): string => {
+  const [whole = '0', part = ''] = plain(sum).split('.');
+  return `${whole}.${part.padEnd(2, '0')}`;
+};
 
 /** `notReal`: the money of this account came from us, and whoever gets the file sees only the file. */
 export function bookFile({ lines, got, back, net }: Book, notReal: boolean, zone = deviceTimeZone()): string {
@@ -24,9 +30,9 @@ export function bookFile({ lines, got, back, net }: Book, notReal: boolean, zone
       one.invoice,
       one.who,
       one.how === 'card' ? 'Card' : 'Wallet',
-      came,
-      went,
-      soFar,
+      cents(came),
+      cents(went),
+      cents(soFar),
       one.final ? 'Confirmed' : 'Confirming',
       one.id,
       one.of,
@@ -54,7 +60,7 @@ export function bookFile({ lines, got, back, net }: Book, notReal: boolean, zone
       'Transaction',
     ],
     ...rows,
-    ['', '', 'Total', '', '', '', '', '', got, back, net, '', '', '', ''],
+    ['', '', 'Total', '', '', '', '', '', cents(got), cents(back), cents(net), '', '', '', ''],
     ...(notReal ? [[], ['The money here came from us to try things out. It isn’t real money.']] : []),
   ]);
   // Without it a spreadsheet reads "Café" as something else.

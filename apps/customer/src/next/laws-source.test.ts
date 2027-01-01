@@ -4646,6 +4646,7 @@ live/rooms/card/sale.ts
   =open → value
 live/rooms/get-paid/book-file.ts
   =came → amount
+  =cents → plain#0:sum
   =rows → month | hour | did
   =soFar → add#0:soFar | add#1:came | sub#1:went
   =went → amount

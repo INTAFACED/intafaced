@@ -17,7 +17,7 @@ export function WebPage(): JSX.Element {
   return (
     <div className="gr two gr-web">
       <div className="gr-col">
-        <Box className="gr-main gr-list">
+        <Box className="gr-main">
           <header className="gr-top">
             <button type="button" className="m-copy" onClick={() => to('')}>
               ← Get paid
@@ -26,14 +26,18 @@ export function WebPage(): JSX.Element {
           <h2 className="gr-asks">Online shop</h2>
           {orders === undefined ? <p className="rk-note">{read.is === 'unknown' ? read.why : 'Loading orders'}</p> : null}
           {orders?.length === 0 ? <p className="rk-note">Orders from your online shop appear here, paid and unpaid.</p> : null}
-          {orders?.map((o) => (
-            <OrderRow
-              key={`${o.shop.id} ${o.order}`}
-              order={o}
-              shop={(shops?.length ?? 0) > 1}
-              {...(o.payment === null ? {} : { press: () => to(`paid-${o.code}.${o.payment}`) })}
-            />
-          ))}
+          {orders?.length ? (
+            <div className="gr-orders">
+              {orders.map((o) => (
+                <OrderRow
+                  key={`${o.shop.id} ${o.order}`}
+                  order={o}
+                  shop={(shops?.length ?? 0) > 1}
+                  {...(o.payment === null ? {} : { press: () => to(`paid-${o.code}.${o.payment}`) })}
+                />
+              ))}
+            </div>
+          ) : null}
         </Box>
       </div>
       <div className="gr-col">
@@ -48,7 +52,7 @@ export function WebPage(): JSX.Element {
 }
 function OrderRow({ order: o, shop, press }: { order: WebOrder; shop: boolean; press?: () => void }): JSX.Element {
   const isIn = o.state === 'paid' || o.state === 'received',
-    gone = isIn && o.givenBack === o.received;
+    gone = o.state === 'over' || (isIn && o.givenBack === o.received);
   return (
     <button type="button" className="gr-row" disabled={!press} onClick={press}>
       <i className="rk-dot" aria-hidden>
@@ -59,7 +63,7 @@ function OrderRow({ order: o, shop, press }: { order: WebOrder; shop: boolean; p
         <small>{[orderSays(o), shop ? o.shop.name : null].filter(Boolean).join(' · ')}</small>
       </span>
       <span className="much">
-        <b className={isIn && !gone ? 'in' : 'none'}>{sum(o.amount)}</b>
+        <b className={gone ? 'none' : isIn ? 'in' : undefined}>{sum(o.amount)}</b>
         <small>{timeOf(o.paidAt ?? o.at)}</small>
       </span>
     </button>

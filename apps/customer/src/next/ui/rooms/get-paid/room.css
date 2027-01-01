@@ -575,6 +575,10 @@
     font-size: var(--rk-small);
   }
 }
+.gr-orders {
+  display: grid;
+  margin: 0 -10px -8px;
+}
 .gr-facts.gr-keys {
   gap: 12px;
   & > div {

@@ -23,8 +23,8 @@ export default {
   never: [
     'The payer signs exactly the amounts and days they read.',
     'The money goes straight from payer to seller, never through us.',
-    'A web shop’s key can ask for payments and read them. It can never move money.',
-    'The accountant’s file holds every payment and every refund once, and adds up to the cent.',
+    'A web shop’s key moves no money.',
+    'The accountant’s file misses nothing.',
     'What falls due while an account is frozen is never paid by itself later.',
     'A payment is known before it is signed, so it can’t be made twice.',
   ],
