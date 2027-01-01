@@ -1,5 +1,5 @@
-await page.getByRole('button', { name: 'Not now' }).click(); await page.waitForTimeout(1500);
-const p = await kit.pressable(page);
-await t.snap('till1');
-const inputs = await page.locator('input:visible, textarea:visible').evaluateAll(e => e.map(x => x.getAttribute('aria-label') || x.labels?.[0]?.innerText || x.placeholder));
-return { p: p.slice(0,1500), inputs, s: (await kit.squash(page.locator('body'))).slice(0,900) };
+await page.getByRole('textbox', { name: 'Amount in dollars' }).fill('18.93');
+await page.getByRole('textbox', { name: 'What for?' }).fill('Test lunch');
+await page.getByRole('button', { name: 'Show code' }).click(); await page.waitForTimeout(4000); await t.snap('till-code');
+const links = await page.locator('a[href], [data-link], code').evaluateAll(e=>e.map(x=>x.getAttribute('href')||x.textContent).filter(x=>/pay/i.test(x||'')));
+return { links, p: (await kit.pressable(page)).slice(0,1500), s: (await kit.squash(page.locator('body'))).slice(0,900) };
