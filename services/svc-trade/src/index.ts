@@ -249,7 +249,8 @@ const userVenueWiring = wireUserVenue({
   doorS2s,
   stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
 });
-registerNewOrdersStop(app, { stop: new SqlNewOrdersStop(sql), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+const newOrdersStop = new SqlNewOrdersStop(sql);
+registerNewOrdersStop(app, { stop: newOrdersStop, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
@@ -874,7 +875,12 @@ app.get('/ready', async (_req, reply) => {
     app.log.warn({ err }, 'not ready: the trade database did not answer');
     return reply.code(503).send({ ready: false, reason: 'the trade database did not answer' });
   }
-  return { ready: true };
+  // Nobody knows is a third answer: svc-edge tells people whether they can trade.
+  const newOrders = await newOrdersStop.stands().then(
+    (stopped) => (stopped ? 'stopped' : 'open'),
+    () => 'unknown',
+  );
+  return { ready: true, newOrders };
 });
 registerPublicRest(app, {
   markets: (limit) => trade.markets(limit),

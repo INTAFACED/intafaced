@@ -36,7 +36,7 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     /\b(?:help ?(?:centre|center|desk)|live chat|customer (?:service|support)|contact|write to us|complain(?:t)?|bug report|report a bug|feedback)\b/,
     ['do:letters', 'do:write', 'do:person'],
   ],
-  [/\b(?:outage|server status|is it down|status page|maintenance|down\?)/, ['do:status']],
+  [/\b(?:outage|server status|is it down|status page|maintenance|down\?)/, ['place:status']],
   [
     /\b(?:inbox|telegram|push(?: notice| notification)?s?|fill notices?|email (?:me|alerts?)|mobile alerts?)\b/,
     ['do:telling', 'do:read', 'place:account'],
