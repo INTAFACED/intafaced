@@ -1,5 +1,7 @@
 t = await open('phone'); const p = t.page;
 const body = async()=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
 const sheet = p.locator('aside.manual');
-await t.go('/home').catch(e=>print(e.message)); await p.waitForTimeout(2500); await t.snap('p09-home-open'); let s=await body(); print(s.slice(0,600));
-await p.getByRole('button',{name:/BTC|Bitcoin/}).filter({hasText:/Long|long/}).first().click().catch(e=>print(e.message.slice(0,600))); await p.waitForTimeout(2000); s=await body(); print('TRADE', s.slice(-600)); await t.snap('p10-trade');
+await p.getByRole('button',{name:'Move stop loss'}).click(); await p.waitForTimeout(2000); await t.snap('p11-stopform');
+print('marks', await p.locator('.manualMark').evaluateAll(a=>a.map(b=>b.getAttribute('aria-label')+' '+Math.round(b.getBoundingClientRect().width))));
+const m = p.getByRole('button',{name:'What is a stop loss?'}); if (await m.count()) { await m.first().click(); await p.waitForTimeout(1500); print('sheet', await sheet.locator('h1').innerText()); await p.goBack(); await p.waitForTimeout(1200); print('back sheet', await sheet.count(), (await body()).includes('Move stop loss')); }
+s = await body(); print(s.slice(-600)); print('Follows the price', s.includes('Follows the price'));
