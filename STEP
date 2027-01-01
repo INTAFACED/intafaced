@@ -4,18 +4,21 @@ const look = (p) => p.evaluate(() => {
   return { line: m(/From Trading (\$[\d,.]+)/), card: m(/Only you can take it out.{0,40}?Can (?:leave|move) now (\$[\d,.]+|Not known)/), limit: m(/(Exchange limit.{0,14})/), kept: m(/Kept back (\$[\d,.]+)/) };
 });
 const many = async (p, n, every) => { const got = []; for (let i = 0; i < n; i++) { got.push(await look(p)); await p.waitForTimeout(every); } const same = got.filter((g) => g.line && g.line === g.card).length; print(n + ' readings, equal ' + same + ', both there and different ' + got.filter((g) => g.line && g.card && g.line !== g.card).length + ', amounts ' + [...new Set(got.map((g) => g.card))].join(' ')); const odd = got.filter((g) => g.line !== g.card).slice(0, 6); if (odd.length) print(JSON.stringify(odd)); };
-await page.unroute('**/*').catch(() => {});
-const { askedFor } = await import(process.cwd() + '/tooling/walk/kit.mjs');
-let hits = 0;
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+await page.waitForTimeout(6000);
+const errs = new Set(); let hits = 0; const seenUrls = new Set();
+print(process.argv.join(' '), process.cwd(), Object.keys(kit).join(','));
+const dir = process.argv[1].replace(/[^/]+$/, '');
+const m = await import(dir + 'kit.mjs');
+print('door', m.here.door);
 await page.route('**/api/**', async (route) => {
   try {
-    const whole = await askedFor(route.request());
-    const body = String(whole.body).replace(/"withdrawable":"([\d.]+)"/g, (_, n) => { hits++; return `"withdrawable":"${(Number(n) + 1500).toFixed(2)}"`; });
+    const whole = await m.askedFor(route.request());
+    const body = String(whole.body).replace(/"withdrawable":"([\d.]+)"/g, (_, n) => { hits++; seenUrls.add(new URL(route.request().url()).pathname); return `"withdrawable":"${(Number(n) + 1500).toFixed(2)}"`; });
     await route.fulfill({ ...whole, body });
-  } catch { await route.abort().catch(() => {}); }
+  } catch (e) { errs.add(String(e).slice(0, 160)); await route.abort().catch(() => {}); }
 });
-await t.go('/trade/futures'); await t.go('/money');
 await page.waitForTimeout(12000);
-print('changed answers: ' + hits);
+print('changed answers: ' + hits, [...seenUrls].join(' '), [...errs].join(' | '));
 await many(page, 60, 400);
 await t.snap('limit-higher');
