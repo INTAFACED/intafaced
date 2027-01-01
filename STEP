@@ -1,5 +1,2 @@
-const ready = async (p, re, n = 30) => { for (let i = 0; i < n; i++) { if (re.test(await words(p))) return true; await kit.wait(700); } return false; };
-await page.getByRole('button', { name: 'Open the shop' }).click(); await kit.wait(3000); print('SHOP', (await words(page)).slice(50, 400));
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click({ timeout: 30000 }); await ready(page, /may not be/); print('SCAN', (await words(page)).slice(50, 400));
-await kit.wait(6000); print('GOT', JSON.stringify(kit.phone()).slice(-900));
-await page.goto(new URL('/my', page.url()).href).catch(() => {}); await t.go('/inbox').catch((e) => print('no inbox', String(e).slice(0, 200))); await kit.wait(2500); print('INBOX', page.url(), (await words(page)).slice(50, 900)); await t.snap('owner');
+const bells = await page.getByRole('button').evaluateAll((a) => a.map((b) => b.getAttribute('aria-label') || b.innerText).filter(Boolean).slice(0, 60)); print('BUTTONS', bells);
+await page.getByRole('button', { name: /Your account/ }).first().click(); await kit.wait(1500); print('ACCOUNT', (await words(page)).slice(0, 900));
