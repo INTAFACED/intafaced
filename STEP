@@ -1,8 +1,6 @@
-const dlg = async () => (await page.getByRole('dialog').allInnerTexts()).map(s=>s.replace(/\n+/g,' | ').slice(0,300));
+const dlg = async () => (await page.getByRole('dialog').allInnerTexts()).map(s=>s.replace(/\n+/g,' | ').slice(0,250));
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
 const half = page.getByRole('button',{name:'Close half of BTC'});
-const close = half.locator('xpath=..').getByRole('button',{name:/^Close$/});
-print(await close.count()); await close.first().click(); await page.waitForTimeout(1500); print('short Close', await dlg()); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-const box = await half.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(6000);
+const box = await half.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(6000); await page.mouse.up(); await page.waitForTimeout(6000);
 print('after hold Half', await dlg());
-await t.snap('d18-after-hold');
-print((await page.evaluate(()=>document.body.innerText.match(/Positions.{0,400}/s)?.[0].replace(/\n+/g,' | '))));
+print((await page.evaluate(()=>document.body.innerText.match(/Positions.{0,300}/s)?.[0].replace(/\n+/g,' | '))));
