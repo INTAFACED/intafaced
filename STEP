@@ -1,3 +1,0 @@
-const r=[];page.on('response',x=>{if(/bankPay\.till/.test(x.url()))r.push(x.status()+' '+x.url().split('/').pop().slice(0,60));});
-await t.go('/money');await page.goto('/my/till');await page.waitForTimeout(6000);
-print(r.join('\n'));print((await page.locator('main,body').first().innerText()).replace(/\n+/g,' | ').slice(0,400));
