@@ -45,7 +45,9 @@ it('no text that moves money says the opposite, and none is called like a coin',
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
       [/\b(buy|buys|buying|bought|buyer)\b/i, /\b(re)?compr(?!ob|ueb|end)/i],
-      [/\b(sell|sells|selling|sold|seller)\b/i, /\bv(e|i)nd(?!r)/i],
+      [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
+    ],
+    moves: readonly (readonly [RegExp, RegExp])[] = [
       [/\bwithdr[ae]w/i, /\bretir/i],
       [/\bdeposit/i, /\bdep[oó]sit/i],
       [/\bliquidat/i, /\bliquid/i],
@@ -54,6 +56,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
     wrong = rows.filter(
       ({ en, es }) =>
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
+        moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
         (!time.test(en) &&
           ['long', 'short'].some((side) => new RegExp(`\\b${side}s?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es))),
     );

@@ -10,7 +10,8 @@ const LETTERS = /\p{L}{2}/u;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
 const GAP = /\{(\w+)\}/g;
-const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
+/** A mark that only says where a long word may break is no letter. */
+const flat = (text: string): string => text.replaceAll('\u00ad', '').replace(/\s+/g, ' ').trim();
 
 // ---------------------------------------------------------------- days
 const DAYS: Readonly<Record<string, string>> = {
@@ -81,7 +82,8 @@ export function saidBy(list: Readonly<Record<string, string>>): Said {
     found = new Map<string, string | null>(),
     missed = new Set<string>(),
     told = new Set<string>();
-  for (const [english, says] of Object.entries(list)) {
+  for (const [key, says] of Object.entries(list)) {
+    const english = flat(key);
     if (!english.includes('{')) {
       exact.set(english, says);
       continue;
