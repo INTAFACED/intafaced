@@ -3,8 +3,8 @@ const eth=async(side)=>{await closeAll(); await t.go('/money'); await page.waitF
 const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);}; page.on('request',on);
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
-await page.getByRole('textbox',{name:'To',exact:true}).fill('0x000000000000000000000000000000000000dEaD'); await page.waitForTimeout(1500);
-await page.getByRole('textbox',{name:/They get/}).fill('3.21'); await page.waitForTimeout(3000);
-await t.snap('l-pay-form');
-const x=await page.locator('body').innerText(); const a=x.indexOf('They get'); print(x.slice(a-200,a+900));
-print((await page.getByRole('radio').allInnerTexts()).join('|'), (await page.getByRole('button').allInnerTexts()).filter(s=>/Review|Wallet|Trading|From|Pay|Send/i.test(s)).join('|').slice(0,500));
+await page.getByText('To an address',{exact:true}).last().click(); await page.waitForTimeout(3000);
+await t.snap('l-addr-form');
+const x=await page.locator('body').innerText(); const a=x.indexOf('To an address'); print(x.slice(a-100,a+900));
+const d=page.getByRole('dialog'); if(await d.count()) print('DIALOG',(await d.last().innerText()).slice(0,1200));
+print((await page.getByRole('textbox').evaluateAll(n=>n.map(e=>(e.labels?.[0]?.innerText||e.getAttribute('aria-label')||e.placeholder)))).join('|'));
