@@ -1,3 +1,17 @@
-const el = page.getByText(/Until now/).first();
-const d = await el.evaluate(e=>{const p=e.parentElement; return {text:p.textContent, cw:p.clientWidth, sw:p.scrollWidth, over:getComputedStyle(p).overflow, ws:getComputedStyle(p).whiteSpace}});
-return JSON.stringify(d)
+globalThis.trade = async (words) => {
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await t.ask(words); await t.draws(30);
+  await page.getByRole('button',{name:/^Review/}).click(); await t.draws(60);
+  await page.keyboard.press('Enter'); await t.draws(60);
+  const h = page.getByRole('button',{name:/Hold to|Keep holding/}).first();
+  const bb = await h.boundingBox();
+  await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+  await page.waitForTimeout(4000);
+  return await t.book();
+};
+await page.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{});
+const a = await trade('long $2000 ETH trail 2%');
+await kit.price('ETH', 3100); await page.waitForTimeout(5000);
+await kit.price('ETH', 3060); await page.waitForTimeout(5000);
+const b = await trade('long $1000 ETH trail 2%');
+return [a,b]
