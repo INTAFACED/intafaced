@@ -1,19 +1,11 @@
 const p = await home('phone'); const pg=p.page; const o=[];
 const bk=async()=>JSON.stringify((await kit.venueBook(user)).orders.filter(x=>x.status==='open').map(x=>[x.side,x.amount,x.price,x.trigger?.price]));
-for(let i=0;i<3;i++){ const c=pg.getByRole('button',{name:'Close this page'}); if(await c.count()) { await c.last().click().catch(()=>{}); await pg.waitForTimeout(700);} }
-await pg.getByRole('button',{name:/Markets/}).last().click(); await pg.waitForTimeout(1500);
-await pg.getByRole('button',{name:/^(E\s*)?(Ethereum|ETH)\b/}).first().click(); await pg.waitForTimeout(1500);
-await pg.getByRole('button',{name:/Sell 0\.202/}).first().click(); await pg.waitForTimeout(1200);
-await pg.getByRole('button',{name:'−2%'}).click(); await pg.waitForTimeout(600);
-await pg.getByRole('button',{name:/Review the new price/}).click(); await pg.waitForTimeout(2500);
-await p.snap('s-move-review');
-await pg.getByRole('button',{name:/hold/i}).last().click({delay:2500}); await pg.waitForTimeout(6000);
-await p.snap('s-moved'); o.push('after move '+await bk());
-o.push((await pg.locator('[role=dialog]').last().innerText()).slice(0,350));
-for(let i=0;i<3;i++){ const c=pg.getByRole('button',{name:'Close this page'}); if(await c.count()) { await c.last().click().catch(()=>{}); await pg.waitForTimeout(700);} }
-await pg.getByRole('button',{name:/Sell 0\.202/}).first().click(); await pg.waitForTimeout(1200);
-await pg.getByRole('button',{name:/Cancel it/}).click(); await pg.waitForTimeout(2500);
+await pg.goto(new URL('/home',pg.url()).href); await pg.waitForTimeout(5000);
+await pg.getByRole('button',{name:/Stop entry, sell/}).first().click(); await pg.waitForTimeout(1500);
+const c=pg.getByRole('button',{name:/Cancel it/}); if(!(await c.count())){ await p.snap('s-from-home'); return (await pg.getByRole('button').allInnerTexts()).slice(-12).join('|'); }
+await c.click(); await pg.waitForTimeout(2500);
 await p.snap('s-cancel-review');
 await pg.getByRole('button',{name:/hold/i}).last().click({delay:2500}); await pg.waitForTimeout(5000);
 await p.snap('s-cancelled'); o.push('after cancel '+await bk());
+o.push((await pg.locator('[role=dialog]').last().innerText()).slice(0,250));
 return o.join('\n');
