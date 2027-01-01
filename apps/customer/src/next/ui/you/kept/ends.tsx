@@ -15,7 +15,7 @@ export function Ends({ of, waits }: { of: Choice; waits: Offer['waits'] }): JSX.
         <span>
           <h2>If this happens</h2>
           <span className="y-key" aria-hidden>
-            <i className="got" /> money can leave <i className="rests" /> nothing leaves <i className="held" /> yours again
+            <i className="got" /> at risk <i className="rests" /> blocked <i className="held" /> yours again
           </span>
         </span>
         <span className="k-axis" aria-hidden>
@@ -32,7 +32,7 @@ export function Ends({ of, waits }: { of: Choice; waits: Offer['waits'] }): JSX.
           key={one.id}
           className={`k-end ${one.rests === null ? 'bad' : ''}`}
           role="img"
-          aria-label={`${one.name}. ${one.who}. ${one.all === null ? '' : `After ${long(one.all)} without them all of it can leave. `}${one.rests === null ? `It ${one.end === 'theirs' ? 'is theirs' : 'stays lost'}.` : one.rests ? `Nothing leaves for ${one.end}, then it is yours again.` : 'It is over at once.'}`}
+          aria-label={`${one.name}. ${one.who}. ${one.all === null ? '' : `After ${long(one.all)} without them, everything can be withdrawn. `}${one.rests === null ? `It is ${one.end === 'theirs' ? 'theirs' : 'lost for good'}.` : one.rests ? `Withdrawals are blocked for ${one.end}, then it is yours again.` : 'It ends immediately.'}`}
         >
           <span className="name">
             <Mark of={one.mark} />
@@ -46,7 +46,7 @@ export function Ends({ of, waits }: { of: Choice; waits: Offer['waits'] }): JSX.
             {one.leaks && of.dollarsADay !== null ? (
               <small className="k-much">
                 {cash(of.dollarsADay, false, 0)} a day
-                {one.all === null ? null : <b>after {long(one.all)} all of it</b>}
+                {one.all === null ? null : <b>all after {long(one.all)}</b>}
               </small>
             ) : null}
             {one.rests === null ? (

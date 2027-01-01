@@ -23,7 +23,7 @@ it('offers the same price for the rest only while the partial stop is confirmed'
     expect(coverOf(p).is).toBe('part');
     expect(coverAll(p)).toBeNull();
     expect(coversRest(p, coverAll(part)!)).toBe(false);
-    expect(edit(p)).toEqual({ now: undefined, part: null, changed: false, action: 'Stop loss not checked' });
+    expect(edit(p)).toEqual({ now: undefined, part: null, split: null, changed: false, action: 'Stop loss not checked' });
   }
   expect(edit(short({ stop: exit() }))).toMatchObject({ changed: false, action: 'Stop loss already set here' });
 });

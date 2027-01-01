@@ -2,7 +2,7 @@
 import { breakevenAt, fillChainFrom, fundingMatchesTrade, fundingUnclear } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
 import { settledOf } from '../fill-result';
-import { oursOn } from '../our-fee';
+import { oursOn, type OurWay } from '../our-fee';
 import { perObject } from '../store';
 import { dollarFee, feeForNext, groupRows } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
@@ -293,7 +293,7 @@ export const stillOf = (one: SoFar | null | undefined, position: VenuePosition):
 /** Our fee on a way out, in hundredths of a percent: never more than they agreed to, because our door sends it at that and asks for nothing first. */
 export function ourWayOut(
   { status, feeAgreed }: { status: Pick<VenueUp, 'builder'>; feeAgreed?: Facts['feeAgreed'] },
-  way: 'trade' | 'sale' = 'trade',
+  way: OurWay = 'trade',
 ): string | null {
   const [asked, agreed] = [oursOn(status, way), dec(feeAgreed ?? null)];
   return asked !== null && agreed !== null && compare(agreed, dec(asked) ?? ZERO) < 0 ? feeAgreed! : asked;

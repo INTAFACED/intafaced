@@ -94,3 +94,15 @@ it('the owner hears it when a limit is raised or payments go again, and nothing 
   await asks.day(null);
   expect((await kinds())[2]).toEqual(['higher_limit', '1000']);
 });
+
+// Catches: a question at a till that its card's owner hears twice, or that any other part of the app could put on somebody's phone.
+it('the owner of a shared card hears once that a payment waits for their yes', async () => {
+  const me = s.someone();
+  const now = await heard();
+  const question = { userId: me, key: 'spend:one:0', amount: '50' };
+  await s.door('people-pay').cardAsks(question);
+  await s.door('people-pay').cardAsks(question);
+  await expect(s.door('get-paid').cardAsks({ ...question, key: 'spend:two:0' })).rejects.toThrow();
+  while ((await now.tell()) > 0);
+  expect(now.of(me)).toMatchObject([{ kind: 'card_asks', amount: '50', holdsFrom: null }]);
+});

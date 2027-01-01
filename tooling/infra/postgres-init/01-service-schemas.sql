@@ -49,6 +49,16 @@ BEGIN
 END
 $$;
 
+-- What an idea trades with: beside svc_trade, in the same schema, without the right to raise a limit. svc-trade's migrations say what it may do.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'svc_trade_ideas') THEN
+    CREATE ROLE svc_trade_ideas LOGIN PASSWORD 'svc_trade_ideas';
+  END IF;
+  ALTER ROLE svc_trade_ideas SET search_path TO trade, public;
+END
+$$;
+
 -- The operator/admin role (apps/admin, migrations, reconciliation jobs) sees everything.
 DO $$
 BEGIN

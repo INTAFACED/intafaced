@@ -274,6 +274,17 @@ impl<'a> Custody<'a> {
             })
     }
 
+    /// Nothing of theirs lies in Spending: no coin, and no pot. False while the bank can't say, for then something may.
+    pub(crate) fn rests_nothing_of(&self, user: &str) -> bool {
+        self.partner.is_none_or(|partner| {
+            let state = partner.lock();
+            !state.down(user)
+                && state.book.accounts().iter().all(|(account, held)| {
+                    account.user_id != user || *held == service_kit::money::Amount::ZERO
+                })
+        })
+    }
+
     /// What somebody new could pay with: nothing yet, and a whole day's room for it. What leaves their wallet counts for that day too.
     pub(crate) fn before_first(&self, user: &str, now: Instant) -> Result<Room, Refusal> {
         let partner = match self.partner {

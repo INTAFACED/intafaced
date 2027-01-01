@@ -43,8 +43,6 @@ export default {
   'A {kind} covers the whole position. Close a part of the position instead.':
     'Un {kind} cubre toda la posición. Mejor cierra una parte de la posición.',
   'Say where it should go.': 'Di adónde debe ir.',
-  'A coin gets its stop and its target once it is yours. Leave them out, and set them then.':
-    'Una moneda recibe su stop y su objetivo cuando ya es tuya. Déjalos fuera y ponlos entonces.',
   'An order for a coin can wait for a price of its own, and for nothing else yet.':
     'La orden de una moneda puede esperar un precio propio, y por ahora nada más.',
   'Spread orders are only available for perpetuals.': 'Las órdenes repartidas solo están disponibles en perpetuos.',
@@ -59,7 +57,6 @@ export default {
     'Ahora no hay precio de {coin}, así que el tuyo no se puede comprobar. Inténtalo de nuevo en un momento.',
   'At {shown} it would {side} far past the price of now, {shown2}. Check the price, or {side2} at the price of now.':
     'A {shown} se trataría de {side} muy lejos del precio actual, {shown2}. Revisa el precio, o elige {side2} al precio actual.',
-  'The exchange takes prices between {shown} and {shown2} right now.': 'El exchange acepta ahora precios entre {shown} y {shown2}.',
   'The smallest order here is {shown} {coin}, worth at least {shown2} {quote}.':
     'La orden mínima aquí es de {shown} {coin}, con un valor de al menos {shown2} {quote}.',
   'The smallest order here is {shown} {coin}.': 'La orden mínima aquí es de {shown} {coin}.',
@@ -98,7 +95,7 @@ export default {
   '{wordsOf} It is post only: the exchange turns it down if it would trade at once.':
     '{wordsOf} Es solo maker: el exchange la rechaza si se ejecutaría al instante.',
   '{words} Nothing was sent.': '{words} No se envió nada.',
-  'The price moved before the exchange could fill it. Nothing was bought or sold.':
+  'Not filled: the price moved. Nothing was bought or sold.':
     'El precio se movió antes de que el exchange pudiera ejecutarla. No se compró ni se vendió nada.',
   'If anything still rests in {coinOf}, it stays.': 'Si todavía queda algo en espera en {coinOf}, se queda.',
   "{nameOf} wasn't sent.": '{nameOf} no se envió.',
@@ -115,12 +112,11 @@ export default {
     'Tu cuenta está bloqueada, así que su stop y su objetivo se quedan donde están. Todavía puedes cerrarla entera o una parte. No se envió nada.',
   'Your account is frozen, so the stop and target of an open trade stay. You can still close the trade, and take back orders that wait. Nothing was sent.':
     'Tu cuenta está bloqueada, así que el stop y el objetivo de una operación abierta se quedan. Todavía puedes cerrar la operación y retirar las órdenes en espera. No se envió nada.',
-  'This review is too old. Nothing was sent. Review it again.': 'Esta revisión es demasiado antigua. No se envió nada. Revísala de nuevo.',
   'What this would leave free in your account can’t be read right now.': 'Ahora no se puede leer qué dejaría esto libre en tu cuenta.',
   "This browser can't show what it sent before, so an order could go out twice. Nothing was sent.":
     'Este navegador no puede mostrar lo que envió antes, así que una orden podría salir dos veces. No se envió nada.',
   'Review this first. Nothing was sent.': 'Revisa esto primero. No se envió nada.',
-  'Connect the wallet you trade with first.': 'Conecta primero la billetera con la que operas.',
+  'Connect your trading wallet first.': 'Conecta primero la billetera con la que operas.',
   'Checking what is open in {coinOf}.': 'Comprobando qué hay abierto en {coinOf}.',
   'Checking what is open.': 'Comprobando qué hay abierto.',
   "Your account can't be read right now.": 'Ahora no se puede leer tu cuenta.',
@@ -160,7 +156,7 @@ export default {
   'The terms changed. Nothing was sent. {words} Review it again.':
     'Las condiciones cambiaron. No se envió nada. {words} Revísala de nuevo.',
   'Another wallet is connected now.': 'Ahora hay otra billetera conectada.',
-  'Another account stands here now.': 'Ahora hay otra cuenta aquí.',
+  'You switched accounts.': 'Cambiaste de cuenta.',
   'Something else was sent in {coin} while these orders were going out.': 'Se envió otra cosa en {coin} mientras salían estas órdenes.',
   "{words} Sent at {clock}, no answer yet. Don't send it again: we are asking the exchange.":
     '{words} Enviada a las {clock}, sin respuesta todavía. No la envíes de nuevo: estamos preguntando al exchange.',
@@ -323,12 +319,6 @@ export default {
   '{what} covers its {all}.': '{what} cubre sus {all}.',
   "{what} on the {all} that filled isn't confirmed.": '{what} sobre los {all} que se ejecutaron no está confirmado.',
   "{what} on its {all} isn't confirmed.": '{what} sobre sus {all} no está confirmado.',
-  'The {named} stand on the {shown} you keep, but the exchange would close this trade near {shown2}, before they are all reached.':
-    'Los {named} están puestos sobre los {shown} con los que te quedas, pero el exchange cerraría esta operación cerca de {shown2}, antes de que se alcancen todos.',
-  'The {named} stands on the {shown} you keep, but the exchange would close this trade near {shown2}, before they are all reached.':
-    'El {named} está puesto sobre los {shown} con los que te quedas, pero el exchange cerraría esta operación cerca de {shown2}, antes de que se alcancen todos.',
-  'The {named} stands on the {shown} you keep, but the exchange would close this trade near {shown2}, before it is reached.':
-    'El {named} está puesto sobre los {shown} con los que te quedas, pero el exchange cerraría esta operación cerca de {shown2}, antes de que se alcance.',
   'The {named} cover the {shown} you keep.': 'Los {named} cubren los {shown} con los que te quedas.',
   'The {named} cover its {shown}.': 'Los {named} cubren sus {shown}.',
   'The {named} covers the {shown} you keep.': 'El {named} cubre los {shown} con los que te quedas.',
@@ -375,8 +365,6 @@ export default {
     'Ahora no se conocen las comisiones, así que no se puede calcular lo que pueden perder estas órdenes. No se envió nada. Revísala de nuevo.',
   'With the fees of now these orders would lose {shown} {quote} at their stop, more than the {shown2} {quote2} you risk. Nothing was sent. Review it again.':
     'Con las comisiones actuales estas órdenes perderían {shown} {quote} en su stop, más de los {shown2} {quote2} que arriesgas. No se envió nada. Revísala de nuevo.',
-  'Once only {some} filled, the exchange would close the trade near {shown}, before your stop can fill.':
-    'Cuando solo {some} se haya ejecutado, el exchange cerraría la operación cerca de {shown}, antes de que tu stop pueda ejecutarse.',
   'You need {shown} {quote} more in your trading account for this size.':
     'Necesitas {shown} {quote} más en tu cuenta de trading para este tamaño.',
   'Choose a size for a ladder. This loss amount is for one order.':
@@ -414,8 +402,6 @@ export default {
   'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.':
     'Las órdenes se envían en secuencia. Si una se rechaza o no se confirma, las demás no se envían.',
   'A coin you own has no margin.': 'Una moneda que es tuya no tiene margen.',
-  'Your {coin} {side} shares the margin of your whole account, so all your free money holds it already.':
-    'Tu {coin} {side} comparte el margen de toda tu cuenta, así que todo tu dinero libre ya la sostiene.',
   "What this trade holds can't be read right now.": 'Ahora no se puede leer qué sostiene esta operación.',
   'Reading what this trade holds.': 'Leyendo qué sostiene esta operación.',
   '{coin} only lets you cancel orders right now.': 'Ahora {coin} solo te deja cancelar órdenes.',
@@ -427,16 +413,8 @@ export default {
     'Como máximo pueden salir {toCent} {asset}: el exchange quiere que queden {toCent2} {asset2} en esta operación.',
   'Nothing can come out now: the exchange wants {toCent} {asset} kept in this trade.':
     'Ahora no puede salir nada: el exchange quiere que queden {toCent} {asset} en esta operación.',
-  "Where the exchange would close this trade by force afterwards can't be told right now.":
-    'Ahora no se puede saber dónde cerraría después el exchange esta operación a la fuerza.',
-  'The exchange would then close this trade near {shown}, before your stop at {shown2} can fill.':
-    'El exchange cerraría entonces esta operación cerca de {shown}, antes de que tu stop a {shown2} pueda ejecutarse.',
   'Take the most margin out of {name}, up to {shown} {asset}.': 'Sacar el máximo margen de {name}, hasta {shown} {asset}.',
   'Take {shown} {asset} of margin out of {name}.': 'Sacar {shown} {asset} de margen de {name}.',
-  'Then no price can make the exchange close it by force.': 'Entonces ningún precio puede hacer que el exchange la cierre a la fuerza.',
-  'The exchange then closes it by force at {shown}.': 'El exchange la cierra entonces a la fuerza a {shown}.',
-  'The exchange then closes it by force at {shown}, where that is {shown2} now.':
-    'El exchange la cierra entonces a la fuerza a {shown}; ahora está a {shown2}.',
   '{what} went into your {name}': '{what} entraron en tu {name}',
   '{what} came out of your {name}': '{what} salieron de tu {name}',
   'the step is smaller than the smallest price step': 'el paso es menor que el paso de precio mínimo',
@@ -455,11 +433,10 @@ export default {
   'Your {coin} position is no longer open.': 'Tu posición de {coin} ya no está abierta.',
   'Your {coin} position went from {held} to {held2}.': 'Tu posición de {coin} pasó de {held} a {held2}.',
   'You have a {coin} position now: {held}.': 'Ahora tienes una posición de {coin}: {held}.',
-  'Your {coin} position has no {name} any more.': 'Tu posición de {coin} ya no tiene {name}.',
   'The {name} of your {coin} position went from {before} to {now}.': 'El {name} de tu posición de {coin} pasó de {before} a {now}.',
   'Your {coin} position has a {name} now, at {now}.': 'Tu posición de {coin} tiene ahora un {name}, a {now}.',
   'The leverage in {coinOf} went from {said} to {said2}.': 'El apalancamiento en {coinOf} pasó de {said} a {said2}.',
-  'The size went from {shown} to {shown2} {coinOf}.': 'El tamaño pasó de {shown} a {shown2} {coinOf}.',
+  'The size went from {from} to {to} {coin}.': 'El tamaño pasó de {from} a {to} {coin}.',
   'The price went from {shown} to {shown2}.': 'El precio pasó de {shown} a {shown2}.',
   'The fee went from {paysCents} to {paysCents2} {paidIn}.': 'La comisión pasó de {paysCents} a {paysCents2} {paidIn}.',
   '{coinOf} stays open: {why}': '{coinOf} sigue abierta: {why}',
@@ -832,12 +809,8 @@ export default {
     'Ya hay una orden en espera para cerrar {shown} {coin}. Esta añade otra.',
   '{length} orders wait already to close {shown} {coin}. This adds one more.':
     'Ya hay {length} órdenes en espera para cerrar {shown} {coin}. Esta añade otra.',
-  'The exchange would close this trade near {shown}, before your stop can fill.':
-    'El exchange cerraría esta operación cerca de {shown}, antes de que tu stop pueda ejecutarse.',
   'Stop close to liq. price {shown}. A day of fees can bring the liquidation in front of it.':
     'Stop cerca del precio de liq. {shown}. Un día de comisiones puede poner la liquidación por delante.',
-  'With this order the exchange would close the whole position near {shown}, before your stop at {shown2} can fill. Move that stop closer first, or take a smaller size.':
-    'Con esta orden el exchange cerraría toda la posición cerca de {shown}, antes de que tu stop a {shown2} pueda ejecutarse. Acerca primero ese stop, o usa un tamaño menor.',
   "What your {coin} trade has cost so far can't be read, so the price at which it loses nothing isn't known. Set the stop as a price.":
     'Ahora no se puede leer lo que tu operación de {coin} ha costado hasta ahora, así que no se conoce el precio al que no pierde nada. Pon el stop como precio.',
   "The exchange's fee isn't known right now, so this price can't be worked out. Set the stop as a price.":
@@ -867,8 +840,6 @@ export default {
     'Una orden repartida protegida necesita un mercado sin posición ni órdenes abiertas. Tus órdenes actuales se quedan como están.',
   'Spread is available for immediate market entries on perpetuals only.':
     'Repartir solo está disponible para entradas inmediatas a mercado en perpetuos.',
-  'Use a fixed stop price without targets and a size in coins or dollars.':
-    'Usa un precio de stop fijo sin objetivos y un tamaño en monedas o dólares.',
   'Choose 5 to 180 whole minutes and wait for the minimum size.': 'Elige entre 5 y 180 minutos enteros y espera el tamaño mínimo.',
   'For {pieces} pieces the minimum is {shown} {coinOf}. Increase size or shorten the time.':
     'Para {pieces} partes el mínimo es {shown} {coinOf}. Aumenta el tamaño o acorta el tiempo.',
@@ -897,6 +868,9 @@ export default {
   'can make your {side} smaller.': 'puede reducir tu {side}.',
   'This also stops your spread with {left} left to {side}. A piece already on its way may still fill.':
     'Esto también detiene tu orden repartida, con {left} por {side}. Una parte que ya esté en camino todavía puede ejecutarse.',
+  'This can also stop your spread with {left} left to {side}.': 'Esto también puede detener tu orden repartida, con {left} por {side}.',
+  'Removing the stop loss a spread was set with stops its remaining pieces.':
+    'Quitar el stop loss con el que se puso una orden repartida detiene sus partes restantes.',
   'The exchange takes one target here, for all of the trade.': 'El exchange acepta aquí un solo objetivo, para toda la operación.',
   'Set up to {MOST_TARGETS} targets.': 'Pon hasta {MOST_TARGETS} objetivos.',
   'Say how much of the trade {name} closes.': 'Di cuánto de la operación cierra {name}.',
@@ -935,12 +909,20 @@ export default {
   'Worst entry': 'Peor entrada',
   'The new position may fail to open after the close.': 'La nueva posición puede no abrirse después del cierre.',
   "The new {now} wasn't opened.": 'El nuevo {now} no se abrió.',
-  'Another account stands here now. Review it again.': 'Ahora hay otra cuenta aquí. Revísala de nuevo.',
+  'You switched accounts. Review it again.': 'Cambiaste de cuenta. Revísala de nuevo.',
   'Stopped. Nothing was sent.': 'Detenido. No se envió nada.',
   'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.':
     'Permite primero el trading en este navegador, solo esta vez. Puede operar por ti, y nunca retirar.',
   'Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.':
     'Tu cuenta está bloqueada, así que no empieza nada nuevo. Todavía puedes cerrar una operación y retirar una orden en espera.',
+  'Your account is frozen, so nothing new starts.': 'Tu cuenta está bloqueada, así que no empieza nada nuevo.',
+  'Your account is frozen, so this trade couldn’t be closed here. It stays open.':
+    'Tu cuenta está bloqueada, así que esta operación no se pudo cerrar aquí. Sigue abierta.',
+  'Your account is frozen, so nothing could be closed here. Your trades stay open.':
+    'Tu cuenta está bloqueada, así que no se pudo cerrar nada aquí. Tus operaciones siguen abiertas.',
+  'Your account is frozen, so nothing could be cancelled here. Nothing was sent.':
+    'Tu cuenta está bloqueada, así que no se pudo cancelar nada aquí. No se envió nada.',
+  'Your account is frozen, so this coin can’t be sold here.': 'Tu cuenta está bloqueada, así que esta moneda no se puede vender aquí.',
   'Every place for a device is taken. {name} has to be allowed again after this.':
     'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir {name} de nuevo.',
   'Every place for a device is taken. {name}, last used {when}, has to be allowed again after this.':
@@ -991,14 +973,13 @@ export default {
   'Your own pause after a loss still runs. Nothing was sent.': 'Tu propia pausa después de una pérdida sigue activa. No se envió nada.',
   'You reached your own loss limit for today. New trades open again {moment}. Nothing was sent.':
     'Alcanzaste tu propio límite de pérdida de hoy. Las operaciones nuevas se abren de nuevo {moment}. No se envió nada.',
-  'You turned it down in your wallet. Nothing was sent.': 'Lo rechazaste en tu billetera. No se envió nada.',
+  'Rejected in your wallet. Nothing was sent.': 'Lo rechazaste en tu billetera. No se envió nada.',
   'Another request is still open in your wallet. Nothing was sent.':
     'Todavía hay otra solicitud abierta en tu billetera. No se envió nada.',
   'its entry ended before it filled': 'su entrada terminó antes de ejecutarse',
   'it would have met an order of your own': 'se habría cruzado con una orden tuya',
   'there wasn’t enough free money for it': 'no había suficiente dinero libre para ella',
   'there was nothing left to close': 'no quedaba nada por cerrar',
-  'the exchange closed a trade by force': 'el exchange cerró una operación a la fuerza',
   'the exchange took this market away': 'el exchange retiró este mercado',
   'it would have filled at once': 'se habría ejecutado al instante',
   'the exchange doesn’t take that price': 'el exchange no acepta ese precio',

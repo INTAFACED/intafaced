@@ -9,36 +9,34 @@ import { Sum } from '../family.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { No, useGo, useHere } from './kit.tsx';
 import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
-import { keepSays, leavesSays, timeOf } from './says.ts';
+import { isGone, keepSays, leavesSays, notSentSays, timeOf } from './says.ts';
 
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
-export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet'>): boolean =>
-  c.wallet !== null && c.final && c.back === '0' && c.backComing === '0';
-const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came): string =>
+export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet' | 'toSend'>): boolean =>
+  c.wallet !== null && c.final && c.back === '0' && c.backComing === '0' && !c.toSend;
+const whereIs = ({ wallet, final, stray, from, back, backComing, left }: Came, spends: boolean | null): string =>
   stray
     ? `${from} sent this without a purchase. Refund it if you don’t know what it’s for.`
     : back !== '0' || backComing !== '0'
-      ? `${sum(left)} kept in ${wallet === null ? 'Spending' : 'your wallet'}.`
+      ? `${sum(left)} kept${wallet !== null || spends === false ? ' in your wallet' : spends ? ' in Spending' : ''}.`
       : wallet === null
-        ? 'Paid by card. In Spending.'
+        ? `Paid by card${spends === null ? '' : spends ? '. In Spending' : ', into your wallet'}.`
         : final
           ? 'In your wallet, confirmed.'
           : `In your wallet. ${MAY_BE_UNDONE}`;
 
 export function Receipt({ code, id }: { code: string; id: string }): JSX.Element {
-  const { engine, Box, to, trade } = useHere(),
+  const { engine, Box, to, trade, spends } = useHere(),
     now = useLive(engine.sale(code)),
-    came = known(now)?.came.find((c) => c.id === id);
+    sale = known(now),
+    came = sale?.came.find((c) => c.id === id),
+    bill = sale?.offer.invoice;
   if (!came)
     return (
       <div className="gr one">
         <Box>
           <p className="rk-note">
-            {now.is === 'unknown'
-              ? now.why
-              : known(now)
-                ? 'This payment no longer exists. The network reversed its block.'
-                : 'Loading payment'}
+            {now.is === 'unknown' ? now.why : sale ? 'This payment no longer exists. The network reversed its block.' : 'Loading payment'}
           </p>
           <button type="button" className="press quiet" onClick={() => to('')}>
             Get paid
@@ -46,7 +44,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
         </Box>
       </div>
     );
-  const gone = came.left === '0' && came.backComing === '0';
+  const gone = isGone(came);
   const keep = keepSays(came);
   return (
     <div className="gr two">
@@ -60,9 +58,10 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
           <div className="gr-sum">
             <h2>From {came.from}</h2>
             <Sum>{sum(came.amount)}</Sum>
-            <p className="rk-note">{gone ? 'Fully refunded.' : whereIs(came)}</p>
+            <p className="rk-note">{gone ? 'Fully refunded.' : whereIs(came, spends)}</p>
           </div>
           <dl className="gr-facts">
+            {bill ? <Fact name="Invoice">{`${bill.number} · ${bill.to}`}</Fact> : null}
             <Fact name="For">{came.for}</Fact>
             <Fact name="Date">{timeOf(came.at)}</Fact>
             {came.back !== '0' ? (
@@ -101,7 +100,9 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
         ) : null}
         {gone ? null : came.wallet === null ? (
           <Box title="Refund">
-            <p className="rk-note">Paid by card, so the refund goes to the card. Refund it in Take a payment.</p>
+            <div className="gr-in">
+              <p className="rk-note">Paid by card, so the refund goes to the card. Refund it in Take a payment.</p>
+            </div>
           </Box>
         ) : (
           <GiveBack came={came} />
@@ -123,7 +124,31 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
     [text, type] = useState(left),
     { busy, no, run } = useGo(),
     valid = /^\d{1,12}(\.\d{1,6})?$/.test(text) && !/^0+(\.0+)?$/.test(text) && cmp(text, left) <= 0;
+  if (came.toSend) {
+    const { amount, over } = came.toSend;
+    return (
+      <Box title="Refund">
+        <div className="gr-in">
+          <p className="rk-note">{notSentSays(came.toSend)}</p>
+          {over ? null : (
+            <Hold off={busy} go={() => void run(() => engine.sendBack(came))}>
+              {busy ? 'One moment' : `Hold to send ${sum(amount)}`}
+            </Hold>
+          )}
+          <No words={no} />
+        </div>
+      </Box>
+    );
+  }
   if (left === '0') return <></>;
+  if (came.ownBack && !came.final)
+    return (
+      <Box title="Refund">
+        <div className="gr-in">
+          <p className="rk-note">You can refund this in a few minutes, once the payment is confirmed for good.</p>
+        </div>
+      </Box>
+    );
   if (!on)
     return (
       <Box title="Refund">

@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { add } from '../../../base/dec';
 import type { Group } from '../../../plug/rooms/group';
-import { costsOf, exactly, earns, joined, percentOf, signs, without } from './parts';
+import { costsOf, exactly, earns, joined, signs, without } from './parts';
+import { percentOf } from '../family';
 
 const group = (leader: string, ours: string, alone: string, most = alone): Group => ({
   code: 'F3VgSKeCTZf1anc5',

@@ -1,4 +1,5 @@
 /** What the room says about following somebody with practice money: what a yes is about, what the copy does, and how it went. */
+import { madeCents } from '../../base/also-said.ts';
 import { noBetter, noLess } from '../../base/cents.ts';
 import { abs, add, cmp, mul, sign, sub } from '../../base/dec.ts';
 import { price } from '../../base/format.ts';
@@ -7,7 +8,7 @@ import type { AloneHeld } from '../../plug/alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from '../../plug/follow.ts';
 import type { FollowCopy, NotCopied, TheirTrade } from '../../plug/follow-copy.ts';
 import { when } from '../columns/kit.tsx';
-import { day, dollars, late, many, percent, rangeWords } from './words.ts';
+import { costs, day, dollars, late, many, percent, rangeWords } from './words.ts';
 
 export const COPY_TITLE = 'Copy trader';
 /** Just begun, or its service just started: it asks for them at once, and an answer comes in seconds. */
@@ -28,8 +29,8 @@ export function notYet(look: FollowLook, now: Time): { readonly words: string; r
   if (look.never) return { words: look.never, tries: [] };
   if (look.terms.atStart === 'join')
     return {
-      words: 'A copy never joins trades they are in already, so look at them without that first.',
-      tries: [{ says: 'Without their open trades', set: { atStart: 'leave' } }],
+      words: 'A copy doesn’t enter positions that are already open. Run the estimate without them first.',
+      tries: [{ says: 'Exclude open positions', set: { atStart: 'leave' } }],
     };
   if (look.terms.stop === null)
     return {
@@ -39,7 +40,7 @@ export function notYet(look: FollowLook, now: Time): { readonly words: string; r
   if (now - readAt > OLD_MS)
     return {
       words: `Last updated ${day(readAt)}. Refresh before copying.`,
-      tries: [{ says: 'Read again', set: 'again' }],
+      tries: [{ says: 'Refresh', set: 'again' }],
     };
   return null;
 }
@@ -47,29 +48,28 @@ export function notYet(look: FollowLook, now: Time): { readonly words: string; r
 /** What the answer holds against them, and the yes it needs by name. Null: it was a sure gain, and the press itself is the yes. */
 export function askFirst(a: FollowAnswer): { readonly says: string; readonly yes: string } | null {
   if (a.elsewhere.length > 0)
-    return { says: 'They made no trade from this address in this time.', yes: 'I know that they trade from another account' };
+    return { says: 'No trades from this address in this period.', yes: 'I understand that they trade from another account' };
   if (a.verdict === 'cannot' || !a.between)
-    return { says: 'Nobody can say what following them would have left you.', yes: 'I know that nobody can say' };
+    return { says: 'The result of copying this trader is unknown.', yes: 'I understand that the result is unknown' };
   const end = `${dollars(a.money)} would have become ${rangeWords(a.between)}`;
-  if (a.verdict === 'less') return { says: `You would have lost money: ${end}.`, yes: 'I know that it lost money' };
+  if (a.verdict === 'less') return { says: `You would have lost money: ${end}.`, yes: 'I understand that it lost money' };
   if (a.few)
     return {
-      says: `${a.orders ? `Only ${many(a.orders.closed, 'finished trade')}` : 'Too few trades'}, so what they made may just as well be luck.`,
-      yes: 'I know that it may be luck',
+      says: `${a.orders ? `Only ${many(a.orders.closed, 'closed trade')}` : 'Too few trades'}. The result may be luck.`,
+      yes: 'I understand that it may be luck',
     };
-  if (a.verdict === 'unclear')
-    return { says: `Nobody can say whether it was a gain or a loss: ${end}.`, yes: 'I know that it may be a loss' };
+  if (a.verdict === 'unclear') return { says: `Gain or loss unclear: ${end}.`, yes: 'I understand that it may be a loss' };
   return null;
 }
 /** All that the yes is about, in sentences. A piece between two stars is lit. */
 export function doesWords(t: FollowTerms, { mostLoss, sharpest }: Pick<FollowAnswer, 'mostLoss' | 'sharpest'>): readonly string[] {
   return [
     `Copy *new* trades *as soon as they are known*, mostly within seconds.${t.delaySeconds ? ` The estimate assumed ${late(t.delaySeconds)}.` : ''} Existing positions are excluded.`,
-    `*No borrowed money.* All copied positions together never cost more than *${dollars(t.money)}*, even where the trader borrows. At two and a half times that value, a part is sold.`,
+    `*No leverage.* Copied positions together never cost more than *${dollars(t.money)}*, even if the trader uses leverage. If their value reaches 2.5 times that, part is sold.`,
     ...(t.stop === null ? [] : [`Every order has a stop loss *${percent(t.stop)} away*.`]),
-    `At a loss of *${dollars(mul(t.money, mostLoss, 'floor'))}*, copying stops permanently and all copied positions close.`,
+    `At a loss of *${costs(mul(t.money, mostLoss, 'ceil'))}*, copying stops permanently and all copied positions close.`,
     // A stop is no promise: how far a price really went in one hour says what can lie beyond it.
-    `A gap past a stop loss can increase losses up to the full *${dollars(t.money)}* allocation. ${sharpest ? `While they traded, a price in their markets moved by up to *${percent(sharpest.part, { up: true })} in one hour* (${sharpest.coin}, ${day(sharpest.at)}). The next jump can be larger.` : 'How far prices jumped in their markets isn’t known.'}`,
+    `A gap past a stop loss can increase losses up to the full *${dollars(t.money)}* allocation. ${sharpest ? `While they traded, a price in their markets moved by up to *${percent(sharpest.part, { up: true })} in one hour* (${sharpest.coin}, ${day(sharpest.at)}). The next jump can be larger.` : 'The largest price jump in their markets is unknown.'}`,
     'If the trader may have exited, the copied position closes.',
   ];
 }
@@ -81,16 +81,22 @@ export function copyHead(c: FollowCopy): {
   readonly tone: '' | 'up' | 'down';
   readonly ends: string;
 } {
-  if (c.state === 'waiting') return { begins: 'It waits for', lit: 'your wallet', tone: '', ends: '.' };
-  if (c.began === null) return { begins: '', lit: 'It never traded', tone: '', ends: '.' };
-  if (!c.made) return { begins: 'What it made', lit: 'can’t be read right now', tone: '', ends: '.' };
-  // Cut toward less, as the money it brings back is: a loss never reads smaller than it is, and the two add up to what it got.
-  const total = noBetter(c.made.total),
-    is = sign(total);
+  if (c.state === 'waiting') return { begins: 'Waiting for', lit: 'your wallet', tone: '', ends: '.' };
+  if (c.began === null) return { begins: '', lit: 'Never traded', tone: '', ends: '.' };
+  if (!c.made) return { begins: 'PnL', lit: 'can’t be read right now', tone: '', ends: '.' };
+  const total = madeCents(c, c.made.total),
+    is = sign(total),
+    // What is still open there goes on making and losing money, whoever closes it.
+    begins = c.state === 'over' && c.holds?.length === 0 ? 'Final PnL' : 'PnL to date';
   if (is === 0)
-    return { begins: 'It made', lit: c.state === 'over' ? 'nothing' : 'nothing yet', tone: '', ends: ` on ${dollars(c.terms.money)}.` };
+    return {
+      begins,
+      lit: dollars(total),
+      tone: '',
+      ends: ` on ${dollars(c.terms.money)}.`,
+    };
   return {
-    begins: c.state === 'over' ? 'Final PnL' : 'PnL to date',
+    begins,
     lit: `${is > 0 ? '+' : '−'}${dollars(abs(total))}`,
     tone: is > 0 ? 'up' : 'down',
     ends: ` on ${dollars(c.terms.money)}.`,
@@ -100,14 +106,14 @@ export function copyHead(c: FollowCopy): {
 export function copyNow(c: FollowCopy, now: Time): string {
   if (c.state === 'waiting') return 'Copying starts after your final signature.';
   if (c.state === 'over')
-    return `It is over${c.ended ? ` since ${when(c.ended)}` : ''}.${c.why ? ` ${c.why}` : ''}${c.closing ? ' What it held is still being closed.' : ''}${c.needsThem ? ' It can’t close what it holds any more. Only your own wallet can.' : ''}`;
+    return `Copying ended${c.ended ? ` ${when(c.ended)}` : ''}.${c.why ? ` ${c.why}` : ''}${c.closing ? ' Positions are still closing.' : ''}${c.needsThem ? ' The copy can’t close its positions any more. Close them from your wallet.' : ''}`;
   if (c.permission?.over)
-    return `Trading permission ended ${when(c.permission.until)}. Nothing opens or closes until you renew it, also when the trader exits. ${stopsWords(c.holds)}`;
+    return `Trading permission ended ${when(c.permission.until)}. Nothing opens or closes until you renew it, even if the trader exits. ${stopsWords(c.holds)}`;
   const { sees } = c;
-  if (sees === null && c.began !== null && now - c.began <= ASKS_MS) return 'Copying is starting. Trader activity arrives in a moment.';
+  if (sees === null && c.began !== null && now - c.began <= ASKS_MS) return 'Copying is starting. Waiting for trader activity.';
   if (!sees?.opens)
     return `${sees ? `Trader activity can’t be read since ${when(sees.upTo)}` : 'Trader activity can’t be read right now'}. New positions are paused. ${stopsWords(c.holds)}`;
-  return `Copying active${c.began ? ` since ${when(c.began)}` : ''}.${c.permission?.renews ? ` The exchange lets it trade only until ${when(c.permission.until)}.` : ''}`;
+  return `Copying active${c.began ? ` since ${when(c.began)}` : ''}.${c.permission?.renews ? ` Trading permission ends ${when(c.permission.until)}.` : ''}`;
 }
 /** Only what the exchange has: a stop is promised for none that lacks one, and nothing is said of what nobody can read. */
 function stopsWords(holds: FollowCopy['holds']): string {
@@ -122,14 +128,14 @@ export const heldRow = (h: AloneHeld): { readonly name: string; readonly more: s
 });
 /** A trade of theirs that was left alone looks like a fault, unless the reason stands beside it. */
 const NOT_COPIED: Record<NotCopied, string> = {
-  before_you: 'left alone, they were in it before you came',
-  too_small: 'left alone, too small with your money',
-  limited: 'less than their part, your limits held it back',
-  money_unknown: 'left alone, nobody could say how big it was for them',
-  too_late: 'left alone, it was seen too late',
-  closed_here: 'left alone, yours was closed already',
-  missed: 'left alone, something they did in between couldn’t be seen',
-  no_market: 'left alone, it can’t be traded here, or not with a stop that far away',
+  before_you: 'not copied: open before you started',
+  too_small: 'not copied: below the minimum order for your amount',
+  limited: 'smaller copy: capped by your limits',
+  money_unknown: 'not copied: their account size was unknown',
+  too_late: 'not copied: seen too late',
+  closed_here: 'not copied: your position was already closed',
+  missed: 'not copied: some of their activity in between is missing',
+  no_market: 'not copied: not tradable here, or not with a stop loss that far away',
 };
 export const theirRow = (one: TheirTrade, now: Time): { readonly name: string; readonly more: string } => ({
   name: `${when(one.at)} ${one.side === 'buy' ? 'bought' : 'sold'} ${one.size} ${one.coin} at ${price(one.price, one.price)}`,
@@ -137,18 +143,25 @@ export const theirRow = (one: TheirTrade, now: Time): { readonly name: string; r
 });
 /** What the copy really did about it, and why not more. */
 function didWords({ did, why, isPassed, at }: TheirTrade, now: Time): string {
-  const traded = did?.size && sign(did.size) !== 0 ? `yours ${did.side === 'sell' ? 'sold' : 'bought'} ${did.size}` : null,
-    is = traded ?? (did?.isOnItsWay ? 'yours is on its way' : did?.size === null ? 'what yours did can’t be read right now' : null),
+  const traded = did?.size && sign(did.size) !== 0 ? `you ${did.side === 'sell' ? 'sold' : 'bought'} ${did.size}` : null,
+    is = traded ?? (did?.isOnItsWay ? 'your order is on its way' : did?.size === null ? 'your order can’t be read right now' : null),
     // Nobody knows yet whether it opened: then what held it back is said, and not that nothing came of it.
-    held = traded ? 'less than their part: ' : is ? 'held back by your limits: ' : 'nothing opened for it: ',
+    held = traded ? 'smaller copy: ' : is ? 'held back by your limits: ' : 'nothing opened: ',
+    nothing = now - at < ACTS_MS ? 'no order yet' : 'no change to your position',
     not = did?.words ? held + did.words : why && NOT_COPIED[why];
+  // "Smaller copy" is only true of something that traded.
+  if (!traded && why === 'limited' && !did?.words) return `${is ?? nothing}, held back by your limits`;
   if (is || not) return [is, not].filter(Boolean).join(', ');
-  if (isPassed) return 'their next one came right after it';
-  return now - at < ACTS_MS ? 'yours has done nothing so far' : 'yours stayed as it was';
+  if (isPassed) return 'superseded by their next trade';
+  return nothing;
 }
 /** Why it holds nothing. Somebody whose trader just traded and who reads "it waits for their next trade" thinks it is broken. */
 export const holdsNothing = (c: Pick<FollowCopy, 'state' | 'theirs'>): string =>
-  c.state === 'over' ? 'Nothing.' : c.theirs.length ? 'Nothing right now.' : 'Nothing yet. It waits for their next trade.';
+  c.state === 'over'
+    ? 'No open positions.'
+    : c.theirs.length
+      ? 'No open positions right now.'
+      : 'No open positions yet. Waiting for their next trade.';
 /**
  * Page, copy and every reason in whole cents that add up as they stand there: whoever checks them with a pencil gets the same. What was cut from each is
  * given back cent by cent where most was cut. A reason of less than a cent isn't told.
@@ -177,7 +190,7 @@ export function inCents(b: {
 /** Which time the page and the copy are laid side by side for. It ends with a full hour, so for a while it can lack the end of the copy itself. */
 export function upTo(b: { readonly from: Time; readonly until: Time }, ended: Time | null): string {
   const lacks = ended !== null && ended > b.until;
-  return `From ${when(b.from)} up to ${when(b.until)}.${lacks ? ` What came after that, also how it ended, is added after the next full hour.` : ''}`;
+  return `From ${when(b.from)} up to ${when(b.until)}.${lacks ? ` Later trades, including the close, are added after the next full hour.` : ''}`;
 }
 /** The difference in a sentence, in the same words whichever way it went. */
 export function apartBy(byPage: Dec, byCopy: Dec): string {

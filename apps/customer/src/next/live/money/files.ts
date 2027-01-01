@@ -16,7 +16,7 @@ function cell(value: string | null): string {
 export const sheet = (rows: readonly (readonly (string | null)[])[]) => `${rows.map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
 const iso = (at: Time) => new Date(at).toISOString();
 /** Whoever is handed the file sees only the file. So it says itself what the account says of its money, in the same words. */
-export const NOT_REAL = sheet([[], ['The money here came from us, to trade with at real prices. It isn’t real money.']]);
+export const NOT_REAL = sheet([[], ['This balance came from us and isn’t real money. Prices are real.']]);
 export const activityFile = ({ lines, sums, gaps }: Activity): string => {
   const known = (values: readonly (Dec | null)[]) => {
     const numbers = values.flatMap((value) => dec(value) ?? []);
@@ -107,7 +107,9 @@ export const statementFile = (one: Statement): string =>
     ['At the start', one.start],
     ['Deposits', one.in],
     ['Sent', one.out],
-    ...(one.apart === undefined ? [] : [['To and from sub-accounts, vaults, staking and loans, not counted here', one.apart]]),
+    ...(one.apart === undefined
+      ? []
+      : [['Transfers to and from sub-accounts, vaults, staking and loans, and to your main key', one.apart]]),
     ['Trading', one.trading],
     ['Coins', one.coins],
     ...(one.savings === undefined ? [] : [['Savings', one.savings]]),

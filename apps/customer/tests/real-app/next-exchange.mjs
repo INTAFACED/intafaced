@@ -171,8 +171,9 @@ const simulator = {
         feeAsset: f.feeAsset,
       }));
   },
-  /** Every walk here has a wallet of its own, which gave nothing yet. */
-  permissions: async () => [],
+  async permissions(owner) {
+    return (await venueRecord(owner, '/agents')).value.map((one) => one.address);
+  },
   funding: async () => 0n,
 };
 
@@ -185,7 +186,13 @@ export function exchangeOf(kind) {
   const lies = async (owner) => {
     const [positions, orders] = await Promise.all([read.positions(owner), read.orders(owner)]);
     const open = new Map(positions.map((one) => [one.symbol, toUnits(one.size)]));
-    const reach = (one) => (one.waits ? ' waits' : toUnits(one.size) < (open.get(one.symbol) ?? 0n) ? ' covers a part' : '');
+    /** Smaller than what is open leaves some of it bare. Larger is no harm as long as it can only close, so both are said. */
+    const reach = (one) => {
+      if (one.waits) return ' waits';
+      const [size, held] = [toUnits(one.size), open.get(one.symbol) ?? 0n];
+      const larger = size > held ? ` for ${plain(one.size)}` : '';
+      return `${size < held ? ' covers a part' : larger}${one.reduceOnly ? '' : ' and may open'}`;
+    };
     return {
       positions: positions.map((one) => `${one.side} ${plain(one.size)} ${one.symbol}`),
       exits: orders

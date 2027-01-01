@@ -1,6 +1,7 @@
 //! The plan lock serializes cancellation with dispatch. A separate partner
 //! journal survives a crash between a money move and saving its receipt.
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavailable, with};
+mod bill;
 mod wallet;
 use crate::automations::dated::{self, Decision};
 use crate::{
@@ -12,7 +13,7 @@ use crate::{
         door::{BILL, OVER_THE_DAY, TRANSFER},
         payouts_account,
     },
-    transfers::notices::BillExpired,
+    transfers::{notices::BillExpired, ports::Pauses},
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
@@ -39,7 +40,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,s.offer
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer)
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -56,7 +57,18 @@ const TELLS_MS: i64 = 1_800_000;
 pub(super) fn immediate(due: i64, at: i64) -> bool {
     due <= at.saturating_add(1_000)
 }
-const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped')";
+/// What still has to go out, or is on its way.
+const GOING: &str = "stage NOT IN ('arrived','cancelled','returned','stopped')";
+/// So many a round takes on, and so many that have arrived are asked about however much is going: one of them may have come back.
+const ROUND: i64 = 48;
+const ARRIVED_AT_LEAST: i64 = 8;
+const HOUR_MS: i64 = 3_600_000;
+/// How long after the partner said that a payment is still there it is asked again: the older, the less often, from an hour to a day.
+/// So one that came back is noticed within an hour on the first day, and always within a day.
+fn rests_for(arrived: Option<i64>, now: i64) -> i64 {
+    // Nobody said when it arrived: nothing tells how old it is, nor when it can't come back any more.
+    arrived.map_or(DAY, |at| (now.saturating_sub(at) / 24).clamp(HOUR_MS, DAY))
+}
 #[derive(PartialEq, Eq)]
 struct Order {
     id: String,
@@ -336,7 +348,8 @@ impl Order {
     fn save(&mut self, d: &Deps<'_>, stage: &str) -> Result<(), Refusal> {
         let retry = match stage {
             "reserved" => self.due.max(d.now().0.saturating_add(RETRY_MS)),
-            "arrived" => d.now().0.saturating_add(3600000),
+            // Until the partner has answered. `finish` knows more.
+            "arrived" => d.now().0.saturating_add(HOUR_MS),
             _ if self.code.is_some() => d.now().0.saturating_add(SHOP_RETRY_MS),
             _ => d.now().0.saturating_add(RETRY_MS),
         };
@@ -359,7 +372,9 @@ impl Order {
             if changed != 1 {
                 return Err(unavailable());
             }
-            if stage == "cancelled" && self.reference.is_some() {
+            // One that came back to their wallet can be paid again under its number.
+            let is_free = stage == "cancelled" || (self.wallet && stage == "returned");
+            if is_free && self.reference.is_some() {
                 tx.execute("UPDATE bank.received_invoices SET cancelled=true WHERE plan=$1::text::uuid AND user_id=$2",&[&self.plan,&self.user]).map_err(|e|pg(&e))?;
             }
             if self.wallet {
@@ -626,34 +641,53 @@ impl Order {
                 if load()? != *self || !checks.observed.current() {
                     return Err(unavailable());
                 }
-                let decision = checks.status(self.set_up.0, self.due, self.reviewed, d.now().0);
-                if decision == Decision::Unknown {
-                    return Err(unavailable());
+                let history = checks.history.as_ref().ok();
+                match self.verdict(d, history, allowed.and(checks.send.clone()))? {
+                    Verdict::Goes => Ok(()),
+                    Verdict::RanOut => self.expire(d),
+                    Verdict::Stops => self.save(d, "cancelling"),
                 }
-                // A stopped plan can still have a handoff that never reached
-                // this book. Only its confirmed cancel can release that debit.
-                if self.ran_out(decision) {
-                    self.expire(d)?;
-                } else if decision != Decision::Ready
-                    || self.too_late(d.now().0)
-                    || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
-                {
-                    self.save(d, "cancelling")?;
-                } else if let Err(reason) = allowed.and(checks.send.clone()) {
-                    // Only a definite refusal ends this instruction. Keep the
-                    // original reference for the next lookup after a lost read.
-                    if !is_sure_no(&reason) {
-                        return Err(reason);
-                    }
-                    self.save(d, "cancelling")?;
-                }
-                Ok(())
             })?;
         }
         if self.stage == "cancelling" {
             return self.confirm_stop(d, bank, &answer, head, None);
         }
         self.hand_over(d, bank, &answer, head, None)
+    }
+    /// Whether the partner may be asked to pay this now. The one rule for every way of paying, and it is asked right before the partner is.
+    /// An error: it can't be said right now, so nothing goes out and nothing is given up. The next round asks again.
+    fn verdict(
+        &self,
+        d: &Deps<'_>,
+        history: Option<&Pauses>,
+        allowed: Result<(), Refusal>,
+    ) -> Result<Verdict, Refusal> {
+        let history = history.ok_or_else(unavailable)?;
+        // The dates come from another clock, which can be a little ahead of ours.
+        let now = d.now().0.max(history.observed);
+        let decision = dated::decide(Some(history), self.set_up.0, self.due, self.reviewed, now);
+        let has_ended = history.periods.iter().all(|(_, end)| end.is_some());
+        if decision == Decision::Unknown || decision == Decision::Wait && has_ended {
+            return Err(unavailable());
+        }
+        // A stopped plan can still have a handoff that never reached
+        // this book. Only its confirmed cancel can release that debit.
+        if self.ran_out(decision) {
+            return Ok(Verdict::RanOut);
+        }
+        if decision != Decision::Ready
+            || self.too_late(d.now().0)
+            || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
+        {
+            return Ok(Verdict::Stops);
+        }
+        match allowed {
+            Ok(()) => Ok(Verdict::Goes),
+            // Only a definite refusal ends this instruction. Keep the
+            // original reference for the next lookup after a lost read.
+            Err(reason) if is_sure_no(&reason) => Ok(Verdict::Stops),
+            Err(reason) => Err(reason),
+        }
     }
     /// What the partner has under this number. Its book has to be the one that had it first.
     fn look_up(&self, d: &Deps<'_>, bank: &Bank) -> Result<(Json, Option<i64>), Refusal> {
@@ -713,6 +747,8 @@ impl Order {
         }
         if self.code.is_some() {
             bank.note_head(d, &self.plan, answer)?;
+        } else if self.wallet {
+            self.note_head(d, answer)?;
         }
         // A restored book can be missing an already accepted transfer. A
         // counter can grow back to the same height, so claim the reference
@@ -736,18 +772,19 @@ impl Order {
         }
         said
     }
-    /// How many payments the partner had then, and its own day. Nothing of a payment that isn't at a till, or hasn't gone yet.
+    /// How many payments the partner had then, and its own day. Nothing of a bill from Spending, or of a payment that hasn't gone yet.
     fn before_it_went(&self, d: &Deps<'_>) -> Result<(Option<i64>, Option<String>), Refusal> {
-        if self.code.is_none() {
-            return Ok((None, None));
-        }
+        let from = match (&self.code, self.wallet) {
+            (Some(_), _) => {
+                "SELECT head,sent_day FROM bank.shop_payments WHERE plan=$1::text::uuid"
+            }
+            (None, true) => "SELECT head,sent_day FROM bank.bank_orders WHERE plan=$1::text::uuid",
+            (None, false) => return Ok((None, None)),
+        };
         with(d.store(), |c| {
-            c.query_opt(
-                "SELECT head,sent_day FROM bank.shop_payments WHERE plan=$1::text::uuid",
-                &[&self.plan],
-            )
-            .map(|row| row.map_or((None, None), |r| (r.get(0), r.get(1))))
-            .map_err(|e| pg(&e))
+            c.query_opt(from, &[&self.plan])
+                .map(|row| row.map_or((None, None), |r| (r.get(0), r.get(1))))
+                .map_err(|e| pg(&e))
         })
     }
 
@@ -873,17 +910,29 @@ impl Order {
         }
         // Only a confirmed reply can end the ninety days of follow-up.
         // A gap in polling, even a long one, is not an answer from the bank.
-        if next == "arrived"
-            && self
+        if next == "arrived" {
+            let now = d.now().0;
+            let is_over = self
                 .arrived
-                .is_some_and(|at| d.now().0 >= at.saturating_add(90 * DAY))
-        {
-            return self.save_at(d, next, i64::MAX);
+                .is_some_and(|at| now >= at.saturating_add(90 * DAY));
+            let again = if is_over {
+                i64::MAX
+            } else {
+                now.saturating_add(rests_for(self.arrived, now))
+            };
+            return self.save_at(d, next, again);
         }
         self.save(d, next)
     }
 }
 
+/// What `Order::verdict` says of a payment that the partner hasn't got.
+enum Verdict {
+    Goes,
+    Stops,
+    /// Nobody could send it in its time.
+    RanOut,
+}
 /// They may not pay: frozen, locked or not allowed to. Anything else is an answer that got lost.
 fn is_sure_no(reason: &Refusal) -> bool {
     matches!(reason, Refusal::Bank(b) if matches!(b.row.code,
@@ -1244,13 +1293,23 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     let recovered = recover_cancelled(d);
     let now = d.now().0;
     let rows = with(d.store(), |c| {
-        c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE NOT o.wallet AND {ACTIVE} AND o.retry_ms<=$1
+        // First somebody who stands at a till, then whatever has waited longest, whoever is paid.
+        let mut rows = c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE NOT o.wallet AND {GOING} AND o.retry_ms<=$1
         AND (p.monthly_zone IS NULL OR o.stage <> 'waiting' OR NOT EXISTS (
             SELECT 1 FROM bank.bank_orders prior WHERE prior.plan=o.plan AND prior.occurrence=o.occurrence-1
             AND prior.stage='waiting' AND prior.due_ms>$1::bigint-86400000))
         AND ($2 OR (o.stage='cancelling' OR (o.stage IN ('waiting','reserved','submitting') AND o.due_ms<=$1))
             AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL))
-        ORDER BY (EXISTS (SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan)) DESC,o.retry_ms,o.id LIMIT 48"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
+        ORDER BY (o.due_ms>$1-$3::int8 AND EXISTS (SELECT 1 FROM bank.shop_payments s WHERE s.plan=o.plan)) DESC,o.retry_ms,o.id LIMIT $4"),&[&now,&bank.is_some(),&TELLS_MS,&ROUND]).map_err(|e|pg(&e))?;
+        // What has arrived comes after all of it. Only the partner can say that it came back.
+        if bank.is_some() {
+            let room = ROUND
+                .saturating_sub(i64::try_from(rows.len()).unwrap_or(ROUND))
+                .max(ARRIVED_AT_LEAST);
+            rows.extend(c.query("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id
+                WHERE NOT o.wallet AND o.stage='arrived' AND o.retry_ms<=$1 ORDER BY o.retry_ms,o.id LIMIT $2",&[&now,&room]).map_err(|e|pg(&e))?);
+        }
+        Ok(rows)
     })?;
     for row in rows {
         let plan: &str = row.get(0);

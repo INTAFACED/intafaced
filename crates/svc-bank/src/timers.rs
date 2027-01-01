@@ -69,6 +69,14 @@ pub fn weekly_enabled(env: &BankEnv) -> bool {
 pub fn payday_to_wallet(env: &BankEnv) -> bool {
     weekly_enabled(env) && env.raw.get("BANK_PAYDAY_TO").is_some_and(|v| v == "wallet")
 }
+/// People's dollars lie in their own wallet, and what still comes into Spending goes there (`own_moves::home`).
+pub fn dollars_at_home(env: &BankEnv) -> bool {
+    payday_to_wallet(env)
+        && env
+            .raw
+            .get("BANK_DOLLARS_IN")
+            .is_some_and(|v| v == "wallet")
+}
 pub fn shared_day_enabled(env: &BankEnv) -> bool {
     env.str("BANK_TEST_PARTNER") == Some("test") && env.str("BANK_MONEY_URL").is_some()
 }

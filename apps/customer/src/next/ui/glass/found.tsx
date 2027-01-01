@@ -63,7 +63,7 @@ import {
 import { idea } from '../first/entry.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import { unreadHere } from '../columns/can.ts';
-import { SOME } from '../columns/state.tsx';
+import { SOME, useOfDays } from '../columns/state.tsx';
 import { TRADING_ASK, tellsTrading } from '../columns/asks-trading.tsx';
 import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { useAskedMove } from './if-asked.ts';
@@ -97,6 +97,7 @@ interface Entry {
   face: ReactNode;
   title: string;
   note?: string;
+  /** What a need costs and in what case: too long to stand beside its title, so it goes on under it. */ cost?: string;
   end?: ReactNode;
   off?: string | null;
   page?: Page | null;
@@ -160,7 +161,7 @@ function starts(plug: Plug): Entry[] {
       group: 'Needs you',
       face: n.market ? <Face of={baseOf(plug, n.market)} /> : <Sign of="between" />,
       title: n.words,
-      ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
+      ...(n.cost ? { cost: costOf(n) } : {}),
       page: pressOf(plug, n),
       look: n.market ? (
         <CoinLook id={idOf(plug, n.market)} />
@@ -424,7 +425,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
           title: n.words,
-          ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
+          ...(n.cost ? { cost: costOf(n) } : {}),
           page: pressOf(plug, n),
           look: <CoinLook id={id} />,
           more: [[`See ${m.base}`, { k: 'coin', id }]],
@@ -450,7 +451,10 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
         out.push({
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
-          title: o.role === 'stop' || o.role === 'target' ? `${m.base} ${o.role}` : `${waitingOrder(o)} ${m.base}`,
+          title:
+            o.role === 'stop' || o.role === 'target'
+              ? `${m.base} ${o.role === 'target' ? 'take profit' : 'stop'}`
+              : `${waitingOrder(o)} ${m.base}`,
           note: at ? `at ${priced(m, at)}` : '',
           page: cmd.lead(r),
           look: <CoinLook id={id} />,
@@ -909,7 +913,7 @@ function Answers({
                 {(move === null || (!home && !on!.sum)) && on!.row?.id !== STOP_ENTRY ? <small>{on!.note}</small> : null}
                 {on!.verb === null ? null : (
                   <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
-                    {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
+                    <span data-verb>{move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}</span>
                     <kbd>{ENTER}</kbd>
                   </button>
                 )}
@@ -996,6 +1000,7 @@ function Answers({
                           e.title
                         )}
                         {e.note ? <small>{e.note}</small> : null}
+                        {e.cost ? <small className="warn">{e.cost}</small> : null}
                       </span>
                       {e.end ?? null}
                     </button>
@@ -1014,7 +1019,7 @@ function Answers({
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={() => take(on)}
                       >
-                        {on.verb ?? verb(on, plug)}
+                        <span data-verb>{on.verb ?? verb(on, plug)}</span>
                         <kbd>{ENTER}</kbd>
                       </button>
                       {on.more.length ? (
@@ -1134,6 +1139,7 @@ function CoinLook({
     a = useAsset(id),
     path = useKnown(plug.daily?.paths?.('1D'))?.[id],
     f = useKnown(plug.daily?.board)?.rows[id],
+    ofDays = useOfDays(),
     p = someRead(useLive(plug.positions)).find((x) => a?.markets.includes(x.market)),
     has = ownedOf(useSomeRead(plug.holdings), a?.symbol);
   useLive<unknown>(plug.money?.gaps ?? NOT_YET);
@@ -1154,12 +1160,12 @@ function CoinLook({
       <SmallOf id={a.main} path={path} kind="tile" />
       <dl>
         <Pair name="Week" t={tone(f?.week)}>
-          {pct(f?.week)}
+          {ofDays(pct(f?.week))}
         </Pair>
         <Pair name="Month" t={tone(f?.month)}>
-          {pct(f?.month)}
+          {ofDays(pct(f?.month))}
         </Pair>
-        <Pair name="Median daily move">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
+        <Pair name="Median daily move">{ofDays(f?.usual ? `±${pct(f.usual, 1, false)}` : '–')}</Pair>
       </dl>
       {has.all.length ? (
         <dl className="mine">

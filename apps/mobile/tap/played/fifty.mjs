@@ -162,6 +162,30 @@ export async function swapped(W) {
   return (await W.left()).length === before;
 }
 
+/** The receipt of the sale that stands at the till, as a file in the phone's Downloads. Gives back its name. Nothing else that the page says is written. */
+export async function receiptFile({ till, counter }) {
+  const files = async () => (await till.shell('ls /sdcard/Download')).split('\n').filter(Boolean);
+  // A receipt is for good only when the network can't take the payment back any more.
+  await until('Save receipt', async () => (await counter.text()).includes('Save receipt (PDF)'), 8 * 60_000);
+  const before = await files();
+  await counter.press('Save receipt (PDF)');
+  await counter.says('Saved in Downloads.');
+  const [name, ...more] = (await files()).filter((one) => !before.includes(one));
+  if (!/^receipt-\w+( \(\d+\))?\.pdf$/.test(name ?? '') || more.length) throw new Error(`Downloads has ${[name, ...more].join(', ')} more`);
+  const pdf = await till.shell(`cat '/sdcard/Download/${name}'`);
+  if (!pdf.startsWith('%PDF-') || !pdf.endsWith('%%EOF')) throw new Error(`${name} is no whole PDF`);
+  const other = await counter.run(
+    () =>
+      new Promise((said) => {
+        const { intafacedReceipt: phone } = globalThis;
+        phone.onmessage = ({ data }) => said(data);
+        phone.postMessage(`other.apk\n${btoa('%PDF-1.4 %%EOF')}`);
+      }),
+  );
+  if (other !== 'failed' || (await files()).length !== before.length + 1) throw new Error(`the page could write another file: ${other}`);
+  return name;
+}
+
 /** What the network itself says about all of them. */
 export async function tally(W, done, before) {
   const units = (amount) => BigInt(amount.replace('.', '')) * 10_000n;

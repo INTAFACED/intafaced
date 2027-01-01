@@ -24,6 +24,10 @@ export interface PromiseRow {
   readonly user_id: string;
   readonly wallet: Address;
   readonly units: string;
+  /** What of it comes out of savings in the same transaction. Null: nothing does. */
+  readonly beside: string | null;
+  /** Who signed it, where that isn't the wallet: whoever holds a card of its owner. */
+  readonly by: Address | null;
   readonly signed: readonly string[];
   readonly pay_to: Address;
   readonly to_user: string | null;
@@ -59,6 +63,7 @@ export const withBack = (db: Db) => db`(
 export const paymentOf = (row: PromiseRow): Payment => ({
   room: row.room,
   wallet: row.wallet,
+  by: row.by,
   nonce: row.nonce,
   to: row.pay_to,
 });
@@ -80,6 +85,8 @@ export function keptOf(row: PromiseRow, chainId: number): Kept {
       diesAt: toInstant(row.dies_at),
       what: { kind: row.kind, title: row.title, payee: row.payee },
       refunds: row.refunds,
+      ...(row.beside !== null && { beside: toAmount(BigInt(row.beside)) }),
+      ...(row.by !== null && { by: row.by }),
     },
     signed: row.signed.map(BigInt),
     end: row.ended,
@@ -114,11 +121,11 @@ interface Fresh {
 }
 /** False: something stands there already. */
 export async function write(db: Db, { room, userId, wallet, terms, signedAt }: Fresh): Promise<boolean> {
-  const { key, amount, to, toUser, nonce, validFrom, diesAt, what, refunds } = terms;
+  const { key, amount, to, toUser, nonce, validFrom, diesAt, what, refunds, beside, by } = terms;
   const units = toUnits(amount).toString();
   const made = await db`
-    INSERT INTO promises (room, key, user_id, wallet, units, signed, pay_to, to_user, nonce, valid_from, dies_at, kind, title, payee, refunds, carried, taken_at)
-    VALUES (${room}, ${key}, ${userId}, ${wallet}, ${units}, ARRAY[${units}::numeric], ${to}, ${toUser}, ${hexOf(nonce)},
+    INSERT INTO promises (room, key, user_id, wallet, units, beside, by, signed, pay_to, to_user, nonce, valid_from, dies_at, kind, title, payee, refunds, carried, taken_at)
+    VALUES (${room}, ${key}, ${userId}, ${wallet}, ${units}, ${beside === undefined ? null : toUnits(beside).toString()}, ${by ?? null}, ARRAY[${units}::numeric], ${to}, ${toUser}, ${hexOf(nonce)},
       ${validFrom === null ? null : toSeconds(validFrom)}, ${toSeconds(diesAt)}, ${what.kind}, ${what.title}, ${what.payee}, ${refunds},
       ${signedAt !== undefined}, ${signedAt === undefined ? db`now()` : signedAt})
     ON CONFLICT DO NOTHING RETURNING id`;

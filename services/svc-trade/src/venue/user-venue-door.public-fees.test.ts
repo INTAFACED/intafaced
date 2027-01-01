@@ -1,7 +1,8 @@
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { StepUpCheck } from '@intafaced/contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { venuePublicFeesSchema } from '@intafaced/contracts/trade-venue-door';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { UserVenueMarket } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { HttpUserVenue } from './http-user-venue.js';
@@ -26,6 +27,10 @@ const allowAll: StepUpCheck = {
   },
 };
 
+/** What anybody reads of it, as the app takes it from the wire. */
+const told = (read: unknown) =>
+  venuePublicFeesSchema.parse(JSON.parse(JSON.stringify(read, (_, v: unknown) => (typeof v === 'bigint' ? formatAmount(v) : v)))).value;
+
 describe('UserVenueDoor.publicFees (J-cex-spot-10 #2)', () => {
   let server: http.Server;
   let sim: TestVenueSimulator;
@@ -37,6 +42,32 @@ describe('UserVenueDoor.publicFees (J-cex-spot-10 #2)', () => {
     await seedTestVenue(sim);
   });
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  // Catches: a price of ours that the page for visitors leaves out or takes for another, and our fee address sent along with it.
+  it('says our part of every kind of order, and none where we take none', async () => {
+    const door = (builder: BuilderFeeValue | null) =>
+      new UserVenueDoor({
+        connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
+        appEnv: 'test',
+        store: new InMemoryPreparedActionStore(),
+        stepUp: allowAll,
+        builder,
+        slippageCapBps: null,
+        closeSlippageBps: 1000,
+        now: () => new Date(TEST_NOW_MS),
+        listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'])),
+      });
+    const ours = async (builder: BuilderFeeValue | null) => told(await door(builder).publicFees()).ours;
+    expect(await ours({ ...BUILDER, saleFeeBps: null, waitingFeeBps: a('0.3') })).toEqual({
+      feeBps: '0.5',
+      saleFeeBps: null,
+      waitingFeeBps: '0.3',
+      mostFeeBps: '0.5',
+    });
+    expect(await ours(BUILDER)).toMatchObject({ saleFeeBps: '0.5', waitingFeeBps: '0.5' });
+    expect(await ours(null)).toBeNull();
+    expect((await door(BUILDER).publicFees()).value.ours).not.toHaveProperty('address');
+  });
 
   // Catches: the fees page and the calculator showing the first tier's crypto rate on a stock or a metal (#16590).
   it('a perpetual with terms of its own shows the first tier times those terms, and one whose terms are not known shows no rate', async () => {

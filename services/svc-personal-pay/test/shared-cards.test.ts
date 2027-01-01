@@ -1,0 +1,421 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { hexOf } from '@intafaced/feature-kit';
+import {
+  CARD_ASK_ANSWER,
+  HELD_CARD_END,
+  HELD_CARD_SHARE,
+  HELD_CARDS_LIST,
+  SHARED_CARDS_END,
+  SPEND_READ,
+  SPEND_SIGN,
+  SPEND_WORDS,
+  SPENDS_LIST,
+  type HeldCards,
+} from '@intafaced/personal-pay-contract';
+import { spendDoor, type SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
+import {
+  LEAVE_ABI,
+  SHARED_LEAVE,
+  approveCardTypedData,
+  endCardTypedData,
+  heldCardPaymentTypedData,
+  heldCardProof,
+  heldCardTypedData,
+  leaveTypedData,
+  purposeOf,
+  sharedPayCall,
+  spendId,
+  spendTypedData,
+  walletCardId,
+} from '@intafaced/personal-pay-vault';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { leavesDoor, toInstant } from '@intafaced/money-contract';
+import { maxUint256, type Hex } from 'viem';
+import type { Money } from './support/money.js';
+import { signWith, until, usd, World, type Human } from './support/world.js';
+
+/** A card that somebody else pays with, out of its owner's wallet: the real contracts, the real USDC and the real svc-money. */
+let w: World;
+let money: Money;
+let shop: SpendDoor;
+const partner = privateKeyToAccount(generatePrivateKey());
+beforeAll(async () => {
+  w = await World.create();
+  money = await w.withMoney({ MONEY_DAY_MOST: '1000' });
+  await w.start();
+  await until('the contracts to be there', () => w.app.moreCards && w.app.spends, { good: (is) => is });
+  shop = spendDoor({ url: w.url, service: 'svc-get-paid', secret: money.secret });
+});
+afterAll(async () => w?.stop());
+
+const list = (who: Human) => w.ok(who, HELD_CARDS_LIST);
+const at = () => ({ chainId: w.app.network.at.chainId, guard: w.app.network.moreCards });
+const allowance = (of: Human) =>
+  w.app.network.client.readContract({
+    address: w.app.network.at.token,
+    abi: LEAVE_ABI,
+    functionName: 'allowance',
+    args: [of.wallet.address, w.app.network.moreCards],
+  });
+async function shared(owner: Human, holder: Human, limit: string, { by = owner } = {}) {
+  const now = await list(owner);
+  const slot: Hex = `0x${randomBytes(32).toString('hex')}`;
+  const deadline = BigInt(now.time) + 240n;
+  const terms = { owner: owner.wallet.address, slot, holder: holder.wallet.address, limit: usd(Number(limit)), version: 0n, deadline };
+  const sign = (data: Parameters<typeof signWith>[1]) => signWith(by.wallet, data);
+  const word = (value: bigint, nonce: bigint, until: bigint) =>
+    sign(leaveTypedData(w.app.network.domain, { owner: owner.wallet.address, guard: at().guard, value, nonce, deadline: until }));
+  const number = BigInt(now.leave?.number ?? 0);
+  return {
+    slot,
+    name: 'Groceries',
+    limit,
+    deadline: String(deadline),
+    signature: await sign(heldCardTypedData(at(), terms)),
+    // The world calls them by their name and a number.
+    with: holder.key.replace(/-\d+$/, ''),
+    wallet: holder.wallet.address,
+    end: await sign(endCardTypedData(at(), walletCardId(owner.wallet.address, slot))),
+    ...(now.leave && {
+      leave: {
+        signature: await word(SHARED_LEAVE, number, deadline),
+        off: await word(0n, number + 1n, maxUint256),
+        deadline: String(deadline),
+      },
+    }),
+  };
+}
+const ready = (who: Human, id: string) =>
+  until('the card to pay', () => list(who), { good: (all) => all.cards.some((c) => c.id === id && c.state === 'ready') });
+async function card(owner: Human, holder: Human, limit: string): Promise<string> {
+  // Right after the last one is over the network takes a moment to take the leave back, and the answer says so.
+  const { slot } = await until(
+    'the card to be made',
+    async () => {
+      const body = await shared(owner, holder, limit);
+      const { status } = await w.ask(owner, HELD_CARD_SHARE, { body });
+      return { slot: body.slot, status };
+    },
+    { good: ({ status }) => status === 200 },
+  );
+  const id = walletCardId(owner.wallet.address, slot);
+  await ready(owner, id);
+  return id;
+}
+const offer = (who: Human, card: string, amount: string) => ({
+  id: randomUUID(),
+  userId: who.id,
+  way: 'card' as const,
+  payee: 'Warung Ibu Sari',
+  title: 'Coffee',
+  partner: partner.address,
+  payer: who.wallet.address,
+  guard: w.app.network.moreCards,
+  card,
+  amount,
+  agreed: '{}',
+  ours: '0',
+  openFor: 0,
+  signWithin: 300,
+});
+type Offer = ReturnType<typeof offer>;
+const paysWith = async (one: Offer) => ({
+  cardId: hexOf(one.card),
+  paymentId: hexOf((await shop.seen({ id: one.id })).payment ?? ''),
+  to: partner.address,
+  amount: usd(Number(one.amount)),
+});
+async function press(who: Human, one: Offer, ask?: true) {
+  const { toSign } = await w.ok(who, SPEND_WORDS, { at: { id: one.id } });
+  const signature = (await w.sign(who, toSign)).signatures[0]?.signature ?? '';
+  const pays = { ...(await paysWith(one)), deadline: BigInt((await list(who)).time) + 280n };
+  const proof = heldCardProof(pays, await signWith(who.wallet, heldCardPaymentTypedData(at(), pays)));
+  return { at: { id: one.id }, body: { signature, proof, ...(ask && { ask }) } };
+}
+const yes = async (owner: Human, one: Offer, by = owner) => {
+  const ask = (await list(owner)).asks.find((a) => a.id === one.id);
+  const pays = { ...(await paysWith(one)), deadline: BigInt(ask?.deadline ?? '0') };
+  return { at: { id: one.id }, body: { yes: true as const, signature: await signWith(by.wallet, approveCardTypedData(at(), pays)) } };
+};
+const paid = (one: Offer) => until('it to be paid', () => shop.seen({ id: one.id }), { good: (s) => s.spend.state === 'paid' });
+async function pay(who: Human, id: string, amount: string): Promise<Offer> {
+  const one = offer(who, id, amount);
+  await shop.offer(one);
+  await w.ok(who, SPEND_SIGN, await press(who, one));
+  await paid(one);
+  return one;
+}
+const lent = (all: HeldCards, id: string) => all.lent.find((c) => c.id === id);
+
+it('the second person pays out of the owner’s wallet up to the limit, and above it only after one yes', async () => {
+  const [ada, rio, eve] = [await w.person('ada', { dollars: 600 }), await w.person('rio'), await w.person('eve', { dollars: 50 })];
+  const body = await shared(ada, rio, '20');
+  // Signed by somebody else, without the leave, or for another wallet than the name has.
+  expect(await w.no(ada, HELD_CARD_SHARE, { body: await shared(ada, rio, '20', { by: eve }) })).toBe('400 personal_pay.signature_wrong');
+  expect(await w.no(ada, HELD_CARD_SHARE, { body: { ...body, leave: undefined } })).toBe('409 personal_pay.leave_needed');
+  expect(await w.no(ada, HELD_CARD_SHARE, { body: { ...body, wallet: eve.wallet.address } })).toBe('409 personal_pay.name_changed');
+  expect(await w.no(ada, HELD_CARD_SHARE, { body: { ...body, with: 'ada' } })).toBe('400 personal_pay.yourself');
+  const lost = await w.losingAnswers();
+  await lost(ada, HELD_CARD_SHARE, { body }).catch(() => null);
+  await Promise.all([1, 2].map(() => w.ok(ada, HELD_CARD_SHARE, { body })));
+  const id = walletCardId(ada.wallet.address, body.slot);
+  expect((await ready(ada, id)).cards).toMatchObject([{ id, sharedWith: 'rio', limit: '20', left: '20', purchases: [] }]);
+
+  // What the second person sees: the card, and nothing of its owner's but the name. Nobody else sees it at all.
+  const theirs = await list(rio);
+  expect(theirs).toMatchObject({
+    cards: [],
+    lent: [{ id, of: 'ada', name: 'Groceries', state: 'ready', limit: '20', left: '20' }],
+    asks: [],
+  });
+  expect(JSON.stringify(theirs).toLowerCase()).not.toContain(ada.wallet.address.toLowerCase().slice(2));
+  expect(await list(eve)).toMatchObject({ cards: [], lent: [], asks: [] });
+  await expect(shop.offer(offer(eve, id, '1'))).rejects.toThrow('not_found');
+  await expect(shop.offer(offer(ada, id, '1'))).rejects.toThrow('not_found');
+
+  // The holder has no dollar of their own, and the payment goes.
+  const first = await pay(rio, id, '12.5');
+  expect([await w.balance(ada), await w.balance(rio)]).toEqual([usd(587.5), 0n]);
+  expect(lent(await list(rio), id)).toMatchObject({ left: '7.5', purchases: [{ id: first.id, amount: '12.5', state: 'paid' }] });
+  expect((await w.ok(rio, SPENDS_LIST)).spends).toMatchObject([{ id: first.id, sharedBy: 'ada' }]);
+  // The dollars left the owner's wallet: its owner is told what that was, and nobody else.
+  const went = (await shop.seen({ id: first.id })).spend.transaction?.hash;
+  expect(await w.ok(ada, SPENDS_LIST)).toEqual({ spends: [], lent: [{ hash: went, payee: first.payee, title: first.title, by: 'rio' }] });
+  for (const other of [rio, eve]) expect(await w.ok(other, SPENDS_LIST)).not.toHaveProperty('lent');
+  // It counts in the owner's day, and in nobody else's.
+  await until('the owner’s purse to know', () => money.people.purse({ userId: ada.id, wallet: ada.wallet.address.toLowerCase() }), {
+    good: (p) => p.free === '587.5',
+  });
+
+  // Two that fit alone and not together: one goes.
+  const two = [offer(rio, id, '5'), offer(rio, id, '4')];
+  for (const one of two) await shop.offer(one);
+  const presses = [];
+  for (const one of two) presses.push(await press(rio, one));
+  const answers = await Promise.all(presses.map((p) => w.ask(rio, SPEND_SIGN, p)));
+  expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+  const won = two[answers.findIndex(({ status }) => status === 200)];
+  if (!won) throw new Error('none went');
+  await paid(won);
+  const left = usd(587.5) - usd(Number(won.amount));
+  expect(await w.balance(ada)).toBe(left);
+
+  // $500 on a card of $20 a day: refused, then asked.
+  const dear = offer(rio, id, '500');
+  await shop.offer(dear);
+  const pressed = await press(rio, dear, true);
+  expect(await w.no(rio, SPEND_SIGN, { ...pressed, body: { signature: pressed.body.signature, proof: pressed.body.proof } })).toBe(
+    '409 personal_pay.card_asks',
+  );
+  await Promise.all([1, 2].map(() => w.ok(rio, SPEND_SIGN, pressed)));
+  await w.rounds(3);
+  expect(await w.balance(ada)).toBe(left);
+  const { asks } = await list(ada);
+  expect(asks).toMatchObject([{ id: dear.id, card: id, who: 'rio', payee: 'Warung Ibu Sari', amount: '500' }]);
+  // svc-money took the question for their phone. What was never asked isn't told.
+  const told = await w.app.sql<{ id: string }[]>`SELECT id FROM spends WHERE ask_told_at IS NOT NULL`;
+  expect(told.map((one) => one.id)).toEqual([dear.id]);
+  // Nobody but the owner answers, and nobody signs in their place.
+  const answer = await yes(ada, dear);
+  expect(await w.no(rio, CARD_ASK_ANSWER, answer)).toBe('404 personal_pay.not_found');
+  expect(await w.no(eve, CARD_ASK_ANSWER, { at: { id: dear.id }, body: { yes: false } })).toBe('404 personal_pay.not_found');
+  expect(await w.no(ada, CARD_ASK_ANSWER, await yes(ada, dear, rio))).toBe('400 personal_pay.signature_wrong');
+  // Pressed twice, and once more after it is paid: paid once.
+  await Promise.all([1, 2].map(() => w.ok(ada, CARD_ASK_ANSWER, answer)));
+  await paid(dear);
+  await w.ok(ada, CARD_ASK_ANSWER, answer);
+  await w.ok(ada, CARD_ASK_ANSWER, { at: { id: dear.id }, body: { yes: false } });
+  await w.chain.finish();
+  await w.rounds(3);
+  expect([await w.balance(ada), await w.balance(rio)]).toEqual([left - usd(500), 0n]);
+  // What the owner said yes to doesn't use up the day.
+  const now = lent(await list(rio), id);
+  expect(now?.left).toBe(String(20 - 12.5 - Number(won.amount)));
+  expect(now?.purchases.filter(({ approved }) => approved).map(({ amount }) => amount)).toEqual(['500']);
+});
+
+it('a no, no answer and a late yes pay nothing, and a frozen owner stops the card', async () => {
+  const [bo, rae] = [await w.person('bo', { dollars: 100 }), await w.person('rae', { dollars: 3 })];
+  const id = await card(bo, rae, '10');
+  const asks = async (amount: string) => {
+    const one = offer(rae, id, amount);
+    await shop.offer(one);
+    await w.ok(rae, SPEND_SIGN, await press(rae, one, true));
+    return one;
+  };
+  const no = await asks('50');
+  const late = await yes(bo, no);
+  await w.ok(bo, CARD_ASK_ANSWER, { at: { id: no.id }, body: { yes: false } });
+  expect(await w.no(bo, CARD_ASK_ANSWER, late)).toBe('409 personal_pay.over');
+  // The till says by this whom they waited for.
+  expect(await w.ok(rae, SPEND_READ, { at: { id: no.id } })).toMatchObject({ state: 'missed', sharedBy: 'bo', asked: true });
+
+  const silent = await asks('40');
+  const tooLate = await yes(bo, silent);
+  await w.chain.wait(301n);
+  await w.rounds(3);
+  expect((await list(bo)).asks).toEqual([]);
+  expect(await w.no(bo, CARD_ASK_ANSWER, tooLate)).toBe('409 personal_pay.over');
+
+  // More than the owner has. The one who holds the card hears nothing of why.
+  const much = await asks('400');
+  expect(await w.no(bo, CARD_ASK_ANSWER, await yes(bo, much))).toBe('409 personal_pay.not_enough');
+
+  // Asked, then frozen by its holder and opened again: whoever got in may have asked, so that question is over.
+  const before = await asks('60');
+  w.frozen.add(rae.id);
+  w.frozen.delete(rae.id);
+  w.thawed.set(rae.id, new Date());
+  expect(await w.no(bo, CARD_ASK_ANSWER, await yes(bo, before))).toBe('409 personal_pay.over');
+  w.thawed.delete(rae.id);
+
+  const small = offer(rae, id, '5');
+  await shop.offer(small);
+  const pressed = await press(rae, small);
+  w.frozen.add(bo.id);
+  expect(await w.no(rae, SPEND_SIGN, pressed)).toBe('409 personal_pay.card_cant');
+  w.frozen.delete(bo.id);
+  await w.chain.finish();
+  await w.rounds(3);
+  expect([await w.balance(bo), await w.balance(rae)]).toEqual([usd(100), usd(3)]);
+});
+
+it('one press ends every shared card, also in a frozen account, and the leave in the dollars goes with the last one', async () => {
+  const [cy, rex, sam] = [await w.person('cy', { dollars: 100 }), await w.person('rex'), await w.person('sam')];
+  const [one, two] = [await card(cy, rex, '10'), await card(cy, sam, '10')];
+  expect(await allowance(cy)).toBe(SHARED_LEAVE);
+  const open = offer(rex, one, '5');
+  await shop.offer(open);
+  const pressed = await press(rex, open);
+  const asked = offer(sam, two, '50');
+  await shop.offer(asked);
+  await w.ok(sam, SPEND_SIGN, await press(sam, asked, true));
+  const answer = await yes(cy, asked);
+
+  expect(await w.no(rex, HELD_CARD_END, { at: { id: one }, body: {} })).toBe('404 personal_pay.not_found');
+  // Taken off with one press, and the other one goes on.
+  await w.ok(cy, HELD_CARD_END, { at: { id: one }, body: {} });
+  expect(await w.no(rex, SPEND_SIGN, pressed)).toBe('409 personal_pay.card_over');
+  await pay(sam, two, '1');
+  expect(await allowance(cy)).toBe(SHARED_LEAVE);
+
+  // One that the network hasn't heard of yet is over too.
+  const fresh = await shared(cy, rex, '10');
+  await w.ok(cy, HELD_CARD_SHARE, { body: fresh });
+  w.frozen.add(cy.id);
+  expect(await w.ok(cy, SHARED_CARDS_END)).toEqual({ ended: 2 });
+  expect(await w.ok(cy, SHARED_CARDS_END)).toEqual({ ended: 0 });
+  expect(await w.ok(rex, SHARED_CARDS_END)).toEqual({ ended: 0 });
+  await until('all of them to be over', () => list(cy), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+  w.frozen.delete(cy.id);
+  expect(await w.no(cy, CARD_ASK_ANSWER, answer)).toBe('409 personal_pay.over');
+  await w.chain.finish();
+  await until('the leave to be gone', () => allowance(cy), { good: (now) => now === 0n });
+  expect(await w.balance(cy)).toBe(usd(99));
+  // And another one can be shared afterwards.
+  const again = await card(cy, rex, '3');
+  await pay(rex, again, '3');
+  expect(await w.balance(cy)).toBe(usd(96));
+});
+
+// Catches: somebody else's card that still pays out of a wallet while nobody can be paid, and one that can't be ended then.
+it('while payments are paused for everybody the card pays nothing, and ending it goes at once', async () => {
+  const [dot, ray] = [await w.person('dot', { dollars: 100 }), await w.person('ray')];
+  const id = await card(dot, ray, '10');
+  const [small, big] = [offer(ray, id, '5'), offer(ray, id, '50')];
+  await shop.offer(small);
+  await shop.offer(big);
+  const pressed = await press(ray, small);
+  await w.ok(ray, SPEND_SIGN, await press(ray, big, true));
+  const answer = await yes(dot, big);
+  try {
+    for (const halted of [true, null]) {
+      w.halted = halted;
+      expect(await w.no(ray, SPEND_SIGN, pressed)).toBe('503 personal_pay.stopped');
+      expect(await w.no(dot, CARD_ASK_ANSWER, answer)).toBe('503 personal_pay.stopped');
+      await w.rounds(3);
+      expect(await w.balance(dot)).toBe(usd(100));
+    }
+    w.halted = false;
+    await w.ok(ray, SPEND_SIGN, pressed);
+    await paid(small);
+    w.halted = true;
+    await w.ok(dot, HELD_CARD_END, { at: { id }, body: {} });
+    await until('it to be over', () => list(dot), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+    expect(await w.balance(dot)).toBe(usd(95));
+  } finally {
+    w.halted = false;
+  }
+});
+
+it('the owner’s own limit of the day counts all that a shared card can take, for as long as it lives', async () => {
+  const [di, ray] = [await w.person('di', { dollars: 3000 }), await w.person('ray')];
+  const gate = leavesDoor({ url: money.url, secret: money.secret });
+  const { at: coin, pay: payOnce, moreCards } = w.app.network;
+  // As whoever keeps the wallets asks before one signs.
+  const maySign = async (nonce: string, to: string, amount: string, more: { yes?: true } = {}) => {
+    const asked = {
+      ...{ from: 'signature' as const, coin: { chainId: coin.chainId, token: coin.token.toLowerCase() }, nonce, amount, validFrom: null },
+      ...{ wallet: di.wallet.address.toLowerCase(), to: to.toLowerCase(), diesAt: toInstant(BigInt((await list(di)).time) + 240n) },
+      ...more,
+    };
+    return (await gate.ask({ userId: di.id, send: asked })).no;
+  };
+  const left = (is: string) =>
+    until('so much to be left of the day', () => money.people.purse({ userId: di.id, wallet: di.wallet.address.toLowerCase() }), {
+      good: (p) => p.day.left === is,
+    });
+  const finish = async () => {
+    await w.chain.finish();
+    await w.rounds(3);
+  };
+  const body = await shared(di, ray, '600');
+  expect(await maySign(body.slot, moreCards, '600')).toBe(null);
+  await w.ok(di, HELD_CARD_SHARE, { body });
+  const id = walletCardId(di.wallet.address, body.slot);
+  await ready(di, id);
+  await left('400');
+  // What was signed is long over, and the card lives on. A second one of that size doesn't fit beside it, tomorrow either.
+  await w.wait(86_400n);
+  await finish();
+  await left('400');
+  expect(await maySign(`0x${randomBytes(32).toString('hex')}`, moreCards, '600')).toBe('over_day');
+
+  // What it pays by itself is a part of its limit, and what its owner said yes to comes on top.
+  await pay(ray, id, '100');
+  await left('400');
+  const dear = offer(ray, id, '300');
+  await shop.offer(dear);
+  await w.ok(ray, SPEND_SIGN, await press(ray, dear, true));
+  expect(await maySign(hexOf((await shop.seen({ id: dear.id })).payment ?? ''), payOnce, '300', { yes: true })).toBe(null);
+  await w.ok(di, CARD_ASK_ANSWER, await yes(di, dear));
+  await paid(dear);
+  await finish();
+  await left('100');
+
+  // Handed straight to the network, past all of us.
+  const before = BigInt((await list(ray)).time) + 250n;
+  const terms = {
+    ...{ payer: ray.wallet.address, partner: partner.address, guard: moreCards, amount: usd(50), ours: 0n },
+    ...{ purpose: purposeOf(randomUUID(), '{}'), until: 0n },
+  };
+  const pays = {
+    ...{ cardId: id, paymentId: spendId({ chainId: coin.chainId, pay: payOnce }, terms), to: partner.address },
+    ...{ amount: usd(50), deadline: before },
+  };
+  const call = sharedPayCall(terms, {
+    validBefore: before,
+    signature: await signWith(ray.wallet, spendTypedData(w.app.network.domain, payOnce, { terms, validBefore: before })),
+    proof: heldCardProof(pays, await signWith(ray.wallet, heldCardPaymentTypedData(at(), pays))),
+  });
+  await w.chain.stranger(moreCards, call);
+  await finish();
+  await left('100');
+  // Once it is over only what really went counts: 100 and 50 by itself, and 300 with a yes.
+  await w.ok(di, HELD_CARD_END, { at: { id }, body: {} });
+  await until('the card to be over', () => list(di), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+  await finish();
+  await left('550');
+  expect(await w.balance(di)).toBe(usd(2550));
+});

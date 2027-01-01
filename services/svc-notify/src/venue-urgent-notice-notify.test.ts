@@ -273,10 +273,48 @@ it('says on the phone that nobody can see their trades, and what stands without 
   expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
     [
       'unwatched:29979360',
-      'We can’t see your open trades',
-      'We haven’t been able to read your account for 16 minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+      'We can’t read your positions',
+      'We couldn’t read your account for 16 minutes, so we can’t warn you. Stop losses held at the exchange still work.',
     ],
   ]);
+});
+
+// Catches: a loan's warning on somebody else's phone, the second step that takes the place of the first without a sound, and a message that hides what helps.
+it('tells the owner of a loan alone how near it is, at each step under a name of its own', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const at = '2027-01-01T00:00:00.000Z';
+  const near = { noticeKey: 'urgent:loan:0', userId: ALICE, coin: 'BTC', price: '15,909', distancePct: '9.9', raisedAt: at };
+  await bus.publish('venueLoanNear', near);
+  await bus.publish('venueLoanNear', near);
+  await bus.publish('venueLoanNear', { ...near, noticeKey: 'urgent:loan:0:3', distancePct: '1.1', worse: 3, coin: null, price: null });
+  await bus.publish('venueLoanNear', { ...near, noticeKey: 'urgent:loan:1', distancePct: '0' });
+  await bus.publish('venueUnwatched', { noticeKey: 'urgent:blind:1', userId: ALICE, since: at, minutes: 15, loan: true, raisedAt: at });
+  expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
+    [
+      'one-line:loan:near',
+      'Your loan is near liquidation',
+      'BTC is 9.9% from $15,909. Below that, it can be sold to repay your loan. Repaying lowers that price.',
+    ],
+    [
+      'one-line:loan:near:3',
+      'Your loan is now even nearer to liquidation',
+      'Your collateral is 1.1% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
+    ],
+    [
+      'one-line:loan:near',
+      'Your loan is near liquidation',
+      'Your collateral is at its liquidation price and can be sold now to repay your loan.',
+    ],
+    [
+      'unwatched:29979360',
+      'We can’t check your loan',
+      'We couldn’t read your loan or the price of its collateral for 15 minutes, so we can’t warn you before a liquidation.',
+    ],
+  ]);
+  expect(new Set(push.sent.map((m) => `${m.address} ${m.href}`))).toEqual(new Set(['https://push.example.invalid/alice /my/borrow']));
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
 });
 
 // Catches: one of the two on somebody else's phone, where it says that the other person has a trade, and one that tells its reader to trade.
@@ -298,8 +336,8 @@ it('tells a nearer forced close and an account that can’t be read to their own
   }
 });
 
-// Catches: somebody who set a limit, closed the app and never hears that an order of theirs still waits. Or somebody else who hears it.
-it('tells its owner alone which order still waits, once, and hides the size where they hide amounts', async () => {
+// Catches: somebody who set a limit, closed the app and never hears that an order of theirs is still open. Or somebody else who hears it.
+it('tells its owner alone which order is still open, once, and hides the size where they hide amounts', async () => {
   const { push, targets, store, bus } = await setup();
   await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
   await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
@@ -319,13 +357,13 @@ it('tells its owner alone which order still waits, once, and hides the size wher
   expect(push.sent.map((m) => [m.address, m.title, m.body])).toEqual([
     [
       'https://push.example.invalid/alice',
-      'Your BTC order still waits',
-      'Your own rule lets nothing new open now, but we couldn’t cancel this order: buy 0.5 BTC at 49950. It can still fill until you cancel it.',
+      'Your BTC order is still open',
+      'Your own rule blocks new positions, but we couldn’t cancel this order: buy 0.5 BTC at 49950. It can still fill until you cancel it.',
     ],
     [
       'https://push.example.invalid/alice',
-      'Your BTC order still waits',
-      'Your own rule lets nothing new open now, but we couldn’t cancel 3 of your orders. One of them: sell 0.5 BTC at 49950. They can still fill until you cancel them.',
+      'Your BTC order is still open',
+      'Your own rule blocks new positions, but we couldn’t cancel 3 of your orders. One of them: sell 0.5 BTC at 49950. They can still fill until you cancel them.',
     ],
   ]);
   expect(push.sent[0]?.quiet?.body).not.toContain('0.5');
@@ -1135,6 +1173,52 @@ describe('one order is one notice', () => {
     expect(await notify.unreadCount(PERSON)).toBe(2);
   });
 
+  // Catches: "Result -3.102 USDC, fees 0.081128 USDC" read as the whole trade after its fees, when it is this close before them and its fees alone (#22821).
+  it('says of which fills the PnL and the fees are, closed and still open, over one fill and over several', async () => {
+    const { bus, byOrder } = await inbox();
+    const part = (n: number, amount: string, result: string, fee: string, stillOpen: string): Fill => ({
+      ...fill(n, stillOpen),
+      price: '57949',
+      amount,
+      result,
+      fee,
+    });
+    const stop = (order: string, fills: Fill[], all: Pick<Filled, 'amount' | 'result' | 'fee' | 'stillOpen'>): Filled => ({
+      ...filled(order, fills),
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      price: '57949',
+      priceStep: '1',
+      exit: { as: 'stop_loss', trigger: '57949' },
+      ...all,
+    });
+    const whole = { amount: '0.002', result: '-3.102', fee: '0.081128', stillOpen: '0' };
+    const half = { amount: '0.001', result: '-1.551', fee: '0.040564', stillOpen: '0.001' };
+    const [first, second] = [part(2, '0.001', '-1.551', '0.040564', '0.001'), part(3, '0.001', '-1.551', '0.040564', '0')];
+    await bus.publish('venueOrderFilled', stop('all', [part(1, '0.002', '-3.102', '0.081128', '0')], whole));
+    await bus.publish('venueOrderFilled', stop('in-two', [first], half));
+    const said = async (order: string) => {
+      const row = (await byOrder()).get(order)!;
+      const { body } = renderNotification(row, 'en', 'push');
+      // No Spanish or French of it yet: the same words, never the old ones.
+      for (const locale of ['es', 'fr'])
+        expect(renderNotification(row, locale, 'push').body.split('This close: ')[1]).toBe(body.split('This close: ')[1]);
+      return [body, renderQuiet(row, 'en')?.body];
+    };
+    const closed = [
+      'sell 0.002 on BTC-PERP at 57,949. This close: PnL before fees -3.102 USDC, fees 0.081128 USDC. The position is closed.',
+      'sell •••• on BTC-PERP at 57,949. This close: PnL before fees •••• USDC, fees •••• USDC. The position is closed.',
+    ];
+    expect(await said('all')).toEqual(closed);
+    expect(await said('in-two')).toEqual([
+      'sell 0.001 on BTC-PERP at 57,949. This close: PnL before fees -1.551 USDC, fees 0.040564 USDC. 0.001 is still open.',
+      'sell •••• on BTC-PERP at 57,949. This close: PnL before fees •••• USDC, fees •••• USDC. •••• is still open.',
+    ]);
+    // the order goes on: the notice then speaks of both its fills
+    await bus.publish('venueOrderFilled', stop('in-two', [second], { ...half, stillOpen: '0' }));
+    expect(await said('in-two')).toEqual(closed);
+  });
+
   // Catches: a short stop-loss fill described as a sale.
   it('names stop-loss fills consistently on longs and shorts', async () => {
     const { bus, byOrder } = await inbox();
@@ -1202,8 +1286,8 @@ describe('failed stop or target notice (#16490)', () => {
     ]);
     // Catches: "set a new one" said while our own stop still sells. Somebody who does that sells twice.
     const words = items.map(({ bodyKey }) => String(en[bodyKey as keyof typeof en]));
-    expect(words.filter((body) => body.includes('We keep trying, so place no second order.'))).toHaveLength(1);
-    expect(words.filter((body) => body.includes('close the position or set a new one'))).toHaveLength(1);
+    expect(words.filter((body) => body.includes('We keep trying. Don’t place a second order.'))).toHaveLength(1);
+    expect(words.filter((body) => body.includes('close the position or set a new stop loss'))).toHaveLength(1);
   });
 });
 
@@ -1236,7 +1320,7 @@ it.each([
     bodyKey: body,
     params: { coin: 'ETH' },
   });
-  expect(en[body]).toContain('Nothing goes into your {coin} trade by itself any more.');
+  expect(en[body]).toContain('No more margin is added to your {coin} position automatically.');
 });
 
 // Catches: a strategy that stops opening and closing after three months, and nobody told its person that one signature lets it go on.
@@ -1311,8 +1395,8 @@ it.each(strategyRunEnded.schema.shape.reason.options)(
       const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false }),
         { bodyKey } = items.find((one) => one.sourceIdempotencyKey === endKey)!,
         said = JSON.stringify(Object.entries(en).find(([key]) => key === bodyKey)?.[1]);
-      expect(/is being closed/.test(said), said).toBe(state === 'closing');
-      expect(/Look at (it|this one) to see whether/.test(said), said).toBe(state === 'unknown' || state === null);
+      expect(/(is|are) being closed/.test(said), said).toBe(state === 'closing');
+      expect(/Check whether it still has/.test(said), said).toBe(state === 'unknown' || state === null);
       expect(said).not.toMatch(/\b(run|runs|strategy|strategies)\b(?! it)/i);
     }
   },

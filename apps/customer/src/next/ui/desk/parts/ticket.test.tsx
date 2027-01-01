@@ -167,6 +167,7 @@ async function showTicket(
   next?: Who['next'],
   previewChanges?: Live<number>,
   ownRules?: Live<Rules>,
+  more?: Partial<Plug>,
 ) {
   const m = { ...market, ...rules };
   const now = set;
@@ -185,6 +186,7 @@ async function showTicket(
     ...(now ? { setting: () => now } : {}),
     stopEntries: live(true),
     ...left,
+    ...more,
     kept: keeps as NonNullable<Plug['kept']>,
     send: sendToExchange,
     preview: (draft: Draft) => {
@@ -514,6 +516,20 @@ test('a personal rule taking hold disables an enabled Review immediately without
   expect(action().disabled).toBe(true);
   expect(status()).toContain(words);
   await send();
+  expect(review).not.toHaveBeenCalled();
+});
+
+// Catches: an order that their own limit holds back going to its review, and a press on it that nobody hears.
+test('a button that their own day limit holds stays off and only takes note of the press', async () => {
+  const tried = vi.fn();
+  const code = 'trade.daily_loss_limit_reached';
+  says = { problems: [{ field: 'account', weight: 'stops', words: 'Your own limit is $50.', code }] };
+  await showTicket([], [], undefined, undefined, undefined, { tried });
+  const action = document.querySelector<HTMLButtonElement>('.orderAction button[type=submit]')!;
+  expect(action.getAttribute('aria-disabled')).toBe('true');
+  await act(async () => action.click());
+  expect(tried).toHaveBeenCalledTimes(1);
+  expect(tried.mock.calls[0]![0]).toMatchObject({ do: 'open', market: market.id });
   expect(review).not.toHaveBeenCalled();
 });
 
@@ -1547,6 +1563,22 @@ test('Post only stands beside Stop and Take profit on a limit order, and is what
   expect(tick('Post only')).toBeUndefined();
 });
 
+// Catches: a close with Post only that goes out without it, or one at the market that still carries it.
+test('Post only goes with Reduce only, and stands with a price alone', async () => {
+  await showTicket([partial<Position>({ market: market.id, side: 'long', size: '1', guardsRead: 'known', entry: '100', mark: '100' })]);
+  await press('limit');
+  await act(async () => tick('Post only')!.click());
+  await act(async () => tick('Reduce only')!.click());
+  expect(tick('Post only')!.checked).toBe(true);
+  await send();
+  expect(review.mock.lastCall?.[0]).toMatchObject({ do: 'close', kind: 'limit', lasts: 'maker only' });
+  await act(async () => tick('Post only')!.click());
+  await send();
+  expect(review.mock.lastCall?.[0]).not.toHaveProperty('lasts');
+  await press('market');
+  expect(tick('Post only')).toBeUndefined();
+});
+
 // Catches: Enter on the checkbox missing Review or opening it twice. Submitting the form directly skips the key handler.
 test('Enter on Post only opens one review with the maker-only order', async () => {
   await showTicket();
@@ -1924,6 +1956,12 @@ test('a frozen account hears why nothing can be sent before any press, and still
     expect(await who('Still looking for your wallet.', { noWalletYet: true })).toEqual([true, 'Still looking for your wallet.']);
     await who('Your wallet is not open in this tab yet.', { next: { words: 'Open your wallet', wallet: true, start } });
     expect(action().textContent).toContain('Open your wallet');
+    // Before it is open no trade is known, and the desk has no other way to open it.
+    await showTicket([]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(line()).toContain('no new order can be sent');
+    expect(action().textContent).toContain('Open your wallet');
+    expect(action().disabled).toBe(false);
     expect(start).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();

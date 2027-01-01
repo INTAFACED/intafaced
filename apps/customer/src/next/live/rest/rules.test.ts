@@ -341,7 +341,7 @@ describe('the most to lose in a day', () => {
 });
 
 // Catches: "Stops and targets stay, and you can always close" over a limit that sold an idea's 0.5 ZEC and ended it for good (31 Dec 2026).
-describe('what trades by itself', () => {
+describe('what trades automatically', () => {
   const idea = (some: Partial<Trades> = {}): Trades => ({
     state: 'running',
     began: T0 - HOUR,
@@ -419,14 +419,14 @@ describe('what trades by itself', () => {
     service.loss = blocking('500', { loss: '600', reached: true, reachedAt: new Date(T0 - 1_000).toISOString() });
     seen.ideas = trading(idea({ began: T0 - 500, holds: [] }));
     const says = rules.before(day('400')).takes.join(' ');
-    expect(says).toMatch(/Your idea opens nothing before .* either, and goes on by itself after that\./);
+    expect(says).toMatch(/Your idea opens nothing before .* either, and continues automatically after that\./);
     expect(says).not.toMatch(/for good/);
   });
   it('is said once more when the limit is set, and only waits while they are done', async () => {
     const { service, seen, rules } = world();
     seen.ideas = trading(idea());
     expect(rules.before({ do: 'done', until }).takes.join(' ')).toMatch(
-      /Your idea opens nothing before .* either, and goes on by itself after that\./,
+      /Your idea opens nothing before .* either, and continues automatically after that\./,
     );
     service.loss = dayLoss({}, { loss: '600' });
     expect(words(await running(rules.do(day('500'))))).toMatch(

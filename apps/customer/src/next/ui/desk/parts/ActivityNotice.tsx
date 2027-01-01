@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { newRings, rangSays, ringOf } from '../../../base/alerts';
 import { still } from '../../../base/known';
 import { useUnseen } from '../../../base/use-live';
 import type { Live } from '../../../plug';
@@ -59,29 +60,16 @@ export function ActivityNotice() {
     });
   });
   // Those that rang before this page looked are on the list already. One that rings now is said, and stays until somebody has read it.
-  const rung = useRef<Set<string> | null>(null);
+  const [rings] = useState(newRings);
   useEffect(() => {
     if (p.mode === 'watching' || alerts.is !== 'known') return;
-    const now = alerts.value.list.filter((a) => a.state === 'rang' || (a.again && a.rang)),
-      name = (a: (typeof now)[number]) => a.id + (a.again ? '@' + a.rang?.at : ''),
-      before = rung.current;
-    // One that was set again can ring again, so it is remembered only while it stands there as rung.
-    rung.current = new Set([...[...(before ?? [])].filter((one) => one.includes('@')), ...now.map(name)]);
-    const fresh = before ? now.filter((a) => !before.has(name(a))) : [];
+    const fresh = rings(alerts.value.list);
     if (!fresh.length) return;
     ring(
-      fresh
-        .map(
-          (a) =>
-            'Alert · ' +
-            (a.on
-              ? base(a.market) + ' ' + a.on.says + (a.note ? ' · ' + a.note : '')
-              : base(a.market) + (a.way === 'down' ? ' fell to ' : ' rose to ') + price(a.price) + (a.note ? ' · ' + a.note : '')),
-        )
-        .join(' · '),
-      fresh.filter((a) => !a.rang || Date.now() - a.rang.at < STILL_NOW_MS).map(name),
+      fresh.map((a) => rangSays(a, base(a.market), price(a.price))).join(' · '),
+      fresh.filter((a) => !a.rang || Date.now() - a.rang.at < STILL_NOW_MS).map(ringOf),
     );
-  }, [alerts, p.mode]);
+  }, [alerts, p.mode, rings]);
   // What a watched scan found while this page stands open is said as an alert is.
   useEffect(() => {
     if (p.mode === 'watching' || scans.is !== 'known') return;

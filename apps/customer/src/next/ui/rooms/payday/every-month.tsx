@@ -45,7 +45,7 @@ export function EveryMonth({
     back =
       order.stage !== 'reserved'
         ? ''
-        : ` We’ll put the money back in Spending once ${frozen ? 'your account is open and ' : ''}the cancellation is confirmed.`,
+        : ` We’ll put the money back once ${frozen ? 'your account is open and ' : ''}the cancellation is confirmed.`,
     go = (): void =>
       void act.run(sure!, async () => {
         try {

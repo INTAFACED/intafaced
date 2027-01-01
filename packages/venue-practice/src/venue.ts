@@ -2379,8 +2379,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
     const s = this.of(account);
     const holds = this.holdsIn(s);
-    const read = () =>
-      this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ placedAt: r.placedAt, order: this.shown(r.order, holds) }));
+    const read = () => this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ ...r, order: this.shown(r.order, holds) }));
     return this.about(s, this.store.orderLists.list(s.no, [...holds].join(), read));
   }
 

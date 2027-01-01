@@ -138,4 +138,6 @@ export interface Walk {
   other?: Walk;
   /** `go`: a stop in time closes all of every open trade. */
   covered?: boolean;
+  /** `cant tell`: only because of a read that is asked again within seconds, so whoever keeps this answer asks again soon too. */
+  soon?: true;
 }

@@ -11,7 +11,7 @@ import { atStops } from './at-stops.ts';
 import { noBetter, noLess, usd } from './cents.ts';
 import { add, cmp, isDec, neg, sign, sub } from './dec.ts';
 import { firstShort } from './draft-impact-words.ts';
-import { reviewStop, wholeAhead } from './exits.ts';
+import { atStop, reviewStop, wholeAhead } from './exits.ts';
 import { owedTo } from './owed-to.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -48,10 +48,10 @@ const DAY = 86_400_000,
 /** To the cent, so that a loss reads the same here as in the figure beside it. */
 const dollars = (x: Dec, way: 'ceil' | 'floor'): string => usd(way === 'ceil' ? noLess(x) : noBetter(x), { bare: true });
 const listed = (all: readonly string[]): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)!}`);
-const dueIn = (days: number): string =>
+export const dueIn = (days: number): string =>
   days < 0 ? 'overdue' : days === 0 ? 'due today' : days === 1 ? 'due tomorrow' : `due in ${days} days`;
 /** Whole days by the calendar, as the bills themselves count them. */
-const daysTo = (b: Bill, now: number): number =>
+export const daysTo = (b: Bill, now: number): number =>
   b.dueAt === undefined ? Math.trunc(b.dueDays) : Math.floor(b.dueAt / DAY) - Math.floor(now / DAY);
 
 const missingWords = (
@@ -62,7 +62,8 @@ const missingWords = (
 ): string => {
   const { names, together } = owedTo(impact, bill),
     own = together ? undefined : f.bills?.find((b) => b.id === bill.id);
-  return `With ${open} open, ${missing ?? 'something'} is missing for ${names}${own ? `, ${dueIn(daysTo(own, f.now))}` : ''}.`;
+  // Elsewhere stands what the bills lack outside trading. This is what they lack although the rest is taken out, and it says so.
+  return `With ${open} open, ${missing ?? 'something'} is missing for ${names}${own ? `, ${dueIn(daysTo(own, f.now))}` : ''}, even with all that can leave trading.`;
 };
 
 /** Null: it opens nothing. A coin that is bought to own never gets here (`useAfford`). */
@@ -87,7 +88,8 @@ export function afford(f: AffordFacts): Afford | null {
     first = `Est. loss if stopped out · ${dollars(own, 'ceil')}${adds && v.ownIfStop != null ? ' on this order' : othersAtRisk ? ' on this position' : ''}`;
   if (!f.positions || !f.dangers) return say(`${first}. Losses on other positions unknown.`);
   const mine = adds ? wholeAhead(v, held?.stop) : stop.makes;
-  if (mine === null) return say(`${first}. Loss on the full position unknown.`);
+  // The full position's loss from its entry may stand beside this all the same: only what it takes from the money of now is missing.
+  if (mine === null) return say(`${first}. ${atStop(v) === null ? 'Loss on the full position' : 'Remaining balance'} unknown.`);
   const others = f.positions.filter((p) => p.market !== draft.market),
     cost = (p: Position): Dec | null => {
       const there = atStops(p, { is: 'known', value: f.dangers!, at: f.now }, rateIn(f.rates, p));
@@ -104,11 +106,10 @@ export function afford(f: AffordFacts): Afford | null {
   }
   const whole = sign(mine) < 0 ? neg(mine) : '0',
     all = add(whole, ...others.map((p) => cost(p)!)),
+    // Every screen has the full position in a row of its own, counted from its entry. This sum is from now, so it never stands there under that name.
     so = others.length
-      ? `${first} · ${dollars(all, 'ceil')} across ${others.length === 1 ? 'both positions' : `all ${others.length + 1} positions`}`
-      : adds
-        ? `${first} · ${dollars(all, 'ceil')} on the full position`
-        : first;
+      ? `${first} · ${dollars(all, 'ceil')} ${adds ? 'from now ' : ''}across ${others.length === 1 ? 'both positions' : `all ${others.length + 1} positions`}`
+      : first;
   if (f.equity === null || !f.spend) return say(`${so}. Remaining balance unknown.`);
   const rest = sub(add(f.equity, f.spend.now), all),
     left = sign(rest) < 0 ? '0' : rest,

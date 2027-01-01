@@ -49,6 +49,7 @@ import { exitsOf as exitsShown } from '../../base/exits';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
 import { entriesOf, targetWords, type EntryPart } from './targets';
+import { withoutStops } from './still-trades';
 import { stillWords, trailOf, trailWords } from './trail';
 import { paidIn } from './names';
 import { cents, coinOf, shown, type Refusal } from './words';
@@ -395,7 +396,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     (when !== null ? whenWords(order, when, coin) : null) ??
     (order.type === 'market'
       ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
-      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`);
+      : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? POST_WORDS : ''}.`);
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
   const { steps, wanted, keeps } = sooner;
@@ -482,7 +483,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       !spread &&
       !draft.trail &&
       !made.cover &&
-      made.effect === 'opens' &&
+      (made.effect === 'opens' || made.effect === 'adds') &&
       exitsShown(made)?.stop === stop &&
       made.ifStop != null &&
       order.atStop?.afterFees &&
@@ -514,7 +515,6 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       made.worst &&
       !before.length &&
       !keeps.length &&
-      !targets.length &&
       !made.shares &&
       !made.stops &&
       !made.problems?.length
@@ -524,7 +524,13 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
             leverage: `${leverage.leverageBps / 10_000}× ${leverage.marginMode === 'cross' ? 'Cross' : 'Isolated'}`,
           }
         : undefined;
-    return { preview: { ...made, riskSummary: { full, brief, ...(marketTerms ? { market: marketTerms } : {}) } }, words };
+    return {
+      preview: {
+        ...made,
+        riskSummary: { full, brief, ...(marketTerms && (targets.length ? { withTarget: marketTerms } : { market: marketTerms })) },
+      },
+      words,
+    };
   };
   const { cover: _asked, ...asked } = draft;
   /** What was reviewed: the size and the stop don't follow the account on the way out. */
@@ -574,6 +580,7 @@ export const waitsThere = (when: string, exits: readonly ExitLeg[]): Pick<OrderI
   trigger: { price: when, source: 'mark', role: 'stop_loss' },
   ...(exits.length > 0 ? { exitsOnFill: exits.map(([role, price]) => ({ role, price: canonical(price), source: 'mark' })) } : {}),
 });
+const POST_WORDS = ', post only: the exchange turns it down if it would trade at once';
 /** The order as the exchange holds it until the price gets there. */
 const whenWords = (
   { side, type, size, price }: Pick<OpenOrder, 'side' | 'type' | 'size' | 'price'>,
@@ -625,7 +632,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   };
   const limit = draft.kind === 'limit';
   const how = limit
-    ? `at ${shown(order.price)} or better`
+    ? `at ${shown(order.price)} or better${order.lasts === 'ALO' ? POST_WORDS : ''}`
     : `at market, ${order.side === 'sell' ? 'at no less' : 'at no more'} than ${shown(order.price)}`;
   const close = order.whole
     ? `Close all of your ${coin} ${position.side}, ${shown(order.size)} ${coin}, ${how}.`
@@ -667,7 +674,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     alone && !shares && preview.earns && !resting && problems.every((one) => one.code === OVER_TIME) && preview.price
       ? {
           terms: words,
-          title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${limit ? 'Limit' : 'Market'}`,
+          title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${order.lasts === 'ALO' ? 'Limit, post only' : limit ? 'Limit' : 'Market'}`,
           rows: [],
           notes: [
             ...(rests
@@ -972,7 +979,8 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       (draft.orders === 'all' ? !isExit(o) : draft.orders.some((id) => id === o.venueClientOrderId || id === o.venueOrderId)),
   );
   const ids = namesOf(wanted);
-  if (wanted.length === 0) return no('next.no_such_order', 'That order is no longer open.');
+  if (wanted.length === 0)
+    return no('next.no_such_order', draft.orders === 'all' ? `You have no ${coin} order that waits.` : 'That order is no longer open.');
   if (ids.length !== wanted.length)
     return no('next.order_not_ours', "One of these orders wasn't placed here, so it can't be cancelled here.");
   const position = positionIn(f);
@@ -982,6 +990,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const then = position && stopsOn(position, others);
   const less = position !== null && compare(then!.closes, stopsOn(position, f.orders).closes) < 0;
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
+  const spreads = withoutStops(f.spreads, market.symbol, { gone: wanted, stay: others });
   const found = restsOf(f, wanted);
   // Only what the exchange leaves there protects the part that filled, when nothing can be set anew.
   const rests = f.setsNone ? found.map((one) => ({ ...one, exits: one.exits.filter(({ back }) => back <= ZERO) })) : found;
@@ -1017,6 +1026,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
             `Your ${stopNoun(position?.side)}es then cover ${shown(str(then!.closes))} of ${shown(str(then!.of))} ${coin}. The rest has no ${stopNoun(position?.side)}.`,
           ]
         : []),
+    ...spreads.map((one) => one.words),
   ];
   const words = [
     ids.length > 1
@@ -1047,7 +1057,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), ...sums, removes, ...(wantedWaiting.size ? { waitingExits: [...wantedWaiting] } : {}) },
+      preview: { ...blank(f), problems: spreads, ...sums, removes, ...(wantedWaiting.size ? { waitingExits: [...wantedWaiting] } : {}) },
       frees,
       words,
       ...(keeps.length > 0 ? { keeps } : {}),

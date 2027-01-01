@@ -1,12 +1,13 @@
 /** What can leave them, the same on both sizes: the day's limit, everything that can still go, and one press that stops new payments. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp, isDec, sign, toPixel } from '../../../base/dec.ts';
+import { theRest } from '../../../base/from-when.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { FROZEN } from '../../../base/stopped.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Refused, Time } from '../../../plug.ts';
 import type { LimitsPart, Paid, Ward } from '../../../plug/rooms/limits.ts';
-import { cash, day, hour, usePlug } from '../../columns/kit.tsx';
+import { cash, day, hour, useKeepsSpending, useKnown, usePlug } from '../../columns/kit.tsx';
 import { brief, canUse, Chips, Letter, Sum, useOne } from '../family.tsx';
 
 const DAY = 86_400_000;
@@ -47,6 +48,7 @@ const Reading = ({ why }: { why: string | null }): JSX.Element => (
 const FEW: readonly Dec[] = ['100', '250', '500'];
 export function Daily({ engine, head }: LimitsNow): JSX.Element {
   const now = useLive(engine.ward),
+    keeps = useKeepsSpending(),
     frozen = useFreeze(usePlug());
   return (
     <>
@@ -65,8 +67,9 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         we made for you, also from trading. Not counted yet: other coins, and what a wallet you brought yourself sends to an address.
       </p>
       <p className="rk-note">
-        What stays yours isn’t counted: money for trading, for Spending, and for your protected money 24 hours after we told you it counts
-        as yours. What protected money pays out has the limit you gave it there.
+        {!keeps
+          ? 'What stays yours isn’t counted: money for trading, and for your protected money 24 hours after we told you it counts as yours. What protected money pays out has the limit you gave it there.'
+          : 'What stays yours isn’t counted: money for trading, for Spending, and for your protected money 24 hours after we told you it counts as yours. What protected money pays out has the limit you gave it there.'}
       </p>
     </>
   );
@@ -100,7 +103,7 @@ function Used({ ward, frozen }: { ward: Ward; frozen: boolean }): JSX.Element {
           ? `${cash(ward.wentOut)} of your ${brief(ward.day)} a day is used or promised.`
           : `Up to ${brief(ward.day)} in any 24 hours. Nothing has gone yet.`}
         {first && !frozen
-          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.`
+          ? ` ${cmp(first.amount, ward.wentOut) === 0 ? 'It is free again' : `${cash(first.amount)} more can go`} ${sameDay(first.from, now) ? 'at ' : ''}${said(first.from, now)}.${theRest(ward.frees, null, cash, now, left)}`
           : ''}
       </p>
     </div>
@@ -251,7 +254,7 @@ export function Open({ engine, head }: LimitsNow): JSX.Element {
       {paused.length ? (
         <>
           {head('Paused')}
-          <p className="rk-note">Your account is frozen, so none of these goes out. What comes due meanwhile isn’t paid later by itself.</p>
+          <p className="rk-note">Your account is frozen, so none of these goes out. Payments due meanwhile aren’t made up later.</p>
           <Lines of={paused} frozen={frozen} />
         </>
       ) : null}
@@ -261,6 +264,7 @@ export function Open({ engine, head }: LimitsNow): JSX.Element {
 export function Off({ engine, head }: LimitsNow): JSX.Element | null {
   const ward = useLive(engine.ward),
     frozen = useFreeze(usePlug()),
+    keeps = useKeepsSpending(),
     one = useOne();
   if (!('value' in ward)) return null;
   const { offSince } = ward.value;
@@ -274,10 +278,15 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
             ? 'Nobody can send or swap money from your wallet in this app, not even you, until you turn it back on. What you signed before still goes.'
             : `Since ${said(offSince, Date.now())}. Nobody can send or swap money from your wallet in this app. What you signed before still goes.`}
       </p>
-      <p className="rk-note">
-        Nor can they send any from trading, move any into Spending or take the key of your wallet. Your card goes on with what is in
-        Spending, and so does trading itself: freezing your account stops them too. A wallet you brought yourself can still pay a seller.
-      </p>
+      {frozen === null ? null : (
+        <p className="rk-note">
+          {frozen
+            ? 'Your card and new trades are stopped too. Open trades stay open, and you can still close them. A wallet you brought yourself can still send outside this app.'
+            : !keeps
+              ? 'Nor can they send any from trading or take the key of your wallet. Trading itself goes on: freezing your account stops it too. A wallet you brought yourself can still pay a seller.'
+              : 'Nor can they send any from trading, move any into Spending or take the key of your wallet. Your card goes on with what is in Spending, and so does trading itself: freezing your account stops them too. A wallet you brought yourself can still pay a seller.'}
+        </p>
+      )}
       <button
         type="button"
         className={offSince === null ? 'press quiet' : 'press'}

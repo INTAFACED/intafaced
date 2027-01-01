@@ -107,7 +107,8 @@ export const since = new Date(Date.now() - WEEK_MS).toISOString();
 
 /** What this person pays, for a market whose fee the exchange tells to them alone. */
 export const tierKey = (address: string): string => `next-fee-tier:${address}`;
-export const tier = own(tierKey, (from, one, signal) => from.feeTier(one, signal), 300_000);
+/** It hardly changes, but while it is unread no fee of a trade is known, so after a failure it is asked again soon. */
+export const tier = own(tierKey, (from, one, signal) => from.feeTier(one, signal), 300_000, 10_000);
 export const feeMostKey = (address: string): string => `next-builder-fee:${address}`;
 /** The most of our own fee this wallet agreed to, in hundredths of a percent: "0" when it never did. */
 export const feeMost = own(feeMostKey, (from, one, signal) => from.builderFeeApproval(one, signal), 60_000);
@@ -135,6 +136,9 @@ export const balances = own(
   (one) => `b:${one}`,
   (from, one, signal) => from.balances(one, signal),
 );
+export const loanKey = (one: string): string => `next-loan:${one.toLowerCase()}`;
+/** What is owed on coins. Borrow reads it under the same key. */
+export const loan = own(loanKey, (from, one, signal) => from.loan(one, signal), 10_000);
 export const summary = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),
@@ -541,6 +545,7 @@ export function positionOf(
   const isBehind = has(open) && !resting && mayMiss(one.symbol, open);
   const isComing = has(open) && !open.late && (isBehind ? comesSoon(one.symbol) : !whole && !has(held) && held.missing === 'loading');
   const fired = orders ? firedOf(one, orders) : null;
+  const targetFired = orders ? firedOf(one, orders, 'target') : null;
   return {
     market: one.symbol,
     side: one.side,
@@ -561,6 +566,7 @@ export function positionOf(
     stop,
     target: orders ? exitTold(one, orders, 'take_profit', trade) : null,
     ...(fired ? { fired } : {}),
+    ...(targetFired ? { targetFired } : {}),
     guards: orders ? guardsOf(one, orders, ours) : [],
     guardsRead:
       !has(open) || isBehind || (!whole && !has(held)) ? 'unknown' : open.late || (!whole && has(held) && held.late) ? 'old' : 'known',
@@ -721,6 +727,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
 interface Placed {
   readonly order: VenueOrder;
   readonly placedAt: string;
+  readonly endedAt?: string | undefined;
 }
 const timesOf = perObject((rows: readonly Placed[]) => new Map(rows.map((one) => [orderId(one.order), Date.parse(one.placedAt)])));
 /** An entry whose price came and that rests at its limit since: nothing of it waits for a breakout any more, and it fills at its limit or better. */
@@ -787,17 +794,16 @@ const ENDED: Readonly<Record<VenueOrderStatus, Past['ended'] | null>> = {
   rejected: 'refused',
   expired: 'expired',
 };
-export function endedOrder(order: VenueOrder, at: number): Past[] {
+export function endedOrder({ order, placedAt, endedAt }: Placed): Past[] {
+  const at = Date.parse(placedAt);
   const ended = isVenueOrderStatus(order.status) ? ENDED[order.status] : null;
   if (!ended) return [];
   const words = order.cancelReason ?? '';
   const why = endedBy(words);
-  return [{ order: orderOf(order, at), ended, words, at, ...(why ? { why } : {}) }];
+  return [{ order: orderOf(order, at), ended, words, at, ...(endedAt ? { endedAt: Date.parse(endedAt) } : {}), ...(why ? { why } : {}) }];
 }
-/** The last hundred orders that are over. The venue says when each was placed and not when it ended: `at` is the former. */
-export const past: Live<readonly Past[]> = live(whose, (get) =>
-  map(placed(get), (rows) => rows.flatMap(({ order, placedAt }) => endedOrder(order, Date.parse(placedAt)))),
-);
+/** Of the last hundred orders placed, those that are over: `at` is when each was placed, `endedAt` when it ended, where the venue says so. */
+export const past: Live<readonly Past[]> = live(whose, (get) => map(placed(get), (rows) => rows.flatMap(endedOrder)));
 
 // ---------------------------------------------------------------- what happened
 

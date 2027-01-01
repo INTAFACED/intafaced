@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { bookFile, monthOf, named } from '../../../live/rooms/shop/file.ts';
 import { HOLD } from '../../../base/use-hold.ts';
+import { still } from '../../../base/known.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Book, Cashier, Gap, Guests, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
@@ -32,7 +33,7 @@ const id = '7b3f2222-30b9-4155-8813-ba61ff346495',
   paid: ShopSale = { ...open, arrivedMs: now, receipt: '11111111-1111-4111-8111-111111111111' };
 afterEach(() => document.body.replaceChildren());
 
-async function draw(at: string, part: Partial<ShopPart>) {
+async function draw(at: string, part: Partial<ShopPart>, plug = partial<Plug>({})) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn(),
@@ -42,7 +43,7 @@ async function draw(at: string, part: Partial<ShopPart>) {
       kept: { read: () => nothing, watch: () => () => {} },
       ...part,
     });
-  await act(async () => root.render(<YourShop plug={partial<Plug>({})} at={at} engine={engine} to={to} door={() => {}} />));
+  await act(async () => root.render(<YourShop plug={plug} at={at} engine={engine} to={to} door={() => {}} />));
   const write = (text: string, nth = 0) =>
     act(async () => {
       const field = host.querySelectorAll('input')[nth]!;
@@ -98,6 +99,23 @@ it('opens a shop by its name and town, and then stands at its till', async () =>
   await close();
   expect([asCode('  Kopi   Satu '), asCode('東')]).toEqual(['Kopi Satu', null]);
 });
+// Catches: somebody who works at a till for dollars, and is told in their own shop that their shift has ended.
+it('opens their own shop to whoever works at somebody else’s till for dollars', async () => {
+  const kept = <T,>(_: string, first: T) => ({
+      ...still({ is: 'known' as const, value: 'works' as T, at: first === '' ? 1 : 0 }),
+      set: vi.fn(),
+    }),
+    at = async (is: Shop | null) => draw('', till([], true, is), partial<Plug>({ kept }));
+  for (const [is, words] of [
+    [shop, 'Amount'],
+    [null, 'Open your shop'],
+  ] as const) {
+    const { host, close } = await at(is);
+    expect(host.textContent).toContain(words);
+    expect(host.textContent).not.toContain('Your shift has ended');
+    await close();
+  }
+});
 // Catches: 45.000 read as forty-five, and a second sale for a press that got no answer.
 it('takes whole rupiah as they are written there, and a second press stays one sale', async () => {
   const sell = vi.fn<ShopPart['sell']>().mockRejectedValueOnce(new Error('No code yet.')).mockResolvedValue(undefined);
@@ -133,7 +151,7 @@ it('shows the code, then the rupiah that came, and never a dollar or a coin', as
 });
 it('says that a sale may have been paid when nobody can tell, and takes no rupiah where nobody pays it', async () => {
   const unsure = await draw(id, till([open], false));
-  expect(unsure.host.textContent).toContain('don’t take it a second time');
+  expect(unsure.host.textContent).toContain('don’t charge again');
   expect(unsure.host.textContent).not.toContain('Waiting for payment');
   await unsure.close();
   const none = await draw('', { ...till([]), day: async () => null });
@@ -279,7 +297,7 @@ it('shows what went back, and offers the rest to the owner alone', async () => {
   };
   const giveBack = vi
       .fn<ShopPart['giveBack']>()
-      .mockRejectedValueOnce(new Error('No answer yet. Press again: it goes back only once.'))
+      .mockRejectedValueOnce(new Error('No response yet. Press again: it goes back only once.'))
       .mockResolvedValue('done'),
     { host, write, press, close } = await draw(id, { ...till([sold]), giveBack });
   expect(host.textContent).toContain('Rp 15,000 given back');
@@ -291,7 +309,7 @@ it('shows what went back, and offers the rest to the owner alone', async () => {
   expect(host.textContent).toContain('Only Rp 30,000 of this sale can still go back.');
   await write('10.000');
   await hold(host);
-  expect(host.textContent).toContain('No answer yet.');
+  expect(host.textContent).toContain('No response yet.');
   await hold(host);
   const [first, second] = giveBack.mock.calls.map(([one]) => one);
   expect(first).toEqual(second);
@@ -315,7 +333,7 @@ it('closes the day only when every rupiah is explained, and once after a lost an
     [[{ ...gap, ours: '-95700', theirs: '-97500' }], 'Refund …4ffca0 The partner shows Rp 1,800 more refunded.'],
     [[{ ...gap, ours: '-97500', theirs: null }], 'Refund …4ffca0 The partner hasn’t listed this Rp 97,500 refund.'],
     [[{ ...gap, ours: null, theirs: '-1' }], 'Refund …4ffca0 Only the partner shows this Rp 1 refund.'],
-    [null, 'The payment partner doesn’t answer right now'],
+    [null, 'The payment partner isn’t responding'],
   ] as const) {
     const { host, close } = await draw('book', {
       ...till([]),
@@ -386,7 +404,7 @@ it('makes a file of whole rupiah that adds up', () => {
 it('asks for a refund once, also when the sale was read again before the second press', async () => {
   const sale = { ...paid, id: '5b3f2222-30b9-4155-8813-ba61ff346495' },
     refunds: ShopSale['refunds'] = [],
-    giveBack = vi.fn<ShopPart['giveBack']>().mockRejectedValue(new Error('No answer yet. Press again: it goes back only once.')),
+    giveBack = vi.fn<ShopPart['giveBack']>().mockRejectedValue(new Error('No response yet. Press again: it goes back only once.')),
     { host, write, press, close } = await draw(sale.id, { ...till([]), giveBack, day: till([{ ...sale, refunds }]).day }),
     reread = () => act(async () => void document.dispatchEvent(new Event('visibilitychange')));
   await press('Give money back');
@@ -405,7 +423,7 @@ it('asks for a refund once, also when the sale was read again before the second 
   expect(host.querySelector('.hold')).toBeNull();
   // The next one of the same size is meant, and is another refund.
   await press('Give money back');
-  expect(host.textContent).not.toContain('No answer yet. Press again');
+  expect(host.textContent).not.toContain('No response yet. Press again');
   await write('10.000');
   await hold(host);
   expect(giveBack.mock.calls[2]![0].id).not.toBe(first!.id);

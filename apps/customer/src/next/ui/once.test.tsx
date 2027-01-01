@@ -348,6 +348,12 @@ for (const [terms, title, lead, label] of [
     'Limit price',
   ],
   [{ side: 'long', kind: 'limit', price: '3000' }, 'Buy ETH futures · Limit order', 'Buy at 3,000.0 or lower.', 'Limit price'],
+  [
+    { side: 'long', kind: 'limit', price: '3000', lasts: 'maker only' },
+    'Buy ETH futures · Limit order',
+    'Buy at 3,000.0 or lower.',
+    'Limit price, post only',
+  ],
   [{ side: 'short', kind: 'limit', price: '2950' }, 'Sell ETH futures · Limit order', 'Sell at 2,950.0 or higher.', 'Est. fill'],
   [
     { side: 'long', kind: 'market', spread: { minutes: 30, vary: false } },
@@ -729,7 +735,7 @@ test.each(PAGES)('%s: a review that waits for a permission says so once, beside 
 });
 
 // Catches: confirming a new recipient twice, or no explanation of what still needs confirming (#18114).
-const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: 'TEST-1234', amount: '25', asset: 'USDC' };
+const firstSend: MoneyDraft = { do: 'send', from: 'wallet', to: `0x${'5'.repeat(36)}1234`, amount: '25', asset: 'USDC' };
 test.each<[string, JSX.Element]>([
   ['the Mac', <MacMoney draft={firstSend} />],
   ['the phone', <PhoneSureMoney draft={firstSend} at={0} />],
@@ -746,7 +752,7 @@ test.each<[string, JSX.Element]>([
     };
   await act(async () => root.render(inHouse(page, { ...plug, money })));
   await pass(200);
-  expect(box.textContent).toContain('You never sent to this address before.');
+  expect(box.textContent).toContain('New address.');
   expect(box.textContent).toContain('It waits for the last four characters.');
   expect(box.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
   await hold();
@@ -754,10 +760,20 @@ test.each<[string, JSX.Element]>([
 
   const four = box.querySelector<HTMLInputElement>('input[maxlength="4"]')!,
     warning = () => box.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(four, '1234');
-    four.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const type = (text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(four, text);
+      four.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  // Catches: a wrong fourth character lights the button up, and holding it does nothing without a word.
+  type('1235');
+  act(() => warning().click());
+  expect(box.textContent).toContain('Those aren’t the last four characters of the address.');
+  expect(button()!.getAttribute('aria-disabled')).toBe('true');
+  await hold();
+  expect(submit).not.toHaveBeenCalled();
+  act(() => warning().click());
+  type('1234');
   expect(box.textContent).toContain('It waits for the tick above.');
   expect(box.textContent).toContain('We couldn’t check whether this address is a contract.');
   act(() => warning().click());
@@ -1012,7 +1028,7 @@ test.each(screens)('%s keeps a late read but never renews an unsent review for a
 });
 
 // Catches: the review of "close everything" on a borrowed account, dead over the new account that was made from it ("The account changed").
-test.each(screens)('%s goes on by itself for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
+test.each(screens)('%s continues for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
   const none = async () => ({ refused: 'next.nothing', words: 'Nothing here yet.' }) as never,
     money = plug.money!,
     empty: Partial<Plug> = { review: none, money: { ...money, review: none, sale: { ...money.sale!, review: none } } };
@@ -1103,5 +1119,77 @@ test.each(['[data-main]', '.f-when input'])('Enter in %s reviews only after comp
   }
   back({});
   expect(form().hidden).toBe(false);
+  expect(sent).toEqual([]);
+});
+
+// Catches: an order sized by its risk whose size became another one while somebody read its review, without a word.
+test.each<(typeof PAGES)[number]>([
+  [
+    'the desk',
+    (draft, source = plug) => (
+      <Engine.Provider value={source}>
+        <Shell.Provider value={{ review: () => undefined, tell: () => undefined, market: 'BTC-PERP' } as never}>
+          <DeskReview draft={draft} close={() => undefined} accepted={() => undefined} />
+        </Shell.Provider>
+      </Engine.Provider>
+    ),
+  ],
+  ...PAGES,
+])('%s: a size that follows the price says what it was when it was read first', async (_, page) => {
+  let size = '0.0393',
+    changed: string[] | undefined;
+  const source: Plug = {
+      ...plug,
+      review: async (draft) => review({ draft, preview: { ...order, effect: 'opens', size }, ...(changed ? { changed } : {}) }) as never,
+    },
+    risk = (stop: string): Draft => ({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'risk', amount: '100' },
+      kind: 'market',
+      stop,
+      target: 'none',
+    }),
+    shows = async (draft: Draft) => {
+      await act(async () => root.render(page(draft, source)));
+      await pass(700);
+    },
+    renewed = async (next: string) => {
+      size = next;
+      await pass(30_000);
+    },
+    lines = () => box.textContent!.match(/The size went from [\d.]+ to [\d.]+ BTC\./g);
+
+  await shows(risk('60000'));
+  expect(lines()).toBeNull();
+  await renewed('0.0393');
+  expect(lines()).toBeNull();
+  await renewed('0.04077');
+  expect(lines()).toEqual(['The size went from 0.0393 to 0.04077 BTC.']);
+  // Held against the first one, not against the one before it.
+  await renewed('0.0389');
+  expect(lines()).toEqual(['The size went from 0.0393 to 0.0389 BTC.']);
+  await renewed('0.0393');
+  expect(lines()).toBeNull();
+  // A larger move is said by the review itself, and once.
+  changed = ['The size went from 0.0393 to 0.05 BTC.'];
+  await renewed('0.05');
+  expect(lines()).toEqual(changed);
+  changed = undefined;
+
+  // Another draft, and the same one opened again, begin with what stands there now.
+  await shows(risk('59000'));
+  expect(lines()).toBeNull();
+  size = '0.0501';
+  await act(async () => root.render(null));
+  await shows(risk('59000'));
+  expect(lines()).toBeNull();
+
+  // A size somebody typed is nobody else's to explain.
+  const typed: Draft = { ...risk('59000'), size: { in: 'base', amount: '0.5' } } as Draft;
+  await shows(typed);
+  await renewed('0.06');
+  expect(lines()).toBeNull();
   expect(sent).toEqual([]);
 });

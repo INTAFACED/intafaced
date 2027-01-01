@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { clockTime, dayDate } from '../../../shared/time.ts';
 import { still } from '../../base/known.ts';
 import type { Known, Plug } from '../../plug.ts';
-import type { CashDay as Record } from '../../plug/cash-day.ts';
+import type { CashDay as Record, CashMoves } from '../../plug/cash-day.ts';
 import type { Activity, Money, Sums } from '../../plug/money.ts';
 import type { SpendNow } from '../../plug/spend.ts';
 import type { PayNow } from '../../plug/pay.ts';
@@ -28,7 +28,7 @@ const complete = (): Record => ({
   savingsCash: '0',
 });
 let root: Root;
-const show = async (record: Known<Record>, borrowed = false) => {
+const show = async (record: Known<Record | CashMoves>, borrowed = false) => {
   const read = vi.fn(() => still(record));
   const activity = (fees: string) =>
     Object.assign(still(known(part<Activity>({ sums: part<Sums>({ closed: '79', funding: '-1', fees }) }))), { older: async () => false });
@@ -121,6 +121,14 @@ it('only reads when opened and separates the limit, the bill and trading from ca
   expect(document.body.textContent).not.toContain('$');
   await show({ is: 'old', value: complete(), at: 1 });
   expect(document.body.textContent).not.toContain('$');
+});
+it('tells today’s moves without a total when the midnight balances are unknown', async () => {
+  const { changes, fromAside, through } = complete();
+  await show(known<CashMoves>({ day: day(), through, opening: 'unread', interestUnread: true, changes, fromAside }));
+  const text = await expand();
+  for (const line of ['at the start of the day are unknown', 'What savings earned today is unknown', 'From trading+$999.00'])
+    expect(text).toContain(line);
+  for (const sum of ['Started with', 'Free cash now']) expect(text).not.toContain(sum);
 });
 it('does not read someone else’s day', async () => {
   const read = await show(known(complete()), true);

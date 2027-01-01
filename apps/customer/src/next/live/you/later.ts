@@ -18,7 +18,7 @@ import type { createSettings } from './settings';
 import { createTelling, createTold } from './told';
 
 const COMES = 'This is still loading. Try again in a moment.';
-const LOST = 'A part of the app didn’t load, so nothing was changed. Reload the page and try again.';
+const LOST = 'Part of the app didn’t load. Nothing changed. Reload the page and try again.';
 
 export function personLater(
   person: Later<Whole>,

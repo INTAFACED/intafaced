@@ -281,8 +281,8 @@ const holding = (asset: string, where: Holding['where'], value: string): Holding
 });
 const holdings = [
   holding('USDC', 'trading', '1000'),
-  holding('ETH', 'trading', '3000'),
-  holding('SOL', 'trading', '150'),
+  { ...holding('ETH', 'trading', '3000'), free: '1' },
+  { ...holding('SOL', 'trading', '150'), free: '1' },
   holding('BTC', 'wallet', '60000'),
   holding('DOGE', 'wallet', '20'),
   { ...holding('USDC', 'wallet', '70'), aside: true as const },
@@ -1106,6 +1106,7 @@ const G = '0x' + '1'.repeat(40);
 const LISTS: Page[] = [
   { k: 'worth' },
   { k: 'taxes' },
+  { k: 'months' },
   { k: 'trades' },
   { k: 'place', where: 'trading' },
   { k: 'place', where: 'wallet' },
@@ -1989,7 +1990,7 @@ const twice = but((p) => {
     ...plug,
     holdings: live([
       ...(all.is === 'known' ? all.value : []),
-      ...(all.is === 'known' ? all.value.filter((h) => h.asset === 'DOGE').map((h) => ({ ...h, where: 'trading' })) : []),
+      ...(all.is === 'known' ? all.value.filter((h) => h.asset === 'DOGE').map((h) => ({ ...h, where: 'trading', free: h.amount })) : []),
     ] as never),
   };
 });
@@ -2794,10 +2795,11 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
   [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
   [/^Tax reports/, is('taxes')],
+  [/^Month by month/, is('months')],
   [/^(What you own|Balances|Allocation|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
-  [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
+  [/^(In the last 24 hours|Recent transfers|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
   [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
-  [/^(Where this money is|Money arrives)\b/, is('move')],
+  [/^(Where this money is|Deposit arrives)\b/, is('move')],
   [/^View trade history$/, is('deal')],
   [/^Look at your\b/, is('place')],
   [/^Look at it$/, (d) => !!(d['popup'] as { trade?: string }).trade],
@@ -2834,7 +2836,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Price alert\b/, is('alert')],
   [/^Close this page$/, (d) => d === ('shut' as never)],
   [/\b(long|short) ([\d.,]+ −|no stop loss)|\byou own, stop loss\b/, is('exit', { what: 'stop' })],
-  [/\b(long|short) ([\d.,]+ \+|no target)/, is('exit', { what: 'target' })],
+  [/\b(long|short) ([\d.,]+ \+|no take profit)/, is('exit', { what: 'target' })],
   [/^(Buy|Sell) [\d.,]+ [\d.,]+ /, is('order')],
   [/\bPlay back\b/, (d) => d['room'] === 'desk'],
   [/^Try long\b/, (d) => (d['intent'] as { action?: string } | undefined)?.action === 'Try trade'],

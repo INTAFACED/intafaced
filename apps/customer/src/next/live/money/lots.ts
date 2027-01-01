@@ -126,7 +126,7 @@ function firstInFirstOut(key: string, listed: readonly Step[], worth: Worth, out
 type Sums = { readonly fee: Scaled; readonly own: Taken['own'] };
 const NONE: Sums = { fee: ZERO, own: { cost: ZERO, fee: ZERO } };
 /** Goes the way of `soldOf`, step by step. What the coins cost is taken from there: the file can't say another gain than the app. */
-function atAverage(key: string, steps: readonly Step[], worth: Worth, gains: ReadonlyMap<string, Scaled | null>, out: Sale[]): void {
+function atAverage(key: string, steps: readonly Step[], worth: Worth, gains: ReturnType<typeof soldOf>, out: Sale[]): void {
   let held: Scaled = ZERO;
   /** Null from the moment something came in whose cost nobody knows, until all of it is gone. */
   let sums: Sums | null = NONE;
@@ -158,7 +158,7 @@ function atAverage(key: string, steps: readonly Step[], worth: Worth, gains: Rea
       lost || !sums ? null : { fee: part(sums.fee), own: sums.own && { cost: part(sums.own.cost), fee: part(sums.own.fee) } };
     if (step.traded) {
       const sale = saleOf(step, key, []);
-      const gain = gains.get(step.id) ?? null;
+      const gain = gains.get(step.id)?.made ?? null;
       const cost = gain === null || sale.proceeds === null ? null : sub(sale.proceeds, gain);
       const known = gone && cost !== null;
       out.push({

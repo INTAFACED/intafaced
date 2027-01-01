@@ -479,13 +479,13 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   const noneWord = 'stop loss';
   const there = [
     stops && `${stops} ${stops === 1 ? 'stop loss' : 'stop losses'}`,
-    targets && some(targets, 'target'),
+    targets && some(targets, 'take profit'),
     orders && some(orders, 'order'),
   ].filter((one): one is string => Boolean(one));
   const words = [
     there.length > 0
       ? `${joined(there)} ${stops + targets + orders === 1 ? 'stays' : 'stay'} at the exchange.`
-      : 'Nothing of yours waits at the exchange.',
+      : 'No open orders at the exchange.',
     ...fired.flatMap(({ one, fired }) => (fired ? [firedSays(coinOf(one.symbol), one.side, fired).stays] : [])),
     none.length > 0
       ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no ${noneWord} you can count on.`

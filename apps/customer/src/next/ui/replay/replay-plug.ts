@@ -200,7 +200,7 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
       };
     case 'close':
       if (draft.kind === 'limit' && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
-        return { error: 'Stop and target edits apply to market closes only in ten-minute replay. Use Edit exits separately.' };
+        return { error: 'Stop loss and take profit edits apply to market closes only in ten-minute replay. Use Edit exits separately.' };
       }
       return {
         kind: 'close',
@@ -653,7 +653,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       if (draft.kind === 'limit' && (draft.stopTo !== undefined || draft.targetTo !== undefined)) {
         problems.push({
           field: 'price',
-          words: 'Stop and target edits apply to market closes only in ten-minute replay. Use Edit exits separately.',
+          words: 'Stop loss and take profit edits apply to market closes only in ten-minute replay. Use Edit exits separately.',
           weight: 'stops',
         });
         return baseEmpty;

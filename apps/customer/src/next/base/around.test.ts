@@ -120,7 +120,8 @@ describe('when it opens', () => {
 
 // Catches: a phone offered a window it has no room for, and a second way into it while it is open.
 it('is offered in the search line wherever it fits, and not while it stands there', () => {
-  const offered = () => placesOf({ here: () => null, open: () => undefined, places: [] }).map((one) => one.title);
+  const offered = () =>
+    placesOf({ here: () => null, open: () => undefined, places: [] }).flatMap((one) => (one.id === 'around' ? one.title : []));
   expect(offered()).toEqual([]);
   around.fits(true);
   expect(offered()).toEqual(['Show me around']);

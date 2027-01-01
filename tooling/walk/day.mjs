@@ -93,15 +93,15 @@ function person(user, lt, ph) {
     },
     equity: async () => signed((await read('/account-summary')).equity),
   };
-  /** A page says this, wherever it stands. */
+  /** A page says this, wherever it stands. A figure that moves by itself comes as a question, asked again at every look: an hour that strikes takes funding. */
   const shows = async (t, room, words) => {
     await visit(t, room);
     const said = () => t.page.evaluate(() => document.body.innerText);
     await until(
-      `The ${t.size} shows ${words.join(' and ')} on ${room}`,
+      `The ${t.size} shows ${typeof words === 'function' ? 'what the exchange says now' : words.join(' and ')} on ${room}`,
       async () => {
-        const text = await said();
-        return words.every((w) => text.includes(w)) || `not there: ${words.filter((w) => !text.includes(w)).join(', ')}`;
+        const [text, now] = [await said(), typeof words === 'function' ? await words() : words];
+        return now.every((w) => text.includes(w)) || `not there: ${now.filter((w) => !text.includes(w)).join(', ')}`;
       },
       20_000,
     );

@@ -2074,7 +2074,8 @@
         ["cap", 27],
         ["earnings", 470],
         ["owner", 504],
-        ["skip", 513]
+        ["skip", 513],
+        ["now", 571]
       ],
       "catchall": "strict"
     },
@@ -4710,6 +4711,14 @@
     {
       "t": "nullable",
       "in": 565
+    },
+    {
+      "t": "optional",
+      "in": 572
+    },
+    {
+      "t": "literal",
+      "values": ["week"]
     }
   ],
   "inputs": {

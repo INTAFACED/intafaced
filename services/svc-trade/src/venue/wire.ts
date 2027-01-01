@@ -16,6 +16,7 @@ import type { RankPerksSource } from '../spot/rank-perks.js';
 import { builderFeesAt } from './builder-fee-versions.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { VenueReadCallers } from './venue-read-callers.js';
+import { registerClosingApproval } from './closing-approval-door.js';
 import { registerInternalRealised } from './internal-realised.js';
 import { SqlNewOrdersStop } from './new-orders-stop.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
@@ -197,6 +198,7 @@ export function wireUserVenue(deps: {
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
+        closeWhileFrozen: env.TRADE_CLOSE_WHILE_FROZEN === 'on',
         store: userVenueStore,
         stepUp,
         builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS, {
@@ -236,6 +238,12 @@ export function wireUserVenue(deps: {
     userVenueDoors.length > 0 ? new UserVenueRouter({ doors: userVenueDoors, store: userVenueStore, now: () => new Date() }) : null;
   registerInternalRealised(app, {
     realised: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: doorS2s,
+  });
+  registerClosingApproval(app, {
+    isClosingApproval: async (userId, asked) =>
+      (await Promise.all(userVenueDoors.map((door) => door.isClosingApproval(userId, asked)))).some((is) => is),
     secret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,
   });

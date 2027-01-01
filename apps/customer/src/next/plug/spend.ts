@@ -2,7 +2,7 @@
  * "You can spend": what somebody can pay with now, without an open trade paying for it. Both figures come from `@intafaced/spendable`, which the
  * services ask too. A screen shows them and adds nothing up itself: what may leave trading is no part of `now`, it takes minutes and a yes of its own.
  */
-import type { Dec, Live, MarketId } from '../plug.ts';
+import type { Dec, Live, MarketId, Time } from '../plug.ts';
 
 export type Pocket = 'spending' | 'savings' | 'wallet';
 export interface SpendNow {
@@ -22,10 +22,20 @@ export interface SpendNow {
   readonly promised?: Dec;
   /** Dollars in the wallet that no payment by name can take, because they are another coin or lie on another network. No part of `now`. Left out: none are. */
   readonly elsewhere?: Dec;
+  /**
+   * The open wallet is one they brought, by its `name`, and Pay uses the one we made. So nothing of either is in `now`. `amount`: the dollars in the open one. Null:
+   * they couldn't be read. `ours`: what the one we made could pay, once it is the open one. `move`: what of `amount` can go into Spending. Left out: none, or nobody can tell.
+   */
+  readonly brought?: { readonly name: string; readonly amount: Dec | null; readonly ours?: Dec; readonly move?: Dec };
   /** What lies in Spending for bills: it is no part of `now`. `name` and `due`: the first of them. Null: nothing does, or nobody can tell. */
   readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string; readonly due: number } | null;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
+  /**
+   * Only on an old one, or while payments can't go: the last reading in which every place had answered and payments could go. What goes silent leaves the figures above, so they are
+   * no longer what stood there at that time. Left out: there was none.
+   */
+  readonly earlier?: { readonly at: Time; readonly of: SpendNow };
 }
 export interface FromTrading {
   /** The most that may leave, the exchange's fee included, in whole cents. Null: nobody can tell. */
@@ -51,6 +61,8 @@ export interface SpendPart {
   readonly trading: Live<FromTrading | null>;
   /** Asked with the newest reading, right before that much leaves trading: the fee is inside it. */
   mayLeave(out: Dec): boolean;
+  /** The network, by its number, on which savings come back into the wallet and payments by name go out. Null: nobody can say. */
+  savesOn?(): number | null;
 }
 /** What the open trades feel when an amount leaves trading, in one sentence. `holds`: each still reaches its stop. */
 export interface Behind {

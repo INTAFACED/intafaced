@@ -15,8 +15,8 @@ import type { Says } from './mail-links';
 const KEPT = 'support-guest-access';
 const MOST = 200;
 export const WRITE_AGAIN: Says = {
-  title: 'This link doesn’t work any more',
-  words: 'It works only for a while. Write to us again, and use the new link.',
+  title: 'This link is no longer valid',
+  words: 'Write to us again and use the new link.',
   next: { to: '/findPwd?at=locked-out', words: 'Write to us' },
 };
 export const isGone = ({ code, message }: Pick<Failed, 'code' | 'message'>): boolean =>

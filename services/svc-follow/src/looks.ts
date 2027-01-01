@@ -25,7 +25,7 @@ const TRIES = 5;
 const AGAIN_MS = 15_000;
 /** The program that reads keeps the answers of a reading that was stopped for half an hour (packages/venue-practice/src/reading-file.ts). */
 const GOES_ON_MS = 25 * 60_000;
-const FAILED = 'Their past could not be read just now. Try again in some minutes.';
+const FAILED = 'Their trading history couldn’t be read. Try again in a few minutes.';
 /** So often the exchange is asked for one look in a row. Somebody on many markets needs hundreds, and lets those behind them go in between. */
 const ASKS_IN_A_ROW = 12;
 /** The exchange's books are opened for so many markets at once. */

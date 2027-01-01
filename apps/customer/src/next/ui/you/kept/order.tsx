@@ -22,10 +22,10 @@ function whenWords(of: ProtectedOrder['do'], waits: number | null): { readonly w
     when: `In ${long(waits)}`,
     after:
       of === 'bring back'
-        ? 'Your new key can take the account then.'
+        ? 'Your new key can take over the account then.'
         : of === 'inherit'
-          ? 'You can take it then. One press of theirs before that ends it.'
-          : 'You confirm it then. You can stop it until you do.',
+          ? 'You can take the account then. The owner can end the claim before that with one press.'
+          : 'You confirm it then. Until then you can stop it.',
   };
 }
 /** Which account it is and what happens to it: said of the very thing that is confirmed, and not of the page it stands on. */
@@ -46,7 +46,7 @@ function What({ review }: { review: ProtectedReviewed }): JSX.Element {
     <dl className="k-what">
       <dt>Account</dt>
       <dd>
-        {at === null ? 'A new one of yours' : `${account ? `${calledOf(account)}, ` : unread ? '' : 'Not in your list, '}${short(at)}`}
+        {at === null ? 'New protected account' : `${account ? `${calledOf(account)}, ` : unread ? '' : 'Not in your list, '}${short(at)}`}
       </dd>
       <dt>Action</dt>
       <dd>{orderWords(of, account, key, noHeirs)}</dd>
@@ -134,13 +134,14 @@ export function Order({
         <>
           <What review={review} />
           {review.means ? <p className="k-means">{review.means}</p> : null}
-          {after || review.instead || review.gift ? (
+          {after || review.instead || review.open || review.gift ? (
             <p className="y-say">
               {[
                 after,
-                review.instead ? 'What you confirmed before it hasn’t gone through yet. This takes its place, so that one won’t go.' : null,
+                review.instead ? 'Your previous confirmation hasn’t gone through yet. This replaces it.' : null,
+                review.open ? 'An earlier request may still be open in your wallet. Reject it there first, or both can go through.' : null,
                 review.gift
-                  ? `The wallet that is open here ${review.gift.first ? 'first' : 'then'} gives your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'this fee' : 'the next one'}.`
+                  ? `The wallet open here ${review.gift.first ? 'first' : 'then'} sends your main key up to ${atMost(review.gift.amount)} ${review.gift.asset} for ${review.gift.first ? 'this fee' : 'the next one'}.`
                   : null,
               ]
                 .filter(Boolean)

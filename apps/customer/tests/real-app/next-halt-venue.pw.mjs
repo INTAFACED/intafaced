@@ -38,8 +38,8 @@ test('J-cex-spot-02 #8 an exchange or operator halt names who stopped the order 
   const review = async (price) => {
     await markets();
     await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
-    await tab('At a price').click();
-    await page.getByRole('textbox', { name: /^At or below/ }).fill(price);
+    await tab('Limit').click();
+    await page.getByRole('textbox', { name: /^Limit price/ }).fill(price);
     await page.getByRole('textbox', { name: /^You pay/ }).fill('200');
     const allow = button(page, /^Allow trading\b/);
     const check = button(page, /^Review\b/);

@@ -6,6 +6,7 @@ import {
   PARTNER_DESK_GROUP_BY_CODE,
   PARTNER_DESK_GROUP_OF_ACCOUNT,
   PARTNER_DESK_JOIN_FROM_APP,
+  PARTNER_DESK_LEADERS_PART,
   PARTNER_DESK_LEAVE_FROM_APP,
   PARTNER_DESK_PLACED_ELSEWHERE,
   PARTNER_DESK_TERMS_OF_ACCOUNT,
@@ -23,7 +24,8 @@ type ServiceRecord =
   | typeof PARTNER_DESK_GROUP_BY_CODE
   | typeof PARTNER_DESK_GROUP_OF_ACCOUNT
   | typeof PARTNER_DESK_JOIN_FROM_APP
-  | typeof PARTNER_DESK_LEAVE_FROM_APP;
+  | typeof PARTNER_DESK_LEAVE_FROM_APP
+  | typeof PARTNER_DESK_LEADERS_PART;
 
 /** The calls that INTAFACED's own services make. Without a secret or a keyring in the settings nobody can make them. */
 export function serviceCalls(
@@ -42,6 +44,11 @@ export function serviceCalls(
   app.post(PARTNER_DESK_PLACED_ELSEWHERE.path, async (req) => {
     mayCall(PARTNER_DESK_PLACED_ELSEWHERE, req);
     return placedElsewhere(ctx, parsed(PARTNER_DESK_PLACED_ELSEWHERE.input, req.body));
+  });
+  app.post(PARTNER_DESK_LEADERS_PART.path, async (req) => {
+    mayCall(PARTNER_DESK_LEADERS_PART, req);
+    parsed(PARTNER_DESK_LEADERS_PART.input, req.body);
+    return { usual: ctx.env.PARTNER_DESK_LEADER_SHARE_MAX ?? null };
   });
   app.post(PARTNER_DESK_GROUP_BY_CODE.path, async (req) => {
     mayCall(PARTNER_DESK_GROUP_BY_CODE, req);

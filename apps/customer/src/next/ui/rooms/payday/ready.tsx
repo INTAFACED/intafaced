@@ -1,6 +1,6 @@
 /** "Your $412.00 is ready": this week's payday, and the one press that brings it into the person's own wallet. Unpressed it stays, and nothing moves. */
 import { useRef, useState, type JSX, type ReactNode } from 'react';
-import { paydayLimit } from '../../../base/payday-bills.ts';
+import { payable, paydayLimit } from '../../../base/payday-bills.ts';
 import { add, cmp, isZero, max, sub } from '../../../base/dec.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { NOT_YET } from '../../../base/known.ts';
@@ -52,6 +52,35 @@ export function ReadyNow({ plan, children }: { plan: PaydayPlan; children?: Reac
         </Press>
       ) : null}
     </>
+  );
+}
+/**
+ * This week before its day, for whoever has just chosen one: nobody has to wait for Friday with what they made already.
+ * This press only prepares it. What leaves trading is the press of `ReadyNow`, as on every other week.
+ */
+export function ThisWeek({ amount, off, press }: { amount: Dec; off: boolean; press: () => void }): JSX.Element | null {
+  const plug = usePlug(),
+    trading = useLive(plug.spend?.trading ?? NOT_YET),
+    fee = useWalletFee(),
+    out = payable(amount, trading, 'wallet'),
+    arrives = out === null || fee === null ? null : noBetter(sub(out, fee));
+  const none = isZero(amount) || (arrives !== null && cmp(arrives, '0') <= 0);
+  if (!none && arrives === null) return null;
+  return (
+    <div className="pd-check pd-ready pd-now">
+      {none ? (
+        <p>No new wins to pay out this week yet.</p>
+      ) : (
+        <>
+          <p>From your net wins, after the {booked(fee!)} fee.</p>
+          <div className="pd-do">
+            <button type="button" className="press pd-long" disabled={off} onClick={press}>
+              Pay yourself <Said of={cash(arrives!)} /> for this week now
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 function Press({

@@ -5,6 +5,7 @@ import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, MoneyPreview, Somebody, Way } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
+import { bringManual, manual } from '../../base/manual.ts';
 import { understood } from './asked.tsx';
 import { asksMuch, fills } from '../phone/opens.ts';
 import { dealNamed, formsOf, lastNamed } from './stage-ask.ts';
@@ -295,6 +296,8 @@ it('never makes one purchase of several orders over a range of prices', () => {
     'buy sol $600 between 57 and 59',
     'buy sol $600 from 59 to 57',
     'buy sol $600 in 3 tranches from 59 to 57',
+    'buy sol $600 in 3 tranches',
+    'long sol $600 and sell half at 70',
     'buy sol $200 at 59, 58 and 57',
     'buy sol $600 spread over 3 orders',
     'buy sol 3 times $200 at 59',
@@ -474,7 +477,9 @@ it('takes the price a coin has to come to out of the sentence, and never for how
     expect([line, opens(line).typed['at']]).toEqual([line, undefined]);
     expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
   }
-  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin gets its stop and its target once it is yours: this leaves them out.');
+  expect(opens('buy 500 of sol at 55 stop 50').note).toBe(
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
+  );
 });
 
 // Catches: "sell 1000 XRP over 30 minutes TWAP" offered as a sale at a price of 30, and "TWAP 30m" opening a form that sends all of it at once.
@@ -559,7 +564,7 @@ it('says what a stop covers when the price alone was left out', () => {
   const stop = { orderId: 's', trigger: '55', open: null, result: null };
   expect(note({ fired: { trigger: '55', done: '4', left: '6' } })).toContain('still filling');
   expect(note({ stop: { ...stop, covers: '0.4' } })).toContain('55 for 40%');
-  expect(note({ stop: { ...stop, covers: '0' } })).toContain('closes by force');
+  expect(note({ stop: { ...stop, covers: '0' } })).toContain('would be liquidated before');
   expect(note({ stop, guardsRead: 'old' })).toContain('can’t be read');
 });
 
@@ -689,7 +694,7 @@ it('never misreads stop, target or duplicate prices as a spot coin purchase amou
   const stopBuy = formsOf(mine, 'buy sol stop 50')[0];
   expect([stopBuy?.page, stopBuy?.note]).toEqual([
     { k: 'swap', id: 'SOL', way: 'buy' },
-    'A coin gets its stop and its target once it is yours: this leaves them out.',
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
   ]);
   expect(formsOf(mine, 'buy sol target 80')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy' });
   const twoPrices = formsOf(mine, 'buy sol at 55 at 50')[0];
@@ -897,4 +902,15 @@ it('reads no market for an empty line', () => {
   expect(read).not.toHaveBeenCalled();
   expect(lastNamed(here, 'my last BTC trade')?.symbol).toBe('BTC');
   expect(read).toHaveBeenCalled();
+});
+
+// Catches: "sell at a counter" answered with "I don’t know “counter”" above the page that has that very name.
+it('takes the words of a page of the manual for no coin nobody knows', async () => {
+  await bringManual();
+  const wrong = manual
+    .heads()
+    .flatMap(({ title, asked }) => [title, ...asked])
+    .filter((words) => formsOf(plug([]), words).some(({ title }) => title.startsWith('I don’t know')));
+  expect(wrong).toEqual([]);
+  expect(formsOf(plug([]), 'sell acorn')[0]?.title).toBe('I don’t know “acorn”');
 });

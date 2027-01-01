@@ -118,7 +118,20 @@ it('never guesses', () => {
 it('counts the whole trade once where an order adds to it', () => {
   const adds = partial<Preview>({ effect: 'adds', ownIfStop: '-50', ownAt: { stop: '98', target: null }, aheadIfStop: '-150' });
   expect(says({ preview: adds, positions: [trade('BTC-PERP')], dangers: [costs('BTC-PERP', '100')] })?.words).toBe(
-    'Est. loss if stopped out · $50 on this order · $150 on the full position. Est. balance left $10,350.',
+    'Est. loss if stopped out · $50 on this order. Est. balance left $10,350.',
+  );
+  // Catches: a second loss of the whole position, counted from now, under the row that counts it from its entry (#22454).
+  const held: Position = { ...trade('BTC-PERP'), stop: partial<Exit>({ orderId: 'a', trigger: '90', result: '-101.2', ahead: '-100.3' }) },
+    row = partial<Preview>({ effect: 'adds', ownIfStop: '-50', ownAt: { stop: '98', target: null }, ifStop: '-151.2' }),
+    both = { preview: row, positions: [held], dangers: [costs('BTC-PERP', '100.3')] };
+  // 10500 − (151.20 − 0.90 that is lost already) = 10349.70.
+  expect(says(both)?.words).toBe('Est. loss if stopped out · $50 on this order. Est. balance left $10,349.70.');
+  expect(says({ ...both, positions: [held, trade('SOL-PERP')], dangers: [costs('SOL-PERP', '20')] })?.words).toBe(
+    'Est. loss if stopped out · $50 on this order · $170.30 from now across both positions. Est. balance left $10,329.70.',
+  );
+  // The row has the full position's loss, so the sentence doesn't call it unknown.
+  expect(says({ ...both, positions: [trade('BTC-PERP')] })?.words).toBe(
+    'Est. loss if stopped out · $50 on this order. Remaining balance unknown.',
   );
 });
 // Catches: two different answers about one bill on the same screen.
@@ -128,7 +141,7 @@ it('calls no bill covered that the money able to leave doesn’t reach', () => {
     short = held(rent, { missing: '620.13', can: '8979.87' });
   expect(says({ ...two, spend: { now: '0', atShop: null, stillComing: '0', bills: null, parts: [] }, impact: short })).toEqual({
     words:
-      'Est. loss if stopped out · $99.20 on this position · $164.10 across both positions. With your trades open, $620.13 is missing for Rent, due in 4 days.',
+      'Est. loss if stopped out · $99.20 on this position · $164.10 across both positions. With your trades open, $620.13 is missing for Rent, due in 4 days, even with all that can leave trading.',
     short: true,
   });
   // The warning beside it has the figure already: one shortfall on a screen.

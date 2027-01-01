@@ -15,7 +15,7 @@ const USUAL: readonly Dec[] = ['1000', '10000', '100000', '1000000'];
 /** What stands in an account: its dollars, and its coins by their amount, because they aren't in the dollars. */
 const holdsOf = ({ worth, coins }: Run): string =>
   [
-    worth === null ? 'Dollars not known now' : gets(worth),
+    worth === null ? 'Balance unknown right now' : gets(worth),
     ...coins.slice(0, 2).map(({ coin, size }) => `${many(size)} ${coin}`),
     ...(coins.length > 2 ? [`${coins.length - 2} more coins`] : []),
   ].join(' + ');
@@ -26,7 +26,7 @@ const madeOf = (made: Dec): string =>
   sign(made) === 0 ? 'made nothing' : `${sign(made) < 0 ? 'lost' : 'made'} ${makes(made).replace(/^[^$]+/, '')}`;
 const pastOf = ({ start, began, added, made, open }: Run): string =>
   [
-    start === null ? 'A copied account' : `Began with ${cash(start)} on ${day(began)}`,
+    start === null ? 'A copied account' : `Started with ${cash(start)} on ${day(began)}`,
     ...(sign(added) > 0 ? [`got ${cash(added)} more`] : []),
     ...(made === null ? [] : [madeOf(made)]),
     ...(open > 0 ? [open === 1 ? 'one open trade that stands still' : `${open} open trades that stand still`] : []),
@@ -63,14 +63,14 @@ function Runs({ runs, now }: { runs: NonNullable<Plug['runs']>; now: RunsNow }):
           say(answer);
           if (answer.result === 'done') type('');
         },
-        () => say({ result: 'unanswered', words: 'No answer came. Look at what stands here before you press it once more.' }),
+        () => say({ result: 'unanswered', words: 'No response. Check your balance here before you press again.' }),
       )
       .finally(() => work(null));
   };
   return (
     <div className="y-form">
       <p className="y-lead">
-        You have <b>{holdsOf(now.now)}</b> here{ideasOf(now.now)}. It came from us, to trade with at real prices. It isn’t real money.
+        You have <b>{holdsOf(now.now)}</b> here{ideasOf(now.now)}. From us, not real money. Prices are real.
       </p>
       {said ? (
         <p className={said.result === 'done' ? 'y-done' : 'y-wrong'} role={said.result === 'done' ? 'status' : 'alert'}>
@@ -118,20 +118,20 @@ function Runs({ runs, now }: { runs: NonNullable<Plug['runs']>; now: RunsNow }):
         <Press off={!adds || busy !== null} press={() => press('add', runs.add(dollars!))}>
           {busy === 'add' ? 'Adding…' : adds ? `Add ${whole(dollars!)}` : 'Add'}
         </Press>
-        <p className="y-say">Your trades and orders stay as they are. It counts as money added, not as profit.</p>
+        <p className="y-say">Your trades and orders don’t change. It counts as a deposit, not as profit.</p>
         <Press quiet off={!begins || holds !== null || busy !== null} press={() => press('begin', runs.begin(dollars!))}>
-          {busy === 'begin' ? 'Beginning again…' : begins ? `Begin again with ${whole(dollars!)}` : 'Begin again'}
+          {busy === 'begin' ? 'Starting over…' : begins ? `Start over with ${whole(dollars!)}` : 'Start over'}
         </Press>
         <p className="y-say">
           {holds ??
             (adds && !begins
-              ? `A fresh start begins with ${whole(least)} at least.`
-              : 'This account is put aside with its trades and its history, and you can bring it back.')}
+              ? `A fresh start needs at least ${whole(least)}.`
+              : 'This account is archived with its trades and history. You can restore it.')}
         </p>
       </div>
       {now.aside.length ? (
         <>
-          <p className="y-lead">Your accounts from before. Bringing one back puts this one aside.</p>
+          <p className="y-lead">Your earlier accounts. Restoring one archives this one.</p>
           <div className="y-rows y-told">
             {now.aside.map((one) => (
               <Row
@@ -145,10 +145,10 @@ function Runs({ runs, now }: { runs: NonNullable<Plug['runs']>; now: RunsNow }):
                     quiet
                     small
                     off={holds !== null || busy !== null}
-                    label={`Bring back the account with ${holdsOf(one)}, put aside on ${day(one.since)}`}
+                    label={`Restore the account with ${holdsOf(one)}, archived on ${day(one.since)}`}
                     press={() => press(one.id, runs.back(one.id))}
                   >
-                    {busy === one.id ? 'Bringing it back…' : 'Bring back'}
+                    {busy === one.id ? 'Restoring…' : 'Restore'}
                   </Press>
                 }
               />

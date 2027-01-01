@@ -69,7 +69,7 @@ describe('what was reviewed is what is sent', () => {
     expect(tab.coins.preview(buying('0.002')).arrives).toEqual(review.preview.arrives);
     // 0.002 at 50,000 is 100 dollars. The price may run 1.5 percent, and the exchange keeps 0.07 percent of the coin.
     expect(review.words).toBe(
-      'Buy 0.002 BTC at the price of now, for about 100.00 USDC and never more than 101.50 USDC. 0.0019986 BTC reaches you, after a fee of about 0.07 USDC. What can’t be had for 50,750 USDC or less isn’t bought.',
+      'Buy 0.002 BTC at market for about 100.00 USDC, at most 101.50 USDC. You receive 0.0019986 BTC after a fee of about 0.07 USDC. Anything above 50,750 USDC stays unfilled.',
     );
     expect(review.preview).toMatchObject({ size: '0.002', value: '100', price: '50000', worst: '50750', fee: '0.07', effect: 'adds' });
     expect(await tab.coins.send(review)).toEqual({
@@ -93,7 +93,7 @@ describe('what was reviewed is what is sent', () => {
     expect(tab.coins.preview(selling('0.5')).arrives).toEqual(review.preview.arrives);
     // 0.25 at 49,990 is 12,497.50. The exchange takes 8.74825 and we take 12.4975. At 49,241 the least is 12,310.25 less both.
     expect(review.words).toBe(
-      'Sell 0.25 BTC at the price of now, for about 12,476.25 USDC after fees of about 21.25 USDC, and at least 12,289.00 USDC. What can’t be sold for 49,241 USDC or more stays yours.',
+      'Sell 0.25 BTC at market for about 12,476.25 USDC after fees of about 21.25 USDC, at least 12,289.00 USDC if all of it fills. Anything below 49,241 USDC stays unsold.',
     );
     expect(review.preview).toMatchObject({ effect: 'shrinks', feeParts: { venue: '8.74825', platform: '12.4975' } });
     expect((await tab.coins.send(review)).result).toBe('accepted');
@@ -173,7 +173,7 @@ describe('what was reviewed is what is sent', () => {
     expect(await tab.coins.send(review)).toMatchObject({
       result: 'accepted',
       filled: '0.001',
-      parts: [{ words: 'Only 0.001 of 0.002 BTC was bought: the price moved too far for the rest.', state: 'done' }],
+      parts: [{ words: 'Only 0.001 of 0.002 BTC was bought: the price moved beyond the limit for the rest.', state: 'done' }],
     });
   });
 });
@@ -244,7 +244,7 @@ describe('nothing goes out twice', () => {
     let after: Awaited<ReturnType<typeof holdsOf>> = [];
     w.state.onTheWay = () => void (after = holdsOf(w.tab()));
     await tab.coins.send(review);
-    expect(after).toMatchObject([{ market: 'BTC-USDC', words: expect.stringContaining("Don't send it again") }]);
+    expect(after).toMatchObject([{ market: 'BTC-USDC', words: expect.stringContaining('Don’t send it again') }]);
     expect(holdsOf(w.tab())).toEqual([]);
   });
 
@@ -261,7 +261,7 @@ describe('nothing goes out twice', () => {
       const answer = await tab.coins.send(review);
       expect(answer).toMatchObject({
         result: 'unanswered',
-        words: expect.stringMatching(/Buy 0\.002 BTC .* no answer yet\. Don't send it again/),
+        words: expect.stringMatching(/Buy 0\.002 BTC .* no response yet\. Don’t send it again/),
       });
       expect(await tab.coins.send(review)).toEqual(answer);
       const again = w.tab();
@@ -347,7 +347,10 @@ describe('nothing goes out twice', () => {
     const review = await reviewed(tab, buying('0.002'));
     w.state.submit = 'blind';
     w.state.settle = false;
-    expect(await tab.coins.send(review)).toMatchObject({ result: 'unanswered', words: expect.stringContaining('how much went through') });
+    expect(await tab.coins.send(review)).toMatchObject({
+      result: 'unanswered',
+      words: expect.stringContaining('the filled amount isn’t known yet'),
+    });
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.held');
     w.state.settle = true;
     await later(tab);
@@ -455,14 +458,14 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     w.state.dollars = ZERO;
     w.state.aside = dec('500')!;
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.dollars_aside');
-    expect(tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' }).problems[0]!.words).toContain('500.00 USDC lies on the futures side');
+    expect(tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' }).problems[0]!.words).toContain('500.00 USDC is in your futures balance');
   });
 
   // Catches: "buy $10 of BTC", the smallest order the app names, asked to allow trading and then refused with no amount that can go (#20054).
   it('a purchase that is too small says first which amount can go, and that amount can', async () => {
     const tab = w.tab();
     const dollars = (amount: string): Draft => ({ ...buying('1'), size: { in: 'quote', amount } }) as Draft;
-    const words = 'Too small: the exchange takes orders from 10 USDC, and BTC goes in steps of 0.00001. Type 11 USDC or more.';
+    const words = 'Too small: the exchange’s minimum order is 10 USDC, and BTC trades in increments of 0.00001. Enter 11 USDC or more.';
     // 10 dollars buy 0.00019 at 50,750, the worst price, and that is worth 9.65.
     for (const session of ['needed', w.state.session] as const) {
       w.state.session = session;
@@ -493,12 +496,12 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(await stepAfter(tab, buying('0.002'))).toMatchObject(step);
     w.state.dollars = dec('40')!;
     expect(first()).toMatchObject({ field: 'size', fits: '40', next: step });
-    expect(first()!.words).toContain('You have 40.00 USDC to buy with, and 500.00 USDC on the futures side.');
+    expect(first()!.words).toContain('Available to buy: 40.00 USDC. Another 500.00 USDC is in your futures balance.');
     expect(await stepAfter(tab, buying('0.002'))).toMatchObject(step);
-    w.state.turnedDown = { balance: 'You turned it down in your wallet.' };
-    expect(first()).toMatchObject({ words: 'You turned it down in your wallet.', next: step });
+    w.state.turnedDown = { balance: 'Rejected in your wallet.' };
+    expect(first()).toMatchObject({ words: 'Rejected in your wallet.', next: step });
     w.state.aside = dec('59.99')!;
-    expect(first()).toMatchObject({ words: 'You have 40.00 USDC to buy with.', fits: '40' });
+    expect(first()).toMatchObject({ words: 'Available: 40.00 USDC.', fits: '40' });
     expect(first()!.next).toBeUndefined();
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.not_enough');
   });
@@ -512,13 +515,13 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     w.state.held = dec('1000')!;
     const now = tab.coins.swap(ask);
     expect(now.problems.map((one) => one.words)).toEqual([
-      'Your USDC in trading is held behind your open trades and orders, so it can’t buy a coin right now.',
+      'Your USDC in trading is used as margin by your positions and orders, so it can’t buy a coin right now.',
     ]);
     expect(now).toMatchObject({ draft: null, gets: before.gets, cost: before.cost, fee: before.fee });
     expect(before.fee).not.toBeNull();
     expect(tab.coins.swap({ ...ask, give: 'all' })).toMatchObject({ draft: null, gives: null, problems: now.problems });
     w.state.held = ZERO;
-    expect(tab.coins.swap(ask).problems[0]!.words).toBe('You have no USDC to buy with in trading.');
+    expect(tab.coins.swap(ask).problems[0]!.words).toBe('No USDC available in your trading account.');
   });
 
   it('a wallet that isn’t there, trading that isn’t allowed, and a fee nobody agreed to', async () => {
@@ -634,7 +637,7 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(await tab.coins.send(review)).toEqual({
       result: 'refused',
       code: 'trade.convert_quote_expired',
-      words: 'This price is too old now. Nothing was sent. Review it again.',
+      words: 'Quote expired. Nothing was sent. Review it again.',
     });
     expect([w.went, holdsOf(tab)]).toEqual([[], []]);
   });
@@ -742,10 +745,12 @@ describe('what a person types', () => {
   it('sells the last of a coin however little it is worth, and says no to a small part of more', async () => {
     w.state.coin = dec('0.0001567')!;
     const all = { from: 'BTC', to: 'USDC', give: 'all' } as const;
-    const small = /^The smallest sale is/;
+    const small = /^Minimum sale/;
     expect(swap({ ...all, give: '0.0001' }).problems.map((one) => one.words)).toEqual([expect.stringMatching(small)]);
     const { draft, problems } = swap(all);
-    expect(problems).toEqual([expect.objectContaining({ weight: 'warns', words: '0.0000067 BTC stays: BTC goes in steps of 0.00001.' })]);
+    expect(problems).toEqual([
+      expect.objectContaining({ weight: 'warns', words: '0.0000067 BTC can’t be sold: BTC trades in increments of 0.00001.' }),
+    ]);
     const tab = w.tab();
     const review = await reviewed(tab, draft!);
     expect(review.preview.size).toBe('0.00015');
@@ -765,7 +770,7 @@ describe('what a person types', () => {
     for (const give of ['all', '0.000001'] as const) {
       const none = swap({ from: 'BTC', to: 'USDC', give });
       expect(none).toMatchObject({ gives: null, gets: null, worst: null, draft: null });
-      expect(none.problems.map((one) => one.words)).toEqual(['Your 0.0000067 BTC stays: BTC sells in steps of 0.00001.']);
+      expect(none.problems.map((one) => one.words)).toEqual(['Your 0.0000067 BTC can’t be sold: BTC trades in increments of 0.00001.']);
     }
   });
 
@@ -796,7 +801,7 @@ describe('what a person types', () => {
     const all = selling('1');
     expect(tab.coins.preview(all).problems).toEqual([]);
     w.state.coin = dec('0.500000000000000001')!;
-    const warning = { weight: 'warns', words: '0.000000000000000001 BTC stays: BTC goes in steps of 0.00001.' };
+    const warning = { weight: 'warns', words: '0.000000000000000001 BTC can’t be sold: BTC trades in increments of 0.00001.' };
     expect((await reviewed(tab, all)).preview).toMatchObject({ size: '0.5', problems: [warning] });
     expect(tab.coins.preview(all).problems).toMatchObject([warning]);
     expect((await reviewed(tab, selling('0.5'))).preview.problems).toEqual([]);
@@ -845,12 +850,12 @@ describe('what a person types', () => {
     expect(words({ from: 'BTC', to: 'ETH', give: '1' })).toEqual(['This goes through USDC: sell your BTC first, then buy ETH.']);
     expect(words({ from: 'USDC', to: 'AAPL', give: '1' })).toEqual(['You can’t buy or sell AAPL here to own it.']);
     expect(words({ from: 'USDC', to: 'OLD', give: '1' })).toEqual(['OLD can’t be bought or sold right now.']);
-    expect(words({ from: 'USDC', to: 'BTC', give: '3' })).toEqual(['The smallest buy is about 10.15 USDC now.']);
-    expect(words({ from: 'USDC', to: 'BTC', give: '5000' })).toEqual(['You have 1,000.00 USDC to buy with.']);
-    expect(words({ from: 'BTC', to: 'USDC', give: '2' })).toEqual(['You have 0.5 BTC free to sell.']);
+    expect(words({ from: 'USDC', to: 'BTC', give: '3' })).toEqual(['Minimum order about 10.15 USDC now.']);
+    expect(words({ from: 'USDC', to: 'BTC', give: '5000' })).toEqual(['Available: 1,000.00 USDC.']);
+    expect(words({ from: 'BTC', to: 'USDC', give: '2' })).toEqual(['Available to sell: 0.5 BTC.']);
     w.state.coin = ZERO;
     expect(words({ from: 'BTC', to: 'USDC', give: '1' })).toEqual([
-      'You have no BTC free to sell in trading. A coin that lies in your own wallet can’t be sold here.',
+      'No BTC available to sell in your trading account. Coins in your own wallet can’t be sold here.',
     ]);
     w.state.paused = true;
     expect(words({ from: 'USDC', to: 'BTC', give: '100' })).toEqual(['Buying and selling coins is paused right now.']);

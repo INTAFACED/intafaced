@@ -84,6 +84,19 @@ it.each([
 ])('“%s” is the trade it says, or one question about it', (typed, is) => {
   for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
 });
+// Catches: a request that ends in "I don't understand that question", in a payment, or in a button that stops trading for the day.
+it.each([
+  ['what happened overnight', /^told: You are up .* since you left/],
+  ['should i buy btc', /^told: Nobody /],
+  ['should i close my eth', /^told: Nobody /],
+  ['is now a good time to buy eth', /^told: Nobody /],
+  ['show me eth on the 1h', /^(?:Your desk: Go on with “eth 1h”|On your phone: Ethereum, candles of 1h)/],
+  ['move 500 to savings', /: Money/],
+  ['unprotected trades', /^told: Every open trade has a stop/],
+  ['support level btc', /^No levels are drawn for you yet/],
+])('“%s” gets what was asked', (typed, is) => {
+  for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
+});
 // Catches: "I can't answer that yet" to whoever asks whether they can afford a trade: the questions about the account answered first (#22184).
 it.each([
   ['can i afford this?', /^Trade: .*Which trade\? Type it with its stop, and it says what you could lose/],
@@ -376,7 +389,7 @@ it('knows what the rooms are called elsewhere', () => {
       also: '',
       tells: name,
     })),
-    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(rooms) as never }) },
+    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(rooms) as never, holds: live([]) }) },
     missed: string[] = [];
   for (const [typed, want] of [
     ['debit card', 'Room card'],
@@ -398,7 +411,7 @@ it('knows what the rooms are called elsewhere', () => {
     ['developers', 'Room ai'],
     ['merchant', 'Room till'],
     ['capital gains', 'Tax reports'],
-    ['forgot password', 'Make new recovery codes'],
+    ['forgot password', 'Create new recovery codes'],
     ['sessions', 'Your account'],
     ['kyc', 'Your account'],
   ] as const)
@@ -417,7 +430,7 @@ it.each([
     who: Plug = {
       ...plug,
       person: partial<NonNullable<Plug['person']>>({ ...plug.person, traders: live([]) }),
-      more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS) }),
+      more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS), holds: live([]) }),
     },
     { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit, onColours: () => {}, phone }),
     found = (text: string): readonly Row[] => (c.type(text), c.read().rows);

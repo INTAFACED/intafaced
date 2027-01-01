@@ -72,9 +72,9 @@ interface Swept {
   readonly left: readonly string[];
 }
 
-const NO_WALLET = 'Connect the wallet you trade with first.';
+const NO_WALLET = 'Connect your trading wallet first.';
 const UNREAD = 'Your limits can’t be read right now, so nothing is changed. Try again in a moment.';
-const SILENT = 'No answer came, so it may count already. Look at your limits before you try again.';
+const SILENT = 'No response, so it may already apply. Check your limits before you try again.';
 const OWN_TOO = 'It holds for your own account too.';
 const LOOKS = 5;
 const LOOK_MS = 500;
@@ -166,7 +166,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
       last = (await deps.became(order.id).catch(() => null)) ?? last;
       if (last && isVenueOrderFinal(last.status)) break;
     }
-    if (!last) return { went: false, words: `Nobody can say yet what became of ${words}. Look at your orders.` };
+    if (!last) return { went: false, words: `The status isn’t confirmed yet for ${words}. Look at your orders.` };
     if (last.status === 'filled') return { went: false, words: `${capital(words)} filled before it could be cancelled.` };
     if (!isVenueOrderFinal(last.status)) return { went: false, words: `Still waits: ${words}.${why ? ` ${why}` : ''}` };
     const more = typeof order.filled === 'string' && compare(dec(last.filled) ?? ZERO, dec(order.filled) ?? ZERO) > 0;

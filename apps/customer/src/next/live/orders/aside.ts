@@ -149,7 +149,7 @@ function exitsHold(symbol: string, held: Held, beside: Scaled): Scaled | null {
   const [size, mark, margin] = [dec(trade.size)!, dec(trade.markPrice), dec(trade.margin)];
   if (sumOf(exits.map(({ sent }) => sent)) <= 2n * size) return ZERO;
   const own = trade.marginMode === 'isolated' ? dec(trade.unrealisedPnl) : ZERO;
-  const apart = held.summary?.heldAt?.find((one) => one.symbol === symbol && one.side !== undefined);
+  const apart = held.summary?.heldAt?.find((one) => one.symbol === symbol && one.side === (trade.side === 'short' ? 'buy' : 'sell'));
   const more = apart ? dec(apart.heldMore) : ZERO;
   if (here.length > exits.length || mark === null || margin === null || own === null || more === null) return null;
   const by = (worth: Scaled): Scaled => (worth * 10_000n) / BigInt(trade.leverageBps);

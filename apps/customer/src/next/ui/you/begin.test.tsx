@@ -89,7 +89,7 @@ it('says that it is reading, or why it can’t, and only then that there is no s
 // Catches: no way back for somebody who lost it all, or a page that doesn't say whose money it is.
 it('adds dollars or begins again with one amount, and says that it isn’t real money', async () => {
   const { part, press, type } = await show();
-  expect(document.body.textContent).toContain('It isn’t real money');
+  expect(document.body.textContent).toContain('not real money');
   // with amounts hidden, what they have is covered and what they press is not
   expect(document.querySelector('.y-lead b')!.closest('[data-open]')).toBeNull();
   expect([...document.querySelectorAll('.press')].every((one) => one.closest('[data-open]'))).toBe(true);
@@ -97,7 +97,7 @@ it('adds dollars or begins again with one amount, and says that it isn’t real 
   expect(part.add).toHaveBeenCalledWith('10000');
   expect(document.querySelector('[role=status]')!.textContent).toBe('It worked.');
   await type('25k');
-  await press('Begin again with $25,000');
+  await press('Start over with $25,000');
   expect(part.begin).toHaveBeenCalledWith('25000');
 });
 
@@ -105,8 +105,8 @@ it('adds dollars or begins again with one amount, and says that it isn’t real 
 it('still adds while something is open, and says why a fresh start waits', async () => {
   const { part, press, off } = await show({ holds: 'First close what is open.' });
   expect(document.body.textContent).toContain('First close what is open.');
-  expect(off('Begin again with $10,000')).toBe(true);
-  await press('Begin again with $10,000');
+  expect(off('Start over with $10,000')).toBe(true);
+  await press('Start over with $10,000');
   expect(part.begin).not.toHaveBeenCalled();
   await press('Add $10,000');
   expect(part.add).toHaveBeenCalledTimes(1);
@@ -118,12 +118,12 @@ it('takes whole dollars in its range only, and one press at a time', async () =>
   const { press, type, off } = await show({}, { add: wait });
   for (const wrong of ['99', '1000001', '100.5', '-500', 'abc']) {
     await type(wrong);
-    expect([wrong, off('Add'), off('Begin again')]).toEqual([wrong, true, true]);
+    expect([wrong, off('Add'), off('Start over')]).toEqual([wrong, true, true]);
     expect(document.querySelector('[role=alert]')!.textContent).toBe('Whole dollars, from $100 to $1,000,000.');
   }
   await type('500');
-  expect(off('Begin again')).toBe(true);
-  expect(document.body.textContent).toContain('A fresh start begins with $10,000 at least.');
+  expect(off('Start over')).toBe(true);
+  expect(document.body.textContent).toContain('A fresh start needs at least $10,000.');
   await press('Add $500');
   await press('Adding…');
   expect(wait).toHaveBeenCalledTimes(1);
@@ -135,7 +135,7 @@ it('lists the accounts from before and brings one back', async () => {
   const { part, press } = await show({ aside: [before] });
   const text = document.querySelector('.y-told')!.textContent;
   expect(text).toContain('$12.50 + 2 SOL');
-  expect(text).toMatch(/Began with \$10,000(?:\.00)? on .*, got \$5,000(?:\.00)? more, lost \$14,987\.50/);
-  await press('Bring back');
+  expect(text).toMatch(/Started with \$10,000(?:\.00)? on .*, got \$5,000(?:\.00)? more, lost \$14,987\.50/);
+  await press('Restore');
   expect(part.back).toHaveBeenCalledWith('1');
 });

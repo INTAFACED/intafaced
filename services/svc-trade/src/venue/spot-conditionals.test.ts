@@ -918,6 +918,46 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect(await order(spotKeys.leg(store.rows.get(pair.conditional.id)!, 'tp'))).toMatchObject({ status: 'open', amount: a('3') });
     });
 
+    // Catches: a stop that ends for good, or sells only what is free, because the exchange was busy when it took a waiting sale down.
+    it.each([
+      { waits: '10', free: '0' },
+      { waits: '6', free: '4' },
+    ])('waits when a busy exchange keeps a sale of $waits standing, then sells all of it once', async ({ waits, free }) => {
+      const submit = HttpUserVenue.prototype.submit;
+      let noes = 2;
+      const busy = vi.spyOn(HttpUserVenue.prototype, 'submit').mockImplementation(async function (this: HttpUserVenue, ...args) {
+        if (args[0].intent.kind !== 'cancel_orders' || noes === 0) return submit.apply(this, args);
+        noes -= 1;
+        const refusal = { venueId, code: 'venue_rejected' as const, detail: 'TEST: too many requests' };
+        return { definite: true, accepted: false, refusal, asOf: new Date(TEST_NOW_MS + engineAhead) };
+      });
+      try {
+        const row = await stopFor('10');
+        const target = await sale(waits, '120');
+        await buyers('20', '94');
+        await printAt('94');
+        for (const [ms, left] of [
+          [0, 1],
+          [1_000, 0],
+        ] as const) {
+          later(ms);
+          await s.tick();
+          await s.tick();
+          expect(noes).toBe(left);
+          expect(row()).toMatchObject({ status: 'firing', failure: null });
+          expect(await sales()).toEqual([]);
+          expect((await balance(BASE)).free).toBe(a(free));
+        }
+        later(3_000);
+        await pass();
+        expect(row()).toMatchObject({ status: 'fired', failure: null });
+        expect(await order(target)).toMatchObject({ status: 'canceled' });
+        expect(await sales()).toEqual([{ key: 'first', filled: a('10') }]);
+      } finally {
+        busy.mockRestore();
+      }
+    });
+
     it.each(['routing', 'freeze'] as const)('leaves the waiting sales alone when the stop itself may not sell: %s', async (how) => {
       const row = await stopFor('10');
       const target = await sale('10', '120');

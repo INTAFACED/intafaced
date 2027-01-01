@@ -137,7 +137,7 @@ describe.each([
     await press('Copy trader');
     expect(says()).toContain('You would have lost money: $1,000 would have become $629.74 to $985.94.');
     expect(button('Start copying')!.disabled).toBe(true);
-    await press('I know that it lost money');
+    await press('I understand that it lost money');
     await row(1);
     await press('Copy trader');
     expect(button('Start copying')!.disabled).toBe(true);
@@ -179,7 +179,7 @@ describe.each([
   // Catches: an offer to follow somebody the service refuses anyway.
   it('says in the service’s own words when nobody can follow them', () => {
     const { button, says } = open(phone, [seen('a', 'machine')]);
-    expect(says()).toContain('a copy would always come too late');
+    expect(says()).toContain('Your orders would always be late');
     expect(button('Copy trader')).toBeUndefined();
   });
 
@@ -190,7 +190,7 @@ describe.each([
     expect(at.querySelector('.fo-copy h2 b')!.className).toBe('n down');
     expect(says()).toContain('No stop loss');
     expect(says()).toContain('Your balance is $15.59 below the estimate.');
-    await press('Stop following');
+    await press('Stop copying');
     expect(stop).not.toHaveBeenCalled();
     await press('Close positions and stop');
     expect(stop.mock.calls).toEqual([['run']]);
@@ -226,8 +226,24 @@ describe.each([
     now = { ...COPY, state: 'over', holds: [], ended: NOW, why: 'You reached your own limit for the day, so all your strategies stopped.' };
     act(() => heard.forEach((tell) => tell()));
     expect(says()).toContain('You reached your own limit for the day');
-    expect(says()).toContain('Bring its $987.59 back');
-    expect(says()).toContain('Your last copy, $987.59 still on it');
+    expect(says()).toContain('Withdraw $987.59');
+    expect(says()).toContain('Your last copy, $987.59 left in it');
+  });
+
+  // Catches: a sum called final that changes a second later, because a freeze ended the copy and left its trade open.
+  it('calls what it made final only once nothing of it is open', async () => {
+    for (const [holds, says] of [
+      [[], 'Final PnL −$12.41'],
+      [COPY.holds, 'PnL to date −$12.41'],
+      [null, 'PnL to date −$12.41'],
+    ] as const) {
+      const now = open(phone, [seen('a', 'holder')], {
+        all: [{ ...COPY, state: 'over', ended: NOW, why: 'You froze your account.', holds }],
+      });
+      await now.press('Your last copy');
+      expect(now.says()).toContain(says);
+      act(() => root?.unmount());
+    }
   });
 
   // Catches: money that stays on the account of a copy that is over, with nothing here that brings it home, or a press for it while something is open.
@@ -235,12 +251,12 @@ describe.each([
     const over: FollowCopy = { ...COPY, state: 'over', holds: [], ended: NOW - 60_000, why: 'You stopped it.' },
       { press, bringBack } = open(phone, [seen('a', 'holder')], { all: [over] });
     await press('Your last copy');
-    await press('Bring its $987.59 back');
+    await press('Withdraw $987.59');
     expect(bringBack.mock.calls).toEqual([['run', false]]);
     act(() => root?.unmount());
     for (const [more, says] of [
-      [{ holds: COPY.holds }, ['Close what it holds']],
-      [{ holds: null, made: null, left: 'unread' }, ['Close whatever it holds', 'Bring its money back']],
+      [{ holds: COPY.holds }, ['Close positions']],
+      [{ holds: null, made: null, left: 'unread' }, ['Close any open positions', 'Withdraw balance']],
       [{ holds: COPY.holds, closing: true }, []],
       [{ left: null }, []],
     ] as const) {
@@ -255,18 +271,18 @@ describe.each([
   it('says when its permission ends, and one press lets it go on', async () => {
     const until = NOW + 5 * 86_400_000,
       soon = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, permission: { until, over: false, renews: true } }] });
-    expect(soon.says()).toContain('The exchange lets it trade only until');
-    await soon.press('Let it go on');
+    expect(soon.says()).toContain('Trading permission ends');
+    await soon.press('Renew permission');
     expect(soon.renew.mock.calls).toEqual([['run']]);
     act(() => root?.unmount());
     const ended = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, permission: { until: NOW - 9, over: true, renews: true } }] });
-    expect(ended.says()).toContain('Nothing opens or closes until you renew it, also when the trader exits.');
+    expect(ended.says()).toContain('Nothing opens or closes until you renew it, even if the trader exits.');
     expect(ended.says()).not.toContain('Copying active');
     act(() => root?.unmount());
     const over = open(phone, [seen('a', 'holder')], { all: [{ ...COPY, state: 'over', permission: null, needsThem: true }] });
     await over.press('Your last copy');
-    expect(over.says()).toContain('Only your own wallet can.');
-    await over.press('Close its trades and bring its money back');
+    expect(over.says()).toContain('Close them from your wallet.');
+    await over.press('Close positions and withdraw');
     expect(over.bringBack.mock.calls).toEqual([['run', true]]);
   });
 
@@ -322,13 +338,13 @@ it('says before the yes that a jump goes past the stop, and how far one went', (
   expect(says({ coin: 'HYPE', at: Date.UTC(2026, 11, 3, 14), part: '0.1312' })).toContain(
     'A gap past a stop loss can increase losses up to the full *$1,000* allocation. While they traded, a price in their markets moved by up to *13.2% in one hour* (HYPE, 3 Dec 2026). The next jump can be larger.',
   );
-  expect(says(null)).toContain('isn’t known');
+  expect(says(null)).toContain('is unknown');
 });
 
 it('says when the comparison lacks how the copy ended', () => {
-  expect(upTo({ from: NOW - 7_200_000, until: NOW }, null)).not.toContain('how it ended');
-  expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW + 60_000)).toContain('how it ended, is added after the next full hour');
-  expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW - 60_000)).not.toContain('how it ended');
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, null)).not.toContain('including the close');
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW + 60_000)).toContain('including the close, are added after the next full hour');
+  expect(upTo({ from: NOW - 7_200_000, until: NOW }, NOW - 60_000)).not.toContain('including the close');
 });
 
 // Catches: "can't be read right now" the moment somebody has begun, before anybody asked for them.
@@ -367,38 +383,43 @@ it('says what became of each of their last trades, also of one it left alone', (
   } as const;
   const more = (of: Partial<TheirTrade>, now = NOW) => theirRow({ ...one, ...of }, now).more,
     did = (of: Partial<NonNullable<TheirTrade['did']>>) => ({ did: { side: null, size: '0', isOnItsWay: false, words: null, ...of } });
-  expect(theirRow(one, NOW)).toEqual({ name: expect.stringMatching(/ bought 0\.8 BTC at 60,000\.5$/), more: 'yours bought 0.0077' });
+  expect(theirRow(one, NOW)).toEqual({ name: expect.stringMatching(/ bought 0\.8 BTC at 60,000\.5$/), more: 'you bought 0.0077' });
   expect(theirRow({ ...one, side: 'sell', did: { ...one.did, side: 'sell' } }, NOW)).toEqual({
     name: expect.stringMatching(/ sold /),
-    more: 'yours sold 0.0077',
+    more: 'you sold 0.0077',
   });
-  expect(more({ did: null, isPassed: true })).toBe('their next one came right after it');
-  expect(more({ did: null, why: 'before_you' })).toBe('left alone, they were in it before you came');
+  expect(more({ did: null, isPassed: true })).toBe('superseded by their next trade');
+  expect(more({ did: null, why: 'before_you' })).toBe('not copied: open before you started');
   // Refused: what the copy was meant to hold is a position nobody has.
-  expect(more(did({ words: 'too long after their trade' }))).toBe('nothing opened for it: too long after their trade');
+  expect(more(did({ words: 'too long after their trade' }))).toBe('nothing opened: too long after their trade');
   expect(more(did({ side: 'buy', size: '0.0033', words: 'your limit for one market is reached' }))).toBe(
-    'yours bought 0.0033, less than their part: your limit for one market is reached',
+    'you bought 0.0033, smaller copy: your limit for one market is reached',
   );
   // Nobody has an answer from the exchange, or nobody can read what it did. Then nobody knows either whether something opened.
   for (const [now, says] of [
-    [{ size: null }, 'what yours did can’t be read right now'],
-    [{ isOnItsWay: true }, 'yours is on its way'],
+    [{ size: null }, 'your order can’t be read right now'],
+    [{ isOnItsWay: true }, 'your order is on its way'],
   ] as const)
     expect(more(did({ ...now, words: 'your limit for one market is reached' }))).toBe(
       `${says}, held back by your limits: your limit for one market is reached`,
     );
-  expect(more(did({ isOnItsWay: true }))).toBe('yours is on its way');
-  expect(more(did({ size: null }))).toBe('what yours did can’t be read right now');
+  expect(more(did({ isOnItsWay: true }))).toBe('your order is on its way');
+  expect(more(did({ size: null }))).toBe('your order can’t be read right now');
   // Nothing is known to have happened: that is what it says, and no position.
-  expect(more({ did: null })).toBe('yours has done nothing so far');
-  expect(more({ did: null }, NOW + 120_000)).toBe('yours stayed as it was');
-  expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/waits for their next trade/);
+  expect(more({ did: null })).toBe('no order yet');
+  expect(more({ did: null }, NOW + 120_000)).toBe('no change to your position');
+  // Held back by a limit: "smaller copy" only where something of it did trade.
+  expect(more({ why: 'limited' })).toBe('you bought 0.0077, smaller copy: capped by your limits');
+  expect(more({ did: null, why: 'limited' }, NOW + 120_000)).toBe('no change to your position, held back by your limits');
+  expect(more({ did: null, why: 'limited' })).toBe('no order yet, held back by your limits');
+  expect(more({ ...did({ isOnItsWay: true }), why: 'limited' })).toBe('your order is on its way, held back by your limits');
+  expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/Waiting for their next trade/);
   for (const phone of [false, true]) {
     const { says } = open(phone, [seen('a', 'holder')], {
       all: [{ ...COPY, holds: [], theirs: [{ ...one, did: null, why: 'before_you' }] }],
     });
-    expect(says()).toContain('they were in it before you came');
-    expect(says()).not.toContain('It waits for their next trade');
+    expect(says()).toContain('not copied: open before you started');
+    expect(says()).not.toContain('Waiting for their next trade');
   }
 });
 
@@ -406,5 +427,5 @@ it('says what became of each of their last trades, also of one it left alone', (
 it('an answer of last week has to be read again first', () => {
   const look = seen('a', 'holder');
   expect(notYet(look, NOW)).toBeNull();
-  expect(notYet(look, NOW + 8 * 86_400_000)?.tries).toEqual([{ says: 'Read again', set: 'again' }]);
+  expect(notYet(look, NOW + 8 * 86_400_000)?.tries).toEqual([{ says: 'Refresh', set: 'again' }]);
 });

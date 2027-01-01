@@ -1,11 +1,15 @@
 import { hexOf, messageOf, Refusal } from '@intafaced/feature-kit';
 import { practiceChatSchema, type PracticeChat } from '@intafaced/get-paid-contract';
-import { parseTransaction, type Address, type PrivateKeyAccount } from 'viem';
+import { parseEther, parseTransaction, type Address, type PrivateKeyAccount } from 'viem';
 import { toAmount, toUnits } from './money.js';
-import type { Network } from './network.js';
+import { FEE_GAS, type Network } from './network.js';
 import { inTurn } from './turns.js';
 
 const DOLLARS = toUnits('500');
+/** Coins for a few payments, and no more: they count in what somebody has. */
+const COINS = parseEther('0.001');
+/** A wallet app sets aside up to twice what the network asks now, and the price can rise until they press. */
+const SPARE = 4n;
 const MOST_AN_HOUR = 600;
 const MOST_PEOPLE = 5;
 /** So often one offer can be tried with made-up people in an hour. */
@@ -45,10 +49,20 @@ export class Practice {
     private readonly town: string | null,
   ) {}
 
+  /** Coins for the network's fee, for a wallet that sends by itself and couldn't pay it. Whoever can gets none. */
+  async coins(wallet: Address): Promise<void> {
+    await this.turn('giver', async () => {
+      const { client } = this.network;
+      const [has, each] = await Promise.all([client.getBalance({ address: wallet }), client.getGasPrice()]);
+      const enough = each * FEE_GAS * SPARE;
+      if (has >= enough) return;
+      const upTo = enough * 2n > COINS ? enough * 2n : COINS;
+      await this.network.give(this.giver, wallet, upTo - has);
+    });
+  }
   async dollars(wallet: Address, amount?: string): Promise<{ has: string }> {
     const upTo = amount === undefined ? DOLLARS : toUnits(amount);
-    // Coins for the network's fee as well: a wallet of theirs sends what it pays itself.
-    await this.turn('coins', () => this.network.practise(wallet));
+    await this.coins(wallet);
     const has = await this.network.balance(wallet).catch(() => {
       throw new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Try again in a moment.');
     });

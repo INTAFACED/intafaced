@@ -79,6 +79,7 @@ const BESIDE: ReadonlySet<string> = new Set([
     'told',
     'activity',
     'taxes',
+    'months',
     'done',
     'pay',
     'surepay',
@@ -271,9 +272,9 @@ function Doors(): JSX.Element {
   const open = useOpen(),
     plug = usePlug(),
     all: readonly (readonly [string, string, string, Page])[] = [
-      ['in', 'Add money', 'To trade with, or to keep.', { k: 'add' }],
+      ['in', 'Add money', 'Deposit from outside.', { k: 'add' }],
       ['person', 'Send', 'To any address.', { k: 'people' }],
-      ['out', 'Withdraw', 'From trading to your wallet.', { k: 'shift', from: 'trading', to: 'wallet' }],
+      ['out', 'Withdraw', 'From trading to your wallet or an address.', { k: 'shift', from: 'trading', to: 'wallet' }],
     ];
   useKnown(plug.money?.ways);
   return (
@@ -345,7 +346,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Coins in trading': 'Coins',
   'Coins less your loan': 'Coins less loan',
   'Dollars less your loan': 'Less your loan',
-  'Behind your trades': 'Trades',
+  'Margin in use': 'Trades',
   'Behind your orders': 'Orders',
   'Wallet for orders': 'For orders',
 };
@@ -457,6 +458,8 @@ function Total(): JSX.Element {
     beside = useBeside(plug),
     unkept = useKeptCount(plug) === 0,
     silentKept = useKeptSilent(plug),
+    { leave } = useContext(HouseIs),
+    passes = useKnown(plug.more?.goes)?.find((one) => one.room.name === 'passes'),
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -496,7 +499,7 @@ function Total(): JSX.Element {
                 ? may.now
                   ? may.kept
                     ? cmp(may.amount, '0') > 0
-                      ? `${cash(may.amount)} of it can move between your own places now`
+                      ? `${cash(may.amount)} of it can move between your own accounts now`
                       : byName && cmp(may.kept.left, '0') > 0
                         ? `${cash(may.kept.left)} of it can be paid by name now`
                         : ' '
@@ -507,7 +510,7 @@ function Total(): JSX.Element {
                       : `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
-                  ? 'The sum can’t be shown here yet.'
+                  ? 'Total unknown here yet.'
                   : ' ')}
         </p>
         {may?.kept && !spend && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
@@ -528,6 +531,13 @@ function Total(): JSX.Element {
               {KEPT_ROW.name}: {KEPT_ROW.silent.toLowerCase()}
             </span>
             <em>Turn on</em>
+          </button>
+        ) : null}
+        {passes && leave ? (
+          <button type="button" className="m-kept-row" onClick={() => leave({ room: 'more', part: 'passes' })}>
+            <Sign of="card" />
+            <span>{passes.now}</span>
+            <em data-verb>Open</em>
           </button>
         ) : null}
         {unread.length > 1 ? (

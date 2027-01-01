@@ -27,6 +27,8 @@ const MOVES: Record<string, Move> = {
   'the wallet to trading': { from: 'wallet', to: 'trading', came: 9, said: 9 },
   'trading to Spending': { from: 'trading', to: 'spending', came: 8, said: 8 },
   'trading to protected money': { from: 'trading', to: 'protected', came: 8, said: 8 },
+  'trading to protected money, and the exchange says so later': { from: 'trading', to: 'protected', came: 8, said: 20 },
+  'trading to protected money, and the exchange takes long to say so': { from: 'trading', to: 'protected', came: 8, said: 50 },
   'the wallet to Spending': { from: 'wallet', to: 'spending', came: 8, said: 8 },
   'the wallet to trading, sent by this browser and listed late': {
     from: 'wallet',
@@ -79,6 +81,7 @@ function saysOf(move: Move, { opens, after, behind }: Phase) {
       coins: [{ asset: 'USDC', amount: dollars(lies(where, at)) }],
       at: T + at * 1000,
       ...(where === 'wallet' ? { block: BLOCK + Math.floor(at) } : {}),
+      ...(where === 'protected' ? { read: { id: 'wallet-1', block: BLOCK + Math.floor(at) } } : {}),
       ...(where === 'trading' ? { worth: dollars(lies(where, at)) } : {}),
     });
     const places = [place(from, reads.old), place(to, reads.next)];
@@ -86,6 +89,9 @@ function saysOf(move: Move, { opens, after, behind }: Phase) {
     // the wallet's own list knows every block up to this one, and nothing after it
     const whole = behind === null ? null : reads.own === -Infinity ? undefined : BLOCK + Math.floor(reads.own) - behind;
     const row = typeof whole === 'number' && whole >= BLOCK + came ? { came: { id: 'wallet-1', block: BLOCK + came } } : {};
+    // a protected account lists what came in together with what lies in it
+    const inside = behind === null ? null : BLOCK + Math.floor(reads.next);
+    const listed = inside !== null && inside >= BLOCK + came ? { came: { id: 'protected', block: BLOCK + came } } : {};
     const isGone = from === 'wallet' && typeof whole === 'number' && whole >= BLOCK;
     const early: Partial<Way> | null = sent ? { unsaid: true, departs: { whole: { 'wallet-1': whole } } } : isGone ? {} : null;
     const is = heard ?? early;
@@ -99,6 +105,7 @@ function saysOf(move: Move, { opens, after, behind }: Phase) {
       leftAt: T,
       heardAt: T + reads.list * 1000,
       ...(from === 'trading' && to === 'wallet' ? { arrival: { whole: { 'wallet-1': whole }, ...row }, cameAt: T + came * 1000 } : {}),
+      ...(from === 'trading' && to === 'protected' ? { arrival: { whole: { protected: inside }, ...listed } } : {}),
       ...(isGone && (told > 0 || sent) ? { debit: { id: 'wallet-1', block: BLOCK } } : {}),
       ...is,
     };
@@ -144,8 +151,8 @@ describe('a page that is opened while money is on its way counts it once', () =>
   });
 
   // Catches: money counted twice for as long as the exchange takes, where nobody can read the wallet's list: then it is named, and in no sum.
-  it('names what nobody can tell, instead of counting it twice', () => {
-    const slow: Move = { from: 'trading', to: 'wallet', came: 8, said: 50 };
+  it.each(['wallet', 'protected'] as const)('names what nobody can tell of the %s, instead of counting it twice', (to) => {
+    const slow: Move = { from: 'trading', to, came: 8, said: 50 };
     const all = saysOf(slow, { opens: 12, after: [0.5, 0.5, 0.5, 0.5], behind: null });
     expect(all[0]).toMatchObject({ unknown: true, sum: RIGHT });
     expect(all.at(-1)).toMatchObject({ unknown: false, sum: RIGHT });

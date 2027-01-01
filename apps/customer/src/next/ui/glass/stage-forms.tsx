@@ -17,7 +17,7 @@ import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, losesAt, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
-import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { aheadSays, asItStands, exitChange, endAhead, endAt, endMakes, splitSays } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -168,8 +168,8 @@ function End({
 /** To the cent, as every sum of dollars is said here. */
 /** Now, or when the price gets there. */
 const WHEN = [
-  ['now', 'Now'],
-  ['at', 'At a price'],
+  ['now', 'Market'],
+  ['at', 'Limit'],
   ['stop entry', 'Stop entry'],
 ] as const;
 type When = (typeof WHEN)[number][0];
@@ -352,6 +352,7 @@ export function TradeForm({
         : null,
     go = (): void => {
       if (draft && ready) ask(draft);
+      else if (draft) plug.tried?.(draft);
     };
   const far = (p: string | null): string | null => {
       if (!p || p === 'none' || !from || !isDec(p)) return null;
@@ -513,7 +514,7 @@ export function TradeForm({
         <Lens<When> label="When" of={canBreak && !less ? WHEN : WHEN.slice(0, 2)} on={when} set={start} />
         {when !== 'now' ? (
           <Small
-            label={when === 'stop entry' ? 'Trigger price' : up ? 'At or below' : 'At or above'}
+            label={when === 'stop entry' ? 'Trigger price' : 'Limit price'}
             dollars
             value={rest}
             set={lay}
@@ -644,7 +645,7 @@ export function TradeForm({
         </div>
       ) : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
-      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={asks}>
+      <Press press={go} begins={() => beginReview(plug, draft)} tries={go} off={!ready} step={asks}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
       <OrderNote market={market} held={same ?? against} />
@@ -767,7 +768,7 @@ function Exchange({
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     safeOrBillsUnread =
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
-    { amount: here, words: balance } = useSaleBalance(plug, a?.symbol),
+    { free: here, words: balance } = useSaleBalance(plug, a?.symbol),
     all = useMarks(a),
     quote = known(useLive(a?.own ? plug.quote(a.own) : NO_QUOTE));
   useKnown(plug.previewChanges);
@@ -936,14 +937,7 @@ function Exchange({
       <div className="f-when">
         <Lens<When> label="When" of={WHEN} on={kind} set={start} />
         {kind === 'at' ? (
-          <Small
-            label={buys ? 'At or below' : 'At or above'}
-            dollars
-            value={at}
-            set={wait}
-            go={go}
-            placeholder={m ? priced(m, quote?.mark) : ''}
-          />
+          <Small label="Limit price" dollars value={at} set={wait} go={go} placeholder={m ? priced(m, quote?.mark) : ''} />
         ) : (
           <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
         )}
@@ -1181,26 +1175,42 @@ function One({
     }),
     several = targets.draft,
     price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value);
-  const was = exitChange(p, what, price),
-    { now, part } = was,
+  const was = exitChange(p, what, price, text !== null || !!at || follows.changed),
+    { now, part, split } = was,
     changed = trail
       ? follows.changed || !!part
       : several || standing
         ? JSON.stringify(targets.fields) !== JSON.stringify(standing ?? [])
         : was.changed || (follows.changed && !!price),
-    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : standing ? 'Take-profit orders' : was.action;
+    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : standing ? 'Take-profit orders' : was.action,
+    /** Its stops stand at several prices, and nobody named another one yet. */ stays = !!split && !changed && !!price,
+    /** They follow by distances of their own, so neither one price nor one distance says how they stand. */ mixed =
+      stays && !trail && split.some((g) => g.trail);
+  /** "Stop loss 1 of 2: 284 XRP at 2.0000". */
+  const standsAt = split?.map((g, i) => {
+    const says = splitSays(
+      g,
+      a?.symbol ?? id,
+      (x) => many(x, 8),
+      (x) => priced(m, x),
+    );
+    return `${stopCap(p?.side)} ${i + 1} of ${split.length}${changed ? ' until now' : ''}: ${says}`;
+  });
   const draft: Draft | null = trail
       ? follows.draft(market)
       : several
         ? p && targets.fields.every((one) => good(one.at) && good(one.percent))
           ? { do: 'protect', market, stop: 'keep', ...several }
           : null
-        : price && p
-          ? endAt(p, what, price)
-          : null,
+        : stays
+          ? asItStands(market)
+          : price && p
+            ? endAt(p, what, price)
+            : null,
     v = draft ? plug.preview(draft) : null,
     /** The engine counts targets that stand already and says so: here the button says it. */
-    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems),
+    trouble =
+      stays || (standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing)) ? undefined : worst(v?.problems),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
@@ -1221,7 +1231,19 @@ function One({
   useShown({
     lines: [
       ...others(all, what),
-      ...(now && changed
+      ...(split ?? []).flatMap((g) =>
+        changed || g.trigger !== price
+          ? [
+              {
+                id: `stands:${g.orderId}`,
+                price: g.trigger,
+                word: changed ? 'until now' : stopCap(p?.side),
+                kind: changed ? ('was' as const) : ('stop' as const),
+              },
+            ]
+          : [],
+      ),
+      ...(now && changed && !split
         ? [{ id: 'was', price: now, word: what === 'stop' && heldByUs(p) ? 'on our server, stays' : 'until now', kind: 'was' as const }]
         : []),
       ...(price && p
@@ -1232,7 +1254,9 @@ function One({
               word:
                 met >= 0
                   ? partWord(v, price, met, !holds(standing, targets.fields[met]!))
-                  : onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
+                  : stays
+                    ? `First ${stopNoun(p.side)}`
+                    : onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
               kind: what,
               bright: true,
               drag: still ? undefined : trail ? follows.pull : several ? targets.pull : set,
@@ -1297,8 +1321,11 @@ function One({
         <Lens
           label={`How the ${stopNoun(p.side)} stands`}
           of={TRAIL_WAYS}
-          on={trail ? 'follows' : 'price'}
-          set={(way) => follows.follow(way === 'follows')}
+          on={trail ? 'follows' : mixed ? null : 'price'}
+          set={(way) => {
+            follows.follow(way === 'follows');
+            if (mixed && way === 'price') set(from);
+          }}
         />
       ) : null}
       {several ? (
@@ -1306,7 +1333,7 @@ function One({
       ) : (
         <Big
           key={trail ? 'follows' : 'price'}
-          label={trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}
+          label={trail ? trailLabel(p.side) : stays ? `First of ${split.length} stop losses` : endLabel(what, up, !p.coin)}
           {...(trail?.by === 'percent' ? { unit: '%' } : { dollars: true })}
           value={value}
           set={trail ? (x) => follows.away(x) : set}
@@ -1317,12 +1344,12 @@ function One({
               {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
               <span>
                 {trail && price
-                  ? `${changed ? `Begins at ${priced(m, price)}, then` : `Now ${priced(m, now ?? price)},`} ${trailBehind(trail, p.side, (x) => priced(m, x))}`
+                  ? `${changed ? `Begins at ${priced(m, price)}, then` : `${split ? 'First at' : 'Now'} ${priced(m, now ?? price)},`} ${trailBehind(trail, p.side, (x) => priced(m, x))}`
                   : share && price && mark
                     ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
                     : ' '}
               </span>
-              <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
+              <span>{now && changed && !split ? `Until now ${priced(m, now)}` : ''}</span>
             </>
           }
         />
@@ -1332,7 +1359,7 @@ function One({
         <Picks
           label="How far away"
           near
-          on={trail?.by === 'price' ? '' : value}
+          on={trail?.by === 'price' || (stays && !trail) ? '' : value}
           of={
             trail
               ? TRAILS.map((x) => [`${x}%`, x] as const)
@@ -1357,6 +1384,9 @@ function One({
             <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
           </>
         ) : null}
+        {standsAt?.map((line) => (
+          <small key={line}>{line}</small>
+        ))}
         {past ? (
           <small>
             {STOP_SAYS.since}, {priced(m, p.entry)}: {makes(past)}.
@@ -1478,8 +1508,8 @@ function Behind({
           <b>Its margin</b>
         </Head>
         <Say lead>
-          This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
-          liquidation away.
+          This position uses cross margin. Your whole available balance already backs it. A deposit moves the liquidation price further
+          away.
         </Say>
         <Line to={{ k: 'add' }} name="Add money" more="to your trading account" />
         <TradeCard market={market} a={a} quiet />
@@ -1518,12 +1548,10 @@ function Behind({
         </>
       ) : null}
       <div className="f-if">
-        <span>{ends.after ? 'The exchange then closes it by force at' : 'The exchange closes it by force at'}</span>
+        <span>{ends.after ? 'New liquidation price' : 'Liquidation price'}</span>
         <strong>{(ends.after ?? ends.now).safe ? 'No price' : priced(m, (ends.after ?? ends.now).at)}</strong>
         <small>
-          {ends.after
-            ? `Until now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.`
-            : `That is ${farOf(ends.now)}.`}
+          {ends.after ? `Now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.` : `${farOf(ends.now)}.`}
         </small>
       </div>
       {own ? (
@@ -1539,7 +1567,7 @@ function Behind({
           <Tell name="Free to use" was={gets(own.before.free)}>
             {gets((own.after ?? own.before).free)}
           </Tell>
-          {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
+          {adds ? null : <Tell name="Minimum margin">{cash(own.keeps)}</Tell>}
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
@@ -1857,7 +1885,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
         <b>{name}</b>
       </Head>
       <Big
-        label={breaks ? 'Trigger price' : o.side === 'buy' ? 'At or below' : 'At or above'}
+        label={breaks ? 'Trigger price' : 'Limit price'}
         dollars
         value={value}
         set={set}

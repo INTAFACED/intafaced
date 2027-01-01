@@ -43,7 +43,7 @@ export interface AppOptions {
 }
 
 const UNSET = {
-  'follow.app_fee_unset': 'What our fee is hasn’t been set yet, and without it the answer would be too good.',
+  'follow.app_fee_unset': 'INTAFACED’s fee isn’t set yet. Without it the result would look too good.',
   'follow.source_unset': 'Past trades can’t be read here yet.',
 } as const;
 
@@ -100,8 +100,7 @@ export function buildApp({
     const same = again ? null : await store.same(me, { address, terms, since });
     if (same) return told(same);
     const look = await store.add(me, { address, terms, perHour, again: again === true, freshSince: looks?.freshSince() ?? since });
-    if (look === null)
-      throw new Refusal('follow.too_many_requests', 'You asked for many of these in the last hour. Try again a little later.');
+    if (look === null) throw new Refusal('follow.too_many_requests', 'Hourly limit reached. Try again later.');
     looks?.wake();
     return told(look);
   });
@@ -151,21 +150,17 @@ export function buildApp({
     const me = who(req);
     const look = await store.read(me, input.lookId);
     if (look === null) throw notFound();
-    if (look.isOld)
-      throw new Refusal(
-        'follow.look_not_ready',
-        'This answer is from before copies had only their own money. Open it, and it is read again.',
-      );
+    if (look.isOld) throw new Refusal('follow.look_not_ready', 'This result is outdated. Open it to read the trader again.');
     if (unset !== null || !follows) throw new Refusal('follow.cannot_follow', 'Nobody can be followed here yet.');
     if (look.state !== 'ready' || !look.answer) throw new Refusal('follow.look_not_ready', 'Wait for the answer about them first.');
     if (input.yes.verdict !== look.answer.verdict || input.yes.few !== isFew(look))
-      throw new Refusal('follow.yes_differs', 'The answer about them has changed. Look at it again before you follow.');
+      throw new Refusal('follow.yes_differs', 'The result for this trader changed. Review it again before you copy.');
     const why = Follows.cannot(look);
     if (why !== null) throw new Refusal('follow.cannot_follow', why);
     const made = await follows.make(me, input.id, look);
-    if (made === 'different') throw new Refusal('follow.follow_differs', 'That one stands for another trader already. Begin again.');
+    if (made === 'different') throw new Refusal('follow.follow_differs', 'This copy already belongs to another trader. Start again.');
     if (made === 'full') throw new Refusal('follow.too_many_traders', FULL);
-    if (made === 'too_many') throw new Refusal('follow.too_many_follows', 'You began many of these today. Try again tomorrow.');
+    if (made === 'too_many') throw new Refusal('follow.too_many_follows', 'Daily limit for new copies reached. Try again tomorrow.');
     return made;
   });
   serve(FOLLOW_GET, async ({ params, req }) => {
@@ -180,7 +175,7 @@ export function buildApp({
     async ({ params, input, req }) => {
       const id = z.string().uuid().safeParse(params.id);
       const one = id.success && follows ? await follows.followed(who(req), id.data) : (who(req), null);
-      if (one === null || !besides) throw new Refusal('follow.follow_not_found', 'There is no such one of yours, or it hasn’t begun.');
+      if (one === null || !besides) throw new Refusal('follow.follow_not_found', 'Copy not found, or it hasn’t started.');
       return besides.of(one, input);
     },
     COPY_MOST,

@@ -47,11 +47,11 @@ import { asideAt, asideBefore, bareMargin, behindTrade, freed, kept, keptBy, onc
 import { endAfterPart } from './end';
 import { inAndOut, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, shifted, type Facts, type Frees } from './facts';
-import { guardsOf, metFirst, type Closing } from './guards';
+import { guardsOf, metFirst, type Closing, type Met } from './guards';
 import { aimsOf, allOf, entriesOf, entryTooSmall, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { afterClosing, besideStop } from './still-trades';
+import { afterClosing, besideStop, withoutStops } from './still-trades';
 import { paidIn } from './names';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
@@ -711,17 +711,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   // The stop and the target.
   const meets = best ? (side === 'buy' ? best.ask : best.bid) : mark;
   const rests = draft.kind === 'limit' && price !== null && limitRests(side, 'GTC', price, meets);
-  if (draft.lasts === 'maker only') {
-    if (draft.kind !== 'limit')
-      stops('price', 'next.post_needs_price', "A market order trades at once, so it can't be post only. Set a price for it.");
-    else if (!market.timeInForce.includes('ALO')) stops('price', 'next.post_not_offered', `Post only isn't possible in ${coin}.`);
-    else if (price !== null && !rests)
-      stops(
-        'price',
-        'next.post_would_trade',
-        `At ${shown(price)} it would trade at once, and post only means that it waits. Set a price ${side === 'buy' ? 'below' : 'above'} ${shown(meets!)}.`,
-      );
-  }
+  const post = draft.lasts === 'maker only' ? postProblem({ kind: draft.kind, side, price, rests, meets }, market) : null;
+  if (post) problems.push(post);
   /** It goes later: at its own price, or once the market gets to the one it waits for. */
   const later = rests || draft.when !== undefined;
   const passed =
@@ -797,7 +788,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       stops(
         'price',
         'next.price_outside_band',
-        `The exchange takes prices between ${shown(market.priceBand.value.bandLow)} and ${shown(market.priceBand.value.bandHigh)} right now.`,
+        `The exchange accepts prices between ${shown(market.priceBand.value.bandLow)} and ${shown(market.priceBand.value.bandHigh)} right now.`,
       );
   }
 
@@ -1010,7 +1001,7 @@ export interface CloseOrder {
   readonly size: string;
   /** A limit's own price, or the worst one that closing at the market may reach. */
   readonly price: string;
-  readonly lasts: 'GTC' | 'IOC';
+  readonly lasts: 'GTC' | 'IOC' | 'ALO';
   /** It waits for its price: nothing has closed yet, and every stop stays as it is. */
   readonly rests: boolean;
   readonly whole: boolean;
@@ -1050,6 +1041,22 @@ function sharesAfter(position: VenuePosition, left: string, f: Facts): KeptShare
   return small ? null : { aims, parts, old, of: left };
 }
 
+/** Why an order can't be post only: it has no price, the exchange doesn't take it there, or it would trade at once. Null: it can. */
+function postProblem(
+  one: { kind: 'market' | 'limit'; side: 'buy' | 'sell'; price: string | null; rests: boolean; meets: string | null },
+  market: Facts['market'],
+): Found | null {
+  const no = (code: string, words: string): Found => ({ field: 'price', code, words, weight: 'stops' });
+  if (one.kind !== 'limit')
+    return no('next.post_needs_price', "A market order trades at once, so it can't be post only. Set a price for it.");
+  if (!market.timeInForce.includes('ALO')) return no('next.post_not_offered', `Post only isn't possible in ${coinOf(market.symbol)}.`);
+  if (one.price === null || one.rests) return null;
+  return no(
+    'next.post_would_trade',
+    `At ${shown(one.price)} it would trade at once, and post only means that it waits. Set a price ${one.side === 'buy' ? 'below' : 'above'} ${shown(one.meets!)}.`,
+  );
+}
+
 /** The price of a limit order that closes: on its step, not far past the price of now, and inside what the exchange takes. */
 function judgeLimit(price: string | undefined, side: 'buy' | 'sell', worst: string, f: Facts): Found | { price: string; rests: boolean } {
   const { market, best } = f;
@@ -1069,7 +1076,10 @@ function judgeLimit(price: string | undefined, side: 'buy' | 'sell', worst: stri
     );
   const band = market.priceBand?.known ? market.priceBand.value : null;
   if (band && clampToBand(at, band, market.tickSize).outside)
-    return no('next.price_outside_band', `The exchange takes prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`);
+    return no(
+      'next.price_outside_band',
+      `The exchange accepts prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`,
+    );
   return { price: at, rests };
 }
 
@@ -1123,6 +1133,10 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   if ('code' in judged) problems.push(judged);
   const price = 'code' in judged ? worst : judged.price;
   const rests = 'code' in judged ? false : judged.rests;
+  const waits = draft.lasts === 'maker only';
+  const meets = (side === 'sell' ? best?.bid : best?.ask) ?? position.markPrice;
+  const post = waits ? postProblem({ kind: draft.kind, side, price: 'code' in judged ? null : price, rests, meets }, market) : null;
+  if (post) problems.push(post);
   // Our service takes one stop, one target and nothing more for all of a position, on every exchange.
   const forAll = (role: ExitLeg[0]) => exitsOn(position, f.orders, role).some((o) => (dec(o.remaining) ?? ZERO) >= dec(position.size)!);
   if (limit && whole && !('code' in judged) && forAll('stop_loss') && forAll('take_profit'))
@@ -1155,8 +1169,8 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const result = str(times(moved, dec(size)!));
   const bps = wayOutBps(f);
   const book = best && { bestBid: best.bid, bestAsk: best.ask };
-  /** What this order itself pays: less when it waits in the book. */
-  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, ourWayOut(f))) : bps;
+  /** What this order itself pays: less when it waits in the book, and less again to us when it can only wait. */
+  const own = rests ? dec(openingFeeBps(market, 'limit', side, price, book, ourWayOut(f, wayOf(draft)))) : bps;
   const sum = stillOf(f.soFar, position);
   const brings = own === null ? null : leaves(position, size, at, own);
   const earns = brings === null ? null : { amount: str(whole && sum ? add(dec(sum.net)!, brings) : brings), whole: whole && sum !== null };
@@ -1212,7 +1226,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
           type: limit || !market.orderTypes.includes('market') ? 'limit' : 'market',
           size,
           price,
-          lasts: limit ? 'GTC' : 'IOC',
+          lasts: limit ? (waits ? 'ALO' : 'GTC') : 'IOC',
           rests,
           whole,
           result,
@@ -1417,7 +1431,7 @@ export const WRONG_SIDE = 'trade.protection_wrong_side';
 /** An order with a price of its own that goes through at once. */
 export const PASSED = 'next.price_passed';
 export const pastEnd = (liquidation: string): string =>
-  `The exchange would close this trade near ${shown(liquidation)}, before your stop can fill.`;
+  `This trade would be liquidated near ${shown(liquidation)}, before your stop loss can fill.`;
 /** The stop comes first now, by less than a day of fees can move the liquidation. */
 const closeToEnd = (liquidation: string): Found => ({
   field: 'stop',
@@ -1436,7 +1450,7 @@ export const behind = {
   found: (late: readonly VenueOrder[], liquidation: string): Found => ({
     field: 'size',
     code: behind.code,
-    words: `With this order the exchange would close the whole position near ${shown(liquidation)}, before your stop at ${shown(late[0]!.trigger!.price)} can fill. Move that stop closer first, or take a smaller size.`,
+    words: `With this order the whole position would be liquidated near ${shown(liquidation)}, before your stop loss at ${shown(late[0]!.trigger!.price)} can fill. Move the stop loss closer first or use a smaller size.`,
     weight: 'warns',
   }),
 };
@@ -1493,18 +1507,20 @@ interface Grown {
   /** What is open then by itself, once a part was closed before. */
   readonly rest: Scaled | null;
   readonly carriedByRest?: string;
-  /** Only what they close, with its share of what the trade paid. */
+  /** Only what the stops close, with its share of what the trade paid. */
   readonly part: Scaled | null;
 }
+interface Adds {
+  readonly size: Scaled;
+  readonly price: Scaled;
+}
+/** Whether an order that adds at this price is in before the price gets to a stop. */
+const inBefore = (side: 'long' | 'short', price: Scaled, stop: Scaled): boolean => (side === 'long' ? price > stop : price < stop);
 /**
  * What each stop can still close when the price gets to it. One that is met before a lower buy (a higher sell of a short) fires while that
  * order still waits, so what it has left over never guards it: after "Half" a stop keeps its old size, and is larger than the position.
  */
-function byThen(
-  held: VenuePosition,
-  more: readonly { readonly size: Scaled; readonly price: Scaled }[],
-  stops: readonly Closing[],
-): Closing[] {
+function byThen(held: VenuePosition, more: readonly Adds[], stops: readonly Closing[]): Closing[] {
   const long = held.side === 'long';
   const met = stops
     .flatMap((one) => {
@@ -1513,13 +1529,46 @@ function byThen(
     })
     .sort((a, b) => (a.at === b.at ? 0 : a.at > b.at === long ? -1 : 1));
   let closed = ZERO;
-  return met.map(({ one, at }) => {
-    const inside = add(dec(held.size) ?? ZERO, sumOf(more.filter(({ price }) => (long ? price > at : price < at)).map(({ size }) => size)));
-    const [open, asks] = [sub(inside, closed), dec(one.remaining) ?? ZERO];
-    const closes = open <= ZERO ? ZERO : asks < open ? asks : open;
-    closed = add(closed, closes);
-    return { trigger: one.trigger, remaining: str(closes) };
+  return met.flatMap(({ one, at }) => {
+    const inside = add(dec(held.size) ?? ZERO, sumOf(more.filter(({ price }) => inBefore(held.side, price, at)).map(({ size }) => size)));
+    // One that finds nothing open is left out: a size of 0 is the exchange's stop on the whole position.
+    const [now] = metFirst({ side: held.side, size: str(sub(inside, closed)) }, [one], 'stop', null).parts;
+    if (!now) return [];
+    closed = add(closed, dec(now.size)!);
+    return [{ trigger: one.trigger, remaining: now.size }];
   });
+}
+/**
+ * What went in for what the stops close, and its share of the fees, never rounded in the person's favour. Each closes at the average entry of
+ * when it is met: an order that still waits then has no share in it.
+ */
+function wentIn(
+  held: VenuePosition,
+  more: readonly (Adds & { readonly fee: Scaled })[],
+  carried: Scaled,
+  stops: readonly Met<Closing>[],
+): { readonly paid: Scaled; readonly fees: Scaled } {
+  const long = held.side === 'long';
+  const had = dec(held.size) ?? ZERO;
+  // Both with twice the digits until the end, so that only the sum is rounded.
+  let [open, worth, owed, waiting] = [had, had * (dec(held.entryPrice) ?? ZERO), carried * SCALE, more];
+  let [paid, fees] = [ZERO, ZERO];
+  for (const one of stops) {
+    const [at, closes] = [dec(one.at)!, dec(one.size)!];
+    const filled = waiting.filter(({ price }) => inBefore(held.side, price, at));
+    waiting = waiting.filter((each) => !filled.includes(each));
+    open = add(open, sumOf(filled.map(({ size }) => size)));
+    worth += sumOf(filled.map(({ size, price }) => size * price));
+    owed += sumOf(filled.map(({ fee }) => fee * SCALE));
+    const cost = long ? up(worth * closes, open) : (worth * closes) / open;
+    const share = up(owed * closes, open);
+    open = sub(open, closes);
+    worth -= cost;
+    owed -= share;
+    paid += cost;
+    fees += share;
+  }
+  return { paid: long ? up(paid, SCALE) : paid / SCALE, fees: up(fees, SCALE) };
 }
 /** `added`: each order that adds, at its own price. Their sum is exact, so an average is never rounded on the way. */
 export function onceAdded(
@@ -1550,8 +1599,13 @@ export function onceAdded(
   const paid = long ? up(worth * closes, of * SCALE) : (worth * closes) / (of * SCALE);
   const got = sumOf(parts.map((one) => leaves({ side: held.side, entryPrice: '0' }, one.size, one.at, bps)));
   const alone = long ? sub(got, paid) : add(got, paid);
-  const fee = sumOf(more.map((one) => up(up(one.size * one.price, SCALE) * inBps, dec('10000')!)));
-  if (bare > ZERO) return { closes, of, first, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
+  const costs = more.map((one) => ({ ...one, fee: up(up(one.size * one.price, SCALE) * inBps, dec('10000')!) }));
+  if (bare > ZERO) {
+    if (role !== 'stop_loss') return { closes, of, first, whole: null, rest: null, part: null };
+    const { paid: cost, fees } = wentIn(held, costs, dec(sum.carried)!, parts);
+    return { closes, of, first, whole: null, rest: null, part: sub(long ? sub(got, cost) : add(got, cost), fees) };
+  }
+  const fee = sumOf(costs.map((one) => one.fee));
   return {
     closes,
     of,
@@ -1820,6 +1874,10 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
     const liquidation = endOf(position);
     if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
     problems.push(...besideStop(f.overTime, market.symbol, position, f.spreads));
+  }
+  if (!refused && draft.stop === 'none') {
+    const gone = changes.flatMap((one) => (one.kind === 'drop' && one.role === 'stop_loss' ? [one.order] : []));
+    problems.push(...withoutStops(f.spreads, market.symbol, { gone, stay: f.orders.filter((one) => !gone.includes(one)) }));
   }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);

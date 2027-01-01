@@ -92,3 +92,14 @@ it('still lists under "Can still go" what a freeze can’t hold', async () => {
 it('names no figure before it knows whether the account is frozen', async () => {
   expect(await says(null, [weekly])).not.toMatch(/903|\$0\.00|Rent share/);
 });
+// Catches: "Your card goes on […] and so does trading itself: freezing your account stops them too" on an account that is frozen already.
+it('says that the card and new trades are stopped while the account is frozen, and offers the freeze only before it', async () => {
+  const goesOn = /card goes on|so does trading|freezing your account/i;
+  for (const offSince of [null, Date.now()]) {
+    const frozen = await says('frozen', [], { offSince });
+    expect(frozen).toContain('Your card and new trades are stopped too.');
+    expect(frozen).not.toMatch(goesOn);
+    expect(await says(null, [], { offSince })).not.toMatch(goesOn);
+    expect(await says('open', [], { offSince })).toMatch(goesOn);
+  }
+});

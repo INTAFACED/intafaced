@@ -1,0 +1,190 @@
+/* Shop passes. The code is the one white thing in the app: a till reads black on white. */
+.glass main.rm[data-room='passes'] {
+  display: grid;
+}
+.glass .ps {
+  display: grid;
+  grid-template-columns: minmax(420px, 1.15fr) minmax(320px, 1fr);
+  gap: 11px;
+  place-self: start center;
+  align-items: start;
+  width: min(100%, 1040px);
+  max-height: 100%;
+  min-height: 0;
+  & > .pane {
+    max-height: 100%;
+    overflow: hidden auto;
+  }
+  &.one {
+    grid-template-columns: minmax(0, 520px);
+    justify-content: center;
+  }
+}
+.rm .ps-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px 22px;
+  & > h2 {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+}
+.ph .rm .ps-main {
+  padding: 16px 14px;
+}
+.rm .ps-pad {
+  padding: 0 18px 10px;
+}
+.rm .ps-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 10px;
+}
+.rm .py-hit > .ps-left {
+  flex: none;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.rm .ps-none > p {
+  margin-bottom: 6px;
+  font-size: var(--rk-read);
+  color: var(--w1);
+}
+.rm .ps-worth {
+  & .rk-sum {
+    font-size: 40px;
+    line-height: 46px;
+  }
+  & p {
+    font-size: var(--rk-read);
+    color: var(--w3);
+  }
+}
+.ps-bars {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  overflow: hidden;
+  & svg {
+    display: block;
+    height: 96px;
+    fill: #000;
+  }
+  &.none p {
+    padding: 16px;
+    color: #000;
+  }
+  &.along {
+    position: relative;
+  }
+  &.along svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    rotate: 90deg;
+  }
+}
+.rm .ps-code {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 18px 0 14px;
+  border-radius: 10px;
+  color: #000;
+  background: #fff;
+  & strong {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.rm .ps-used {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  & .press {
+    flex: 1 1 200px;
+  }
+}
+.rm .ps-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  & .press {
+    width: auto;
+    padding-inline: 18px;
+  }
+  & .rk-warn,
+  & .rk-note {
+    grid-column: 1 / -1;
+  }
+}
+dialog.ps-till {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) 0 max(16px, env(safe-area-inset-bottom));
+  border: 0;
+  color: #000;
+  background: #fff;
+  &[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  & header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    font-size: 16px;
+    & b {
+      font-weight: 600;
+    }
+    & span {
+      flex: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    & button {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 8px;
+      font-weight: 560;
+      color: #000;
+      background: #ededed;
+    }
+  }
+  & .ps-bars svg {
+    height: min(40vh, 260px);
+  }
+  & footer {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    text-align: center;
+    & strong {
+      font-size: clamp(18px, 5.6vw, 30px);
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      font-variant-numeric: tabular-nums;
+    }
+    & p,
+    & .rk-note {
+      margin: 0;
+      font-size: 13px;
+      color: #444;
+    }
+  }
+}

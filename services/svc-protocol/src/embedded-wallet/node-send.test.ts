@@ -59,7 +59,7 @@ const blockOf = (height: bigint) => {
 };
 const never = () => Promise.reject(new Error('nobody is asked here'));
 /** The service's own rule for what a frozen account may still do for protected money. */
-const { protects } = whileFrozen({ freeze: { frozen: never }, peopleOf: never });
+const { protects } = whileFrozen({ freeze: { frozen: never }, stop: { stopped: never }, peopleOf: never });
 /** As the practice network gives it: Anvil writes one time of it as a plain number. */
 const RECEIPT = { status: '0x1', blockNumber: '0x76', blockTimestamp: 1_798_647_040, logs: [{ data: '0x05f5e100', removed: false }] };
 

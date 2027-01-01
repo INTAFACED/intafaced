@@ -106,7 +106,7 @@ export default {
   '{price} · Set': '{price} · Puesto',
   '{of} orders placed': '{of} órdenes creadas',
   '{placed} of {of} orders placed': '{placed} de {of} órdenes creadas',
-  'Only what is placed is at the exchange. Nothing else goes out by itself.':
+  'Only placed orders are at the exchange. Nothing else is sent automatically.':
     'Solo lo que se creó está en el exchange. Nada más sale por sí solo.',
   '{price} · With each order': '{price} · Con cada orden',
   'Not with every order · Check open orders': 'No con todas las órdenes · Revisa las órdenes abiertas',
@@ -272,7 +272,7 @@ export default {
   'Exchange answered': 'El exchange respondió',
   Receipt: 'Recibo',
   Declined: 'Rechazada',
-  'This was sent from your other account and has no answer yet. Don’t send it again. Switch back to that account to see what became of it.':
+  'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.':
     'Esto se envió desde tu otra cuenta y todavía no tiene respuesta. No lo envíes de nuevo. Vuelve a esa cuenta para ver qué pasó.',
   'Switch back to the account that placed this order to see its receipt.': 'Vuelve a la cuenta que creó esta orden para ver su recibo.',
   'Position · {a}': 'Posición · {a}',
@@ -550,7 +550,9 @@ export default {
   'The short in your ticket': 'El short de tu orden',
   'The short in your ticket, all {orders} filled': 'El short de tu orden, con {orders} ejecutadas',
   'New stop': 'Nuevo stop',
-  'New target': 'Nuevo objetivo',
+  'Attached take profit': 'Take profit adjunto',
+  'Lost take profit': 'Take profit perdido',
+  '{count} take profits': '{count} take profits',
   'kept at least': 'conservas al menos',
   'lost at both {as}s, from now': 'pierdes en los dos {as}s, desde ahora',
   'lost at both {as}s': 'pierdes en los dos {as}s',
@@ -811,7 +813,7 @@ export default {
   'Not sent: {words}': 'No se envió: {words}',
   'Not sent: {replace}': 'No se envió: {replace}',
   '{what}: no answer yet.': '{what}: aún sin respuesta.',
-  '{what}: no answer yet. Don’t send it again. Check Positions and Open orders.':
+  '{what}: no response yet. Don’t send it again. Check Positions and Open orders.':
     '{what}: aún sin respuesta. No la envíes de nuevo. Mira Posiciones y Órdenes abiertas.',
   'Not sent: something went wrong before {what} left.': 'No se envió: algo falló antes de que saliera {what}.',
   'Nothing was filled{tail}': 'No se ejecutó nada{tail}',
@@ -820,7 +822,7 @@ export default {
   'Not taken back: {words}': 'No se retiró: {words}',
   '{units} {base} filled before and stays open.': '{units} {base} ejecutado antes. Sigue abierto.',
   'Taken back: what still waited of {what}.{stays}': 'Retirado: lo que aún esperaba de {what}.{stays}',
-  '{what} may still be waiting: taking it back had no answer. Check Open orders.':
+  '{what} may still be waiting: no response to the cancel. Check Open orders.':
     '{what} puede seguir en espera: retirarla no tuvo respuesta. Mira Órdenes abiertas.',
   'Needs one step first: {words}': 'Antes hace falta un paso: {words}',
   'Set a size, and one press sends it': 'Pon un tamaño y un clic la envía',
@@ -962,8 +964,6 @@ export default {
     'Desde ahora, sin comisiones · {joins} orden en espera se ejecuta en el camino',
   'From now, before fees · {joins} waiting orders fill on the way':
     'Desde ahora, sin comisiones · {joins} órdenes en espera se ejecutan en el camino',
-  'It is closed by force on the way. The exchange may keep more.':
-    'Se cierra a la fuerza en el camino. El exchange puede quedarse con más.',
   'Position changed · Start again': 'La posición cambió · Empieza de nuevo',
   '{base} · Keep 0–{units} in steps of {step} or use %': '{base} · Conserva 0–{units} en pasos de {step} o usa %',
   'Waiting for current positions and equity': 'Esperando las posiciones y el patrimonio actuales',
@@ -1340,8 +1340,6 @@ export default {
   '{price} / None shown': '{price} / Ninguno mostrado',
   'None shown / {price}': 'Ninguno mostrado / {price}',
   'None shown / None shown': 'Ninguno mostrado / Ninguno mostrado',
-  'Their position would be closed by force before it reaches that {stopNoun}.':
-    'Su posición se cerraría a la fuerza antes de llegar a ese {stopNoun}.',
   'At market, at most {price}': 'A mercado, como máximo {price}',
   'At market, at least {price}': 'A mercado, como mínimo {price}',
   'Reading their trade again…': 'Leyendo de nuevo su operación…',
@@ -1468,9 +1466,6 @@ export default {
   'Enter a trigger price': 'Escribe un precio de activación',
   'Enter how far behind the price': 'Escribe a qué distancia sigue al precio',
   'Enter a stop price': 'Escribe un precio de stop',
-  'Enter a price for each target': 'Escribe un precio para cada objetivo',
-  'Enter how much each target closes': 'Escribe cuánto cierra cada objetivo',
-  'Enter a target price': 'Escribe un precio objetivo',
   'Choose a future expiry': 'Elige un vencimiento futuro',
   'Size · Use steps of {sizeStep}': 'Tamaño · Usa pasos de {sizeStep}',
   'Waiting for fresh prices': 'Esperando precios actuales',
@@ -1758,6 +1753,8 @@ export default {
   'No close': 'Sin cierre',
   'Last hour {a}': 'Última hora {a}',
   'Hours unknown': 'Horas desconocidas',
+  'Off hours': 'Fuera de horario',
+  'Off hours · opens {moment}': 'Fuera de horario · abre {moment}',
   'Largest {worth} at {price}': 'Mayor {worth} a {price}',
   'Largest {side} {worth} at {price}': 'Mayor {side} {worth} a {price}',
   'Open interest': 'Interés abierto',

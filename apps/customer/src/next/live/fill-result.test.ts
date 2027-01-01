@@ -141,8 +141,8 @@ it('reconciles the day, both markets and every trade from the venue API in rever
     booked: '-179.928245',
     cents: '-179.93',
     markets: expect.arrayContaining([
-      { market: 'ETH-PERP', booked: '-169.623247' },
-      { market: 'BTC-PERP', booked: '-10.304998' },
+      { market: 'ETH-PERP', booked: '-169.623247', made: '-169.623247' },
+      { market: 'BTC-PERP', booked: '-10.304998', made: '-10.304998' },
     ]),
   });
   expect(str(resultsBaseOf(start, rows, trades).closed)).toBe('-178.769992');

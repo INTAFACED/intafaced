@@ -58,7 +58,14 @@ export type Access =
       readonly callers: readonly ServiceName[];
       readonly forbidden?: string;
     }
-  | { readonly caller: 'person'; readonly scope?: Scope; readonly module?: ModuleId; readonly plane?: Plane; readonly tier?: KycTier }
+  | {
+      readonly caller: 'person';
+      readonly scope?: Scope;
+      readonly module?: ModuleId;
+      readonly plane?: Plane;
+      readonly tier?: KycTier;
+      readonly check?: string;
+    }
   | { readonly caller: 'signedIn'; readonly module?: ModuleId; readonly plane?: Plane; readonly check?: string }
   | { readonly caller: 'founder' };
 

@@ -42,7 +42,7 @@ import {
   bothFirst,
   clock,
   feeFirst,
-  NOTHING_NEW,
+  frozenFirst,
   notSent,
   refusedAs,
   shown,
@@ -71,33 +71,24 @@ const REVIEW_MS = 30_000;
 const TRIES = 4;
 /** After this long a review is a first look again. */
 const FORGOTTEN_MS = 10 * 60_000;
-const UNREADABLE = refusal(
-  'next.no_memory',
-  "This browser can't show what it sent before, so an order could go out twice. Nothing was sent.",
-);
-const FAILED = refusal('next.failed', 'That went wrong before anything was sent.');
-const NOT_FILLED = refusal('next.not_filled', 'The price moved before the exchange could fill it. Nothing was bought or sold.');
-const AWAY = refusal('next.exchange_away', "The exchange can't be reached right now. Nothing was sent.");
-const WALLET_FIRST = refusal('next.no_wallet', 'Connect the wallet you trade with first.');
+const UNREADABLE = refusal('next.no_memory', 'This browser can’t show earlier orders, so one could go out twice. Nothing was sent.');
+const FAILED = refusal('next.failed', 'Something went wrong. Nothing was sent.');
+const NOT_FILLED = refusal('next.not_filled', 'Not filled: the price moved. Nothing was bought or sold.');
+const AWAY = refusal('next.exchange_away', 'Exchange not responding. Nothing was sent.');
+const WALLET_FIRST = refusal('next.no_wallet', 'Connect your trading wallet first.');
 const TRADING_FIRST = refusal('trade.venue_session_needed', 'Allow trading in this tab first. Nothing was sent.');
-const NOT_SAME = refusal('next.not_the_same', 'Our service answered with something else than what you asked for. Nothing was sent.');
+const NOT_SAME = refusal('next.not_the_same', 'The quote doesn’t match your order. Nothing was sent.');
 const NO_CONNECTION: ReadonlySet<string> = new Set(['trade.wallet_connection_none', 'trade.wallet_connection_expired']);
-const CONFIRM_WALLET = refusal(
-  'next.confirm_wallet',
-  'Your wallet has to confirm once more that it is yours. It can’t move anything with that.',
-);
-const UNHEARD = refusal(
-  'next.no_answer',
-  'Our own service gave no answer that could be read, so this press sent nothing. Try again in a moment.',
-);
+const CONFIRM_WALLET = refusal('next.confirm_wallet', 'Sign again to confirm this wallet is yours. That moves nothing.');
+const UNHEARD = refusal('next.no_answer', 'INTAFACED isn’t responding. Nothing was sent. Try again in a moment.');
 /** Our service says why in words for whoever runs it. These are the ones a person can meet, in words for them. */
 const OWN_WORDS: Readonly<Record<string, string>> = {
-  'trade.convert_quote_expired': 'This price is too old now. Nothing was sent. Review it again.',
+  'trade.convert_quote_expired': 'Quote expired. Nothing was sent. Review it again.',
   'trade.convert_window_unset': 'Coins can’t be bought or sold here yet. Nothing was sent.',
   'trade.convert_disabled': PAUSED,
-  'trade.convert_no_price': 'Nobody offers a price for this coin right now. Nothing was sent.',
-  'trade.convert_quote_key_reused': 'Two prices were asked for in the same moment. Nothing was sent. Try again.',
-  'trade.venue_market_busy': 'Another order in this coin still waits for its answer. Nothing was sent.',
+  'trade.convert_no_price': 'No price for this coin right now. Nothing was sent.',
+  'trade.convert_quote_key_reused': 'Two quotes were requested at once. Nothing was sent. Try again.',
+  'trade.venue_market_busy': 'Another order in this coin is still unconfirmed. Nothing was sent.',
   builder_fee_not_published: 'Coins can’t be sold here yet: our fee for it isn’t set. Nothing was sent.',
 };
 const inOwnWords = (said: Refusal): Refusal => ({ ...said, words: OWN_WORDS[said.refused] ?? said.words });
@@ -247,7 +238,7 @@ export function createCoins(deps: CoinsDeps) {
     const { refused, words } = fee ? bothFirst(status(), deps.asksThem()) : TRADING_FIRST;
     return { refused, words: words + (deps.makesRoom?.('trading') ?? ''), next: offer(fee ? 'trading and fee' : 'trading') };
   }
-  function allowed(side: CoinSide): Problem[] {
+  function allowed(side: CoinSide, market: string): Problem[] {
     const { owner } = acting();
     if (owner && unconfirmed === owner) return [{ field: 'account', words: CONFIRM_WALLET.words, weight: 'stops', next: confirm(owner) }];
     const lacks = missing();
@@ -257,7 +248,10 @@ export function createCoins(deps: CoinsDeps) {
       return [{ field: 'account', words: 'Checking that you can trade.', weight: 'stops', reading: true }];
     const fee = side === 'sell' && lacks.includes('fee');
     if (!lacks.includes('trading') && !fee) return [];
-    if (lacks.includes('trading') && deps.isFrozen()) return [{ field: 'account', words: NOTHING_NEW.words, weight: 'stops' }];
+    if (lacks.includes('trading') && deps.isFrozen()) {
+      const { words } = frozenFirst({ do: side === 'sell' ? 'close' : 'open', market }, status());
+      return [{ field: 'account', words, weight: 'stops' }];
+    }
     const first = lacks.includes('trading') ? tradingFirst(fee) : { words: feeFirst(status()).words, next: offer('fee') };
     return [{ field: 'account', words: first.words.replace(' Nothing was sent.', ''), weight: 'stops', next: first.next }];
   }
@@ -326,7 +320,7 @@ export function createCoins(deps: CoinsDeps) {
     const now = ask.at === undefined ? swapOf(ask, way, { around: aroundHere(way.pair, way.side), have, join }) : swapAt(ask, way, have);
     const said = new Set(now.problems.map((one) => one.field));
     // The orders say themselves that a sale has a fee to agree to.
-    const why = [...heldNow(way.pair.symbol), ...allowed(way.side).filter((one) => !said.has(one.field) || !one.next)];
+    const why = [...heldNow(way.pair.symbol), ...allowed(way.side, way.pair.symbol).filter((one) => !said.has(one.field) || !one.next)];
     return why.length > 0 ? { ...now, problems: [...now.problems, ...why], draft: null } : now;
   }
 
@@ -384,8 +378,8 @@ export function createCoins(deps: CoinsDeps) {
     const sized = sizeOf(draft, pair, { around, have });
     if (isRefusal(sized)) return stopped(sized.words, 'size');
     const now = estimate(side, sized.size, around);
-    const why = [...heldNow(pair.symbol), ...allowed(side)];
-    return now ? asPreview(now, have, pair, around.slip, why) : stopped('What it costs isn’t known right now.', 'price');
+    const why = [...heldNow(pair.symbol), ...allowed(side, pair.symbol)];
+    return now ? asPreview(now, have, pair, around.slip, why) : stopped('Cost unavailable right now.', 'price');
   }
 
   // ---------------------------------------------------------------- the review
@@ -399,7 +393,7 @@ export function createCoins(deps: CoinsDeps) {
     const cap = capOf(ownSlip(side), most);
     const limit = cap === null ? null : slippageLimit(side, value, cap, pair.tickSize);
     if (limit === null || Date.now() - Date.parse(asOf) > PRICE_LIVES_MS)
-      return refusal('next.price_unread', 'There is no fresh price for this coin right now. Nothing was sent.');
+      return refusal('next.price_unread', 'No live price for this coin right now. Nothing was sent.');
     return { bid: value.bid, ask: value.ask, limit, ...slipOf(cap, most), depth: null, venueBps: '0', ownBps: '0' };
   }
 
@@ -456,7 +450,7 @@ export function createCoins(deps: CoinsDeps) {
       if (!answers(quote, { owner, pair, side, spend, quoteKey }, up)) return NOT_SAME;
       if (own !== undefined && quote.slippageBps > own) return runsTooFar(quote.limitPrice, pair);
       const lives = Date.parse(quote.freshUntil) - Date.parse(quote.createdAt);
-      if (!(lives > 0)) return refusal('next.price_unread', 'There is no fresh price for this coin right now. Nothing was sent.');
+      if (!(lives > 0)) return refusal('next.price_unread', 'No live price for this coin right now. Nothing was sent.');
       // Counted from before it was asked, by how long it lives and not by when: this device's clock may be wrong.
       const most = dec(quote.maxCost);
       const fits = within === undefined ? dec(quote.size) === size : most !== null && most <= within;
@@ -464,7 +458,7 @@ export function createCoins(deps: CoinsDeps) {
       if (side === 'sell' || within !== undefined) return NOT_SAME;
       limit = quote.limitPrice;
     }
-    return refusal('next.price_moving', 'The price moves too fast to fix this amount right now. Nothing was sent. Try again.');
+    return refusal('next.price_moving', 'The price is moving too fast to set this amount. Nothing was sent. Try again.');
   }
 
   /** What a person would decide anew since the last review of the same thing. A tick isn't one. */
@@ -478,18 +472,18 @@ export function createCoins(deps: CoinsDeps) {
     const said: string[] = [];
     // What some dollars buy follows the price, and the price is told below.
     const follows = draft.do === 'open' && draft.size.in === 'quote';
-    if (was.size !== now.size && !follows) said.push(`The amount went from ${shown(str(was.size))} to ${shown(str(now.size))} ${base}.`);
+    if (was.size !== now.size && !follows) said.push(`Amount changed from ${shown(str(was.size))} to ${shown(str(now.size))} ${base}.`);
     const [room, worse] =
       now.side === 'buy'
         ? [sub(was.limit, was.average), sub(now.average, was.average)]
         : [sub(was.average, was.limit), sub(was.average, now.average)];
     if (worse > ZERO && worse * 2n > room)
       said.push(
-        `The price went from ${shown(str(nearStep(was.average, { tickSize })))} to ${shown(str(nearStep(now.average, { tickSize })))} ${quote}.`,
+        `Price changed from ${shown(str(nearStep(was.average, { tickSize })))} to ${shown(str(nearStep(now.average, { tickSize })))} ${quote}.`,
       );
     const [before, after] = [add(was.fees.venue, was.fees.own), add(now.fees.venue, now.fees.own)];
     const apart = after > before ? sub(after, before) : sub(before, after);
-    if (apart * 20n > before) said.push(`The fee went from ${paysCents(before)} to ${paysCents(after)} ${quote}.`);
+    if (apart * 20n > before) said.push(`Fee changed from ${paysCents(before)} to ${paysCents(after)} ${quote}.`);
     if (said.length > 0) last = { owner, draft: name, at: Date.now(), figures: now };
     return said;
   }
@@ -537,7 +531,7 @@ export function createCoins(deps: CoinsDeps) {
     if (small) return small;
     // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
     if ('needs' in chooseSigner('place_order', owner, session()))
-      return (await deps.frozenNow()) ? NOTHING_NEW : tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
+      return (await deps.frozenNow()) ? frozenFirst(draft, up) : tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
     const listed = await convert().pairs();
     if (!listed.ok) return refusedHere(listed);
     const pairs = listed.data;
@@ -613,20 +607,20 @@ export function createCoins(deps: CoinsDeps) {
     const { base, quote } = pair;
     if (f.side === 'sell')
       return f.size > have.coin
-        ? refusal('next.not_enough', `You have ${shown(str(have.coin))} ${base} free to sell. Nothing was sent.`)
+        ? refusal('next.not_enough', `Available to sell: ${shown(str(have.coin))} ${base}. Nothing was sent.`)
         : null;
     if (f.worst <= have.dollars) return null;
     const why = apart(have, f.worst, pair);
     if (why) return why;
     return refusal(
       'next.not_enough',
-      `This needs up to ${paysCents(f.worst)} ${quote}, because the price can move while it goes out, and you have ${getsCents(have.dollars)} ${quote}. Nothing was sent.`,
+      `This needs up to ${paysCents(f.worst)} ${quote}, as the price can move before it fills. Available: ${getsCents(have.dollars)} ${quote}. Nothing was sent.`,
     );
   }
   const runsTooFar = (limit: string, { quote }: ConvertPair): Refusal =>
     refusal(
       'next.bound_too_near',
-      `Here the price may run to ${shown(limit)} ${quote}, further than you allow, and that can’t be set nearer yet. Nothing was sent.`,
+      `This order could fill as far as ${shown(limit)} ${quote}, beyond your price limit, and a tighter limit isn’t available yet. Nothing was sent.`,
     );
   /** A bound of the person's own that is nearer than our service can hold is never quietly widened. */
   function tooFar(draft: CoinDraft, limit: Scaled, q: ConvertQuote, pair: ConvertPair): Refusal | null {
@@ -650,7 +644,7 @@ export function createCoins(deps: CoinsDeps) {
     return mine.sending;
   }
   const old = (reviewed: Reviewed): Refusal | null =>
-    Date.now() >= reviewed.until ? refusal('next.review_old', 'This review is too old. Nothing was sent. Review it again.') : null;
+    Date.now() >= reviewed.until ? refusal('next.review_old', 'This review expired. Nothing was sent. Review it again.') : null;
 
   /** One market, one sender, in every tab and both fronts. Two purchases with the same money wait for each other. */
   async function sendOnce(reviewed: Reviewed, mine: Made): Promise<Outcome> {
@@ -658,8 +652,7 @@ export function createCoins(deps: CoinsDeps) {
     const outdated = old(reviewed);
     if (outdated) return refused(outdated);
     return inMarket({ locks, owner, market: quote.market, alone: true }, async (free): Promise<Outcome> => {
-      if (!free)
-        return refused(refusal('next.busy', `Something else is being sent in ${pair.base} right now. Nothing was sent from here.`));
+      if (!free) return refused(refusal('next.busy', `Another ${pair.base} order is being sent right now. Nothing was sent from here.`));
       const run = () => sendInTurn(reviewed, mine).finally(() => plans.delete(reviewed.id));
       return quote.side === 'buy' ? locks.request(`if.venue.account.${owner.toLowerCase()}`, run) : run();
     });
@@ -681,7 +674,7 @@ export function createCoins(deps: CoinsDeps) {
     if (isRefusal(turn)) return refused(turn);
     if (turn.turn !== mine.turn)
       return refused(
-        refusal('next.turn_passed', `Something else was sent in ${pair.base} after this review. Nothing was sent now. Review it again.`),
+        refusal('next.turn_passed', `Another ${pair.base} order was sent after this review. Nothing was sent now. Review it again.`),
       );
     const why = old(reviewed);
     if (why) return refused(why);
@@ -717,7 +710,7 @@ export function createCoins(deps: CoinsDeps) {
       plans.set(reviewed.id, hold);
       const onSigned = () => {
         const since = Date.now();
-        const words = `${mine.words} Sent at ${clock(since)}, no answer yet. Don't send it again: we are asking the exchange.`;
+        const words = `${mine.words} Sent at ${clock(since)}, no response yet. Don’t send it again: we are checking with the exchange.`;
         hold = { ...hold, since, words, sent: [{ by: 'order', id, key }] };
         // Written down first. If that fails it throws, and the signature never leaves this browser.
         book.put(hold);
@@ -763,13 +756,13 @@ export function createCoins(deps: CoinsDeps) {
     if (!order)
       return {
         result: 'unanswered',
-        words: `${mine.words} The exchange took it, and it can't be read yet how much went through. Don't send it again: we are asking the exchange.`,
+        words: `${mine.words} The exchange accepted it, and the filled amount isn’t known yet. Don’t send it again: we are checking with the exchange.`,
       };
     if (didNothing(order)) return refused(NOT_FILLED);
     const [filled, size] = [dec(order.filled) ?? ZERO, mine.figures.size];
     const { base } = mine.pair;
     const verb = mine.quote.side === 'buy' ? 'bought' : 'sold';
-    const some = `Only ${shown(order.filled)} of ${shown(str(size))} ${base} was ${verb}: the price moved too far for the rest.`;
+    const some = `Only ${shown(order.filled)} of ${shown(str(size))} ${base} was ${verb}: the price moved beyond the limit for the rest.`;
     return {
       result: 'accepted',
       filled: order.filled,

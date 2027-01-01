@@ -29,6 +29,7 @@ import { several, shareCovered, unsureSays } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
 import { asksMissed, asksNext } from '../../base/command/question-words.ts';
+import { manualSays } from '../../base/manual.ts';
 import { madeInCents } from '../../base/total.ts';
 import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -377,8 +378,13 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // Who sells what is theirs is never offered more of a short, nor to buy one back: the line says that they have a short there.
   const shorted = (x: Asset | null): boolean =>
       !!x && !!known(plug.positions.read())?.some((p) => p.side === 'short' && marketsBy(plug).get(p.market)?.base === x.symbol),
+    // "Sell at a counter" is a page of the manual, and "counter" no coin to look for.
+    page = manualSays(words),
     all = formsIn(plug, words).filter(
-      (f) => f.leaves !== 'untold' && (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
+      (f) =>
+        f.leaves !== 'untold' &&
+        !(page && f.sign === 'find') &&
+        (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
     );
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
@@ -456,7 +462,7 @@ function formsIn(plug: Plug, words: string): readonly Opens[] {
     /^(?:buy|sell|long|short)$/.test(deed) &&
     line?.problems.some(
       ({ words }) =>
-        /^(?:Two leverages:|A line with “)/.test(words) ||
+        /^(?:Two (?:leverages|sides):|A line with “)/.test(words) ||
         // "Ape into eth" names one coin, though APE is one too.
         (words.startsWith('Two markets:') && !!second) ||
         (words.startsWith('Two sizes:') && !TO_PRICE.test(rest)),
@@ -620,14 +626,14 @@ function withoutNames(plug: Plug, said: string): string {
 }
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
-  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'target';
-  if (c?.is === 'fired') return `Its ${word} fired and is still filling.`;
+  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'take profit';
+  if (c?.is === 'fired' || (what === 'target' && p.targetFired)) return `Its ${word} fired and is still filling.`;
   const last = p[what];
   if (p.read !== 'known')
     return p.read === 'old' && last
       ? `Its ${word} can’t be read right now. Last at ${exactWords(last.trigger)}.`
       : `Its ${word} can’t be read right now, so it may have one.`;
-  if (c?.is === 'late') return `It closes by force before its ${word}.`;
+  if (c?.is === 'late') return `It would be liquidated before its ${word}.`;
   const exit = p[what];
   if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
   const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : c?.is === 'unsure' ? `, but ${unsureSays(c, word)}` : '';
@@ -837,7 +843,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         : chases
           ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
           : EXIT_IN.test(rest)
-            ? 'A coin gets its stop and its target once it is yours: this leaves them out.'
+            ? 'Stop loss and take profit can be set once you own the coin. They’re left out here.'
             : note,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',
@@ -871,7 +877,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     of(
       deed,
       x,
-      `How much ${x.name ?? x.symbol} you have isn’t known now`,
+      `Your ${x.name ?? x.symbol} balance is unknown right now`,
       `${leftOut(unreadHere(plug, x.symbol))} Try again in a moment.`,
       { k: 'coin', id: x.id },
       `Open ${nameOf(x)}`,
@@ -1016,7 +1022,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                     isOld(plug.holdings)
                       ? `Checking how much ${a.name ?? a.symbol} you have`
                       : inOwn
-                        ? `How much ${a.name ?? a.symbol} you have isn’t known now`
+                        ? `Your ${a.name ?? a.symbol} balance is unknown right now`
                         : `You have no ${a.name ?? a.symbol} to sell`,
                     inOwn
                       ? inOwn

@@ -103,7 +103,10 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       )
         return;
       const alt = e.altKey && !e.metaKey && !e.ctrlKey && !e.getModifierState('AltGraph');
+      // Search gives the cursor back to Size, and "Undo Alt Z" then stands beside it. A number has no use for the key; words may (Option Z is a letter).
+      const undoes = alt && e.code === 'KeyZ' && e.target instanceof window.Element && e.target.matches('[inputmode=decimal]');
       if (
+        !undoes &&
         e.target instanceof window.Element &&
         e.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable]:not([contenteditable=false])')
       ) {

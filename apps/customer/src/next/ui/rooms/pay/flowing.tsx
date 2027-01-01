@@ -3,9 +3,11 @@ import { useCallback, useContext, useEffect, useMemo, type JSX } from 'react';
 import { cmp, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import { useSpeech } from '../../../speech/speech.ts';
-import { HouseIs, cash, useKnown, usePlug, type House } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug, type House } from '../../columns/kit.tsx';
+import { canUse } from '../family.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { MoveCard, Review } from '../../glass/money-form.tsx';
+import { tellLine } from '../../pay/elsewhere.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
 import { CanSend, sendsNow } from './parts.tsx';
@@ -21,6 +23,13 @@ export interface Flow {
   /** It is for the shop's bill under it, which stays as it is. */ readonly bill?: true;
   /** Where that money was missing: there it goes on. */ readonly goesOn?: Extract<Page, { k: 'surepay' }> | null;
 }
+/** A move that was worked out already, for the bill under it: its review is next. Null: it is over. */
+export const bringing = (page: Page | null): Flow | null => {
+  const flow = { n: 0, asked: {}, bare: true, bill: true } as const;
+  if (page?.k === 'shift' && page.amount)
+    return { ...flow, over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } } };
+  return page?.k === 'move' || page?.k === 'suremoney' ? { ...flow, over: page } : null;
+};
 /** The form, its review and its receipt, one after the other in the same place. They are those of the Money room, so a payment is agreed to in one way only. */
 export function Flowing({
   flow,
@@ -68,7 +77,7 @@ export function Flowing({
       else set({ ...flow, over: null });
     }, [flow, set, end]),
     after =
-      leaves && most && cmp(leaves, most) <= 0 ? say('{amount} left after this.', { amount: money(cash(sub(most, leaves))) }) : undefined;
+      leaves && most && cmp(leaves, most) <= 0 ? say('{amount} left after this.', { amount: money(canUse(sub(most, leaves))) }) : undefined;
   // It is here: back to the payment, with everything still filled in.
   useEffect(() => {
     if (moved?.state === 'arrived') goOn();
@@ -95,7 +104,16 @@ export function Flowing({
       </div>
       <div className="money in-sheet py-flow">
         <div className="m-form" hidden={!!over || flow.bare}>
-          <GlassPay key={flow.n} asked={flow.asked} address={() => house.open('home', 0, 'pay', { k: 'people' })} flows={take} />
+          <GlassPay
+            key={flow.n}
+            asked={flow.asked}
+            address={(one) => house.open('home', 0, 'pay', one ? { k: 'send', name: null, asset: 'USDC', ...one } : { k: 'people' })}
+            line={(text) => {
+              tellLine(text);
+              end();
+            }}
+            flows={take}
+          />
         </div>
         {over?.k === 'surepay' ? <GlassSurePay key={JSON.stringify(over.draft)} draft={over.draft} /> : null}
         {over?.k === 'paid' ? <GlassPaid key={over.id} id={over.id} /> : null}

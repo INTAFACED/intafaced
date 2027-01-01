@@ -53,6 +53,8 @@ export function NextBill({ setup, day, ...choice }: Choice & { setup: Setup; day
   if (plug.mode !== 'practice' || (balance.is === 'known' && balance.value === null)) return null;
   const plan = current.is === 'known' && current.value.weekly ? current.value : null;
   const free = balance.is === 'known' ? balance.value?.parts.find((p) => p.pocket === 'spending')?.amount : null;
+  // A bill is set aside in Spending. Whoever has their dollars in the wallet alone has none, and pays it from there.
+  if (free === undefined) return null;
   if (!plan && !plug.spend) return null;
   const date = nextDate(Date.now(), day);
   const same = plan?.bills?.find(

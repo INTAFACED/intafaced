@@ -2,8 +2,13 @@
 android/app/build/
 android/app/src/main/assets/public/
 android/.gradle/
-ios/App/Pods/
 ios/App/App/public/
+ios/App/App/config.xml
+ios/capacitor-cordova-ios-plugins/
+ios/**/xcuserdata/
+ios/**/.build/
+ios/**/.swiftpm/
+ios/**/swiftpm/
 ios/App/build/
 ios/DerivedData/
 .capacitor/

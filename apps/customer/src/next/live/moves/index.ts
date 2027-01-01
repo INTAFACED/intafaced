@@ -235,7 +235,7 @@ export function createMoves({
           ? fee
           : what === 'stops'
             ? ALLOW.stops
-            : `${ALLOW.stops} The same step agrees to our fee. ${feeWords(access.status())}`;
+            : `${ALLOW.stops} The same step accepts our fee. ${feeWords(access.status())}`;
       return { words: turnedDown(what) ?? words + (makesRoom?.(what) ?? ''), next: offer(what) };
     },
     moved: reloadAllVenueReads,

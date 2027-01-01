@@ -18,10 +18,9 @@ import { limitAsked } from '../../base/day-limit.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { calls } from '../../base/calls.ts';
 import { coverOf } from '../../base/cover.ts';
-import { isOpen, urgencyOf } from '../../base/one-line.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { isOpen, isTold, toldTitle, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
+import { pendingNote, pageForLine, roomForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
@@ -231,9 +230,8 @@ function GlassBody({
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
-    // What a stop sold asks for nothing, so it never stands in the place of what does.
-    oneLine =
-      oneLineMode && rawOneLine && laterId !== rawOneLine.id && !(rawOneLine.moment === 'sold' && need.length > 0) ? rawOneLine : null,
+    // What a stop sold or a limit held back asks for nothing, so it never stands in the place of what does.
+    oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id && !(isTold(rawOneLine) && need.length > 0) ? rawOneLine : null,
     { room: lineRoom, quiet: unsaid } = useLineRoom(plug, oneLine, { on: oneLineMode && laterId === null, card: true }),
     /** A trade without its whole protection of which nothing was said last time: then no card stands here, and none is drawn while it is read again. */
     bare = unsaid && !!last?.all.some((p) => coverOf(p).is !== 'whole'),
@@ -662,17 +660,22 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
       plug.lines?.dismiss(line);
       return;
     }
+    const room = roomForLine(line);
+    if (room) {
+      house.leave?.(room);
+      return;
+    }
     if (isOpen(line.press) && line.press.open === 'day-limit') {
       house.finds.say(limitAsked(line.press));
     }
   };
-  const sold = line.moment === 'sold',
-    title = sold ? `Last ${stopNoun(line.side)}` : 'Needs you';
+  const told = isTold(line),
+    title = told ? toldTitle(line) : 'Needs you';
   return (
-    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
+    <Pane className={told ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!told} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !sold ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !told ? (
             <button
               type="button"
               className="dim"
@@ -1277,7 +1280,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
       <Title
         opens="markets"
         press={() => open('', { k: 'markets' })}
-        more={<span className="dim">{busy ? 'in 24 hours' : 'today against a usual day'}</span>}
+        more={<span className="dim">{busy ? 'in 24 hours' : 'today vs. a usual day'}</span>}
       >
         {busy ? 'Traded most' : 'Moving most'}
       </Title>
@@ -1377,7 +1380,7 @@ export function Offers({
         </Item>
       ))}
       {list.length ? null : (
-        <Why what="The coins" of={[plug.daily?.assets]} none={`There is no ${has.length ? 'other ' : ''}coin to buy here right now.`} />
+        <Why what="The coins" of={[plug.daily?.assets]} none={`No ${has.length ? 'other ' : ''}coin to buy here right now.`} />
       )}
     </div>
   );

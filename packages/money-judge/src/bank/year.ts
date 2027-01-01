@@ -52,7 +52,7 @@ export function dueOf(zone: string, first: Wall, n: number): number {
 }
 
 /** Every process of this story reads the time from one file (libfaketime), so a month takes a moment. It only goes forward. */
-class Clock {
+export class Clock {
   private ahead = 0;
   constructor(private readonly file: string) {}
   to(ms: number): void {

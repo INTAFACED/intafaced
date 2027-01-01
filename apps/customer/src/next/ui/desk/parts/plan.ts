@@ -16,6 +16,7 @@ import { rateOf } from '../../../base/aside';
 import { freeAt, freeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { whenLaidOut } from '../../../base/rest';
+import { heldBy } from '../../../base/held-by';
 import { beginReview } from '../../../base/warm-review';
 import { startsAt, stopFor } from '../../../base/their-stop';
 import { ONE_TARGET } from '../../../base/targets';
@@ -159,6 +160,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const [size, sizeTo] = useState<string | null>(was?.size ?? null),
     [pickedUnit, unitTo] = useState<TicketUnit | 'free' | null>(was?.unit ?? null);
   const picked = useMargins(m.id);
+  const [begunWith, beginWith] = useState(was?.begunWith ?? options.leverage);
   const [limit, limitTo] = useState<Dec | null>(was?.limit ?? null);
   const [stop, stopTo] = useState<Dec | null>(was?.stop ?? null),
     /** Undefined: nobody chose, so it does as the stop of the trade it adds to. */ [trail0, trailBy] = useState<Trail | null | undefined>(
@@ -297,7 +299,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
   const settingRead = useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET),
     setting = settingRead.is === 'known' ? settingRead.value : null,
-    { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, options.leverage, setting),
+    { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, begunWith, setting),
     orders = val(useFeed(p.orders)) ?? null,
     anyFree = a && freeIn(a, m.id, mode, side),
     /** What a new trade here may use, once it has set its leverage. */
@@ -618,11 +620,11 @@ export function usePlan(m: Market, seat: Seat = '') {
                       ? NO_RANGE
                       : 'Enter a stop price'
                     : !selected && targets.fields.some((one) => !valid(one.at))
-                      ? 'Enter a price for each target'
+                      ? 'Enter a price for each take profit'
                       : !selected && targets.fields.some((one) => !valid(one.percent))
-                        ? 'Enter how much each target closes'
+                        ? 'Enter the size of each take profit'
                         : !selected && !targets.draft && targetValue && !valid(targetValue)
-                          ? 'Enter a target price'
+                          ? 'Enter a take profit price'
                           : timed && !(until > Date.now())
                             ? 'Choose a future expiry'
                             : sizeIn === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
@@ -683,7 +685,11 @@ export function usePlan(m: Market, seat: Seat = '') {
           ...(protected0 === false ? { cover: 'no' } : {}),
         }
       : opens(size);
-  const draft: Draft | null = invalid ? null : part && 'share' in part ? { ...order, do: 'close', share: part.share } : asks(requested);
+  const draft: Draft | null = invalid
+    ? null
+    : part && 'share' in part
+      ? { ...order, do: 'close', share: part.share, ...(kind === 'limit' && lasts === 'maker only' ? { lasts } : {}) }
+      : asks(requested);
   const hold = val(holds)?.find((h) => h.market === m.id);
   // What a hand put here is there again when the desk comes back to this market. What the ticket only proposes isn't: that is worked out anew.
   const theirTarget = !!pos && coverage(pos, 'target').full,
@@ -698,6 +704,9 @@ export function usePlan(m: Market, seat: Seat = '') {
       reduce ||
       laddered ||
       !!spread;
+  const written = !!(size || limit || stop || target || targets.fields.length > 0 || from0 || to0);
+  // The settings are for the next order: one that is being written keeps the leverage it was begun with.
+  if (!written && begunWith !== options.leverage) beginWith(options.leverage);
   const typedNow: TicketDraft = {
     ...(opening && { opening, closeIn }),
     ...(spread ? { spread } : {}),
@@ -722,6 +731,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     from: from0,
     to: to0,
     count,
+    begunWith,
   };
   const typedKey = byHand && p.mode !== 'watching' ? JSON.stringify(typedNow) : '',
     wrote = useRef(was ? JSON.stringify(was) : '');
@@ -774,6 +784,7 @@ export function usePlan(m: Market, seat: Seat = '') {
           : null;
   // Our service places nothing new for a frozen account, and allows no browser to trade. A close at the market goes on: the wallet signs it itself,
   // so it waits for no other permission and for no answer about one.
+  // In another browser the wallet is opened first: without it nobody sees the trade they came to close.
   const stopped = !frozen ? null : !selected || m.kind !== 'perp' ? FROZEN_NEW : kind === 'limit' ? FROZEN_LIMIT : null,
     asked = val(who),
     bare = frozen && asked?.as === 'person' && !asked.next?.wallet && !asked.noWalletYet,
@@ -820,7 +831,11 @@ export function usePlan(m: Market, seat: Seat = '') {
     a,
     pos,
     /** What is missing before anything goes, or before this order does: a stop on an order that waits needs a permission of its own. */
-    next: stopped ? undefined : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
+    next: stopped
+      ? step?.wallet
+        ? step
+        : undefined
+      : (step ?? (blocked || invalid || wrong?.weight !== 'stops' ? undefined : wrong.next)),
     /** When what stands here was typed, if it was brought back. Null: it wasn't. */
     keptFrom: kept?.at ?? null,
     /** What the desk had asked of it by then, and was done. */
@@ -922,12 +937,14 @@ export function usePlan(m: Market, seat: Seat = '') {
     draft,
     preview,
     issue,
+    /** It is written out, and their own daily limit or "done" holds it. The button is off and still hears that they wanted it to go. */
+    shut: !!draft && !blocked && !invalid && !!heldBy(wrong?.code),
     /** Nothing else is in the way: only the order as it stands can't be placed. */
     turnedDown: !blocked && !invalid && !!wrong,
     fits,
     warning,
     submit: () => {
-      if (!draft || issue || !preview) return;
+      if (!draft || issue || !preview) return draft && heldBy(wrong?.code) ? p.tried?.(asMeant(draft)) : undefined;
       drafts?.asks(draft, seat, keeps());
       shell.review(draft);
     },

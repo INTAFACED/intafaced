@@ -12,7 +12,6 @@ import { veil } from '../../base/veil.ts';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
-import { feesPlace } from '../../base/nowhere';
 import { labPlaces } from '../../base/lab-of.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
@@ -177,11 +176,9 @@ function Effect({ draft }: { draft: Draft }) {
       )}
       {v.fee != null && <Pair name="Fee">{costs(v.fee)}</Pair>}
       <Pair name="Available after">{cash(shownOpenSums(v).freeAfter)}</Pair>
-      {problem ? (
-        <span className="warn">{dollars(problem.words)}</span>
-      ) : (
-        <Affords plug={p} draft={asMeant(draft)} v={v} className="afford" />
-      )}
+      {problem && <span className="warn">{dollars(problem.words)}</span>}
+      {/* What they can allow right here is no reason to keep from them whether they can afford it. */}
+      {v.problems.some((x) => !x.next) ? null : <Affords plug={p} draft={asMeant(draft)} v={v} className="afford" />}
     </div>
   );
 }
@@ -272,7 +269,9 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     [walk, setWalk] = useState<{ text: string; at: number } | null>(null),
     walked = walks && walk?.text === s.text && walk.at < walks ? walk.at : null;
   const { text } = s,
-    near = useCallback(() => c.near(text), [c, text]);
+    near = useCallback(() => c.near(text), [c, text]),
+    /** Only pages of the manual fit: what the desk can answer itself stands above them. */
+    pages = s.rows.length > 0 && s.rows.every((r) => r.id.startsWith('place:manual-'));
   let i = -1;
   return (
     <>
@@ -401,6 +400,11 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
               c.run(match);
             }}
           />
+        )}
+        {pages && !s.loading && (
+          <Near.Provider value={null}>
+            <Answer text={s.text} clear={() => c.type('')} />
+          </Near.Provider>
         )}
         {alone ? (
           <div className="inkAnswer" id={box.row(alone, 0).id} role="option" aria-selected="true" aria-live="polite">
@@ -853,7 +857,6 @@ export function Commands({
           takeOver(FIRST);
         },
       });
-    list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
   }, [
     shell,

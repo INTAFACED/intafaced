@@ -7,13 +7,16 @@ import { no } from './words';
 
 const FORM = /^0x[0-9a-fA-F]{40}$/;
 const MOST_GUARDIANS = 10;
+/** As the contract has it. */
+const MOST_ALLOWANCES = 20;
+const LONGEST_MS = 366 * 86_400_000;
 /** An address in both cases carries a check of its own, and one that fails it was typed wrong. */
 export function readAddress(text: string): { readonly address: string } | Refused {
   const address = text.trim();
   if (address === '') return no('protected.address', 'Paste an address first.');
   if (!FORM.test(address)) return no('protected.address', 'This isn’t an address. It begins with 0x and has 40 more characters.');
   if (!isAddress(address)) return no('protected.address', 'There is a typing mistake in this address. Copy it again.');
-  if (/^0x0{40}$/.test(address)) return no('protected.address', 'This address belongs to nobody.');
+  if (/^0x0{40}$/.test(address)) return no('protected.address', 'This is the zero address. Nobody can use it.');
   return { address };
 }
 export interface Hands {
@@ -34,18 +37,21 @@ function guardiansWrong({ guardians: all, need, overrule }: Friends, not: readon
     const read = readAddress(one.address);
     if ('refused' in read) return read;
     if (not.some((x) => same(x, one.address)))
-      return no('protected.own_guardian', 'One of these is a wallet or a key of this account itself. A friend has to be somebody else.');
+      return no('protected.own_guardian', 'One of these is a wallet or key of this account. A friend must be someone else.');
   }
-  if (new Set(all.map((one) => low(one.address))).size !== all.length) return no('protected.twice', 'The same address stands here twice.');
+  if (new Set(all.map((one) => low(one.address))).size !== all.length) return no('protected.twice', 'The same address is listed twice.');
   if (all.length < 3)
-    return no('protected.few_guardians', 'It takes three friends or more. With four, one can be away even when your key is stolen.');
-  if (all.length > MOST_GUARDIANS) return no('protected.many_guardians', 'Ten friends are the most.');
+    return no('protected.few_guardians', 'Name at least three friends. With four, one can be unavailable even if your key is stolen.');
+  if (all.length > MOST_GUARDIANS) return no('protected.many_guardians', '10 friends maximum.');
   if (need < 2 || need >= all.length)
-    return no('protected.need', 'Two or more of them have to be needed, and never all: one alone can neither take it nor block it.');
+    return no(
+      'protected.need',
+      'Require at least two friends, but not all of them. One friend alone must not be able to take the account or block its recovery.',
+    );
   if (overrule !== 0 && (overrule <= need || overrule > all.length || need + overrule <= all.length))
     return no(
       'protected.overrule',
-      `To overrule your main key it takes more friends than to claim the account, and so many that the others can’t claim it first: with ${need} of ${all.length} for a claim, ${Math.max(need + 1, all.length - need + 1)} or more.`,
+      `Overruling your main key must take more friends than claiming the account, and enough that the others can’t claim it first. With ${need} of ${all.length} for a claim: at least ${Math.max(need + 1, all.length - need + 1)}.`,
     );
   return null;
 }
@@ -53,8 +59,10 @@ function heirWrong(heir: Someone | null, silence: number, not: readonly (string 
   if (!heir) return null;
   const read = readAddress(heir.address);
   if ('refused' in read) return read;
-  if (not.some((x) => same(x, heir.address))) return no('protected.own_heir', 'Your heir has to be somebody else than you.');
-  return silence < least ? no('protected.silence', 'This silence is too short. A holiday isn’t a farewell.') : null;
+  if (not.some((x) => same(x, heir.address))) return no('protected.own_heir', 'Your heir must be someone else.');
+  return silence < least
+    ? no('protected.silence', 'This period of inactivity is too short. A holiday must not start an inheritance.')
+    : null;
 }
 
 export function problemOf(order: ProtectedOrder, account: Account | null, { key, wallet, silence }: Hands): Refused | null {
@@ -67,7 +75,7 @@ export function problemOf(order: ProtectedOrder, account: Account | null, { key,
     if (day && 'refused' in day) return day;
     if (order.everyday !== null && same(order.everyday, owner))
       return no('protected.same_key', 'The everyday wallet and the main key can’t be the same.');
-    if (order.limits.length === 0) return no('protected.no_limit', 'Say first how much a day may leave.');
+    if (order.limits.length === 0) return no('protected.no_limit', 'Set a daily limit first.');
     const own = [order.everyday, owner];
     return guardiansWrong(order, own) ?? heirWrong(order.heir, order.silence, own, silence);
   }
@@ -84,6 +92,27 @@ export function problemOf(order: ProtectedOrder, account: Account | null, { key,
     case 'cap': {
       const to = readAddress(order.payee.address);
       return 'refused' in to ? to : null;
+    }
+    case 'end allowance':
+      return same(order.who.address, account.everyday)
+        ? no('protected.everyday_ends', 'This is the everyday wallet. Switch it off there.')
+        : null;
+    case 'allow': {
+      for (const one of [order.who, ...order.only]) {
+        const read = readAddress(one.address);
+        if ('refused' in read) return read;
+      }
+      if (own.some((x) => same(x, order.who.address)) || same(order.who.address, account.owner))
+        return no(
+          'protected.own_allowance',
+          'This wallet or key belongs to the account itself. An allowance is for someone else or an app.',
+        );
+      const others = (account.allowances ?? []).filter((one) => !same(one.who.address, order.who.address));
+      if (others.length >= MOST_ALLOWANCES) return no('protected.many_allowances', '20 allowances maximum. End one first.');
+      if (order.only.length > MOST_ALLOWANCES) return no('protected.many_payees', '20 addresses maximum.');
+      if (order.until <= account.now || order.until > account.now + LONGEST_MS)
+        return no('protected.allowance_end', 'An allowance lasts one year at most. Choose an earlier date.');
+      return null;
     }
     case 'guardians':
       return guardiansWrong(order, own);

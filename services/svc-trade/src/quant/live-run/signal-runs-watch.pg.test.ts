@@ -92,7 +92,7 @@ describe('what ends a strategy is looked at every time', () => {
     await tick(w);
     expect((await w.look(run.subAccount)).positions).toHaveLength(opens ? 1 : 0);
     const said = (await w.first.store.latestSignal(run))?.outcome;
-    expect(said).toEqual(opens ? 'opened' : expect.stringContaining('you may lose today with everything you trade'));
+    expect(said).toEqual(opens ? 'opened' : expect.stringContaining('daily loss limit'));
   });
 
   describe('while what it made today can not be read', () => {
@@ -156,7 +156,7 @@ describe('what ends a strategy is looked at every time', () => {
       expect((await w.state(run))?.state).toBe('running');
       w.wait(60_000);
       expect(await ends(w, run)).toEqual({ state: 'stopped', endReason: 'day_unread', holds: 0 });
-      expect((await w.said(run)).join('\n')).toContain('nobody could say what was made today');
+      expect((await w.said(run)).join('\n')).toContain('Today’s result couldn’t be read');
     });
     it('goes on where the price comes in time, or on the second look', async () => {
       const w = world({ at: '2026-12-30T23:55:00.000Z' });

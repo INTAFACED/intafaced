@@ -100,7 +100,7 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
       read = (): void => {
         void it
           .quote({ do: 'now', side: askSide, coin: askCoin, give: askGive, opened })
-          .catch((): Refused => ({ refused: 'next.no_answer', words: 'Nobody can be asked for a price right now.' }))
+          .catch((): Refused => ({ refused: 'next.no_answer', words: 'No price available right now.' }))
           .then((is) => {
             if (over) return;
             quote({ key, is });
@@ -132,7 +132,7 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
     prove(true);
     say(null);
     void work()
-      .catch((): Refused => ({ refused: 'next.no_answer', words: 'No answer yet. Try it again in a moment.' }))
+      .catch((): Refused => ({ refused: 'next.no_answer', words: 'No response yet. Try again in a moment.' }))
       .then((o) => {
         once.current = false;
         prove(false);
@@ -143,7 +143,7 @@ export function useWalletForm(it: FromWallet, { coin, side, amount, price: first
   const step: Step | undefined =
     noWallet ??
     (now?.wallet === 'unproven'
-      ? { words: proving ? 'Look at your wallet' : 'Show that it’s your wallet', start: async () => run(() => it.prove()) }
+      ? { words: proving ? 'Check your wallet' : 'Verify your wallet', start: async () => run(() => it.prove()) }
       : undefined);
   return {
     way,

@@ -139,7 +139,7 @@ test('the phone checks the whole history before saying no trade has ended yet', 
   act(() => drawn.set(empty, 'old'));
   expect(lead()).toContain('Checking your trades');
   act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(60) }] }));
-  expect(lead()).toContain('No trade ended in 30 days');
+  expect(lead()).toContain('No closed trades in 30 days');
   act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(0) }] }));
   expect(lead()).toContain('no longer lists every trade');
   act(() =>
@@ -155,21 +155,33 @@ test('the phone checks the whole history before saying no trade has ended yet', 
   read([zero], [partial<Trade>({ id: 'flat', closedAt: noon(0), result: '0' })]);
   expect(lead()).toContain('Closed trades broke even');
   read([zero]);
-  expect(lead()).toContain('No trade has ended yet');
+  expect(lead()).toContain('No closed trades yet');
 });
 
 // Catches: "0 won, 0 lost" beside −$210,294.25, for parts that were closed of trades that are still open (seen on the beta).
-test('a sum that came from closed parts says that no trade ended in full', () => {
+test('a sum that came from closed parts says that no trade closed in full', () => {
   const closed = (of: Dec): Day => partial<Day>({ ...day(0, of), closed: of, won: 0, lost: 0 });
   read([closed('-210294.25')]);
-  expect(box.textContent).toContain('No trade has ended in full yetall fees inside');
+  expect(box.textContent).toContain('No trade closed in full yetall fees inside');
   expect(box.textContent).not.toContain('0 won');
   read([closed('0')]);
-  expect(box.textContent).toContain('No trade has ended yet');
+  expect(box.textContent).toContain('No closed trades yet');
   // the month says nothing about a trade that ended before it
   read([closed('0')], [partial<Trade>({ id: 'TEST', closedAt: noon(60), result: '5' })]);
-  expect(box.textContent).toContain('No trade ended in 30 days');
+  expect(box.textContent).toContain('No closed trades in 30 days');
   expect(box.textContent).not.toContain('yet');
+});
+
+// Catches: "No trade closed in full yet" over two trades that a copy closed (#22497).
+test('what a copy closed is said to be the copy’s, and the count beside own trades says whose it is', () => {
+  const copied = { ...day(0, '-28.1'), closed: '-24.39', ideas: '-24.39', fees: '-3.71', lost: 0 },
+    lead = () => box.querySelector('.lead-in')?.textContent;
+  read([copied]);
+  expect(lead()).toContain('−$28.10');
+  expect(lead()).toContain('Closed by your ideas and copies');
+  expect(lead()).not.toContain('No trade');
+  read([{ ...copied, closed: '-19.39', won: 1 }], [partial<Trade>({ id: 'own', closedAt: noon(0), result: '5' })]);
+  expect(lead()).toContain('Your own trades1 won0 lost');
 });
 
 // Catches: <Activity> re-show or sort change shrinking MarketsList back to 14 rows and clamping saved scroll position.

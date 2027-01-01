@@ -4,7 +4,7 @@ import { defineProcedure, type Refusals } from './procedure.js';
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
 /** Signed in themselves. No key of a program starts a strategy or changes what it may lose. */
-const WRITE = { caller: 'person', scope: 'trade:write', module: 'trade', plane: 'fiat' } as const;
+const WRITE = { caller: 'person', scope: 'trade:write', check: 'venueTradeClear' } as const;
 /** Stopping is never refused for where somebody is or how far they were checked. */
 const STOP = { caller: 'scope', scope: 'trade:write' } as const;
 

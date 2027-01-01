@@ -26,6 +26,15 @@ export const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec
 export const forBills = ({ explicitTarget, target }: Pick<SafeMoneyStatus, 'explicitTarget' | 'target'>): boolean =>
   valid(target) && (explicitTarget === null || (valid(explicitTarget) && cmp(explicitTarget, target) < 0));
 
+/**
+ * What the bills need and doesn't lie outside trading. It says what it counts: beside an order stands what is missing even with all that can leave
+ * trading, and the two read like one question with two answers.
+ */
+export const billsShortWords = (short: Dec, de: boolean): string =>
+  de
+    ? `Deinem Geld außerhalb des Handels fehlen ${cents(short, de, 'ceil')} für deine Rechnungen`
+    : `Money outside trading is ${cents(short, de, 'ceil')} short for your bills`;
+
 /** What is missing, and what is on its way already, without the full stop. Null: nothing is known to be missing. */
 export function safeShortWords(
   safe: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'explicitTarget' | 'target'> | null | undefined,
@@ -35,10 +44,12 @@ export function safeShortWords(
   if (!valid(shortfall) || sign(shortfall) <= 0) return null;
   const short = cents(shortfall, de, 'ceil');
   const leaving = valid(inTransitToSafe) && sign(inTransitToSafe) > 0 ? cents(inTransitToSafe, de, 'floor') : null;
-  const bills = forBills(safe!);
-  return de
-    ? `${bills ? 'Für deine Rechnungen' : 'Deinem sicheren Geld'} fehlen ${short}` + (leaving ? `, ${leaving} sind schon unterwegs` : '')
-    : `${bills ? 'Your bills are' : 'Your safe money is'} ${short} short` + (leaving ? `, with ${leaving} already on its way` : '');
+  const words = forBills(safe!)
+    ? billsShortWords(shortfall, de)
+    : de
+      ? `Deinem sicheren Geld fehlen ${short}`
+      : `Your safe money is ${short} short`;
+  return words + (leaving ? (de ? `, ${leaving} sind schon unterwegs` : `, with ${leaving} already on its way`) : '');
 }
 /** Safe money is set, and nobody can say where it lies. */
 export const safeUnread = ({ target, outsideSafe }: Pick<SafeMoneyStatus, 'target' | 'outsideSafe'>): boolean =>

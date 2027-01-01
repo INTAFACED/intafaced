@@ -21,7 +21,8 @@ import { whatGoes } from '../../base/reviews.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { useResized } from '../../base/use-resized.ts';
+import { openReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -70,6 +71,7 @@ import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { feeSays, lasts, NOT_NOW, reviewSays, riskSays, stepSays, useBroughtBy } from '../pay/brought.ts';
+import { carried } from '../../base/carried.ts';
 import { feeAhead } from '../columns/outcome.ts';
 import { costs, exact, gets, makes, afterwards } from './cents.ts';
 import { afterLift, useOpens } from './opens.ts';
@@ -133,8 +135,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, none ?? undefined),
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, none ?? undefined),
     danger = useDanger(plug, draft, m, state !== 'read');
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -194,6 +197,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {x}
         </p>
       ))}
+      {size ? <p className="note">{size}</p> : null}
       {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
       {v?.problems
         // The refusal above has said this one already.
@@ -255,7 +259,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 ? fact(stopSide ? stopCap(stopSide) : 'Stop loss', <span className="warn">none, all of it can go</span>)
                 : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
-          {stop.other
+          {!reversal && stop.other
             ? fact(stop.other.label(priced(m, stop.other.price)), <span className={tone(stop.other.makes)}>{makes(stop.other.makes)}</span>)
             : null}
           {!reversal && stop.reach
@@ -286,13 +290,13 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
-          {target.at && !v.targets
+          {!reversal && target.at && !v.targets
             ? fact(
                 near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit at ${priced(m, target.at)}`,
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
-          {target.limit
+          {!reversal && target.limit
             ? fact(
                 STOP_SAYS.limit(priced(m, target.limit.price)),
                 <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>,
@@ -412,7 +416,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
     { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
     ready = awake && must.all,
-    first = useFirst(draft, !!no && !step && state === 'read');
+    first = useFirst(draft, !!no && !step && state === 'read', look.again);
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'
@@ -457,7 +461,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
       },
       () => {
         put('sent');
-        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may have gone out, so it isn’t sent again. Check Activity.');
       },
     );
   };
@@ -486,7 +490,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
       {first && !first.move ? <p className="note warn">{first.words}</p> : null}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
-          {heard(x, 'An amount changed since you looked. Look again.')}
+          {heard(x, 'An amount changed since your review. Review it again.')}
         </p>
       ))}
       {v?.problems.map((p) => (
@@ -510,7 +514,8 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
                     : say(i ? 'In your wallet' : draft.from === 'spending' ? 'In Spending' : 'Your trading account')}
                 </span>
                 <b>
-                  {sum(x.before)} → {sum(x.after)}
+                  {sum(x.before)}
+                  {x.after === null ? null : <> → {sum(x.after)}</>}
                 </b>
               </div>
             ) : null,
@@ -558,7 +563,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
             </button>
           </div>
         ) : null}
-        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
+        {r && state === 'read' && must.missing ? <p className="s-waits">{heard(must.missing, 'Accept the line above first.')}</p> : null}
         {retry && !bad && !(step && !r) ? (
           <button type="button" className="press s-again" onClick={() => void retry.start()}>
             {heard(retry.words)}
@@ -567,6 +572,11 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
         {first?.move ? (
           <button type="button" className="press s-again" onClick={() => open(first.move, at)}>
             Move {exact(first.amount)} from trading first
+          </button>
+        ) : null}
+        {first?.step ? (
+          <button type="button" className="press s-again" onClick={() => void first.step!.start()}>
+            {first.step.words}
           </button>
         ) : null}
         {step && !r ? (
@@ -584,7 +594,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
               : state === 'sent'
                 ? say('Sent')
                 : draft.do === 'send'
-                  ? `Hold to send ${amountIs(asks.amount, typed)}`
+                  ? `Hold to send ${amountIs(draft.from === 'wallet' ? carried(asks) : asks.amount, typed)}`
                   : speech.lang === 'en'
                     ? `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`
                     : asks.amount === null
@@ -651,7 +661,7 @@ function Sale({ ask, at }: { ask: SaleAsk; at: number }): JSX.Element {
       },
       () => {
         put('sent');
-        fail('No answer yet. It may be sold, so it isn’t sent again. Look under Activity.');
+        fail('No response yet. It may be sold, so it isn’t sent again. Check Activity.');
       },
     );
   };

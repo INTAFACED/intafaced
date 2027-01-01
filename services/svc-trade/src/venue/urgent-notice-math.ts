@@ -7,7 +7,14 @@
  */
 import { NEAR_LIQUIDATION, NEAR_LIQUIDATION_AGAIN, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { coverOfStops, standsAsExit, type UserVenueOrder, type UserVenuePosition, type VenueCandle } from '@intafaced/venue-contracts';
+import {
+  coverOfStops,
+  standsAsExit,
+  type UserVenueLoan,
+  type UserVenueOrder,
+  type UserVenuePosition,
+  type VenueCandle,
+} from '@intafaced/venue-contracts';
 
 const DAY_MS = 86_400_000;
 const TWO_DAYS_MS = 2 * DAY_MS;
@@ -263,6 +270,32 @@ export function evaluateForcedClose(position: UserVenuePosition, shared: Amount 
     basis: cost === null ? 'unread' : 'liquidation',
     distancePct: formatDistancePct(ratio),
     coveredShare: null,
+  };
+}
+
+export interface LoanFinding {
+  /** The one coin behind it, and the price below which the exchange sells of it, written as Borrow does and never lower than it is. Null: several stand behind it. */
+  readonly coin: string | null;
+  readonly price: string | null;
+  readonly distancePct: string;
+}
+
+/**
+ * How near a loan is to liquidation, by the exchange's own figure and the same steps as a trade. Null: it is further away than the first of them, or a
+ * price is missing (`loan.sells.fall`).
+ */
+export function evaluateLoan(loan: UserVenueLoan): LoanFinding | null {
+  const fall = loan.sells?.fall ?? null;
+  if (fall === null || compare(fall, NEAR_LIQUIDATION_THRESHOLD) >= 0) return null;
+  const behindIt = loan.coins.filter((one) => one.pledged > ZERO);
+  const at = loan.sells?.price ?? null;
+  const [only] = behindIt;
+  const one = behindIt.length === 1 && only && at !== null ? { coin: only.asset, price: at } : null;
+  const places = one !== null && one.price < HUNDRED ? 2 : 0;
+  return {
+    coin: one?.coin ?? null,
+    price: one && formatUsdNumber(roundNonNegative(one.price, places, 'ceil'), places),
+    distancePct: formatDistancePct(fall),
   };
 }
 

@@ -112,6 +112,7 @@ function guardFor(
         ...(access.module === undefined ? {} : { module: access.module }),
         ...(access.plane === undefined ? {} : { plane: access.plane }),
         ...(access.tier === undefined ? {} : { tier: access.tier }),
+        ...(access.check === undefined ? {} : { check: checkFor(name, access.check, checks) }),
       });
     case 'signedIn':
       return signedInProcedure({

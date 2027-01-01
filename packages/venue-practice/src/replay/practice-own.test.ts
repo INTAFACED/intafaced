@@ -60,6 +60,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
         throw new Error('public Hyperliquid record read must not be called for own play account');
       }),
       role: vi.fn(async () => ({ is: 'account' as const })),
+      loans: vi.fn(async () => []),
       others: vi.fn(async () => []),
       volume: vi.fn(async () => new Map()),
       coins: vi.fn(async () => COINS),
@@ -231,6 +232,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
       fillsByTime: vi.fn(async () => ({ lines: [realFill], fromMs: null, truncated: false })),
       record: vi.fn(async () => record),
       role: vi.fn(async () => ({ is: 'account' as const })),
+      loans: vi.fn(async () => []),
       others: vi.fn(async () => []),
       volume: vi.fn(async () => new Map()),
       coins: vi.fn(async () => COINS),

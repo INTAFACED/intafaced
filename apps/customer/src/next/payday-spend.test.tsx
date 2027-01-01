@@ -39,7 +39,7 @@ it('loads Spending through Ready and checks what may still leave at the wallet',
     createSpend({
       mine: { read: () => owner, watch: () => () => {} },
       plan: still(now),
-      pay: still<never>({ is: 'loading' }),
+      pay: still({ is: 'known', at: Date.now(), value: { most: '0', chainId: 84532, off: null, links: true } }),
       have: still<never>({ is: 'loading' }),
       ways: still({
         is: 'known',
@@ -78,6 +78,8 @@ it('loads Spending through Ready and checks what may still leave at the wallet',
       ),
     );
     expect(loaded.here()).not.toBeNull();
+    // Catches: the network savings pay out on, known inside and lost on the way to the forms (the beta, 2 Jan 2027).
+    expect(spend.savesOn()).toBe(84532);
     expect(spend.trading.read()).toMatchObject({ is: 'known', value: { most: '23.05', to: 'spending' } });
     expect(paydayAllowed(plug, now, request)).toBe(true);
     for (const change of [{ practice: false }, { signedIn: false }, { amount: '23.06' }, { owner: 'other' }, { key: 'other' }])

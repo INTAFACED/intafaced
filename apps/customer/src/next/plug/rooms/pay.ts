@@ -1,4 +1,4 @@
-import type {BankPart,Destination} from './bank.ts';
+import type { BankPart, Destination } from './bank.ts';
 import type { CardPart } from './card.ts';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import type { SpendState, WayId } from '@intafaced/money-contract/ways';
@@ -16,16 +16,16 @@ export interface TillBill extends Terms {
   cardId: string | null;
 }
 export interface ShopWay {
-  way:'qr'|'card'|'bank';
-  totalMinor:string|null;
-  why:string|null;
+  way: 'qr' | 'card' | 'bank';
+  totalMinor: string | null;
+  why: string | null;
 }
 export interface ShopCode {
-  ways:readonly ShopWay[];
+  ways: readonly ShopWay[];
   scheme: string;
   currency: string;
   name: string | null;
-  recipient:string;
+  recipient: string;
   amount: string | null;
   /** What the shop adds to its bill, in its own money or as a part of it. */
   charge?: { readonly fixed: string } | { readonly percent: string } | null;
@@ -35,11 +35,11 @@ export interface ShopCode {
   until?: string | null;
 }
 export interface PayTarget {
-  kind:'bank'|'bill'|'person'|'address'|'shop'|'checkout'|'unknown';
-  value:string;
-  account?:Destination;
-  shop?:ShopCode;
-  why?:string;
+  kind: 'bank' | 'bill' | 'person' | 'address' | 'shop' | 'checkout' | 'unknown';
+  value: string;
+  account?: Destination;
+  shop?: ShopCode;
+  why?: string;
 }
 /** What they type themselves, in the shop's money. A code that names its amount takes none. */
 export interface AbroadSaid {
@@ -47,7 +47,7 @@ export interface AbroadSaid {
   readonly amount?: string | undefined;
   readonly tip?: string | undefined;
 }
-/** A payment to a shop in another country, as far as it is. */
+/** A payment to a shop in another country, or with a card at our own till, as far as it is. */
 export interface AbroadPaid {
   readonly way: WayId;
   readonly state: SpendState;
@@ -56,10 +56,14 @@ export interface AbroadPaid {
   readonly amount: string;
   /** Our part of it. Null: it can't be read. */
   readonly ours: string | null;
+  /** What of it came out of savings. Left out: nothing did. */
+  readonly savings?: string;
   readonly refunded: string;
   readonly shop: string;
-  /** What the shop gets, as it is written: "THB 462.00". */
+  /** What the shop gets, as it is written: "THB 462.00". At our own till it gets the dollars, and this is what it was for. */
   readonly total: string;
+  /** Paid with a card that this person shared with them: none of it left their own wallet. Left out: it did. */
+  readonly sharedBy?: string;
   readonly at: number;
 }
 export interface AbroadCode {
@@ -76,19 +80,35 @@ export interface AbroadPart {
   shop(code: string): Promise<AbroadShop | null>;
   price(said: AbroadSaid): Promise<AbroadPrice>;
   /** Signs exactly this price, once. It throws only where it is certain that nothing left. */
-  pay(id: string, said: AbroadSaid & { readonly shop: string }, price: AbroadPrice): Promise<void>;
+  pay(
+    id: string,
+    said: AbroadSaid & { readonly shop: string; /** What they read comes out of savings. */ readonly savings?: string | undefined },
+    price: AbroadPrice,
+  ): Promise<void>;
   /** Null: there is no such payment. */
   look(id: string): Promise<AbroadPaid | null>;
-  /** The last ones that went out, the newest first. */
+  /** All that went out, the newest first. */
   lately(): Promise<readonly (AbroadPaid & { readonly id: string })[]>;
   codes(): Promise<readonly AbroadCode[]>;
 }
+/** A payment from their own wallet to a partner that is neither made nor back yet. */
+export interface UnderWay {
+  readonly id: string;
+  readonly payee: string;
+  readonly amount: string;
+  /** `sending`: signed, and it may have left. `held`: it waits in our contract. `unclear`: nobody can see it right now. */
+  readonly state: 'sending' | 'held' | 'unclear';
+  /** From then on it comes back by itself. Null: nobody can say. */
+  readonly until: number | null;
+}
 export interface PayPart {
   abroad: AbroadPart;
+  /** In every way there is to pay from the wallet, not only at shops. */
+  underWay(): Promise<readonly UnderWay[]>;
   bank: BankPart;
-  ways(bill:TillBill):readonly ShopWay[];
-  identify(text:string):PayTarget;
-  tillReady():Promise<boolean>;
+  ways(bill: TillBill): readonly ShopWay[];
+  identify(text: string): PayTarget;
+  tillReady(): Promise<boolean>;
   card: CardPart;
   scan(code: string): ShopCode | null;
   open(terms: Terms): Promise<TillBill>;

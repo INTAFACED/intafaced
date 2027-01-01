@@ -155,20 +155,20 @@ describe('what a run may open', () => {
       openingRefusal({ ...LIMITS, ...over.limits }, figuresOf(over), one)?.message;
     const loses = (loss: string): Opening => order({ lossAtStop: a(loss) });
     expect(says({ limits: { dailyLoss: a('4.2') }, run: { day: a('-1.603069') } }, loses('4.176857'))).toBe(
-      'this trade can lose $4.18, and $2.59 is left of the $4.20 you let it lose today',
+      'this trade risks $4.18, and $2.59 is left of its $4.20 loss limit today',
     );
     expect(says({ run: { total: a('-120') } }, loses('4.1'))).toBe(
-      'this trade can lose $4.10, and $0 is left of the $120 you let it lose in total',
+      'this trade risks $4.10, and $0 is left of its $120 loss limit in total',
     );
     // Too much by less than a cent still reads as too much.
     expect(says({ person: { limit: a('10') } }, loses('10.000001'))).toBe(
-      'this trade can lose $10.01, and $10 is left of the $10 you may lose today with everything you trade',
+      'this trade risks $10.01, and $10 is left of your $10 daily loss limit',
     );
-    expect(says({ limits: { maxOrder: a('499.995') } }, order())).toBe('an order of $500 is more than the $499.99 you allowed for one');
-    expect(says({ limits: { maxOpen: a('499.995') } }, order())).toBe('$500 would be open, and you allowed $499.99');
-    expect(says({ run: { equity: a('166') } }, order())).toBe('leverage would be 3.02x, and you allowed 3x');
+    expect(says({ limits: { maxOrder: a('499.995') } }, order())).toBe('order value $500, above your $499.99 maximum per order');
+    expect(says({ limits: { maxOpen: a('499.995') } }, order())).toBe('open positions would reach $500, above your $499.99 limit');
+    expect(says({ run: { equity: a('166') } }, order())).toBe('leverage would reach 3.02×, above your 3× limit');
     const cheap = { reference: a('0.0021'), stop: a('0.0019'), forcedAt: a('0.00195') };
-    expect(says({}, order({ alone: cheap }))).toContain('by force at $0.00195, too close to its stop at $0.0019:');
+    expect(says({}, order({ alone: cheap }))).toContain('liquidation at $0.00195, too close to the stop loss at $0.0019:');
   });
 
   // Catches: a limit that was reached and opens again as soon as a price comes back.

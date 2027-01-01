@@ -728,7 +728,7 @@ test.each([false, true])('"what comes next" is answered with the lines of the ca
     type(words);
     expect(told().title, words).toContain('3 things come by themselves');
     expect(told().lines, words).toEqual([
-      'Money arrives: late, +$50.00',
+      'Deposit arrives: late, +$50.00',
       'BTC stop loss: at 51,000, 2.0% away',
       'BTC take profit: at 48,000, +$2,000.00',
     ]);

@@ -133,12 +133,17 @@ export async function inTheirAccount({ sql, promises }: Pick<App, 'sql' | 'promi
       AND signature IS NOT NULL AND outcome IS NULL`;
   promises?.tellSoon();
 }
+/** Payments are stopped for everybody, or nobody can say that they aren't. Whatever is signed waits, and goes or runs out. */
+export async function notStopped({ stop }: Pick<App, 'stop'>): Promise<void> {
+  if (await stop.stopped()) throw new Refusal('get_paid.stopped', 'Payments are paused for everybody right now. Nothing was sent.');
+}
 /** Whoever froze everything of theirs signs nothing new away, so nothing of it goes by itself once they have thawed it. */
-export async function notFrozen({ freeze }: Pick<App, 'freeze'>, accounts: readonly string[]): Promise<void> {
+export async function notFrozen({ freeze, stop }: Pick<App, 'freeze' | 'stop'>, accounts: readonly string[]): Promise<void> {
   const pauses = await Promise.all(accounts.map((id) => freeze.paused(id))).catch(() => {
     throw unseen();
   });
   if (pauses.some(({ now }) => now)) throw new Refusal('get_paid.frozen', 'Your account is frozen, so nothing was sent.');
+  await notStopped({ stop });
 }
 /** What fell due in a freeze, or before one ended, never goes by itself afterwards: whoever got in may have signed it. */
 export const isOverdue = ({ now, changedAt }: Pause, due: Date): boolean => now || (changedAt !== null && changedAt >= due);

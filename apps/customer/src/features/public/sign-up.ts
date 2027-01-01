@@ -8,6 +8,9 @@ function isCurrentRegion(code: string): boolean {
   }
 }
 
+/** Typed on a keyboard without the letter it is now written with, or under the name most people know, each is still found in the list. */
+const ALSO: Readonly<Record<string, string>> = { TR: 'Turkey (Türkiye)', CI: 'Ivory Coast (Côte d’Ivoire)' };
+
 export function countryOptions(locale: string): Array<{ code: string; name: string }> {
   let names: Intl.DisplayNames;
   try {
@@ -21,7 +24,7 @@ export function countryOptions(locale: string): Array<{ code: string; name: stri
     for (let b = 65; b <= 90; b++) {
       const code = String.fromCharCode(a, b);
       if (NOT_COUNTRIES.has(code) || !isCurrentRegion(code)) continue;
-      const name = names.of(code);
+      const name = (/^en\b/.test(locale) && ALSO[code]) || names.of(code);
       if (!name || name === code || seen.has(name)) continue;
       seen.add(name);
       out.push({ code, name });

@@ -6,6 +6,7 @@ import { answered, api, owner, read, userId, venueStatus } from '../services';
 import { derive, has, perKey, type Get, type Store } from '../store';
 import { isUnconnected } from './copied';
 import { NO_PINS, pinsOf, type Pins } from './months-shared';
+import { isToldAgain } from './months-again';
 import type { Months } from './months';
 
 const EVERY_MS = 10 * 60_000;
@@ -61,13 +62,12 @@ export const pins: Store<Pins | 'loading'> = derive((get) => {
   return now === 'loading' ? now : now?.months ? pinsOf(now.months) : NO_PINS;
 });
 
-let first: { readonly whose: string; readonly says: string; readonly at: number } | null = null;
+let first: { readonly whose: string; readonly says: NonNullable<Months['next']>; readonly at: number } | null = null;
 let busy = false;
 /** Keeps what is over, once it was told the same way twice. What another device told first stands, and is read again from there. */
 export function keep(whose: string, next: NonNullable<Months['next']>): void {
-  const says = JSON.stringify(next);
-  if (first?.whose !== whose || first.says !== says) {
-    first = { whose, says, at: Date.now() };
+  if (first?.whose !== whose || !isToldAgain(first.says, next)) {
+    first = { whose, says: next, at: Date.now() };
     return;
   }
   if (busy || Date.now() - first.at < TWICE_MS) return;
@@ -80,7 +80,7 @@ export function keep(whose: string, next: NonNullable<Months['next']>): void {
     .then((done) => {
       busy = false;
       // told anew after a while where it couldn't be kept
-      first = done?.ok ? null : { whose, says, at: Date.now() + AGAIN_MS };
+      first = done?.ok ? null : { whose, says: next, at: Date.now() + AGAIN_MS };
       if (done?.ok) reloadVenueReads(readKey(whose));
     });
 }

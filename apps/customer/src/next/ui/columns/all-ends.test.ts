@@ -1,8 +1,14 @@
 /** What all open trades come to at their ends, and which of them a "close everything" may ask for again. */
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import type { Draft, Outcome, Position } from '../../plug.ts';
+import { allAtStops } from '../../base/at-stops.ts';
+import { noBetter } from '../../base/cents.ts';
+import { stopsOf } from '../../base/command/questions.ts';
+import { add } from '../../base/dec.ts';
+import type { Account, Danger, Draft, Known, Outcome, Position } from '../../plug.ts';
 import { allEnds, leftOpen } from './all-ends.tsx';
 
+const partial = <T>(one: Partial<T>): T => one as T;
 const exit = (ahead: string | undefined, covers?: string) => ({
   orderId: '1',
   trigger: '1',
@@ -12,7 +18,7 @@ const exit = (ahead: string | undefined, covers?: string) => ({
   ...(covers ? { covers } : {}),
 });
 const trade = (market: string, more: Partial<Position> = {}): Position =>
-  ({ market, side: 'long', stop: null, target: null, guardsRead: 'known', ...more }) as Position;
+  ({ market, side: 'long', size: '1', mark: '100', stop: null, target: null, guardsRead: 'known', ...more }) as Position;
 
 // Catches: a sum that leaves a trade out without saying so, so that somebody believes the most they can lose is less than it is.
 it('adds up what the stops and targets make from now, and says which trades stay open', () => {
@@ -133,4 +139,52 @@ it('offers again only what surely stayed open', () => {
     only: ['ETH'],
     share: '0.5',
   });
+});
+
+const hit = (market: string, cost: string): Danger => ({ kind: 'stop', market, cost, words: '' }) as Danger,
+  read = (value: readonly Danger[]): Known<readonly Danger[]> => ({ is: 'known', value, at: 0 });
+// Catches: a sum of its own on Home. Rows of −$217.75 and −$292.40 stood over −$510.14, while Search and the desk said $510.15 (#22411).
+it('comes to its rows as they are written, and to what Search says', () => {
+  const two = [
+      trade('BTC', { stop: exit('-217.742'), target: exit('250.009') }),
+      trade('ETH', { stop: exit('-292.393'), target: exit('100.009') }),
+    ],
+    rows = (what: 'stop' | 'target') => two.map((p) => noBetter(p[what]!.ahead!)).reduce((a, b) => add(a, b));
+  expect(allEnds(two).map((x) => x.sum)).toEqual(['-510.15', '350']);
+  expect([rows('stop'), rows('target')]).toEqual(['-510.15', '350']);
+  expect(allEnds(two)[0].sum).toBe(allAtStops(stopsOf({ positions: two, dangers: [] })));
+  // Of a trade with several stops the engine knows what all of them cost, and the nearest one alone says less.
+  const dangers = [hit('BTC', '300.001')];
+  expect(allEnds(two, read(dangers))[0]).toEqual({ sum: '-592.41', words: 'at every stop loss' });
+  expect(allEnds(two, read(dangers))[0].sum).toBe(allAtStops(stopsOf({ positions: two, dangers })));
+});
+// Catches: a stop that may come after the liquidation counted as one that ends the trade, where its own row shows no amount.
+it('leaves out a stop that nobody can count on, and says so', () => {
+  const sure = trade('BTC', { stop: exit('-100.01') }),
+    unsure = trade('ETH', { stop: exit('-20'), unread: ['liquidation'] });
+  expect(allEnds([sure, unsure])[0]).toEqual({ sum: '-100.01', words: 'at one stop loss, one not confirmed' });
+  expect(allEnds([sure, unsure, trade('SOL')])[0]).toEqual({
+    sum: '-100.01',
+    words: 'at one stop loss, one not confirmed, one stays open',
+  });
+  expect(allEnds([unsure])[0]).toEqual({ sum: null, words: 'Stop loss not confirmed' });
+});
+// Catches: 100 USDH added to 100 USDC as if both were dollars.
+it('counts a trade in another dollar at what that dollar is worth, and has no sum while nobody knows it', () => {
+  const two = [trade('BTC', { stop: exit('-100') }), trade('felix:GOLD', { dollar: 'USDH', stop: exit('-100') })],
+    money = { equity: '0', free: '0', marginUsed: '0' },
+    lists = [
+      { ...money, list: '', rate: '1' },
+      { ...money, list: 'felix', rate: '0.9' },
+    ],
+    account = partial<Account>({ together: { ...money, lists } });
+  expect(allEnds(two, undefined, account)[0].sum).toBe('-190');
+  expect(allEnds(two)[0]).toEqual({ sum: null, words: 'Stop losses not known' });
+});
+// Catches: "at 2 stop losses, one not confir…" under Home's trades at 1440 wide: whether the sum counts every trade was cut off (#22881).
+it('the words under the sum take the rows they need on a laptop', () => {
+  const css = readFileSync('src/next/ui/glass/glass.css', 'utf8'),
+    line = /\.home \.together \{[\s\S]*?& small \{([^{}]*)\}/.exec(css)?.[1];
+  expect(line).toContain('line-height');
+  expect(line).not.toMatch(/nowrap|ellipsis|line-clamp|overflow:\s*(?:hidden|clip)/);
 });

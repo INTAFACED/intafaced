@@ -41,6 +41,8 @@ export const NEXT_DEAL = /^\/deal\/[^/]+(?:\/[^/]+)?$/;
 
 /** The manual: `/manual/leverage`. It opens without an account, and no page of the app is fetched ahead for it. */
 export const MANUAL = /^\/manual(?:\/|$)/;
+/** Two pages for anybody, which need nothing of the app: whether everything works, and what protects people here. A mail's own links lie behind `/status/`. */
+export const OPEN_PAGES = /^\/(?:status|security)\/?$/;
 
 /** The four pages the app is made of. One of them stands at a time, and each is a file of its own. */
 export type NextPage = 'desk' | 'home' | 'phone' | 'door';

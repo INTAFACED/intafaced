@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { overSafeLine } from '@intafaced/db';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
-import { freezeReader, walletOwnersReader } from '@intafaced/feature-kit';
+import { freezeReader, stopReader, walletOwnersReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
 import { spendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { moneyDoor } from '@intafaced/money-contract';
@@ -67,8 +67,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   if (settings.practice) {
     // Not the one that sends: two that count the same account's numbers would take one twice.
     const giver = privateKeyToAccount(generatePrivateKey());
-    await network.practise(giver.address);
-    if (relayer !== null) await network.practise(relayer.address);
+    await network.practise(giver);
+    if (relayer !== null) await network.practise(relayer);
     practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
   }
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
@@ -92,6 +92,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     network,
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),
+    stop: stopReader({ url: settings.ledgerUrl }),
     freeze: freezeReader({ url: settings.identityUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
     wallets: walletOwnersReader({ url: settings.protocolUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
     settings: env,

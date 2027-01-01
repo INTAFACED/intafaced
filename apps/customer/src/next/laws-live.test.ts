@@ -140,7 +140,7 @@ describe('live/money/past invariants (#17645)', () => {
       ],
       moved: [],
       drift: ZERO,
-      known: [{ from: tCut, words: 'What moved in your wallet on Arbitrum before then isn’t listed.' }],
+      known: [{ from: tCut, words: 'Earlier wallet transfers on Arbitrum aren’t listed.' }],
       price: () => null,
       only: ['trading'],
     });
@@ -414,7 +414,7 @@ describe('live/orders/words and order-status invariants (#16862, #18227)', () =>
 
     expect(notSent({ kind: 'rejected' })).toEqual({
       refused: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. Nothing was sent.',
+      words: 'Rejected in your wallet. Nothing was sent.',
     });
   });
 

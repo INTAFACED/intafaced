@@ -4,7 +4,7 @@ import '../desk/no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Order, Plug, Position, Who } from '../../plug.ts';
+import type { Known, Order, OverTime, Plug, Position, Spread, Who } from '../../plug.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { aloneBut, aloneTitle, useAlone } from './alone.ts';
 
@@ -37,6 +37,8 @@ const leaving = (walk?: Walk): Known<Leaving> =>
 function card(asks = true) {
   const parts = {
     walkAway: cell(leaving()),
+    spreads: { orders: cell<readonly Spread[]>(known([])), change: async () => false },
+    overTime: cell<readonly OverTime[]>(known([])),
     positions: cell<readonly Position[]>(known([trade()])),
     orders: cell<readonly Order[]>(known([])),
     who: cell<Who>(known({ as: 'person', name: 'ann', blocked: null })),
@@ -87,6 +89,24 @@ it('looks again after a few minutes, so a program let in elsewhere ends the calm
   one.close();
 });
 
+// Catches: "I couldn’t read your fee on BTC" on Home for five minutes after the fee was read again (issue #22515).
+it('asks again within seconds where a read was missing, and corrects itself', () => {
+  const one = card();
+  const UNREAD: Walk = { is: 'cant tell', words: 'I can’t tell', line: 'I couldn’t read your fee on ETH.', fix: null, soon: true };
+  act(() => one.walkAway.set(leaving(UNREAD)));
+  expect([one.says(), one.walkAway.listeners()]).toEqual([`Before you leave: ${words} ${UNREAD.line}`, 0]);
+  // still unread: it goes on asking
+  act(() => void vi.advanceTimersByTime(10_000));
+  expect(one.says()).toContain(UNREAD.line);
+  one.walkAway.set(leaving(GO));
+  act(() => void vi.advanceTimersByTime(10_000));
+  expect(one.says()).toBe(`No action pending: ${words}`);
+  one.walkAway.set(leaving(PROGRAM));
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(one.says()).toContain('No action pending');
+  one.close();
+});
+
 // Catches: "You can leave it alone" from before the connection went, still there without one, or back at once before anybody checked again.
 it.each(['positions', 'orders'] as const)('takes the verdict back while %s are of before, and asks again once they are read', (which) => {
   const one = card(),
@@ -113,4 +133,28 @@ it('asks nothing while the card has something else to say', () => {
   const one = card(false);
   expect(one.walkAway.listeners()).toBe(0);
   one.close();
+});
+
+// Catches a stale verdict when only a schedule changes, without a trade, a new order id or the five-minute timer.
+it('asks again on loss and recovery of the spread list, and when a scheduled order appears', () => {
+  const one = card();
+  const list = one.spreads.orders;
+  act(() => one.walkAway.set(leaving(GO)));
+  one.walkAway.set(leaving(PROGRAM));
+  act(() => list.set({ is: 'known', value: [], at: 2 }));
+  expect(one.says()).toContain('No action pending');
+  act(() => list.set({ is: 'unknown', why: 'Offline' }));
+  expect(one.says()).toContain(PROGRAM.line);
+  one.walkAway.set(leaving(GO));
+  act(() => list.set(known([])));
+  expect(one.says()).toContain('No action pending');
+  one.walkAway.set(leaving(PROGRAM));
+  act(() =>
+    one.overTime.set(
+      known([{ id: 's', market: 'ETH-PERP', size: '1', filled: '0', side: 'buy', closesOnly: false, startsAt: null, ends: null }]),
+    ),
+  );
+  expect(one.says()).toContain(PROGRAM.line);
+  one.close();
+  expect([list.listeners(), one.overTime.listeners()]).toEqual([0, 0]);
 });

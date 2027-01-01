@@ -20,6 +20,7 @@ import {
 } from '../../../features/notifications/screen/push-device';
 import { BRAVE_RESTART_NOTE, isIosNonStandalone, pushDeviceGuidance } from '../../../features/notifications/screen/push-guidance';
 import { askPermission, deviceAddress, waitForVerifyCode } from '../../../features/notifications/screen/push-setup';
+import { NOTIFY_TELEGRAM_LINK_CODE, NOTIFY_TELEGRAM_UNLINK } from '@intafaced/contracts/notify-telegram-procedures';
 import type { ApiClient } from '../../../shared/api';
 import type { Answer, Way } from '../../plug/person';
 import { done, failed, refused } from './parts';
@@ -31,12 +32,34 @@ export async function tellAbout(api: ApiClient, now: Told | null, id: string, wa
   const channel = cellOf(way),
     row = now?.rows.find((r) => r.category === id && r.channel === channel);
   if (!row || !channel) return refused('no_such_notice', 'This can’t be chosen here.');
-  if (row.locked) return refused('always_told', 'We always tell you about your account. That can’t be turned off.');
+  if (row.locked) return refused('always_told', 'Account notifications can’t be turned off.');
   const answer = await setCategoryPref(api, { category: row.category, channel, enabled: on });
   if (!answer.ok) return failed(answer);
   if (!answer.data.rows.some((r) => r.category === id && r.channel === channel && r.enabled === on))
-    return refused('not_taken', 'The service didn’t take that. It is as it was.');
-  return done(on ? 'You are told again from now on.' : 'You aren’t told about it any more.');
+    return refused('not_taken', 'Change rejected. Nothing changed.');
+  return done(on ? 'Notifications on.' : 'Notifications off.');
+}
+
+const LINK_EVERY_MS = 3_000;
+
+/** The address that links their chat. While the code in it works we look whether they did it, so that the page shows it by itself. */
+export async function linkTelegram(api: ApiClient, look: () => boolean): Promise<Answer> {
+  const answer = await api.call(NOTIFY_TELEGRAM_LINK_CODE, undefined);
+  if (!answer.ok) return failed(answer);
+  const { link, command, expiresAt } = answer.data;
+  const ends = Date.parse(expiresAt);
+  const next = (): void => {
+    if (Date.now() < ends && look()) setTimeout(next, LINK_EVERY_MS);
+  };
+  setTimeout(next, LINK_EVERY_MS);
+  return link
+    ? { result: 'done', words: 'Press Start there. The address works once, for five minutes.', opens: link }
+    : done(`Send this to our bot on Telegram: ${command}`);
+}
+
+export async function unlinkTelegram(api: ApiClient): Promise<Answer> {
+  const answer = await api.call(NOTIFY_TELEGRAM_UNLINK, undefined);
+  return answer.ok ? done('Telegram notifications off.') : failed(answer);
 }
 
 /** A push service can answer "gone" for the first seconds of a good new address, so the same address is asked again for this long. */
@@ -160,5 +183,5 @@ export async function disableOtherDevices(api: ApiClient, host: PushHost = brows
   const ends = hearers(push?.address, push?.devices).filter((endpoint) => endpoint !== own);
   const answers = await Promise.all(ends.map((endpoint) => removeTarget(api, 'push', endpoint)));
   const wrong = answers.find((answer) => !answer.ok);
-  return wrong && !wrong.ok ? failed(wrong) : done('Your other devices hear nothing from us any more.');
+  return wrong && !wrong.ok ? failed(wrong) : done('Notifications are off on your other devices.');
 }

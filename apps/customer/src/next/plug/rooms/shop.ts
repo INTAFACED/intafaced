@@ -6,7 +6,7 @@ export interface Shop {
  city:string;
  number:string;
 }
-/** One sale in whole rupiah, and nothing of what the customer paid with. */
+/** One sale, in whole rupiah or in cents, and nothing of what the customer paid with. */
 export interface ShopSale {
  id:string;
  minor:string;
@@ -23,7 +23,8 @@ export interface ShopSale {
  split:Split|null;
  /** Called off: nobody can pay its code any more. */
  closed:boolean;
- /** Whole rupiah that went back. */
+ /** In dollars: somebody is paying it (`busy`), and then it is in and could still be taken back (`received`). */ onWay?:'busy'|'received'|null|undefined;
+ /** What went back. */
  refunded:string;
  refunds:GoneBack[];
  /** Paid in cash, which never came from the partner: it is never added to what did. */ cash?:CashIs|undefined;
@@ -115,6 +116,7 @@ export interface Book {
  open:BookDay;
  /** Null: the partner doesn't say. Empty: every rupiah is explained. */
  gaps:Gap[]|null;
+ /** On its way back and in no day yet: the day waits for it. */ going?:string|null|undefined;
  days:BookDay[];
  /** All the rupiah that lie with the partner for this shop. */ held?:string|null|undefined;
 }
@@ -167,7 +169,7 @@ export interface ShopDay {
  sales:ShopSale[];
  /** Null: none is open. Undefined: this shop's service takes no cash yet. */ drawer?:Drawer|null|undefined;
 }
-/** A shop that sells for rupiah. */
+/** A shop: one that is paid in rupiah, or one that is paid in dollars. Every `minor` is whole rupiah in the first and cents in the second. */
 export interface ShopPart {
  readonly owner: { read(): string | null; watch(onChange: () => void): () => void };
  /** Opens it, or changes what customers read. Asked again, it stays the same shop. */

@@ -25,6 +25,7 @@ import type { VenueOwnActions } from '@intafaced/contracts/trade-venue-own-actio
 import { readOwnActions } from './own-actions.js';
 import { isSessionKeyName, type VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { serverAgentKindOf } from './server-agent-approvals.js';
+import { closingKeyOf, endsSoon, onlyCloses } from './closing-key.js';
 import type { DayLinesReader } from './venue-day-lines.js';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
@@ -646,6 +647,17 @@ type ClaimedAction = Pick<StoredVenueAction, 'userId' | 'businessKey'> & {
   readonly prepared: Pick<PreparedVenueAction, 'account' | 'intent'>;
 };
 
+/** What we take, as anybody may read it. */
+const ratesIn = (builder: BuilderFeeValue) => {
+  const { feeBps, saleFeeBps = feeBps, waitingFeeBps } = builder;
+  return {
+    feeBps: formatAmount(feeBps),
+    saleFeeBps: saleFeeBps === null ? null : formatAmount(saleFeeBps),
+    waitingFeeBps: formatAmount(waitingFeeBps ?? feeBps),
+    mostFeeBps: formatAmount(mostOfOurs(builder)),
+  };
+};
+
 export class UserVenueDoorError extends Error {
   constructor(
     message: string,
@@ -940,6 +952,8 @@ export interface UserVenueDoorDeps {
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
   readonly agentKeySeed?: string;
+  /** `TRADE_CLOSE_WHILE_FROZEN`. Only then somebody whose account is frozen gets a key that closes (`closing-key.ts`) where the wallet can't sign a close itself. */
+  readonly closeWhileFrozen?: boolean;
   readonly store: DoorActionStore;
   readonly stepUp: StepUpCheck;
   readonly builder: BuilderFeeValue | null;
@@ -1362,6 +1376,8 @@ function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(canonical(encodeVenueWire(a))) === JSON.stringify(canonical(encodeVenueWire(b)));
 }
 
+/** What is signed: an adapter made it, so it has the shape a wallet reads. */
+const typedOf = ({ typedData }: PreparedVenueAction) => typedData as TypedDataDefinition;
 async function assertSignatureRecovers(
   prepared: PreparedVenueAction,
   signature: VenueSignature,
@@ -1369,7 +1385,7 @@ async function assertSignatureRecovers(
 ): Promise<void> {
   let recovered: string | null = null;
   try {
-    const digest = hashTypedData(prepared.typedData as TypedDataDefinition);
+    const digest = hashTypedData(typedOf(prepared));
     if (digest.toLowerCase() === prepared.digest.toLowerCase()) {
       recovered = await recoverSigner(digest, signature.signature as Hex);
     }
@@ -1591,13 +1607,73 @@ export class UserVenueDoor {
     readonly now: () => Date;
     readonly liveSignIns: LiveSignInsRead;
     readonly rememberSeconds: number | null;
+    readonly agentKeySeed: string;
   } {
     return {
       store: this.deps.store,
       now: this.deps.now,
       liveSignIns: this.deps.liveSignIns ?? (async () => 'unknown'),
       rememberSeconds: this.deps.rememberSeconds ?? null,
+      agentKeySeed: this.deps.agentKeySeed ?? '',
     };
+  }
+
+  /** Whether our service closes for somebody whose account is frozen, with a key of a few minutes (`closing-key.ts`). Off: a freeze refuses every key. */
+  async givesClosingKeys(): Promise<boolean> {
+    if (this.deps.closeWhileFrozen !== true || (this.deps.agentKeySeed ?? '').trim() === '') return false;
+    const { venue } = await this.venue();
+    return tradesSignedByOf(venue) === 'session_key' && venue.ownerSignsCloses !== true;
+  }
+
+  /** Whether the freeze is on. Nobody can say: it throws, and then no key is given. */
+  async isFrozen(userId: string): Promise<boolean> {
+    return (await this.deps.tradingRestriction?.read(userId))?.selfFrozen === true;
+  }
+
+  /** The key that a permission is for, while the switch is on. */
+  private async closingKeyOf(userId: string, { account, intent }: Pick<PreparedVenueAction, 'account' | 'intent'>) {
+    if (intent.kind !== 'approve_agent' || !(await this.givesClosingKeys())) return null;
+    return closingKeyOf(this.deps.agentKeySeed ?? '', userId, account, intent);
+  }
+
+  /** Whether what a wallet is asked to sign is this person's permission for such a key, made ready by us and still good. By its hash, so for nothing beside it. */
+  async isClosingApproval(userId: string, { owner, digest }: { readonly owner: string; readonly digest: string }): Promise<boolean> {
+    const now = this.deps.now();
+    for (const { prepared } of await this.deps.store.listByPrefix(userId, SESSION_KEY_PREFIX)) {
+      if (prepared.digest.toLowerCase() !== digest.toLowerCase() || prepared.intent.kind !== 'approve_agent') continue;
+      if (prepared.account.owner.toLowerCase() !== owner.toLowerCase()) return false;
+      return endsSoon(prepared.intent.validUntil, now) && (await this.closingKeyOf(userId, prepared)) !== null;
+    }
+    return false;
+  }
+
+  /** What our service signs for somebody whose account is frozen: with the key their wallet let in, for as long as it lasts, and only what closes. */
+  private async signedToClose(principal: Principal, { prepared }: StoredVenueAction): Promise<VenueSignature | null> {
+    const { signer, intent, digest } = prepared;
+    if (signer.role !== 'agent') return null;
+    const same = (a: UserVenueAccount, b: UserVenueAccount) =>
+      a.venueId === b.venueId && a.owner.toLowerCase() === b.owner.toLowerCase() && a.subAccount === b.subAccount;
+    const given = (await this.deps.store.agentApprovals(principal.userId, signer.address)).find(
+      (row) => row.signature !== null && row.businessKey.startsWith(SESSION_KEY_PREFIX),
+    );
+    const key = given ? await this.closingKeyOf(principal.userId, given.prepared) : null;
+    if (!given || !key || !same(given.prepared.account, prepared.account)) return null;
+    if (!onlyCloses(intent)) {
+      throw new UserVenueDoorError(
+        'your account is frozen, so this only closes a trade or takes back an order that waits. Nothing was sent',
+        'trade.account_frozen_self',
+        423,
+      );
+    }
+    const { intent: gave } = given.prepared;
+    if (gave.kind !== 'approve_agent' || !endsSoon(gave.validUntil, this.deps.now())) {
+      throw new UserVenueDoorError(
+        'the few minutes your wallet confirmed are over. Nothing was sent. Confirm once more to close',
+        'trade.venue_session_none',
+        409,
+      );
+    }
+    return { digest, signature: await key.signTypedData(typedOf(prepared)), signedBy: signer.address };
   }
 
   async venue(): Promise<ConnectedUserVenue> {
@@ -1660,6 +1736,7 @@ export class UserVenueDoor {
       exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),
       ownerSignsCloses: venue.venue.ownerSignsCloses === true,
+      serviceSignsCloses: await this.givesClosingKeys(),
       withdrawalChainId: withdrawalChainOf(venue.venue),
       withdrawalNetworks: venue.venue.withdrawalNetworks ?? [],
       scheduledCancel: venue.venue.scheduledCancel
@@ -1675,23 +1752,10 @@ export class UserVenueDoor {
       deposit: venue.depositRoute ?? null,
       circleDeposit: venue.circleDeposit ? await venue.circleDeposit() : null,
       walletReads: venue.walletReads ?? null,
-      builder: this.publishedRates(),
+      builder: this.deps.builder && { address: this.deps.builder.address, ...ratesIn(this.deps.builder) },
       builderAddress: this.publishedBuilderAddress(),
       closeSlippageBps: this.deps.closeSlippageBps ?? null,
       referralCode: venue.referral ? (this.deps.referralCode ?? null) : null,
-    };
-  }
-
-  private publishedRates() {
-    const { builder } = this.deps;
-    if (!builder) return null;
-    const { address, feeBps, saleFeeBps = feeBps, waitingFeeBps } = builder;
-    return {
-      address,
-      feeBps: formatAmount(feeBps),
-      saleFeeBps: saleFeeBps === null ? null : formatAmount(saleFeeBps),
-      waitingFeeBps: formatAmount(waitingFeeBps ?? feeBps),
-      mostFeeBps: formatAmount(mostOfOurs(builder)),
     };
   }
 
@@ -2339,6 +2403,7 @@ export class UserVenueDoor {
       value: {
         venue: { id: venue.venue.id, displayName: venue.venue.displayName },
         schedule: status.value.schedule,
+        ours: this.deps.builder && ratesIn(this.deps.builder),
         markets,
         withdrawal,
         test,
@@ -3573,7 +3638,14 @@ export class UserVenueDoor {
           403,
         );
       }
-      if (gates.selfFrozen && !(isOrder && account && (await caller?.inFreeze?.({ account, intent })) === true)) {
+      const isToClose = async () =>
+        account !== undefined &&
+        intent.kind === 'approve_agent' &&
+        endsSoon(intent.validUntil, this.deps.now()) &&
+        (await this.closingKeyOf(userId, { account, intent })) !== null;
+      const goesOn = async () =>
+        isAgentGrant ? isToClose() : isOrder && account && (await caller?.inFreeze?.({ account, intent })) === true;
+      if (gates.selfFrozen && !(await goesOn())) {
         throw new UserVenueDoorError(
           isAgentGrant
             ? 'your account is frozen, so this browser can’t be allowed to trade. You can still close a trade and take back an order that waits. Your money stays in your wallet and your trading account'
@@ -4961,6 +5033,15 @@ export class UserVenueDoor {
     }
     if (!row.signature && row.prepared.signer.role === 'agent') {
       await this.assertSessionKeyOfThisSignIn(principal, row.prepared.signer.address);
+    }
+    // No browser has the key that closes in a freeze, so its page sends no signature, and our service signs.
+    if (signature?.signature === '0x' && !row.signature) {
+      const ours = await this.signedToClose(principal, row).catch(async (refused: unknown) => {
+        // Nothing went out, so its market is free for the close they press next.
+        await this.abandon(principal, key).catch(() => undefined);
+        throw refused;
+      });
+      signature = ours ?? signature;
     }
     if (
       !signature ||

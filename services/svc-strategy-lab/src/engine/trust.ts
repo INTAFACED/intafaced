@@ -442,7 +442,7 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried, noUnseen: NoU
   const paid = !realCosts ? 'without real costs' : f.hoursWithoutFunding > 0 ? 'after the costs we know' : 'after costs';
   const says: Record<Verdict, string> = {
     broken: 'Do not use this result. The idea knew something it could not have known, or did something different every time.',
-    too_little: `Too few trades to say anything. It ${made(net)} ${paid}, over ${f.trades} trades; that could be chance either way.`,
+    too_little: `Too few trades to say anything. It ${made(net)} ${paid}, over ${f.trades} trade${f.trades === 1 ? '' : 's'}; that could be chance either way.`,
     lost_money: `It ${made(net)} ${paid}.${few}`,
     failed_held_back: `On the days it had not seen, it ${made(net)} ${paid}.${few}`,
     fragile: `It ${made(net)} ${paid}, but that does not stand firm: ${fragile.join(', and ')}.`,

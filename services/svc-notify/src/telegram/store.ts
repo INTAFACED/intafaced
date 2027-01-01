@@ -6,21 +6,20 @@ export interface TelegramLink {
   readonly chatId: string;
   readonly handle: string | null;
   readonly linkedAt: Date;
-}
-
-export interface TelegramMark {
-  readonly episode: number;
-  readonly armed: boolean;
+  /** Since when Telegram refuses our messages to this chat. */
+  readonly lostAt?: Date | null;
 }
 
 export interface TelegramAlertRow {
   readonly userId: string;
   readonly alertKey: string;
   readonly text: string;
+  readonly at: Date;
 }
 
-export interface NewTelegramAlert extends TelegramAlertRow {
-  readonly at: Date;
+/** One that still has to go out, and to which chat. */
+export interface TelegramUnsent extends TelegramAlertRow {
+  readonly chatId: string;
 }
 
 export type RedeemOutcome =
@@ -35,21 +34,19 @@ export interface TelegramStore {
   unlink(userId: string): Promise<boolean>;
   profitTarget(userId: string): Promise<string | null>;
   setProfitTarget(userId: string, target: string | null): Promise<void>;
-  mark(userId: string, mark: string): Promise<TelegramMark>;
-  setMark(userId: string, mark: string, state: TelegramMark): Promise<void>;
-  claimAlert(alert: NewTelegramAlert): Promise<boolean>;
-  unsent(limit: number): Promise<readonly TelegramAlertRow[]>;
+  /** The chat doesn't take us since then, or does again (null). */
+  setLost(chatId: string, at: Date | null): Promise<void>;
+  claimAlert(alert: TelegramAlertRow): Promise<boolean>;
+  /** What happened since then and didn't go out, of everybody whose chat takes us, oldest first. */
+  unsent(limit: number, since: Date): Promise<readonly TelegramUnsent[]>;
   markSent(userId: string, alertKey: string, at: Date): Promise<void>;
 }
-
-const FRESH: TelegramMark = { episode: 0, armed: true };
 
 export class MemoryTelegramStore implements TelegramStore {
   private readonly codes = new Map<string, { userId: string; expiresAt: Date }>();
   private readonly byUser = new Map<string, TelegramLink>();
   private readonly targets = new Map<string, string>();
-  private readonly marks = new Map<string, TelegramMark>();
-  private readonly alerts = new Map<string, TelegramAlertRow & { createdAt: Date; sentAt: Date | null }>();
+  private readonly alerts = new Map<string, TelegramAlertRow & { sentAt: Date | null }>();
 
   async putCode(userId: string, digest: string, expiresAt: Date): Promise<void> {
     for (const [d, c] of this.codes) if (c.userId === userId) this.codes.delete(d);
@@ -94,27 +91,27 @@ export class MemoryTelegramStore implements TelegramStore {
     else this.targets.set(userId, target);
   }
 
-  async mark(userId: string, mark: string): Promise<TelegramMark> {
-    return this.marks.get(`${userId}\u0000${mark}`) ?? FRESH;
+  async setLost(chatId: string, at: Date | null): Promise<void> {
+    const link = await this.linkByChat(chatId);
+    if (link) this.byUser.set(link.userId, { ...link, lostAt: at === null ? null : (link.lostAt ?? at) });
   }
 
-  async setMark(userId: string, mark: string, state: TelegramMark): Promise<void> {
-    this.marks.set(`${userId}\u0000${mark}`, state);
-  }
-
-  async claimAlert({ userId, alertKey, text, at }: NewTelegramAlert): Promise<boolean> {
+  async claimAlert({ userId, alertKey, text, at }: TelegramAlertRow): Promise<boolean> {
     const key = `${userId}\u0000${alertKey}`;
     if (this.alerts.has(key)) return false;
-    this.alerts.set(key, { userId, alertKey, text, createdAt: at, sentAt: null });
+    this.alerts.set(key, { userId, alertKey, text, at, sentAt: null });
     return true;
   }
 
-  async unsent(limit: number): Promise<readonly TelegramAlertRow[]> {
+  async unsent(limit: number, since: Date): Promise<readonly TelegramUnsent[]> {
     return [...this.alerts.values()]
-      .filter((a) => a.sentAt === null)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-      .slice(0, limit)
-      .map(({ userId, alertKey, text }) => ({ userId, alertKey, text }));
+      .filter((a) => a.sentAt === null && a.at >= since)
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
+      .flatMap(({ userId, alertKey, text, at }) => {
+        const link = this.byUser.get(userId);
+        return link && !link.lostAt ? [{ userId, alertKey, text, at, chatId: link.chatId }] : [];
+      })
+      .slice(0, limit);
   }
 
   async markSent(userId: string, alertKey: string, at: Date): Promise<void> {
@@ -131,16 +128,28 @@ export class MemoryTelegramStore implements TelegramStore {
   }
 }
 
-const LinkRow = z.object({ user_id: z.string(), chat_id: z.string(), chat_handle: z.string().nullable(), linked_at: z.coerce.date() });
+const LinkRow = z.object({
+  user_id: z.string(),
+  chat_id: z.string(),
+  chat_handle: z.string().nullable(),
+  linked_at: z.coerce.date(),
+  lost_at: z.coerce.date().nullable(),
+});
 const UserRow = z.object({ user_id: z.string() });
 const TargetRow = z.object({ profit_target: z.string() });
-const MarkRow = z.object({ episode: z.number().int(), armed: z.boolean() });
-const AlertRow = z.object({ user_id: z.string(), alert_key: z.string(), text: z.string() });
+const AlertRow = z.object({
+  user_id: z.string(),
+  alert_key: z.string(),
+  text: z.string(),
+  created_at: z.coerce.date(),
+  chat_id: z.string(),
+});
 const linkOf = (r: z.infer<typeof LinkRow>): TelegramLink => ({
   userId: r.user_id,
   chatId: r.chat_id,
   handle: r.chat_handle,
   linkedAt: r.linked_at,
+  lostAt: r.lost_at,
 });
 const firstLink = (rows: unknown): TelegramLink | null => {
   const [row] = LinkRow.array().parse(rows);
@@ -173,7 +182,7 @@ export class PostgresTelegramStore implements TelegramStore {
           await tx`
           INSERT INTO notify.telegram_links (user_id, chat_id, chat_handle, linked_at) VALUES (${code.user_id}, ${chatId}, ${handle}, ${now})
           ON CONFLICT DO NOTHING
-          RETURNING user_id, chat_id, chat_handle, linked_at`,
+          RETURNING user_id, chat_id, chat_handle, linked_at, lost_at`,
         );
         if (!link) throw new ChatTakenRace();
         return { ok: true, link };
@@ -186,16 +195,20 @@ export class PostgresTelegramStore implements TelegramStore {
   }
 
   async linkByChat(chatId: string): Promise<TelegramLink | null> {
-    return firstLink(await this.sql`SELECT user_id, chat_id, chat_handle, linked_at FROM notify.telegram_links WHERE chat_id = ${chatId}`);
+    return firstLink(
+      await this.sql`SELECT user_id, chat_id, chat_handle, linked_at, lost_at FROM notify.telegram_links WHERE chat_id = ${chatId}`,
+    );
   }
 
   async linkByUser(userId: string): Promise<TelegramLink | null> {
-    return firstLink(await this.sql`SELECT user_id, chat_id, chat_handle, linked_at FROM notify.telegram_links WHERE user_id = ${userId}`);
+    return firstLink(
+      await this.sql`SELECT user_id, chat_id, chat_handle, linked_at, lost_at FROM notify.telegram_links WHERE user_id = ${userId}`,
+    );
   }
 
   async links(): Promise<readonly TelegramLink[]> {
     return LinkRow.array()
-      .parse(await this.sql`SELECT user_id, chat_id, chat_handle, linked_at FROM notify.telegram_links ORDER BY user_id`)
+      .parse(await this.sql`SELECT user_id, chat_id, chat_handle, linked_at, lost_at FROM notify.telegram_links ORDER BY user_id`)
       .map(linkOf);
   }
 
@@ -221,33 +234,27 @@ export class PostgresTelegramStore implements TelegramStore {
         ON CONFLICT (user_id) DO UPDATE SET profit_target = EXCLUDED.profit_target, updated_at = now()`;
   }
 
-  async mark(userId: string, mark: string): Promise<TelegramMark> {
-    const [row] = MarkRow.array().parse(
-      await this.sql`SELECT episode, armed FROM notify.telegram_marks WHERE user_id = ${userId} AND mark = ${mark}`,
-    );
-    return row ?? FRESH;
-  }
-
-  async setMark(userId: string, mark: string, state: TelegramMark): Promise<void> {
+  async setLost(chatId: string, at: Date | null): Promise<void> {
     await this.sql`
-      INSERT INTO notify.telegram_marks (user_id, mark, episode, armed) VALUES (${userId}, ${mark}, ${state.episode}, ${state.armed})
-      ON CONFLICT (user_id, mark) DO UPDATE SET episode = EXCLUDED.episode, armed = EXCLUDED.armed`;
+      UPDATE notify.telegram_links SET lost_at = ${at}
+      WHERE chat_id = ${chatId} AND (lost_at IS NULL) = ${at !== null}`;
   }
 
-  async claimAlert({ userId, alertKey, text, at }: NewTelegramAlert): Promise<boolean> {
+  async claimAlert({ userId, alertKey, text, at }: TelegramAlertRow): Promise<boolean> {
     const rows = await this.sql`
       INSERT INTO notify.telegram_alerts (user_id, alert_key, text, created_at) VALUES (${userId}, ${alertKey}, ${text}, ${at})
       ON CONFLICT (user_id, alert_key) DO NOTHING`;
     return rows.count > 0;
   }
 
-  async unsent(limit: number): Promise<readonly TelegramAlertRow[]> {
+  async unsent(limit: number, since: Date): Promise<readonly TelegramUnsent[]> {
     return AlertRow.array()
       .parse(
         await this.sql`
-          SELECT user_id, alert_key, text FROM notify.telegram_alerts WHERE sent_at IS NULL ORDER BY created_at, alert_key LIMIT ${limit}`,
+          SELECT user_id, alert_key, text, created_at, chat_id FROM notify.telegram_alerts JOIN notify.telegram_links USING (user_id)
+          WHERE sent_at IS NULL AND created_at >= ${since} AND lost_at IS NULL ORDER BY created_at, alert_key LIMIT ${limit}`,
       )
-      .map((r) => ({ userId: r.user_id, alertKey: r.alert_key, text: r.text }));
+      .map((r) => ({ userId: r.user_id, alertKey: r.alert_key, text: r.text, at: r.created_at, chatId: r.chat_id }));
   }
 
   async markSent(userId: string, alertKey: string, at: Date): Promise<void> {

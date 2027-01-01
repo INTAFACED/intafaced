@@ -8,6 +8,7 @@ import { FakeCow, type KeptBook } from '../support/fake-cow.js';
 import { ADMIN, chainClient, furnish, localAccount, LocalChain, startAnvil, USDC, WETH, type LocalClient } from '../support/local-chain.js';
 import { MARKS, trimmed, unpacked } from './dump.js';
 import { Feeds } from './feeds.js';
+import { giftsBefore, type Gift } from './gifts.js';
 import { EVERY_MS, FINAL_AFTER, Pace, SPARE_STATES } from './pace.js';
 import { Past } from './past.js';
 import { LivePrices } from './prices.js';
@@ -56,12 +57,6 @@ const [USDC_GIVEN, WETH_GIVEN, ETH_GIVEN] = [
 
 const OURS = Object.values(NETWORK.ours).join(' ');
 
-interface Gift {
-  readonly wallet: Address;
-  /** In milliseconds, before the first of it lay there. */
-  readonly at: number;
-  readonly gives: readonly { readonly symbol: string; readonly amount: string }[];
-}
 interface Kept {
   /** When this network first began, in milliseconds. The service's tables carry it in their name. */
   readonly epoch: string;
@@ -152,6 +147,13 @@ if (before !== null) cow.putBack(before.book);
 else await chain.send(WETH.address, 'deposit', [], parseEther('100000'));
 const given = new Map(before?.given);
 const gifts = new Set(before?.gifts);
+if (before !== null)
+  try {
+    for (const one of await giftsBefore(anvil.client, { known: gifts, eth: GIVES[2].amount, not: market })) gifts.add(one);
+  } catch (err) {
+    // The network itself is whole without it, and the next start looks again.
+    process.stderr.write(`what wallets got before it was written down could not be read: ${String(err).slice(0, 200)}\n`);
+  }
 /** Still on their way into a block. */
 const going = new Set<Gift>();
 // From here on blocks are made below, and each is written down before the next.

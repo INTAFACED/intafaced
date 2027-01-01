@@ -11,6 +11,7 @@ import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { useBillNoted } from '../columns/bill-noted.ts';
@@ -228,7 +229,7 @@ export function BillsPane(): JSX.Element | null {
   ) : list.length === 0 ? (
     <p className="mb-empty">
       {safeEnabled
-        ? 'Rent or another bill coming up? Add it and it counts as safe money until it’s paid.'
+        ? 'Add a bill and its amount counts as safe money until it’s paid.'
         : 'Add bills due in the next 45 days so orders warn before putting them short.'}
     </p>
   ) : (
@@ -322,7 +323,7 @@ export function BillsPane(): JSX.Element | null {
           ) : null
         }
       >
-        Safe money
+        Safe money <ManualMark page="own-limits" what="safe money" />
       </Title>
       <div className="mb-body">
         {showSafeForm ? (
@@ -334,7 +335,7 @@ export function BillsPane(): JSX.Element | null {
             }}
           >
             <label className="mb-field">
-              <span>Choose how much money to keep separate from trading.</span>
+              <span>Keep out of trading</span>
               <span className="ms-input">
                 <em aria-hidden="true">$</em>
                 <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
@@ -377,7 +378,7 @@ export function BillsPane(): JSX.Element | null {
             ) : null}
             {safeStatus?.outsideSafe === null ? (
               <p className="ms-status" role="status">
-                {safeStatus.unknownReason ?? 'We can’t check how much of your safe money is outside trading right now.'}
+                {safeStatus.unknownReason ?? 'The safe money outside trading is unknown right now.'}
               </p>
             ) : safeStatus?.covered ? (
               <p className="ms-status ok" role="status">

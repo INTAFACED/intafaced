@@ -1,0 +1,103 @@
+/* What everything costs. Trading beside the rest on a laptop, one under the other on the phone. */
+.glass main.rm[data-room='fees'] {
+  display: grid;
+}
+.glass .fe {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  align-items: start;
+  gap: 11px;
+  place-self: start center;
+  width: min(100%, 1080px);
+  max-height: 100%;
+  overflow: hidden auto;
+  & > h1 {
+    grid-column: 1 / -1;
+    padding: 10px 18px 0;
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & > :not(h1) {
+    padding: 0 18px 18px;
+  }
+  & .title {
+    padding-inline: 0;
+  }
+}
+.ph .fe-pane {
+  padding: 0 14px 16px;
+  & .ttl {
+    padding-inline: 0;
+  }
+}
+.rm .fe-table {
+  width: 100%;
+  margin-bottom: 12px;
+  border-collapse: collapse;
+  font-size: var(--rk-read);
+  font-variant-numeric: tabular-nums;
+  & :is(th, td) {
+    padding: 5px 0 5px 8px;
+    font-weight: 400;
+    text-align: end;
+    white-space: nowrap;
+    color: var(--w1);
+  }
+  & th:first-child {
+    padding-inline-start: 0;
+    text-align: start;
+    color: var(--w2);
+  }
+  & thead th {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & td:nth-child(4) {
+    font-weight: 560;
+  }
+  & .fe-kind th {
+    padding-top: 12px;
+    font-weight: 560;
+    white-space: normal;
+    color: var(--w1);
+  }
+  & .fe-kind small {
+    margin-inline-start: 8px;
+    font-size: var(--rk-small);
+    font-weight: 400;
+    color: var(--w3);
+  }
+}
+.ph .fe-wide {
+  display: none;
+}
+.rm .fe-list {
+  margin: 0 0 12px;
+  font-size: var(--rk-read);
+  & > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 6px 0;
+  }
+  & dt {
+    min-width: 0;
+    color: var(--w2);
+  }
+  & small {
+    display: block;
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & dd {
+    flex: none;
+    max-width: 55%;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    color: var(--w1);
+  }
+}

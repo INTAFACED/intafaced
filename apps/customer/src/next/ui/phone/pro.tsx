@@ -250,7 +250,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
     }
     turn('price');
   };
-  const rests = !selected && t.kind === 'limit' && t.when === null,
+  const rests = t.kind === 'limit' && (!!selected || t.when === null),
     byLoss = !selected && (t.unit === 'loss' || t.unit === 'risk'),
     byShare = (selected ? t.closeIn : t.unit) === 'percent',
     from = t.when ?? t.starts ?? null,
@@ -558,7 +558,7 @@ function Form({ m, page, at, since, side: seat, other }: FormProps & { side: Sid
                   Post only
                 </Tick>
               ) : null}
-              {rests && !t.ladder && t.ways?.once ? (
+              {rests && !selected && !t.ladder && t.ways?.once ? (
                 <Tick on={t.lasts === 'now or never'} set={(on) => t.lastsFor(on ? 'now or never' : 'rests')}>
                   IOC
                 </Tick>

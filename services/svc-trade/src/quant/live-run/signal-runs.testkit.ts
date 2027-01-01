@@ -23,6 +23,7 @@ import { UserVenueDoor } from '../../venue/user-venue-door.js';
 import { listedTestStore } from '../../venue/venue-listing-store.js';
 import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
 import { PersonDayCounter } from '../../venue/person-day.js';
+import { ideasLogin } from '../../trade-database.testkit.js';
 import { SignedHere } from '../../venue/venue-without-wait.testkit.js';
 import type { AskLab } from './lab-wants.js';
 import type { TellEnded } from './trader-ended.js';
@@ -350,7 +351,8 @@ export function signalWorld(
       TRADE_AGENT_WORST_PRICE_BPS: '200',
       TRADE_AGENT_MARKETS: 'ETH-PERP',
     });
-    const store = new SignalStore(sql);
+    const ideas = ideasLogin(database);
+    const store = new SignalStore(death ? mortal(ideas, death) : ideas, sql);
     const live = new SqlLiveRunStore(sql);
     // Other people of the same database trade on an exchange of their own.
     const [listActive, unfinished, endedCopies] = [live.listActive.bind(live), store.unfinished.bind(store), store.endedCopies.bind(store)];

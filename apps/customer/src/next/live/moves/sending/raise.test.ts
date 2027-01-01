@@ -83,7 +83,7 @@ it('goes out with the very figure on the button, under the number and the call i
       .slice(0, 2),
   ).toEqual([
     ['Your wallet sent it', 'done'],
-    ['You raised the network’s fee to at most 0.000975 ETH', 'done'],
+    ['You raised the network fee to at most 0.000975 ETH', 'done'],
   ]);
   // A second press of the same button finds nothing to raise.
   expect(await h.raises('0.000975')).toMatchObject({ refused: 'next.not_here' });
@@ -97,7 +97,7 @@ it('nobody hears that nothing was sent: it waits as before, or only one of the t
   const was = h.one();
   h.state.paid = { is: 'lost', unraised: 'passkey' };
   const no = await h.raises('0.000975');
-  expect(no).toMatchObject({ refused: 'next.not_raised', words: expect.stringContaining('still waits with the fee it had') });
+  expect(no).toMatchObject({ refused: 'next.not_raised', words: expect.stringContaining('still pending at its old fee') });
   expect(h.one()).toEqual({ ...was, raise: null });
   await h.looks();
   h.state.paid = { is: 'lost' };

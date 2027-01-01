@@ -236,16 +236,16 @@
     font-weight: 440;
   }
   /* An amount keeps its width beside a long name, and goes below it where even that is too narrow. */
-  & .drawer .pair {
+  & :is(.drawer, .resultsSums) .pair {
     flex-wrap: wrap;
     gap: 0 8px;
   }
-  & .drawer .pair > span:first-child {
+  & :is(.drawer, .resultsSums) .pair > span:first-child {
     flex: 1 1 0;
     min-width: min-content;
     white-space: normal;
   }
-  & .drawer .pair > span + span {
+  & :is(.drawer, .resultsSums) .pair > span + span {
     flex: none;
     max-width: 100%;
     margin-inline-start: auto;
@@ -1221,13 +1221,14 @@
     background: color-mix(in srgb, var(--act) 12%, var(--panel));
     box-shadow: var(--action-edge);
   }
-  & :is(.orderAction .cta, button.primary):enabled:hover {
+  & :is(.orderAction .cta, button.primary):enabled:not([aria-disabled]):hover {
     background: color-mix(in srgb, var(--act) 18%, var(--panel));
   }
-  & :is(.orderAction .cta, button.primary):enabled:active {
+  & :is(.orderAction .cta, button.primary):enabled:not([aria-disabled]):active {
     background: color-mix(in srgb, var(--act) 24%, var(--panel));
   }
-  & :is(.orderAction .cta, button.primary):disabled {
+  & :is(.orderAction .cta, button.primary):disabled,
+  & .orderAction .cta[type='submit'][aria-disabled] {
     color: var(--dim);
     background: var(--quiet);
     box-shadow: none;
@@ -2594,6 +2595,13 @@
 }
 /* Keep Close visible when the left rail and the entire ledger share a half-screen. */
 .summit {
+  /* Beside an exit for a part of the trade: the whole size has its own column, and "before fees" stands over the table. */
+  @container (max-width:1400px) {
+    & .ledger .ofAll,
+    & .openPositions th > small {
+      display: none;
+    }
+  }
   @container (max-width:1100px) {
     & .ledger :is(th, td):not(:first-child) {
       padding-inline: 5px;

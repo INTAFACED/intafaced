@@ -2,6 +2,7 @@
 import { useRef, type JSX } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { LabPart } from '../../plug/lab.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import { useLive } from '../../base/use-live.ts';
 import { known } from '../columns/trail.ts';
 import { Title } from '../glass/parts.tsx';
@@ -76,7 +77,7 @@ const Whose = (all: { plug: Plug; part: LabPart; door: () => void }): JSX.Elemen
 const Without = (): JSX.Element => (
   <main className="lab" data-open>
     <Pane className="lab-hero">
-      <p className="words">Ideas can’t be tested where this app runs now.</p>
+      <p className="words">Backtesting isn’t available here.</p>
     </Pane>
   </main>
 );
@@ -95,7 +96,7 @@ function Room({ plug, part, door }: { plug: Plug; part: LabPart; door: () => voi
             <button type="button" className="back-to" onClick={() => alone.look(null)}>
               Back
             </button>
-            <p>What trades without you</p>
+            <p>Automated trading</p>
           </header>
           <Everything alone={alone} plug={plug} />
         </Pane>
@@ -193,7 +194,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           Every trade
         </Title>
         <div className="list">
-          <RunTrades result={result} isOver={run?.state === 'over'} />
+          <RunTrades result={result} run={run} />
           <Unexplained result={result} />
         </div>
       </Pane>
@@ -373,17 +374,19 @@ function Side({ lab }: { lab: Lab }): JSX.Element {
           </>
         ) : (
           <>
-            <Title more={r ? costHead(r) : undefined}>Where the money went</Title>
+            <Title more={r ? costHead(r) : undefined}>Profit and costs</Title>
             {t && r ? <Costs result={r} test={t} /> : null}
           </>
         )}
       </Pane>
       <Pane className="lab-luck">
-        <Title>Backtest checks</Title>
+        <Title>
+          Backtest checks <ManualMark page="test-an-idea" what="a backtest" />
+        </Title>
         <div className="list">{t && r ? <Trust result={r} test={t} /> : null}</div>
       </Pane>
       <Pane className="lab-hurt">
-        <Title>How much it can hurt</Title>
+        <Title>Drawdown</Title>
         <div className="list">
           {r ? <Hurts result={r} /> : null}
           {t && r ? <p className="words dim">{t.notAPromise}</p> : null}

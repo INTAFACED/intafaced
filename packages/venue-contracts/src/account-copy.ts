@@ -73,7 +73,7 @@ export interface AccountCopyPosition {
   readonly margin: Amount;
   readonly value: Amount;
   readonly result: Amount;
-  /** Where it would be closed by force, worked out by the rules here. Null: at no price. */
+  /** Where it would be closed by force, as the exchange says, or by the rules here where it doesn't say. Null: at no price. */
   readonly liquidation: Amount | null;
 }
 

@@ -103,7 +103,7 @@ const write = (name: string, value: string) =>
 const press = (words: string) => act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
 const begun = async () => {
   await write('Worth', '777');
-  await press('At a price');
+  await press('Limit');
   await write('Stop loss', '55000');
 };
 
@@ -185,7 +185,7 @@ it('keeps what an amount counts, coins or dollars, with its order and against an
   await opened(async () => {
     await toCoins();
     await write('Size', '0.5');
-    await press('At a price');
+    await press('Limit');
     await act(async () => box.querySelector<HTMLInputElement>('.f-tick input')!.click());
     expect(asked.at(-1)).toMatchObject({ size: { in: 'base', amount: '0.5' }, kind: 'limit', lasts: 'maker only' });
   });

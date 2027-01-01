@@ -58,6 +58,8 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   overTime: null,
   fills: null,
   payPlan: null,
+  // what somebody asks to pay with a card of theirs: the dollars lie in the wallet
+  cardAsks: null,
   previewBill: null,
   editPayday: null,
   payFills: null,
@@ -92,6 +94,8 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   whatIf: null,
   lasts: null,
   warmLasts: null,
+  // it takes note of a press and shows nothing
+  tried: null,
   usualStop: null,
   usualSize: null,
   unsent: null,

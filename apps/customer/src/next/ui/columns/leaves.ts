@@ -50,7 +50,7 @@ export function freePart(p: Pick<Place, 'value' | 'mayLeave' | 'stuck' | 'read'>
 /** What holds a part of a place back, by the name it has on every screen. */
 const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
   coins: 'Coins in trading',
-  positions: 'Behind your trades',
+  positions: 'Margin in use',
   orders: 'Behind your orders',
   check: 'Not known if it can',
 };

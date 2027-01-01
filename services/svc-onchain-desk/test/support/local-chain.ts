@@ -158,11 +158,18 @@ export async function startAnvil(
     String((options.finalAfter ?? 64) + (options.spare ?? 192)),
   ];
   if (options.finalAfter !== undefined) words.push('--slots-in-an-epoch', String(options.finalAfter / 2));
-  const child = spawn(program, [...before, ...words, ...(options.more ?? [])], { stdio: 'ignore' });
+  const child = spawn(program, [...before, ...words, ...(options.more ?? [])], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let said = '';
+  child.stderr.on('data', (some: Buffer) => (said = (said + some.toString()).slice(-2_000)));
+  let ended: string | null = null;
   if (child.pid !== undefined && own !== null) note({ mark: `--port ${port} `, pid: child.pid });
   const gone = new Promise<void>((resolve) => {
-    child.once('exit', () => resolve());
-    child.once('error', () => resolve());
+    const end = (how: string) => {
+      ended = how;
+      resolve();
+    };
+    child.once('exit', (code, signal) => end(`it ended with ${code ?? signal}`));
+    child.once('error', (err) => end(err.message));
   });
   const client = chainClient(url);
   // The image may have to be fetched first.
@@ -171,6 +178,8 @@ export async function startAnvil(
       await client.getChainId();
       break;
     } catch (err) {
+      // One that has ended never answers. What it said last is the reason, and two minutes later nobody can say it any more.
+      if (ended !== null) throw new Error(`the local chain could not start on port ${port}: ${ended}\n${said}`, { cause: err });
       if (left === 0) throw err;
       await sleep(LOOK_MS);
     }

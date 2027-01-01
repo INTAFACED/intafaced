@@ -343,6 +343,16 @@
     color: var(--faint) !important;
   }
 }
+.columns .part.whole {
+  height: auto;
+  min-height: 25px;
+  padding-block: 3px;
+  align-items: baseline;
+  & .name {
+    white-space: normal;
+    text-wrap: pretty;
+  }
+}
 .columns .body > .part:first-child,
 .columns .two > * > .part:first-child {
   border-top: 0;

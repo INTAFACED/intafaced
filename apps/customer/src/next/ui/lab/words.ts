@@ -55,11 +55,11 @@ function amountsIn(r: Pick<LabResult, 'net' | 'gross'>): (of: Dec) => string {
 }
 /** What the lab holds against a gain, in the words its headline begins with: whoever reads only the first words has read the doubt. */
 const DOUBT: Readonly<Record<Exclude<LabVerdict, 'nothing_against_it'>, string>> = {
-  broken: 'This can’t be trusted',
-  lost_money: 'The lab says it lost money',
+  broken: 'Not reliable',
+  lost_money: 'It lost money',
   too_little: 'Too few trades to tell',
-  maybe_luck: 'It may be plain luck',
-  fragile: 'It falls apart easily',
+  maybe_luck: 'It may be luck',
+  fragile: 'Fragile',
   failed_held_back: 'It failed its final check',
   not_known: 'Nobody can say yet',
 };
@@ -86,7 +86,7 @@ export function answerOf(r: Pick<LabResult, 'net' | 'gross' | 'start' | 'trades'
 }
 /** False: a cost was given lower than anybody pays. Such a result has no colour and no praise, only the reason why it is worth nothing. */
 export const isReal = (r: Pick<LabResult, 'trust'>): boolean => r.trust?.realCosts !== false;
-export const UNREAL = 'It was given lower costs than anybody really pays. A real account would have done worse than this.';
+export const UNREAL = 'It was tested with lower costs than real ones. A real account would have done worse.';
 const checkOf = (r: Pick<LabResult, 'trust'>, name: string): LabCheck | null => r.trust?.checks.find((one) => one.name === name) ?? null;
 /** What is open about a result. Lengths in pasted code are never known, and decide nothing. */
 const openIn = (r: Pick<LabResult, 'trust'>): readonly LabCheck[] =>
@@ -123,10 +123,10 @@ export function openWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): strin
   const { verdict } = r.trust,
     left = openIn(r).map((one) => one.says);
   if (verdict === 'too_little') return [fewWords(r), checkOf(r, 'funding')?.says].filter(Boolean).join(' ');
-  return verdict === 'not_known' ? left.join(' ') || 'Nobody can say yet what this is worth.' : checkOf(r, 'funding')!.says;
+  return verdict === 'not_known' ? left.join(' ') || 'No verdict yet.' : checkOf(r, 'funding')!.says;
 }
 const fewWords = (r: Pick<LabResult, 'trades' | 'net'>): string =>
-  `Only ${countOf(r.trades, 'trade')}: too few to tell ${sign(r.net) > 0 ? 'skill from' : 'a bad idea from bad'} luck.`;
+  `Only ${countOf(r.trades, 'trade')}: too few to rule out ${sign(r.net) > 0 ? 'luck' : 'bad luck'}.`;
 /** A trade that was closed because its money was used up. In the lab's list it is a stop, and here it is never called theirs. */
 export function brokeWords(r: Pick<LabResult, 'trust' | 'list'>): string | null {
   const check = checkOf(r, 'money_ran_out'),
@@ -147,7 +147,7 @@ export function missedWords({ skipped, trades, list }: Pick<LabResult, 'skipped'
   if (why?.startsWith('not enough money'))
     return trades
       ? `After ${day(list.at(-1)!.outAt)} it no longer had enough money for the size you gave each trade, so ${more}.`
-      : `The money isn’t enough for the size you gave each trade, so ${more}.`;
+      : `Its balance is too small for the size of each trade, so ${more}.`;
   return why ? `${more}: ${why}.` : `${more}.`;
 }
 /** All costs together, in the cents between "Before any cost" and "What is left" as those two are written. */
@@ -166,12 +166,11 @@ export function whyWords(r: Pick<LabResult, 'net' | 'gross' | 'trades'>): string
     took = costsOf(r),
     said = amountsIn(r),
     cost = said(took);
-  if (sign(took) < 0)
-    return `Before costs it ${before < 0 ? 'lost' : 'made'} ${said(r.gross)}, and funding paid it more than it was charged.`;
-  if (before > 0 && sign(r.net) < 0) return `The idea itself made ${said(r.gross)}. Costs took ${cost}.`;
+  if (sign(took) < 0) return `Before costs it ${before < 0 ? 'lost' : 'made'} ${said(r.gross)}. Funding paid it more than all its costs.`;
+  if (before > 0 && sign(r.net) < 0) return `Before costs it made ${said(r.gross)}. Costs took ${cost}.`;
   if (before > 0) return `Costs took ${cost} of the ${said(r.gross)} it made.`;
-  if (before === 0) return `The idea itself made nothing, and costs took ${cost}.`;
-  return `It lost ${said(r.gross)} before any cost, and costs took another ${cost}.`;
+  if (before === 0) return `Before costs it made nothing. Costs took ${cost}.`;
+  return `Before costs it lost ${said(r.gross)}. Costs took another ${cost}.`;
 }
 /** Nobody begins on the first day of a test. So this says what the same idea did for whoever came later, and how often it helped or hurt them. */
 export function startWords(r: Pick<LabResult, 'starts' | 'start' | 'end' | 'skipped'>, test: Pick<LabTest, 'from' | 'until'>): string {
@@ -179,8 +178,8 @@ export function startWords(r: Pick<LabResult, 'starts' | 'start' | 'end' | 'skip
   if (s === 'old') return 'This backtest predates the check. Run a new backtest.';
   if (!s) {
     const days = Math.floor((test.until - test.from) / 86_400_000);
-    if (days < 60) return `Nobody can tell from only ${countOf(days, 'day')}.`;
-    return `That can’t be told, because ${r.skipped.count ? 'some of its trades never happened' : 'its money ran out'}.`;
+    if (days < 60) return `Not enough data: only ${countOf(days, 'day')}.`;
+    return `Unknown, because ${r.skipped.count ? 'some of its trades never happened' : 'its balance ran out'}.`;
   }
   const none = s.all - s.up - s.down,
     // Days beside each other share nearly all their trades, so a hundred of them say far less than they seem to.
@@ -195,24 +194,20 @@ export function startWords(r: Pick<LabResult, 'starts' | 'start' | 'end' | 'skip
     [later, ended] = [dollars(nearest(s.endLater)), dollars(nearest(r.end))],
     // Two results that are written the same are never set against each other.
     ends = later === ended ? `would also have ended at ${ended}` : `would have ended at ${later}, not ${ended}`;
-  return `Begun ${s.days} days later, the same ${asNamed(r.start)} ${ends}. Of ${figure(s.all)} days to begin on, ${after.filter(Boolean).join(', ')}.${worst}${overlap}`;
+  return `Started ${s.days} days later, the same ${asNamed(r.start)} ${ends}. Of ${figure(s.all)} start dates, ${after.filter(Boolean).join(', ')}.${worst}${overlap}`;
 }
 /** The worst of it: one day, and the longest way back. */
 export function worstWords(r: Pick<LabResult, 'hurts' | 'fallPercent'>): string {
   const h = r.hurts,
     fell = isZero(r.fallPercent)
-      ? 'It never stood below an earlier high.'
+      ? 'It had no drawdown.'
       : // Not in dollars beside it: with money that grew, the most dollars and the largest share can be two falls.
-        `From its highest point it fell ${pct(abs(r.fallPercent), 1, false)}${
-          h?.underMs
-            ? h.stillUnder
-              ? `, and it hasn’t come back for ${heldFor(h.underMs)}`
-              : `. The longest way back took ${heldFor(h.underMs)}`
-            : ''
+        `Max drawdown ${pct(abs(r.fallPercent), 1, false)}${
+          h?.underMs ? (h.stillUnder ? `, not recovered for ${heldFor(h.underMs)}` : `. Longest recovery ${heldFor(h.underMs)}`) : ''
         }.`;
   if (!h?.day) return fell;
   return h.day === 'none'
-    ? `No day ever took it below what that day began with. ${fell}`
+    ? `No day ever fell below its opening balance. ${fell}`
     : `On ${day(h.day.at)} it was down ${dollars(h.day.usd)}, or ${pct(h.day.percent, 1, false)}, in one day. ${fell}`;
 }
 /** Whether it works on days it wasn't made on. Null: that stands elsewhere on the page, or there is nothing to say about it. */
@@ -222,10 +217,8 @@ export function newDaysWords(
   final: Pick<LabRow, 'netPercent'> | null,
 ): string | null {
   if (kept?.state === 'closed')
-    return `${sign(r.net) > 0 && isReal(r) ? 'Nobody knows yet.' : 'Not looked at.'} ${daysWords(kept.from, kept.until)} ${
-      sign(r.net) > 0 && isReal(r)
-        ? 'are kept back, and one final check shows it.'
-        : 'are kept back. Save them for a version that makes money.'
+    return `${sign(r.net) > 0 && isReal(r) ? 'Unknown so far.' : 'Not checked yet.'} ${daysWords(kept.from, kept.until)} ${
+      sign(r.net) > 0 && isReal(r) ? 'are reserved for one final check.' : 'are reserved. Save them for a version that makes money.'
     }`;
   if (kept?.state === 'opened') {
     const made = final?.netPercent;
@@ -282,7 +275,7 @@ export const figure = (n: number, places = 0): string => numberFormatter({ maxim
 export const countOf = (n: number, one: string): string => `${figure(n)} ${one}${n === 1 ? '' : 's'}`;
 /** The more often somebody tries, the sooner a worthless idea looks good. So the number stands beside every answer. */
 export const triesWords = (n: number): string =>
-  n <= 1 ? 'Your first try on this coin.' : `Your try number ${n} on this coin. The more you try, the sooner one looks good by luck.`;
+  n <= 1 ? 'First try on this coin.' : `Your try number ${n} on this coin. More tries make a lucky result more likely.`;
 
 /** What each cost took, in the order it is taken. What earned money says so. */
 export interface Cost {
@@ -298,10 +291,10 @@ export function costRows(r: LabResult, rates: LabRates): readonly Cost[] {
   const all: Omit<Cost, 'says'>[] = [
     { key: 'fee', name: 'Exchange fees', adds: neg(c.fee) },
     { key: 'app', name: 'INTAFACED’s fee', adds: neg(c.app) },
-    { key: 'spread', name: 'Between buyer and seller', adds: neg(c.spread) },
-    { key: 'slips', name: 'Worse prices than seen', adds: neg(c.slips) },
+    { key: 'spread', name: 'Spread', adds: neg(c.spread) },
+    { key: 'slips', name: 'Slippage', adds: neg(c.slips) },
     { key: 'late', name: `Arriving ${lateWords(rates.lateMs)} late`, adds: neg(c.late) },
-    { key: 'funding', name: sign(c.funding) < 0 ? 'Funding it was paid' : 'Funding it paid', adds: neg(c.funding) },
+    { key: 'funding', name: sign(c.funding) < 0 ? 'Funding received' : 'Funding it paid', adds: neg(c.funding) },
   ];
   const rows = all.filter((one) => !isZero(one.adds) || one.key !== 'app'),
     // Rounded one by one, six costs can come to a cent more than what lies between the first line and the last.
@@ -332,9 +325,9 @@ export function rateRows(r: LabRates): readonly (readonly [name: string, says: s
   return [
     ['Exchange fee, each way', bps(r.fee)] as const,
     ...(r.app === null ? [] : [['INTAFACED’s fee, each way', isZero(r.app) ? 'None' : bps(r.app)] as const]),
-    ...(r.spread === null ? [] : [['Between buyer and seller', bps(r.spread)] as const]),
-    ['Worse price than seen', bps(r.slips)] as const,
-    ['Each order arrives late by', lateWords(r.lateMs)] as const,
+    ...(r.spread === null ? [] : [['Spread', bps(r.spread)] as const]),
+    ['Slippage', bps(r.slips)] as const,
+    ['Order delay', lateWords(r.lateMs)] as const,
     ['Funding', 'As it was paid'] as const,
   ];
 }
@@ -350,40 +343,40 @@ export function luckWords(r: Pick<LabResult, 'trust' | 'trades' | 'net'>): strin
     n === 0
       ? 'The same trades at random moments never did as well, in 100 plays.'
       : `The same trades at random moments did at least as well ${n === 1 ? 'once' : `${n} times`} out of 100.`;
-  if (sign(r.net) <= 0) return n > 20 ? `${did} So it chose its moments no better than chance.` : did;
-  return `${did} ${n <= 5 ? 'So plain luck is unlikely, which is no proof that it works.' : n <= 20 ? 'So it may be luck.' : 'So this looks like luck.'}`;
+  if (sign(r.net) <= 0) return n > 20 ? `${did} Its entries were no better than random.` : did;
+  return `${did} ${n <= 5 ? 'Luck is unlikely, but that is no proof that it works.' : n <= 20 ? 'So it may be luck.' : 'So this looks like luck.'}`;
 }
 /** The rest of the verdict, where luck isn't the whole of it. */
 export function restWords(r: Pick<LabResult, 'trust' | 'trades'>): string | null {
   const v = r.trust?.verdict;
   // Why it doesn't stand firm is said already where its money ran out (`brokeWords`).
-  if (v === 'fragile') return checkOf(r, 'money_ran_out') ? null : 'It falls apart when something small is changed.';
+  if (v === 'fragile') return checkOf(r, 'money_ran_out') ? null : 'Small changes break it.';
   if (v === 'failed_held_back') return 'It didn’t hold up on the days nobody had looked at.';
   if (v === 'broken') return r.trust!.says;
   return null;
 }
 /** The lab's checks by the question each one answers. A new one is shown by its own name until it has a better one here. */
 const ASKS: Readonly<Record<string, string>> = {
-  costs: 'Costs as they really are',
-  no_looking_ahead: 'It never knew the future',
-  repeatable: 'Played twice, it does the same',
+  costs: 'Real trading costs',
+  no_looking_ahead: 'No look-ahead',
+  repeatable: 'Same result twice',
   enough_trades: 'Enough trades',
-  tries: 'Counting your tries',
-  random_moments: 'Against random moments',
+  tries: 'Adjusted for your tries',
+  random_moments: 'Against random entries',
   double_costs: 'With double the costs',
   one_trade: 'Without its best trade',
-  small_changes: 'With slightly other numbers',
-  other_prices: 'With slightly other prices',
+  small_changes: 'With slightly different numbers',
+  other_prices: 'With slightly different prices',
   length: 'Enough days',
   against_the_coin: 'Against the coin',
-  against_holding: 'Against simply holding',
+  against_holding: 'Against buy and hold',
   weekend_paper: 'Weekend reversal · paper comparison',
-  size_against_the_market: 'Small enough for the market',
+  size_against_the_market: 'Order size against volume',
   funding: 'What holding cost',
-  money_ran_out: 'Money left behind each trade',
-  learned_by_heart: 'No old prices written down',
+  money_ran_out: 'Margin behind each trade',
+  learned_by_heart: 'No past prices in the code',
   dates_in_the_code: 'No dates in the code',
-  unseen_days: 'A check on days you haven’t seen',
+  unseen_days: 'Check on unseen days',
 };
 export const checkName = (name: string): string => ASKS[name] ?? `${name.slice(0, 1).toUpperCase()}${name.slice(1).replace(/_/g, ' ')}`;
 /** A number of an idea with what it counts: "3%", "$400", "8 candles". */
@@ -412,8 +405,8 @@ export const CHECK: Readonly<Record<LabCheck['state'], readonly [sign: string, w
 };
 export const ENDED: Readonly<Record<LabTrade['ended'], string>> = {
   rule: 'by its rule',
-  stop: 'at the stop',
-  target: 'at its target',
+  stop: 'at stop loss',
+  target: 'at take profit',
   turned: 'turned around',
   end: 'still open',
   broke: 'with its money used up',

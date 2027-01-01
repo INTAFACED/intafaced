@@ -71,8 +71,9 @@ export function outsideReaders(files, root = ROOT) {
 const isOutside = (f) => !PRODUCT_DIRS.test(f) && !isRustFile(f) && (/^(?:tooling|\.github)\//.test(f) || isGateFile(f));
 const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_TRIGGERS.some((t) => matchesPrefix(f, t)));
 
-// The app's own folder. Everything outside reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so
-// until the launch a change in there waits for its own tests alone (project-state decision PR #5549).
+// The app's own folder. Everything else in the app reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so
+// until the launch a change in there waits for its own tests alone (project-state decision PR #5549), and for those of the other
+// packages that read what it changes (readerShards): without them #20992, #22106 and #22119 turned main red for 39 runs.
 const NEXT_FRONT = 'apps/customer/src/next/';
 export const NEXT_SHARDS = [1, 2, 3, 4, 5].map((i) => `next ${i}/5`);
 export const onlyNextFront = (files, early = building) =>
@@ -250,6 +251,20 @@ export function shardMatrix(flags, tested = [], list = getShardList()) {
   return all.filter((_, i) => list[i].names.some((name) => wanted.has(name)));
 }
 
+/** The jobs that hold the tests of the other packages a change inside the app's own folder reaches. */
+export function readerShards(tested, list = getShardList()) {
+  const readers = tested.filter((name) => name !== '@intafaced/customer');
+  return list.flatMap((s, i) => (s.names.some((name) => readers.includes(name)) ? [`${i + 1}/${list.length}`] : []));
+}
+
+/** The packages whose tests a change reaches, or null when that is every one. */
+export function packagesReached(files) {
+  const flags = classify(files);
+  if (flags.full) return null;
+  if (!flags.affected) return [];
+  return affectedPackagesForTask(files, { task: 'test', extraDirs: Object.keys(outsideReaders(outside(files))) }).packages;
+}
+
 export function testedPackages(filters, run = (args) => execFileSync('pnpm', args, { encoding: 'utf8', maxBuffer: 64 << 20 })) {
   try {
     const dry = JSON.parse(run(['-s', 'turbo', 'run', 'test', '--dry-run=json', ...filters.map((f) => `--filter=${f}`)]));
@@ -343,7 +358,7 @@ function githubOutput(flags, tested = [], nextOnly = false) {
   for (const line of lines) console.log(line);
   if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
-  const matrix = nextOnly ? NEXT_SHARDS : shardMatrix(flags, tested);
+  const matrix = nextOnly ? [...NEXT_SHARDS, ...readerShards(tested)] : shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix, undefined, tested))}`;
   const evm = `evm=${JSON.stringify(evmShards(matrix, undefined, tested))}`;

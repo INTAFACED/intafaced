@@ -82,6 +82,7 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   not_as_shown: NOT_CREATED,
   changed: 'Something changed since you pressed. Press again. No wallet was created.',
   off: NOT_CREATED,
+  stopped: NOT_CREATED,
   over_day: NOT_CREATED,
   limit_unread: NOT_CREATED,
   other_passkey: NOT_CREATED,
@@ -89,50 +90,51 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
 };
 const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   passkey:
-    'Your passkey didn’t open it, so nothing changed. Take the device you made it on, or a passkey saved with your Apple or Google account.',
+    'Your passkey didn’t open it. Nothing changed. Use the device you created it on, or a passkey synced with your Apple or Google account.',
   unsupported: 'That can’t be done from this browser. Nothing changed.',
-  busy: 'Whoever keeps your wallet has too much to do right now. Nothing changed. Try again later.',
-  down: 'Whoever keeps your wallet isn’t answering. Nothing changed. Try again in a moment.',
-  refused: 'Whoever keeps your wallet didn’t take that passkey. Nothing changed.',
-  spent: 'Its key was shown once already. It isn’t shown a second time.',
+  busy: 'Wallet provider busy. Nothing changed. Try again later.',
+  down: 'Wallet provider not responding. Nothing changed. Try again in a moment.',
+  refused: 'Wallet provider rejected that passkey. Nothing changed.',
+  spent: 'The key was already shown once. It can’t be shown again.',
   share_used: 'Nothing changed.',
   chain: 'Nothing changed.',
   in_doubt: 'Nothing changed.',
   twice: 'Nothing changed.',
-  frozen: 'Your account is frozen, so your wallet gives nobody its key. Nothing changed.',
+  frozen: 'Your account is frozen, so the wallet’s key can’t be exported. Nothing changed.',
   freeze_unread: 'We couldn’t check whether your account is frozen. Nothing changed. Try again in a moment.',
   sign_in_again:
-    'This goes only within ten minutes of signing in, so that nobody who finds your device open can do it. Sign out, sign in and press again. Nothing changed.',
+    'This works only within ten minutes of signing in, to protect an unlocked device. Sign out, sign in and press again. Nothing changed.',
   replaced: 'Nothing changed.',
   fee_rose: 'Nothing changed.',
   real_network: 'Nothing changed.',
   fee: 'Nothing changed.',
   not_as_shown: 'Nothing changed.',
   changed: 'Something changed since you pressed. Press again. Nothing changed.',
-  off: 'You stopped payments, so your wallet gives nobody its key. “What can leave” turns them on again. Nothing changed.',
+  off: 'You stopped payments, so the wallet’s key can’t be exported. Turn them on again in “What can leave”. Nothing changed.',
   over_day: 'Nothing changed.',
+  stopped: 'Nothing changed.',
   limit_unread: 'We couldn’t check whether you stopped payments. Nothing changed. Try again in a moment.',
   other_passkey: 'That passkey doesn’t open your wallet. Nothing changed.',
-  passkey_here: 'This device opens your wallet already. Use another device, or a security key. Nothing changed.',
+  passkey_here: 'This device already opens your wallet. Use another device or a security key. Nothing changed.',
 };
-const NOTHING_RUNS = 'Nobody is asking for a new passkey any more. Nothing changed.';
+const NOTHING_RUNS = 'The request for a new passkey has ended. Nothing changed.';
 const NO_WAY_BACK: Readonly<Record<WalletRecoveryRefusal, string>> = {
-  'identity.wallet_recovery_unset': 'Email can’t let you back into a wallet here yet.',
+  'identity.wallet_recovery_unset': 'Wallet recovery by email isn’t available here yet.',
   'identity.wallet_recovery_no_wallet': 'Your account has no wallet with a passkey.',
-  'identity.wallet_recovery_no_mail': 'You didn’t turn on email for this wallet while you had its passkey, so no code can open it.',
+  'identity.wallet_recovery_no_mail': 'Email recovery wasn’t turned on for this wallet while you had its passkey, so no code can open it.',
   'identity.wallet_recovery_frozen': 'Your account is frozen or locked. Unfreeze it first.',
-  'identity.wallet_recovery_too_many': 'You asked too often. Try again tomorrow.',
-  'identity.wallet_recovery_waits': 'The wait isn’t over yet.',
+  'identity.wallet_recovery_too_many': 'Too many requests. Try again tomorrow.',
+  'identity.wallet_recovery_waits': 'The waiting period isn’t over yet.',
   'identity.wallet_recovery_over': NOTHING_RUNS,
-  'identity.wallet_recovery_code': 'That code didn’t match, or it is too old. Take the newest one.',
-  'identity.wallet_recovery_down': 'Whoever keeps your wallet isn’t answering. Try again in a moment.',
+  'identity.wallet_recovery_code': 'That code didn’t match or has expired. Use the newest one.',
+  'identity.wallet_recovery_down': 'Wallet provider not responding. Try again in a moment.',
 };
 const notBack = (failure: Failed, field?: 'code'): Said => {
   const words = NO_WAY_BACK[(failure.code ?? '') as WalletRecoveryRefusal];
   return words ? refused('no_way_back', words, field ? { field } : {}) : failed(failure);
 };
-const TOOK_LONG = 'That took too long. Send yourself a new code.';
-const NO_NEW_PASSKEY = 'The code was right, but no new passkey was made. Press “Make the passkey” within ten minutes.';
+const TOOK_LONG = 'Timed out. Request a new code.';
+const NO_NEW_PASSKEY = 'Code accepted, but no new passkey was created. Press “Make the passkey” within ten minutes.';
 
 /** What opens it once this device is lost. Every screen asks it here. */
 export function outlives({ provider, ways }: MadeBefore): NonNullable<Wallets['made']>['outlives'] {
@@ -256,12 +258,12 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
   }
   async function connect(id: string): Promise<Said> {
     const one = walletNow.read().wallets.find(({ info }) => info.uuid === id);
-    if (!one) return refused('no_wallet', 'This browser doesn’t have that wallet any more.');
+    if (!one) return refused('no_wallet', 'That wallet is no longer in this browser.');
     const { name } = one.info,
       answer = await use(one);
     if (answer === 'used') return done(`You trade from ${name} now.`);
     return answer === 'declined'
-      ? refused('wallet_declined', `You said no in ${name}. Nothing changed.`)
+      ? refused('wallet_declined', `Rejected in ${name}. Nothing changed.`)
       : refused('wallet_silent', `${name} didn’t open. Unlock it, then try again.`);
   }
   /** Notes what opens it from now on, and reads all of it again. What to say beside the rest when that didn't go. */
@@ -269,14 +271,14 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
     const answer = await createEmbeddedWalletApi(api()).backedUp(what);
     readAgain();
     kept.again();
-    return answer.ok ? '' : ' We couldn’t note that it is done, so this page may still ask for it.';
+    return answer.ok ? '' : ' We couldn’t save that this is done, so this page may ask again.';
   };
   async function backUp(way: Extract<PersonOrder, { do: 'back up the wallet' }>['with']): Promise<Said> {
     const now = said.read(),
       it = 'value' in now ? now.value : null,
       own = it?.wallet,
       client = it && own && !it.provider?.noPasskey ? clientOf(it, own, api) : null;
-    if (!own || !client) return refused('no_backup', 'This wallet has no second way in to give out.');
+    if (!own || !client) return refused('no_backup', 'This wallet has no exportable key.');
     const not = ({ failure, nothingSent }: { failure: ClientFailure; nothingSent?: true }): Said =>
       failure === 'down' && !nothingSent ? UNANSWERED : refused('no_backup', NO_BACKUP[failure]);
     if (way === 'key') {
@@ -297,7 +299,7 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
     const answer = await client.letMailIn(own.providerWalletId, way === 'mail' ? to! : null);
     if (!answer.ok) return not(answer);
     const note = await noted({ with: 'mail', on: answer.data.on });
-    return done(way === 'mail' ? `A code to ${to} lets you back in after a wait.${note}` : `No email opens your wallet any more.${note}`);
+    return done(way === 'mail' ? `A code to ${to} lets you back in after a wait.${note}` : `Email recovery is off for your wallet.${note}`);
   }
 
   /** Made once it is asked for: it holds what a code opened, for a few minutes and for this page alone. */
@@ -314,7 +316,7 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
     if (order.step === 'ask') {
       const answer = await api().call(IDENTITY_EMBEDDED_WALLET_RECOVERY_START, undefined);
       back.again();
-      return answer.ok ? done('The wait has begun. We told every device of yours.') : notBack(answer);
+      return answer.ok ? done('The waiting period has started. We notified all your devices.') : notBack(answer);
     }
     if (order.step === 'stop') {
       const answer = await api().call(IDENTITY_EMBEDDED_WALLET_RECOVERY_STOP, undefined);
@@ -325,11 +327,11 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
       if (answer.data.opened)
         return refused(
           'stopped_late',
-          'Stopped too late: its code was used already, so a new passkey may open your wallet. If that wasn’t you, move what is in it to another wallet now, and change your password.',
+          'Stopped too late: its code was used already, so a new passkey may open your wallet. Not you? Move its balance to another wallet now and change your password.',
         );
       return done(
         answer.data.stopped
-          ? 'Stopped. No new passkey opens your wallet. If you didn’t ask for it, somebody can sign in as you: change your password now.'
+          ? 'Stopped. No new passkey opens your wallet. If you didn’t request it, someone can sign in as you. Change your password now.'
           : NOTHING_RUNS,
       );
     }
@@ -339,7 +341,7 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
       back.again();
       if (!answer.ok) return notBack(answer);
       stands({ step: 'code', sentTo: answer.data.sentTo });
-      return done(`The code is on its way to ${answer.data.sentTo}.`);
+      return done(`Code sent to ${answer.data.sentTo}.`);
     }
     if (order.step === 'use the code' && !order.code.trim()) return refused('no_code', 'Type the code from the mail.', { field: 'code' });
     const now: BackIn = await (order.step === 'use the code' ? holds.open(order.code.trim().replace(/\s/g, '')) : holds.finish());
@@ -354,7 +356,7 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
     const note = await noted({ with: gone ? 'new passkey' : 'passkey', ...now.passkey });
     await useOurs();
     return done(
-      `Your wallet opens with your new passkey. ${gone ? 'The earlier ones don’t open it any more.' : 'We couldn’t see whether an earlier one still does.'}${note}`,
+      `Your wallet opens with your new passkey. ${gone ? 'Earlier ones no longer open it.' : 'We couldn’t see whether an earlier one still does.'}${note}`,
     );
   }
 

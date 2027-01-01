@@ -18,7 +18,7 @@ export function Group(props: ScreenProps<GroupPart>): JSX.Element {
       <Pane className="gi-pane gi-first" label="The invitation">
         {group ? (
           <>
-            <Asks group={group} isIn={at.isIn} />
+            <Asks group={group} isIn={at.isIn} newer={at.newer} />
             <Join at={at} />
           </>
         ) : (
@@ -28,7 +28,7 @@ export function Group(props: ScreenProps<GroupPart>): JSX.Element {
       {group ? (
         <div className="gi-column">
           <Pane className="gi-pane" label="What a trade costs">
-            <Costs group={group} />
+            <Costs group={group} newer={at.newer} />
           </Pane>
           <Pane className="gi-pane" label="What they see">
             <Sees group={group} />

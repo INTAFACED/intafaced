@@ -1,0 +1,110 @@
+/* The pages for anybody. They wear what the manual wears at its own address: one column, one ink. */
+.op {
+  & > header {
+    & nav {
+      display: flex;
+      gap: 22px;
+      margin-inline-end: auto;
+      & a:first-child {
+        color: inherit;
+        font-weight: 400;
+      }
+      & a[aria-current] {
+        color: var(--ink);
+      }
+    }
+  }
+  & > main {
+    max-width: 1020px;
+    margin: 0 auto;
+    padding: 44px 28px 90px;
+    & > article,
+    & > h1 {
+      max-width: 660px;
+    }
+  }
+  & .op-when {
+    margin-top: 8px;
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.manual .op-parts {
+  margin-top: 30px;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  & > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 20px;
+    align-items: baseline;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--line);
+    & > div {
+      display: grid;
+      & strong {
+        color: var(--ink);
+        font-weight: 560;
+      }
+      & span {
+        color: var(--faint);
+        font-size: 14px;
+        line-height: 20px;
+      }
+    }
+    & > p {
+      grid-column: 1 / -1;
+      margin-top: 4px;
+      color: var(--ink);
+      & small {
+        display: block;
+        color: var(--faint);
+        font-size: 14px;
+        line-height: 20px;
+      }
+    }
+  }
+  & > [data-state='works'] > b {
+    color: #4fdc6c;
+  }
+  & > :is([data-state='partly'], [data-state='down']) > b {
+    color: #ff7a5e;
+  }
+  & > [data-state='unknown'] > b {
+    color: var(--soft);
+  }
+}
+@media (width < 760px) {
+  .op {
+    & > header {
+      gap: 14px;
+      & nav {
+        gap: 16px;
+      }
+      & a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        white-space: nowrap;
+      }
+      & > a:last-child {
+        display: none;
+      }
+    }
+    & > main {
+      padding: 20px 20px calc(48px + env(safe-area-inset-bottom));
+    }
+  }
+}
+.manual .op-facts > li {
+  display: grid;
+  gap: 1px;
+  & + li {
+    margin-top: 14px;
+  }
+}
+.manual .op-ways {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}

@@ -52,13 +52,13 @@ export default {
   'Turn it on again': 'Activarla de nuevo',
   'Set the alert': 'Poner la alerta',
   'Let it wait': 'Dejarla en espera',
-  'Your browser blocks our messages. {allowOf}': 'Tu navegador bloquea nuestros mensajes. {allowOf}',
+  'This browser blocks our notifications. {allowOf}': 'Este navegador bloquea nuestras notificaciones. {allowOf}',
   'Nothing was allowed yet, so nothing reaches you with the app closed.':
     'Aún no se permitió nada, así que no te llega nada con la app cerrada.',
   'No answer.': 'Sin respuesta.',
   'This browser can’t show messages on {hereIs} while the app is closed.':
     'Este navegador no puede mostrar mensajes en {hereIs} mientras la app está cerrada.',
-  'Your browser blocks our messages on {hereIs}. {allowOf}': 'Tu navegador bloquea nuestros mensajes en {hereIs}. {allowOf}',
+  'This browser blocks our notifications on {hereIs}. {allowOf}': 'Este navegador bloquea nuestras notificaciones en {hereIs}. {allowOf}',
   'Orders are switched off for {hereIs}.': 'Las órdenes están desactivadas para {hereIs}.',
   'Alerts are switched off for {hereIs}.': 'Las alertas están desactivadas para {hereIs}.',
   'Tell me here': 'Avisarme aquí',
@@ -70,6 +70,7 @@ export default {
   'Press {a}{b}': 'Pulsa {a}{b}',
   'On newer ones it is behind the three dots': 'En los más nuevos está detrás de los tres puntos',
   'Add to Home Screen': 'Añadir a pantalla de inicio',
+  'On newer ones it is under View More': 'En los más nuevos está en Ver más',
   'Then open INTAFACED from there and sign in': 'Después abre INTAFACED desde ahí e inicia sesión',
   'We keep your place and ask you again there.': 'Guardamos tu lugar y te preguntamos otra vez ahí.',
   'Your browser asks you now: press Allow. No question to see? Press the bell in the address line.':
@@ -104,9 +105,9 @@ export default {
     'Abre Ajustes, luego Notificaciones, luego INTAFACED, y permítelas ahí.',
   'Open Safari’s Settings, then Websites, then Notifications, and allow this page there.':
     'Abre los Ajustes de Safari, luego Sitios web, luego Notificaciones, y permite esta página ahí.',
-  'Press the sign beside the address, then Permissions, and allow Notifications.':
+  'Select the icon beside the address, then Permissions, and allow notifications.':
     'Pulsa el icono junto a la dirección, luego Permisos, y permite las notificaciones.',
-  'Press the sign left of the address and turn Notifications on.':
+  'Select the icon left of the address and allow notifications.':
     'Pulsa el icono a la izquierda de la dirección y activa las notificaciones.',
   'Open Settings, then Notifications, then INTAFACED, and see that they are allowed. A Focus keeps them quiet too.':
     'Abre Ajustes, luego Notificaciones, luego INTAFACED, y comprueba que están permitidas. Un modo de concentración también las silencia.',
@@ -216,10 +217,15 @@ export default {
   'Send {typed} to {short}': 'Enviar {typed} a {short}',
   'Not listed yet': 'Aún no listado',
   'Coins, long and short{a}': 'Monedas, long y short{a}',
-  'Behind trades': 'Detrás de las operaciones',
+  'Margin in use': 'Margen en uso',
   'One coin{a}': 'Una moneda{a}',
   'Sending from {from}': 'Enviando desde {from}',
-  'From trading to your wallet.': 'De trading a tu billetera.',
+  'An address': 'Una dirección',
+  'New address': 'Dirección nueva',
+  'Withdraw to an address': 'Retirar a una dirección',
+  'Pays network fees': 'Paga las comisiones de red',
+  '{coin} pays your wallet’s network fees': '{coin} paga las comisiones de red de tu billetera',
+  'From trading to your wallet or an address.': 'De trading a tu billetera o a una dirección.',
   'Exits not read': 'Salidas sin leer',
   'The largest of {many} trades': 'La mayor de {many} operaciones',
   'Its trades': 'Sus operaciones',
@@ -240,7 +246,6 @@ export default {
   'Amounts and prices here are in dollars. Fill them in again.': 'Aquí las cantidades y los precios van en dólares. Escríbelos otra vez.',
   'Its {word} fired and is still filling.': 'Su {word} se activó y todavía se está ejecutando.',
   'Its {word} can’t be read right now, so it may have one.': 'Ahora no se puede leer su {word}, así que puede tener uno.',
-  'It closes by force before its {word}.': 'Se cierra a la fuerza antes de su {word}.',
   'It has none: all of it can go.': 'No tiene: se puede perder todo.',
   'It has none yet.': 'Aún no tiene.',
   'Several prices{part}, first at {exactWords}.': 'Varios precios{part}, el primero en {exactWords}.',
@@ -257,14 +262,10 @@ export default {
   'without the {exits}': 'sin los {exits}',
   'A coin can only wait for a lower price than now.': 'Una moneda solo puede esperar un precio más bajo que el de ahora.',
   'A coin can only wait for a higher price than now.': 'Una moneda solo puede esperar un precio más alto que el de ahora.',
-  'A coin gets its stop and its target once it is yours: this leaves them out.':
-    'Una moneda recibe su stop y su objetivo cuando ya es tuya: aquí quedan fuera.',
   'Checking what is open in {name}': 'Comprobando qué hay abierto en {name}',
   'It is being read again at this moment.': 'Se está leyendo de nuevo en este momento.',
   'You have no open trade in {name}': 'No tienes ninguna operación abierta en {name}',
   'You have no open trade of your own in {name}': 'No tienes ninguna operación propia abierta en {name}',
-  'How much {name} you have isn’t known now': 'Ahora no se sabe cuánto {name} tienes',
-  'How much {symbol} you have isn’t known now': 'Ahora no se sabe cuánto {symbol} tienes',
   '{leftOut} Try again in a moment.': '{leftOut} Inténtalo de nuevo en un momento.',
   'Long {leverage}×, {whole}, {cash} now.': 'Long {leverage}×, {whole}, {cash} ahora.',
   'Short {leverage}×, {whole}, {cash} now.': 'Short {leverage}×, {whole}, {cash} ahora.',
@@ -391,7 +392,6 @@ export default {
   'It takes a moment.': 'Tarda un momento.',
   'Your account was last read': 'Última lectura de tu cuenta',
   '{leftOut} This may not be all of it.': '{leftOut} Puede que esto no sea todo.',
-  'How much {nameOf} you own isn’t known now': 'Ahora no se sabe cuánto {nameOf} tienes',
   'Your {nameOf} lies in your own wallet': 'Tu {nameOf} está en tu propia billetera',
   'You own no {nameOf}': 'No tienes {nameOf}',
   '{many} {symbol} that could be read': '{many} {symbol} que se pudieron leer',
@@ -399,10 +399,6 @@ export default {
   'Your trades are worth {replace} times what lies in trading': 'Tus operaciones valen {replace} veces lo que hay en trading',
   'What you closed and sold, with funding and fees. What you still hold isn’t in it.':
     'Lo que cerraste y vendiste, con funding y comisiones. Lo que aún tienes no está incluido.',
-  'What you closed and sold, with funding and fees. The fee of buying your {symbol} is in both figures.':
-    'Lo que cerraste y vendiste, con funding y comisiones. La comisión de comprar tu {symbol} está en las dos cifras.',
-  'What you closed and sold, with funding and fees, also the fee of buying the {symbol} you still hold.':
-    'Lo que cerraste y vendiste, con funding y comisiones, también la comisión de comprar el {symbol} que aún tienes.',
   'Trades that ended': 'Operaciones que terminaron',
   'Closed, whole or in part': 'Cerradas, enteras o en parte',
   'What you made on the {join} you sold': 'Lo que ganaste con {join} al vender',
@@ -437,6 +433,8 @@ export default {
   'Fees and what else was booked': 'Comisiones y lo demás que se registró',
   'Your {symbol} trades {made} {words}, costs inside': 'Tus operaciones de {symbol} {made} {words}, costes incluidos',
   'Nothing was booked on {symbol} {words}': 'No se registró nada en {symbol} {words}',
+  'You bought {symbol} {words} and sold none': 'Compraste {symbol} {words} y no vendiste nada',
+  'You bought {symbol} and have sold none': 'Compraste {symbol} y no has vendido nada',
   'The days before': 'Los días anteriores',
   'Your {side}, still open': 'Tu {side}, aún abierto',
   'Your {symbol} {side} has brought you {usd} so far': 'Tu {side} de {symbol} te ha dado {usd} hasta ahora',
@@ -444,14 +442,10 @@ export default {
   'Your {symbol} trades have brought you {usd} so far': 'Tus operaciones de {symbol} te han dado {usd} hasta ahora',
   'Your {symbol} trades have cost you {usd} so far': 'Tus operaciones de {symbol} te han costado {usd} hasta ahora',
   'Funding in a day, at the rate of now': 'Funding en un día, con la tasa actual',
-  'No {symbol} trade of yours is booked. How much of it you own isn’t known now':
-    'No hay ninguna operación tuya de {symbol} registrada. Ahora no se sabe cuánto tienes',
   'You own {many} {symbol}, and no trade of it is booked': 'Tienes {many} {symbol}, y no hay ninguna operación registrada',
   'No {symbol} trade of yours is booked': 'No hay ninguna operación tuya de {symbol} registrada',
   'No {symbol} trade of yours is booked, and you own none': 'No hay ninguna operación tuya de {symbol} registrada, y no tienes nada',
   'Your {symbol} trades {made} in all': 'Tus operaciones de {symbol} {made} en total',
-  'Fees and funding inside. Coins you own stand apart, but the fee of buying them is in both.':
-    'Comisiones y funding incluidos. Las monedas que tienes van aparte, pero la comisión de comprarlas está en los dos.',
   'Fees and funding inside. Coins you own are counted by themselves.':
     'Comisiones y funding incluidos. Las monedas que tienes se cuentan por separado.',
   'Your last trade: {baseOf} {sided}, {usd}': 'Tu última operación: {baseOf} {sided}, {usd}',
@@ -537,8 +531,6 @@ export default {
   'Your idea on {coin}': 'Tu idea en {coin}',
   'its last order has no answer yet': 'su última orden aún no tiene respuesta',
   'what it holds isn’t known now': 'ahora no se sabe lo que tiene',
-  'What trades by itself has money of its own, and the exchange can close what it holds by force too.':
-    'Lo que opera solo tiene dinero propio, y el exchange también puede cerrar a la fuerza lo que tiene.',
   'You have no {kind} trade{where}': 'No tienes ninguna operación {kind}{where}',
   'You have no {kind} trade of your own{where}': 'No tienes ninguna operación {kind} propia{where}',
   '{more} spread orders': '{more} órdenes repartidas',
@@ -587,7 +579,6 @@ export default {
     'Desde ahora, tus operaciones pueden perder unos {usd} en sus stop loss{alone}',
   'What your stop losses cost isn’t known right now': 'Ahora mismo no se sabe lo que cuestan tus stop loss',
   'Your {baseOf} {stopNoun} fired, {goes}': 'El {stopNoun} de tu {baseOf} se activó, {goes}',
-  'Your {baseOf} {side} closes by force before its {stopNoun}': 'Tu {side} de {baseOf} se cierra a la fuerza antes de su {stopNoun}',
   'Your {baseOf} {side} has a {stopNoun} that doesn’t close all of it': 'Tu {side} de {baseOf} tiene un {stopNoun} que no lo cierra todo',
   'None of your trades has a stop loss to count on': 'Ninguna de tus operaciones tiene un stop loss con el que contar',
   'None of your trades has a stop loss that closes all of it': 'Ninguna de tus operaciones tiene un stop loss que la cierre entera',
@@ -595,7 +586,6 @@ export default {
   'what it can lose isn’t known': 'no se sabe lo que puede perder',
   'what its {stopNoun} costs isn’t known': 'no se sabe lo que cuesta su {stopNoun}',
   'its {stopNoun} can’t be read': 'no se puede leer su {stopNoun}',
-  'closed by force before its {stopNoun}': 'se cierra a la fuerza antes de su {stopNoun}',
   'The {symbol} outside trading has no stop loss': 'El {symbol} fuera de trading no tiene stop loss',
   'Your other coins have no stop loss, worth': 'Tus otras monedas no tienen stop loss, por valor de',
   'Your coins have no stop loss, worth': 'Tus monedas no tienen stop loss, por valor de',
@@ -654,7 +644,6 @@ export default {
   'Nothing happens to your money. This is only a look, before fees.': 'A tu dinero no le pasa nada. Solo es una mirada, sin comisiones.',
   ', ends at its stop': ', termina en su stop',
   ', ends at its target': ', termina en su objetivo',
-  'Closed by force': 'Cerrada a la fuerza',
   'Try again in a moment. Nothing happens to your money by asking.':
     'Inténtalo de nuevo en un momento. A tu dinero no le pasa nada por preguntar.',
   'What that does to your trades can’t be counted right now': 'Ahora mismo no se puede calcular qué hace eso con tus operaciones',

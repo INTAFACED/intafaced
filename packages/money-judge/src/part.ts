@@ -44,6 +44,8 @@ export interface Part {
   reads?(): Promise<void>;
   /** What is still under way. Something planned for a day that hasn't come doesn't count, and says so. */
   unsettled(): Promise<string[]>;
+  /** In the evening of one of many days: most of them finish what they began or were asked for today. */
+  finishes?(): Promise<void>;
   /** Nothing goes wrong any more and everybody has the money: they do what somebody would who wants what they bought. */
   catchesUp?(): Promise<void>;
   /**
@@ -54,6 +56,8 @@ export interface Part {
   endedBy?(deal: Deal): Ending | undefined;
   /** One of its services hands this to the network at this moment. */
   handsIn?(deal: Deal): void;
+  /** Days that are built on purpose, without the dice: what the random ones meet once in hundreds. Each fails if it didn't come to what it is about. */
+  readonly scenes?: Readonly<Record<string, () => Promise<void>>>;
   /** All is over, and what it says now has to be all of what happened. */
   last(): Promise<void>;
 }
@@ -70,6 +74,8 @@ export interface PartKind {
    * One line of the built service that is shut outside of our own practice network, and that a day has to have open. Everything else is played as it is built.
    */
   readonly opens?: Change & { readonly name: string };
+  /** The names of its `scenes`. */
+  readonly scenes?: readonly string[];
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;

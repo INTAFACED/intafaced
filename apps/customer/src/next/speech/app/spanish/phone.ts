@@ -21,7 +21,7 @@ export default {
   'Most traded': 'Más operados',
   Unusual: 'Inusual',
   'Your list': 'Tu lista',
-  All: 'Todos',
+  All: 'Todo',
   Coins: 'Monedas',
   Shares: 'Acciones',
   Indexes: 'Índices',
@@ -110,7 +110,6 @@ export default {
   'Counted in dollars. Count in {to}': 'Contado en dólares. Contar en {to}',
   'Counted in {unit}. Count in dollars': 'Contado en {unit}. Contar en dólares',
   'Counted in {unit}. Count in {to}': 'Contado en {unit}. Contar en {to}',
-  'At a price': 'A un precio',
   'It waits until the price is there. Nothing is traded before that.': 'Espera hasta que el precio llegue. Antes no se opera nada.',
   'The market is already at this price, so it trades at once.': 'El mercado ya está en este precio, así que se ejecuta al instante.',
   'Your open trades aren’t up to date. Check again in a moment.':
@@ -164,8 +163,6 @@ export default {
   'Add margin': 'Añadir margen',
   'Take out': 'Sacar',
   'Its margin': 'Su margen',
-  'This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its liquidation away.':
-    'Esta operación comparte el margen de toda tu cuenta, así que todo tu dinero libre ya la respalda. Más dinero en la cuenta aleja su liquidación.',
   'Take margin out': 'Retirar margen',
   'Put into this trade': 'Poner en esta operación',
   'Take out of this trade': 'Sacar de esta operación',
@@ -222,7 +219,6 @@ export default {
   'before fees': 'antes de comisiones',
   'Loading positions…': 'Cargando posiciones…',
   'Positions unavailable. Connect this wallet for trading.': 'Posiciones no disponibles. Conecta esta billetera para operar.',
-  'They can’t be read right now. They may still be open.': 'Ahora no se pueden leer. Pueden seguir abiertas.',
   'This account': 'Esta cuenta',
   'one coin and dollars': 'una moneda y dólares',
   '{length} coins and dollars': '{length} monedas y dólares',
@@ -232,7 +228,7 @@ export default {
   'An order was received': 'Se recibió una orden',
   '{length} orders were received': 'Se recibieron {length} órdenes',
   'Could not save the limit right now.': 'Ahora no se pudo guardar el límite.',
-  'Last {stopNoun}': 'Último {stopNoun}',
+  'Last stop loss': 'Último stop loss',
   'Needs you': 'Te necesita',
   Later: 'Más tarde',
   'Set a daily loss limit of ${confirmMost}{begins}. Closing always works.':
@@ -408,17 +404,12 @@ export default {
   'Due in (days)': 'Vence en (días)',
   'Save reminder': 'Guardar recordatorio',
   'Save bill': 'Guardar factura',
-  'Rent or another bill coming up? Add it and it counts as safe money until it’s paid.':
-    '¿Se acerca el alquiler u otra factura? Añádela y cuenta como dinero a salvo hasta que se pague.',
   'Add bills due in the next 45 days so orders warn before putting them short.':
     'Añade las facturas de los próximos 45 días para que las órdenes avisen antes de dejarlas sin fondos.',
   'Remove {name}': 'Quitar {name}',
   '+ Add bill': '+ Añadir factura',
-  'Choose how much money to keep separate from trading.': 'Elige cuánto dinero mantener separado del trading.',
   'Keep separate': 'Mantener separado',
   'Must stay safe': 'Debe quedar a salvo',
-  'We can’t check how much of your safe money is outside trading right now.':
-    'Ahora no podemos comprobar cuánto de tu dinero a salvo está fuera de trading.',
   'All of it {placeWord}.': 'Todo {placeWord}.',
   '{a} of it is still in trading.': '{a} siguen en trading.',
   '— {a} short.': '— faltan {a}.',
@@ -503,6 +494,7 @@ export default {
   'Est. fee': 'Comisión est.',
   'You get': 'Recibes',
   'Stop loss {priced} · Est. loss': 'Stop loss {priced} · Pérdida est.',
+  'Take profit {priced} · Est. PnL': 'Take profit {priced} · PnL est.',
   'If SL fills at {priced}': 'Si el SL se ejecuta a {priced}',
   'The whole trade at its stop losses': 'Toda la operación en sus stop losses',
   'At all take profits, estimated from now': 'En todos los take profits, estimado desde ahora',
@@ -510,14 +502,13 @@ export default {
   'Liq. price': 'Precio de liq.',
   'once it fills': 'cuando se ejecute',
   'Send to this address': 'Enviar a esta dirección',
-  'No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.':
+  'No response yet. It may have gone out, so it isn’t sent again. Check Activity.':
     'Sin respuesta todavía. Puede haber salido, así que no se envía de nuevo. Mira en Actividad.',
   'Look once, then hold to send': 'Mira una vez y luego mantén pulsado para enviar',
-  'An amount changed since you looked. Look again.': 'Un importe cambió desde que miraste. Mira de nuevo.',
   'Takes about': 'Tarda unos',
   '{base} liquidation moves to': 'La liquidación de {base} pasa a',
   'It goes as': 'Sale como',
-  'Agree to the line above first.': 'Acepta primero la línea de arriba.',
+  'Accept the line above first.': 'Acepta primero la línea de arriba.',
   'Move {exact} from trading first': 'Mueve primero {exact} desde trading',
   'Hold to send {amountIs}': 'Mantén pulsado para enviar {amountIs}',
   'Hold to withdraw {amountIs}': 'Mantén pulsado para retirar {amountIs}',
@@ -525,7 +516,7 @@ export default {
   'Hold to bring all of it': 'Mantén pulsado para traerlo todo',
   'Hold to bring {amount}': 'Mantén pulsado para traer {amount}',
   'What happens then': 'Qué pasa después',
-  'No answer yet. It may be sold, so it isn’t sent again. Look under Activity.':
+  'No response yet. It may be sold, so it isn’t sent again. Check Activity.':
     'Sin respuesta todavía. Puede estar vendido, así que no se envía de nuevo. Mira en Actividad.',
   'Look once, then hold to sell': 'Mira una vez y luego mantén pulsado para vender',
   'Reading the price…': 'Leyendo el precio…',

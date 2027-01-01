@@ -46,8 +46,8 @@ const ORDER: Record<OrderView['state'], WalletState> = {
   refused: 'refused',
 };
 const CALLED_BACK =
-  'It was called back, but somebody who had it already could still trade it until its time is over. Until then its money counts as needed. Make certain that it can’t trade, and that ends too.';
-export const TAKES_BACK = 'It can’t trade any more, but for about a quarter of an hour the network can still take that back.';
+  'Cancelled, but whoever already has it could still fill it until it expires. Until then its amount stays reserved. Cancel it on the network to end that.';
+export const TAKES_BACK = 'It can no longer fill. The network can still reverse that for about 15 minutes.';
 /**
  * Whether the network can't take it back any more. A service that doesn't say so yet leaves an end open, for as long as the order could have lasted and
  * some minutes more: nobody reads "stopped" about one that still trades.
@@ -87,7 +87,7 @@ export function ofOrder(desk: DeskView, o: OrderView, now: number, v: WalletView
           ? o.note
           : TAKES_BACK
         : is === 'ended' && !final
-          ? 'Its time is over. In about a quarter of an hour it is certain that it didn’t trade.'
+          ? 'Expired. In about 15 minutes it is certain that it didn’t fill.'
           : says.words,
     ...(state === 'waits' && says.stuck ? { stuck: says.stuck } : {}),
     ...(o.state === 'stored' && !may ? { unsent: true as const } : {}),
@@ -180,18 +180,17 @@ const RANK = (x: WalletOrder): number =>
           ? 3
           : 2;
 /** `allows`: its permission was given already. Nothing takes that back by itself. */
-const ALLOWS =
-  ' Your wallet already allows money to be taken for it. Once you put it away, take that back where you see what your wallet allows.';
+const ALLOWS = ' Your wallet already allows money for it. After you discard it, revoke that under Permissions.';
 export const halfWay = (allows: boolean): string =>
-  `It stopped before the end. Nothing was ordered, and your money is still in your wallet. Go on where it stopped, or put it away.${allows ? ALLOWS : ''}`;
+  `Not placed yet. Nothing was ordered, and your money is still in your wallet. Continue or discard it.${allows ? ALLOWS : ''}`;
 /** Of one that a transaction places, and that this page knows only from our service: it may be on its way. */
 const NOT_SEEN =
-  'It isn’t set up so far. The network shows no order of it, and your money is still in your wallet. If something of your wallet is still on its way, wait for that first. Then go on where it stopped, or put it away.';
+  'Not set up yet. The network shows no such order, and your money is still in your wallet. If your wallet has a pending transaction, wait for it. Then continue or discard it.';
 /** Whoever has it open there can still say yes, and nobody can call that back from here. */
 const OPEN =
-  'This order is still open in a wallet, maybe on your other device. Finish it there, or put it away. Whatever you confirmed there before can still arrive.';
+  'This order is still waiting in a wallet, maybe on your other device. Finish it there or discard it. Anything you already confirmed there can still arrive.';
 const TOO_OLD =
-  'It stopped before the end. Nothing was ordered, and your money is still in your wallet. Its price is from back then, so put it away and order it anew if you still want it.';
+  'Not placed. Nothing was ordered, and your money is still in your wallet. Its price is outdated, so discard it and place a new one if you still want it.';
 const DAYS: Readonly<Record<number, Every>> = { 1: 'day', 7: 'week', 30: 'month' };
 /** What they asked for back then. Null: this app never asks for one like it. */
 export function askOf(desk: DeskView, b: BegunView): WalletAsk | null {

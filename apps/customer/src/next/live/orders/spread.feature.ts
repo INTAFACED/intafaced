@@ -20,7 +20,7 @@ export default {
     'Full market exits stop spreads. Partial and limit closes may leave them running. Stopping keeps fills and their stop.',
     'Protected pieces fill with a shared or individual stop. Position stops alone don’t cover future fills.',
   ],
-  note: 'Runs with browser closed. Forms show slippage above fees.',
+  note: 'Runs with browser closed. Removing its stop ends it. Forms show slippage above fees.',
   reads: ['price', 'balance', 'permission', 'protection'],
   changes: ['position', 'order'],
   on: {
@@ -29,6 +29,7 @@ export default {
   },
   code: [
     'apps/customer/src/next/base/spread.ts#spreadsIn',
+    'apps/customer/src/next/base/spread-orders.ts#scheduledOrders',
     'apps/customer/src/next/ui/columns/home.tsx#soon',
     'apps/customer/src/next/ui/glass/stage-told.ts#ordersIn',
     'apps/customer/src/next/live/orders/still-trades.ts#scheduled',
@@ -42,7 +43,7 @@ export default {
   marks: [
     'ownSpreads',
     'spreadsIn',
-    'spreadWords',
+    'scheduleWords',
     'spreadSize',
     'spreadStopsByPiece',
     'TRADE_SPREAD_START',

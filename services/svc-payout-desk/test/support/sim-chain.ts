@@ -96,7 +96,11 @@ export class SimChain {
   /** Every payout whose block was dropped, by its number on the chain, and how often. */
   readonly dropped = new Map<Hex, number>();
   private branch = 0;
-  private clock = 1_800_000_000n;
+  /**
+   * A day ahead of this computer. The service reads how old its newest block is by its own clock, and the time in here goes by with the blocks alone: behind
+   * it, every test would begin with a chain that has stood still. A fixed day, as it was before, comes sooner or later.
+   */
+  private clock = BigInt(Math.floor(Date.now() / 1000) + 86_400);
 
   constructor(private readonly relayer: Address) {
     this.mine();

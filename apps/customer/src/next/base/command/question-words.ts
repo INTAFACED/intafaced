@@ -1,14 +1,24 @@
 /** A question only reads. Never send its words through the order parser, even as a speech alternative. */
 import { START, soundsLikeQuestion } from './shared-words.ts';
 
+/** "What happened overnight?" asks what was, and not whether the night ahead is safe. */
+const LAST_NIGHT =
+  /^(?:did )?(?:what|anything|something) (?:happen(?:ed|s)?|changed?)(?: (?:here|to my (?:trades?|positions?|account)))? (?:overnight|last night|during the night|in the night)\W*$/i;
 /** "What happened while I was away?", "What did I miss?": what became of everything since they left. */
 export const asksMissed = (text: string): boolean =>
-  /\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what(?: is|['’]?s) new\W*$/i.test(text.trim());
+  /\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what(?: is|['’]?s) new\W*$/i.test(text.trim()) ||
+  LAST_NIGHT.test(text.trim());
 /** "What comes next?", "Was kommt als Nächstes?": what will happen by itself, as Home lists it. Never what a price or a coin will do. */
 export const asksNext = (text: string): boolean =>
   /^(?:upcoming|comes next|what(?: (?:comes|happens|is(?: coming| happening)?)|['’`]?s(?: coming| happening)?)(?: up)? next|was (?:kommt|passiert|geschieht|ist)(?: jetzt)? als (?:n(?:ä|a\u0308|ae|a)chstes))[\s?!.]*$/i.test(
     text.trim(),
   );
+
+/** "Should I buy btc?", "What should I buy?", "Is now a good time to sell?": nobody can say it, and that is the answer. */
+export const asksAdvice = (text: string): boolean =>
+  /^(?:(?:so|ok|hey|and),? )?(?:(?:what|which|when|how much)\b(?: [\w-]+){0,3} )?(?:should|shall) (?:i|we) (?:(?:still|now|just|rather|better) )*(?:buy|sell|long|short|close|hold|trade)\b|^(?:is|would) (?:it|now|this|today)\b.{0,20}\b(?:good|right|bad|best|smart|better) (?:time|moment|idea|day)?\s?to (?:buy|sell|long|short|close|trade)\b|^would you (?:still )?(?:buy|sell|long|short)\b/i.test(
+    text.trim(),
+  ) && !/\b(?:sleep|laptop|computer|browser|tab|app)\b/i.test(text);
 
 /** What a week can bring or cost, as a verb or by its name. A stop loss is an order, and no result. */
 const SUM = String.raw`(?:earn|make|lose|win|gain|pay|owe|cost|net|pocket|be (?:up|down|ahead|charged)|(?:end up|come out|finish) ahead|(?:end|finish|come out) (?:up|down)|break even|bring in|take home)`;
@@ -116,6 +126,8 @@ export interface Question {
   /** Only answer with a bare yes/no for positively phrased checks. */
   direct?: boolean;
   currency?: boolean;
+  /** What they should do was asked. */
+  advice?: true;
   limits?: boolean;
   /** Only what lies in the trading account was asked for, and not everything they have. */
   trading?: true;
@@ -224,7 +236,9 @@ export const asksMarkets = (text: string): boolean =>
 const TRADING = /\b(trad(?:e|es|ing)|futures|perps?|equity|handel\w*)\b/;
 
 export function questionOf(text: string): Question | null {
-  if (!text.trim() || text.length > 512) return null;
+  if (!text.trim() || text.length > 512 || LAST_NIGHT.test(text.trim())) return null;
+  // What they keep apart, by its name on the screen, and not "am I safe".
+  if (/^safe money[?.!]?$/i.test(text.trim())) return null;
   const raw = text
     .toLowerCase()
     .normalize('NFD')
@@ -268,6 +282,7 @@ export function questionOf(text: string): Question | null {
   const asking = START.test(t) || text.includes('?');
   if (/\b(euros?|eur|gbp|pounds?|rupiah|jpy|yen)\b/.test(t)) return asking ? { ...q('unknown'), currency: true } : null;
   if (/\bmorgen\b/.test(t) && !/\b(bis morgen|reinschau\w*)\b/.test(t)) return q('unknown');
+  if (asksAdvice(text)) return { ...q('unknown'), advice: true };
   if (UNSUPPORTED.test(t)) return asking || de ? q('unknown') : null;
   if (
     /\b(should i|would you|will you|would it|can i|could i) (buy|sell|short|long|close|send|trade)\b/.test(t) &&

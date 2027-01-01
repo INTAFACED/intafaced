@@ -27,6 +27,7 @@ import {
   verifyTypedData,
   type Address,
   type Hex,
+  type PrivateKeyAccount,
   type PublicClient,
   type TransactionReceipt,
 } from 'viem';
@@ -35,6 +36,7 @@ import type { Settings } from './env.js';
 
 const TOKEN_ABI = parseAbi([
   'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
   'event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)',
   'function name() view returns (string)',
   'function version() view returns (string)',
@@ -170,12 +172,12 @@ export class Network {
     return new Network(client, at, { dollars: domain, poolIs: pool === null ? PRACTICE_POOL_DOMAIN : await poolIs(client, { pool, at }) });
   }
 
-  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
-  async practise(who: readonly Address[]): Promise<void> {
+  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It takes keys of ours, never an address. */
+  async practise(who: readonly PrivateKeyAccount[]): Promise<void> {
     const version = await this.client.request({ method: 'web3_clientVersion' });
     if (!/^anvil\//i.test(version)) throw new Error('savings.practice_refused: that node is no practice network');
     const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });
-    for (const address of who)
+    for (const { address } of who)
       if ((await this.client.getBalance({ address })) < parseEther('10')) await anvil.setBalance({ address, value: parseEther('1000') });
   }
   /** Whether anything is at this address, as of this block. */
@@ -236,6 +238,26 @@ export class Network {
       abi: TOKEN_ABI,
       functionName: 'balanceOf',
       args: [who],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
+  /** Whether the dollars have taken this number of a payment from their wallet, as of this block. */
+  isPaid = (who: Address, pays: Hex, at: Pick<Block, 'hash'>): Promise<boolean> =>
+    this.client.readContract({
+      address: this.at.token,
+      abi: TOKEN_ABI,
+      functionName: 'authorizationState',
+      args: [who, pays],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
+  /** How many shares the pool takes for exactly so many dollars, rounded up. Interest makes it fewer, and only a loss makes it more. */
+  costs = (pool: Address, units: bigint, at: Pick<Block, 'hash'>): Promise<bigint> =>
+    this.client.readContract({
+      address: pool,
+      abi: PRACTICE_POOL_ABI,
+      functionName: 'previewWithdraw',
+      args: [units],
       blockHash: at.hash,
       requireCanonical: true,
     });

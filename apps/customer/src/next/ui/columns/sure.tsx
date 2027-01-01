@@ -66,7 +66,8 @@ import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { useSafeNote } from './alone.ts';
 import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
-import { takeReview } from '../../base/warm-review.ts';
+import { useResized } from '../../base/use-resized.ts';
+import { openReview } from '../../base/warm-review.ts';
 import { leftFor, useHeard } from './left.ts';
 import { keepTyped } from './typed.ts';
 import { askReview } from './ask-review.ts';
@@ -111,12 +112,13 @@ export function entryReview(d: Draft, m: Market | null, b: string, cuts?: string
   return { title: `${heading} · Limit order`, lead: d.price ? `${action} at ${at(d.price)} or ${buy ? 'lower' : 'higher'}.` : '' };
 }
 export function priceIs(d: Draft, v: Preview): string {
+  const limit = 'lasts' in d && d.lasts === 'maker only' ? 'Limit price, post only' : 'Limit price';
   if (d.do === 'open' && d.spread) return 'Current estimate';
   if (d.do === 'open' && v.price) {
     if (d.kind === 'market' && d.when && cmp(v.price, d.when) === 0) return 'Trigger price';
-    if (d.kind === 'limit' && d.price) return cmp(v.price, d.price) === 0 ? 'Limit price' : 'Est. fill';
+    if (d.kind === 'limit' && d.price) return cmp(v.price, d.price) === 0 ? limit : 'Est. fill';
   }
-  return 'kind' in d && d.kind === 'limit' && v.worst === null ? 'Limit price' : 'Est. fill';
+  return 'kind' in d && d.kind === 'limit' && v.worst === null ? limit : 'Est. fill';
 }
 /** What reaches him once all of a coin's order has gone through, every fee taken off. */
 export const arrives = (x: NonNullable<Preview['arrives']>): string =>
@@ -378,7 +380,7 @@ export function useWatchBook(market: MarketId | null): void {
 }
 const UNANSWERED_ORDER: Outcome = {
   result: 'unanswered',
-  words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.',
+  words: 'No response yet. It may have gone out, so it isn’t sent again. Check your orders.',
 };
 export function sendReviewed(
   plug: Plug,
@@ -479,7 +481,8 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', undefined, none ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', undefined, none ?? undefined);
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -532,6 +535,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
             {x}
           </Words>
         ))}
+        {size ? <Words>{size}</Words> : null}
         {takesAway(v) ? <Words warn>{takesAway(v)}</Words> : null}
         {v?.problems.map((p) => (
           <Words key={p.words} warn>
@@ -721,7 +725,7 @@ export function useLost(
     words: all ? atOnce : pending,
     told,
     name: all ? 'There is an answer now' : told.length && !market ? 'Not every answer is here yet' : 'No answer yet',
-    sub: all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'We are finding out',
+    sub: all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'Unconfirmed',
   };
 }
 /**

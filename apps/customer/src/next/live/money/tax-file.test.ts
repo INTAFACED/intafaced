@@ -310,7 +310,7 @@ describe('the tax report', () => {
         for (const sale of salesOf(moved, method)) {
           expect(sumOf(sale.took.map((one) => one.many))).toBe(sale.many);
           const own = sub(sale.proceeds!, sumOf(sale.took.map((one) => one.cost!)));
-          if (method === 'average') expect(own).toBe(made.get(sale.id));
+          if (method === 'average') expect(own).toBe(made.get(sale.id)?.made);
           sum = add(sum, own);
         }
         return sum;

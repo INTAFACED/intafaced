@@ -28,6 +28,7 @@ import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { registerSigningDoor } from './embedded-wallet/signing-door.js';
+import { closesForThem } from './embedded-wallet/closing-approval.js';
 import { coinsIn, leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
 import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
@@ -50,7 +51,7 @@ import { keeperClient } from './keeper/look.js';
 import { ownAccount, postgresOwnAccounts } from './keeper/own-account.js';
 import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
-import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
+import { freezeFromSetting, stopFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
@@ -193,6 +194,7 @@ const protectedAccountUses = protectedAccountUse({
   whileFrozen: whileFrozen({
     // Also the security lock, and an account that we froze.
     freeze: { frozen: async (userId) => (await pauses.paused(userId)).now },
+    stop: stopFromSetting({ needed: keepers.size > 0, url: env.LEDGER_URL }),
     peopleOf: postgresPeopleOf(db.sql),
   }),
   whichWallet: whichWallet({ made: (userId) => madeWallets(userId), all: (userId) => heldWallets(userId) }),
@@ -208,6 +210,11 @@ const staysHere = whilePaused({
   keeperOn: (chainId) => keepers.get(chainId),
   tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || protectedAccountUses.tightens(call),
   keptBack: protectedAccountUses.keptBack,
+  closesFor: closesForThem({
+    url: env.TRADE_URL,
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+  }),
   pays: whatLeaves({
     ...leaves,
     keeperOn: (chainId) => keepers.get(chainId),

@@ -29,6 +29,30 @@ export interface DayOptions {
   readonly live?: (line: string) => void;
   /** How bad the network is. `any`: by the seed, never worse than on a usual day. */
   readonly network?: 'any' | 'calm' | 'ordinary' | 'rare';
+  /** One of the scenes of a part, in place of the random steps. Nothing goes wrong in it but what it does itself. */
+  readonly scene?: string | undefined;
+  /** More than the four of an ordinary day. */
+  readonly people?: number;
+  /** So many days in a row, each with `steps` of its own. In the evening nothing goes wrong, and the night is a day long. */
+  readonly nights?: number;
+  readonly evening?: (one: NetworkEvening) => void;
+}
+/** What the network holds in one evening, in millionths of a dollar. */
+export interface NetworkEvening {
+  readonly day: number;
+  readonly date: string;
+  /** In the wallets of everybody here. */
+  readonly have: string;
+  /** In links that nobody has collected yet. */
+  readonly waits: string;
+  /** Everything that anybody was ever given. The two before it are as much. */
+  readonly came: string;
+  readonly payments: number;
+  /** Still under way, or planned. */
+  readonly open: number;
+  readonly starts: number;
+  readonly wrong: number;
+  readonly ms: number;
 }
 export interface Day {
   readonly seed: number;
@@ -59,7 +83,8 @@ const MIXES: Readonly<Record<'calm' | 'ordinary' | 'rare', Omit<ProviderOptions,
 export const playDay = (options: DayOptions): Promise<Day> => by(options.clock, () => play(options));
 async function play(options: DayOptions): Promise<Day> {
   const began = performance.now();
-  const { seed, steps, clock } = options;
+  const { seed, clock, scene } = options;
+  const steps = scene === undefined ? options.steps : 0;
   const dice = new Dice(`day ${seed}`);
   const world = new World({ chainId: 84532, speed: 'brisk', seed, start: Math.floor(clock.now / 1000) });
   world.onTime = (ms) => clock.reaches(ms);
@@ -68,7 +93,11 @@ async function play(options: DayOptions): Promise<Day> {
   const book = new Book(world, usdc, vault);
   book.live = options.live ?? null;
   const people = new People(String(seed), betweenServices(seed));
-  const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
+  const names =
+    options.people === undefined ? ['ada', 'ben', 'cleo', 'dan'] : Array.from({ length: options.people }, (_, i) => `p${i + 1}`);
+  const all = names.map((name) => people.add(name));
+  /** So many do something at the same moment. */
+  const busy = Math.max(1, Math.round(all.length / 8));
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
   const services = new Map<string, string>();
@@ -91,7 +120,8 @@ async function play(options: DayOptions): Promise<Day> {
   };
   book.power = (): { on: boolean; starts: number } => power('svc-money');
 
-  const kind = options.network === undefined || options.network === 'any' ? dice.one(['calm', 'ordinary'] as const) : options.network;
+  const { network: how = 'any' } = options;
+  const kind = scene !== undefined ? 'calm' : how === 'any' ? dice.one(['calm', 'ordinary'] as const) : how;
   const providers: Provider[] = [];
   const stations: Station[] = [];
   const heads: number[] = [];
@@ -105,7 +135,7 @@ async function play(options: DayOptions): Promise<Day> {
   for (const { kind: part } of options.parts) services.set(part.service, `http://127.0.0.1:${await freePort()}`);
   for (const { kind: part, folder: home, database } of [...options.parts].sort((a, b) => asksOf(a) - asksOf(b))) {
     const own: Station[] = [];
-    for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
+    for (let left = scene === undefined && dice.chance(0.3) ? 2 : 1; left > 0; left--) {
       const i = stations.length;
       const first = own.length === 0 ? services.get(part.service) : undefined;
       const url = first ?? `http://127.0.0.1:${await freePort()}`;
@@ -245,8 +275,18 @@ async function play(options: DayOptions): Promise<Day> {
     await world.blocks(16);
     await Promise.all(stations.map((s) => s.start()));
     book.live?.('the service runs');
-    await everyPart((part) => part.begins());
-    for (let i = 1; i <= steps; i++) {
+    if (scene === undefined) await everyPart((part) => part.begins());
+    else {
+      const plays = parts.flatMap((part) => part.scenes?.[scene] ?? []);
+      if (plays.length !== 1) throw new Error(`${plays.length} parts of this day have a scene called ${scene}`);
+      for (const part of parts) part.front.faults = false;
+      // The others begin as on any day: whoever keeps the promises says nothing before every part has told it of its own.
+      for (const part of parts) if (part.scenes?.[scene] === undefined) await part.begins();
+      for (const play of plays) await play();
+      await everyPart((part) => part.looks());
+      book.look();
+    }
+    const step = async (i: number): Promise<void> => {
       book.step = i;
       book.live?.(`step ${i}`);
       const station = dice.one(stations);
@@ -255,7 +295,7 @@ async function play(options: DayOptions): Promise<Day> {
         station.plan(planned);
         book.say(`(the ${planned.what} goes at ${planned.at} ${planned.nth}, ${planned.side})`);
       }
-      const at = dice.chance(0.3) ? dice.whole(2, 4) : 1;
+      const at = busy * (dice.chance(0.3) ? dice.whole(2, 4) : 1);
       await Promise.all([...Array.from({ length: at }, act), dice.chance(0.25) ? network() : null]);
       if (dice.chance(0.4)) await everyPart((part) => part.front.arrive(2));
       // Nobody changes their name while somebody is writing to them: what they meant then would be anybody's guess.
@@ -273,18 +313,64 @@ async function play(options: DayOptions): Promise<Day> {
       }
       await everyPart((part) => part.looks());
       book.look();
+    };
+    const calms = async (): Promise<void> => {
+      book.say('nothing goes wrong any more');
+      for (const part of parts) part.front.faults = false;
+      world.full = false;
+      people.freezes = 'fine';
+      for (const provider of providers) provider.calm = true;
+      for (const s of stations) s.plan(null);
+      for (const s of stations) await starts(s);
+      await everyPart((part) => part.front.arrive());
+    };
+    /** Whatever is under way has its time. What still is then goes on tomorrow: it has to end by the last day, and not by tonight. */
+    const evening = async (day: number, began: number, wrong: number): Promise<void> => {
+      await calms();
+      await everyPart(async (part) => part.finishes?.());
+      let open: string[] = [];
+      for (const end = performance.now() + 20_000; performance.now() < end;) {
+        await world.blocks(16);
+        await rounds();
+        open = (await Promise.all(parts.map((part) => part.unsettled()))).flat();
+        if (open.every((what) => what.includes(' is planned'))) break;
+      }
+      book.isStill = (await rounds()) && (await rounds()) && (await rounds());
+      if (book.isStill) await everyPart(async (part) => part.reads?.());
+      book.isStill = false;
+      book.look();
+      const sum = (some: readonly bigint[]): bigint => some.reduce((a, b) => a + b, 0n);
+      const have = sum([...all, ...people.guests].map((h) => usdc.units(h.address)));
+      const waits = usdc.units(vault.address);
+      const came = book.given;
+      book.must('1 once', have + waits === came, () => `people have ${usd(have)} and ${usd(waits)} waits in links: ${usd(came)} came in`);
+      options.evening?.({
+        day,
+        date: new Date(clock.now).toISOString().slice(0, 10),
+        have: `${have}`,
+        waits: `${waits}`,
+        came: `${came}`,
+        payments: book.deals.filter((deal) => book.moved(deal).length > 0).length,
+        open: open.length,
+        starts: stations.reduce((n, s) => n + s.starts, 0),
+        wrong: book.complaints.length - wrong,
+        ms: Math.round(performance.now() - began),
+      });
+      for (const part of parts) part.front.faults = true;
+      for (const provider of providers) provider.calm = false;
+      await world.jump(86_400 + 47 * 60);
+      book.say('a night goes by');
+    };
+    const nights = options.nights ?? 1;
+    for (let day = 1; day <= nights; day++) {
+      const [began, wrong] = [performance.now(), book.complaints.length];
+      for (let i = 1; i <= steps; i++) await step((day - 1) * steps + i);
+      if (options.nights !== undefined) await evening(day, began, wrong);
     }
 
-    book.step = steps + 1;
-    book.say('nothing goes wrong any more');
-    for (const part of parts) part.front.faults = false;
-    world.full = false;
-    people.freezes = 'fine';
+    book.step = nights * steps + 1;
     for (const one of all) if (one.frozen.now) people.freeze(one, false);
-    for (const provider of providers) provider.calm = true;
-    for (const s of stations) s.plan(null);
-    for (const s of stations) await starts(s);
-    await everyPart((part) => part.front.arrive());
+    await calms();
     // Blocks are taken back once more, and then the network stands still. Whatever arrived in one of them has to be said anew by now.
     const end = new Dice(`day ${seed} end`);
     if (world.replaceable > 1) {
@@ -368,14 +454,17 @@ const handed = (providers: readonly Provider[]): string =>
 
 /** So long, and so often looked at from beginning to end, before something that doesn't move is called stuck: on a full machine one look can take many seconds. */
 const [QUIET_MS, QUIET_LOOKS, MOST_MS] = [15_000, 10, 180_000];
+/** And so long altogether: where always something more is planned, that never ends by itself. */
+const LAST_MS = 1_800_000;
 /** Time goes on until nothing is under way any more. It may take the service as long as it says it does, and not for ever. */
 async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; rounds: () => Promise<boolean> }): Promise<void> {
   const { world } = book;
   let left: string[] = [];
-  let [since, looks] = [performance.now(), 0];
+  const began = performance.now();
+  let [since, looks] = [began, 0];
   const isStuck = (): boolean => {
     const ms = performance.now() - since;
-    return ms > MOST_MS || (ms > QUIET_MS && looks >= QUIET_LOOKS);
+    return performance.now() - began > LAST_MS || ms > MOST_MS || (ms > QUIET_MS && looks >= QUIET_LOOKS);
   };
   while (!isStuck()) {
     await world.blocks(16);

@@ -1,7 +1,7 @@
 /** A statement explains a change in free cash, not a change in net worth. A bill changes free cash when reserved. */
 import { dec, str, sumOf, ZERO } from '../../../data/decimal';
 import { centsDown, centsNear } from '../../base/cents.ts';
-import type { CashDay, CashLine } from '../../plug/cash-day';
+import type { CashDay, CashLine, CashMoves } from '../../plug/cash-day';
 import type { Moved } from './moved';
 
 type Point = { block: string; at: string; wallet: string; worth: string };
@@ -31,7 +31,7 @@ type SpendingDay =
     };
 
 type Movement = Pick<Moved, 'id' | 'words' | 'at' | 'legs' | 'proof' | 'state' | 'on' | 'where' | 'to' | 'kind'>;
-type Result = { why: string } | { statement: CashDay };
+type Result = { why: string } | { statement: CashDay } | { moves: CashMoves };
 const DAY = 86_400_000;
 const names: Readonly<Record<string, string>> = {
   came: 'Came into Spending',
@@ -74,22 +74,24 @@ export function cashRecord(
   const within = (at: number) => at >= start && at < end;
   // Only the bank can confirm that this person has no Spending account.
   if (!bank || (bank.held ? bank.day !== day : bank.noAccount !== true)) return { why: 'Spending history is unavailable.' };
-  if (!chain || chain.day !== day || !chain.opens || !chain.closes || chain.earned === null)
-    return { why: 'Wallet and savings history is unavailable.' };
+  if (!chain || chain.day !== day || !chain.closes) return { why: 'Wallet and savings history is unavailable.' };
   const through = Date.parse(chain.closes.at);
   const block = BigInt(chain.closes.block);
   if (!Number.isFinite(through)) return { why: 'The wallet’s latest reading has no time.' };
   if (!activity) return { why: 'Wallet activity is unavailable.' };
   const first = bank.held ? dec(bank.opening) : ZERO,
     last = bank.held ? dec(bank.closing) : ZERO;
-  const oldWallet = dec(chain.opens.wallet),
+  // Null: nobody can read that midnight any more. It is never worked out from the moves, so such a day has no total.
+  const began = chain.opens && chain.earned !== null ? { ...chain.opens, earned: chain.earned } : null;
+  const oldWallet = began && dec(began.wallet),
     wallet = dec(chain.closes.wallet),
-    oldSavings = dec(chain.opens.worth),
+    oldSavings = began && dec(began.worth),
     savings = dec(chain.closes.worth),
-    earned = dec(chain.earned);
+    earned = began && dec(began.earned);
   if (first === null || last === null || first < ZERO || last < ZERO) return { why: 'Spending balances are unavailable.' };
-  if (oldWallet === null || wallet === null || oldWallet < ZERO || wallet < ZERO) return { why: 'The wallet balance is unavailable.' };
-  if (oldSavings === null || savings === null || earned === null || oldSavings < ZERO || savings < ZERO)
+  if (wallet === null || wallet < ZERO || (began && (oldWallet === null || oldWallet < ZERO)))
+    return { why: 'The wallet balance is unavailable.' };
+  if (savings === null || savings < ZERO || (began && (oldSavings === null || oldSavings < ZERO || earned === null)))
     return { why: 'Savings balances are unavailable.' };
   // The exchange can date a withdrawal before midnight and its delivery afterwards.
   // Use the network receipt for the day and time of the wallet leg.
@@ -99,7 +101,8 @@ export function cashRecord(
   const transfers = new Map<string, Movement[]>();
   let bankChange = ZERO,
     walletChange = ZERO,
-    savedChange = ZERO;
+    savedChange = ZERO,
+    hadSavings = savings > ZERO;
   const duplicate = { why: 'A payment appears twice. Checking Activity again.' };
   for (const m of activity) {
     if (m.on && m.on !== network) continue;
@@ -122,6 +125,7 @@ export function cashRecord(
     if (m.state !== 'done' && (w !== ZERO || s !== ZERO)) return { why: 'Waiting for a wallet transfer to settle.' };
     walletChange += w;
     savedChange += s;
+    hadSavings ||= s !== ZERO;
     if (w + s !== ZERO)
       entries.push({
         id: m.id,
@@ -134,8 +138,11 @@ export function cashRecord(
       if (ref) transfers.set(ref, [...(transfers.get(ref) ?? []), m]);
     }
   }
-  if (oldWallet + walletChange !== wallet) return { why: 'The wallet and its activity don’t agree yet.' };
-  if (oldSavings + savedChange + earned !== savings) return { why: 'Savings and the transfers shown in Activity don’t agree yet.' };
+  // Without the opening, a move is still missing if the wallet would have begun below nothing.
+  if (oldWallet === null ? wallet < walletChange : oldWallet + walletChange !== wallet)
+    return { why: 'The wallet and its activity don’t agree yet.' };
+  if (oldSavings !== null && earned !== null && oldSavings + savedChange + earned !== savings)
+    return { why: 'Savings and the transfers shown in Activity don’t agree yet.' };
   const fromAside: CashLine[] = [];
   for (const c of bank.held ? bank.changes : []) {
     const line = bankLine(c);
@@ -177,6 +184,17 @@ export function cashRecord(
     fromAside.push(line);
   }
   entries.sort((a, b) => a.at - b.at);
+  if (oldWallet === null || oldSavings === null || earned === null)
+    return {
+      moves: {
+        day,
+        through,
+        opening: 'unread',
+        ...(hadSavings ? { interestUnread: true as const } : {}),
+        changes: entries.map((line) => ({ ...line, amount: str(centsNear(dec(line.amount)!)) })),
+        fromAside,
+      },
+    };
   if (earned !== ZERO)
     entries.push({ id: 'earned', words: earned > ZERO ? 'Savings earned' : 'Savings loss', at: end, amount: str(earned) });
   const change = last - first + wallet - oldWallet + savings - oldSavings;

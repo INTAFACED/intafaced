@@ -226,7 +226,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
       id: lineId('start', 'safe-outside-unread'),
       moment: 'start',
       urgency: 'safe-money',
-      words: `We can’t check how much ${bills ? 'for your bills' : 'of your safe money'} is outside trading right now.`,
+      words: `The ${bills ? 'money for your bills' : 'safe money'} outside trading is unknown right now.`,
       button: null,
       press: null,
       stake: formatDec(target),
@@ -276,7 +276,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
     const ask = offer.coversAll ? 'Move the rest out?' : `Move ${offerStr} out now?`;
     words = `${remStr} ${bills ? 'for your bills' : 'of your safe money'} is still short (${transitStr} is on its way out). ${ask}`;
   } else {
-    words = `${bills ? 'Your bills are' : 'Your safe money is'} ${shortStr} short. Move ${offerStr} out of trading?`;
+    words = `${bills ? `Money outside trading is ${shortStr} short for your bills` : `Your safe money is ${shortStr} short`}. Move ${offerStr} out of trading?`;
   }
 
   return {

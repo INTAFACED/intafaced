@@ -56,6 +56,9 @@ const LINES = [
   ['nvidia and gold', ['xyz:NVDA-PERP', 'xyz:GOLD-PERP']],
   ['open btc, eth and sol', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']],
   ['zeig mir nvidia und gold', ['xyz:NVDA-PERP', 'xyz:GOLD-PERP']],
+  ['compare btc, eth and sol', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']],
+  ['Compare btc eth sol', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']],
+  ['btc vs eth vs sol', ['BTC-PERP', 'ETH-PERP', 'SOL-PERP']],
   ['gold, xrp, sol, and btc please', ['xyz:GOLD-PERP', 'XRP-PERP', 'SOL-PERP', 'BTC-PERP']],
 ] as const;
 
@@ -119,7 +122,17 @@ it('one market, the same one twice, a trade and a question keep their own answer
   const beside = vi.fn(),
     say = vi.fn(() => ({ draft: null, parts: [], problems: [], next: [] })),
     { c } = desk(beside, { say });
-  for (const line of ['gold', 'show me btc', 'btc and bitcoin', 'blorf', 'show my trades', 'how is btc and eth', 'btc funding and gold']) {
+  for (const line of [
+    'gold',
+    'show me btc',
+    'btc and bitcoin',
+    'blorf',
+    'show my trades',
+    'how is btc and eth',
+    'btc funding and gold',
+    'compare btc eth',
+    'btc vs eth',
+  ]) {
     c.type(line);
     expect(
       c.read().rows.filter((r) => r.named),

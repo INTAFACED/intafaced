@@ -26,6 +26,10 @@ export interface RealPosition {
   readonly size: Amount;
   readonly value: Amount;
   readonly profit: Amount;
+  /** External: the average price it got in at, as the exchange prints it. Worked out from `value` and `profit` it can lie one step beside that. */
+  readonly entry?: Amount;
+  /** External: the price at which the exchange closes it by force. Null: at no price. Absent: it didn't say. */
+  readonly liquidation?: Amount | null;
   /** The money behind it with its profit: its own when `isolated`, else its part of what all positions share. */
   readonly margin: Amount;
   readonly isolated: boolean;
@@ -49,6 +53,12 @@ export interface RealCoin {
   readonly token: number | null;
   readonly name: string;
   /** Below zero when it is owed. The open profit of positions paid in it is inside, unless money stands `by list`. */
+  readonly total: Amount;
+}
+
+/** What an account lent at the exchange less what it owes there, of one token. Below zero: it owes more. */
+export interface RealLoan {
+  readonly token: number;
   readonly total: Amount;
 }
 

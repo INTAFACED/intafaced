@@ -62,6 +62,8 @@ export type ClientFailure =
   | 'not_as_shown'
   /** They signed out, or the account was frozen or opened again, after they pressed. */
   | 'changed'
+  /** Payments are stopped for everybody. */
+  | 'stopped'
   /** They stopped payments from their wallet. */
   | 'off'
   /** More than their limit for a day lets go now. */

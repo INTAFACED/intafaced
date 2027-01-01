@@ -3,6 +3,7 @@ import { dayDate, weekdayShort } from '../../../../shared/time.ts';
 import { add, cmp, isZero, sub } from '../../../base/dec.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { payable, paydayTo } from '../../../base/payday-bills.ts';
+import { STOPPED } from '../../../base/stopped.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
 import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
@@ -60,6 +61,8 @@ export interface Money {
   readonly beside?: boolean;
   /** The account is frozen: nothing leaves trading, whatever they say yes to. */
   readonly halted?: boolean;
+  /** They stopped payments themselves, and none of it can go. */
+  readonly stopped?: boolean;
 }
 const yes = (halted: boolean | undefined): string => (halted ? 'once your account is unfrozen and you confirm' : 'once you confirm');
 /** What lies free in Spending. Null: it can't be read, or nobody says it here. Undefined: they have no Spending. */
@@ -90,6 +93,7 @@ export function moneyOf(
     fromPayday: out === undefined ? undefined : net !== null && cmp(net, '0') > 0 ? net : null,
     enRoute: spending.is === 'known' ? (spending.value?.stillComing ?? '0') : '0',
     halted,
+    stopped: spending.is === 'known' && !!spending.value?.stopped && isZero(spending.value.today ?? spending.value.now),
   };
 }
 export function comesIn(plan: PaydayPlan, { fromPayday: arriving, halted }: Partial<Money> = {}, going?: UnderWay): Told {
@@ -114,12 +118,14 @@ const open = (b: DueBill): boolean => b.stage === 'waiting' || b.stage === 'rese
 const total = (all: readonly DueBill[]): Dec => add('0', ...all.map((b) => b.amount));
 const named = (all: readonly DueBill[]): string => (all.length === 1 ? all[0]!.name : `${all.length} bills`);
 
-export function promised(bills: readonly DueBill[] | undefined): Told {
+/** `reminders`: how many they noted that nothing is set aside for. They stand in the list below, so nobody says that no bill waits. */
+export function promised(bills: readonly DueBill[] | undefined, reminders = 0): Told {
   if (!bills) return { sum: null, words: 'Can’t be read', under: ['Your bills aren’t there right now'] };
   const all = bills.filter(open),
     waits = all.filter((b) => b.stage === 'waiting'),
     asked = all.filter((b) => b.stage === 'checking');
-  if (!all.length) return { sum: '0', words: '', under: ['No bill is waiting to be paid'] };
+  if (!all.length)
+    return { sum: '0', words: '', under: [reminders ? 'Nothing set aside. Reminders aren’t counted' : 'No bill is waiting to be paid'] };
   return {
     sum: total(all),
     words: '',
@@ -134,7 +140,7 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
  * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
-export function leftOver({ to, inHand, fromPayday, enRoute, halted, beside }: Money, bills: readonly DueBill[] | undefined): Told {
+export function leftOver({ to, inHand, fromPayday, enRoute, halted, stopped, beside }: Money, bills: readonly DueBill[] | undefined): Told {
   const all = to === 'wallet',
     there = all ? '' : 'in Spending, ';
   if (beside)
@@ -153,7 +159,11 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, beside }: Mo
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
   const free = inHand ?? '0';
   if (!bills)
-    return { sum: free, words: '', under: [all ? 'to spend, without knowing your bills' : 'Free in Spending, without knowing your bills'] };
+    return {
+      sum: free,
+      words: '',
+      under: [all && stopped ? STOPPED : all ? 'to spend, without knowing your bills' : 'Free in Spending, without knowing your bills'],
+    };
   const waits = bills.filter((b) => b.stage === 'waiting'),
     asked = bills.filter((b) => b.stage === 'checking'),
     need = total(waits),
@@ -161,16 +171,18 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, beside }: Mo
   if (cmp(after, '0') < 0) {
     const gap = sub(need, free),
       then = fromPayday ? sub(fromPayday, gap) : null,
-      who = named(waits);
+      who = named(waits),
+      // What lies in trading isn't in it, and is said so: beside an order stands what is missing with that taken out too.
+      outside = all ? 'outside trading, ' : '';
     if (then !== null && cmp(then, '0') >= 0)
       return { sum: then, words: '', covers: who, under: [`${yes(halted)}. That covers ${who} too`] };
     const lacks = { name: 'Still missing', missing: true as const, words: '' };
-    if (then !== null) return { ...lacks, sum: sub(gap, fromPayday!), under: [`for ${who}, even with this week’s payday`] };
-    if (fromPayday === null) return { ...lacks, sum: gap, under: [`for ${who}, before this week’s payday`] };
+    if (then !== null) return { ...lacks, sum: sub(gap, fromPayday!), under: [`${outside}for ${who}, even with this week’s payday`] };
+    if (fromPayday === null) return { ...lacks, sum: gap, under: [`${outside}for ${who}, before this week’s payday`] };
     return {
       ...lacks,
       sum: gap,
-      under: isZero(enRoute) ? [`${there}for ${who}`] : [`${there}for ${who}. `, { of: enRoute }, ' is on its way'],
+      under: isZero(enRoute) ? [`${outside || there}for ${who}`] : [`${outside || there}for ${who}. `, { of: enRoute }, ' is on its way'],
     };
   }
   if (asked.length)
@@ -186,6 +198,7 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, beside }: Mo
           : `in Spending${isZero(need) ? '' : `, without ${named(waits)}`}. Frozen until you open your account`,
       ],
     };
+  if (stopped && all) return { sum: after, words: '', under: [STOPPED] };
   return {
     sum: after,
     words: '',

@@ -6,6 +6,7 @@ import { useBlank } from '../../base/blank.ts';
 import { cutTo, largestFirst } from '../../base/all-of-it.ts';
 import { abs, cmp, mul, round } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
+import { closedParts } from '../../base/ended.ts';
 import type { Day, Drawn } from '../../plug/money.ts';
 import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
@@ -456,12 +457,16 @@ export function Days({
   const missing = useMemo(() => new Set(left.map((t) => keyDay(t.at))), [left]);
   const tally = (d: Day, incomplete: boolean, ended: number): string =>
     ended
-      ? `${d.won} of ${ended} won${incomplete ? ' (partial)' : ''}`
+      ? `${d.won} of ${ended} ${d.ideas === undefined ? '' : 'own '}won${incomplete ? ' (partial)' : ''}`
       : incomplete
         ? 'trades missing'
         : checking
           ? 'checking…'
-          : 'no trade ended';
+          : d.ideas === undefined
+            ? 'no closed trades'
+            : closedParts(d)
+              ? 'no own closed trades'
+              : 'by ideas and copies';
   const cells: JSX.Element[] = [];
   for (let r = 0; r < s.rows; r++) {
     const mon = plusDays(s.from, r * 7),

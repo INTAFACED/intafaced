@@ -7,7 +7,7 @@ import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { opens } from '../../base/opens.ts';
-import { stopAction, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
@@ -33,10 +33,19 @@ import {
 } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
-import { isOpen, urgencyOf } from '../../base/one-line.ts';
+import { isOpen, isTold, toldTitle, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard, type SetStop } from '../columns/one-line.ts';
+import {
+  pendingNote,
+  pageForLine,
+  roomForLine,
+  useHomeOneLine,
+  putOff,
+  useLineRoom,
+  useRoomCard,
+  type SetStop,
+} from '../columns/one-line.ts';
 import { countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
@@ -434,8 +443,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   useEffect(() => {
     if (laterId !== null && oneLine?.id !== laterId) setLaterId(null);
   }, [oneLine, laterId]);
-  // What a stop sold asks for nothing, so it never stands in the place of what does.
-  const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
+  // What a stop sold or a limit held back asks for nothing, so it never stands in the place of what does.
+  const phoneOneLine = oneLine && laterId !== oneLine.id && !(isTold(oneLine) && need.length > 0) ? oneLine : null;
   const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null });
   const more = need.filter((n) => !isStanding(n)),
     others = more.length > 0,
@@ -593,7 +602,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <p className="words">
             {unconnected
               ? 'Positions unavailable. Connect this wallet for trading.'
-              : 'They can’t be read right now. They may still be open.'}
+              : 'Positions can’t be read right now. They may still be open.'}
           </p>
         </Pane>
       ) : null}
@@ -708,7 +717,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
                 : open(
                     {
                       k: 'told',
-                      words: 'You are looking around, and nothing you do here is real. Signing in opens in the app itself.',
+                      words: 'You’re browsing. Nothing here is real. Sign in from the app itself.',
                       good: true,
                     },
                     -1,
@@ -860,6 +869,7 @@ function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
+  const { leave } = useContext(HouseIs);
   const open = useOpens();
   const [chosen, setLimit] = useState<{ most: Dec; hard: true; from?: 'tomorrow' } | null>(null);
   // What was chosen stands only for as long as the line still offers it: with another worth of the account it offers another one.
@@ -905,16 +915,18 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       open(page);
       return;
     }
-    onPress();
+    const room = roomForLine(line);
+    if (room) leave?.(room);
+    else onPress();
   };
 
-  const sold = line.moment === 'sold',
-    title = sold ? `Last ${stopNoun(line.side)}` : 'Needs you';
+  const told = isTold(line),
+    title = told ? toldTitle(line) : 'Needs you';
   return (
-    <Pane className={sold ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!sold} label={title}>
+    <Pane className={told ? 'needs one-line-pane' : 'needs warm one-line-pane'} needs={!told} label={title}>
       <Title
         more={
-          urgencyOf(line) !== 'forced' && line.press !== null && !sold && !confirmMost ? (
+          urgencyOf(line) !== 'forced' && line.press !== null && !told && !confirmMost ? (
             <button
               type="button"
               className="dim"
@@ -998,7 +1010,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         <Title>Your account</Title>
         <p className="words">
           {why}
-          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
+          {why.endsWith('right now.') ? ' Until then, we can’t say whether something needs you.' : ''}
         </p>
         {signIn}
       </Pane>

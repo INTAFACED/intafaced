@@ -102,8 +102,8 @@ it.each(['desktop', 'phone'])('names the selected passkey before confirming remo
     ),
   );
   expect(ask).toHaveBeenCalledWith(remove);
-  expect(document.querySelector('.y-act h2, .y-head')?.textContent).toBe('Take away Travel phone');
-  if (screen === 'desktop') expect(document.querySelector('.y-hand')?.getAttribute('aria-label')).toBe('Take away Travel phone');
+  expect(document.querySelector('.y-act h2, .y-head')?.textContent).toBe('Remove Travel phone');
+  if (screen === 'desktop') expect(document.querySelector('.y-hand')?.getAttribute('aria-label')).toBe('Remove Travel phone');
 });
 
 // Catches: "your account has none" over nothing but "Try again", which can never work.
@@ -160,7 +160,7 @@ it('starts again after the proof stood open for too long', async () => {
       }),
       prove: async (ask): Promise<Answer> =>
         ask.id === '1'
-          ? { result: 'refused', code: 'next.too_late', words: 'That took too long. Start again.' }
+          ? { result: 'refused', code: 'next.too_late', words: 'Timed out. Start again.' }
           : { result: 'done', words: 'Your account stays open.' },
     }),
     house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug: partial<Plug>({ person }) });
@@ -193,7 +193,7 @@ it('goes back to the passwords when the old one didn’t fit after the proof', a
       prove: async (): Promise<Answer> => ({
         result: 'refused',
         code: 'auth.invalid_credentials',
-        words: 'That isn’t your password.',
+        words: 'Wrong password.',
         field: 'now',
       }),
     }),
@@ -211,7 +211,7 @@ it('goes back to the passwords when the old one didn’t fit after the proof', a
   await press('Save password');
   expect(document.querySelector('[name="now"]')).toBeNull();
   await press('Confirm with my passkey');
-  expect(document.body.textContent).toContain('That isn’t your password.');
+  expect(document.body.textContent).toContain('Wrong password.');
   expect(document.querySelector('[name="now"]')?.getAttribute('aria-invalid')).toBe('true');
   expect(over).toHaveBeenCalledOnce();
 });

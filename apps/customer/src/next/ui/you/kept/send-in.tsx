@@ -23,7 +23,7 @@ const cameWords = (account: Account): string =>
     : closedWords(account) !== null || alarmed(account)
       ? 'Deposited, but a request is pending on this account. Review it now.'
       : account.guardians.length === 0
-        ? 'Deposited. No friend can bring you back yet, so name some.'
+        ? 'Deposited. No friends named yet, so nobody can recover the account. Name them next.'
         : 'Deposited.';
 const wrong = (words: string): Refused => ({ refused: 'next.send_in', words });
 /** Nobody can buy dollars where the money isn't real, so whoever wants to see how this works gets some. That it isn't real is said right there. */
@@ -44,7 +44,7 @@ function Fill({ upTo }: { upTo: Dec }): JSX.Element | null {
       <p className="y-say">Adds dollars to your wallet, up to ${many(upTo)}. This money isn’t real.</p>
       {said === 'done' ? (
         <p className="y-say" role="status">
-          It is in your wallet. It shows here in a moment.
+          Received in your wallet. It shows here in a moment.
         </p>
       ) : said ? (
         <p className="y-wrong" role="alert">
@@ -90,7 +90,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
     came =
       move === null ? null : (
         <p className={gone?.state === 'arrived' && isSafe(account) ? 'y-done' : 'y-say'} role="status">
-          {gone?.state === 'arrived' ? cameWords(account) : (gone?.problem ?? gone?.now.words ?? 'It is on its way.')}
+          {gone?.state === 'arrived' ? cameWords(account) : (gone?.problem ?? gone?.now.words ?? 'Sent. Not yet confirmed.')}
         </p>
       );
   // Whoever takes the account over would get it.
@@ -127,7 +127,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
       setBusy(false);
       if ('refused' in out) say(out);
       else if (out.preview.way?.network !== account.network)
-        say(wrong(`Your dollars lie on another network. This account takes them on ${account.network} only.`));
+        say(wrong(`Your dollars are on another network. This account accepts them only on ${account.network}.`));
       else see({ draft, is: out });
     },
     send = async (it: MoneyReviewed): Promise<void> => {
@@ -161,7 +161,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
         placeholder={`Amount, ${many(way.most)} in your wallet`}
         aria-label="Amount to deposit"
       />
-      {much ? <p className="y-wrong">More than your wallet has. Dollars in trading go to your wallet first, in Money.</p> : null}
+      {much ? <p className="y-wrong">More than your wallet balance. Move dollars from trading to your wallet first, in Money.</p> : null}
       {review ? (
         <>
           <dl className="k-what">

@@ -180,7 +180,7 @@ export function Connect({
       {open && code ? (
         <>
           <h2>Does your assistant show these six words?</h2>
-          <p className="rk-note">All of them have to be the same, in the same order.</p>
+          <p className="rk-note">All six must match, in the same order.</p>
           <ol className="ai-words">
             {engine
               .matching(open.id, code)
@@ -189,7 +189,7 @@ export function Connect({
                 <li key={i}>{word}</li>
               ))}
           </ol>
-          <Chips of={HOURS} on={hours} set={allow} label="How long it stays connected" />
+          <Chips of={HOURS} on={hours} set={allow} label="Connection duration" />
           <div className="ai-presses">
             <button type="button" className="press" disabled={!!one.busy} onClick={() => pair(open.id, code)}>
               {one.busy === 'pair' ? 'Connecting' : `They match. Connect for ${HOURS.find(([key]) => key === hours)![1]}`}
@@ -208,33 +208,33 @@ export function Connect({
       ) : phone ? (
         <p className="rk-note" role="status">
           {open
-            ? 'Your computer has begun a connection. The six words appear here once your assistant starts.'
+            ? 'Connection started on your computer. The six words appear here once your assistant starts.'
             : over === 'ended'
-              ? `${ENDED} You can begin a new one on your computer.`
+              ? `${ENDED} Start a new one on your computer.`
               : over === 'time'
-                ? 'The five minutes for that connection are over. You can begin a new one on your computer.'
-                : 'Open this page on the computer where your assistant runs. What it finds then stands here too.'}
+                ? 'The connection expired after five minutes. Start a new one on your computer.'
+                : 'Open this page on the computer where your assistant runs. Its drafts appear here too.'}
         </p>
       ) : (
         <>
           {open || over === 'ended' || over === 'time' ? (
             <p className="rk-note" role="status">
               {open
-                ? 'A connection is waiting for your assistant already. Its six words appear here once it starts, or begin a new one.'
+                ? 'Waiting for your assistant. The six words appear here once it starts. You can also start a new connection.'
                 : over === 'ended'
-                  ? `${ENDED} Throw its file away and make a new one.`
-                  : 'The five minutes for that file are over. Make a new one.'}
+                  ? `${ENDED} Delete its file and create a new one.`
+                  : 'The file expired after five minutes. Create a new one.'}
             </p>
           ) : null}
           <div className="ai-presses">
             <button type="button" className="press" disabled={!!one.busy} onClick={start}>
               {one.busy === 'start'
-                ? 'Making its file'
+                ? 'Creating the file…'
                 : open || over === 'ended' || over === 'time'
-                  ? 'Make a new file'
+                  ? 'Create a new file'
                   : 'Connect your assistant'}
             </button>
-            <span className="rk-note">Any assistant that can use tools on this computer (MCP).</span>
+            <span className="rk-note">Works with any assistant on this computer that supports MCP.</span>
           </div>
         </>
       )}
@@ -261,11 +261,11 @@ function Steps({ invitation, until, busy, back }: Mine & { until: number | null;
               Copy it
             </Copy>
             <Copy key={line} of={line}>
-              Only the line that starts it
+              Copy start command only
             </Copy>
           </span>
           <span className="rk-note">
-            Its file, {invitation.file}, lies in Downloads and needs Node 22 or later.{' '}
+            The file {invitation.file} is in Downloads and needs Node 22 or later.{' '}
             <button type="button" className="m-copy" onClick={() => invitation.save()}>
               Save it again
             </button>
@@ -274,20 +274,18 @@ function Steps({ invitation, until, busy, back }: Mine & { until: number | null;
         <li>
           <b>Compare the six words it shows you</b>
           <span className="rk-note" role="status">
-            They appear here as well, by themselves{until === null ? '' : `, until ${hour(until)}`}. Some assistants have to be opened anew
-            first.
+            They also appear here{until === null ? '' : `, until ${hour(until)}`}. Some assistants need a restart first.
           </span>
         </li>
       </ol>
       <button type="button" className="m-copy" disabled={busy} onClick={back}>
-        Begin again
+        Start over
       </button>
     </>
   );
 }
-const SHUT =
-  'An assistant can’t connect here. This address lets in only a browser that has signed in, and your assistant is a program of its own. Nothing is wrong on your computer.';
+const SHUT = 'Assistants can’t connect at this address. It accepts only signed-in browsers. Nothing is wrong on your computer.';
 const ENDED = 'Not connected. This connection was ended, possibly on another device.';
 const MEANWHILE = 'The assistant connected, possibly on another device. If that wasn’t you, disconnect it on this page.';
-const WRONG = 'Not connected. Something else answered with that file, so throw it away and begin with a new one.';
-const LIMIT = 'That was the last new connection for today. Tomorrow there are more.';
+const WRONG = 'Not connected. Something else answered with that file. Delete it and create a new one.';
+const LIMIT = 'Daily limit for new connections reached. Try again tomorrow.';

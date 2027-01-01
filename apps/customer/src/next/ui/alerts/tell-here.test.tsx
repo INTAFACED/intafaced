@@ -65,14 +65,15 @@ interface Way {
   note?: string;
   others?: number;
   on?: boolean;
+  chat?: TellingData['ways'][number]['state'];
 }
-const tellingOf = ({ state = 'not set up', here = state === 'on', on = state === 'on', ...extra }: Way): TellingData => ({
+const tellingOf = ({ state = 'not set up', here = state === 'on', on = state === 'on', chat = 'off', ...extra }: Way): TellingData => ({
   ways: [
     { way: 'app', state: 'on', to: null, words: 'Always.' },
     { way: 'email', state: 'off', to: null, words: 'Off.' },
     { way: 'push', state, to: null, words: state === 'off' ? 'Off.' : 'Not set up.', here, ...extra },
     { way: 'sms', state: 'off', to: null, words: 'Off.' },
-    { way: 'telegram', state: 'off', to: null, words: 'Off.' },
+    { way: 'telegram', state: chat, to: null, words: 'Off.' },
   ],
   about: (['orders', 'price_alerts'] as const).map((id) => ({
     id,
@@ -111,6 +112,7 @@ function makePlug(way: Way = {}, onOrder: (o: PersonOrder) => Promise<Answer> = 
       person,
       positions: positions as never,
       orders: cell(known([])) as never,
+      markets: cell(known([{ id: 'ETH-PERP', base: 'ETH', priceStep: () => '0.1' }])) as never,
       daily: { alerts, asset: () => cell(known({ id: 'ETH' })) } as never,
       kept: <T,>(name: string, first: T) => {
         const one = of(name, first);
@@ -132,6 +134,22 @@ function makePlug(way: Way = {}, onOrder: (o: PersonOrder) => Promise<Answer> = 
       positions.set(known([partial<Position>({ market, side: 'long', stop: (stop ? { price: '1' } : null) as never })])),
     alert: (...ids: string[]) =>
       alerts.set(known({ list: ids.map((id) => ({ id, market: 'ETH-PERP', state: 'watching' })), watched: 'always' } as never)),
+    rang: (...ids: string[]) =>
+      alerts.set(
+        known({
+          list: ids.map((id) => ({
+            id,
+            market: 'ETH-PERP',
+            price: '3050',
+            way: 'up',
+            note: null,
+            again: false,
+            state: 'rang',
+            rang: null,
+          })),
+          watched: 'always',
+        } as never),
+      ),
   };
 }
 type Made = ReturnType<typeof makePlug>;
@@ -175,6 +193,23 @@ describe('being asked for a way to be told with the app closed', () => {
     await later(0);
   };
 
+  // Catches: an alert that rang on Home or the phone was gone from the list without a word, with messages off and the app open.
+  it('says on Home and the phone what rang while they were there, once, and leaves it to the desk on the desk', async () => {
+    device(UA.iphone, { now: 'denied' });
+    const one = makePlug();
+    one.rang('old');
+    await stands(one);
+    expect(host.querySelector('.tellme-rang')).toBeNull();
+    await act(async () => one.rang('old', 'new'));
+    expect(host.querySelector('.tellme-rang p')?.textContent).toBe('Alert · ETH rose to 3,050.0');
+    await press('Close', '.tellme-rang');
+    await act(async () => one.rang('old', 'new'));
+    expect(host.querySelector('.tellme-rang')).toBeNull();
+    await act(async () => root.render(<TellHost plug={one.plug} desk go={go} />));
+    await act(async () => one.rang('old', 'new', 'third'));
+    expect(host.querySelector('.tellme-rang')).toBeNull();
+  });
+
   it('asks after the first trade with a stop, and not for one that stood there already or has none', async () => {
     device(UA.windows);
     const one = makePlug();
@@ -193,7 +228,7 @@ describe('being asked for a way to be told with the app closed', () => {
     device(UA.iphone, { now: 'granted', home: true });
     await stands(makePlug({ state: 'on' }));
     const said = host.textContent ?? '';
-    expect(said).toContain('one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop.');
+    expect(said).toContain('one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning.');
     expect(said).not.toMatch(/without protection|always reaches/);
   });
 
@@ -246,7 +281,7 @@ describe('being asked for a way to be told with the app closed', () => {
     await stands(one);
     await act(async () => one.trade(true));
     await press('Yes, tell me');
-    expect(bar()).toContain('Your browser blocks our messages. Press the sign left of the address and turn Notifications on.');
+    expect(bar()).toContain('This browser blocks our notifications. Select the icon left of the address and allow notifications.');
     expect(one.orders).toEqual([]);
     Object.assign(Notification, { permission: 'granted' });
     await press('Try again');
@@ -406,6 +441,9 @@ describe('being asked for a way to be told with the app closed', () => {
     expect(whileOpen(makePlug({ state: 'on' }).plug)).toBe('');
     expect(whileOpen(makePlug({ state: 'on', here: false }).plug)).toBe('');
     expect(whileOpen(makePlug({ state: 'on', on: false }).plug)).toBe('. Notifications only while the app is open');
+    // Their own chat with our bot hears every alert, whatever this device does.
+    expect(whileOpen(makePlug({ chat: 'on' }).plug)).toBe('');
+    expect(whileOpen(makePlug({ chat: 'not set up' }).plug)).toBe('. Notifications only while the app is open');
   });
 
   it('turns the alerts on again where only they were switched off', async () => {
@@ -441,7 +479,7 @@ describe('being asked for a way to be told with the app closed', () => {
     device(UA.windows);
     const one = makePlug({ state: 'on', here: false, others: 1 });
     await stands(one);
-    expect(host.textContent).toContain('Turn it on here, and both do.');
+    expect(host.textContent).toContain('Turn them on here too.');
     const row = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Alerts on this device'));
     await act(async () => row!.click());
     expect(one.orders).toEqual([{ do: 'tell me by', way: 'push', to: 'this-device' }]);

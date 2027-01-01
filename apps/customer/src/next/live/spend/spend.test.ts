@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../base/still';
 import { Exchange, type Held, type Stop } from '../../night/storm.testkit';
 import type { Known } from '../../plug';
-import type { Place, Way } from '../../plug/money';
+import type { Move, Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { DueBill, PaydayPlan } from '../../plug/payday';
 import type { Have, Network } from '../money/have';
@@ -123,6 +123,9 @@ describe('what can be paid with now', () => {
     const unread = { now: '100', parts: [{ pocket: 'savings', amount: null }, { pocket: 'wallet' }] };
     expect(at([wallet, savings], { is: 'unknown', why: '' })).toMatchObject(unread);
     expect(at([wallet, place('savings', '0', { read: 'unknown' })], pays('100'))).toMatchObject(unread);
+    // None lies there, as they say themselves: that needs no second answer.
+    for (const pay of [{ is: 'unknown', why: '' } as const, says({ most: '100', saved: null })])
+      expect(at([wallet, place('savings', '0')], pay).parts).toContainEqual({ pocket: 'savings', amount: '0' });
     expect(at([wallet, savings], says({ most: '100', saved: null }))).toMatchObject(unread);
     // They stand there as they were last read, and no answer of now says how much can come.
     expect(at([wallet, place('savings', '0', { value: '900', read: 'old' })], pays('100'))).toMatchObject(unread);
@@ -226,6 +229,40 @@ describe('what can be paid with now', () => {
     expect(pocketsOf(far, NO_PAY)).toEqual(expect.not.objectContaining({ elsewhere: expect.anything() }));
     expect(pocketsOf(far, NO_PAY)?.now).toBe('300');
   });
+  // Catches: "You can spend $0.00" over "Your wallet can’t be read right now" for somebody new: their payments service had no answer yet, and their wallet
+  // had no dollar. And the other way round: a wallet whose ETH was read and whose dollars weren't, told as an empty one.
+  it('knows that a wallet without a dollar pays nobody, and never takes an unread one for that', () => {
+    const on = (amount: string, unread: readonly string[] = [], coins?: Network['coins']): Network => ({
+      chainId: 1,
+      name: 'Base',
+      unread,
+      gas: 'ETH',
+      coins: coins ?? {
+        at: 1,
+        value: [...(amount === '0' ? [] : [{ asset: 'USDC', amount, sure: true }]), { asset: 'ETH', amount: '0.001', sure: true }],
+      },
+    });
+    const mute = known(partial<PayNow>({ most: null, chainId: 1, off: null, links: true })),
+      of = (networks: readonly Network[], dollars = '0', pay: Known<PayNow> = mute) =>
+        pocketsOf(
+          {
+            places: [place('spending', '0'), place('wallet', dollars, { value: '1.61' })],
+            holdings: [coin('ETH', '0.001'), ...(dollars === '0' ? [] : [coin('USDC', dollars)])],
+            networks,
+          },
+          pay,
+          null,
+          true,
+        )?.parts.at(-1)?.amount;
+    expect(of([on('0')])).toBe('0');
+    expect(of([on('25')], '25')).toBeNull();
+    for (const pay of [mute, pays('50')]) {
+      expect(of([on('0', ['USDC'])], '0', pay)).toBeNull();
+      expect(of([on('0'), on('0', [], { missing: 'unread', why: '' })], '0', pay)).toBeNull();
+    }
+    expect(of([on('0'), on('0', [], { missing: 'loading' })])).toBeNull();
+    expect(of([])).toBeNull();
+  });
   it('waits for what is promised before it says a first figure, where payments are signed here', () => {
     expect(part().now.read()).toMatchObject({ value: { now: '100' } });
     expect(part({ signs: still(known(true)) }).now.read()).toEqual({ is: 'loading' });
@@ -324,6 +361,31 @@ describe('what trading could add', () => {
   beforeEach(() => {
     own = null;
   });
+  // Catches: "From Trading $10,000.00 · You receive $9,999.00" after that money had left: the account was read before it went.
+  it('offers nothing out of a reading from before the last money left', () => {
+    const now = Date.now(),
+      left = (more: Partial<Move>) =>
+        part({
+          moves: still(
+            known([
+              partial<Move>({ from: partial<Move['from']>({ where: 'trading' }), state: 'moving', startedAt: now, steps: [], ...more }),
+            ]),
+          ),
+        }).trading.read().is;
+    own = { ...long(200, [stop]), at: now - 500 };
+    expect(left({})).toBe('loading');
+    expect(left({ state: 'asking' })).toBe('loading');
+    // Prepared a while ago, and signed just now.
+    const signed = partial<Move['steps'][number]>({ at: now });
+    expect(left({ startedAt: now - 9_000, steps: [signed, { ...signed, at: null }] })).toBe('loading');
+    // It was read since, nothing left, or it came from elsewhere.
+    expect(left({ startedAt: now - 3_000 })).toBe('known');
+    expect(left({ state: 'stopped' })).toBe('known');
+    expect(left({ from: partial<Move['from']>({ where: 'wallet' }) })).toBe('known');
+    // A clock that is wrong by a lot keeps the figure away for a minute at most.
+    own = { ...own, at: now - 120_000 };
+    expect(left({ startedAt: now - 90_000 })).toBe('known');
+  });
   it('is less than the exchange lets go, and one cent more is refused before it is sent', () => {
     own = long(200, [stop]);
     const now = said(part())!;
@@ -416,4 +478,75 @@ describe('what trading could add', () => {
     expect(visitor.now.read()).toMatchObject({ is: 'known', value: null });
     expect(visitor.trading.read()).toMatchObject({ is: 'known', value: null });
   });
+});
+
+// Catches: "You can spend $0.00, No spendable balance outside Trading" beside $149.00 in MetaMask, those dollars counted although Pay can't take them, and
+// dollars of the wallet we made counted while another one is open that can't sign for them.
+it('counts nothing of a wallet they brought, and names what lies in it and in ours', () => {
+  const [spending, wallet] = [place('spending', '50'), place('wallet', '149')],
+    INTO = partial<Way>({ from: 'wallet', to: 'spending', asset: 'USDC', most: '149', off: null }),
+    at = (most: string, places: Place[], dollars: string, ways: readonly Way[] = []) => {
+      const now = part({
+        pay: still(known<PayNow>({ most, saved: '0', chainId: 1, off: null, links: false, brought: 'MetaMask' })),
+        signs: still(known(true)),
+        have: still(known(partial<Have>({ places, holdings: dollars === '0' ? [] : [coin('USDC', dollars)], copied: false }))),
+        ways: still(known(ways)),
+      }).now.read();
+      return 'value' in now ? now.value : now;
+    };
+  expect(at('0', [wallet], '149')).toMatchObject({
+    now: '0',
+    parts: [{ pocket: 'wallet', amount: '0' }],
+    brought: { name: 'MetaMask', amount: '149' },
+  });
+  // Where Spending takes money in, the move there is offered, and what lies there is counted.
+  expect(at('0', [spending, wallet], '149', [INTO])).toMatchObject({
+    now: '50',
+    brought: { name: 'MetaMask', amount: '149', move: '149' },
+  });
+  expect(at('70', [wallet], '149')).toMatchObject({ now: '0', brought: { name: 'MetaMask', amount: '149', ours: '70' } });
+  expect(at('0', [place('wallet', '0')], '0')).toMatchObject({ now: '0', brought: { name: 'MetaMask', amount: '0' } });
+  // One that can't be read is no empty one, whatever else is there.
+  const unread = place('wallet', '0', { read: 'unknown' });
+  expect(at('0', [spending, unread], '0')).toMatchObject({ now: '50', brought: { name: 'MetaMask', amount: null } });
+  expect(at('0', [unread], '0')).toEqual({ is: 'unknown', why: 'MetaMask can’t be read right now.' });
+});
+
+// Catches: "You could spend at 14:02 $0.00" without a connection, where $100 could go at 14:02: an old sum made again without the places that went silent, under
+// the time of the last answer (#22413). And the earlier figure of one person shown to the next one on this device.
+it('keeps what an old reading was before its places went silent, for that person alone', () => {
+  const heard: (() => void)[] = [],
+    store = <T>(value: T) => {
+      const one = { value, read: () => one.value, watch: (tell: () => void) => (heard.push(tell), () => undefined) };
+      return one;
+    },
+    tell = () => heard.forEach((one) => one());
+  const seen = (at: number, read: Place['read']): Known<Have> => ({
+    is: read === 'known' ? 'known' : 'old',
+    at,
+    value: partial<Have>({
+      places: [place('wallet', '800', { read, at }), place('savings', '0')],
+      holdings: [coin('USDC', '800')],
+      copied: false,
+    }),
+  });
+  const limited = { most: '800', saved: '0', chainId: 1, links: false, today: { left: '100', more: null } };
+  const [at, mine] = [Date.now(), store<string | null>('me')];
+  const [have, pay] = [store(seen(at, 'known')), store<Known<PayNow>>(known({ ...limited, off: null }))];
+  const { now } = part({ mine, have, pay, signs: still(known(true)) });
+  const end = now.watch(() => undefined);
+  expect(now.read()).toMatchObject({ is: 'known', value: { now: '800', today: '100' } });
+  const gone = { pay: known<PayNow>({ ...limited, off: 'Away.' }), have: seen(at - 120_000, 'old') };
+  // Payments fall silent first, while every place still counts as of now (#22460).
+  pay.value = gone.pay;
+  tell();
+  expect(now.read()).toMatchObject({ is: 'known', value: { earlier: { at, of: { now: '800' } } } });
+  [pay.value, have.value] = [gone.pay, gone.have];
+  tell();
+  expect(now.read()).toMatchObject({ is: 'old', value: { now: '0', earlier: { at, of: { now: '800', today: '100' } } } });
+  mine.value = 'somebody else';
+  tell();
+  const next = now.read();
+  expect('value' in next && next.value?.earlier).toBeUndefined();
+  end();
 });

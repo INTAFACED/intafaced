@@ -32,7 +32,7 @@ export function checkCash(day: CashDay, spend: SpendNow, pay: PayNow, frozen: bo
   const promised = nearest(spend.promised ?? '0');
   if (wallet === null || cmp(add(wallet, promised), day.walletCash) !== 0)
     return { why: 'Waiting for the wallet and its statement to agree.' };
-  if (pay.most === null || pay.saved === null) return { why: 'The amount available to pay from the wallet is unknown.' };
+  if (pay.most === null || pay.saved === null || pay.away) return { why: 'The amount available to pay from the wallet is unknown.' };
   const stopped = spend.stopped || pay.stopped || pay.off;
   const { sum: payable } = goesNow(spend, pay, frozen);
   if (sharedLimit && !stopped && pay.today && cmp(payable, pay.today.left) > 0)

@@ -6,7 +6,7 @@ import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Said } from './said.ts';
 import './spend.css';
 
-export function PhoneSpend({ said: { label, figure, limit, parts, trading } }: { said: Said }): JSX.Element {
+export function PhoneSpend({ said: { label, figure, limit, parts, trading, move } }: { said: Said }): JSX.Element {
   const open = useOpens(),
     [whole, cents] = figure.split('.');
   return (
@@ -28,6 +28,13 @@ export function PhoneSpend({ said: { label, figure, limit, parts, trading } }: {
         {limit ? <span className="kept">{limit}</span> : null}
         {parts.length ? parts.map((one) => <span key={one}>{one}</span>) : limit ? null : ' '}
       </Lead>
+      {move ? (
+        <p className="from">
+          <button type="button" onClick={() => open(move, -1)}>
+            Move to Spending
+          </button>
+        </p>
+      ) : null}
       {trading ? (
         <p className="from">
           {trading.words}

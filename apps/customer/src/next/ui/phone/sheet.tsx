@@ -65,6 +65,7 @@ const TALL = new Set([
   'activity',
   'worth',
   'taxes',
+  'months',
   'place',
   'next',
   'away',
@@ -672,7 +673,15 @@ function body(p: Any, at: number): JSX.Element {
       return <ShiftForm from={p.from} to={p.to} {...(p.amount ? { amount: p.amount } : {})} at={at} />;
     case 'send':
       return (
-        <SendForm to={p.to} name={p.name} {...(p.asset ? { asset: p.asset } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
+        <SendForm
+          to={p.to}
+          name={p.name}
+          {...(p.asset ? { asset: p.asset } : {})}
+          {...(p.amount ? { amount: p.amount } : {})}
+          {...(p.note ? { said: p.note } : {})}
+          {...(p.from ? { leaves: p.from } : {})}
+          at={at}
+        />
       );
     case 'pay':
       return <PhonePay asked={p} at={at} />;

@@ -10,7 +10,8 @@ import { useKnown, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
 import { carried } from '../../base/carried.ts';
 import type { Page } from '../columns/trail.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
-import { secs, type Plan } from './money-form.tsx';
+import { secs } from './cost-rows.ts';
+import type { Plan } from './money-form.tsx';
 import { along, arrow, lay, marks, type End, type Lines, type Slot, type Track } from './money-lines.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import { usePay } from '../pay/here.ts';
@@ -59,7 +60,7 @@ function sentence(w: Road, byName: boolean): [string, string] {
   if (w.off) return ['', w.off.words];
   // Whoever is paid by their name gets all of it, and we pay the network. Only an address outside costs what the network takes.
   if (byName)
-    return ['Paying somebody by name', `is free.${w.weSend ? ' So is an address' : ' To an address it costs only the network’s own fee'}`];
+    return ['Paying somebody by name', `is free.${w.weSend ? ' So is an address' : ' To an address you pay only the network fee'}`];
   const what =
       w.from === 'outside'
         ? 'Bringing money in'
@@ -72,8 +73,8 @@ function sentence(w: Road, byName: boolean): [string, string] {
   return [
     what,
     w.fee === null
-      ? `has no known cost yet${takes ? ` and takes ${takes}` : ''}`
-      : `${!isZero(w.fee) ? `costs ${sumIn(w.asset, w.fee)}` : paysNetwork(w) ? 'costs only the network’s own fee' : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
+      ? `has an unknown fee${takes ? ` and takes ${takes}` : ''}`
+      : `${!isZero(w.fee) ? `costs ${sumIn(w.asset, w.fee)}` : paysNetwork(w) ? 'costs only the network fee' : 'is free'}${takes ? ` and takes ${takes}` : ''}`,
   ];
 }
 /** Large sums leave their empty cents away, so that they always fit beside their line. */
@@ -98,7 +99,7 @@ const state = (m: Move): string =>
     : m.state === 'arrived'
       ? 'arrived'
       : m.state === 'asking'
-        ? 'finding out'
+        ? 'unconfirmed'
         : m.expected
           ? left(m.expected - Date.now())
           : 'on its way';
@@ -110,18 +111,18 @@ function told(m: Move): [string, string] {
       ? `to ${to} waits for ${m.needs.what === 'code' ? 'your code' : m.needs.what === 'signature' ? 'your signature' : 'you'}`
       : m.state === 'arrived'
         ? m.arrives === null
-          ? `left and arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}. How much of it arrived isn’t known`
+          ? `arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}. Received amount unknown`
           : `arrived ${m.to.where === 'somebody' ? `at ${to}’s address` : `in ${to}`}`
         : m.state === 'asking'
-          ? `to ${to}: we are finding out where it is`
+          ? `to ${to}: unconfirmed`
           : `is on its way to ${to}${m.expected ? `, ${left(m.expected - Date.now())}` : ''}`,
   ];
 }
 
-/** Lays the lines again when a card changes its size or its place. Deferred past Frame 1 since routes animate in after 300ms. */
-function useLines(box: React.RefObject<HTMLElement | null>): Lines | null {
+/** Lays the lines again when a card changes its size or its place, or joins the others (`spends`). Deferred past Frame 1 since routes animate in after 300ms. */
+function useLines(box: React.RefObject<HTMLElement | null>, spends: boolean): Lines | null {
   const [lines, set] = useState<Lines | null>(null);
-  useOnLayout([], () => {
+  useOnLayout([spends], () => {
     const flow = box.current?.parentElement;
     if (!flow) return;
     let was = '',
@@ -186,10 +187,11 @@ interface Props {
   /** While something is pulled out of a place: from where, and over what it is. */ /** That person is under the hand, so the route to them is what is asked for. */ near: boolean;
   pull: { from: End; to: End | null } | null;
   people: readonly Somebody[];
+  /** Whether the card of Spending stands there. */ spends: boolean;
 }
-export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
+export function Routes({ plan, who, near, pull, people, spends }: Props): JSX.Element {
   const box = useRef<HTMLDivElement>(null),
-    lines = useLines(box),
+    lines = useLines(box, spends),
     plug = usePlug(),
     open = useOpen(),
     named = !!usePay(),

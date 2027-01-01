@@ -7,6 +7,7 @@
  * in one direction are: a review is held against the first one, not against the one before it.
  */
 import type { VenuePosition } from '../../../features/trade/plain';
+import { sizeWent } from '../../base/resized';
 import type { Draft } from '../../plug';
 import { paysCents } from '../moves/coin-figures';
 import { compare, dec, SCALE, sub, ZERO, type Scaled } from './amounts';
@@ -50,7 +51,7 @@ function exitsMoved(was: Facts, is: Facts): string[] {
     const name = role === 'stop_loss' ? 'stop' : 'target';
     const [before, now] = [at(was, role), at(is, role)];
     if (before === now) return [];
-    if (!now) return [`Your ${coin} position has no ${name} any more.`];
+    if (!now) return [`Your ${coin} position no longer has a ${name}.`];
     return [
       before
         ? `The ${name} of your ${coin} position went from ${before} to ${now}.`
@@ -82,7 +83,7 @@ function pricesMoved({ plan: before }: Judged['made'], { plan: now }: Judged['ma
     far(size, sized) &&
     compare(size > sized ? sub(size, sized) : sub(sized, size), dec(lotSize) ?? ZERO) > 0
   )
-    lines.push(`The size went from ${shown(before.preview.size!)} to ${shown(now.preview.size!)} ${coinOf(symbol)}.`);
+    lines.push(sizeWent(shown(before.preview.size!), shown(now.preview.size!), coinOf(symbol)));
   const { best: then } = was;
   const { best: today } = is;
   const orders = before.steps.flatMap((step) => (step.do === 'order' && step.intent.timeInForce === 'IOC' ? [step.intent] : []));

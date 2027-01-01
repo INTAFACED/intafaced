@@ -90,12 +90,12 @@ const UNDONE = {
 function moreOf({ row, back }: Told): string {
   if (row.kind === 'sale')
     return [row.name && `At ${row.name}`, row.stage === 'held' && 'it is going back to who paid'].filter(Boolean).join(', ') || HOW.sale;
-  if (isAskedBack(row)) return 'Into Spending, and the bank it came from asks for it back';
+  if (isAskedBack(row)) return 'Into Spending. The sending bank has asked for it back';
   const shop = row.kind === 'shop';
   const has = row.stage === 'paid' || row.stage === 'partly_returned' || (row.stage === 'returned' && !row.undone);
   const also: Partial<Record<Stage, string>> = {
     held: 'held until the shop takes it',
-    set_aside: 'it hasn’t left yet',
+    set_aside: 'not sent yet',
     partly_returned: shop ? `the shop gave back ${back}` : `${back} came back`,
     ...(shop ? { returned: row.undone ? UNDONE[row.undone] : 'and the shop gave it back', on_way: 'the payment is being checked' } : {}),
     released: 'it is free again',
@@ -156,26 +156,18 @@ function spentMove(one: Moved, row: SpendingRow): Move {
   const isSale = row.kind === 'sale';
   const isShop = row.kind === 'shop';
   const paid = done(isShop ? HOW.shop : 'Paid');
-  const began = done(
-    isSale ? 'Paid by card' : isIn ? 'Seen by the bank' : row.kind === 'card' ? 'Approved' : 'Set aside in Spending',
-    one.at,
-  );
+  const began = done(isSale ? 'Paid by card' : isIn ? 'Seen by the bank' : row.kind === 'card' ? 'Approved' : 'Set aside', one.at);
   const by: Record<Stage, readonly [Move['state'], Move['now']['where'], string, readonly MoveStep[]]> = {
     held: isSale
       ? [
           'arrived',
           'spending',
-          'In Spending, and going back to who paid',
+          'In Spending, being returned to the payer',
           [began, done('Reached Spending', one.at), next('Goes back to who paid')],
         ]
-      : ['moving', 'spending', 'Held in Spending until the shop takes it or lets it go', [began, next(`${who} takes it`)]],
+      : ['moving', 'spending', 'Held in Spending until the shop takes or releases it', [began, next(`${who} takes it`)]],
     // Not "until its day": a frozen account or a limit can hold it back past that.
-    set_aside: [
-      'moving',
-      'spending',
-      `Set aside in Spending, ${due ? `due ${due}` : 'it hasn’t left yet'}`,
-      [began, next(`It goes to ${who}`)],
-    ],
+    set_aside: ['moving', 'spending', `Set aside, ${due ? `due ${due}` : 'not sent yet'}`, [began, next(`It goes to ${who}`)]],
     on_way: [
       'moving',
       'on its way',
@@ -188,7 +180,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
     partly_returned: [
       'arrived',
       'outside',
-      `${back} of it is back in Spending`,
+      `${back} of it is back`,
       [began, paid, done(isShop ? `The shop gave back ${back}` : `${back} came back`)],
     ],
     returned: isSale
@@ -198,7 +190,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
         : [
             'came back',
             'spending',
-            row.undone ? upper(UNDONE[row.undone]) : 'All of it is back in Spending',
+            row.undone ? upper(UNDONE[row.undone]) : 'All of it is back',
             [
               began,
               ...(row.undone === 'unpaid' ? [] : [paid]),
@@ -206,9 +198,9 @@ function spentMove(one: Moved, row: SpendingRow): Move {
             ],
           ],
     released: ['came back', 'spending', 'It never left Spending', [began, done('Free again')]],
-    cancelled: ['stopped', 'spending', 'It was called off and never left Spending', [began, done('Called off')]],
+    cancelled: ['stopped', 'spending', 'Canceled. It never left Spending', [began, done('Canceled')]],
     review: isAskedBack(row)
-      ? ['arrived', 'spending', 'In Spending. The bank it came from asks for it back', [began, done('Reached Spending', one.at)]]
+      ? ['arrived', 'spending', 'In Spending. The sending bank has asked for it back', [began, done('Reached Spending', one.at)]]
       : isShop
         ? ['asking', 'not known', 'The payment is being checked. Don’t pay it again', [began, next('The shop’s partner answers')]]
         : ['asking', 'not known', 'The bank is looking into it', [began, next('The bank answers')]],

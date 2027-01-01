@@ -1,6 +1,7 @@
 package app.intafaced.tap
 
 import java.io.IOException
+import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -84,5 +85,27 @@ class TalkTest {
     @Test
     fun `a card or a broken tag is no till`() {
         for (answer in listOf("6A82", "9000", "", "00", "FFFF9000")) assertThrows(NotATill::class.java) { readLink { bytes(answer) } }
+    }
+
+    @Test
+    fun `only a receipt of ours becomes a file`() {
+        fun said(name: String, file: String) = "$name\n" + Base64.getEncoder().encodeToString(file.toByteArray())
+        val pdf = "%PDF-1.4\nAB\n%%EOF\n"
+        val kept = Receipt.of(said("receipt-0a1b2c.pdf", pdf))
+        assertEquals("receipt-0a1b2c.pdf", kept?.name)
+        assertEquals(pdf, kept?.pdf?.decodeToString())
+        for (other in listOf(
+            "",
+            "receipt-0a1b2c.pdf",
+            "receipt-0a1b2c.pdf\n",
+            "receipt-0a1b2c.pdf\nnot base64!",
+            said("receipt-0a1b2c.apk", pdf),
+            said("receipt-0a1b2c.pdf.apk", pdf),
+            said("../receipt-0a1b2c.pdf", pdf),
+            said("holiday.pdf", pdf),
+            said("receipt-0a1b2c.pdf", "PK an app"),
+            said("receipt-0a1b2c.pdf", "%PDF-1.4 cut off"),
+            said("receipt-0a1b2c.pdf", "%PDF-" + "A".repeat(1_000_000) + "%%EOF"),
+        )) assertNull(other.take(60), Receipt.of(other))
     }
 }

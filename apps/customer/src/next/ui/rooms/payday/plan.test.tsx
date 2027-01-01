@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { it, expect, vi } from 'vitest';
+import { afterAll, beforeAll, it, expect, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Money, MoneyPreview, MoneyReviewed, Move } from '../../../plug/money.ts';
 import type { Plug } from '../../../plug.ts';
@@ -13,6 +13,9 @@ import { PracticePlan, billWords } from './plan.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
 const rent = { name: 'Rent', amount: '50', id: 'r', dueAt: '2027-01-12T00:00:00Z', stage: 'reserved' as const, receipt: null };
+// The rent below falls due on 12 January 2027, and these are the days before it. On the day itself, and ever after, the app rightly says other words.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 2, 12) }));
+afterAll(() => void vi.useRealTimers());
 it('never says a bill was paid without the bank receipt', () => {
   expect(billWords({ ...rent, stage: 'paid' })).not.toMatch(/Paid/);
   expect(billWords({ ...rent, stage: 'paid', receipt: 'r17' })).toContain('r17');
@@ -36,8 +39,9 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   expect(billWords(rent, at + 86_400_000)).toContain('confirm payment or release');
   expect(billWords(rent, at - 1)).toContain('Set aside, so it’s already out of');
   expect(billWords(rent, at)).toContain('Set aside and due now');
-  expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('may have been paid already');
-  expect(billWords({ ...rent, stage: 'cancelling' }, at)).toContain('back in Spending');
+  expect(billWords({ ...rent, stage: 'checking' }, at)).toContain('may already be paid');
+  // Set aside before their dollars moved into their own wallet, it comes back there: no sentence here may name another place.
+  expect(billWords({ ...rent, stage: 'cancelling' }, at)).toBe('Cancelled. The bank is checking that the money is back.');
 });
 // Catches: "it leaves tomorrow" of a bill to somebody new while the account is frozen, on the line whose other words say that it is paused.
 it('names no day for a bill to somebody new that a freeze holds back', async () => {
@@ -273,7 +277,7 @@ it('only calls the reserve released when the cancellation finished', () => {
   const queued = { ...rent, stage: 'cancelling' as const, releaseFrozen: true };
   expect(billWords(queued)).toContain('won’t be paid');
   expect(billWords(queued)).toContain('until your account is open again');
-  expect(billWords({ ...rent, stage: 'cancelled' })).toContain('back in Spending');
+  expect(billWords({ ...rent, stage: 'cancelled' })).toBe('Cancelled. What was set aside is free again.');
 });
 
 it('shows a missing source and asks for confirmation before changing the signing wallet', async () => {

@@ -207,7 +207,7 @@ test('a phone with the only passkey is lost, and a laptop trades on with the sam
     expect(atProvider.passkeys).toHaveLength(1);
     await code.fill(provider.mailed.at(-1).code);
     await button(box, 'Make a new passkey').click();
-    await expect(box.getByText(/^Your wallet opens with your new passkey\. The earlier ones don’t open it any more\./)).toBeVisible(wait);
+    await expect(box.getByText(/^Your wallet opens with your new passkey\. Earlier ones no longer open it\./)).toBeVisible(wait);
   } finally {
     await emptyIfThere(code);
   }
@@ -271,7 +271,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
   await button(page, 'Review').tap(wait);
   const hold = button(page, /^Hold to send \$4\.27$/);
   const sheet = page.getByRole('dialog').filter({ has: hold });
-  const ceiling = await most(sheet.getByText(/never more than [\d.]+$/));
+  const ceiling = await most(sheet.getByText(/Network fee about .+, at most [\d.]+$/));
   await picture(page, 'raise-1-the-review-says-the-most');
   for (const risk of await sheet.getByRole('checkbox').all()) await risk.check();
   const four = sheet.getByRole('textbox', { name: /last four|last 4/i });
@@ -295,7 +295,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
     await raise.tap();
     await expect.poll(() => sent().length, wait).toBe(2);
     await expect(raise).toHaveCount(0, wait);
-    await expect(page.getByText(/^You raised the network’s fee to at most /)).toBeVisible(wait);
+    await expect(page.getByText(/^You raised the network fee to at most /)).toBeVisible(wait);
     await picture(page, 'raise-3-raised');
     const [first, second] = sent();
     expect([second.nonce ?? 0, second.to, second.data, second.value ?? 0n]).toEqual([
@@ -309,7 +309,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
     expect(await count('pending')).toBe(1);
   });
   await expect.poll(() => chainUsd(friend), wait).toBe(4_270_000n);
-  await expect(page.getByText(/Arrived/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible({ timeout: 60_000 });
   await picture(page, 'raise-4-arrived');
   expect([await count('latest'), await chainUsd(friend), await chainUsd(address)]).toEqual([1, 4_270_000n, before - 4_270_000n]);
   await gone();

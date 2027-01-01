@@ -439,6 +439,7 @@ describe('ten-minute twin-future replay', () => {
       volume: vi.fn(async () => new Map()),
       record: vi.fn(async () => record),
       role: vi.fn(async () => ({ is: 'account' as const })),
+      loans: vi.fn(async () => []),
       others: vi.fn(async () => []),
       fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
       // Too many for one answer, so the newest are read.

@@ -10,7 +10,9 @@ import {
   isTestVenue,
   splitBuilderFee,
   VenueRefusalError,
+  type BuilderFeeShare,
   type UserVenue,
+  type UserVenueAccount,
   type UserVenueBuilderClaim,
   type UserVenueFill,
 } from '@intafaced/venue-contracts';
@@ -24,6 +26,8 @@ export type BuilderFeeLineStatus =
 export interface BuilderFeeReconLine {
   readonly fillId: string;
   readonly venueAccount: string;
+  /** The order it belongs to, by the id it was sent with. Null: the venue names none, or only our books know the fill. */
+  readonly venueClientOrderId: string | null;
   readonly userId: string | null;
   readonly assetId: string;
   /** What the venue credited to us: the fee without the parts that the order gave to others. */
@@ -31,6 +35,8 @@ export interface BuilderFeeReconLine {
   readonly ledgerAmount: string | null;
   readonly ledgerAssetId: string | null;
   readonly filledAt: string;
+  /** When its order was placed. Only asked after a comeback, for a fill since then on an order that nobody here knows. */
+  readonly orderedAt: string | null;
   readonly status: BuilderFeeLineStatus;
   readonly refusalCode: string | null;
 }
@@ -162,6 +168,10 @@ export interface BuilderFeeReconDeps {
   readonly routedOrders: (venueId: string, venueClientOrderIds: readonly string[]) => Promise<ReadonlyMap<string, Amount>>;
   /** As in the poster: what the venue credited to others of an order's fee is never compared with our books as ours. */
   readonly ourOrders: OurOrders;
+  /** To whom else the venue credited parts of the fee on an order that a restored database has forgotten. Absent: to nobody. */
+  readonly forgottenShares?: (account: UserVenueAccount, orderedAt: Date) => Promise<readonly BuilderFeeShare[]>;
+  /** Since when the database is a restored one. A stop from before can go off long after. */
+  readonly cameBackAt?: Date | null;
   /** Absent: no order carries a part for anybody. */
   readonly missedParts?: (venueId: string, until: Date) => Promise<readonly MissedLeaderPart[]>;
   readonly builder: string | null;
@@ -217,9 +227,12 @@ function assertReconPeriod(from: Date, to: Date): void {
 interface Side {
   venueAccount: string;
   fillId: string;
-  venue: (UserVenueFill & { userId: string; ourPart: Amount; ours: boolean }) | null;
+  venue: (UserVenueFill & { userId: string; ourPart: Amount; ours: boolean; orderedAt: Date | null }) | null;
   logged: LoggedBuilderFee | null;
 }
+
+const orderTimes = async (venue: UserVenue, account: UserVenueAccount): Promise<ReadonlyMap<string | null, Date>> =>
+  new Map(((await venue.orderHistory?.(account))?.value ?? []).map(({ order, placedAt }) => [order.venueClientOrderId, placedAt]));
 
 const sideId = (venueAccount: string, fillId: string) => `${venueAccount}\u0000${fillId}`;
 
@@ -235,7 +248,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
   }
 
   let venue: UserVenue;
-  const reported: (UserVenueFill & { userId: string; venueAccount: string; ourPart: Amount; ours: boolean })[] = [];
+  const reported: (UserVenueFill & { userId: string; venueAccount: string; ourPart: Amount; ours: boolean; orderedAt: Date | null })[] = [];
   const inPeriod: UserVenueFill[] = [];
   let asOf = now;
   let markets: ReadonlyMap<string, FeeMarket>;
@@ -250,14 +263,19 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
       const these = fills.value.filter((fill) => fill.filledAt >= from && fill.filledAt < to);
       const ids = [...new Set(these.map((f) => f.venueClientOrderId).filter((id): id is string => id !== null))];
       const ours = await deps.ourOrders(venue.venue.id, account, ids);
+      const unknownSince = (fill: UserVenueFill) =>
+        !!deps.cameBackAt && fill.filledAt >= deps.cameBackAt && fill.builderFee > 0n && ourPartOf(fill, ours) === null;
+      const ordered = these.some(unknownSince) ? await orderTimes(venue, account) : null;
       for (const fill of these) {
         inPeriod.push(fill);
         const part = ourPartOf(fill, ours);
+        const orderedAt = (unknownSince(fill) ? ordered?.get(fill.venueClientOrderId ?? '') : null) ?? null;
         if (fill.builderFee > 0n)
           reported.push({
             ...fill,
-            ourPart: part ?? fill.builderFee,
+            ourPart: part ?? splitBuilderFee(fill.builderFee, await deps.forgottenShares?.(account, orderedAt ?? fill.filledAt)).kept,
             ours: part !== null,
+            orderedAt,
             userId,
             venueAccount: builderFeeVenueAccount(account),
           });
@@ -335,12 +353,14 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
     lines.push({
       fillId,
       venueAccount,
+      venueClientOrderId: side.venue?.venueClientOrderId ?? null,
       userId: side.venue?.userId ?? side.logged?.userId ?? null,
       assetId,
       venueAmount: venueAmount === null ? null : formatAmount(venueAmount),
       ledgerAmount: ledgerAmount === null ? null : formatAmount(ledgerAmount),
       ledgerAssetId: ledgerAsset,
       filledAt: (side.venue?.filledAt ?? side.logged!.filledAt).toISOString(),
+      orderedAt: side.venue?.orderedAt?.toISOString() ?? null,
       status,
       refusalCode: status === 'ledger_refused' ? (side.logged?.refusalCode ?? null) : null,
     });

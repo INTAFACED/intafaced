@@ -373,7 +373,7 @@ test.each(['Home', 'desk', 'phone'])('on the %s no sum is told while one fee isn
   for (const text of ['fees this week', 'what did I pay in fees this week?', 'what did I pay in fees?', 'my funding this week']) {
     type(text);
     expect(says(), text).toContain('What you paid can’t be read right now');
-    expect(says(), text).toMatch(/What ETH was worth on .+ isn’t known/);
+    expect(says(), text).toMatch(/The price of ETH on .+ is unknown/);
     expect(says(), text).not.toMatch(/\$\d/);
   }
 });

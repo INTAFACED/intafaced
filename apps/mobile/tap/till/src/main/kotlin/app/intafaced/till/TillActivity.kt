@@ -55,13 +55,17 @@ class TillActivity : Activity() {
             webViewClient = Pages()
         }
         // Only our own pages can speak to this phone, whatever else is ever opened in here.
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "intafacedTill", setOf(BuildConfig.ORIGIN)) { _, message, _, isMainFrame, reply ->
                 if (isMainFrame) {
                     page = reply
                     show(message.data.orEmpty())
                 }
             }
+            WebViewCompat.addWebMessageListener(web, "intafacedReceipt", setOf(BuildConfig.ORIGIN)) { _, message, _, isMainFrame, reply ->
+                if (isMainFrame) reply.postMessage(if (saveReceipt(contentResolver, message.data.orEmpty())) "saved" else "failed")
+            }
+        }
         away = whenAway()
         setContentView(
             FrameLayout(this).apply {

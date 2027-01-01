@@ -21,8 +21,8 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
     [answer, say] = useState<{ to: string | undefined; what: string; is: ProtectedOutcome } | null>(null),
     // What one link was answered with is said of no other one.
     said = answer?.to === id ? (answer?.is ?? null) : null;
-  if (!part || !request) return <p className="y-say">This link isn’t whole. Ask your friend to send it again.</p>;
-  if (!asked) return <p className="y-say">Reading what they ask…</p>;
+  if (!part || !request) return <p className="y-say">This link is incomplete. Ask your friend to send it again.</p>;
+  if (!asked) return <p className="y-say">Loading request…</p>;
   /** What they heard was for this, and for nothing that takes its place while the page is open. */
   const what = `${asked.for} ${asked.owner} ${asked.claim}`;
   /** They signed on this page, and what they signed for is over. */
@@ -34,10 +34,10 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
         {said?.result === 'done' ? <p className="y-done">Signed.</p> : null}
         <p className="y-lead">
           {asked.for === 'bring back'
-            ? `Enough friends signed, and it was handed in.${next && same(next.key, request.newKey) ? ` From ${at(next.from)} the new key can take the account.` : ''}`
-            : 'The key you were asked about has the account, and no claim stands against it.'}
+            ? `Enough friends signed, and the claim was submitted.${next && same(next.key, request.newKey) ? ` From ${at(next.from)} the new key can take the account.` : ''}`
+            : 'That key now has the account. There is no claim against it.'}
         </p>
-        <p className="y-say">You have nothing left to do.</p>
+        <p className="y-say">Nothing left to do.</p>
       </div>
     );
   const sign = async (): Promise<void> => {
@@ -50,15 +50,15 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
     <div className="k-set">
       <p className="y-lead">
         {asked.for === 'stand with'
-          ? 'Somebody claimed the account of a friend of yours. Your friend still has their key and asks you to stand with it.'
+          ? 'Someone claimed your friend’s account. Your friend still has the main key and asks you to sign against the claim.'
           : request.overrules
-            ? 'A friend of yours says somebody else has their main key. With your word the account goes to their new key, and the old one can’t stop it.'
-            : 'A friend of yours lost their main key. With your word the account goes to their new one.'}
+            ? 'Your friend says someone else has their main key. Your signature moves the account to their new key. The old key can’t stop it.'
+            : 'Your friend says they lost their main key. Your signature moves the account to their new one.'}
       </p>
       <Letters of={asked.letters} />
       <p className="y-say">
-        Call your friend, on a number you knew before. Read these letters to each other. A message isn’t enough: whoever wrote it could be
-        the one who wants the account.
+        Call your friend on a number you already had. Read these letters to each other. Don’t rely on a message: it could come from the
+        person who wants the account.
       </p>
       <dl className="k-what">
         <dt>The account</dt>
@@ -78,23 +78,25 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
         <Heard of={said} />
       ) : null}
       {asked.over ? (
-        <p className="y-say">{asked.over === 'too late' ? 'This ran out. Your friend can ask again.' : 'This was answered already.'}</p>
+        <p className="y-say">
+          {asked.over === 'too late' ? 'This request expired. Your friend can ask again.' : 'This request is already settled.'}
+        </p>
       ) : asked.me === 'signed' ? (
         // The outcome also says whether they hear what becomes of it.
         <>
-          {said?.result === 'done' ? <Heard of={said} /> : <p className="y-done">You signed. Your friend sees it now.</p>}
+          {said?.result === 'done' ? <Heard of={said} /> : <p className="y-done">Signed. Your friend can see it now.</p>}
           <p className="y-say">{ONLY_OPEN_FRIEND}</p>
         </>
       ) : asked.me === 'no wallet' ? (
-        <p className="y-say">Open the wallet your friend named you with. It signs, and nothing leaves it.</p>
+        <p className="y-say">Open the wallet your friend named. It only signs. Nothing is withdrawn from it.</p>
       ) : asked.me === 'not one' ? (
-        <p className="y-wrong">The wallet that is open here isn’t one your friend named. Open the other one, or tell them.</p>
+        <p className="y-wrong">The wallet open here isn’t the one your friend named. Open that one, or tell your friend.</p>
       ) : heard === what ? (
         <Hold off={busy} thumb={phone} go={() => void sign()}>
-          Hold to give your word
+          Hold to sign
         </Hold>
       ) : (
-        <Press press={() => hear(what)}>I heard them read the same letters</Press>
+        <Press press={() => hear(what)}>I called, and the letters match</Press>
       )}
     </div>
   );

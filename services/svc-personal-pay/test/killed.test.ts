@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import * as call from '@intafaced/personal-pay-contract';
 import { until } from '@intafaced/feature-test-kit';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
@@ -16,27 +14,6 @@ beforeAll(async () => {
 });
 afterAll(() => w?.stop());
 
-/** The service in a process of its own, until it is dead or this test ends it. */
-function run(...words: string[]) {
-  const child = spawn(process.execPath, ['--import', 'tsx', ...words], {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    env: { ...process.env, ...w.env },
-    stdio: 'ignore',
-  });
-  const gone = new Promise<string | null>((resolve) => child.once('exit', (_, signal) => resolve(signal)));
-  return { gone, end: () => child.kill('SIGKILL') };
-}
-const ready = () =>
-  until(
-    'the service to be ready',
-    () =>
-      fetch(`${w.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
-        (r) => r.status,
-        () => 0,
-      ),
-    { good: (s) => s === 200, seconds: 60 },
-  );
-
 it.each(['written', 'sent'])(
   'killed right after something was %s, it goes on where it was, and every dollar is where it belongs',
   async (point) => {
@@ -44,8 +21,8 @@ it.each(['written', 'sent'])(
     if (!ada || !ben || !cleo) throw new Error('nobody there');
     const before = await Promise.all(people.map((p) => w.balance(p)));
     await w.running?.close();
-    const first = run('test/support/killed-at.ts', point);
-    await ready();
+    const first = w.process('test/support/killed-at.ts', point);
+    await first.ready();
     const [a, b] = [randomUUID(), randomUUID()];
     const made = await w.ok(ada, call.SENDS_CREATE, { body: { id: a, to: 'ben', amount: '10', note: '' } });
     const claimKey = privateKeyToAccount(generatePrivateKey());
@@ -61,8 +38,8 @@ it.each(['written', 'sent'])(
     ]);
     expect(await first.gone).toBe('SIGKILL');
 
-    const second = run('src/index.ts');
-    await ready();
+    const second = w.process('src/index.ts');
+    await second.ready();
     await w.ok(ada, call.PAYMENT_SIGN, { at: { id: a }, body: paySigned });
     await w.ok(cleo, call.LINK_SIGN, { at: { code }, body: linkSigned });
     await w.until('the link to be open', () => w.link(ben, code), 'open');

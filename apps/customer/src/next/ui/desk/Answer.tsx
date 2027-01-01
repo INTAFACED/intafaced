@@ -36,6 +36,8 @@ const NONE: Live<null> = still({ is: 'known', value: null, at: 0 });
 const NEVER: Live<never> = { read: () => LOADING, watch: () => () => undefined };
 /** Asked about everybody, the account would answer another question. */
 const OWN = /\b(i|my|me|mine|we|our)\b/i;
+/** Which of the days, weeks or months brought most or cost most. */
+const BEST = /\b(?:best|worst|biggest|greatest) (?:(?:losing|winning|red|green) )?(day|week|month)\b/i;
 const COSTS = /\b(fees?|funding)\b/i;
 /** What Home answers about one coin without telling what it made so far: what it will do, and what can be lost on it. */
 const COMING = /\b(will|gonna|going to|(can|could|might|would) (i|my [\w-]+( \w+)?) (still |\w+ly )?lose)\b/i;
@@ -134,6 +136,11 @@ function Borrows({ asked, clear }: { asked: string; clear: () => void }) {
     p.money?.trades ?? NEVER,
   ])
     useFeed<unknown>(feed);
+  // What was booked is read only while somebody asks for it. Without these "the last 30 days" and "my best week" had no answer on a fresh desk (#22412).
+  const best = BEST.exec(asked),
+    by = best?.[1]?.toLowerCase();
+  useFeed<unknown>(((best || OWN.test(asked)) && p.money?.days?.('ALL')) || NEVER);
+  useFeed<unknown>(((by === 'week' || by === 'month') && p.money?.days?.('ALL', by)) || NEVER);
   useAge(p.quotes);
   if (!home) return <div className="pending">Searching…</div>;
   const told = home === 'missing' ? null : home.toldOf(p, asked);
@@ -245,6 +252,8 @@ function Week({ asked, told, when }: { asked: string; told: Told; when: string }
     booked = useFeed<unknown>(p.money?.days?.('ALL') ?? NONE);
   if (!home || booked.is === 'loading') return <div className="pending">Reading your account…</div>;
   const whole = home === 'missing' ? null : home.toldOf(p, asked);
+  // Home says that what was booked can't be read. Another sum here would be a second answer to the same words.
+  if (booked.is === 'unknown' && whole) return <Said told={whole} />;
   // Home says "in 3 days" for the last three. Its "this week" is no answer about the last seven days.
   const same = whole?.title.includes(when) || whole?.title.includes(when.replace('in the last ', 'in '));
   if (home === 'missing' || whole?.foot !== home.BOOKED || !same) return <Mine told={told} />;
@@ -367,15 +376,16 @@ function Compare({ asked, clear, takes }: { asked: string; clear: () => void; ta
   );
 }
 
-/** Puts what stands nearest in the place of an answer there isn't. */
-export const Near = createContext<() => void>(() => undefined);
+/** Puts what stands nearest in the place of an answer there isn't. Null: something stands there already, so a missing answer says nothing. */
+export const Near = createContext<(() => void) | null>(() => undefined);
 /** Results that are asked for in two words, without "my": of the person's own account there is nobody else they could be about. */
 const RESULTS = /\bwin ?-?rate\b|\b(?:best|worst|biggest|largest) (?:trades?|win|wins|winners?|loss|losses|losers?|mistakes?)\b/;
 function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug(),
     near = useContext(Near);
   // Before it is painted, so nobody sees the empty list first.
-  useLayoutEffect(near, [near]);
+  useLayoutEffect(() => near?.(), [near]);
+  if (!near) return null;
   return (
     <div className="pending">
       <button onClick={clear}>

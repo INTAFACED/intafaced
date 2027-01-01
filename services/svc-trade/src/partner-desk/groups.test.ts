@@ -61,7 +61,15 @@ afterEach(async () => {
 
 /** The routes with a desk behind them that knows one group. `state` is what a test changes. */
 function open(over: Partial<{ ours: Amount | null; most: Amount; signed: Amount; fails: Error | null }> = {}) {
-  const state = { ours: a('0.5') as Amount | null, most: a('2'), signed: a('2'), fails: null as Error | null, group: group(), ...over };
+  const state = {
+    ours: a('0.5') as Amount | null,
+    most: a('2'),
+    signed: a('2'),
+    fails: null as Error | null,
+    group: group(),
+    part: 25_000 as number | null,
+    ...over,
+  };
   const members = new Map<string, GroupInApp>();
   const joins: Parameters<DeskGroups['join']>[0][] = [];
   const told: [string, boolean][] = [];
@@ -82,6 +90,7 @@ function open(over: Partial<{ ours: Amount | null; most: Amount; signed: Amount;
       if (answer(members.get(account))?.code === code) members.delete(account);
       return members.get(account) ?? null;
     },
+    leadersPart: async () => answer(state.part),
   };
   const known = <T>(value: T) => ({ known: true as const, value });
   const door = partial<GroupsDeps['door']>({
@@ -135,6 +144,19 @@ describe('in and out of a group inside the app', () => {
     const answer = await ask('GET', `/api/v1/groups/invites/${CODE}`);
     expect(JSON.stringify(answer).match(/0x[\da-f]+/gi)).toEqual([LED_BY]);
     expect(await ask('GET', '/api/v1/groups/invites/cut')).toMatchObject({ status: 200, invite: null });
+  });
+
+  // Catches: a part ten times too large on the page about fees, and a zero where nobody set one or nobody could say.
+  it('says a leader’s usual part of our fee, to anybody', async () => {
+    const { state, ask } = open();
+    const read = () => ask('GET', '/api/v1/groups/leaders-part');
+    expect(await read()).toMatchObject({ status: 200, usual: '0.25' });
+    state.part = 12_345;
+    expect(await read()).toMatchObject({ usual: '0.12345' });
+    state.part = null;
+    expect(await read()).toMatchObject({ status: 200, usual: null });
+    state.fails = new DeskUnavailable('away');
+    expect(await read()).toMatchObject({ status: 503, intafacedCode: 'trade.group_unread' });
   });
 
   // Catches: a page that names less than the wallet signs for all its orders, or somebody who joins at a price they never read.

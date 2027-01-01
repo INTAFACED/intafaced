@@ -32,7 +32,7 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
   ],
   [
     /^(?:(?:place |make |use )?(?:an? )?(?:oco|bracket|one cancels (?:the )?other)(?: orders?)?)(?: (?:on|for|in))?(?: \w+)?$/,
-    'Every trade here can carry its stop and its target, and one ends the other',
+    'Every trade here can have a stop loss and a take profit. When one fills, the other is canceled',
     ['long {coin} risk $100 stop 2% target 4%'],
     'order',
   ],
@@ -55,7 +55,7 @@ const ALL: readonly (readonly [RegExp, string, readonly string[], string])[] = [
     'performance scanner',
   ],
   [
-    /^(?:show (?:me )?)?(?:the )?(?:support|resistance)(?: (?:and|&|\/) (?:support|resistance)(?: (?:levels?|lines?|zones?))?| (?:levels?|lines?|zones?))(?: (?:on|of|for) \w+)?$/,
+    /^(?:show (?:me )?)?(?:the )?(?:support|resistance)(?: (?:and|&|\/) (?:support|resistance)(?: (?:levels?|lines?|zones?))?| (?:levels?|lines?|zones?))(?: (?:(?:on|of|for|in) )?\w+)?$|^\w+ (?:support|resistance) (?:levels?|lines?|zones?)$/,
     'No levels are drawn for you yet. You can draw them',
     [],
     'draw indicators',

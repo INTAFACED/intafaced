@@ -1,3 +1,4 @@
+import { questionOf } from './command/question-words.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRoomCommand } from '../ui/room-command.ts';
 import type { Account, Live, Plug } from '../plug.ts';
@@ -80,6 +81,46 @@ it('offers the page for its bare words, under everything else', async () => {
   expect(manual.read()?.id).toBe('stop-loss');
 });
 
+// Catches: "How do I close a trade" answered with "You have no open trade" and nothing else, for somebody who has none yet.
+it('offers the page to whoever asks how to do a thing, under the thing itself', async () => {
+  await bringManual();
+  for (const phone of [false, true]) {
+    const { c } = box(phone);
+    c.open();
+    for (const [asked, id] of [
+      ['how to close a trade', 'close'],
+      ['How do I close my trade?', 'close'],
+      ['how do i withdraw', 'move-money'],
+    ] as const) {
+      c.type(asked);
+      const last = c.read().groups.at(-1)!.rows;
+      expect(
+        last.map((one) => one.id),
+        asked,
+      ).toEqual([`place:manual-${id}`]);
+      c.run(last[0]!);
+      expect(manual.read()?.id).toBe(id);
+      c.open();
+    }
+  }
+});
+
+// Catches: "borrow" that opens the page while the pages are there, and a public account while they still load: two answers to one word.
+it('never puts a page above something that the same words can do', async () => {
+  await bringManual();
+  const wrong: string[] = [];
+  for (const phone of [false, true]) {
+    const { c } = box(phone);
+    for (const asked of manual.heads().flatMap(({ title, asked }) => [title, ...asked])) {
+      c.open();
+      c.type(asked);
+      const pages = c.read().rows.map((one) => one.id.startsWith('place:manual-'));
+      if (pages.includes(true) && pages.lastIndexOf(false) > pages.indexOf(true)) wrong.push(asked);
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
 it('knows its own addresses, and no question in a bare word', async () => {
   await bringManual();
   expect([manualAt('/manual'), manualAt('/manual/'), manualAt('/manual/leverage'), manualAt('/manuals'), manualAt('/manual/a/b')]).toEqual([
@@ -91,4 +132,26 @@ it('knows its own addresses, and no question in a bare word', async () => {
   ]);
   expect(pageAsked('leverage')).toBeNull();
   expect(pageAsked('what is the weather')).toBeNull();
+});
+
+// Catches: "phone" that leads to the page about signing in, because that one holds "lost my phone".
+it.each([false, true])('puts the page whose own words these are above the other pages (phone: %s)', async (phone) => {
+  const { c } = box(phone);
+  await bringManual();
+  c.open();
+  const wrong: string[] = [];
+  for (const { id, asked } of manual.heads())
+    for (const word of asked) {
+      c.type(word);
+      const pages = c.read().rows.filter((one) => one.id.startsWith('place:manual-'));
+      if (pages.length > 0 && pages[0]!.id !== `place:manual-${id}`) wrong.push(`${word}: ${pages[0]!.id}, not ${id}`);
+    }
+  expect(wrong).toEqual([]);
+});
+
+// Catches: "safe money", the money somebody keeps apart, answered with "Yes" as if they had asked whether they are safe.
+it('finds the page about safe money by that name, and still answers whether it is all right', () => {
+  expect(questionOf('safe money')).toBeNull();
+  expect(questionOf('is my money safe')?.intent).toBe('safety');
+  expect(questionOf('is my safe money ok')?.intent).toBe('safety');
 });

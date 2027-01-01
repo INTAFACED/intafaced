@@ -77,6 +77,7 @@ import {
   accountStands,
   isExplained,
   madeSinceOpened,
+  sinceOpened,
   movedAgainst,
   openPosition,
   Unreadable,
@@ -196,18 +197,18 @@ const LIMIT_REACHED: Partial<Record<LimitRefusal['limit'], LiveRunEndReason>> = 
 export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   user_stop: 'You stopped it.',
   liquidated: 'You closed it.',
-  attempts_exhausted: 'It was restarted too often.',
+  attempts_exhausted: 'It stopped after too many restarts.',
   account_frozen: 'You froze your account.',
   // Also said when one more trade would fit into the limit, but not into what is left of it.
-  daily_loss: 'What you let it lose in one day is used up, or its next trade could have lost more than is left of it.',
-  total_loss: 'What you let it lose in total is used up, or its next trade could have lost more than is left of it.',
-  person_daily_loss: 'You reached your own limit for the day, so everything that trades for you by itself stopped.',
-  unprotected: 'Its position stood without a stop, so it was closed.',
-  strategy_failed: 'It stopped answering.',
-  day_unread: 'For some minutes nobody could say what was made today, so nobody knew whether a daily limit was reached.',
-  end_time: 'The end time you chose has arrived.',
-  service_away: 'It could not be run for a day, or its account is gone.',
-  trader_over: 'The trader can’t be followed any more.',
+  daily_loss: 'Its daily loss limit was reached, or its next trade could have exceeded it.',
+  total_loss: 'Its total loss limit was reached, or its next trade could have exceeded it.',
+  person_daily_loss: 'You reached your daily loss limit, so all automated trading stopped.',
+  unprotected: 'Its position had no stop loss, so it was closed.',
+  strategy_failed: 'It stopped responding.',
+  day_unread: 'Today’s result couldn’t be read for several minutes, so the daily loss limit couldn’t be checked.',
+  end_time: 'It reached the end time you set.',
+  service_away: 'It couldn’t run for a day, or its account no longer exists.',
+  trader_over: 'This trader can no longer be copied.',
   trader_unread: UNREAD_WORDS,
 };
 
@@ -360,7 +361,7 @@ export class SignalRuns {
     } else await this.copies.rests(r);
     await this.toldOnce(
       r,
-      'Its permission to trade has run out. It opens and closes nothing until you give it a new one. What is open keeps its stop.',
+      'Its trading permission expired. It can’t open or close anything until you renew it. An open position keeps its stop loss.',
     );
   }
 
@@ -377,7 +378,7 @@ export class SignalRuns {
       await this.log(
         r,
         'stopped',
-        `${words} ${closes ? 'Whatever is still open gets closed.' : 'What is open stays open, with its stop at the exchange.'}`,
+        `${words} ${closes ? 'Open positions are being closed.' : 'Open positions stay open, with their stop loss at the exchange.'}`,
       );
     return stopped;
   }
@@ -460,9 +461,9 @@ export class SignalRuns {
     const own: AccountStands & { readonly day?: Amount } = isNew
       ? await accountStands(venue, account, this.feeBps(venue, account))
       : await this.look(venue, account);
-    const [made, terms] = [await madeSinceOpened(venue, account), await this.store.terms(r)];
+    const [{ made, worth }, terms] = [await sinceOpened(venue, account), await this.store.terms(r)];
     const total = sub(made, terms?.baseline ?? made);
-    return { today: own.day ?? total, total, worth: own.equity, asOf: own.asOf };
+    return { today: own.day ?? total, total, worth, asOf: own.asOf };
   }
 
   /**
@@ -758,7 +759,7 @@ export class SignalRuns {
     const why = messageOf(error);
     if (this.unanswered.has(r.runId)) return;
     this.unanswered.add(r.runId);
-    await this.log(r, 'waits', `It opens nothing right now: ${why}. A position keeps its stop at the exchange.`).catch(messageOf);
+    await this.log(r, 'waits', `No new trades right now: ${why}. An open position keeps its stop loss at the exchange.`).catch(messageOf);
   }
 
   // What a signal asks for
@@ -1389,7 +1390,7 @@ export class SignalRuns {
     const sent = await this.send(r, admitted.order, { hands, intent: closingOrder(admitted.order) });
     if (sent.is === 'refused' && this.trouble.get(r.runId) !== sent.why) {
       this.trouble.set(r.runId, sent.why);
-      await this.log(r, 'close_refused', `Closing ${position.symbol} was not taken: ${sent.why}. It is tried again.`);
+      await this.log(r, 'close_refused', `The exchange refused to close ${position.symbol}: ${sent.why}. We try again.`);
     }
     return true;
   }
@@ -1423,7 +1424,7 @@ export class SignalRuns {
     try {
       if (terms.wantsFlat && !holdsPermission(r, this.deps.now())) {
         await this.store.wantFlat(r, false);
-        await this.log(r, 'needs_you', 'It can’t close what is open, because its permission is gone. Close it with your own wallet.');
+        await this.log(r, 'needs_you', 'It can’t close its open position, because its permission is gone. Close it with your own wallet.');
         return;
       }
       const venue = await this.deps.door.venue();
@@ -1451,7 +1452,7 @@ export class SignalRuns {
       if ((await venue.openOrders(accountOf(r))).value.some(({ reduceOnly }) => !reduceOnly))
         return void (await this.toldOnce(
           r,
-          'An order that it didn’t place still waits on its account. What that one opens gets closed too. Cancel it, and this one is over.',
+          'An order it didn’t place is still open on its account. If that order fills, the position is closed too. Cancel it to finish.',
         ));
       await this.store.wantFlat(r, false);
       await this.log(r, 'flat', 'Nothing of this run is open any more.');
@@ -1468,7 +1469,7 @@ export class SignalRuns {
     await this.store.wantFlat(r, false);
     for (const order of await this.store.unsettled(r)) await this.store.settle(order, 'refused', this.deps.now());
     await this.store.answerSignals(r, { at: this.deps.now(), isOver: true });
-    await this.log(r, 'account_gone', 'Its account belongs to an earlier start of yours. It ended, and nothing of it is open.');
+    await this.log(r, 'account_gone', 'Its account belongs to an earlier run of yours. It ended, with no open positions.');
   }
 
   // Reading
@@ -1549,7 +1550,7 @@ export class SignalRuns {
 
   /** Something could not be read or done. It is said once, and tried again. */
   private async told(r: LiveRunRecord, error: unknown): Promise<void> {
-    await this.toldOnce(r, `It opens nothing right now: ${messageOf(error)}. A position keeps its stop at the exchange.`);
+    await this.toldOnce(r, `No new trades right now: ${messageOf(error)}. An open position keeps its stop loss at the exchange.`);
   }
   private async toldOnce(r: LiveRunRecord, words: string): Promise<void> {
     if (this.trouble.get(r.runId) === words) return;

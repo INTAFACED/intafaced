@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { SpendDeps } from '../../pay/spend.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPlan } from '../../../plug/rooms/bank.ts';
-import { bankPay, isBill } from './bank.ts';
+import { bankPay, isBill, isInvoice } from './bank.ts';
 
 const partial = <T>(fields: Partial<T>): T => fields as T;
 const answering = (answer: object) =>
@@ -70,6 +70,16 @@ it('takes only the bill that was read for the one that gets signed', () => {
   for (const text of ['', 'null', '[]', '1652']) expect(fits(text)).toBe(false);
 });
 
+// Catches: a wallet that signs a bill for another account, another invoice or another sum than the page said.
+it('takes only the bill and the account that were read for the one that gets signed', () => {
+  const { shopCode: _, ...bill } = PLAN,
+    said = { to: 'Test Cottage', country: 'GB', account: '0001', reference: 'INV-7', currency: 'IDR', minor: '300000', debit: '1652' },
+    fits = isInvoice({ ...bill, reference: 'INV-7' }, { shop: 'Test Cottage', bill: { country: 'GB', tail: '0001' } });
+  expect(fits(JSON.stringify({ ...said, perDollar: '18160' }))).toBe(true);
+  for (const lie of [{ to: 'Other' }, { country: 'DE' }, { account: '0002' }, { reference: 'INV-8' }, { minor: '1' }, { debit: '1653' }])
+    expect(fits(JSON.stringify({ ...said, ...lie }))).toBe(false);
+});
+
 it('asks the wallet for nothing when the payment is already on its way or over', async () => {
   const call = vi.fn().mockResolvedValue({ ok: true, data: { stage: 'submitting' } }),
     scopedRest = vi.fn();
@@ -83,4 +93,29 @@ it('asks the wallet for nothing when the payment is already on its way or over',
   expect(call).toHaveBeenCalledTimes(1);
   expect(call.mock.calls[0]?.[1]).toMatchObject({ id: PLAN.id, from: 'wallet' });
   expect(scopedRest).not.toHaveBeenCalled();
+});
+
+// Catches: "Don't pay again" where nothing was signed, and "Nothing was sent" where something may have been.
+it('says that nothing was sent only where nobody was reached before the wallet signed', async () => {
+  const call = vi.fn().mockResolvedValue({ ok: false, reason: 'unreachable' }),
+    bank = bankPay(
+      partial<CheckoutDeps & SpendDeps>({
+        api: () => partial<ReturnType<CheckoutDeps['api']>>({ call }),
+        userId: { read: () => 'u1', watch: () => () => undefined },
+        // The wallet was asked, and nobody knows what became of it.
+        address: {
+          read: () => {
+            throw new Error('lost');
+          },
+          watch: () => () => undefined,
+        },
+      }),
+    ),
+    pay = () => bank.fromWallet(PLAN, { shop: 'Kopi Satu', ours: '32', partner: `0x${'33'.repeat(20)}` });
+  await expect(pay()).rejects.toMatchObject({ name: 'BankRefusal', unheard: true, message: expect.stringContaining('Nothing was sent.') });
+  call.mockResolvedValueOnce({ ok: true, data: { stage: 'waiting' } });
+  await expect(pay()).rejects.toThrow('lost');
+  await expect(pay()).rejects.not.toMatchObject({ name: 'BankRefusal' });
+  // From Spending the first request pays already, so without an answer nobody can say.
+  await expect(bank.schedule(PLAN)).rejects.not.toMatchObject({ name: 'BankRefusal' });
 });

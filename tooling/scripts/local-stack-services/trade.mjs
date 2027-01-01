@@ -20,6 +20,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     ...c('svc-trade', PORTS.trade),
     ...(shortWayIn(PUBLIC_ORIGIN) ? NOT_ASKED_AGAIN : {}),
     DATABASE_URL: dbUrl('svc_trade', secrets),
+    TRADE_IDEAS_DATABASE_URL: dbUrl('svc_trade_ideas', secrets),
     LEDGER_URL: urlOf('ledger'),
     TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
     TRADE_DAY_RATES_SOURCE: liveOutsideSource('ecb'),
@@ -135,6 +136,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
           TRADE_QUANT_LIVE_HEARTBEAT_MS: testValue('TRADE_QUANT_LIVE_HEARTBEAT_MS'),
           // Strategies that trade by themselves: off, also on the beta, until whoever starts this stack asks for them.
           TRADE_STRATEGY_RUNS: process.env.LOCAL_STACK_STRATEGY_RUNS === 'on' ? 'on' : '',
+          // Closing for somebody whose account is frozen, where a wallet can't sign the close itself: off, also on the beta, until this stack asks for it.
+          TRADE_CLOSE_WHILE_FROZEN: process.env.LOCAL_STACK_CLOSE_WHILE_FROZEN === 'on' ? 'on' : '',
           TRADE_STRATEGY_MAX_ORDER_NOTIONAL: testValue('TRADE_STRATEGY_MAX_ORDER_NOTIONAL'),
           TRADE_LAB_URL: edgeRooms().LAB_URL ?? '',
           // Copying a trader by itself: off, also on the beta, until whoever starts this stack asks for it beside the strategies.

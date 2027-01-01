@@ -106,6 +106,9 @@ jobs:
             -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=intafaced_trade_test postgres:16-alpine \
             -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
           timeout 60 bash -c 'until docker exec stories pg_isready -h 127.0.0.1 -U postgres; do sleep 0.2; done'
+          # Each service's login, as everywhere else: an idea trades with one of its own.
+          docker exec stories createdb -h 127.0.0.1 -U postgres intafaced
+          docker exec -i stories psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d intafaced < tooling/infra/postgres-init/01-service-schemas.sql
       - id: first
         name: The number they begin with
         env:
@@ -119,7 +122,7 @@ jobs:
         run: |
           set -o pipefail
           if [ "$OF" = money ]; then
-            # Everybody can read this, so a wrong day is named by its number alone. Whoever plays it again sees what it was.
+            # Everybody can read this, so a wrong day is named by its number alone. Its full log is sealed below: the same number rarely goes wrong twice.
             parts=(get-paid,wallet-promises people-pay,wallet-promises get-paid,wallet-promises,people-pay)
             cd packages/money-judge
             code=0
@@ -165,6 +168,19 @@ jobs:
           name: failed-${{ matrix.part }}
           path: ${{ runner.temp }}/failed
           retention-days: 14
+      - name: The full log of the wrong days, for us alone
+        if: failure() && matrix.of == 'money'
+        run: |
+          mkdir -p "$RUNNER_TEMP/days" "$RUNNER_TEMP/sealed"
+          cp "$RUNNER_TEMP/all.txt" "$RUNNER_TEMP/days/"
+          tooling/ci/sealed.sh seal "$RUNNER_TEMP/days" "$RUNNER_TEMP/sealed/days.tgz.sealed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && matrix.of == 'money'
+        with:
+          name: sealed-${{ matrix.part }}
+          path: ${{ runner.temp }}/sealed
+          retention-days: 30
+          if-no-files-found: error
 
   issue:
     name: Keep the issue
@@ -180,6 +196,7 @@ jobs:
         if: needs.stories.result != 'success'
         continue-on-error: true
         with:
+          pattern: failed-*
           path: failed
           merge-multiple: true
       - env:
@@ -202,6 +219,7 @@ jobs:
           One of ideas that trade by themselves, beside a test database: \`cd services/svc-trade && SEED=<number> RUNS=1 pnpm exec vitest run src/quant/live-run/random-runs.pg.test.ts\`
           One of protected accounts again, beside a local anvil: \`cd services/svc-protocol && SEED=<number> RUNS=1 REQUIRE_EVM_CHAIN=1 pnpm exec vitest run src/keeper/random.test.ts\`
           One of savings again, with anvil at hand: \`cd services/svc-savings && SEED=<number> RUNS=1 pnpm exec vitest run test/stories.test.ts\`
+          The full log of each wrong day of payments is in the run's artifact sealed-<part>, which only the Linux box can open: \`tooling/ci/sealed.sh open\`. What it says stays off this repository until it is repaired.
           A day of payments again: \`cd packages/money-judge && node dist/play.js --part <parts> --from <number> --days 1 --steps 50 --log\`
           The app's one again: \`cd apps/customer && SEED=<number> ROUNDS=1 pnpm exec vitest run src/next/live/from-wallet/from-wallet.test.ts\`
           Whoever repairs it adds the number to the ones that are always played (services/svc-onchain-desk/test/support/failed.ts, or the list in the test itself)."

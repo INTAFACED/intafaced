@@ -3,7 +3,7 @@
 import { BANK_SPENDING_DAY } from '@intafaced/contracts/bank-spending-day-procedures';
 import { daySchema } from '@intafaced/savings-contract';
 import { APP_CHAIN_ID } from '../../../features/protocol/plain';
-import type { CashDay } from '../../plug/cash-day';
+import type { CashDay, CashMoves } from '../../plug/cash-day';
 import { api } from '../services';
 import { has, live, LOADING, perKey, type Answer } from '../store';
 import { cashRecord } from './cash-record';
@@ -12,7 +12,7 @@ import { mine } from './reads';
 import { whichOne } from './settled';
 
 const REFRESH = 10_000;
-const gap = (why: string): Answer<CashDay> => ({ missing: 'unread', why, over: true });
+const gap = (why: string): Answer<CashDay | CashMoves> => ({ missing: 'unread', why, over: true });
 export const cashDay = perKey((day) => {
   const bank = mine('money-spending-day:' + day, (signal) => api.read().call(BANK_SPENDING_DAY, { day }, { signal }), REFRESH);
   const wallet = mine(
@@ -20,7 +20,7 @@ export const cashDay = perKey((day) => {
     (signal) => api.read().scopedRest('savings', '/v1/days/' + day, daySchema, { signal }),
     REFRESH,
   );
-  return live<CashDay>(whichOne, (get) => {
+  return live<CashDay | CashMoves>(whichOne, (get) => {
     const b = bank(get),
       w = wallet(get),
       a = get(listed);
@@ -36,6 +36,8 @@ export const cashDay = perKey((day) => {
     if (!passage || passage.from === null || passage.from > Date.parse(day + 'T00:00:00Z'))
       return gap('Wallet activity does not reach midnight.');
     const result = cashRecord(day, b.value, w.value, a.value.moved, passage.network, passage.rows);
-    return 'why' in result ? gap(result.why) : { value: result.statement, at: Math.min(b.at, w.at, a.at) };
+    return 'why' in result
+      ? gap(result.why)
+      : { value: 'moves' in result ? result.moves : result.statement, at: Math.min(b.at, w.at, a.at) };
   });
 });

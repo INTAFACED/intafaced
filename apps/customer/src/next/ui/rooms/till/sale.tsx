@@ -5,19 +5,21 @@ import { cmp, plain, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
-import type { TillChoice, TillPart } from '../../../plug/rooms/till.ts';
+import type { OwnerSays, TillChoice, TillPart } from '../../../plug/rooms/till.ts';
 import type { Plug } from '../../../plug.ts';
 import { readDollars } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
+import { isAgain, MAY_BE_UNDONE, thereSays, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
-import { asksSix, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
+import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
+import type { Page as Trail } from '../../columns/trail.ts';
+import { Fill } from './fill.tsx';
 import { HeldOut } from './tap.tsx';
 import { Ticket } from './ticket.tsx';
 
@@ -66,7 +68,7 @@ function Receipt({
             ? say('Refund on the way')
             : extra
               ? say('{amount} more came', { amount: money(cash(line.amount)) })
-              : say(line.final || byCard ? 'Paid' : 'Received')}
+              : say(thereSays(line.final || byCard))}
       </h2>
       {(at && !returned && !going) || byCard ? (
         <p>{[at && !returned && !going ? clock(at) : null, byCard ? say('by card') : null].filter(Boolean).join(' · ')}</p>
@@ -125,6 +127,36 @@ function Return({
       type(null);
     }
   }, [sent, line.left]);
+  // They said yes to it and it hasn't left: nobody but their wallet can send it, so it stands here until it has gone or its time is over.
+  if (line.toSend) {
+    const { amount: waiting, until, over } = line.toSend,
+      much = money(cash(waiting));
+    return (
+      <>
+        <p role="status">
+          {over
+            ? say('Your refund of {amount} wasn’t sent. You can start it again in a few minutes.', { amount: much })
+            : say('Your refund of {amount} isn’t sent yet. You can send it until {time}.', { amount: much, time: clock(until) })}
+        </p>
+        {over ? null : (
+          <div className="till-return">
+            <Hold
+              off={!!busy || asking}
+              go={() =>
+                void run('send', async () => {
+                  const result = await sales.sendBack(line);
+                  if ('refused' in result) throw new Error(no(result.refused, result.words));
+                })
+              }
+            >
+              {busy ? (doing ? heard(doing, 'One moment…') : say('Checking…')) : say('Hold to send {amount}', { amount: much })}
+            </Hold>
+          </div>
+        )}
+        {bad ? <p role="alert">{bad}</p> : null}
+      </>
+    );
+  }
   if (cmp(line.backComing, '0') > 0 || cmp(line.left, '0') <= 0) return null;
   if (sent === line.left) return <p role="status">{say('Checking the refund…')}</p>;
   return (
@@ -166,7 +198,7 @@ function Return({
                 if (!sales.cards || !('ref' in line) || typeof line.ref !== 'string')
                   throw new Error(say('Card returns aren’t available.'));
                 if ((await sales.cards.send(line.ref, code, line.left, 'back')) !== 'taken')
-                  throw new Error(say('No answer yet. Hold again to check: it goes back only once.'));
+                  throw new Error(say('No response yet. Hold again to check: it goes back only once.'));
                 send(line.left);
                 return;
               }
@@ -253,6 +285,9 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
           ) : (
             <Checking loading={morning.is === 'loading'} />
           )}
+          {line.final || !line.ownBack ? null : (
+            <p>{say('You can refund this in a few minutes, once the payment is confirmed for good.')}</p>
+          )}
         </>
       ) : gone ? (
         <>
@@ -301,6 +336,82 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
   );
 }
 
+/** What a single-use card may cost is its own. What lies there before and after is the wallet's, and the card keeps nothing. */
+export function OnceSays({ card, wallet }: { card: TillChoice; wallet: string }): JSX.Element {
+  const { say, money } = useSpeech();
+  return (
+    <>
+      {card.upTo ? <small>{say('Limit {limit} · Closes after this payment', { limit: money(cash(card.upTo)) })}</small> : null}
+      <small>{say('Your wallet: {balance}', { balance: wallet })}</small>
+    </>
+  );
+}
+/** Of somebody else's card only what it pays itself. Its owner's wallet is nothing to them. */
+function SharedSays({ card, asks }: { card: TillChoice; asks: boolean }): JSX.Element | null {
+  const { say, money } = useSpeech();
+  if (!card.shared) return null;
+  const left = money(cash(noBetter(card.shared.left)));
+  return (
+    <small>
+      {asks
+        ? say('More than the {left} left today. @{owner} is asked first.', { left, owner: card.shared.by })
+        : say('{left} left today', { left })}
+    </small>
+  );
+}
+/**
+ * Handed in, and nobody has seen it at the shop yet. With somebody else's card above its limit that can be a question to them, and it is the same one after a
+ * reload: the payment itself says so.
+ */
+function Going({
+  sales,
+  code,
+  payment,
+  by,
+}: {
+  sales: TillPart['sales'];
+  code: string;
+  payment?: Payment;
+  /** Whom they have just asked. */ by?: string | undefined;
+}): JSX.Element {
+  const { say } = useSpeech(),
+    { cards } = sales,
+    [heard, hear] = useState<OwnerSays>(by === undefined ? { is: 'none' } : { is: 'waits', by }),
+    id = payment?.id;
+  useEffect(() => {
+    if (!cards?.heardOwner) return;
+    let gone = false,
+      next: ReturnType<typeof setTimeout> | undefined;
+    const look = async (): Promise<void> => {
+      // What can't be read is no answer.
+      const now = await cards.heardOwner!(code, id).catch(() => null);
+      if (gone) return;
+      if (now) hear(now);
+      // Nobody is asked before it is signed, and this can be on the page before that. So only a no is the last word.
+      if (now?.is !== 'declined') next = setTimeout(() => void look(), 2500);
+    };
+    void look();
+    return () => {
+      gone = true;
+      clearTimeout(next);
+    };
+  }, [cards, code, id]);
+  if (heard.is === 'waits')
+    return (
+      <div className="till-waits" role="status">
+        <p>{say('Waiting for @{owner}', { owner: heard.by })}</p>
+        <p className="rk-note">{say('Nothing is paid before they say yes. No answer within 5 minutes is a no.')}</p>
+      </div>
+    );
+  if (heard.is === 'declined')
+    return (
+      <div role="status">
+        <p>{say('@{owner} didn’t say yes. Nothing was paid.', { owner: heard.by })}</p>
+        {payment ? <p className="rk-note">{say('You can pay another way from {time}.', { time: clock(payment.payBefore) })}</p> : null}
+      </div>
+    );
+  return <p role="status">{say('Checking payment… Don’t pay again.')}</p>;
+}
 /** Two ways to pay, each with what it leaves them, and one yes for the one they chose. */
 function Pay({
   sales,
@@ -308,24 +419,29 @@ function Pay({
   until,
   plug,
   asking: again,
+  bring,
 }: {
   sales: TillPart['sales'];
   page: Page;
   until: number;
   plug: Plug;
   /** The sale can't be read right now: it stays here, and nothing is sent until it can. */ asking: boolean;
+  bring: BuyerProps['bring'];
 }): JSX.Element {
   const { busy, bad, run } = useOne(),
     speech = useSpeech(),
     { say, money, no } = speech,
     doing = useKnown(sales.doing),
-    [sent, send] = useState(false),
+    [sent, send] = useState<{ readonly by?: string } | null>(null),
     [six, type] = useState('');
   const offered = useAsked(
     useCallback(async () => {
       if (!sales.cards) return [];
-      const options = await Promise.all([sales.cards.walletOffer?.(page.amount), sales.cards.offer(page.amount, page.shop ?? 'Shop')]);
-      return options.filter((one): one is TillChoice => !!one);
+      const [wallets, spending] = await Promise.all([
+        sales.cards.walletOffer?.(page.amount),
+        sales.cards.offer(page.amount, page.shop ?? 'Shop'),
+      ]);
+      return [...(wallets ?? []), ...(spending ? [spending] : [])];
     }, [sales.cards, page.shop, page.amount]),
     15000,
   );
@@ -344,21 +460,31 @@ function Pay({
     [confirmed, confirm] = useState<string | null>(null),
     /** The card may have paid, and nobody has said so yet: until somebody does, the wallet can't pay it as well. */ [unsure, wonder] =
       useState(false),
-    options = offered.is ?? [],
+    // A card that draws on Spending is no choice for whoever has none.
+    options = (offered.is ?? []).filter((one) => one.wallet || !spend || spend.parts.some((part) => part.pocket === 'spending')),
     card = options.find((one) => one.id === selected),
-    preferred = options[0],
+    // A single-use card is over after one sale, and somebody else's card is their money, so only the person themselves picks one of those. One that is frozen
+    // or over its limit pays nothing.
+    preferred = options.find((one) => !one.once && !one.shared && !one.limit && !one.frozen),
     after = (one?: TillChoice) => afterSays(lies(one?.wallet ? 'wallet' : 'spending'), page.amount, speech),
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
-    confirmation = card?.wallet && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
+    confirmation = card?.wallet && !card.limit && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
     of = {
-      card: after(card),
+      card: card?.shared ? { words: '', short: false } : after(card),
       wallet: afterSays(lies('wallet'), page.amount, speech),
     };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(preferred && (!after(preferred).short || of.wallet.short) ? preferred.id : 'wallet');
-  const compares = asksSix(page),
-    off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card) || (compares && six.trim().length < 6);
-  if (sent) return <p role="status">{say('Checking payment… Don’t pay again.')}</p>;
+  const compares = asksSix(page, scannedWith(page.code)),
+    isAbove = (one?: TillChoice): boolean => !!one?.shared && cmp(one.shared.left, page.amount) < 0,
+    off =
+      !!busy ||
+      again ||
+      !picked ||
+      of[picked].short ||
+      (picked === 'card' && (!card || !!card.limit)) ||
+      (compares && six.trim().length < 6);
+  if (sent) return <Going sales={sales} code={page.code} by={sent.by} />;
   return (
     <>
       <div className="rk-pick" role="radiogroup" aria-label={say('Pay with')}>
@@ -375,10 +501,20 @@ function Pay({
               <Sign of="card" />
             </i>
             <span>
-              <b>{say('Card •• {tail}', { tail: one.tail })}</b>
+              <b>{one.name ? <bdi translate="no">{one.name}</bdi> : say('Card •• {tail}', { tail: one.tail })}</b>
               <small>
-                {one.frozen ? say('Wallet card frozen') : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
+                {one.frozen
+                  ? say('Wallet card frozen')
+                  : one.limit
+                    ? say(one.limit)
+                    : one.shared
+                      ? `${say('@{owner}’s card', { owner: one.shared.by })} •• ${one.tail}`
+                      : one.once
+                        ? `${say('Single-use card')} •• ${one.tail}`
+                        : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
               </small>
+              <SharedSays card={one} asks={isAbove(one)} />
+              {one.once && !one.limit && !one.frozen ? <OnceSays card={one} wallet={after(one).words} /> : null}
             </span>
           </button>
         ))}
@@ -408,7 +544,8 @@ function Pay({
           {confirmed === confirmation ? say('Confirmed. Hold again to pay.') : say('Your wallet card needs a second confirmation.')}
         </p>
       ) : null}
-      {compares ? <Six value={six} type={type} /> : null}
+      {bring && picked === 'wallet' && of.wallet.short && !unsure ? <Fill amount={page.amount} bring={bring} /> : null}
+      {compares ? <Six large={isLarge(page)} value={six} type={type} /> : null}
       <Hold
         off={off}
         go={() =>
@@ -440,16 +577,20 @@ function Pay({
                 : await sales.cards.send(card.id, page.code, page.amount, 'pay');
               if (came === 'unanswered') {
                 wonder(true);
-                throw new Error(say('No answer yet. Don’t pay another way. Hold again to check: your card pays only once.'));
+                throw new Error(say('No response yet. Don’t pay another way. Hold again to check: your card pays only once.'));
               }
               wonder(false);
+              if (came === 'asked' && card.shared) {
+                send({ by: card.shared.by });
+                return;
+              }
               if (came === 'declined') throw new Error(say('The card was declined. Check the sale before trying another way.'));
             } else {
               // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
               const result = await sales.buy(page, { months: 1, opened: until, ...(compares ? { six } : {}) });
               if ('refused' in result) throw new Error(no(result.refused, result.words));
             }
-            send(true);
+            send({});
           })
         }
       >
@@ -459,7 +600,9 @@ function Pay({
             : say('Checking…')
           : picked === 'card' && confirmation && !card?.frozen && confirmed !== confirmation
             ? say('Hold to confirm {amount}', { amount: money(cash(page.amount)) })
-            : say('Hold to pay {amount}', { amount: money(cash(page.amount)) })}
+            : say(picked === 'card' && isAbove(card) ? 'Hold to ask for {amount}' : 'Hold to pay {amount}', {
+                amount: money(cash(page.amount)),
+              })}
       </Hold>
       {bad ? <p role="alert">{bad}</p> : null}
     </>
@@ -473,7 +616,11 @@ function Left({ plug, byCard }: { plug: Plug; byCard: boolean }): JSX.Element | 
     <p>{say(byCard ? 'Spending has {amount} now' : 'Your wallet has {amount} now', { amount: money(cash(noBetter(pocket.amount))) })}</p>
   ) : null;
 }
-export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.Element {
+export type BuyerProps = SaleProps & {
+  plug: Plug;
+  /** Left out: this page can't open a move. */ bring?: ((page: Trail | null) => void) | undefined;
+};
+export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
     { say, money } = useSpeech(),
@@ -482,7 +629,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
   const page = read.value;
   if (page.code !== code || page.kind !== 'sale' || !page.dueAt || !cents(page.amount))
     return (
-      <a className="press" href={sales.urlOf({ code })}>
+      <a className="press" href={sales.urlOf({ code }) + scannedWith(code)}>
         {say('Review this link in Get paid')}
       </a>
     );
@@ -494,7 +641,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
     gone = paid.find((p) => p.undone),
     short = paid.find((p) => p.why === 'money'),
     held = paid.some((p) => p.why === 'paused'),
-    going = paid.some((p) => !p.final && p.state !== 'to_sign'),
+    going = paid.find((p) => !p.final && p.state !== 'to_sign'),
     // The older of the two answers this page stands on, once the newest read of either has failed.
     unread = read.is === 'old' || mine.is === 'old' ? Math.min(read.at, 'value' in mine ? mine.at : read.at) : null,
     payable = !short && !held && !going && !page.shut && until > now;
@@ -517,7 +664,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
         </Receipt>
       ) : unread !== null && !payable ? null : short ? (
         <p role="status">
-          {say('Not paid yet. Your wallet hasn’t got {amount} any more. Put it back, and it goes by itself until {time}.', {
+          {say('Not paid yet. Your wallet hasn’t got {amount} any more. Top it up, and it goes out automatically until {time}.', {
             amount: money(cash(short.amount)),
             time: clock(short.payBefore),
           })}
@@ -527,7 +674,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
       ) : gone && (going || !payable) ? (
         <p role="alert">{say(undoneSays(isAgain(gone)))}</p>
       ) : going ? (
-        <p role="status">{say('Checking payment… Don’t pay again.')}</p>
+        <Going sales={sales} code={code} payment={going} />
       ) : page.shut === 'paid' ? (
         <p>{say('This sale has been paid.')}</p>
       ) : page.shut === 'busy' ? (
@@ -537,17 +684,18 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
       ) : page.shut ? (
         <p>{say('This payment isn’t available.')}</p>
       ) : (
-        <Pay sales={sales} page={page} until={until} plug={plug} asking={unread !== null} />
+        <Pay sales={sales} page={page} until={until} plug={plug} asking={unread !== null} bring={bring} />
       )}
       {unread !== null ? <Unread at={unread} /> : null}
       <details>
         <summary>{say('Details')}</summary>
         <p>
           {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
-          {/* For a large sum the seller reads its end to them, so it doesn't stand here. */}
-          {asksSix(page) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
+          {/* Where the seller reads its end to them, it doesn't stand here. */}
+          {asksSix(page, scannedWith(page.code)) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
         </p>
         <p>{say('{coin} on {network}', { coin: page.network.coin, network: page.network.name })}</p>
+        {line ? null : <p>{say('Pay on this page. Dollars that you send to this address yourself don’t count for this sale.')}</p>}
       </details>
     </>
   );

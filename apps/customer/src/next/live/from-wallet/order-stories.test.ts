@@ -16,6 +16,7 @@ import {
   ASKS,
   clockOf,
   hookup,
+  judgeOf,
   storyOf,
   turn,
   worldOf,
@@ -40,7 +41,7 @@ const STORIES = Number(process.env['STORIES'] ?? 300);
 const SEEDS = storySeeds({
   count: STORIES,
   // These once found something, on the first versions of what they play.
-  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691, 1_403_098, 1_407_610],
+  failed: [205_092, 210_658, 221_667, 225_096, 554_084, 566_933, 627_691, 1_403_098, 1_407_610, 548_362_360, 871_548_983],
   about: [
     'apps/customer/src/next/live/from-wallet',
     'apps/customer/src/next/live/moves/sending',
@@ -206,7 +207,7 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     const began = performance.now();
     let ordered = 0;
     const met = new Map(
-      ['(turned down)', 'no answer yet', 'next.on_its_way', 'our service takes', 'hears of press', 'the wallet sends'].map((x) => [x, 0]),
+      ['(turned down)', 'no response yet', 'next.on_its_way', 'our service takes', 'hears of press', 'the wallet sends'].map((x) => [x, 0]),
     );
     for (const seed of SEEDS) {
       const story = storyOf(seed, ONLY);
@@ -274,5 +275,32 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     const { faults, log } = await plays(story);
     expect([...new Set(faults.map(({ kind }) => kind))], log.join('\n')).toEqual(kinds);
     expect(log.filter((x) => /wallet sends/.test(x)).length, log.join('\n')).toBeGreaterThanOrEqual(3);
+  });
+  // Catches: an excuse for a permission that another device had sent too, which also covers an order, or a permission that isn't in.
+  it.each([
+    ['the phone’s permission for the same press is in', { data: '0x095ea7b3', press: 0, isIn: true }, 'ordered', 0],
+    ['so it is, and the page speaks of everything that it sent', { data: '0x095ea7b3', press: 0, isIn: true }, 'sent', 1],
+    ['the phone’s permission still waits', { data: '0x095ea7b3', press: 0, isIn: false }, 'ordered', 1],
+    ['the permission that is in belongs to another press', { data: '0x095ea7b3', press: 1, isIn: true }, 'ordered', 1],
+    ['the order itself waits, and the phone’s is in', { data: 'the order', press: 0, isIn: true }, 'ordered', 1],
+  ] as const)('a page that says it did nothing more while its transaction waits: %s', (_, { data, press, isIn }, what, wrongs) => {
+    const [mined, waiting] = [new Map<string, string>(), new Map([['0xlaptop', '']])];
+    const chain = { mined, waiting, ever: new Set(['0xlaptop', '0xphone']) };
+    const judge = judgeOf(chain as never, { now: () => 1 } as never, () => {}, false);
+    judge.drafts.set('0xid', { rule: 'the order' });
+    const presses = [judge.press(ASKS[3]!), judge.press(ASKS[3]!)];
+    const pageOf = (name: string, which: number) => {
+      const page = { name, device: {}, user: { read: () => 'sam' }, run: null as unknown };
+      page.run = judge.run(page as never, presses[which]!);
+      return page as never as Parameters<typeof judge.run>[0];
+    };
+    const [laptop, phone] = [pageOf('laptop', 0), pageOf('phone', press)];
+    judge.goesOut(laptop, { hash: '0xlaptop', nonce: 1, data });
+    judge.goesOut(phone, { hash: '0xphone', nonce: 0, data });
+    for (const hash of ['0xlaptop', '0xphone']) judge.got(hash);
+    (isIn ? mined : waiting).set('0xphone', '');
+    judge.counts();
+    judge.hears(laptop.run!, { ok: false, code: 'next.put_away', words: `You went on with this, so this page ${what} nothing more.` });
+    expect(judge.faults.map(({ kind }) => kind)).toEqual(Array(wrongs).fill('told nothing'));
   });
 });

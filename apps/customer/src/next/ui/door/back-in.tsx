@@ -192,6 +192,8 @@ function NewPassword({ at, enter }: { at: At<'new password'>; enter: Enter }): J
         autoComplete="off"
         maxLength={200}
       />
+      {/* Whose password it is, as in about.tsx. */}
+      <input name="username" autoComplete="username" value={at.sentTo} readOnly hidden />
       <Secret label="New password" value={password} set={type(setPassword)} wrong={no?.field === 'password'} busy={busy} fresh />
       <Refusal no={no} />
       <Main busy={busy}>{busy ? 'Saving…' : 'Save and sign in'}</Main>

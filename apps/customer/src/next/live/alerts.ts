@@ -89,9 +89,9 @@ const saidBy = (failure: Failed): Refused | null => {
   if (settled.kind === 'unknown') return null;
   return SAID[settled.refusal] ?? no('refused', 'Our service didn’t take it, so nothing changed. Try again in a moment.');
 };
-const UNSURE = no('unanswered', 'No answer came, and the list can’t be read. Look at your alerts before you try again.');
-const LOST = no('unanswered', 'No answer came, and nothing has changed. Try again.');
-const OTHER = no('sign_in', 'Another account is open now. Look at this alert in the account it belongs to.');
+const UNSURE = no('unanswered', 'No response, and the list can’t be read. Check your alerts before you try again.');
+const LOST = no('unanswered', 'No response. Nothing has changed. Try again.');
+const OTHER = no('sign_in', 'Another account is open now. Open this alert in its own account.');
 const COMING = no('saving', 'This alert is still being saved. Try again in a moment.');
 const GOING = no('leaving', 'This alert is being taken away.');
 const FAILED = no('failed', 'That went wrong. Look at your alerts before you try again.');
@@ -210,7 +210,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     const last = row.lastFiredAt ?? row.firedAt;
     const log = last === null ? null : get(rang);
     const ring = log && valueOf(log)?.find((one) => one.alertId === row.id);
-    const doubt = open === 'unsure' ? 'No answer came, so nobody knows yet whether this was saved.' : open ? null : undefined;
+    const doubt = open === 'unsure' ? 'No response, so it isn’t confirmed whether this was saved.' : open ? null : undefined;
     const why =
       doubt !== undefined
         ? doubt
@@ -676,7 +676,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     }
     if (now === 'platformOff') return is('down', 'We can’t send mail right now.');
     if (now === 'noTarget' || now === 'unverified') return is('ask', 'Confirm your email address in your settings first.');
-    return now === 'on' && wanted ? is('on', 'By mail.') : is('off', 'Not by mail.');
+    return now === 'on' && wanted ? is('on', 'By email.') : is('off', 'Not by email.');
   }
   const waysOut = live<readonly Way[]>(
     (get) => get(userId) ?? 'visitor',
@@ -696,7 +696,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     const loud = on && facts?.muted ? await setMute(api(), id, false) : null;
     const answer = loud && !loud.ok ? loud : await setCategoryPref(api(), { category: 'price_alerts', channel: id, enabled: on });
     again('ways');
-    if (!answer.ok) return saidBy(answer) ?? no('unanswered', 'No answer came. Look at it again before you try once more.');
+    if (!answer.ok) return saidBy(answer) ?? no('unanswered', 'No response. Check it before you try again.');
     const row = 'rows' in answer.data ? answer.data.rows.find((one) => one.category === 'price_alerts' && one.channel === id) : null;
     return row?.enabled === on ? { done: true } : no('kept', 'That can’t be changed here.');
   }

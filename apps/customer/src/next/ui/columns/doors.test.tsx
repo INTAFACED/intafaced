@@ -163,7 +163,7 @@ it('names the later rooms where something goes on, and always leads to everythin
         who: live({ as, name: null, blocked: null }) as Plug['who'],
         nextDoor: live([{ name: 'lab' }]),
         lab: partial<NonNullable<Plug['lab']>>({}),
-        more: { rooms: live([card]), goes, part: () => Promise.reject(new Error('Home asked for a room')) },
+        more: { rooms: live([card]), goes, holds: live([]), part: () => Promise.reject(new Error('Home asked for a room')) },
       });
       let all: ReturnType<typeof useDoors> = [];
       const Shown = () => ((all = useDoors(plug, vi.fn())), null);

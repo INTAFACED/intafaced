@@ -26,7 +26,7 @@ export function Unwarned({ account }: { account: Account }): JSX.Element | null 
       </p>
       {said ? <Heard of={said} /> : null}
       <Press quiet small off={busy} press={() => void on()}>
-        {busy ? 'One moment…' : 'Switch them on'}
+        {busy ? 'Loading…' : 'Turn on warnings'}
       </Press>
     </>
   );
@@ -41,8 +41,8 @@ export function NotMine({ account }: { account: Account }): JSX.Element | null {
   return (
     <TakeOff
       address={account.address}
-      asks="Isn’t this account yours?"
-      then="You get no more warnings about it, and what you send there counts toward your limit. If it is yours, its main key brings it back."
+      asks="Not your account?"
+      then="You get no more warnings about it, and money you send there counts toward your limit. If it is yours, connect its main key to add it back."
     />
   );
 }
@@ -65,7 +65,7 @@ export function TakeOff({ address, asks, then }: { address: string; asks: string
       <p className="y-say">{sure ? then : asks}</p>
       {said ? <Heard of={said} /> : null}
       <Press quiet small off={busy} press={() => (sure ? void off() : ask(true))}>
-        {busy ? 'One moment…' : sure ? 'Yes, take it off my list' : 'Take it off my list'}
+        {busy ? 'Loading…' : sure ? 'Confirm removal' : 'Remove from my list'}
       </Press>
     </>
   );

@@ -57,7 +57,7 @@ const rows: Movement[] = [
 const check = (activity: Movement[]) => cashRecord(day, bank, chain, activity, 'Base');
 it('reconciles a trader’s day against the three independent closings, never counting a refill as income', () => {
   const report = check(rows);
-  if (!('statement' in report)) throw Error(report.why);
+  if (!('statement' in report)) throw Error(JSON.stringify(report));
   expect(report.statement).toMatchObject({
     openingCash: '1',
     closingCash: '635.84',
@@ -91,11 +91,33 @@ it('withholds every sum when a line goes missing or is counted twice, even two o
   });
 });
 it('never uses a balance to fill in a missing opening, an unknown day, or unknown savings earnings', () => {
-  for (const side of [null, { ...chain, day: '2026-12-31' }, { ...chain, opens: null }, { ...chain, earned: null }]) {
+  for (const side of [null, { ...chain, day: '2026-12-31' }, { ...chain, closes: null }]) {
     expect(cashRecord(day, bank, side, rows, 'Base')).toHaveProperty('why');
   }
+  for (const side of [
+    { ...chain, opens: null, earned: null },
+    { ...chain, earned: null },
+  ])
+    expect(cashRecord(day, bank, side, rows, 'Base')).not.toHaveProperty('statement');
   expect(cashRecord(day, null, chain, rows, 'Base')).toHaveProperty('why');
   expect(cashRecord(day, bank, chain, null, 'Base')).toHaveProperty('why');
+});
+// Catches: a known day of moves withheld because the network forgot the midnight before it, or a total made up for that day.
+it('still tells the moves of a day whose midnight nobody can read, with no total, and not when one is missing', () => {
+  const unread = { ...chain, opens: null, earned: null };
+  const told = cashRecord(day, bank, unread, rows, 'Base');
+  if (!('moves' in told)) throw Error(JSON.stringify(told));
+  expect(told.moves).toMatchObject({ day, opening: 'unread', interestUnread: true, fromAside: [] });
+  expect(told.moves.changes.map((c) => c.amount)).toEqual(['950', '999', '-800', '-4.5', '-12.35', '-4.53', '2.19', '-500', '5']);
+  for (const sum of ['openingCash', 'closingCash']) expect(told.moves).not.toHaveProperty(sum);
+  const never = { ...unread, closes: { ...chain.closes, wallet: '5', worth: '0' } };
+  const sale = cashRecord(day, emptySpending, never, [move('guide', '5', 'Field guide')], 'Base');
+  expect(sale).toMatchObject({ moves: { changes: [{ amount: '5' }] } });
+  expect(sale).not.toHaveProperty('moves.interestUnread');
+  // More came in than lies there, so something that went out isn't in Activity yet.
+  expect(cashRecord(day, emptySpending, never, [move('guide', '6', 'Field guide')], 'Base')).toHaveProperty('why');
+  expect(cashRecord(day, { ...bank, changes: bank.changes.slice(1) }, unread, rows, 'Base')).toHaveProperty('why');
+  expect(cashRecord(day, bank, unread, [...rows, rows[1]!], 'Base')).toHaveProperty('why');
 });
 it('keeps a bill paid from yesterday’s reserve beside the sum and preserves a fractional day of interest', () => {
   const prior = { ...bank, opening: '134.15', changes: [], fromAside: [bank.changes[1]!] };

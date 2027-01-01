@@ -37,7 +37,7 @@ export const shifted = (look: Look, id: MarketId, price: Amount, preview?: Look[
 });
 
 const NO_PRICE = 'Name the price of the order, or leave it out: then it goes at the market.',
-  NO_STOP = 'Name the price of the stop. Nobody knows where the price will be then.';
+  NO_STOP = 'Enter a stop price. The market price at that time isn’t known.';
 
 /** How far two shares of a price may lie apart because both stand on the steps of their market, in percent. */
 const STEPS = ONE / 20n;

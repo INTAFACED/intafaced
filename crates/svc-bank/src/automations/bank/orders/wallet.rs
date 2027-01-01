@@ -1,12 +1,12 @@
-//! A shop paid straight from somebody's own wallet. The dollars wait in our contract, the partner is asked only while they do, and its signed word sends them
-//! to it or back. What svc-personal-pay says of them is the truth about the dollars, and what the partner says is the truth about the rupiah. Nothing here
-//! holds or moves money, and every step can be taken again.
+//! A shop or a bill (`bill.rs`) paid straight from somebody's own wallet. The dollars wait in our contract, the partner is asked only while they do, and its signed word sends them
+//! to it or back. What svc-personal-pay says of them is the truth about the dollars, and what the partner says is the truth about the payment. Nothing
+//! here holds or moves money, and every step can be taken again.
 //!
-//! `waiting`: offered, and nothing has left or it is on its way. `submitting`: the dollars wait, the partner is asked. `on_way`: the shop has its rupiah and
+//! `waiting`: offered, and nothing has left or it is on its way. `submitting`: the dollars wait, the partner is asked. `on_way`: whoever is paid has the money and
 //! the partner's word is on its way to the network. `arrived`: the partner has its dollars too. `cancelling`: it isn't paid and the dollars come back.
 //! `returned`: they are back. `cancelled`: they never left.
 use super::{
-    Bank, Deps, Json, Order, RETRY_MS, Refusal, SHOP_MS, SHOP_RETRY_MS, field, invalid, is_sure_no,
+    Bank, Deps, Json, Order, RETRY_MS, Refusal, SHOP_MS, SHOP_RETRY_MS, Verdict, field, invalid,
     load, may_pay, pg, unavailable, with,
 };
 use crate::automations::bank::{guests, positive, rail, shop, spends::Said, text};
@@ -20,6 +20,9 @@ const WATCHES: Duration = Duration::from_secs(9);
 /// What they don't sign in this time never goes.
 const SIGNS_S: u32 = 90;
 const MOST_TRIES: u32 = 20;
+/// A bank can send money back after it had arrived. For so long it is asked about that, once an hour.
+const BOUNCES_MS: i64 = 30 * super::DAY;
+const HOUR_MS: i64 = 3_600_000;
 
 enum Next {
     /// Something has changed: look again at once.
@@ -28,7 +31,7 @@ enum Next {
     Later,
 }
 
-fn dollars(cents: i64) -> String {
+pub(super) fn dollars(cents: i64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
 fn inner<'a>(said: &'a Json, name: &str) -> Result<&'a Json, Refusal> {
@@ -60,7 +63,7 @@ fn another(number: &str, n: u32) -> String {
     )
 }
 
-/// The yes of somebody at a till. Nothing leaves by it: their wallet signs next. The same call again, also after that, says how it stands and goes on with it.
+/// The yes of somebody at a till or with a bill. Nothing leaves by it: their wallet signs next. The same call again, also after that, says how it stands and goes on with it.
 pub(in super::super) fn take(
     bank: &Bank,
     d: &Deps<'_>,
@@ -72,9 +75,10 @@ pub(in super::super) fn take(
     let (minor, debit) = (positive(v("minor"))?, positive(v("debit"))?);
     let same = |c: &mut postgres::Client| {
         c.query_opt(
-            "SELECT p.user_id=$2 AND p.payee=$3::text::uuid AND p.minor=$4 AND p.debit=$5 AND s.code=$6 AND o.wallet
+            "SELECT p.user_id=$2 AND p.payee=$3::text::uuid AND p.minor=$4 AND p.debit=$5 AND COALESCE(s.code,'')=$6 AND o.wallet
+                AND COALESCE((SELECT i.reference FROM bank.received_invoices i WHERE i.plan=p.id),'')=$7
              FROM bank.bank_plans p JOIN bank.bank_orders o ON o.plan=p.id LEFT JOIN bank.shop_payments s ON s.plan=p.id WHERE p.id=$1::text::uuid",
-            &[&id, &user, &v("payee"), &minor, &debit, &v("shopCode")],
+            &[&id, &user, &v("payee"), &minor, &debit, &v("shopCode"), &v("reference")],
         )
         .map(|row| row.map(|r| r.get::<_, Option<bool>>(0) == Some(true)))
         .map_err(|e| pg(&e))
@@ -82,6 +86,9 @@ pub(in super::super) fn take(
     match with(d.store(), same)? {
         Some(true) => {}
         Some(false) => return Err(invalid()),
+        None if v("shopCode").is_empty() => {
+            super::bill::write_down(bank, d, user, ctx, (&id, minor, debit))?;
+        }
         None => write_down(bank, d, user, ctx, (&id, minor, debit))?,
     }
     let order = load(d, user, &id, 0)?;
@@ -217,7 +224,7 @@ pub(super) fn advance(
     let end = Clock::now() + WATCHES;
     loop {
         let mut order = load(d, &of.user, &of.plan, of.n)?;
-        if order.is_over() {
+        if order.is_over(d.now().0, watched) {
             return order.view(d);
         }
         // The timer keeps its hands off it for as long as somebody here is at it.
@@ -255,7 +262,14 @@ pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
     // One that can't go on holds up no other.
     let mut all = Ok(());
     for row in rows {
-        all = all.and(advance(bank, d, &Order::row(&row), false).map(|_| ()));
+        let order = Order::row(&row);
+        // Nothing comes after this one. Left here it would be first in line for ever, and enough of them would stop every other payment.
+        let goes = if order.is_over(d.now().0, false) {
+            order.rests(d, i64::MAX)
+        } else {
+            advance(bank, d, &order, false).map(|_| ())
+        };
+        all = all.and(goes);
     }
     all
 }
@@ -271,10 +285,47 @@ impl Order {
             .map_err(|e| pg(&e))
         })
     }
-    fn is_over(&self) -> bool {
+    fn is_over(&self, now: i64, watched: bool) -> bool {
+        if self.stage == "arrived" && self.code.is_none() {
+            // Nobody waits for a bank that may still send it back.
+            return watched || now > self.arrived.unwrap_or(now).saturating_add(BOUNCES_MS);
+        }
         !self.open() && (self.stage != "arrived" || !self.elsewhere || self.back > 0)
     }
+    /// What the bank had before this one went there for the first time, as `rail.rs` notes it for a shop.
+    pub(super) fn note_head(&self, d: &Deps<'_>, answer: &Json) -> Result<(), Refusal> {
+        let (has, day) = (rail::whole(answer, "orders")?, field(answer, "day")?);
+        with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.bank_orders SET head=$2,sent_day=$3 WHERE id=$1::text::uuid AND head IS NULL AND NOT attempted",
+                &[&self.id, &has, &day],
+            )
+            .map(|_| ())
+            .map_err(|e| pg(&e))
+        })
+    }
+    /// A shop's rupiah were set aside for it at the partner.
+    fn give_back(&self, bank: &Bank) {
+        if self.code.is_some() {
+            bank.give_back(&self.id);
+        }
+    }
+    /// The bank sent the money back after it had arrived: the dollars go back to the wallet, once.
+    fn bounced(&mut self, bank: &Bank, d: &Deps<'_>) -> Result<Next, Refusal> {
+        let (answer, _) = self.look_up(d, bank)?;
+        if field(&answer, "state")? != "returned" || !self.is_this(&answer, "returned")? {
+            self.save_at(d, "arrived", d.now().0.saturating_add(HOUR_MS))?;
+            return Ok(Next::Later);
+        }
+        let number = another(&self.id, 1);
+        bank.dollars_back(d, &self.id, &number, self.debit, false)?;
+        self.save(d, "returned")?;
+        Ok(Next::Again)
+    }
     fn step(&mut self, bank: &Bank, d: &Deps<'_>, waits: bool) -> Result<Next, Refusal> {
+        if self.stage == "arrived" && self.code.is_none() {
+            return self.bounced(bank, d);
+        }
         if self.stage == "arrived" {
             // They paid the shop another way too, and were told that this one comes back then.
             let number = another(&self.id, 1);
@@ -292,28 +343,38 @@ impl Order {
         };
         match (self.stage.as_str(), state.as_str()) {
             // Without this it would stay open for ever, where its wallet never looked at it.
-            ("waiting", "to_sign") if self.too_late(d.now().0) => self.off(d),
+            ("waiting", "to_sign") if self.too_late(d.now().0) || self.nobody_signed(d.now().0) => {
+                self.off(d)
+            }
             (_, "unclear" | "to_sign" | "sending") => Ok(Next::Later),
             // It never left, and never will.
             (_, "missed") => {
-                bank.give_back(&self.id);
+                self.give_back(bank);
                 self.save(d, "cancelled")?;
                 Ok(Next::Again)
             }
             (_, "returned") => self.came_back(bank, d, &offered),
+            // Its word got there, and only the answer to that was lost.
+            ("submitting" | "review" | "cancelling", "paid") if self.code.is_none() => {
+                self.save(d, "on_way")?;
+                Ok(Next::Again)
+            }
             ("on_way", "paid") => {
                 if self.in_doubt(d.now().0) {
                     rail::settled_late(d, &self.plan)?;
                 }
                 // Somebody who has paid another way is looked at once more.
-                let again = if self.elsewhere { 0 } else { i64::MAX };
+                let again = match (&self.code, self.elsewhere) {
+                    (None, _) => d.now().0.saturating_add(HOUR_MS),
+                    (Some(_), true) => 0,
+                    (Some(_), false) => i64::MAX,
+                };
                 self.save_at(d, "arrived", again)?;
                 Ok(Next::Again)
             }
             ("waiting", "held") => {
-                let stops = self.too_late(d.now().0)
-                    || may_pay(d, &self.user).as_ref().is_err_and(is_sure_no);
-                self.save(d, if stops { "cancelling" } else { "submitting" })?;
+                // Whether it may go is asked in `word`, right before the partner is.
+                self.save(d, "submitting")?;
                 Ok(Next::Again)
             }
             // Its word is there, and the network doesn't have it yet.
@@ -343,6 +404,10 @@ impl Order {
             _ => Err(unavailable()),
         }
     }
+    /// A bill at a desk has longer than one at a till, but not for ever.
+    fn nobody_signed(&self, now: i64) -> bool {
+        self.code.is_none() && now >= self.due.saturating_add(super::bill::SIGNS_MS)
+    }
     /// From here on their yes is refused, unless it is there already.
     fn off(&self, d: &Deps<'_>) -> Result<Next, Refusal> {
         let spends = d.w.spends.as_ref().ok_or_else(unavailable)?;
@@ -358,7 +423,7 @@ impl Order {
             Said::Yes(_) => Ok(Next::Again),
             // It was never there, so nothing can have left.
             Said::No(_) if self.stage == "waiting" => {
-                bank.give_back(&self.id);
+                self.give_back(bank);
                 self.save(d, "cancelled")?;
                 Ok(Next::Again)
             }
@@ -373,10 +438,15 @@ impl Order {
             return Err(invalid());
         }
         if field(&answer, "state")? == "missing" {
-            let stops =
-                self.too_late(d.now().0) || may_pay(d, &self.user).as_ref().is_err_and(is_sure_no);
-            if self.stage == "submitting" && stops {
-                self.save(d, "cancelling")?;
+            if self.stage == "submitting" {
+                let allowed = may_pay(d, &self.user);
+                // Read last, so that nothing between the two is missed.
+                let history = d.t.w.lock.pauses(&self.user, d.now().0).ok();
+                match self.verdict(d, history.as_ref(), allowed)? {
+                    Verdict::Goes => {}
+                    // Its dollars come back as with every other one that isn't paid.
+                    Verdict::Stops | Verdict::RanOut => self.save(d, "cancelling")?,
+                }
             }
             answer = match self.stage.as_str() {
                 "submitting" => self.hand_over(d, bank, &answer, head, Some(&payment))?,
@@ -389,7 +459,7 @@ impl Order {
             || state != "cancelled" && state != "review" && self.is_this(&answer, &state)?;
         let said = match state.as_str() {
             "arrived" if is_it => "made",
-            "stopped" | "cancelled" if is_it => "not_made",
+            "stopped" | "returned" | "cancelled" if is_it => "not_made",
             "accepted" | "on_way" if is_it => return Ok(Next::Later),
             _ => {
                 // Nobody knows what the partner did. Its dollars come back by themselves if it never says.
@@ -436,7 +506,7 @@ impl Order {
                 "partner_unpaid",
                 &self.plan,
                 Some(&format!(
-                    "Payment {} reached its shop, and its dollars had gone back to the customer by then. The shops’ partner hasn’t got them.",
+                    "Payment {} was made, and its dollars had gone back to the customer by then. The partner that made it hasn’t got them.",
                     self.id
                 )),
             )?;

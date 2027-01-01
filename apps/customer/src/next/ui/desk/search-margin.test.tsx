@@ -129,6 +129,19 @@ test('an order from Search takes the leverage that the ticket shows, before and 
   expect(terms(line().draft)).toEqual(['3', 'isolated']);
 });
 
+// Catches: $432 written at 1×, and a new default in the settings that made the same order one of 10×.
+test('another default leverage waits for the next order, and the one being written keeps its own', async () => {
+  await desk();
+  await act(async () => plans['ETH-PERP']!.sizeTo('432'));
+  await act(async () => options[1]({ ...options[0], leverage: '10' }));
+  expect(plans['ETH-PERP']!.lev).toBe('1');
+  expect(ticket()![0]).toBe('1');
+  // Nothing is written in the other one.
+  expect(plans['SOL-PERP']!.lev).toBe('10');
+  await act(async () => plans['ETH-PERP']!.sizeTo(''));
+  expect(plans['ETH-PERP']!.lev).toBe('10');
+});
+
 test('the pick of one market never reaches another, and a market gets no more than it takes', async () => {
   markets = [market('ETH'), market('SOL', { maxLeverage: 3, isolatedOnly: true })];
   await desk();

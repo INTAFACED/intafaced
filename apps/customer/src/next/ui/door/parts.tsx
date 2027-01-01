@@ -80,8 +80,12 @@ export const Refusal = ({ no, good }: { no: No | string | null; good?: boolean |
     {typeof no === 'string' ? no : no?.words}
   </p>
 );
+/**
+ * An iPhone takes the hand out of the field as soon as a button is pressed, and its keyboard with it. The next step's field can't call it back.
+ * So the press leaves the hand where it is.
+ */
 export const Main = ({ children, off, busy }: { children: ReactNode; off?: boolean; busy?: boolean }): JSX.Element => (
-  <button type="submit" className="press dr-main" disabled={off} aria-busy={busy}>
+  <button type="submit" className="press dr-main" disabled={off} aria-busy={busy} onMouseDown={(e) => e.preventDefault()}>
     {children}
   </button>
 );

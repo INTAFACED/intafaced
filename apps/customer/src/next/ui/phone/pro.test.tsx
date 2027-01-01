@@ -237,6 +237,15 @@ it('closes a share of the open trade with Reduce only', async () => {
   await press('Review');
   expect(asked()).toEqual({ market: 'BTC-PERP', kind: 'limit', price: '60003', do: 'close', share: '0.5' });
 });
+// Catches: a close that was only to wait, sent as one that may trade at once.
+it('closes with an order that only waits: Post only with Reduce only', async () => {
+  await open({ ...LONG, side: 'short' }, [HELD]);
+  await check('Reduce only');
+  await row('60003');
+  await check('Post only');
+  await press('Review');
+  expect(asked()).toMatchObject({ do: 'close', kind: 'limit', price: '60003', lasts: 'maker only' });
+});
 // Catches: 0.02 BTC typed and half of the trade closed, and more than is open made smaller without a word.
 it('closes exactly the coins that were typed before Reduce only', async () => {
   await open({ ...LONG, side: 'short' }, [HELD]);

@@ -38,11 +38,13 @@ import {
   val,
 } from './rows.ts';
 import { answered } from './words.ts';
+import { openReview } from '../warm-review.ts';
 import { closeBy } from './close-by.ts';
 import { lacking } from './over-time.ts';
 import { asksHeld } from './which.ts';
 import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
 import { goodUntil } from '../good-until.ts';
+import { scheduleLists } from '../spread-orders.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { bringManual, manual, pageAsked } from '../manual.ts';
@@ -340,13 +342,14 @@ export class Command {
             ...(plug.bills ? [plug.bills] : []),
             ...(plug.holds ? [plug.holds] : []),
             ...(plug.safeMoney ? [plug.safeMoney.status] : []),
+            ...scheduleLists(plug),
           ]
         : []),
       plug.account,
       ...(plug.waits ? [plug.waits] : []),
       ...(plug.copy ? [plug.copy.now] : []),
       ...(plug.nextDoor ? [plug.nextDoor] : []),
-      ...(plug.more ? [plug.more.rooms] : []),
+      ...(plug.more ? [plug.more.rooms, plug.more.holds] : []),
       ...(plug.also ? [plug.also] : []),
       plug.markets,
       plug.positions,
@@ -876,7 +879,9 @@ export class Command {
       } else if (d.to === 'ask') this.host.told?.('That needs one more step. Do it again to finish it.', false);
       else if (d.to === 'save') this.file(d.name, d.type, d.text);
     };
-    run().then(end, () => end({ to: 'told', words: 'No answer. It may have happened, so look before you do it again.', good: false }));
+    run().then(end, () =>
+      end({ to: 'told', words: 'No response. It may have gone through, so check before you do it again.', good: false }),
+    );
   }
   private tell(d: { words: string; good: boolean; field?: string; undo?: Undo; stays?: true; over?: true }): void {
     if (d.undo) this.undo = d.undo;
@@ -997,7 +1002,7 @@ export class Command {
         review: 'refused' in r ? { ...v, state: 'refused', words: r.words } : { ...v, state: 'ready', reviewed: r, words: r.words },
       });
     };
-    this.plug.review(draft).then(got, () => got({ refused: 'failed', words: 'This can’t be checked right now. Nothing was sent.' }));
+    openReview(this.plug, draft).then(got, () => got({ refused: 'failed', words: 'This can’t be checked right now. Nothing was sent.' }));
   }
   /** The review stands on the screen since this moment. The hook says it, after the picture was painted. */
   drawn(id: string): void {
@@ -1044,7 +1049,7 @@ export class Command {
     // A failure on the way says nothing about whether it arrived.
     this.plug
       .send(v.reviewed)
-      .then(end, () => end({ result: 'unanswered', words: 'No answer yet. It may have gone out, so don’t send it again.' }));
+      .then(end, () => end({ result: 'unanswered', words: 'No response yet. It may have gone out, so don’t send it again.' }));
   }
 
   private done(d: Draft, o: Extract<Outcome, { result: 'accepted' }>): string {

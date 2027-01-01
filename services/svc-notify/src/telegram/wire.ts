@@ -53,31 +53,6 @@ export function createTradeDeskClient(options: {
   };
 }
 
-const BotReply = z.object({ ok: z.literal(true) });
-
-const TELEGRAM_API_BASE = 'https://api.telegram.org';
-
-export function telegramTransportFromToken(
-  token: string | undefined,
-  options: { fetcher?: typeof fetch; timeoutMs?: number; base?: string } = {},
-): TelegramTransport | null {
-  if (!token || token.trim() === '') return null;
-  const endpoint = `${options.base ?? TELEGRAM_API_BASE}/bot${token.trim()}/sendMessage`;
-  return {
-    async send(chatId, text) {
-      const response = await (options.fetcher ?? fetch)(endpoint, {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
-      });
-      const reply = BotReply.safeParse(await response.json().catch(() => null));
-      if (!response.ok || !reply.success) throw new Error(`the bot API did not take the message (${response.status})`);
-    },
-  };
-}
-
 export function webhookSecretMatches(configured: string | undefined, presented: unknown): boolean {
   if (!configured || configured.length < 32 || typeof presented !== 'string' || presented.length !== configured.length) return false;
   let diff = 0;

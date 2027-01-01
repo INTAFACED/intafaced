@@ -182,7 +182,7 @@ export class SqlBuilderFeeStore implements BuilderFeeStore {
               ${row.account.subAccount}, ${row.assetId}, ${formatAmount(row.amount)}, ${row.filledAt}, ${row.status},
               ${row.refusalCode}, ${row.ledgerTxId}, ${at})
       ON CONFLICT (venue_id, venue_account, fill_id) DO UPDATE SET
-        status = EXCLUDED.status, refusal_code = EXCLUDED.refusal_code, ledger_tx_id = EXCLUDED.ledger_tx_id,
+        amount = EXCLUDED.amount, status = EXCLUDED.status, refusal_code = EXCLUDED.refusal_code, ledger_tx_id = EXCLUDED.ledger_tx_id,
         recorded_at = EXCLUDED.recorded_at
       WHERE trade.venue_builder_fees.status <> 'posted'`;
   }

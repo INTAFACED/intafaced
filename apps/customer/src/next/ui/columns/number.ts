@@ -57,3 +57,24 @@ export function useNumber(
     left: () => hear(null),
   };
 }
+
+/**
+ * An offered price goes on following the market under the hand, and each new one takes the selection away: what was typed then stood behind the old price
+ * (".40658.70"). So until somebody types, moves the cursor or leaves, all of it is chosen again. Hand it the field when that gets the focus.
+ */
+export function useWhole(shown: string): (field: HTMLInputElement) => void {
+  const held = useRef<HTMLInputElement | null>(null);
+  useLayoutEffect(() => {
+    const el = held.current;
+    if (el?.value && document.activeElement === el) el.select();
+  }, [shown]);
+  return (el) => {
+    const ends = ['beforeinput', 'keydown', 'pointerdown', 'blur'],
+      done = (): void => {
+        held.current = null;
+        for (const one of ends) el.removeEventListener(one, done);
+      };
+    held.current = el;
+    for (const one of ends) el.addEventListener(one, done);
+  };
+}

@@ -55,7 +55,7 @@ import { registerVipRest } from './spot/vip-rest.js';
 import { createRequestEdgeContext } from './edge-trust.js';
 import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
-import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
+import { RISK_KINDS, SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlKeptMonthsStore } from './statements/kept-months.js';
 import { FreezeLeft, SqlFreezeLeftStore } from './venue/freeze-left.js';
@@ -85,6 +85,7 @@ import { strategyOrderBound } from './quant/live-run/signal-start.js';
 import { SignalStore } from './quant/live-run/signal-store.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createIdentityFreezeRead } from './quant/live-run/ports.js';
+import { assertCannotRaise, assertIdeasHaveLogin } from './quant/live-run/ideas-login.js';
 import { SqlLiveRunStore } from './quant/live-run/sql-store.js';
 import { VenueProtections } from './venue/protections.js';
 import { SqlEngineProtectionStore } from './venue/protection-store.js';
@@ -249,7 +250,8 @@ const userVenueWiring = wireUserVenue({
   doorS2s,
   stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
 });
-registerNewOrdersStop(app, { stop: new SqlNewOrdersStop(sql), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+const newOrdersStop = new SqlNewOrdersStop(sql);
+registerNewOrdersStop(app, { stop: newOrdersStop, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
@@ -384,6 +386,7 @@ const venueAlgo =
 venueAlgoRef = venueAlgo;
 if (userVenue) endAutoTopUps(new AutoTopUpEnded({ sql, door: userVenue, tell: busAutoTopUpEnded(bus), now: () => new Date() }));
 const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
+const balanceWatchStore = new SqlBalanceWatchStore(sql);
 const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
       venue: () => userVenue.venue(),
@@ -392,7 +395,7 @@ const venueBalanceWatch = userVenue
         users: () => venueDeskUsers.active(),
         accountsOf: (venueId, userId) => userVenueStore.ownerSignedAccounts(userId, venueId),
       },
-      store: new SqlBalanceWatchStore(sql),
+      store: balanceWatchStore,
       pace: new AccountPace(
         accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
           BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
@@ -440,11 +443,15 @@ const marginUseWatch = new MarginUseWatch({
 const urgentNoticeWatch = new UrgentNoticeWatch({
   venue: userVenue ? () => userVenue.venue() : null,
   accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
-  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
+  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since, RISK_KINDS),
   store: new SqlUrgentNoticeStore(sql),
   publish: async (notice) => {
     await bus.publish('venueUrgentNotice', notice, { idempotencyKey: notice.alertKey });
   },
+  loanNear: async (notice) => {
+    await bus.publish('venueLoanNear', notice, { idempotencyKey: notice.noticeKey });
+  },
+  moved: (account, at) => balanceWatchStore.moved(account, at),
   unwatched: async (notice) => {
     await bus.publish('venueUnwatched', notice, { idempotencyKey: notice.noticeKey });
   },
@@ -609,12 +616,24 @@ const quantHalts = new StrategyHaltDesk({
   now: () => new Date(),
 });
 const strategiesMayTrade = env.TRADE_STRATEGY_RUNS === 'on';
+assertIdeasHaveLogin({ trade: strategiesMayTrade, url: env.TRADE_IDEAS_DATABASE_URL, isTest: isExplicitDevOrTest(process.env.APP_ENV) });
+const ideasSql = env.TRADE_IDEAS_DATABASE_URL
+  ? postgres(env.TRADE_IDEAS_DATABASE_URL, {
+      infer: true,
+      max: Math.min(4, env.DATABASE_POOL_MAX),
+      backoff: databaseRetrySeconds,
+      ...sslFor(env.TRADE_IDEAS_DATABASE_URL, env.DATABASE_SSL),
+      connection: { search_path: 'trade,public', application_name: `${env.SERVICE_NAME}-ideas` },
+      onnotice: () => undefined,
+    })
+  : sql;
+if (ideasSql !== sql) await assertCannotRaise(ideasSql);
 const strategyRuns =
   userVenue && agentAccountValues.asset !== null
     ? new SignalRuns({
         door: userVenue,
         runs: new SqlLiveRunStore(sql),
-        store: new SignalStore(sql),
+        store: new SignalStore(ideasSql, sql),
         personLimits: dailyLossStore,
         asset: agentAccountValues.asset,
         worstPriceBps: agentAccountValues.bounds.worstPriceBps,
@@ -660,7 +679,15 @@ if (strategyRuns && isExplicitDevOrTest(process.env.APP_ENV))
 if (strategyRuns) keepTelling(() => tellEnded(sql, busRunEnded(bus, strategyRuns), () => new Date()));
 if (strategyRuns) keepTelling(() => tellPermissionEnds(sql, busPermissionEnds(bus), () => new Date()));
 await userVenueWiring.startAtBoot();
-const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
+const builderFeeWiring = wireBuilderFees({
+  sql,
+  ledger,
+  userVenue,
+  userVenueDoors,
+  leadersSharesAt: userVenueWiring.partnerDesk?.sharesAt,
+  tellForgotten: userVenueWiring.partnerDesk?.tellForgotten,
+  log: app.log,
+});
 const { builderFees } = builderFeeWiring;
 const readPlatformPauses = () => platformPauses.snapshot();
 const tradeOpsApprovals = currentTradingRestrictApprovals() ?? identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
@@ -874,7 +901,12 @@ app.get('/ready', async (_req, reply) => {
     app.log.warn({ err }, 'not ready: the trade database did not answer');
     return reply.code(503).send({ ready: false, reason: 'the trade database did not answer' });
   }
-  return { ready: true };
+  // Nobody knows is a third answer: svc-edge tells people whether they can trade.
+  const newOrders = await newOrdersStop.stands().then(
+    (stopped) => (stopped ? 'stopped' : 'open'),
+    () => 'unknown',
+  );
+  return { ready: true, newOrders };
 });
 registerPublicRest(app, {
   markets: (limit) => trade.markets(limit),
@@ -1032,7 +1064,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();
       const heard = Date.now();
-      await sql.end({ timeout: 5 });
+      await Promise.all([...new Set([sql, ideasSql])].map((one) => one.end({ timeout: 5 })));
       // Whoever ends late is killed after 10 s, with everybody at the door of the new version: this says which part took it.
       app.log.info({ answeredMs: answered - since, eventsMs: heard - answered, databaseMs: Date.now() - heard }, 'svc-trade ended');
       process.exit(0);
