@@ -1,0 +1,6 @@
+console.log(JSON.stringify(page.viewportSize()), page.url().replace(/^https?:\/\/[^/]+/, ''));
+await page.setViewportSize({ width: 1710, height: 980 });
+await t.draws(20);
+await t.snap('home-first');
+console.log(await kit.squash(page.locator('body')).then?.(x=>x.slice(0,1500)) ?? '');
+console.log((await kit.pressable(page)).slice(0, 80));
