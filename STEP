@@ -1,1 +1,2 @@
-return { userType: typeof t.user, keys: t.user && typeof t.user === 'object' ? Object.keys(t.user) : null };
+const b = globalThis.B;
+return { bwho: b.who ? Object.keys(b.who) : b.who, akeys: Object.keys(t), hereWho: kit.here ? Object.keys(kit.here) : null };
