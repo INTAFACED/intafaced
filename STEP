@@ -1,4 +1,11 @@
-const seen = new Set();
-page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) { seen.add(u.pathname); for (const a of u.searchParams.getAll('ask')) seen.add('ask:'+a.split('?')[0]); } });
-await t.go('/money'); await page.waitForTimeout(8000);
-return [...seen].filter(x=>/sav|save/i.test(x)).join(' ') + ' || ' + [...seen].slice(0,60).join(' ');
+const h = await t.holdBack('savings/v1/overview', { fail: 503 });
+await page.reload(); await page.waitForTimeout(9000);
+await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(2500); await t.snap('nosav-home');
+let s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const a='HOME '+s.slice(0,700);
+await page.getByRole('tab', { name: 'Money' }).click(); await page.waitForTimeout(3000); await t.snap('nosav-money');
+s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const b='MONEY '+s.slice(0,900) + ' ... PAY: ' + ((s.match(/[^|]*to pay with[^|]*|[^|]*savings can[^|]*|Nobody knows[^|]*|[^|]*couldn’t be read[^|]*/gi)||[]).join(' / '));
+await page.getByRole('tab', { name: 'Activity' }).click(); await page.waitForTimeout(2500);
+const hh = page.getByText('Why did my cash change today?').first(); await hh.scrollIntoViewIfNeeded(); await hh.click(); await page.waitForTimeout(6000); await hh.scrollIntoViewIfNeeded(); await t.snap('nosav-cash');
+s=await page.locator('body').innerText(); const c='CASH '+s.slice(s.indexOf('Why did my cash'), s.indexOf('Why did my cash')+600);
+await h.letGo();
+return a+'\n\n'+b+'\n\n'+c;
