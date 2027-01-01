@@ -1,3 +1,7 @@
-await page.locator('button:visible',{hasText:/^Refund$/}).first().click(); await page.waitForTimeout(2000); await t.snap('l-gp-refund1');
+await page.getByLabel('Refund amount').fill('20.01'); await page.waitForTimeout(800);
+const b = page.locator('button:visible',{hasText:/Hold to refund/}).first(); print(await b.innerText());
+const bb = await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(12000); await t.snap('l-gp-refunded');
 let s=await page.locator('body').innerText(); let a=s.indexOf('← Get paid'); print(s.slice(a,a+900).replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
-print(await page.evaluate(()=>[...document.querySelectorAll('input')].map(b=>(b.getAttribute('aria-label')||b.placeholder||b.labels?.[0]?.innerText||b.type)+'='+b.value).join(' | ')));
+await page.locator('button:visible',{hasText:'← Get paid'}).first().click().catch(()=>page.getByText('← Get paid').first().click()); await page.waitForTimeout(3000); await t.snap('l-gp-after');
+s=await page.locator('body').innerText(); a=s.indexOf('Activity')+8; print('--TOP--', s.slice(a,a+400));
+print((s.match(/Your wallet\nOnly you have the key\n[^\n]*\nDollars\n[^\n]*/)||[''])[0].replace(/\n/g,' '));
