@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).first();
-await form.getByRole('textbox', { name: /^Size/ }).first().fill('600');
-await form.getByRole('checkbox', { name: 'Spread over time' }).check(); await page.waitForTimeout(1500); await t.snap('e1-spread');
-print((await form.ariaSnapshot()).split('\n').filter(l => /textbox|button|checkbox|piece|min|stop|every|hyperliquid/i.test(l)).join('\n'));
+await form.getByRole('spinbutton', { name: 'Minutes' }).fill('5'); await page.waitForTimeout(1500);
+print((await form.innerText()).split('\n').filter(l => /piece|stop|min|loss/i.test(l)).join(' | '));
+await form.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2500); await t.snap('e2-review');
+const rv = page.getByRole('dialog').first(); print(await rv.innerText().catch(async () => (await page.locator('body').innerText()).slice(-900)));
