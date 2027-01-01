@@ -1,25 +1,15 @@
 const p = await open('phone');
 p.page.setDefaultTimeout(5000);
-const { credentials } = await p.keep();
-const cdp = await p.page.context().newCDPSession(p.page);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.disable');
-await cdp.send('WebAuthn.enable');
-const o = { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true };
-const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: o }).catch((e) => (print('key: ' + e.message.slice(0, 300)), {}));
-if (authenticatorId) {
-  globalThis.keyHolder = { cdp, authenticatorId };
-  for (const credential of credentials) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential }).catch((e) => print('old one: ' + e.message.slice(0, 120)));
-  await p.page.getByRole('button', { name: 'Create main key' }).tap();
-  await p.page.getByLabel(/A friend: /).first().waitFor({ timeout: 15000 }).catch(() => print('no friends form'));
-  print(await kit.squash(p.page.getByRole('dialog').last()));
-  for (const n of [1, 2, 3, 4]) {
-    await p.page.getByLabel(/A friend: /).first().fill('0x' + String(n).repeat(40));
-    const called = p.page.getByLabel('Name for them');
-    await called.fill('Friend ' + n, { timeout: 1500 }).catch(() => {});
-    await p.page.getByRole('button', { name: 'Add', exact: true }).first().tap();
-    await kit.wait(1500);
-  }
-  await p.snap('friends');
+const d = () => p.page.getByRole('dialog').last();
+for (const n of [1, 2, 3, 4]) {
+  await d().getByLabel(/A friend: /).first().fill('0x' + String(n).repeat(40));
+  await d().getByLabel('Name for them').fill('Friend ' + n, { timeout: 1500 }).catch(() => {});
+  await d().getByRole('button', { name: 'Add', exact: true }).first().tap();
+  await kit.wait(1200);
 }
-print(await kit.squash(p.page.getByRole('dialog').last()));
+await p.snap('friends');
+print(await kit.squash(d()));
+await d().getByRole('button', { name: 'Review', exact: true }).tap();
+await p.page.getByRole('button', { name: /^Hold to / }).last().waitFor({ timeout: 15000 });
+await p.snap('protect-review');
+print('REVIEW ' + (await kit.squash(d())).slice(-900));
