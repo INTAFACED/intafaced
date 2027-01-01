@@ -2,7 +2,6 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { partial } from '@intafaced/service-kit/testing';
 import type { CardPart, HeldCard, HeldCards } from '../../../plug/rooms/card.ts';
 import { More } from './more.tsx';
 
@@ -31,7 +30,7 @@ async function show(cards: HeldCard[], once = vi.fn()) {
   const host = document.createElement('div'),
     root = createRoot(host);
   const moreCards = { read: async () => view(cards), once, end: vi.fn(async () => view([])) };
-  const engine = partial<CardPart>({ moreCards, finish: async () => null });
+  const engine = { moreCards, finish: async () => null } as Partial<CardPart> as CardPart;
   await act(async () => root.render(<More engine={engine} Pane={Pane} />));
   const press = (name: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name))?.click());
   return { host, press, moreCards, end: () => act(async () => root.unmount()) };
