@@ -804,7 +804,7 @@ it('still has the friends somebody typed when the page starts anew', async () =>
     draft = is({ aDay: '200', guardians: friends.slice(0, 2), heir: null });
   const said = await show({ accounts: is([]), key, draft, keep }, 'protect');
   expect(said).toContain('Friend 1');
-  expect(said).toContain('2 of 3 needed');
+  expect(said).toContain('2 named, at least 3');
   expect(keep).not.toHaveBeenCalled();
   await act(async () => document.querySelector<HTMLButtonElement>('.k-off')!.click());
   expect(keep).toHaveBeenLastCalledWith({ aDay: '200', guardians: [friends[1]], heir: null });
@@ -1537,8 +1537,9 @@ it('says one thing about a main key that this browser doesn’t know, and offers
   expect(here).not.toContain('Connect main key');
 });
 // Catches: somebody with two friends who made a key first and then stands before a form that never goes on (the beta, 1 Jan 2027).
-it('says at the start that three friends are needed and two bring you back', async () => {
-  const three = 'Three are needed and two of them bring you back',
+// And three friends, all told that one of them can be away: with a stolen key all three are needed (1 Jan 2027).
+it('asks for four friends at the start, and says what they do for a lost key and for a stolen one', async () => {
+  const three = 'Four are best, three the fewest. Key lost: 2 of 4 bring you back. Key stolen: it takes 3 of 4, so one can be away.',
     offer = is(partial<Offer>({ waits, dollar: 'USDC', everyday: '0xday', everydayHere: true, byName: true }));
   const start = await show({ accounts: some(), offer, draft: is(null) }, 'protect');
   expect(start.indexOf(three)).toBeGreaterThan(0);
@@ -1551,16 +1552,20 @@ it('says at the start that three friends are needed and two bring you back', asy
       </HouseIs.Provider>,
     ),
   );
-  expect(document.querySelector('.k-try .k-say')!.textContent).toContain('name three or more, and two of three are enough');
+  expect(document.querySelector('.k-try .k-say')!.textContent).toContain(
+    'Key lost: 2 of 4 bring you back. Key stolen: it takes 3 of 4, so one can be away.',
+  );
   const key = is({ address: '0xkey', copied: false, made: 0 }),
     form = async (many: number): Promise<string> => {
       await act(async () => root.render(<i />));
       return show({ accounts: some(), offer, key, draft: is({ aDay: '200', guardians: friends.slice(0, many), heir: null }) }, 'protect');
     };
-  expect(await form(2)).toContain(`2 of 3 needed${three}`);
+  expect(await form(2)).toContain(`2 named, at least 3${three}`);
   const enough = await form(3);
   expect(enough).toContain('2 of 3 bring you back');
   expect(enough).not.toContain(three);
+  expect(enough).toContain('it takes all 3. With a fourth, one of them can be away when your key is stolen.');
+  expect(await form(4)).not.toContain('With a fourth');
 });
 
 describe('friends by name', () => {

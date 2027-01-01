@@ -587,6 +587,7 @@
     justify-content: space-between;
     gap: 14px;
     text-align: start;
+    width: 100%;
   }
   & code {
     min-width: 0;

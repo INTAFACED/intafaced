@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import type {
   Account,
+  Book,
   Draft,
   Holding,
   Known,
@@ -1187,7 +1188,7 @@ test('Worth keeps the first input even when the previous controlled value is res
   }
 });
 
-// Catches: the phone saying nothing of what a large order pays to the book, while the desk does.
+// Catches: the phone saying nothing of what a large order pays to the book, while the desk does; and an order counted in Worth whose book nobody reads (#22237).
 test('a large order on the phone says what it slips at market beside the spread', () => {
   const partial = <T,>(some: Partial<T>): T => some as T,
     live = <T,>(value: T): Live<T> => {
@@ -1195,6 +1196,10 @@ test('a large order on the phone says what it slips at market beside the spread'
       return { read: () => now, watch: () => () => undefined };
     },
     none = live([]),
+    full: Known<Book> = { is: 'known', value: { bids: [], asks: [] }, at: 1 },
+    /** As in the engine: the book is there, and with it what an order slips, only once somebody watches it. */
+    levels: { now: Known<Book> } = { now: { is: 'loading' } },
+    book: Live<Book> = { read: () => levels.now, watch: () => ((levels.now = full), () => undefined) },
     plug = partial<Plug>({
       mode: 'practice',
       who: live(partial<Who>({ as: 'person', blocked: null })),
@@ -1205,9 +1210,15 @@ test('a large order on the phone says what it slips at market beside the spread'
       fills: none,
       markets: live([partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', maxLeverage: 40, priceStep: () => '1' })]),
       quote: () => live(partial<Quote>({ mark: '100000', change24h: '0' })),
-      book: () => live({ bids: [], asks: [] }),
+      book: () => book,
       candles: () => Object.assign(live([]), { older: async () => false }),
-      preview: () => partial<Preview>({ problems: [], slippage: '38.191', fee: '20', liquidation: { before: null, after: null } }),
+      preview: () =>
+        partial<Preview>({
+          problems: [],
+          slippage: levels.now.is === 'known' ? '38.191' : null,
+          fee: '20',
+          liquidation: { before: null, after: null },
+        }),
       daily: partial<NonNullable<Plug['daily']>>({
         asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'] })),
         assets: none,
