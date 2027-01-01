@@ -331,6 +331,14 @@ test('only words about money, a double order or somebody else’s data call some
   assert.equal(calls.length, 1);
   assert.match(calls[0], /something sent twice.*beta-tell\.mjs show [0-9a-f]{8}/);
   assert.doesNotMatch(calls[0], /4321|ann|bought/);
+  // Typed words don't wait for a voice that takes its time, and the voice doesn't call a second time.
+  const c = await beta(t),
+    order = [];
+  await c.part('voice-1', voice);
+  await c.send(said({ typed: 'my balance is wrong' }));
+  const hears = () => (order.push('voice'), [{ seconds: 3, said: [{ at: 0, words: 'The balance is wrong.' }] }]);
+  await work({ root: c.dir, hears, tell: () => (order.push('call'), true) });
+  assert.deepEqual(order, ['call', 'voice']);
 });
 
 test('a message keeps its own copy of the recording: the right page of the right person, and it plays when the recorder has forgotten', async () => {
