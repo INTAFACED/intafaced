@@ -1,0 +1,8 @@
+const cp = await import('node:child_process');
+const seen = [];
+page.on('response', async (r) => { const u = r.url(); if (/dailyLoss|coolDown/.test(u)) seen.push([r.status(), r.request().method(), decodeURIComponent(u).slice(0, 420)]); });
+await page.waitForTimeout(9000);
+print(seen.slice(0, 6));
+print(kit.here.exchange, cp.execSync(`ss -ltnp | grep ':${new URL(kit.here.exchange).port} '`).toString());
+print(await t.ask('stop trading when I lose 500 today'));
+await t.snap('ask-limit');
