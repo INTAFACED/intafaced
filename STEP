@@ -1,5 +1,15 @@
-await page.getByRole('button',{name:/^Review · add to long/}).filter({visible:true}).first().click();
-await page.getByRole('dialog').last().waitFor(); await page.waitForTimeout(1500);
-print(await page.getByRole('dialog').last().innerText());
-await t.snap('l-spread-review');
-print(await page.getByRole('dialog').last().getByRole('button').allInnerTexts());
+await page.getByRole('button',{name:/^Confirm buy/}).filter({visible:true}).first().click();
+await page.waitForTimeout(40000);
+await page.keyboard.press('Escape');
+await t.go('/home');
+await page.waitForTimeout(3000);
+print('HOME', (await page.locator('.home .coming:visible').innerText()));
+await t.snap('l-home-spread');
+for (const q of ['my orders','what do i have open']) {
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').filter({visible:true}).last().fill(q);
+  await page.waitForTimeout(3500);
+  print(q.toUpperCase(), await page.locator('.found, .inkbody').filter({visible:true}).last().innerText());
+  await t.snap('l-search-'+q.replace(/ /g,'-'));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
