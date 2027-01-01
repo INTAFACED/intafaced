@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["wait","3"]);
+await globalThis.nc.do(print, ["say","6","I'm in. Only a 'Trade Bitcoin' button though, I want Ethereum. I'll press it and hope I can switch the coin there."]);
