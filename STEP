@@ -1,7 +1,6 @@
-const T = globalThis.n3 = await kit.openTester({ shotName: (x) => `c-${x}.webp` }); const P = T.page; globalThis.who3 = kit.freshTester();
-await P.setViewportSize({ width: 1536, height: 730 });
+const T = globalThis.n3, P = T.page;
 const see = async (name, n = 700) => { await P.waitForTimeout(1500); await T.snap(name); print(`--- ${name} ${P.url()}`); print((await kit.squash(P.locator('body'))).slice(0, n)); };
-await P.goto(kit.PUBLIC + '/'); await P.getByRole('button', { name: 'Skip' }).click(); await see('3-desk-visitor', 200);
+await P.getByRole('button', { name: 'Skip' }).first().click(); await see('3-desk-visitor', 200);
 print(await kit.squash(P.getByRole('form', { name: /^Order for / }).first()));
 await P.getByRole('button', { name: 'Sign in' }).first().click(); await P.waitForTimeout(1500); await see('4-door', 100);
 print(await kit.pressable(P));
