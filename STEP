@@ -1,7 +1,9 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-await t.go('/money');
-await page.getByRole('button', { name: /^Ethereum 0\.001/ }).first().click();
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'To an address', exact: true }).click();
 await page.waitForTimeout(1500);
-await t.snap('l-eth');
-return (await page.locator('[role=dialog]').allInnerTexts()).join('\n').slice(0,600) + '\n---\n' + await buttons();
+const s = await text(6000);
+await t.snap('l-toaddr');
+const inputs = await page.locator('input,select').evaluateAll(els => els.filter(e=>e.offsetParent).map(e => e.tagName + ' ' + (e.placeholder||'') + ' ' + (e.getAttribute('aria-label')||'')));
+return s.slice(s.indexOf('Withdraw'), s.indexOf('Between you')) + '\n---\n' + await buttons() + '\n' + inputs.join('; ');
