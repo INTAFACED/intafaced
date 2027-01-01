@@ -1,6 +1,0 @@
-const ph = globalThis.ph = await home('phone'); const p = ph.page;
-await p.goto(new URL('/follow', p.url()).href); await p.waitForTimeout(6000); print(await ph.snap('phone-top'));
-await p.getByRole('button',{name:/All 50, and how/}).click(); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Show all 50'}).scrollIntoViewIfNeeded(); await p.mouse.wheel(0,250); await p.waitForTimeout(900); print(await ph.snap('phone-list-end'));
-await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(6000); await page.getByRole('button',{name:'Show all 50'}).scrollIntoViewIfNeeded(); await page.waitForTimeout(800); print(await t.snap('laptop-list-end'));
-await page.getByRole('button',{name:/^0x7ce2/}).first().click(); await page.waitForTimeout(6000); print((await page.locator('main').first().innerText()).replace(/\s+/g,' ').slice(0,700)); print(await t.snap('laptop-pressed'));
