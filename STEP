@@ -1,4 +1,8 @@
 const p = await home('phone');
+await p.page.goto(kit.PUBLIC + '/coin/BTC'); await p.settle();
+const sl = p.page.getByRole('button', { name: 'Sell', exact: true }).filter({ visible: true }).last();
+if (!(await kit.vis(sl))) await p.page.getByRole('button', { name: 'More', exact: true }).last().tap();
+await sl.tap(); await kit.wait(1500);
 const sheet = p.page.getByRole('dialog').last();
 await sheet.getByRole('button', { name: 'All, you sell', exact: true }).tap(); await kit.wait(1500); print('All', await sheet.getByRole('textbox').first().getAttribute('placeholder'));
 const allow = sheet.getByRole('button', { name: /^(Allow|Agree)/, disabled: false });
