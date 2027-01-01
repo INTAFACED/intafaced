@@ -1,0 +1,68 @@
+// Plays on one of a walk's machines: a person who may trade, the world around the app, and Bombadil in it. Called by a walk's step (bombadil.mjs).
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { world } from './world.mjs';
+
+/** One version, checked against the sum GitHub publishes with it. */
+export const BOMBADIL = { version: '0.9.0', sha256: '8c5d4a2963a2856931f3251630c5627b8b5e84cd1c5f02f0198f6db23c00b7a4', types: '433dfb20d8b36ac6b5db7f048415dd8388a08cb97306e44fe0d4194dca152b57' };
+const here = import.meta.dirname;
+const sum = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+async function got(dir) {
+  const from = `https://github.com/antithesishq/bombadil/releases/download/v${BOMBADIL.version}`;
+  const files = [['bombadil', 'bombadil-x86_64-linux', BOMBADIL.sha256], ['package.tgz', 'bombadil-npm-package.tar.gz', BOMBADIL.types]];
+  await Promise.all(files.map(async ([name, asset, wanted]) => {
+    const file = path.join(dir, name);
+    if (!existsSync(file)) {
+      const r = await fetch(`${from}/${asset}`);
+      if (!r.ok) throw new Error(`Bombadil can't be loaded: HTTP ${r.status}`);
+      writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+    }
+    if (sum(file) !== wanted) throw new Error(`${asset} is not the file its makers published`);
+  }));
+  chmodSync(path.join(dir, 'bombadil'), 0o755);
+  return path.join(dir, 'bombadil');
+}
+
+export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1440, 900], plant = null, print, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
+  mkdirSync(dir, { recursive: true });
+  const bin = await got(dir);
+  // The person allows everything once, so that no run ends at a question only a wallet can answer.
+  if (!globalThis.__ready) {
+    const t = await kit.another();
+    await t.long('SOL', 300, { limit: 100, stop: 90 });
+    await t.page.goto(kit.PUBLIC + room);
+    await t.settle();
+    const cookies = await t.page.context().cookies();
+    globalThis.__ready = {
+      who: t.who,
+      owner: t.user,
+      device: cookies.filter((c) => c.name === 'ifc_dk').map((c) => `ifc_dk=${c.value}`).join('; '),
+      kept: await t.page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => !/\.next\.(candles|list\.)/.test(k)))),
+    };
+    await t.ctx.close();
+  }
+  const w = await world({ kit, ...globalThis.__ready, plant });
+  const chrome = path.join(dir, `chrome-${w.at.split(':')[1]}.sh`);
+  const real = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test').chromium.executablePath();
+  writeFileSync(chrome, `#!/bin/sh\nexec "${real}" "$@" --no-sandbox --host-resolver-rules="MAP *.${kit.ZONE}:443 ${w.at}" --ignore-certificate-errors-spki-list=${kit.here.spki} --font-render-hinting=none\n`);
+  chmodSync(chrome, 0o755);
+  const out = path.join(dir, `run-${Date.now()}`);
+  const common = ['--headless', '--no-sandbox', '--width', String(size[0]), '--height', String(size[1]), '--output-path', out];
+  const [origin, spec] = [`${kit.PUBLIC}/__world/begin?room=${encodeURIComponent(room)}`, path.join(here, 'rules.ts')];
+  const args = shrink
+    ? ['browser', 'shrink', ...common, '--trace', trace, '--property', shrink, '--time-limit', `${minutes}m`, origin, spec]
+    : ['browser', 'test', ...common, '--time-limit', `${minutes}m`, origin, spec];
+  const child = spawn(bin, args, { env: { ...process.env, CHROME: chrome, RUST_LOG: process.env.RUST_LOG ?? 'info' }, cwd: here });
+  let said = '';
+  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
+  const code = await new Promise((end) => child.on('close', end));
+  writeFileSync(`${out}.log`, said);
+  const states = existsSync(out) ? spawnSync(bin, ['trace', out, '--json'], { encoding: 'utf8', maxBuffer: 1 << 30 }).stdout : '';
+  writeFileSync(`${out}.jsonl`, states);
+  w.close();
+  return { code, out, log: w.log(), said, states: states.split('\n').filter(Boolean).length };
+}

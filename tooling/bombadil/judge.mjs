@@ -1,0 +1,56 @@
+// What may never be, worked out from what the exchange holds and what left the browser. No screen in here: that is rules.ts.
+// Everything in decimal text, compared as whole numbers of 10^-18. Each answer names its rule, so one broken rule never hides another.
+export const units = (text) => {
+  const m = /^(-?)(\d+)(?:\.(\d{1,18}))?$/.exec(String(text ?? '').replace(/,/g, '').trim());
+  return m ? BigInt(`${m[1]}${m[2]}${(m[3] ?? '').padEnd(18, '0')}`) : null;
+};
+const ordersOf = (intent) => (intent?.kind === 'place_order' ? [intent] : intent?.kind === 'place_orders' ? intent.orders : []);
+/** The order a person meant: the first that is no exit of another one. */
+const main = (sent) => ordersOf(sent.intent).find((o) => !o.parentClientOrderKey) ?? null;
+const SETTLES = 10_000;
+
+export function judge({ at, positions, orders, yes, sent }) {
+  const wrong = [];
+  const say = (rule, what) => wrong.push({ rule, what });
+  const meant = new Map();
+  for (const one of sent) if (main(one) && !meant.has(one.name)) meant.set(one.name, one);
+
+  // Nothing is sent that nobody said yes to, and one yes sends one order. Each order takes the newest yes before it that is still free.
+  const free = [...yes];
+  for (const one of meant.values()) {
+    const mine = free.findLastIndex((y) => y.at <= one.at + 250 && one.at - y.at < 45_000);
+    const o = main(one);
+    if (mine < 0) say('sentOnlyAfterYes', `${o.side} ${o.amount} ${o.symbol} left without a press of its own (${one.name.split(':').at(-1)})`);
+    else one.said = free.splice(mine, 1)[0];
+  }
+
+  // What was reviewed is what was sent: the side, the market and the amount.
+  for (const one of meant.values()) {
+    const o = main(one);
+    const words = one.said?.review ?? '';
+    if (!/^(Confirm|Enter)/i.test(one.said?.words ?? '') || !words || o.reduceOnly) continue;
+    const coin = o.symbol.split('-')[0];
+    const amounts = (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
+    const side = o.side === 'buy' ? /\b(buy|long|reverse|add)\b/i : /\b(sell|short|reverse|add)\b/i;
+    if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))
+      say('reviewedIsSent', `the review said "${words.slice(0, 120)}", sent was ${o.side} ${o.amount} ${o.symbol}`);
+  }
+
+  // A trade that is gone leaves no exit behind that could open the other way, and no exit is larger than its trade.
+  for (const o of orders) {
+    if (!o.reduceOnly || o.waits || o.parent && orders.some((p) => p.id === o.parent)) continue;
+    const trade = positions.find((p) => p.market === o.market);
+    if (!trade) say('noExitWithoutTrade', `${o.role ?? 'an exit'} ${o.side} ${o.left} ${o.market} waits, and no trade is open`);
+    else if ((trade.side === 'long') === (o.side === 'buy')) say('exitsPointOut', `${o.role ?? 'an exit'} would ${o.side} more of the ${trade.side} in ${o.market}`);
+  }
+
+  // An order that says it protects does: what a person sent with a stop has one a moment after it filled.
+  for (const trade of positions) {
+    const last = [...meant.values()].filter((one) => main(one).symbol === trade.market && !main(one).reduceOnly && one.went.startsWith('accepted')).at(-1);
+    const withStop = last && ordersOf(last.intent).some((o) => o.trigger?.role === 'stop_loss');
+    const has = orders.some((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly);
+    const since = sent.some((one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name));
+    if (withStop && !has && !since && at - last.at > SETTLES) say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
+  }
+  return wrong;
+}

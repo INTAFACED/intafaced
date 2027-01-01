@@ -1,0 +1,241 @@
+// The world Bombadil plays in, on a walk's machine on GitHub and nowhere else. It stands between the browser and the app under the app's own name and
+// adds three things under /__world/ that no browser test has by itself:
+//   begin    the same person with a clean account, prices where they began, and signed in: every run starts alike, so a fault can be played again
+//   truth    what the exchange really holds, and every order that left the browser beside every press that said yes to one
+//   weather  an answer that gets lost after the order arrived, an order that never arrives, refusals, slowness, a cut line, a price that jumps
+import http2 from 'node:http2';
+import https from 'node:https';
+import tls from 'node:tls';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { judge } from './judge.mjs';
+
+const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
+export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const body = async (stream) => Buffer.concat(await Array.fromAsync(stream));
+const parsed = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * `kit` is the walk's own (tooling/walk/kit.mjs). `who` signs in with a password, `device` is the cookie that says this browser is known, `kept` what the
+ * browser keeps (the key it trades with among it), `owner` the wallet. `plant` makes one thing wrong on purpose, to see that its rule catches it.
+ */
+export async function world({ kit, who, owner, device, kept, plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
+  const [host, port] = kit.here.door.split(':');
+  const exchange = async (at, more) => {
+    const r = await fetch(kit.here.exchange + at, {
+      ...(more && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(more) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const said = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(`the exchange said ${r.status} to ${at}: ${JSON.stringify(said).slice(0, 200)}`);
+    return said;
+  };
+  const account = { venueId: (await exchange('/venue')).venue.id, owner, subAccount: null };
+  const agent = JSON.parse(Object.entries(kept).find(([name]) => name.includes('kept-trading-key'))[1]);
+  const { privateKeyToAccount } = createRequire(path.resolve('packages/venue-practice/package.json'))('viem/accounts');
+  const signer = privateKeyToAccount(agent.privateKey);
+
+  /** One run's memory. A new one begins with each browser. */
+  const fresh = () => ({ began: Date.now(), yes: [], sent: [], weather: [], sky: null, until: 0, lose: 0, never: 0, prices: { ...PRICES }, runs: now.runs + 1 });
+  let now = { runs: 0 };
+  now = fresh();
+
+  async function direct(intent) {
+    const by = { role: 'agent', address: agent.address };
+    const prepared = await exchange('/prepare', { account, signer: by, intent });
+    const { domain, types, primaryType, message } = prepared.typedData;
+    const signature = await signer.signTypedData({ domain, types, primaryType, message });
+    return exchange('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: agent.address } });
+  }
+  const ofAccount = async (at) => (await exchange(at, { account })).value;
+  const mark = (coin, price) => exchange('/test/set-mark', { symbol: `${coin}-PERP`, price: String(price) });
+
+  async function clean() {
+    for (let go = 0; go < 4; go++) {
+      const orders = await ofAccount('/open-orders');
+      if (orders.length)
+        await direct({ kind: 'cancel_orders', orders: orders.map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId })) }).catch(() => {});
+      const positions = await ofAccount('/positions');
+      if (!orders.length && !positions.length) break;
+      for (const p of positions) {
+        const away = p.side === 'long' ? 0.9 : 1.1;
+        await direct({
+          kind: 'place_order', symbol: p.symbol, side: p.side === 'long' ? 'sell' : 'buy', type: 'market', amount: p.size,
+          price: String(Math.round(Number(p.markPrice) * away)), timeInForce: 'IOC', reduceOnly: true,
+          clientOrderKey: `world:${now.runs}:${go}:${p.symbol}`, builderFee: null,
+        });
+      }
+    }
+    for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
+  }
+
+  /** Asks the app itself, past this world. */
+  const ask = (method, at, headers, sending) =>
+    new Promise((ok, no) => {
+      const r = https.request({ host, port, servername: kit.HOST, ca: kit.here.cert, method, path: at, headers: { ...headers, host: kit.HOST } }, ok);
+      r.on('error', no);
+      r.end(sending);
+    });
+  async function signedIn() {
+    const said = await ask('POST', '/api/identity/trpc/auth.login', {
+      'content-type': 'application/json', origin: kit.PUBLIC, cookie: device, 'user-agent': 'Mozilla/5.0 Chrome',
+    }, JSON.stringify({ identifier: who.email, password: who.password }));
+    const text = (await body(said)).toString();
+    const cookies = [].concat(said.headers['set-cookie'] ?? []);
+    if (!cookies.some((one) => one.startsWith('ifc_rt'))) throw new Error(`nobody was signed in: ${said.statusCode} ${kit.unspoken(text).slice(0, 200)}`);
+    return cookies;
+  }
+
+  const calm = () => now.sky === null && !now.lose && !now.never && Date.now() > now.until;
+  async function truth() {
+    const [positions, orders, balances] = await Promise.all([ofAccount('/positions'), ofAccount('/open-orders'), ofAccount('/balances')]);
+    const dollars = balances.find((b) => b.asset === 'USDC');
+    const seen = {
+      at: Date.now(),
+      began: now.began,
+      calmFor: calm() ? Date.now() - Math.max(now.until, now.began) : 0,
+      positions: positions.map((p) => ({ market: p.symbol, side: p.side, size: p.size, entry: p.entryPrice, pnl: p.unrealisedPnl })),
+      orders: orders.map((o) => ({
+        ref: o.venueOrderId, id: o.venueClientOrderId, market: o.symbol, side: o.side, left: o.remaining, price: o.trigger?.price ?? o.price,
+        role: o.trigger?.role ?? null, state: o.trigger?.state ?? null, reduceOnly: o.reduceOnly, waits: o.waitsForEntry === true, parent: o.parentClientOrderId ?? null,
+      })),
+      free: dollars?.free ?? null,
+      total: dollars?.total ?? null,
+      prices: now.prices,
+    };
+    return { ...seen, wrong: judge({ ...seen, yes: now.yes, sent: now.sent }), sends: now.sent.length, yeses: now.yes.length };
+  }
+
+  const SKIES = { slow: 6000, down: 5000, half: 6000, cut: 4000 };
+  async function weather({ kind, coin, by }) {
+    now.weather.push({ at: Date.now() - now.began, kind, coin, by });
+    if (kind === 'lost answer') now.lose = 1;
+    else if (kind === 'never arrives') now.never = 1;
+    else if (kind === 'price') {
+      now.prices[coin] = Number((now.prices[coin] * by).toPrecision(5));
+      await mark(coin, now.prices[coin]);
+    } else if (kind === 'thin book') await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(by) });
+    else if (SKIES[kind]) {
+      now.sky = kind;
+      now.until = Date.now() + SKIES[kind];
+      if (kind === 'cut') await exchange('/test/cut-line', { seconds: 4 });
+      const mine = now;
+      setTimeout(() => (mine.sky = null), SKIES[kind]).unref();
+    }
+  }
+
+  const planted = {
+    // The desk is told a size that isn't there.
+    size: (at, text) => (/positions/.test(at) ? text.replace(/("size":")(\d)/g, (_, a, d) => `${a}${(Number(d) + 1) % 10}`) : text),
+    // A stop that stands at the exchange is nowhere on the desk, and one that doesn't stand there is.
+    stop: (at, text) => (/orders\/open|positions/.test(at) ? text.replace(/("role":"stop_loss"[^}]*?"price":"|"price":")(\d{2,})("[^}]*?"role":"stop_loss")/g, (_, a, p, b) => `${a}${Number(p) + 7}${b}`) : text),
+    free: (at, text) => (/balances/.test(at) ? text.replace(/("free":")(\d)/g, '$19$2') : text),
+  }[plant];
+
+  const begin = async (room) => {
+    now = fresh();
+    await clean();
+    const cookies = await signedIn();
+    now = { ...fresh(), runs: now.runs };
+    return { cookies, page: `<!doctype html><title>begin</title><script>
+      localStorage.clear(); sessionStorage.clear();
+      for (const [k, v] of Object.entries(${JSON.stringify(kept).replace(/</g, '\\u003c')})) localStorage.setItem(k, v);
+      location.replace(${JSON.stringify(room)});</script>` };
+  };
+
+  const ours = async (req, res, at) => {
+    const json = (what, status = 200) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
+    if (at.pathname === '/__world/begin') {
+      const { cookies, page } = await begin(at.searchParams.get('room') ?? '/trade/futures');
+      return res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store', 'set-cookie': cookies }).end(page);
+    }
+    if (at.pathname === '/__world/truth') return json(await truth());
+    if (at.pathname === '/__world/ears.js')
+      return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(readFileSync(new URL('./ears.js', import.meta.url)));
+    const said = parsed((await body(req)).toString());
+    if (at.pathname === '/__world/yes') now.yes.push({ ...said, at: Date.now() });
+    else if (at.pathname === '/__world/weather') await weather(said);
+    return json({ ok: true });
+  };
+
+  /** What an order that leaves the browser is, kept under its own name. */
+  const intents = new Map();
+  const server = http2.createSecureServer({ key: readFileSync(path.join(keys, 'key.pem')), cert: readFileSync(path.join(keys, 'cert.pem')), allowHTTP1: true });
+  server.on('request', async (req, res) => {
+    try {
+      const at = new URL(req.url, kit.PUBLIC);
+      if (at.pathname.startsWith('/__world/')) return await ours(req, res, at);
+      const mine = now;
+      const api = at.pathname.startsWith('/api/');
+      const sending = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
+      if (api && mine.sky === 'slow') await wait(1500 + Math.random() * 2500);
+      if (api && (mine.sky === 'down' || (mine.sky === 'half' && Math.random() < 0.5)))
+        return void res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"unavailable","message":"TEST weather"}');
+      const said = sending?.length ? parsed(sending.toString()) : null;
+      if (at.pathname === '/api/v1/venue/prepare' && said?.intent) {
+        const name = said.actionKey ?? said.intent.actionKey ?? said.intent.clientOrderKey;
+        if (name) intents.set(name, { intent: said.intent, reviewedAt: said.reviewedAt ?? null });
+      }
+      let entry = null;
+      if (at.pathname === '/api/v1/venue/submit' && said?.actionKey) {
+        entry = { at: Date.now(), name: said.actionKey, ...(intents.get(said.actionKey) ?? { intent: said.intent ?? null }), went: 'on its way' };
+        mine.sent.push(entry);
+        if (mine.never) {
+          mine.never--;
+          entry.went = 'never arrived';
+          return void res.stream?.destroy?.() ?? res.destroy();
+        }
+      }
+      const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
+      const from = await ask(req.method, req.url, planted || /text\/html/.test(req.headers.accept ?? '') ? { ...headers, 'accept-encoding': 'identity' } : headers, sending);
+      const back = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name)));
+      if (entry) {
+        const whole = await body(from);
+        const answer = parsed(whole.toString());
+        entry.went = answer?.outcome?.accepted === true ? 'accepted' : answer?.outcome?.definite ? 'refused' : `HTTP ${from.statusCode}`;
+        if (mine.lose) {
+          mine.lose--;
+          entry.went += ', answer lost';
+          return void (res.stream ?? res).destroy();
+        }
+        return void res.writeHead(from.statusCode, back).end(whole);
+      }
+      const html = /text\/html/.test(from.headers['content-type'] ?? '');
+      if (html || (planted && api && /json/.test(from.headers['content-type'] ?? ''))) {
+        let text = (await body(from)).toString();
+        if (html) text = text.replace(/<head[^>]*>/i, (head) => `${head}<script src="/__world/ears.js"></script>`);
+        else text = planted(req.url, text);
+        delete back['content-length'];
+        return void res.writeHead(from.statusCode, back).end(text);
+      }
+      res.writeHead(from.statusCode, back);
+      from.pipe(res);
+      res.on('close', () => from.destroy());
+    } catch (e) {
+      if (new URL(req.url, kit.PUBLIC).pathname.startsWith('/__world/')) console.log(`world: ${kit.why(e)}`);
+      if (res.headersSent) (res.stream ?? res).destroy();
+      else res.writeHead(502, { 'content-type': 'text/plain' }).end('the world does not answer');
+    }
+  });
+  server.on('upgrade', (req, socket, head) => {
+    if (now.sky === 'down') return void socket.destroy();
+    const up = tls.connect({ host, port, servername: kit.HOST, ca: kit.here.cert, ALPNProtocols: ['http/1.1'] }, () => {
+      const lines = [];
+      for (let i = 0; i < req.rawHeaders.length; i += 2) lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+      up.write(`${req.method} ${req.url} HTTP/1.1\r\n${lines.join('\r\n')}\r\n\r\n`);
+      if (head.length) up.write(head);
+      up.pipe(socket).pipe(up);
+    });
+    for (const [a, b] of [[up, socket], [socket, up]]) a.on('error', () => b.destroy()).on('close', () => b.destroy());
+  });
+  await new Promise((up) => server.listen(0, '127.0.0.1', up));
+  return { at: `127.0.0.1:${server.address().port}`, truth, log: () => ({ yes: now.yes, sent: now.sent, weather: now.weather, runs: now.runs }), close: () => server.close() };
+}
