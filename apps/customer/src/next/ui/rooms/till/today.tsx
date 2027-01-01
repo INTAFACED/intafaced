@@ -101,7 +101,7 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
                 <b>{one.for}</b>
                 <small>{stateOf(one)}</small>
               </span>
-              <strong className={one.final && !one.stray && !isZero(one.left) ? undefined : 'dim'}>{cash(one.amount)}</strong>
+              <strong className={one.stray || isZero(one.left) ? 'dim' : one.final ? undefined : 'open'}>{cash(one.amount)}</strong>
             </button>
           </li>
         ))}
