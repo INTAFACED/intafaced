@@ -1,6 +1,6 @@
-await page.getByRole('button', { name: 'Let it trade anyway' }).click(); await new Promise(r => setTimeout(r, 1500))
-const f = page.locator('form.alone-start'); await f.waitFor()
-await f.getByRole('button', { name: /^I know/ }).click().catch((e) => print('no know'))
-const inputs = f.locator('input'); print(await inputs.count(), await inputs.evaluateAll((a) => a.map((i) => i.getAttribute('aria-label') + '=' + i.value)))
-const big = f.getByRole('button', { name: 'I want them that large' }); if (await big.count()) await big.click()
-await new Promise(r => setTimeout(r, 1000)); await t.snap('start-form'); print((await f.innerText()).slice(-1800)); print((await f.getByRole('button').allInnerTexts()).join(' | '))
+const f = page.locator('form.alone-start'); const ins = f.locator('input')
+for (const [i, v] of [[0, '1000'], [1, '100'], [2, '50'], [3, '100']]) { await ins.nth(i).click(); await ins.nth(i).pressSequentially(v) }
+await new Promise(r => setTimeout(r, 1500)); await t.snap('start-form'); 
+await f.getByRole('button', { name: 'Let it trade' }).click()
+for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 3000)); const w = await page.locator('body').innerText(); if (/trades by itself|Lost today|Nothing opened/i.test(w) && i > 4) break }
+await t.snap('started'); const w = await page.locator('body').innerText(); const i = w.indexOf('by itself'); print(w.slice(Math.max(0, i - 300), i + 2500)); print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-20).join(' | '))
