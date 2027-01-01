@@ -1,5 +1,3 @@
-await page.getByRole('button', { name: /^0x7c80/ }).first().click(); await page.waitForTimeout(800);
-const d = page.getByRole('button', { name: 'Delete', exact: true }).first(); await d.click(); await page.waitForTimeout(1500);
-print('after one press:', (await page.getByRole('button').allInnerTexts()).filter(x => /delete|sure|keep|yes/i.test(x)).join(' | '));
-await t.snap('deleting');
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(250, 520));
+await page.getByRole('button', { name: 'Delete', exact: true }).last().click(); await page.waitForTimeout(2500);
+let last=''; const end = Date.now()+70000;
+while (Date.now() < end) { const r=(await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x(ec|9c|7c)/.test(x)).map(x=>x.slice(0,6)+x.slice(x.indexOf('10% ')+3)).join(' | '); if (r!==last) print(new Date().toISOString().slice(11,19), r); last=r; await page.waitForTimeout(4000); }
