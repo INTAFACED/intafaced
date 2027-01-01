@@ -1,5 +1,5 @@
 /** Two groups at one limit: the one that trades a lot leaves the other its part, in placing orders and in reading what became of them. */
-import { afterAll, expect, it } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
 import type { Context } from '../../src/context.js';
 import { unsettledAccounts } from '../../src/domain/settle.js';
 import { World } from '../support/world.js';
@@ -37,12 +37,14 @@ it('a busy group is asked to wait, the other one places its order, whoever close
       (order) => order.state,
       (error: Error) => error.message,
     );
-  let out = await closes();
-  for (let i = 0; i < 20 && out.includes('Too much is going on at once'); i += 1) {
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the exchange's limit fills again by the clock of the built service
-    await new Promise((later) => setTimeout(later, 2_000));
-    out = await closes();
-  }
+  const out = await vi.waitFor(
+    async () => {
+      const said = await closes();
+      if (said.includes('Too much is going on at once')) throw new Error(said);
+      return said;
+    },
+    { timeout: 40_000, interval: 2_000 },
+  );
   expect(out).toBe('filled');
 
   await world.stop();
