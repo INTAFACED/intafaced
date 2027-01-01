@@ -1,0 +1,16 @@
+print(await t.long('BTC', 1000));
+print(await t.close('BTC'));
+print(await t.out(500));
+await t.go('/money');
+await page.waitForTimeout(4000);
+print(await page.locator('.months').first().innerText());
+await t.snap('laptop');
+t = await home('phone');
+await t.go('/money');
+const p = t.page;
+await p.waitForTimeout(5000);
+const m = p.locator('.month-lines').first();
+await m.scrollIntoViewIfNeeded();
+await p.waitForTimeout(800);
+print(await m.innerText());
+await t.snap('phone-money');
