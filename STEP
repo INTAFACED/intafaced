@@ -13,6 +13,5 @@ globalThis.fill = async (name,v)=>{ const x=page.getByRole('textbox',{name}).fil
 globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).slice(-n).join(' ¦ ');
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
-await run(()=>press(/^I know/)); 
-await run(()=>at('/follow'),()=>press(/^0x39ce.*stop 10%/),()=>press('Copy trader'),()=>press(/^I know/),()=>press('Start copying')); await page.waitForTimeout(9000); await run(()=>diff(),()=>btns(20)); await t.snap('follow9');
-await run(()=>press(/^Stop copying|^Stop/),()=>btns(20),()=>press('Close positions and stop')); await page.waitForTimeout(6000); await run(()=>diff(),()=>btns(12)); await t.snap('follow10');
+globalThis.ph = await home('phone'); const p2 = ph.page; print(p2.url());
+for (const p of ['/home','/coin/ETH','/follow','/lab','/my/borrow','/my']) { await p2.goto('https://app.local-test.invalid'+p); await p2.waitForTimeout(4000); print('PHONE '+p+': '+(await p2.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,p==='/home'?1800:500)); await ph.snap('p'+p.replaceAll('/','-')); }
