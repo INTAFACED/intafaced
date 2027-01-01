@@ -54,6 +54,8 @@ export interface RoomDeps {
   readonly acting: () => Acting;
   /** Dollars that lie free in the trading account. Null: not known. */
   readonly mayLeave: Store<Dec | null>;
+  /** The most they want to owe so that a payment may offer a loan. Null: off. */
+  readonly loanToPay: Live<Dec | null> & { set(next: Dec | null): boolean };
   /** The exchange lends on coins here, or this person still owes something. */
   readonly lends: Store<boolean>;
   /** Opens their wallet where it isn't. One made with their account asks nothing. */

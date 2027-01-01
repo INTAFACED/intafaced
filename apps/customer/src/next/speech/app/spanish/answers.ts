@@ -723,8 +723,7 @@ export default {
   'Withdrawal fee couldn’t be read.': 'No se pudo leer la comisión de retiro.',
   'Move {moveStr} of your {winStr} profit from trading to your {dest}?':
     '¿Mover {moveStr} de tu ganancia de {winStr} de trading a tu {dest}?',
-  'Your wallet and Spending balances are still loading or couldn’t be read.':
-    'Los saldos de tu billetera y de Spending todavía se están cargando o no se pudieron leer.',
+  'Your balances are still loading or couldn’t be read.': 'Tus saldos todavía se están cargando o no se pudieron leer.',
   'Balances outside trading couldn’t be read.': 'No se pudieron leer los saldos fuera de trading.',
   'Balances outside trading couldn’t be read right now.': 'Ahora no se pudieron leer los saldos fuera de trading.',
   'What can leave {name} couldn’t be read.': 'No se pudo leer lo que puede salir de {name}.',

@@ -50,17 +50,24 @@ export function keepSays({ backComing, final, wallet }: Pick<Came, 'backComing' 
   if (wallet === null || backComing === '0') return null;
   return `${final ? 'The refund is about to leave' : 'The refund leaves once this payment is confirmed, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
 }
-/** What came, what of it was given back, and where the rest lies: a card pays into Spending, everything else into the wallet. */
-export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>): string {
+/**
+ * What came, what of it was given back, and where the rest lies. A card pays into Spending, everything else into the wallet. For whoever has no Spending
+ * (`spends`) a card's dollars come into the wallet too, a minute or two later, and nothing here says when they did.
+ */
+export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>, spends: boolean | null): string {
   // The sum itself stands above it, so it is taken apart only when it lies in two places.
   const lies =
-    wallet !== '0' && spending !== '0'
-      ? `${sum(wallet)} in your wallet, ${sum(spending)} in Spending.`
-      : wallet !== '0'
-        ? 'In your wallet.'
-        : spending !== '0'
-          ? 'In Spending.'
-          : null;
+    spending !== '0' && !spends
+      ? spends === null
+        ? null
+        : 'Into your wallet.'
+      : wallet !== '0' && spending !== '0'
+        ? `${sum(wallet)} in your wallet, ${sum(spending)} in Spending.`
+        : wallet !== '0'
+          ? 'In your wallet.'
+          : spending !== '0'
+            ? 'In Spending.'
+            : null;
   return [back === '0' ? null : `Received ${sum(got)}, refunded ${sum(back)}.`, lies].filter(Boolean).join(' ');
 }
 /** By the days of wherever this person is. */

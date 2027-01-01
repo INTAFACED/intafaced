@@ -24,6 +24,8 @@ export interface Here {
   readonly trade: (amount: Dec) => void;
   /** Opens a page of Money, for money that has to come into the wallet first. */
   readonly money: (page: Page) => void;
+  /** What is paid by card lies in Spending for whoever still has one, and else comes into their wallet by itself. Null: nobody knows yet. */
+  readonly spends: boolean | null;
   /** Whether that room is open. */
   readonly has: (room: string) => boolean;
   /** Leaves to another room of the app. */

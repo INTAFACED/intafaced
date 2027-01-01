@@ -132,3 +132,18 @@ it('knows its own addresses, and no question in a bare word', async () => {
   expect(pageAsked('leverage')).toBeNull();
   expect(pageAsked('what is the weather')).toBeNull();
 });
+
+// Catches: "phone" that leads to the page about signing in, because that one holds "lost my phone".
+it.each([false, true])('puts the page whose own words these are above the other pages (phone: %s)', async (phone) => {
+  const { c } = box(phone);
+  await bringManual();
+  c.open();
+  const wrong: string[] = [];
+  for (const { id, asked } of manual.heads())
+    for (const word of asked) {
+      c.type(word);
+      const pages = c.read().rows.filter((one) => one.id.startsWith('place:manual-'));
+      if (pages.length > 0 && pages[0]!.id !== `place:manual-${id}`) wrong.push(`${word}: ${pages[0]!.id}, not ${id}`);
+    }
+  expect(wrong).toEqual([]);
+});
