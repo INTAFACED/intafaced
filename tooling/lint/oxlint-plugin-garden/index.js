@@ -25,6 +25,7 @@ import { unlockedReadRules } from './unlocked-read-rule.js';
 import { unreadReadRules } from './unread-read-rule.js';
 import { useSharedHelper } from './duplicate-rules.js';
 import { venueNumberRules } from './venue-number-rule.js';
+import { venueSendDoorRules } from './venue-send-door-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -229,5 +230,6 @@ export default {
     ...unlockedReadRules,
     ...unreadReadRules,
     ...venueNumberRules,
+    ...venueSendDoorRules,
   },
 };

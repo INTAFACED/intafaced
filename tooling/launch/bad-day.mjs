@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, rmSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
+import { ownMoney } from './own-money.mjs';
 import { MARKET, Person, onRecord } from './person.mjs';
 import { OUTSIDE as KEPT } from './settings.mjs';
 import { ROOT, compose, exchange, files, healthy, host, onHost, pause, run, said, services, weight } from './stack.mjs';
@@ -226,6 +227,8 @@ async function offSwitch({ note, fail, told }) {
 async function lost({ note, fail, people, told }) {
   const me = Object.assign(new Person('me'), people[0]);
   await me.signIn();
+  const own = ownMoney(sql);
+  await own.before();
   const minute = new Date();
   minute.setUTCSeconds(0, 0);
   minute.setUTCMinutes(minute.getUTCMinutes() + 1);
@@ -243,6 +246,8 @@ async function lost({ note, fail, people, told }) {
     forgotten.push({ key, outcome, asked, owner: late.owner, from: Date.now(), ms: 0, forgotten: true });
   }
   if (!forgotten.some((one) => one.outcome.accepted)) return fail('the last orders before the loss were not taken');
+  const { nonces, say } = await own.after();
+  console.log(`  our own money when all is lost: ${say}`);
   await pause(75_000); // a change is at the other place within a minute
   copyFileSync(`${ROOT}/.env.d/recovery-sheet.txt`, `${KEPT}/recovery-sheet.txt`);
   const ours = services().filter((name) => !OUTSIDE.includes(name));
@@ -291,6 +296,15 @@ async function lost({ note, fail, people, told }) {
     fail(`an order from after the chosen minute went to the exchange a second time: ${JSON.stringify(answers).slice(0, 600)}`);
   else
     note(`orders from after the chosen minute are shown as the exchange has them, and asked again under the same name none goes out twice`);
+
+  // Our own money that moved after that minute: the exchange has it, and our books find it there.
+  const found = await own.back(nonces).catch((err) => fail(err.message));
+  if (found) {
+    console.log(`  our own money after the comeback: ${found.say}`);
+    note(
+      `our own money that moved after the chosen minute is found at the exchange: fees on orders nobody here remembered, their claim, and ${found.unknown} transfers to our wallet our books had forgotten; each is booked once, none left again, and both sides agree to the last digit`,
+    );
+  }
 
   // Planted: one post of the ledger is gone.
   sql(`SET session_replication_role = replica; DELETE FROM ledger.ledger_tx WHERE seq = (SELECT min(seq) + 1 FROM ledger.ledger_tx);`);

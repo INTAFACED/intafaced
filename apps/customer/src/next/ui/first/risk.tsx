@@ -5,7 +5,7 @@ import { PhoneCandles } from '../phone/candles.tsx';
 import { Finger } from '../phone/finger.tsx';
 import type { Mark } from '../columns/chart.tsx';
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent } from 'react';
 import { behindEnd } from '../../base/cover.ts';
 import { abs, add, cmp, div, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
 import { atStop } from '../../base/exits.ts';
@@ -121,11 +121,34 @@ export function Tape({
   );
 }
 
+/** What somebody set here. Home takes this part away while the search shows an order, and it comes back as they left it, for the same person only. */
+interface Picked {
+  coin: string;
+  side: Side;
+  dist: number;
+  /** What they typed as their risk. Null: the share of the balance that we propose. */ own: string | null;
+}
+const picks = new WeakMap<Plug, { name: string | null; picked: Picked }>();
+function usePicked(plug: Plug, begin: Picked): [Picked, (some: Partial<Picked>) => void] {
+  const name = useKnown(plug.who)?.name ?? null;
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const kept = picks.get(plug),
+    picked = kept?.name === name ? kept.picked : begin;
+  const set = (some: Partial<Picked>) => {
+    const now = picks.get(plug);
+    picks.set(plug, { name, picked: { ...(now?.name === name ? now.picked : begin), ...some } });
+    again();
+  };
+  return [picked, set];
+}
+
 export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; initial?: Side }) {
   const plug = usePlug(),
-    [coin, select] = useState(first),
-    [side, flip] = useState<Side>(initial),
-    [dist, move] = useState(2);
+    [{ coin, side, dist, own }, pick] = usePicked(plug, { coin: first, side: initial, dist: 2, own: null });
+  const select = (to: string) => pick({ coin: to }),
+    flip = (to: Side) => pick({ side: to }),
+    move = (to: number) => pick({ dist: to }),
+    set = (to: string | null) => pick({ own: to });
   const market: MarketId = coin + '-PERP',
     m = useMarket(market);
   const quote = useLive(plug.quote(market)),
@@ -133,8 +156,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
   const day = useKnown(useMemo(() => plug.candles(market, '1d'), [market, plug])),
     hour = useKnown(useMemo(() => plug.candles(market, '1h'), [market, plug]));
   const start = 'value' in account ? riskDollars(account.value.everything) : null;
-  const [own, set] = useState<string | null>(null),
-    risk = own ?? start ?? '';
+  const risk = own ?? start ?? '';
   const good = amount(risk);
   const query = side + ' ' + coin + ' risk $' + risk + ' stop ' + dist + '%';
   const typed = query.replace(
