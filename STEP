@@ -1,5 +1,7 @@
-await page.getByRole('button', { name: /^Open checkout/ }).click(); await page.waitForTimeout(9000);
-await t.snap('checkout');
-const pages = page.context().pages();
-const q = pages[pages.length-1];
-return JSON.stringify({ n: pages.length, text: (await q.locator('body').innerText()).slice(0, 2000), press: (await kit.pressable(q)).slice(-1500) }, null, 1);
+await page.getByRole('radio', { name: /^Card/ }).check().catch(async()=>{ await page.getByRole('radio', { name: /^Card/ }).click(); });
+const b = page.getByRole('button', { name: /^Hold to pay/ });
+const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(15000);
+await t.snap('paid');
+return (await page.locator('body').innerText()).slice(0, 2000);
