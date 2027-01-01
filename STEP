@@ -1,9 +1,6 @@
-await t.ask('how much cash do i have'); await t.snap('ask-cash');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,900);
-await page.getByRole('combobox',{name:'Search or say what to do'}).fill(''); await page.keyboard.press('Escape');
-t = await home('phone'); await page.waitForTimeout(3000);
+t = await home('phone'); await page.waitForTimeout(2000);
 await t.go('/'); await page.waitForTimeout(3000); await t.snap('home-loan');
 const h=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
 await t.go('/money'); await page.waitForTimeout(3000); await t.snap('money-loan');
 const m=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-return {ask:a, home: h.slice(h.indexOf('Everything you have'), h.indexOf('Everything you have')+120)+' ... '+h.slice(h.indexOf('What you own'), h.indexOf('What you own')+400), money: m.slice(0,1500)};
+return {home: h.slice(0,200)+' ... '+h.slice(h.indexOf('What you own'), h.indexOf('What you own')+400), money: m.slice(0,1500)};
