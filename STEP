@@ -1,2 +1,9 @@
-await t.go('/money'); await t.snap('money');
-return { url: page.url(), text: (await page.locator('body').innerText()).slice(0,3000) };
+await t.long('BTC', 1000, { stop: false }); 
+await t.long('ETH', 2000, { stop: 1450 }).catch(e => console.log(e.message.slice(0,600)));
+await t.go('/money');
+await t.out(3000);
+await t.go('/money');
+await page.getByRole('button', { name: /Pay somebody/ }).first().click();
+await page.waitForTimeout(2000);
+await t.snap('pay-first');
+return { url: page.url(), text: (await page.locator('body').innerText()).slice(0,2500) };
