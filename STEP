@@ -1,7 +1,0 @@
-const got = [];
-page.on('response', async (r) => { if (/notify\.list/.test(r.url())) { const j = await r.json().catch(() => null); const items = [j].flat().flatMap((x) => x?.result?.data?.items ?? []); got.push(items.map((i) => [i.createdAt.slice(11, 19), i.kind, i.severity, i.title, i.body, i.href])); } });
-await page.goto('/home').catch(() => {}); await page.waitForTimeout(5000);
-print(JSON.stringify(got.at(-1), null, 1));
-await t.go('/alerts').catch((e) => print(String(e).slice(0, 200)));
-await page.waitForTimeout(2500); await t.snap('4-alerts');
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
