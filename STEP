@@ -1,3 +1,4 @@
-await dp.getByRole('button', { name: 'Sign in', exact: true }).first().click();
-await dp.waitForTimeout(5000);
-return [dp.url(), (await dp.locator('body').innerText()).slice(0,700), await dp.locator('button, a, input').evaluateAll(e=>e.filter(x=>x.offsetParent).slice(0,25).map(x=>(x.tagName+' '+(x.textContent||x.placeholder||x.getAttribute('aria-label')||'').trim()).slice(0,60)))]
+await dp.getByRole('button', { name: 'Make your link', exact: true }).first().click();
+await dp.waitForTimeout(2500);
+const inputs = await dp.locator('input:visible').evaluateAll(e=>e.map(x=>({p:x.placeholder, l:x.labels?.[0]?.innerText?.slice(0,80), v:x.value})));
+return [inputs, (await dp.locator('body').innerText()).slice(0,300)]
