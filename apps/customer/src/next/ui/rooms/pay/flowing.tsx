@@ -3,7 +3,8 @@ import { useCallback, useContext, useEffect, useMemo, type JSX } from 'react';
 import { cmp, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import { useSpeech } from '../../../speech/speech.ts';
-import { HouseIs, cash, useKnown, usePlug, type House } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug, type House } from '../../columns/kit.tsx';
+import { canUse } from '../family.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { MoveCard, Review } from '../../glass/money-form.tsx';
 import { tellLine } from '../../pay/elsewhere.ts';
@@ -76,7 +77,7 @@ export function Flowing({
       else set({ ...flow, over: null });
     }, [flow, set, end]),
     after =
-      leaves && most && cmp(leaves, most) <= 0 ? say('{amount} left after this.', { amount: money(cash(sub(most, leaves))) }) : undefined;
+      leaves && most && cmp(leaves, most) <= 0 ? say('{amount} left after this.', { amount: money(canUse(sub(most, leaves))) }) : undefined;
   // It is here: back to the payment, with everything still filled in.
   useEffect(() => {
     if (moved?.state === 'arrived') goOn();

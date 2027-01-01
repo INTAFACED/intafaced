@@ -59,7 +59,7 @@ import { inSavings } from '../money/savings';
 import { asksSavings } from '../rooms/savings/reading';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, unsignedOf } from './items';
+import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, undoableOf, unsignedOf } from './items';
 import { tellBetween, tellLinksAt } from './whose-payment';
 import {
   linksAt,
@@ -463,6 +463,7 @@ export function createPay(deps: PayDeps): Pay {
     }
     return { open: theirs.flatMap((x) => going.get(x.id) ?? (isOpen(x) ? [x] : [])), runs };
   };
+  const undoable = live(whose, (get): Answer<readonly string[]> => map(overview(get), undoableOf));
   const people = live(whose, (get): Answer<readonly Payee[]> => map(overview(get), (o) => peopleOf(itemsOf(o, () => null))));
 
   // ---- what there is to pay with
@@ -1416,6 +1417,7 @@ export function createPay(deps: PayDeps): Pay {
     people,
     items,
     elsewhere,
+    undoable,
     find: lookUp,
     look,
     review,
