@@ -1,6 +1,6 @@
 // What must always hold while Bombadil uses the desk in ways nobody would think of: `node tooling/bombadil/bombadil.mjs --help`.
 // Each rule compares what a person reads with what the exchange holds at the same moment (world.mjs). A rule that looks at something rare has a
-// partner in `seen`, which counts how often it really looked, because a rule that never looked at anything also never fails.
+// count beside it of how often it really looked (tested.mjs), because a rule that never looked at anything also never fails.
 import { always, eventually, now } from '@antithesishq/bombadil';
 import { extract } from '@antithesishq/bombadil/browser';
 
@@ -58,6 +58,7 @@ const look = extract((state) => {
     empty: body.length < 20 && window.location.pathname !== '/__world/begin',
     wide,
     waiting,
+    broken: window.__brokenStep ?? null,
     signedOut: /^\/(login|register)/.test(window.location.pathname),
   };
 });
@@ -113,6 +114,8 @@ export const exitsPointOut = always(judged('exitsPointOut'));
 export const noExitWithoutTrade = always(now(() => !judged('noExitWithoutTrade')()).implies(soon(judged('noExitWithoutTrade'), 15)));
 export const sentWithStopHasStop = always(judged('sentWithStopHasStop'));
 
+/** A step of our own that finds its button gone says so, or a renamed button would leave every night green. */
+export const ourStepsWork = always(() => look.current.broken === null);
 export const nothingReadsNonsense = always(() => look.current.nonsense === null);
 export const nothingCrashes = always(() => look.current.crashed === null);
 export const neverEmpty = always(now(() => look.current.empty).implies(eventually(() => !look.current.empty).within(10, 'seconds')));

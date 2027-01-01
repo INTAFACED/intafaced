@@ -40,29 +40,100 @@ const steps = extract((state) => {
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
 
+/**
+ * A step of our own that can't be done any more would leave the night green and empty: Bombadil only logs it. So it is written down, and the rule
+ * `ourStepsWork` reads it.
+ */
+const ownStep = (name, does) =>
+  registerCustomAction(name, async (document, window, ...args) => {
+    try {
+      await does(document, window, ...args);
+    } catch (e) {
+      window.__brokenStep = `${name}: ${e?.message ?? e}`;
+    }
+  });
 /** Writes into the ticket as typing does, so that the app hears it. */
-const fill = registerCustomAction('fill the ticket', async (document, window, label, value) => {
+const fill = ownStep('fill the ticket', async (document, window, label, value) => {
   const input = document.querySelector(`form[aria-label^="Order for"] .field[data-label="${label}"] input`);
   if (!input) return;
   input.focus();
   Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 });
-const sky = registerCustomAction('weather', async (_document, window, kind, coin, by) => {
-  await window.fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind, coin, by }) });
+/** A whole order as a trader types it: the side, market or limit, dollars, and a stop so many percent away. Review and Confirm are pressed by real presses. */
+const draft = ownStep('write an order', async (document, window, side, type, dollars, away) => {
+  const form = document.querySelector('form[aria-label^="Order for"]');
+  if (!form) return;
+  const frame = () => new Promise((ok) => window.setTimeout(ok, 60));
+  const button = (name) => [...form.querySelectorAll('button')].find((e) => e.textContent.trim() === name);
+  const write = (label, value) => {
+    const input = form.querySelector(`.field[data-label="${label}"] input`);
+    if (!input) throw new Error(`no field ${label}`);
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  };
+  const press = (name) => {
+    const one = button(name);
+    if (!one) throw new Error(`no button ${name}`);
+    one.click();
+  };
+  press(side === 'long' ? 'Buy / Long' : 'Sell / Short');
+  await frame();
+  press(type);
+  await frame();
+  const unit = form.querySelector('[aria-label="Size in"]');
+  if (unit && unit.textContent.trim() !== 'USDC') {
+    unit.click();
+    await frame();
+    form.querySelector('[role=option][data-unit="quote"]')?.click();
+    await frame();
+  }
+  write('Size', dollars);
+  const pair = [...form.querySelectorAll('.pair')].find((e) => /^Mark/.test(e.textContent));
+  const mark = Number(pair?.lastElementChild?.textContent.replace(/[^\d.]/g, ''));
+  if (!(mark > 0)) return;
+  const at = (percent) => String(Number((mark * (1 + percent / 100)).toPrecision(5)));
+  const sign = side === 'long' ? 1 : -1;
+  if (type === 'limit') write('Limit price', at(-0.3 * sign));
+  const stop = form.querySelector('label[title="Stop loss"] input');
+  if (!stop) throw new Error('no box for a stop');
+  if (stop.checked !== away > 0) stop.click();
+  await frame();
+  if (away > 0) write('Stop loss price', at(-away * sign));
 });
+/** The app gets a moment: `Wait` of Bombadil itself is a single picture. */
+const settle = ownStep('wait a moment', async (_document, window) => new Promise((ok) => window.setTimeout(ok, 500)));
+/** Each kind of weather under its own name, because Bombadil tells steps of ours apart by their name alone. */
+const sky = (kind) =>
+  ownStep(kind, async (_document, window, coin, by) => {
+    const said = await window.fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind, coin, by }) });
+    if (!said.ok) throw new Error(`the world said ${said.status}`);
+  });
+const COINS = ['BTC', 'ETH', 'SOL'];
+const [lost, never, slow, down, half, cut, price, thin] = ['lost answer', 'never arrives', 'slow', 'down', 'half', 'cut', 'price', 'thin book'].map(sky);
+const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves', 'elsewhere adds', 'elsewhere cancels'].map(sky);
 
-const SIZES = ['100', '250', '1000', '5000', '9999', '0.5%', '2k', '0', '-5', '0.00001', '1e5', '=1000/3', '12,5', '100000'];
-const PRICES = ['57000', '59000', '60500', '63000', '2900', '3050', '3300', '140', '149', '151', '170', '0', '1'];
+const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
+const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
 const filling = offers(() =>
   steps.current.form
-    ? [...SIZES.slice(0, 6).map((v) => fill('Size', v)), ...PRICES.slice(0, 11).flatMap((v) => [fill('Limit price', v), fill('Stop loss price', v)])]
+    ? [
+        ...['100', '250', '1000', '5000', '9999', '0.5%', '2k', '0'].map((v) => fill('Size', v)),
+        ...['57000', '59000', '60500', '63000', '2900', '3050', '140', '149', '151'].flatMap((v) => [fill('Limit price', v), fill('Stop loss price', v)]),
+      ]
     : [],
 );
-const typing = offers(() => (steps.current.typing ? [...SIZES, ...PRICES].map((text) => ({ TypeText: { text } })) : []));
+const drafts = offers(() =>
+  steps.current.form
+    ? ['long', 'short'].flatMap((side) => ['market', 'limit'].flatMap((type) => ['250', '1000', '4000'].flatMap((usd) => [0, 2, 6].map((away) => draft(side, type, usd, away)))))
+    : [],
+);
+const typing = offers(() => (steps.current.typing ? [SIZE, PRICE].map((Regexp) => ({ TypeText: { text: { Regexp } } })) : []));
 const keys = offers(() => [13, 27, 83, 77, 66, 72, 67, 82, 191].map((code) => ({ PressKey: { code } })));
-const moves = offers(() => ['BTC', 'ETH', 'SOL'].flatMap((coin) => [0.9, 0.97, 0.995, 1.005, 1.03, 1.1].map((by) => sky('price', coin, by))));
-const storms = offers(() => ['lost answer', 'never arrives', 'slow', 'down', 'half', 'cut'].map((kind) => sky(kind, 'BTC', 1)));
+const markets = offers(() => COINS.flatMap((coin) => [0.9, 0.97, 0.995, 1.005, 1.03, 1.1].map((by) => price(coin, by))));
+const books = offers(() => ['ETH', 'SOL'].flatMap((coin) => [50, 1000000].map((dollars) => thin(coin, dollars))));
+const storms = offers(() => [lost, never, slow, down, half, cut].map((storm) => storm('BTC', 1)));
+const others = offers(() => COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))));
 
 const safe = clicks.filter((one) => !(isAction(one, 'Click') && ENDS.test(called(one.Click.fingerprint))));
 
@@ -72,7 +143,8 @@ export const actions = weighted([
   [30, press('tick')],
   [30, press('review')],
   [30, press('window')],
-  [26, filling],
+  [30, drafts],
+  [14, filling],
   [14, press('side')],
   [10, press('field')],
   [18, typing],
@@ -88,7 +160,10 @@ export const actions = weighted([
   [4, back],
   [2, forward],
   [4, reload],
-  [12, moves],
-  [7, storms],
-  [6, waitOnce],
+  [12, markets],
+  [2, books],
+  [8, storms],
+  [5, others],
+  [3, waitOnce],
+  [12, offers(() => [settle()])],
 ]);

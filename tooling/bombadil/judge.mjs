@@ -9,7 +9,7 @@ const ordersOf = (intent) => (intent?.kind === 'place_order' ? [intent] : intent
 const main = (sent) => ordersOf(sent.intent).find((o) => !o.parentClientOrderKey) ?? null;
 const SETTLES = 10_000;
 
-export function judge({ at, positions, orders, yes, sent }) {
+export function judge({ at, positions, orders, yes, sent, elsewhere = 0 }) {
   const wrong = [];
   const say = (rule, what) => wrong.push({ rule, what });
   const meant = new Map();
@@ -50,7 +50,7 @@ export function judge({ at, positions, orders, yes, sent }) {
     const withStop = last && ordersOf(last.intent).some((o) => o.trigger?.role === 'stop_loss');
     const has = orders.some((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly);
     const since = sent.some((one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name));
-    if (withStop && !has && !since && at - last.at > SETTLES) say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
+    if (withStop && !has && !since && elsewhere < last.at && at - last.at > SETTLES) say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
   }
   return wrong;
 }

@@ -45,7 +45,7 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
   const signer = privateKeyToAccount(agent.privateKey);
 
   /** One run's memory. A new one begins with each browser. */
-  const fresh = () => ({ began: Date.now(), yes: [], sent: [], weather: [], sky: null, until: 0, lose: 0, never: 0, prices: { ...PRICES }, runs: now.runs + 1 });
+  const fresh = () => ({ began: Date.now(), yes: [], sent: [], weather: [], sky: null, until: 0, lose: 0, never: 0, elsewhere: 0, prices: { ...PRICES }, runs: now.runs + 1 });
   let now = { runs: 0 };
   now = fresh();
 
@@ -59,6 +59,11 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
   const ofAccount = async (at) => (await exchange(at, { account })).value;
   const mark = (coin, price) => exchange('/test/set-mark', { symbol: `${coin}-PERP`, price: String(price) });
 
+  const market = (symbol, side, amount, at, reduceOnly, clientOrderKey) => ({
+    kind: 'place_order', symbol, side, type: 'market', amount, price: String(Number((Number(at) * (side === 'buy' ? 1.1 : 0.9)).toPrecision(5))),
+    timeInForce: 'IOC', reduceOnly, clientOrderKey, builderFee: null,
+  });
+
   async function clean() {
     for (let go = 0; go < 4; go++) {
       const orders = await ofAccount('/open-orders');
@@ -67,12 +72,7 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
       const positions = await ofAccount('/positions');
       if (!orders.length && !positions.length) break;
       for (const p of positions) {
-        const away = p.side === 'long' ? 0.9 : 1.1;
-        await direct({
-          kind: 'place_order', symbol: p.symbol, side: p.side === 'long' ? 'sell' : 'buy', type: 'market', amount: p.size,
-          price: String(Math.round(Number(p.markPrice) * away)), timeInForce: 'IOC', reduceOnly: true,
-          clientOrderKey: `world:${now.runs}:${go}:${p.symbol}`, builderFee: null,
-        });
+        await direct(market(p.symbol, p.side === 'long' ? 'sell' : 'buy', p.size, p.markPrice, true, `world:${now.runs}:${go}:${p.symbol}`));
       }
     }
     for (const [coin, price] of Object.entries(PRICES)) await mark(coin, price);
@@ -112,7 +112,21 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
       total: dollars?.total ?? null,
       prices: now.prices,
     };
-    return { ...seen, wrong: judge({ ...seen, yes: now.yes, sent: now.sent }), sends: now.sent.length, yeses: now.yes.length };
+    return { ...seen, wrong: judge({ ...seen, yes: now.yes, sent: now.sent, elsewhere: now.elsewhere }), sends: now.sent.length, yeses: now.yes.length };
+  }
+
+  /** The same person on another device, which this page only hears about from the exchange. */
+  async function elsewhere(does, symbol) {
+    const [trade] = (await ofAccount('/positions')).filter((p) => p.symbol === symbol);
+    now.elsewhere = Date.now();
+    if (does === 'cancels') {
+      const all = (await ofAccount('/open-orders')).filter((o) => o.symbol === symbol);
+      if (all.length) await direct({ kind: 'cancel_orders', orders: all.map((o) => ({ symbol, venueClientOrderId: o.venueClientOrderId })) });
+    } else if (trade) {
+      const amount = does === 'closes' ? trade.size : String(Number((Number(trade.size) / 2).toPrecision(3)));
+      const buys = (trade.side === 'long') === (does === 'adds');
+      await direct(market(symbol, buys ? 'buy' : 'sell', amount, trade.markPrice, does !== 'adds', `elsewhere:${now.runs}:${now.weather.length}`));
+    }
   }
 
   const SKIES = { slow: 6000, down: 5000, half: 6000, cut: 4000 };
@@ -123,7 +137,8 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
     else if (kind === 'price') {
       now.prices[coin] = Number((now.prices[coin] * by).toPrecision(5));
       await mark(coin, now.prices[coin]);
-    } else if (kind === 'thin book') await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(by) });
+    } else if (kind.startsWith('elsewhere ')) await elsewhere(kind.slice(10), `${coin}-PERP`);
+    else if (kind === 'thin book') await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(by) });
     else if (SKIES[kind]) {
       now.sky = kind;
       now.until = Date.now() + SKIES[kind];
