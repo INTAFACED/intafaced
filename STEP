@@ -1,0 +1,20 @@
+print(await t.long('BTC', 1000, { stop: 59800, target: 62000 }));
+print(await t.short('ETH', 600, { stop: 3150, target: 2990 }));
+const look = async (one, name) => {
+  const p = one.page;
+  await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(9000);
+  const b = await p.getByRole('slider', { name: 'The time, or a move of every price' }).boundingBox();
+  if (name === 'phone') { await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); }
+  for (const f of name === 'phone' ? [0.55, 0.65, 0.72] : [0.7, 0.76]) { await p.mouse.move(b.x + b.width * f, b.y + b.height * 0.4); await p.waitForTimeout(500); }
+  print(name, (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 800));
+  await one.snap('home');
+  if (name === 'phone') await p.mouse.up();
+};
+await look(t, 'laptop');
+const ph = await home('phone');
+await look(ph, 'phone');
+await ph.page.goto(new URL('/coin/BTC', ph.page.url()).href); await ph.page.waitForTimeout(5000);
+const r = await ph.page.locator('canvas.candles').filter({ visible: true }).first().boundingBox();
+await ph.page.touchscreen.tap(r.x + r.width / 2, r.y + r.height * 0.96); await ph.page.waitForTimeout(1500);
+print((await ph.page.locator('.c-there').innerText()).replace(/\s+/g, ' '));
+await ph.page.locator('.c-there').scrollIntoViewIfNeeded(); await ph.snap('there');
