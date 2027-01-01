@@ -1,9 +1,5 @@
-// The coin's page and its order form lying sideways; the app on the home screen.
-await t.tap('Markets'); await kit.wait(1500); await t.tap(/^Bitcoin BTC/); await kit.wait(3000);
-print(t.snap('40-coin'), (await t.names()).slice(0, 700));
-await t.turn('sideways'); await kit.wait(2500); print(t.snap('41-coin-side'), JSON.stringify(await t.state()));
-await t.turn('upright'); await kit.wait(1500);
-print('manifest', await t.js(() => document.querySelector('link[rel=manifest]')?.href ?? 'none'));
-print('passkey', await t.js(() => typeof PublicKeyCredential));
-await t.native.tap('Customize and control Google Chrome'); await kit.wait(1500);
-print(t.snap('42-menu'), (await t.native.says(1500)));
+await t.native.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await kit.wait(800);
+await t.turn('sideways'); await kit.wait(4000); print(t.snap('43-side'), JSON.stringify(await t.state()));
+print(JSON.stringify(await t.js(() => [...document.querySelectorAll('.sh, .sh-body, .c-chart, .finger, .finger canvas, .c-acts, .c-now, .spans')].map((e) => { const r = e.getBoundingClientRect(); return [e.className?.toString().slice(0, 30) || e.tagName, Math.round(r.top), Math.round(r.height), e.scrollHeight]; }))));
+await t.swipe([0.5, 0.8], [0.5, 0.2], 300); await kit.wait(1000); print(t.snap('44-side-scrolled'));
+await t.turn('upright');
