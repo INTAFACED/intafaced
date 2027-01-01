@@ -12,13 +12,7 @@ const look = extract((state) => {
   const text = (e) => (e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const number = (words) => (/-?[\d,]+(?:\.\d+)?/.exec((words ?? '').replace('−', '-'))?.[0] ?? '').replace(/,/g, '') || null;
   const shown = (s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility());
-  let truth = null;
-  try {
-    const ask = new window.XMLHttpRequest();
-    ask.open('GET', '/__world/truth', false);
-    ask.send();
-    if (ask.status === 200) truth = JSON.parse(ask.responseText);
-  } catch {}
+  const truth = window.__truth ?? null;
   const table = (name, row) => {
     const now = shown(`table.${name}:not([data-last]) > tbody > tr`);
     return now.length ? now.map(row) : null;

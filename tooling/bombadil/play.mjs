@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { told } from './tested.mjs';
 import { world } from './world.mjs';
 
 /** One version, checked against the sum GitHub publishes with it. */
@@ -27,7 +28,7 @@ async function got(dir) {
   return path.join(dir, 'bombadil');
 }
 
-export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1440, 900], plant = null, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
+export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1710, 980], plant = null, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
   mkdirSync(dir, { recursive: true });
   const bin = await got(dir);
   // The person allows everything once, so that no run ends at a question only a wallet can answer.
@@ -36,13 +37,10 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
     await t.long('SOL', 300, { limit: 100, stop: 90 });
     await t.page.goto(kit.PUBLIC + room);
     await t.settle();
-    const cookies = await t.page.context().cookies();
-    globalThis.__ready = {
-      who: t.who,
-      owner: t.user,
-      device: cookies.filter((c) => c.name === 'ifc_dk').map((c) => `ifc_dk=${c.value}`).join('; '),
-      kept: await t.page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => !/\.next\.(candles|list\.)/.test(k)))),
-    };
+    const kept = await t.page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => !/\.next\.(candles|list\.)|unsent-orders/.test(k))));
+    await t.page.close();
+    const cookies = (await t.ctx.cookies()).filter((c) => c.domain.endsWith(kit.ZONE));
+    globalThis.__ready = { owner: t.user, cookies, kept };
     await t.ctx.close();
   }
   const w = await world({ kit, ...globalThis.__ready, plant });
@@ -54,8 +52,8 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
   const common = ['--headless', '--no-sandbox', '--width', String(size[0]), '--height', String(size[1]), '--output-path', out];
   const [origin, spec] = [`${kit.PUBLIC}/__world/begin?room=${encodeURIComponent(room)}`, path.join(here, 'rules.ts')];
   const args = shrink
-    ? ['browser', 'shrink', ...common, '--trace', trace, '--property', shrink, '--time-limit', `${minutes}m`, origin, spec]
-    : ['browser', 'test', ...common, '--time-limit', `${minutes}m`, origin, spec];
+    ? ['browser', 'shrink', ...common, '--trace', trace, '--property', shrink, '--time-limit', `${minutes * 60}s`, origin, spec]
+    : ['browser', 'test', ...common, '--time-limit', `${minutes * 60}s`, origin, spec];
   const child = spawn(bin, args, { env: { ...process.env, CHROME: chrome, RUST_LOG: process.env.RUST_LOG ?? 'info' }, cwd: here });
   let said = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
@@ -64,5 +62,6 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
   const states = existsSync(out) ? spawnSync(bin, ['trace', out, '--json'], { encoding: 'utf8', maxBuffer: 1 << 30 }).stdout : '';
   writeFileSync(`${out}.jsonl`, states);
   w.close();
-  return { code, out, log: w.log(), said, states: states.split('\n').filter(Boolean).length };
+  const seen = states.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  return { code, out, bin, log: w.log(), said, ...told(seen, w.log()) };
 }

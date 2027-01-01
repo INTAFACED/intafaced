@@ -25,10 +25,10 @@ const parsed = (text) => {
 };
 
 /**
- * `kit` is the walk's own (tooling/walk/kit.mjs). `who` signs in with a password, `device` is the cookie that says this browser is known, `kept` what the
- * browser keeps (the key it trades with among it), `owner` the wallet. `plant` makes one thing wrong on purpose, to see that its rule catches it.
+ * `kit` is the walk's own (tooling/walk/kit.mjs). `cookies` and `kept` are what the browser of somebody signed in holds (the key it trades with among it),
+ * `owner` is their wallet. `plant` makes one thing wrong on purpose, to see that its rule catches it.
  */
-export async function world({ kit, who, owner, device, kept, plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
+export async function world({ kit, owner, cookies, kept, plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
   const [host, port] = kit.here.door.split(':');
   const exchange = async (at, more) => {
     const r = await fetch(kit.here.exchange + at, {
@@ -85,15 +85,14 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
       r.on('error', no);
       r.end(sending);
     });
-  async function signedIn() {
-    const said = await ask('POST', '/api/identity/trpc/auth.login', {
-      'content-type': 'application/json', origin: kit.PUBLIC, cookie: device, 'user-agent': 'Mozilla/5.0 Chrome',
-    }, JSON.stringify({ identifier: who.email, password: who.password }));
-    const text = (await body(said)).toString();
-    const cookies = [].concat(said.headers['set-cookie'] ?? []);
-    if (!cookies.some((one) => one.startsWith('ifc_rt'))) throw new Error(`nobody was signed in: ${said.statusCode} ${kit.unspoken(text).slice(0, 200)}`);
-    return cookies;
-  }
+  /**
+   * The cookies of the one sign-in all runs share, as a browser would hold them by now: the key that trades belongs to this sign-in, and each answer may
+   * bring a newer cookie. Signing in again would end every run at "Allow trading".
+   */
+  const jar = new Map(cookies.map((c) => [c.name, `${c.name}=${c.value}; Path=${c.path}; Secure; SameSite=${c.sameSite ?? 'Lax'}${c.httpOnly ? '; HttpOnly' : ''}`]));
+  const keep = (set) => {
+    for (const one of [].concat(set ?? [])) jar.set(one.slice(0, one.indexOf('=')), one);
+  };
 
   const calm = () => now.sky === null && !now.lose && !now.never && Date.now() > now.until;
   async function truth() {
@@ -159,9 +158,8 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
   const begin = async (room) => {
     now = fresh();
     await clean();
-    const cookies = await signedIn();
     now = { ...fresh(), runs: now.runs };
-    return { cookies, page: `<!doctype html><title>begin</title><script>
+    return { cookies: [...jar.values()], page: `<!doctype html><title>begin</title><script>
       localStorage.clear(); sessionStorage.clear();
       for (const [k, v] of Object.entries(${JSON.stringify(kept).replace(/</g, '\\u003c')})) localStorage.setItem(k, v);
       location.replace(${JSON.stringify(room)});</script>` };
@@ -212,6 +210,7 @@ export async function world({ kit, who, owner, device, kept, plant = null, keys 
       }
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
       const from = await ask(req.method, req.url, planted || /text\/html/.test(req.headers.accept ?? '') ? { ...headers, 'accept-encoding': 'identity' } : headers, sending);
+      keep(from.headers['set-cookie']);
       const back = Object.fromEntries(Object.entries(from.headers).filter(([name]) => !OF_ONE_LINE.has(name)));
       if (entry) {
         const whole = await body(from);

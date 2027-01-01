@@ -26,6 +26,7 @@ const steps = extract((state) => {
     }
   };
   const all = (s) => [...document.querySelectorAll(s)];
+  const form = all('form[aria-label^="Order for"]').find((e) => e.checkVisibility());
   add('confirm', all('dialog.review[open] .confirmFoot button'));
   add('tick', all('dialog.review[open] input[type=checkbox]'));
   add('review', all('form[aria-label^="Order for"] button[type=submit]'));
@@ -35,8 +36,10 @@ const steps = extract((state) => {
   add('order', all('table.openOrders tbody button:not([data-goes])'));
   add('window', all('dialog[open] button').filter((e) => /^Review/.test(e.innerText)));
   add('market', all('[data-goes^="coin "]'));
+  // Every other room has the same door back to the desk.
+  if (!form) add('desk', all('button').filter((e) => e.innerText.trim() === 'Desk'));
   const box = document.activeElement;
-  return { found, typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false, form: !!document.querySelector('form[aria-label^="Order for"]') };
+  return { found, typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false, form: !!form };
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
 
@@ -152,6 +155,7 @@ export const actions = weighted([
   [6, press('position', 'DoubleClick')],
   [14, press('order')],
   [5, press('market')],
+  [40, press('desk')],
   [50, safe],
   [5, inputs],
   [8, keys],
