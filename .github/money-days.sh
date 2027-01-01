@@ -27,13 +27,6 @@ export O
 play() { timeout ${T:-900} node dist/play.js --part ${Q:-$P} --from $1 --days 100000 --at-once 4 --steps 50 --out "$O/d" > "$O/days.txt" 2>&1; }
 known() { local part=$1 steps=$2 times=$3; shift 3; for t in $(seq $times); do for s in "$@"; do echo "$part $steps $t $s"; done; done | xargs -P 4 -L 1 bash -c 'timeout 400 node dist/play.js --part $0 --from $3 --days 1 --at-once 1 --steps $1 --out "$O/r$2-$3" > "$O/known-$2-$3.txt" 2>&1; echo "$3 $2 exit $?" >> "$O/known.txt"'; }
 plants() { local of=$1; shift; for n in "$@"; do timeout 800 node dist/plants.js --of $of --only $n --days 60 --from 3600 --out "$O/p" >> "$O/plants.txt" 2>&1; rm -rf "$O"/p/*/day-*.log; done; }
-case $MACHINE in
-1) Q=people-pay T=600 play 1700000;;
-2) Q=people-pay T=600 play 1710000;;
-3) Q=wallet-promises T=600 play 1720000;;
-4) Q=wallet-promises,get-paid T=600 play 1730000;;
-5) Q=people-pay T=600 play 1740000;;
-6) Q=wallet-promises T=600 play 1750000;;
-esac
+known people-pay 50 20 1740104
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
