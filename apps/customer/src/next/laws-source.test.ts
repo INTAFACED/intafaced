@@ -719,16 +719,19 @@ live/from-wallet/index.ts
   .atLeast → buy.decimals | buy
   .buyToken → buy ×3
   .calls → value
+  .chainId → value
   .coin → ask
   .coins → value
   .desk → value
   .do → ask
+  .earlier → before
   .fee → fee.bps | value.fee | value | desk.fee ×2
+  .fuel → fuel ×2
   .gift → practice.gives | value ×2
   .gives → gives ×2 | ask.give | ask | give
+  .is → done
   .least → least ×3 | buy.decimals ×2 | buy ×2
   .network → value
-  .notes → value
   .price → ask.price | ask | amount ×4 | price
   .repeats → value
   .sellAmount → give ×4
@@ -748,13 +751,14 @@ live/from-wallet/index.ts
   =came → ask ×2
   =cut → most | others.cut | decimals
   =d → stop
+  =did → max#0:block
   =fits → decimals ×3 | give
   =free → sub#1:needed
   =fromView → value
-  =fuelShort → fuel | fuel.amount ×2 | takes ×2 | takes.amount
+  =fuelShort → fuel ×3 | fuel.amount ×2 | takes ×2 | takes.amount
   =give → give ×2
   =have → have
-  =it → done
+  =it → done ×2
   =itemOfGoing → done
   =least → least | buy.decimals ×3 | buy ×3
   =leastPerPart → buy.decimals | buy
@@ -765,6 +769,7 @@ live/from-wallet/index.ts
   =node → reach
   =now → value
   =open → min#0:REPEAT_OPEN
+  =other → before
   =out → done
   =own → value
   =pair → ask
@@ -772,21 +777,29 @@ live/from-wallet/index.ts
   =q → sell ×2 | buy ×2
   =raise → raise.to | decimals
   =said → away
+  =sent → before
   =signature → order.typed | desk.chainId ×2 | typedData ×2 | value.chainId | value
+  =stays → before
   =token → gives
+  =trades → value | decimals
   =units → give | sell.decimals | sell
   =v → value ×3 | view.value
   =valueOf → value
+  =warns → value ×2
   =within → min#0:REPEAT_BPS
   =works → add#0:id
+  =wrong → sell
+  Your wallet has too little # to pay the network for → fuel
   alike() equal#0 → price | trigger
   alike() equal#1 → give ×2 | price ×2
   alike() filter#0 → from ×2
   alike() same#1 → sell ×2 | buy ×2
   go() no#1 → stop
   go() → add#0:id
+  goneOnElsewhere() map#0 → add#0:id
+  isAllowed() dec#0 → sub#0:most | sub#1:needed
+  ownAccount() parseUnits#1 → decimals
   readyNow() away#0 → value
-  sendStep() set#1 → max#0:block
   stillRight() → result
 live/from-wallet/items.ts
   .at → from
@@ -11738,7 +11751,7 @@ live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 19
-live/from-wallet/index.ts → 54 | 21
+live/from-wallet/index.ts → 82 | 26
 live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 2
