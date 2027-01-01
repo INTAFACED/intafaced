@@ -394,7 +394,7 @@ live/account.ts
   .v → value
   .value → data.value ×2
   =adjustment → settlementAdjustment
-  =at → min#0:at | min#1:at
+  =at → min#0:at | min#1:at | triggerPrice
   =coin → marginAccount.value
   =comesSoon → by
   =cut → accountValue.value | value
@@ -2373,7 +2373,7 @@ live/orders/change.ts
   .free → sub#0:is | sub#1:was | sub#0:free | sub#1:locked
   .marginUsed → add#0:others | add#1:keeps | add#0:aside | add#1:locked
   .words → remaining
-  =at → trigger.price | trigger ×2
+  =at → trigger.price | trigger ×2 | triggerPrice
   =before → before ×3
   =had → sub#0:free | sub#1:keeps
   =kind → trigger
@@ -2777,7 +2777,7 @@ live/orders/plan.ts
   at # off your → trigger.price | order.trigger
   at # or better → price ×2
   at # then has no → price
-  at # → trigger.price ×2 | trigger ×2 | price
+  at # → trigger.price ×2 | trigger ×2 | price | triggerPrice
   at #. → price
   bareWords() dec#0 → covers
   from # to → trigger.price | order.trigger
@@ -4602,7 +4602,7 @@ ui/columns/coin.tsx
   =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target | trigger
   =sold → sold
   =stop → stop
-  =waiting → price | size | filled
+  =waiting → price | size | filled | trigger
   =wallet → price
   =watching → price
   At a # day → pct·0 | on.level
@@ -6475,7 +6475,7 @@ ui/desk/parts/Ladder.tsx
 ui/desk/parts/LastVisit.tsx
   # left → filled.remaining | filled
   # left# → filled
-  Entry trigger · Waiting → trigger | price | size
+  Stop entry · Waiting → trigger | price | size
   ▲ Long ▼ Short × → size | value | entry | mark | pct·1 | share
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Ledger.tsx
@@ -6490,7 +6490,7 @@ ui/desk/parts/Ledger.tsx
   Change order → trigger | price
   Cover all of it at → at
   Edit exits · # to move stop → key
-  Entry trigger · Waiting → size
+  Stop entry · Waiting → size
   If #% against it → percent
   Late / None → against
   Late → trigger
@@ -8556,9 +8556,9 @@ ui/glass/stage-forms.tsx
   =liq → liquidation.after | liquidation
   =mark → mark ×4
   =mine → amount
-  =mineAt → price ×2
+  =mineAt → price ×2 | trigger
   =name → size
-  =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
+  =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:by
   =other → gets | gives
   =price → price | target
   =safeOn → safeMoney ×2

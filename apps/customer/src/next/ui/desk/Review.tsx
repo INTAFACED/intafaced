@@ -156,7 +156,7 @@ function exitsOf({ market, stop, target, trail, targets }: Extract<Draft, { do: 
 /** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
 const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
   const kind = d.do === 'open' ? markets?.find((m) => m.id === d.market)?.kind : undefined;
-  return kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '';
+  return (kind === 'perp' ? ' futures' : kind === 'spot' ? ' spot' : '') + (d.do === 'open' && d.when ? ' stop entry' : '');
 };
 function headline(d: Draft, markets?: readonly Market[]) {
   if (d.do === 'move orders' && markets) {
@@ -258,7 +258,7 @@ function Details({ sealed, sums }: { sealed: Reviewed; sums: ShownOpenSums }) {
           <Pair name={d.kind === 'limit' ? 'Limit' : 'Market'}>
             {d.price && price(d.price)} {d.leverage && d.leverage + '×'} {d.marginMode}
           </Pair>
-          {d.when && <Pair name="Trigger">{price(d.when)}</Pair>}
+          {d.when && <Pair name="Trigger price">{price(d.when)}</Pair>}
           {d.lasts && (
             <Pair name="Fill">
               {typeof d.lasts === 'object'
@@ -764,7 +764,7 @@ function Confirm({
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
         ) : (
           cmp(shownShort(v.before).free!, sums.freeAfter!) !== 0 && (
-            <Pair name="Available">
+            <Pair name={d.do === 'open' && d.when ? 'Available once it fills' : 'Available'}>
               {gets(v.before.free)} → <b>{cash(sums.freeAfter)}</b>
             </Pair>
           )
@@ -1209,7 +1209,7 @@ function Receipt({
           ? 'Order filled'
           : rest
             ? d.when
-              ? 'Order placed · Waiting for trigger'
+              ? 'Stop entry placed · Waiting for trigger'
               : 'Order placed · Waiting to fill'
             : early
               ? 'Checking fill…'
@@ -1337,7 +1337,7 @@ function Receipt({
             ) : waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
-              ) : waitingStop ? (
+              ) : waitingStop || (d.do === 'open' && d.when && rest) ? (
                 'Awaiting fill'
               ) : early && !rest ? (
                 'Checking…'
@@ -2627,7 +2627,7 @@ function EditOrder({ r }: { r: Order }) {
           countIn={(by) => follow(trailIn(by, trail, r.side === 'sell' ? 'long' : 'short', val(quote)?.mark, r.trigger))}
         />
       ) : (
-        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.price ?? r.trigger ?? '1'))} value={value} change={edit} />
+        <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} />
       )}
       {r.kind === 'limit' && <Field step={m?.sizeStep} label="Size" value={size} change={set} />}
       <button

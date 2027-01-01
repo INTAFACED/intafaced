@@ -2,6 +2,7 @@
 import { Rest } from './rest.tsx';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, mul, toStep } from '../../base/dec.ts';
+import { stopEntry } from '../../base/distance.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { Why, Did } from './state.tsx';
 import { useState, type JSX } from 'react';
@@ -404,7 +405,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         <Why what="Your orders" of={[plug.orders]} none="It isn’t there any more: filled or cancelled." />
       </>
     );
-  const at = o.price ?? o.trigger ?? '',
+  const at = o.trigger ?? o.price ?? '',
     value = text ?? at,
     price = good(value),
     changed = !!price && price !== at,
@@ -419,7 +420,13 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
       <Head
         face={<Face of={b} share={m?.group === 'stock'} />}
         name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)} ${b}`}
-        sub={o.closesOnly ? 'It can only make your trade smaller' : 'Waits for its price'}
+        sub={
+          o.closesOnly
+            ? 'It can only make your trade smaller'
+            : stopEntry(o)
+              ? `Stop entry, goes by itself once the price ${o.side === 'buy' ? 'rises' : 'falls'} there`
+              : 'Waits for its price'
+        }
         figure={<Price live id={o.market} />}
         more={
           <>
@@ -428,7 +435,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         }
       />
       <div className="body">
-        <Field main label="At" value={value} set={set} unit="$" go={go} />
+        <Field main label={stopEntry(o) ? 'Trigger price' : 'At'} value={value} set={set} unit="$" go={go} />
         <Chips
           near
           on={value}

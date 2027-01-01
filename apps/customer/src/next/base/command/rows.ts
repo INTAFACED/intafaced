@@ -10,7 +10,7 @@ import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
-import { waitingSize } from '../distance.ts';
+import { stopEntry, waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
 import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
@@ -58,7 +58,7 @@ import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numb
 import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
-import { typedRow, WHAT_IF } from './typed.ts';
+import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
@@ -404,17 +404,20 @@ function orderRefFit(typed: string, o: Order): Tier | null {
 function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   const m = by.get(o.market) ?? null,
     left = waitingSize(o),
-    at = o.price ?? o.trigger;
+    at = o.trigger ?? o.price;
   const what =
     o.role === 'stop' || (o.kind === 'stop' && o.role !== 'entry')
       ? 'stop'
       : o.role === 'target' || o.kind === 'target'
         ? 'target'
-        : o.side;
+        : stopEntry(o)
+          ? `${o.side} stop entry`
+          : o.side;
   const ref = orderRefLabel(o);
   const sub = [
     `${m ? bare(size(left, m.sizeStep)) : left}${at ? ` at ${m ? price(at, m.priceStep(at)) : at}` : ''}`,
     o.waitsFor ? 'waiting' : null,
+    o.stop ? `stop ${m ? price(o.stop, m.priceStep(o.stop)) : o.stop}` : null,
     ref,
   ]
     .filter(Boolean)
@@ -422,7 +425,7 @@ function orderRow(s: Seen, o: Order, by: Shelf['by']): Row {
   return row(
     s,
     `order:${o.id}`,
-    `${m ? label(m, by) : o.market} ${what} order`,
+    `${m ? label(m, by) : o.market} ${what}${stopEntry(o) ? '' : ' order'}`,
     sub,
     { is: 'order', order: o, market: m },
     `order:${o.id}|${o.side}|${o.size}|${o.price}|${o.trigger}`,
@@ -684,7 +687,7 @@ function askAlias(s: Seen, r: Row): Ask {
   };
 }
 function askOrder(s: Seen, o: Order, m: Market | null): Ask {
-  const priceKey = o.price ?? o.trigger ?? '';
+  const priceKey = o.trigger ?? o.price ?? '';
   return {
     title: `Change the ${m?.base ?? o.market} order`,
     fields: [
@@ -698,7 +701,7 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
         z = amountOf(v['size'] ?? '');
       if (!p) return { field: 'price', words: 'That isn’t a price.' };
       if (!z) return { field: 'size', words: 'That isn’t a size.' };
-      const newPrice = cmp(p, o.price ?? o.trigger ?? '0') !== 0,
+      const newPrice = cmp(p, o.trigger ?? o.price ?? '0') !== 0,
         newSize = cmp(z, o.size) !== 0;
       if (!newPrice && !newSize) return { field: 'price', words: 'Nothing changed yet.' };
       return {
@@ -907,7 +910,7 @@ const TITLES = {
 type Part = keyof typeof TITLES;
 const MOST: Record<Part, number> = {
   word: 5,
-  answer: 1,
+  answer: 2,
   line: 1,
   said: 1,
   more: 4,
@@ -1275,7 +1278,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   // If `typedRow` refused the sentence (e.g. conditional-rule parser misreading a spoken stop clause
   // like "get me out if it drops three percent"), let `lineRow` (`plug.say`) try: when `plug.say`
   // produces a valid trade draft or spoken disambiguation choices, prefer it over the failed rule.
-  const fallbackLine = !typedConflict && typedDirect?.off && typedDirect.id !== 'money' ? lineRow(s, text, names) : null;
+  const fallbackLine =
+    !typedConflict && typedDirect?.off && typedDirect.id !== 'money' && typedDirect.id !== STOP_ENTRY ? lineRow(s, text, names) : null;
   const lineWins = Boolean(
     fallbackLine &&
     fallbackLine.thing.is === 'line' &&
@@ -1324,7 +1328,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
             return alt ? { ...typedNow, soundAlike: alt } : typedNow;
           })()
         : typedNow;
-    hits.push({ part: 'answer', row: typedWithAlt, tier: -2, weight: 0 });
+    hits.push({ part: 'answer', row: typedWithAlt, tier: -2, weight: 1 });
+    const too = typedToo(s, names, expand(s, text), typedNow);
+    if (too) hits.push({ part: 'answer', row: too, tier: -2, weight: 0 });
   }
   for (const next of (signIn ? null : typedNow?.next) ?? [])
     if (next.trim().toLowerCase() !== typed)
@@ -2017,7 +2023,13 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
     return less ? lineRow(s, less, marketsOf(s.plug)) : now;
   }
   if (r.id === 'said') return saidRow(s, text);
-  if (r.typed) return typedRow(s, marketsOf(s.plug), expand(s, text)) ?? typedRow(s, marketsOf(s.plug), shorter(text) ?? '');
+  if (r.typed) {
+    const names = marketsOf(s.plug),
+      one = typedRow(s, names, expand(s, text));
+    // The second of two meanings is read again as itself, and never turns into the first.
+    if (one && one.id !== r.id && [STOP_ENTRY, 'wait'].includes(r.id)) return typedToo(s, names, expand(s, text), one);
+    return one ?? typedRow(s, names, shorter(text) ?? '');
+  }
   if (r.id === 'step:none') return r;
   if (r.thing.is === 'more' || r.thing.is === 'look' || r.id.startsWith('topic:')) return r;
   // it stands under a typed address and nowhere else, so no list has it

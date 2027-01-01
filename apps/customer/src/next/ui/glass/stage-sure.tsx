@@ -431,7 +431,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
               <div className="tell head">
                 <span>Your trading account</span>
                 <small>now</small>
-                <b>after</b>
+                <b>{'when' in draft && draft.when ? 'once it fills' : 'after'}</b>
               </div>
               {(
                 [

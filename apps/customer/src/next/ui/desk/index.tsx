@@ -620,10 +620,10 @@ function WithHands({ children }: { children: ReactNode }) {
   now.current = shell;
   const hands = useMemo<Hands>(() => {
     return {
-      press: (market, price, side) => {
+      press: (market, price, side, breaks) => {
         const stop = !side && link.stops.get(market);
         if (stop) stop(price);
-        else now.current.at(price, market, side);
+        else now.current.at(price, market, side, breaks);
       },
       review: (draft) => now.current.review(draft),
       open: (what) => now.current.popup({ edit: what }),
@@ -1001,11 +1001,11 @@ function WorkspaceApp({
     else tell(`Open the ${called(pressed.market)} ticket to edit this order.`, false, 'ticket');
   }, [pressed, drafts, tell, askTicket]);
   const take = useCallback(
-    (price: string, market: string, side?: 'long' | 'short') => {
+    (price: string, market: string, side?: 'long' | 'short', breaks?: boolean) => {
       forgetQuestion();
       instruct(null);
       limitTo(null);
-      press({ market, price, side });
+      press({ market, price, side, breaks });
     },
     [forgetQuestion],
   );
@@ -1142,14 +1142,14 @@ function WorkspaceApp({
       accepted: null,
       instruction: null,
       prepare,
-      at: (price: string, market: string, side?: 'long' | 'short') => {
+      at: (price: string, market: string, side?: 'long' | 'short', breaks?: boolean) => {
         if (p.mode === 'watching') {
           tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
           return;
         }
-        if (market === place.market || drafts.has(market)) take(price, market, side);
+        if (market === place.market || drafts.has(market)) take(price, market, side, breaks);
         else {
-          popup({ pressed: { price, market, side }, from: place.market });
+          popup({ pressed: { price, market, side, breaks }, from: place.market });
           // It may have been pressed in a window of its own, and the question stands here.
           if (!document.hasFocus()) window.focus();
         }
@@ -1379,7 +1379,7 @@ function WorkspaceApp({
                     take: () => {
                       show(null);
                       setPlace({ page: 'desk', market: modal.pressed.market });
-                      take(modal.pressed.price, modal.pressed.market, modal.pressed.side);
+                      take(modal.pressed.price, modal.pressed.market, modal.pressed.side, modal.pressed.breaks);
                     },
                   }}
                 />
