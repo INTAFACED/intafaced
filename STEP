@@ -1,1 +1,5 @@
-print(t.mailedCode.length, t.newestCode.length, String(t.mailedCode).slice(0, 220), '|', String(t.newestCode).slice(0, 220));
+const b = globalThis.__friend; await b.bringToFront();
+const code = t.newestCode ? await t.newestCode(globalThis.__email, 'signup-code') : null; print('found', !!code);
+if (code) { await b.getByRole('textbox', { name: '6-digit code' }).fill(String(code)); await b.waitForTimeout(1500); const v = b.getByRole('button', { name: 'Verify email' }); if (await v.count()) await v.click({ force: true }).catch(()=>{}); await b.waitForTimeout(5000); }
+print((await b.getByRole('dialog').first().innerText()).replace(/[\w.]+@local-test\.invalid/g, '…').slice(0, 500));
+print(await b.getByRole('dialog').first().locator('input').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.closest('label')?.innerText || e.name || e.type))));
