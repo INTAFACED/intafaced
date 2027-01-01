@@ -1,3 +1,2 @@
-await page.goto('/home').catch(()=>{}); await kit.wait(1500);
-await page.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(2000);
-print(page.url(), (await kit.squash(page.locator('body'))).slice(0, 1500));
+await page.goto('/uc/notifications').catch(()=>{}); await kit.wait(3500); print(page.url(), (await kit.squash(page.locator('body'))).slice(60, 1100)); await t.snap('notif');
+const b = page.getByText(/Telegram/); print(await b.count());
