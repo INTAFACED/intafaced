@@ -1,0 +1,7 @@
+await t.long('BTC', 1000);
+await page.goto('/money'); await page.waitForFunction(() => document.querySelectorAll('.v-bit').length > 1, null, { timeout: 40000 }).catch(() => print('no gain yet'));
+print(await page.evaluate(() => [...document.querySelectorAll('.v-bit')].map((e) => [e.textContent, getComputedStyle(e, '::after').content, Math.round(e.getBoundingClientRect().width)])));
+const body = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+const HELD = '(?:In your account at [^.$]+\\. )?Only you can take it out';
+print('whole-life walk reads', new RegExp(`Trading ${HELD}(?:,?\\s*[−+]\\$[\\d,.]+ in 24h)?\\s*(?:<\\s*)?([−-]?)\\$([\\d,]+(?:\\.\\d+)?)`).exec(body)?.[0]);
+await t.snap('comma');
