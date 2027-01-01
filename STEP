@@ -1,10 +1,6 @@
 const out = {};
-const txt = async (n=40) => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-n);
-await page.getByText('History', { exact: true }).first().click(); await page.waitForTimeout(800);
-await page.getByText('Fills', { exact: true }).first().click(); await page.waitForTimeout(1500);
-const rows = page.locator('tr:visible').filter({ hasText: '0.01005' });
-out.rows = await rows.count();
-await rows.first().click(); await page.waitForTimeout(3000);
-await t.snap('w8-record');
-out.record = await txt(40);
+const txt = async () => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ').slice(0,1500);
+await page.getByRole('button', { name: 'Home', exact: true }).first().click(); await page.waitForTimeout(3500);
+await t.snap('w9-home');
+out.home = await txt();
 return out;
