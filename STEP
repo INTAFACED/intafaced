@@ -1,8 +1,0 @@
-await page.goto('/trade/futures'); await page.waitForTimeout(3000);
-await page.locator('.summit .search').first().click(); await page.waitForTimeout(500); await page.keyboard.type('pay myself'); await page.waitForTimeout(1500); await t.snap('search');
-print('SEARCH '+await page.evaluate(()=>[...document.querySelectorAll('[role=option]')].map(x=>x.innerText.replace(/\n/g,' ')).join(' ; ').slice(0,600))); await page.keyboard.press('Escape');
-await page.locator('.summit button, .summit [role=tab]',{hasText:/^History/}).first().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(700);
-await page.locator(".summit button, .summit [role=tab]",{hasText:/^Closed trades/}).first().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(2000);
-print('ROWS '+await page.evaluate(()=>[...document.querySelectorAll('.payWord')].map(x=>x.innerText).join(' ; ')));
-await page.goto('/money'); await page.waitForTimeout(5000); await t.snap('money-after');
-print(await page.evaluate(()=>(document.body.innerText.match(/Spending\n[^]{0,60}/)||[''])[0].replace(/\n/g,' ')+' ## '+[...document.querySelectorAll('.pd-start')].map(x=>x.innerText.replace(/\n/g,' | ')).join(' ## ')));
