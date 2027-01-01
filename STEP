@@ -1,18 +1,5 @@
-const ph = await home('phone');
-const show = async (p) => (await p.evaluate(() => window.__s)).map(([a, v]) => a + ' ' + Object.entries(JSON.parse(v)).filter(([,x])=>x!=='-').map(([k,x])=>k+'='+x).join(' ')).join('\n');
-
+await o.page.goto('https://app.local-test.invalid/money'); await o.page.waitForTimeout(12000);
+const q = await kit.squash(o.page.locator('body')); print('OTHER: ' + q.slice(q.indexOf('You can spend'), q.indexOf('You can spend') + 220));
 await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(12000);
-const m = await kit.squash(page.locator('body')); print(m.slice(m.indexOf('You can spend'), m.indexOf('You can spend') + 220));
-await ph.page.goto(link); await ph.page.waitForTimeout(8000);
-await ph.page.getByRole('textbox', { name: 'They get' }).fill('160'); await ph.page.waitForTimeout(2500);
-await ph.page.getByRole('button', { name: /^Review/ }).click(); await ph.page.waitForTimeout(4000);
-const s = await kit.squash(ph.page.locator('body')); print('REVIEW: ' + s.slice(s.indexOf('gets $'), s.indexOf('Hold to pay')));
-const again = ph.page.getByRole('button', { name: 'Pay again anyway' }); if (await again.count()) { const w = await kit.squash(ph.page.locator('body')); print('ASKS: ' + w.slice(w.indexOf('gets $'), w.indexOf('Pay again anyway') + 16)); await again.click(); await ph.page.waitForTimeout(3000); const r = await kit.squash(ph.page.locator('body')); print('THEN: ' + r.slice(r.indexOf('gets $'), r.indexOf('Hold to pay') + 11)); }
-const b = ph.page.getByRole('button', { name: 'Hold to pay' });
-await sampler(ph.page); await sampler(page);
-const box = await b.boundingBox();
-await ph.page.mouse.move(box.x + box.width/2, box.y + box.height/2); await ph.page.mouse.down(); await ph.page.waitForTimeout(2000); await ph.page.mouse.up();
-await page.waitForTimeout(40000);
-print('LAPTOP (watching)'); print(await show(page)); print('PHONE (paying)'); print(await show(ph.page));
-print('PHONE END: ' + (await kit.squash(ph.page.locator('body'))).slice(0, 500));
-await t.snap('l-after5'); await ph.snap('p-after5');
+const m = await kit.squash(page.locator('body')); print('PAYER: ' + m.slice(m.indexOf('You can spend'), m.indexOf('You can spend') + 260));
+print('LATELY: ' + m.slice(m.indexOf('What moved lately'), m.indexOf('Month by month') + 200));
