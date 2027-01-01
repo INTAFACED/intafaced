@@ -1,3 +1,1 @@
-await kit.signIn(cust, cust.who).catch((e) => print('SIGNIN', kit.why(e))); print('CUSTOMER', cust.page.url().replace(kit.PUBLIC, ''), await sq(cust.page, 500)); print('BOOK', await cust.book()); print('MAILS', purposes(cust.who.email));
-print('CLOSE', await cust.close('BTC').catch((e) => kit.why(e)));
-const p = c1.page; await p.goto(A.ADMIN + '/support'); await kit.wait(2500); print('SUPPORT', (await sq(p, 3000)).slice(150)); print((await kit.pressable(p)).slice(250));
+const q = cust.page; await q.goto(kit.PUBLIC + '/trade/futures'); await cust.settle(); const b = q.getByRole('button', { name: /^Close( position)?$/ }).filter({ visible: true }); print(await b.count()); print((await cust.close('BTC').catch((e) => kit.why(e)))); await cust.snap('close-after-lift'); print((await kit.pressable(q)).slice(0, 900)); print((await sq(q, 9000)).match(/Review · Close position.{0,500}|Allow trading.{0,200}/g));
