@@ -1,6 +1,6 @@
 t = await open('phone');
 const p = t.page;
-await t.go('/lab');
-await p.waitForTimeout(4000);
-await t.snap('lab');
-return [(await p.locator('body').innerText()).slice(0,1200), JSON.stringify(await kit.pressable(p)).slice(0,1500)];
+await p.getByRole('button', { name: /Buy BTC on the 1 hour chart/ }).last().click();
+await p.waitForTimeout(5000);
+await t.snap('ph-idea');
+return [(await p.locator('body').innerText()).slice(0,900), JSON.stringify(await kit.pressable(p)).slice(0,1500)];
