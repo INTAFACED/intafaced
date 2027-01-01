@@ -1,3 +1,0 @@
-const cp = await import('node:child_process'), fs = await import('node:fs');
-const pids = cp.execSync('pgrep -f svc-bank || pgrep -f svc_bank').toString().trim().split('\n');
-for (const p of pids) { try { const e = fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').map((x) => x.split('=')[0]); print(p, fs.readFileSync(`/proc/${p}/environ`, "utf8").split("\0").filter((x) => /^(RAIL_|APP_ENV|NODE_ENV)/.test(x)).map((x) => x.replace(/(KEY|SECRET|TOKEN|SIGNING)=.*/, "$1=hidden")).join(" ")); } catch (x) { print(p, "unread"); } }
