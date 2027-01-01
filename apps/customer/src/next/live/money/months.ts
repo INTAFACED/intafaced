@@ -8,11 +8,12 @@
  */
 import type { KeptMonth, KeptMonths, MonthsOpening } from '@intafaced/contracts/trade-kept-months-procedures';
 import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import { centsNear } from '../../base/cents.ts';
 import { dayDate, utcDay } from '../../../shared/time';
 import { everywhere } from '../../base/locale';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
-import { changeOf, inCents, type Moment, type Past } from './past';
+import { changeOf, type Moment, type Past } from './past';
 
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MINUTE = 60_000;
@@ -45,8 +46,8 @@ function countedIn(
 ): Lines & { readonly end: Scaled; readonly rounding: Scaled } {
   const { deposits, withdrawals, apart = '0', trading, coins, funding, fees } = changeOf(a, b);
   const exact = { in: deposits, out: withdrawals, apart, trading, coins, funding, fees };
-  const all = Object.fromEntries(LINES.map((line) => [line, inCents(dec(exact[line])!)])) as Record<(typeof LINES)[number], Scaled>;
-  const end = inCents(b.worth);
+  const all = Object.fromEntries(LINES.map((line) => [line, centsNear(dec(exact[line])!)])) as Record<(typeof LINES)[number], Scaled>;
+  const end = centsNear(b.worth);
   const over = sub(end, sumOf([from.start, from.corrected, ...LINES.map((line) => all[line])]));
   const takes = PRICED.find((line) => dec(exact[line]) !== ZERO);
   if (takes === undefined) return { ...all, end, rounding: over };
@@ -137,7 +138,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   // while only this moment is known, nobody can say with what a month began
   if (!first || !now || (first === now && kept.opening === null)) return NOTHING;
   const last = kept.months.at(-1);
-  const opening = kept.opening ?? { at: new Date(first.t).toISOString(), value: str(inCents(first.worth)), ...countedWith(past, first) };
+  const opening = kept.opening ?? { at: new Date(first.t).toISOString(), value: str(centsNear(first.worth)), ...countedWith(past, first) };
   const from = last ? { at: last.to, value: last.end } : opening;
   const at = Date.parse(from.at);
   let a = moments.find((one) => one.t === at);
@@ -148,7 +149,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   }
 
   let start = dec(from.value)!;
-  let corrected = sub(inCents(a.worth), start);
+  let corrected = sub(centsNear(a.worth), start);
   // a place that is silent took its money of that time along, and that is no correction
   if (partial && corrected !== ZERO) return keptAlone(kept, note ?? MISSING);
   const late = str(corrected);

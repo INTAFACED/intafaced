@@ -3,6 +3,7 @@
  * to do then by the reader of every other line, at the price it waits for. A line with "if" or "when" in it never means "now".
  */
 import { WAIT_FRAME_MS, WAIT_LONGEST_MS, type WaitFrame } from '@intafaced/contracts/alert-wait';
+import { hundredths } from '../../base/cents.ts';
 import { plainly } from '../../base/command/numbers';
 import type { Dec, Draft, Market, MarketId, Preview, Said, Time } from '../../plug';
 import { readCondition, whenOfWatch, type Found } from '../../base/conditions';
@@ -79,7 +80,7 @@ function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Mar
       far = share(here, mark);
     // "Target 2r" beside a stop at a price, or "stop 50 below", is another share of every price: nobody can say today which one it will be.
     if (then === undefined || abs(far - share(then, there)) > STEPS) return { problem: `Say the ${one} as a price or in percent.` };
-    away = { ...away, [one]: text(round(far, 2)) };
+    away = { ...away, [one]: hundredths(text(far), 'half-up') };
   }
   return { away };
 }

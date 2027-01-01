@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import {
   CENT,
+  eachAt,
   centsDown,
   centsNear,
   centsTo,

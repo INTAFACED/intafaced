@@ -4,6 +4,7 @@
  * `HOW` says how something was counted, `PRESS` what a press opens.
  */
 import { roundScaled, SCALE, str, ZERO, type Scaled } from '../../../data/decimal';
+import { usd } from '../../base/cents.ts';
 import { dayDate } from '../../../shared/time';
 import * as format from '../../base/format';
 import { stopNoun } from '../../base/stop-words';
@@ -12,7 +13,7 @@ import { shown } from '../orders/words';
 import { some } from '../risk/words';
 
 /** "$17,466.38": to the cent, as it stands on every other screen, and without its sign. */
-export const money = (value: Scaled): string => `$${format.money(str(value < ZERO ? -value : value))}`;
+export const money = (value: Scaled): string => usd(str(value < ZERO ? -value : value));
 /** "$200": a limit as somebody would set it. */
 const whole = (value: Scaled): string => money(value).replace(/\.00$/, '');
 /** "about $1,240": what a move would do, which nobody knows to the cent before it happens. */

@@ -8,7 +8,7 @@
  *
  * None of them takes what isn't known: that is null before it comes here, and is said in words, never as $0.00.
  */
-import { add, fromAtoms, mul, round, sub, toAtoms, type Rounding } from './dec.ts';
+import { add, cmp, fromAtoms, mul, round, sub, toAtoms, type Rounding } from './dec.ts';
 import { money } from './format.ts';
 import type { Dec } from '../plug.ts';
 
@@ -28,6 +28,9 @@ export const centsNear = (a: bigint): bigint => (a < 0n ? -centsNear(-a) : cents
 export const hundredths = (a: Dec, way: Rounding): Dec => round(a, 2, way);
 /** "0.0235" in percent, with two decimals. */
 export const percentOf = (share: Dec, way: Rounding): Dec => hundredths(mul(share, '100', way), way);
+
+/** What one coin costs: cents from a dollar on, and below it up to eight digits. Under half a cent it would read as nothing. */
+export const eachAt = (a: Dec): Dec => (cmp(a, '1') < 0 ? round(a, 8, 'half-up') : nearest(a));
 
 /** "$1,204.50", "−$0.40". `plus`: a gain says "+". `bare`: no cents where there are none, "$300". The amount is in cents already, or its `places` say how many. */
 export function usd(a: Dec, { plus = false, places = 2, bare = false }: { plus?: boolean; places?: number; bare?: boolean } = {}): string {

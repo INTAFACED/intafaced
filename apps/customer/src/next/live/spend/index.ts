@@ -1,6 +1,7 @@
 /** "You can spend" for the person's own account. The sums are the package's; here is only what they are asked about. */
 import { leaves, leaving, mayLeave, spendable, type Way as Leaving } from '@intafaced/spendable';
 import { coinName } from '@intafaced/contracts/coin-name';
+import { CENT, centsDown, usd } from '../../base/cents.ts';
 import { dec, str, ZERO, type Scaled } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { WorstDay } from '../../night/rows';
@@ -38,10 +39,9 @@ export interface SpendDeps {
   readonly pace: Pace;
 }
 
-const CENT = dec('0.01')!;
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 /** Down to a cent, so that a payment of what is written goes through. */
-const written = (x: Scaled): Dec => str(x > ZERO ? (x / CENT) * CENT : ZERO);
+const written = (x: Scaled): Dec => str(x > ZERO ? centsDown(x) : ZERO);
 const isDollar = (asset: string): boolean => PAR_ASSETS.has(coinName(asset));
 
 /** An older figure is no promise. */
@@ -325,7 +325,7 @@ export function createSpend({
         trade && late
           ? `The exchange could liquidate your ${late.market} ${trade.side} before its ${stopNoun(trade.side)}${late.stop === null ? '' : ` at ${price(str(late.stop), str(late.stop))}`}.`
           : `If the price reaches every ${stopNouns(sides)} at once, the exchange could liquidate a position first.`;
-      return { holds: false, words: `That’s $${money(written(over))} above the estimated transfer limit. ${first}` };
+      return { holds: false, words: `That’s ${usd(written(over))} above the estimated transfer limit. ${first}` };
     },
     mayLeave(out) {
       const now = asked((one) => one.read());
