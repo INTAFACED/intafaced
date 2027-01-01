@@ -1,6 +1,0 @@
-const ph = await home('phone'), p = ph.page; const s=(ms)=>p.waitForTimeout(ms);
-const raf=()=>Promise.race([p.evaluate(()=>new Promise(r=>{let n=0;const t=performance.now();const f=()=>{n++;performance.now()-t>1000?r(n):requestAnimationFrame(f)};requestAnimationFrame(f)})),s(8000).then(()=>'NO FRAMES')]);
-const js=()=>Promise.race([p.evaluate(()=>document.visibilityState+' '+document.hasFocus()),s(4000).then(()=>'NO JS')]);
-const cdp = await p.context().newCDPSession(p); const T=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y],id)=>({x,y,id}))});
-await p.goto('/coin/BTC'); await p.locator('.c-chart').first().waitFor(); await s(1500); await p.getByRole('button',{name:'Candles'}).tap(); await p.locator('.finger.study').waitFor(); await s(2500); print('before', await raf(), await js());
-const c=await p.locator('.finger.study').boundingBox(); await T('touchStart',[[c.x+150,c.y+150]]); await s(420); print('reads', await raf(), await js()); for(let i=1;i<=12;i++){await T('touchMove',[[c.x+150,c.y+150+i*6]]);await s(20)} print('held', await raf(), await js()); await T('touchEnd',[]); await s(900); print('let go', await raf(), await js());
