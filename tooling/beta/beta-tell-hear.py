@@ -7,7 +7,8 @@
   uv run --script beta-tell-hear.py <folder of the speech model> <recording> [...]
 
 One line of JSON for each recording: {"seconds", "said": [{"at", "words"}]}, or {"failed"}. `at` is seconds from its beginning.
-A recording that was cut off is read as far as it goes.
+A recording that was cut off is read as far as it goes. A portion of a long one comes as .wav with a little more than ten minutes: it ends where it is
+quietest after those, and `seconds` says where, so that the next one begins there and no word is split.
 """
 import json
 import subprocess
@@ -20,8 +21,9 @@ import onnxruntime
 RATE = 16_000
 LONGEST = 28 * RATE  # the model hears best in pieces no longer than half a minute
 STEP = RATE // 50
+PORTION = 600 * RATE
 # A file is read as what its name says and as nothing else, so that none can name other files.
-FORMS = {"webm": "matroska", "mkv": "matroska", "mp4": "mov", "mov": "mov", "m4a": "mov", "ogg": "ogg"}
+FORMS = {"webm": "matroska", "mkv": "matroska", "mp4": "mov", "mov": "mov", "m4a": "mov", "ogg": "ogg", "wav": "wav"}
 
 
 def sound(file):
@@ -32,10 +34,18 @@ def sound(file):
     return np.frombuffer(raw[: len(raw) // 2 * 2], dtype="<i2").astype(np.float32) / 32768
 
 
+def loudness(heard):
+    loud = np.array([np.abs(heard[i : i + STEP]).mean() for i in range(0, len(heard), STEP)])
+    return loud, np.convolve(loud, np.ones(15) / 15, "same")
+
+
+def portion(heard):
+    return heard[: PORTION + int(np.argmin(loudness(heard[PORTION:])[1])) * STEP] if len(heard) > PORTION + RATE else heard
+
+
 def pieces(heard):
     """Cut where it is quietest, so that no word is split."""
-    loud = np.array([np.abs(heard[i : i + STEP]).mean() for i in range(0, len(heard), STEP)])
-    smooth = np.convolve(loud, np.ones(15) / 15, "same")
+    loud, smooth = loudness(heard)
     at = 0
     while at < len(heard):
         end = len(heard)
@@ -64,7 +74,7 @@ def main(model_dir, *files):
     model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", model_dir, quantization="int8", sess_options=options, providers=["CPUExecutionProvider"]).with_timestamps()
     for file in files:
         try:
-            heard = sound(file)
+            heard = portion(sound(file)) if file.endswith(".wav") else sound(file)
             if len(heard) < RATE // 4:
                 print(json.dumps({"failed": "nothing could be read from it"}), flush=True)
                 continue
