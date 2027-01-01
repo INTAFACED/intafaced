@@ -1,5 +1,6 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
-await t.snap('notif-room');
-print(page.url());
-print((await page.locator('body').innerText()).slice(-1800));
-print(await page.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'|'+i.ariaLabel+'|'+i.inputMode)));
+const code = String(kit.phone().filter(m=>m.kind==='notify.channel.verify').at(-1).body).match(/(\d{6})/)[1];
+await page.getByLabel('6-digit verification code').fill(code);
+await page.getByRole('button', { name: /Confirm this device/ }).click();
+await page.waitForTimeout(5000);
+await t.snap('notif-laptop-on');
+print((await page.locator('body').innerText()).split('What happened\n').pop().slice(0,900));
