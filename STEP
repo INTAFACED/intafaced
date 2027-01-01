@@ -1,15 +1,13 @@
 const q=ph.page; const out=[];
-for(let i=0;i<4;i++){ await q.getByRole('button',{name:'Close this page'}).last().click({timeout:1500}).catch(()=>{}); await ph.draws(8); }
-await q.getByRole('button',{name:'Markets',exact:true}).click().catch(()=>{}); await ph.draws(10);
-await q.getByRole('button',{name:/^Dogecoin/}).first().click(); await ph.draws(12);
-await q.getByRole('button',{name:/^Long/}).first().click(); await ph.draws(15);
-await q.getByRole('button',{name:'Stop',exact:true}).click(); await ph.draws(10);
-out.push((await q.locator('[role=dialog]').last().locator('input:visible').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')+'='+e.value))).join(', '));
+const vals=async()=>(await q.locator('[role=dialog]').last().locator('input:visible').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')+'='+e.value))).slice(0,2).join(', ');
 const row=q.getByRole('button',{name:/^Ask /}).filter({visible:true}).nth(5);
-const box=await row.boundingBox(); out.push('row '+(await row.getAttribute('aria-label')));
-const n0=(await kit.venueBook(ph.user)).orders.length;
-await q.mouse.move(box.x+30,box.y+box.height/2); await q.mouse.down(); await new Promise(r=>setTimeout(r,800)); await ph.draws(15);
-await ph.snap('g20-held'); await q.mouse.move(box.x+30,box.y+box.height*2.5,{steps:6}); await ph.draws(12); await ph.snap('g21-slid'); await q.mouse.up(); await ph.draws(12);
-out.push('after slide '+(await q.locator('[role=dialog]').last().locator('input:visible').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')+'='+e.value))).join(', ')+' orders '+n0+'->'+(await kit.venueBook(ph.user)).orders.length);
-await q.getByRole('button',{name:'Put the book on the right'}).click(); await ph.draws(12); await ph.snap('g22-lefthand');
+await row.scrollIntoViewIfNeeded(); const box=await row.boundingBox(); const name=await row.getAttribute('aria-label');
+const cdp=await q.context().newCDPSession(q);
+const x=box.x+40,y=box.y+box.height/2;
+await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+await new Promise(r=>setTimeout(r,900)); await ph.draws(20); await ph.snap('g23-touchheld');
+await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+box.height*2}]}); await ph.draws(15); await ph.snap('g24-touchslid'); out.push('while held '+await vals());
+await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); await ph.draws(15);
+out.push('held '+name+' slid 2 rows, after release '+await vals()+' orders '+(await kit.venueBook(ph.user)).orders.length);
+await row.tap().catch(()=>row.click()); await ph.draws(10); out.push('tap '+await row.getAttribute('aria-label')+' -> '+await vals());
 return out.join('\n');
