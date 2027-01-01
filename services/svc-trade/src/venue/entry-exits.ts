@@ -433,6 +433,12 @@ export class VenueEntryExits {
     });
   }
 
+  /** Its trades tell us before it can fill. Not of one that waits to fire: that goes by the mark price, which no trade shows. */
+  private hears(key: string): boolean {
+    const entry = this.watched.get(key);
+    return entry !== undefined && !waitsToEnter(entry) && this.watches.has(key) && !this.deaf.has(key);
+  }
+
   /** No later than this after the last look. */
   private lookBy(key: string, afterMs: number): void {
     const next = this.nextRead.get(key);
@@ -445,7 +451,7 @@ export class VenueEntryExits {
    */
   private urgent(key: string): boolean {
     const last = this.lastRead.get(key);
-    const every = this.watches.has(key) && !this.deaf.has(key) ? QUIET_READ_MS : ENTRY_READ_MS;
+    const every = this.hears(key) ? QUIET_READ_MS : ENTRY_READ_MS;
     return last === undefined || this.reached.has(key) || this.deps.now().getTime() - last >= every + LATE_MS;
   }
 
@@ -488,8 +494,8 @@ export class VenueEntryExits {
     const at = { venue, account, entry };
     const pass = () => this.cover(first, rows, at);
     const { approved, settled } = await (urgent || entry.filled > ZERO ? inOrderLane(pass) : pass());
-    const sees = this.watches.has(key) && !this.deaf.has(key) && !this.reached.has(key);
-    if (!venue.venue.practice && settled && sees) this.nextRead.set(key, startedAt + QUIET_READ_MS);
+    const quiet = this.hears(key) && !this.reached.has(key);
+    if (!venue.venue.practice && settled && quiet) this.nextRead.set(key, startedAt + QUIET_READ_MS);
     return approved;
   }
 

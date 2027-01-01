@@ -1203,6 +1203,26 @@ describe('an entry that waits for its price and brings its stop', { timeout: 60_
     }
   });
 
+  // Catches: looking seldom at an order the mark price sets off, which no trade on this market has to show (project-state#5781).
+  it('gets its stop within seconds of firing while nobody traded at its price', async () => {
+    const t = await trader();
+    await t.approveEngine();
+    vi.spyOn(t.door, 'watchPublicBook').mockResolvedValue(() => undefined);
+    vi.spyOn(t.door, 'watchPublicTrades').mockResolvedValue(() => undefined);
+    await t.enter(breakout(t));
+    const seconds = async (n: number) => {
+      for (let i = 0; i < n; i += 1) {
+        clock += 1_000;
+        vi.setSystemTime(clock);
+        await t.exits.tick();
+      }
+    };
+    await seconds(12);
+    sim.setMark(ETH, a('3100'));
+    await seconds(6);
+    expect(await guards(t)).toEqual(['stop_loss 1 at 3000', 'take_profit 1 at 3300']);
+  });
+
   it('closes at the market what a jump carried through both prices', async () => {
     const t = await trader();
     await t.approveEngine();
