@@ -376,7 +376,10 @@ describe('the door to strategies that trade by themselves', () => {
     await expect(next.start(pressed)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect((await next.list({})).runs).toMatchObject([funded]);
     active = 'over';
-    await expect(next.start(pressed)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/^this proposal has ended/) });
+    await expect(next.start(pressed)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringMatching(/^this proposal has ended/),
+    });
     expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'over', trades: false, worth: '2000' }]);
     const home = await next.bringBack({ runId: id, signed: null, closes: false });
     if (!home.sign) throw new Error('expected its money to come home');
@@ -1537,7 +1540,10 @@ describe('the door to strategies that trade by themselves', () => {
       const stuck = { isClosing: false, needsThem: true, open: [{ symbol: 'BTC-PERP', side: 'long' }] };
       expect(await caller.get({ runId })).toMatchObject({ state: 'over', trades: false, ...stuck });
       expect((await caller.now({})).runs).toMatchObject([{ runId, trades: false, ...stuck }]);
-      await expect(caller.bringBack({ runId })).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still has an open position') });
+      await expect(caller.bringBack({ runId })).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: expect.stringContaining('still has an open position'),
+      });
 
       const close = await caller.bringBack({ runId, closes: true });
       expect(close).toMatchObject({
@@ -1850,7 +1856,10 @@ describe('the door to strategies that trade by themselves', () => {
     // Stopped, and what it holds stays with its stop: that needs the money there.
     expect((await caller.stop({ runId, positions: 'keep' })).open).toHaveLength(1);
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
-    await expect(caller.bringBack({ runId })).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('still has an open position') });
+    await expect(caller.bringBack({ runId })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('still has an open position'),
+    });
     await caller.stopEverything({ positions: 'close' });
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     const [stood, main] = [(await w.look(run.account)).equity, (await w.look(null)).equity];

@@ -712,12 +712,14 @@
     color: var(--w2);
   }
 }
-/* Its words go on in a second line where trades stand beside it, in the same height. */
-.money .v-coins .v-group .name {
-  white-space: normal;
-  text-wrap: pretty;
-  line-height: 13px;
-  padding-block: 1px;
+/* What can't leave is said over the coins. Without room for it in one line it goes on in a second. */
+.money .v-coins .v-group {
+  height: auto;
+  min-height: 26px;
+  line-height: 15px;
+  & .name {
+    white-space: normal;
+  }
 }
 .money .v-held .v-row ~ .v-group {
   margin-top: 7px;

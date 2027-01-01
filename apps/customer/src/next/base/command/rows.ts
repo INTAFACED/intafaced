@@ -47,6 +47,7 @@ import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
 import { term } from './terms.ts';
 import { manualFits, manualPlaces, pageAsked, pageHow } from '../manual.ts';
+import { OPEN_PLACES } from '../open-pages.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
 import { asksAfford, ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
@@ -311,7 +312,7 @@ const AROUND: Place = {
 };
 export const placesOf = (h: Host): readonly Place[] => {
   const own = (typeof h.places === 'function' ? h.places() : h.places) ?? NONE;
-  return [...own, ...(around.offers() ? [AROUND] : []), ...manualPlaces()];
+  return [...own, ...(around.offers() ? [AROUND] : []), ...OPEN_PLACES, ...manualPlaces()];
 };
 
 /** What the box can't tell right now. An empty list must never look like "you have nothing". */

@@ -27,6 +27,7 @@ import {
   verifyTypedData,
   type Address,
   type Hex,
+  type PrivateKeyAccount,
   type PublicClient,
   type TransactionReceipt,
 } from 'viem';
@@ -171,12 +172,12 @@ export class Network {
     return new Network(client, at, { dollars: domain, poolIs: pool === null ? PRACTICE_POOL_DOMAIN : await poolIs(client, { pool, at }) });
   }
 
-  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
-  async practise(who: readonly Address[]): Promise<void> {
+  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It takes keys of ours, never an address. */
+  async practise(who: readonly PrivateKeyAccount[]): Promise<void> {
     const version = await this.client.request({ method: 'web3_clientVersion' });
     if (!/^anvil\//i.test(version)) throw new Error('savings.practice_refused: that node is no practice network');
     const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });
-    for (const address of who)
+    for (const { address } of who)
       if ((await this.client.getBalance({ address })) < parseEther('10')) await anvil.setBalance({ address, value: parseEther('1000') });
   }
   /** Whether anything is at this address, as of this block. */

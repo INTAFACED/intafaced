@@ -415,10 +415,11 @@ export interface Day {
   won: number;
   lost: number;
   /**
-   * Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. `bought`: when coins were last
-   * bought there that day for a fee. That fee is in `booked`, and in what a coin still held has gained as well.
+   * Which market it came from. `booked`: the part of the day's `booked` that has one, every fee on the day it was paid. `made`: what came of the trades
+   * and of the coins that were sold, those with the fees of buying and selling them, whenever they were paid. The fee of buying a coin still held isn't
+   * in `made`: what that coin gained has it. Left out: coins were bought there, and nothing else. `sold`: coins themselves were sold there that day.
    */
-  markets?: readonly { market: MarketId; booked: Dec; sold?: true; bought?: Time }[];
+  markets?: readonly { market: MarketId; booked: Dec; made?: Dec; sold?: true }[];
 }
 
 // ---------------------------------------------------------------- what happened
@@ -470,6 +471,8 @@ export interface Line extends Event {
   /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */
   parts?: readonly string[];
   proof?: Move['proof'];
+  /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
+  opens?: string;
 }
 /** The sums of all lines that answer the ask, also of those not read yet. `net` = the sum of every line's `effect`. */
 export interface Sums {
@@ -698,7 +701,7 @@ export interface Money {
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   /** Free USDC for the given UTC day. Its balance at midnight is read independently. */
-  cashDay?(day: string): Live<import('./cash-day.ts').CashDay>;
+  cashDay?(day: string): Live<import('./cash-day.ts').CashDay | import('./cash-day.ts').CashMoves>;
   statements: Live<readonly Statement[]>; // newest first
   /** A hidden Money room can draw months already loaded by another view without asking for the statement file. */
   preparedStatements?: Live<readonly Statement[]>;

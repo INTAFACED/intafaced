@@ -131,6 +131,7 @@ export function useSoonLines(plug: Plug): void {
         p.target?.trigger,
         p.carry?.next,
         p.fired?.left,
+        p.targetFired?.left,
         p.side,
       ]),
     ),
@@ -165,20 +166,22 @@ export function waitingFor(plug: Plug, timed = false) {
   if (plug.owned && plug.money?.gaps) of.push(plug.money.gaps);
   if (plug.fromWallet && known(plug.fromWallet.here.read())) of.push(plug.fromWallet.items);
   const positions = known(plug.positions.read()),
-    fired = positions?.find((p) => p.fired),
+    fired = positions?.find((p) => p.fired ?? p.targetFired),
+    goes = fired?.fired ?? fired?.targetFired,
     blind = known(plug.daily?.alerts.read())?.list.find((a) => a.state === 'blind'),
     unread = guardsUnread(plug);
-  const none = fired?.fired
-    ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
-    : blind
-      ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
-      : unread
-        ? unread
-        : timed
-          ? known(plug.money?.moves.read())?.some((m) => m.unread)
-            ? 'Reading upcoming activity…'
-            : 'No scheduled activity or pending price triggers.'
-          : `No stop loss, take profit, order or alert waits for a price.`;
+  const none =
+    fired && goes
+      ? stillGoes({ side: fired.side, fired: goes }, baseOf(plug, fired.market), many)
+      : blind
+        ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
+        : unread
+          ? unread
+          : timed
+            ? known(plug.money?.moves.read())?.some((m) => m.unread)
+              ? 'Reading upcoming activity…'
+              : 'No scheduled activity or pending price triggers.'
+            : `No stop loss, take profit, order or alert waits for a price.`;
   return { what: 'Upcoming activity', of, none };
 }
 

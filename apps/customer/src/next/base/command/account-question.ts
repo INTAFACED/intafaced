@@ -6,7 +6,7 @@ import { daysTo } from '../afford.ts';
 import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
-import { safeUnread } from '../safe-short.ts';
+import { forBills, safeUnread } from '../safe-short.ts';
 import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
 import { stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
@@ -32,6 +32,7 @@ import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 import { wholeComes, wholeOf } from './whole.ts';
 import { asksWord } from '../manual.ts';
+import { asksUp } from '../open-pages.ts';
 import { current, questionsOn } from './suggestion.ts';
 
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
@@ -241,6 +242,9 @@ function read(s: Seen, names: Shelf, q: Question): Row {
       from = p.safeMoney?.status;
       reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
+      // Its offer counts what they want kept out of trading. Where that is more than the bills, it is no answer about them.
+      const safe = current(p.safeMoney?.status);
+      if (safe && forBills(safe)) facts.safe = safe;
     }
     if (q.intent === 'balance' && !q.trading) {
       facts.whole = wholeOf(p, now);
@@ -511,7 +515,7 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
   // "What is a trailing stop" is about the word, and how their own trades stand answers something else.
-  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text)) return null;
+  if (!questionsOn(s.plug) || !text.trim() || lostThing(text) || asksWord(text) || asksUp(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   // The whole market is no account, and what was really made elsewhere is read from an address: both have an answer of their own.

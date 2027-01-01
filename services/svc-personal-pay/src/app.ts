@@ -5,6 +5,7 @@ import type { Settings } from './env.js';
 import type { Head, Network } from './network.js';
 import type { Directory, People, WhoOf } from './people.js';
 import type { Promises } from './promises.js';
+import type { Savings } from './savings.js';
 
 export interface App {
   readonly sql: Sql;
@@ -14,6 +15,8 @@ export interface App {
   readonly who: WhoOf;
   /** Null: no other part of the app pays from these wallets, so nobody else is asked. */
   readonly promises: Promises | null;
+  /** Null: no part of a payment comes out of savings. */
+  readonly savings: Savings | null;
   /** Whether a person froze their account. Asked right before anything of theirs goes out. */
   readonly freeze: PauseReader;
   readonly settings: Settings['env'];
@@ -27,6 +30,8 @@ export interface App {
   /** Whether our contract for payments to a partner is there. */
   spends: boolean;
   cards: boolean;
+  /** Whether our contract that brings a part out of savings is there. */
+  together: boolean;
   moreCards: boolean;
   /** Something is to be sent or looked at now, and not only in the next round. */
   wake: () => void;

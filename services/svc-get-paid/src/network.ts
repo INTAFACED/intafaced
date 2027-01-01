@@ -40,6 +40,8 @@ export const TOKEN_ABI = parseAbi([
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
   'function cancelAuthorization(address authorizer, bytes32 nonce, bytes signature)',
 ]);
+/** About what the token needs for one payment. */
+export const FEE_GAS = 100_000n;
 const DOMAIN_TYPES = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
@@ -149,8 +151,17 @@ export class Network {
   async makeBlock(): Promise<void> {
     await createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) }).mine({ blocks: 1 });
   }
-  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
-  async practise(relayer: Address): Promise<void> {
+  /** Also only there: coins for the network's fee, sent like any other payment. So they add to what lies there, and the network's own record shows who sent them. */
+  async give(giver: PrivateKeyAccount, to: Address, value: bigint): Promise<void> {
+    const wallet = createWalletClient({ account: giver, chain: this.client.chain, transport: http(this.at.node) });
+    const hash = await wallet.sendTransaction({ to, value, chain: null });
+    await this.client.waitForTransactionReceipt({ hash, pollingInterval: 100, timeout: 15_000 });
+  }
+  /**
+   * On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It writes over what lies there, so it
+   * takes the key of an account of ours and never an address: a seller's own wallet once had 100 ETH after a refund of $9.80 (the beta, 1 Jan 2027).
+   */
+  async practise({ address: relayer }: PrivateKeyAccount): Promise<void> {
     const version = await this.client.request({ method: 'web3_clientVersion' });
     if (!/^anvil\//i.test(version)) throw new Error('get_paid.practice_refused: that node is no practice network');
     const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });

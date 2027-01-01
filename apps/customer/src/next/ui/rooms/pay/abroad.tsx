@@ -14,9 +14,13 @@ import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, canUse, useAsked, useOne } from '../family.tsx';
 import { Code } from '../till/ticket.tsx';
 import { Bring } from './bring.tsx';
+import { localAmount } from './local-amount.ts';
+import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
+
+export { localAmount };
 
 const PAID_IN = new Set(Object.values(WAYS).flatMap(({ currency }) => currency?.code ?? []));
 /** A shop's code of a country where shops can be paid from here. */
@@ -34,20 +38,6 @@ const local = (currency: string, amount: string): string => `${currency} ${money
 const dollars = (of: string): string => usd(of, { places: Math.max(2, places(of)) });
 /** Our part, to the nearest cent: what stands beside it is exact. Less than a cent is said as it is. */
 const part = (of: string): string => (cmp(of, '0.01') < 0 ? dollars(of) : usd(nearest(of)));
-/**
- * "6.40", "6,40", "1,234.50", and in Brazil "1.234,50". Null: it isn't an amount with at most two decimals, or it could be two: "6.405" in Singapore is
- * nobody's six thousand.
- */
-export function localAmount(typed: string, currency: string): string | null {
-  const text = typed.replace(/\s/g, ''),
-    // What stands between thousands there, and what before the decimals.
-    [thousands, point] = currency === 'BRL' ? ['.', ','] : [',', '.'],
-    parts = text.split(thousands),
-    isGrouped = parts.length > 1 && /^\d{1,3}$/.test(parts[0]!) && parts.slice(1).every((one) => /^\d{3}(?:\D\d+)?$/.test(one)),
-    plain = isGrouped ? parts.join('').replace(point, '.') : text.replace(',', '.');
-  return /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(plain) && !isZero(plain) ? plain : null;
-}
-
 /** What a code claims, where nobody has checked it. */
 export function FromCode({ code, children }: { code: ShopCode | null; children: ReactNode }): JSX.Element {
   const said = code ? codeSays(code) : [];
@@ -334,9 +324,9 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
   );
 }
 
-/** The receipt of a rupiah shop and of an invoice is the one the bank keeps, under the same number. */
+/** The receipt of a rupiah shop and of an invoice is the one the bank keeps, under the same number. A pass is its own. */
 export const placeOf = ({ id, way }: { id: string; way: string }): string =>
-  way === 'bill' ? `invoice/${id}` : `shop/${way === 'shop' ? '' : AWAY}${id}`;
+  way === 'pass' ? `${PASSES}${id}` : way === 'bill' ? `invoice/${id}` : `shop/${way === 'shop' ? '' : AWAY}${id}`;
 /** Where a receipt is found again. Nothing while there is none, or nobody can say. */
 export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: string) => void }): JSX.Element | null {
   const list = useAsked(
