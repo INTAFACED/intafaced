@@ -1,0 +1,15 @@
+print(await t.long('BTC', 1000, { stop: 57000, target: 62000 }));
+print(await t.short('ETH', 600, { stop: 3150, target: 2900 }));
+await t.go('/home').catch(async () => page.goto('https://app.local-test.invalid/home'));
+await page.waitForTimeout(3000);
+const line = page.getByRole('slider', { name: 'The time, or a move of every price' });
+const b = await line.boundingBox();
+print(JSON.stringify(b));
+const seen = new Set();
+for (let i = 0; i <= 24; i++) {
+  await page.mouse.move(b.x + b.width * (0.5 + 0.02 * i), b.y + b.height * 0.4);
+  await page.waitForTimeout(250);
+  const told = await page.locator('.line-told').innerText().catch(() => '');
+  const says = told.replace(/\s+/g, ' ');
+  if (/take profit|stop loss|target/i.test(says) && !seen.has(says)) { seen.add(says); print(i, says); if (seen.size === 2 || seen.size === 6) await t.snap('hero-' + seen.size); }
+}
