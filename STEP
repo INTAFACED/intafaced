@@ -23,7 +23,7 @@ globalThis.ways = async function (print, { builds, rounds = 3, busy = 0, hover =
           const s = document.querySelector('.box[data-box^="trades"]:not([hidden])');
           put('trades', s && vis(s) && !s.hasAttribute('data-comes') && (s.innerText.match(/\d[\d,.]*/g) ?? []).length > 12);
           if (now < 6000) requestAnimationFrame(look); }; requestAnimationFrame(look); }, { capture: true, once: true }); });
-      const d = p.locator('button.door'); await d.hover(); await kit.wait(hover); await p.mouse.down(); await kit.wait(60); await p.mouse.up(); await kit.wait(6500);
+      const at = await p.evaluate(() => { const r = document.querySelector('button.door').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await p.mouse.move(at[0] - 60, at[1] - 200); await p.mouse.move(...at); await kit.wait(hover); await p.mouse.down(); await kit.wait(60); await p.mouse.up(); await kit.wait(6500);
       const w = await p.evaluate(() => window.__w); (all[name] ??= []).push(w); print(name, JSON.stringify(w));
       await t.page.context().addCookies(await ctx.cookies()); await ctx.close();
     }
