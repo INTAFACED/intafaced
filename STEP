@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","390","1114"]);
+await globalThis.nc.do(print, ["type","d5-nextday@local-test.invalid"]);
