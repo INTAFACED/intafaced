@@ -5115,10 +5115,10 @@ live/rooms/savings/reading.ts
 live/rooms/shop/file.ts
   =cash → sub#1:minor
   =net → sub#0:gross | add#0:fee | add#1:back | add#2:guest
-  DateTime (#)# Number What Note CashierGross, ##Fee, ##Given  → by
-  Owner → fee
-  Total → gross | one.fee | one | net | cash
   at() two#0 → month | hour
+  bookFile() as#0 → fee
+  bookFile() map#0 → by
+  bookFile() sum#0 → gross | one.fee | one | net | cash
 live/rooms/shop/index.ts
   .count → data.fits
   .fromMs → from
@@ -7362,8 +7362,8 @@ ui/desk/boxes/words.ts
   =size → volume24h
 ui/desk/chart/AskAlert.tsx
   =left → max·4 | min#0:x
+  =place → style.left
   =top → max·4 | min#0:y
-  AskAlert() useLayoutEffect#0 → style.left
   at # → price
 ui/desk/chart/Cards.tsx
   , at worst# → worst
@@ -7571,15 +7571,17 @@ ui/desk/chart/profile.ts
   drawProfile() → high | low
 ui/desk/chart/scale.ts
   .from → from
-  .hi → abs#0:hi
-  .lo → abs#0:lo
+  .hi → abs#0:hi | max#0:hi | max#1:from | max#0:range.hi | max#1:to
+  .lo → abs#0:lo | min#0:lo | min#1:from | min#0:range.lo | min#1:to
   .want → min#0:bottom | max#0:top | max#1:y
   =bend → max·1e-12 | max#0:v
   =date → month
   =hi → max#0:hi | max#1:price
   =lo → min#0:lo | min#1:price
+  =past → min·0
   =room → min#0:gap | min#1:max·1
   =step → max#1:finest
+  =to → max#0:min·2 | abs#0:past
   fullTime() → month
   piece() floor#0 → month
   place() → max#0:top
@@ -7617,11 +7619,12 @@ ui/desk/chart/snap.ts
   =snapped → toFixed·10
 ui/desk/chart/stage.ts
   # more# .value → value
+  () Number#0 → from
   () arc#2 → min·1.7
   () bodies#2 → min#0:to
   () clip#3 → add#0:id
   () cross#4 → price
-  () exact#0 → value
+  () exact#0 → value | to
   () exp#0 → max#1:min·140 | min#1:dy
   () fillRect#1 → min#0:at | min#1:zero | min#0:from ×2 | min#1:y ×2
   () fillRect#2 → max·1
@@ -7651,7 +7654,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → fonts.ready | anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → fonts.ready | anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -7680,8 +7683,8 @@ ui/desk/chart/stage.ts
   =barTo → min·18 | max#0:THIN ×3 | min#0:WIDE ×2 | min#1:max·20 | max#1:apart
   =base → max·0
   =busy → moved
-  =by → max#0:step
-  =color → fall | up
+  =by → used | max#0:step
+  =color → used | fall | up
   =count → max·24
   =draft → quote.mark
   =dx → round#0:left | left
@@ -7723,6 +7726,7 @@ ui/desk/chart/stage.ts
   =put → max#0:most | max#1:finer.at
   =right → anchor ×2
   =room → min·34
+  =s → used
   =seen → feed.whole | price ×2
   =share → size
   =stands → stands
@@ -7733,10 +7737,10 @@ ui/desk/chart/stage.ts
   =text → toFixed·12 | value ×2
   =thick → max·1 | round#0:dpr
   =throwing → max#1:min·4 | min#1:speed
-  =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y | drag.from
+  =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y
   =top → min#0:yo | min#1:yc
   =until → min#0:to
-  =v → max·1e-9 | max#0:value | from
+  =v → max·1e-9 | max#0:value
   =val → value
   =value → drag.to | value
   =w → max·1
@@ -12647,10 +12651,12 @@ ui/phone/study-said.ts
   =MANY → raw
   =key → plain#0:word
 ui/phone/study-stage.ts
+  () calledOf#0 → used
   () drawImage#1 → max·0
   () figure#1 → value
   () loose#0 → value
   () near#1 → left ×2
+  () values#0 → used
   () → picked | pointed | anchor
   .from → p | value
   .go → moved | to
@@ -12664,14 +12670,15 @@ ui/phone/study-stage.ts
   =barTo → max·1 | max#1:min·42
   =d → picked
   =it → left
+  =its → used
   =left → left
   =now → v
+  =over → used
   =place → max·0 | min#0:x
   =said → value
   =strokeStyle → last
   =there → price
   =throwing → max#1:min·4 | min#1:speed
-  =to → from
   =two → round#0:v
   =way → up | down
   =word → left
@@ -13566,6 +13573,7 @@ ui/rooms/family.tsx
   =a → mul·half-up | mul#0:share
   =brief → of
   =canUse → noBetter#0:of
+  =timer → min#0:everyMs | min#1:SOON_MS
 ui/rooms/fees/parts.tsx
   # on → fee
   # to → trading
@@ -14171,12 +14179,12 @@ ui/rooms/shop/book.tsx
   =empty → cash
   =refund → ours | theirs
   BookPage() signed#0 → net
+  Lines() show#0 → gross | fee
   Open() signed#0 → net ×2 | sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
   disabled=<button → cash
   drawer=<CashOf → cash
   drawer=<CountToClose → cash
   drawer=<DrawerLines → cash
-  …New guests → gross | fee
 ui/rooms/shop/cash.tsx
   .amount → sub#0:minor | sub#1:given
   .who → by
@@ -14191,17 +14199,18 @@ ui/rooms/shop/cash.tsx
   set=<Typed → last
   set=Counted in the drawer → last
 ui/rooms/shop/guests.tsx
+  .most → most
   =isAllDay → from | to
   =isSame → most | from ×2 | to ×2
-  New guest · , → cost
-  Offer() rupiah#0 → most
-  Offer() useState#0 → from ×2 | to ×2
+  NewGuests() show#0 → cost
+  Offer() useState#0 → from ×2 | to ×2 | most
   key=<Offer → offer.most | offer.from | offer.to
-  of → most
   onChange=<input → target.value | target
 ui/rooms/shop/money.tsx
   =read → amount
   onChange=<input → target.value | target
+ui/rooms/shop/receipt.tsx
+  .amount → sub#0:given | sub#1:minor
 ui/rooms/shop/rupiah-in.tsx
   =current → value ×2
   =next → value
@@ -15609,8 +15618,9 @@ ui/rooms/shop/book.tsx → 0 | 5
 ui/rooms/shop/cash.tsx → 1 | 1
 ui/rooms/shop/guests.tsx → 0 | 2
 ui/rooms/shop/money.tsx → 1 | 0
+ui/rooms/shop/receipt.tsx → 0 | 1
 ui/rooms/shop/shop.feature.ts → 0 | 1
-ui/rooms/shop/shop.tsx → 2 | 8
+ui/rooms/shop/shop.tsx → 2 | 7
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1

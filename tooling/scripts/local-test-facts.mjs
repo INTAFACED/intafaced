@@ -244,6 +244,8 @@ export const FOUNDER_VAULT_NAME = 'founders.json';
 export const OUTBOX_NAME = 'email-outbox.log';
 
 export const CHAIN_HOST = '127.0.0.1';
+/** Where the app stands in a walk (`PUBLIC` in tooling/walk/kit.mjs). The name leads nowhere: `.invalid` is never given out. */
+export const WALK_ORIGIN = 'https://app.local-test.invalid';
 export const TEST_CHAIN_ID = 84532;
 export const GATE_URL = `http://${CHAIN_HOST}:${CHAIN_PORTS.gate}`;
 export const chainRecordPath = (state = localStackState()) => path.join(state, 'test-chain.json');
