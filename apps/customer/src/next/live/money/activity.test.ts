@@ -38,6 +38,18 @@ const rows = rowsOf(moved, price, [trade]);
 const sum = (all: readonly string[]) => str(sumOf(all.map((one) => dec(one)!)));
 const ask = (of: Parameters<typeof activityOf>[1], all: readonly Row[] = rows) => activityOf(all, of, 100, [], NOW);
 
+// Catches: what a copy closed told as a part of a trade of the account's own (#22497).
+it('a day names what ideas and copies closed, and its sums stay the same', () => {
+  const made = (id: string, market: string, net: string, fee: string) =>
+    ({ id, at: ago(2), name: 'TEST', market, copies: true, net, fee }) as const;
+  const ideas = { at: [], made: [made('1', 'STRK-PERP', '-20.1', '2.5'), made('2', 'ZEC-PERP', '-8', '1.21')] };
+  const day = (fills: readonly VenueFill[]) =>
+    daysOf(rowsOf(movedOf({ ...none, fills, ideas }), price), [], ago(2), NOW).find((one) => one.ideas !== undefined);
+  expect(day([])).toMatchObject({ closed: '-24.39', ideas: '-24.39', fees: '-3.71', booked: '-28.1', won: 0, lost: 0 });
+  expect(day([fill('BTC-PERP', 'sell', '0.01', '92000', 2, '5', '0.1')])).toMatchObject({ closed: '-19.39', ideas: '-24.39' });
+  expect(daysOf(rows, [trade], ago(30), NOW).every((one) => !('ideas' in one))).toBe(true);
+});
+
 describe('the list of what happened', () => {
   // Catches: warnings counted from just the visible page, or kept when a different reading replaces it.
   it('counts a missing amount separately from unknown coin costs across pages', () => {
