@@ -173,7 +173,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{title}</b>
-          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Look once, then hold to send` : SAYS[state]}</small>
+          <small>{state === 'read' ? `${none ? 'Not set yet. ' : ''}Review order` : SAYS[state]}</small>
         </span>
       </div>
       {no ? (
@@ -208,7 +208,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {!summary && v.size && draft.do !== 'cancel' && (draft.do !== 'protect' || m?.kind === 'spot')
             ? fact(draft.do === 'protect' ? 'It sells' : 'Size', `${many(v.size, 8)} ${b}`)
             : null}
-          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
+          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Order value', buys ? costs(v.value) : cash(v.value)) : null}
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? fact(priceIs(draft, v), priced(m, v.price)) : null}
           {!(summary && stop.other) && v.worst && draft.do !== 'protect' ? fact('Worst price', priced(m, v.worst)) : null}
           {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}
@@ -289,7 +289,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
             </>
           ) : (
             <>
-              {ends ? fact('Liquidation', ends) : null}
+              {ends ? fact('Liq. price', ends) : null}
               <div className="fct head">
                 <span>Your money</span>
                 <small>now</small>

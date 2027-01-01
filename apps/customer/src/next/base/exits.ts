@@ -156,7 +156,7 @@ export const onLine = (what: End, yet: { moves: boolean } | null, makes: string 
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
   if (!v) return null;
   const { before, after } = v.liquidation;
-  if (v.noLiquidationAfter) return 'No price reaches it';
+  if (v.noLiquidationAfter) return 'None at this size';
   if (after === null) return null;
   return before === null || before === after ? say(after) : `${say(before)} → ${say(after)}`;
 };
