@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","TEST-morning-lamp-5110"]);
+await globalThis.nc.do(print, ["say","4","A Province box showed up after I picked Indonesia, I almost missed it. I live in Jakarta."]);
