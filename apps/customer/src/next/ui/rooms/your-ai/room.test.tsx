@@ -507,7 +507,7 @@ function testing(testProgress: NonNullable<AssistantJob['testProgress']>, going:
 it('finds a test again that was begun before the page was loaded, and starts it once', async () => {
   const { begun, goes, decide, confirm, laptop, start, made } = testing('waiting_for_lab', true);
   await laptop.draw();
-  expect(laptop.says()).toContain('The Lab is starting this test.');
+  expect(laptop.says()).toContain('Starting the backtest.');
   expect(start()?.disabled).toBe(true);
   // It didn't go on, and there is nothing of it: only then it may begin anew.
   await act(async () => goes.now(false));
@@ -515,35 +515,35 @@ it('finds a test again that was begun before the page was loaded, and starts it 
   expect(laptop.says()).not.toContain('no answer');
   expect(start()?.disabled).toBe(true);
   await later(5_000);
-  expect(laptop.says()).toContain('the Lab has no answer from it');
+  expect(laptop.says()).toContain('the Lab has no result');
   expect(start()?.disabled).toBe(false);
   await made();
-  expect(laptop.says()).toContain('This page shows the answer by itself.');
+  expect(laptop.says()).toContain('The result appears here.');
   expect(start()).toBeUndefined();
   expect(decide).toHaveBeenCalledExactlyOnceWith({ action: 'progress', id: begun.id, stage: 'awaiting_share' });
   expect(confirm).not.toHaveBeenCalled();
 });
 
-// Catches: "the Lab has no answer from it", with a button that starts it again, on a second device while the first still waits for its prices (#21551).
+// Catches: "the Lab has no result", with a button that starts it again, on a second device while the first still waits for its prices (#21551).
 it('says on another device that the test still waits, and shows its answer there by itself', async () => {
   const { ideas, decide, confirm, laptop, start, made, stage } = testing('waiting_for_lab', false);
   await laptop.draw();
   for (const read of [0, 60_000]) {
     await later(read);
     await act(async () => ideas.now([]));
-    expect(laptop.says()).toContain('This test still waits for the Lab where you started it.');
+    expect(laptop.says()).toContain('This test is waiting for the Lab on the device where you started it.');
     expect(laptop.says()).not.toContain('no answer');
     expect(start()).toBeUndefined();
   }
   // It has its test now, and the list of ideas here is from before that.
   await later(5_000);
   await stage('awaiting_share');
-  expect(laptop.says()).toContain('Looking for it in the Lab.');
+  expect(laptop.says()).toContain('Checking the Lab…');
   expect(start()?.disabled).toBe(true);
   await later(50_000);
-  expect(laptop.says()).toContain('Looking for it in the Lab.');
+  expect(laptop.says()).toContain('Checking the Lab…');
   await made();
-  expect(laptop.says()).toContain('This page shows the answer by itself.');
+  expect(laptop.says()).toContain('The result appears here.');
   expect(decide).not.toHaveBeenCalled();
   expect(confirm).not.toHaveBeenCalled();
 });
@@ -552,10 +552,10 @@ it('offers a new start on another device only once the Lab refused it, or after 
   await laptop.draw();
   // The page that waited may be closed for good.
   await laptop.press('Start it here instead');
-  expect(laptop.says()).toContain('can count as one more try');
+  expect(laptop.says()).toContain('can count as another try');
   expect(confirm).not.toHaveBeenCalled();
   await laptop.press('Cancel');
-  expect(laptop.says()).not.toContain('one more try');
+  expect(laptop.says()).not.toContain('another try');
   await stage('needs_owner');
   expect(laptop.says()).toContain('You can start it again.');
   expect(start()?.disabled).toBe(false);
@@ -571,7 +571,7 @@ it('stops looking for a test that the Lab doesn’t have, once its lists were re
   await laptop.draw();
   expect(start()?.disabled).toBe(true);
   await later(65_000);
-  expect(laptop.says()).toContain('the Lab has no answer from it');
+  expect(laptop.says()).toContain('the Lab has no result');
   expect(start()?.disabled).toBe(false);
 });
 
@@ -585,9 +585,9 @@ it('tests an idea on days they have seen before without a final check, after it 
   confirm.mockResolvedValueOnce({ ok: false, words: 'You have already seen them.', seen: true });
   await act(async () => start()?.click());
   expect(confirm).toHaveBeenLastCalledWith('d1', { days: { from, until: NOW } });
-  expect(laptop.says()).toContain('You have seen some of the last 27 days of BTC before');
-  expect(laptop.says()).toContain('An idea for a coin you haven’t tested can have one');
-  expect(laptop.says()).not.toContain('Closed until you open them');
+  expect(laptop.says()).toContain('you have already seen some of the last 27 days of BTC');
+  expect(laptop.says()).toContain('For a final check, ask your assistant for an idea in a market you haven’t tested.');
+  expect(laptop.says()).not.toContain('Hidden for a final check');
   expect(laptop.says()).not.toContain('You can start it again.');
   expect(start()).toBeUndefined();
   // The service hears of that no a moment later. Until then nothing was started that anybody looks for or waits for.
@@ -599,7 +599,7 @@ it('tests an idea on days they have seen before without a final check, after it 
   await laptop.press('Test without a final check');
   const unkept = { days: { from, until: NOW - 27 * day }, nothingKept: true };
   expect(confirm).toHaveBeenLastCalledWith('d1', unkept);
-  await laptop.press('Give that up and test');
+  await laptop.press('Remove final check and test');
   expect(confirm).toHaveBeenLastCalledWith('d1', { ...unkept, givesUp: ['older'] });
   expect(decide).toHaveBeenCalledWith({ action: 'progress', id: begun.id, stage: 'needs_owner' });
   // On any other page it is found by those days, and never promises some that can be opened.
@@ -619,8 +619,8 @@ it('tests an idea on days they have seen before without a final check, after it 
       }),
     ]),
   );
-  expect(other.laptop.says()).toContain('This page shows the answer by itself.');
-  expect(other.laptop.says()).toContain('you have seen them before');
+  expect(other.laptop.says()).toContain('The result appears here.');
+  expect(other.laptop.says()).toContain('No final check: already seen');
   expect(other.laptop.says()).not.toContain('Closed');
 });
 // Catches: "Open the last 27 days" where nothing is left to open, and "Nobody has looked at them yet" beside the yes to a run.
@@ -682,11 +682,11 @@ it.each([true, false])('offers the closed days only while they are closed: %s', 
     laptop = device(Page);
   await laptop.draw();
   await laptop.press('Review trading limits');
-  expect(laptop.names().includes('Open the last 27 days')).toBe(closed);
+  expect(laptop.names().includes('Reveal the last 27 days')).toBe(closed);
   expect([...laptop.host.querySelectorAll('.ai-path li')].map((one) => one.textContent)).toEqual(
-    closed ? ['Idea', 'First test', 'Closed days', 'Trades'] : ['Idea', 'First test', 'Trades'],
+    closed ? ['Idea', 'First test', 'Hidden days', 'Trades'] : ['Idea', 'First test', 'Trades'],
   );
-  expect(laptop.host.querySelector('.ai-path .now')?.textContent).toBe(closed ? 'Closed days' : 'Trades');
+  expect(laptop.host.querySelector('.ai-path .now')?.textContent).toBe(closed ? 'Hidden days' : 'Trades');
   expect(laptop.says().includes('Last 27 days not yet checked')).toBe(closed);
   expect(laptop.says().split(why)).toHaveLength(closed ? 1 : 3);
 });
@@ -881,7 +881,7 @@ it('says that no assistant gets through to this address, and makes no file for o
     way.mockResolvedValue('shut');
     const one = open(phone);
     await one.draw();
-    expect(one.says()).toContain('An assistant can’t connect here');
+    expect(one.says()).toContain('Assistants can’t connect at this address');
     expect(one.says()).not.toContain('Open this page on the computer');
     expect(one.names()).toEqual([]);
     expect(begin).not.toHaveBeenCalled();
@@ -896,7 +896,7 @@ it('asks again at the press where nobody could say, and goes on unless the way i
   way.mockResolvedValue('shut');
   await laptop.press('Connect your assistant');
   expect(begin).not.toHaveBeenCalled();
-  expect(laptop.says()).toContain('An assistant can’t connect here');
+  expect(laptop.says()).toContain('Assistants can’t connect at this address');
   const other = connecting(),
     unread = other.open();
   other.way.mockResolvedValue('unread');
@@ -910,7 +910,7 @@ it('shows the same six words on the phone', async () => {
     phone = open(true);
   await phone.draw();
   await waits();
-  expect(phone.says()).toContain('Your computer has begun a connection');
+  expect(phone.says()).toContain('Connection started on your computer');
   await waits(CODE);
   expect(words(phone.host)).toHaveLength(6);
 });
@@ -957,7 +957,7 @@ it('offers a new file once the five minutes are over', async () => {
   expect(laptop.says()).toContain('They match');
   await later(301_000);
   expect(laptop.says()).not.toContain('They match');
-  expect(laptop.names()).toContain('Make a new file');
+  expect(laptop.names()).toContain('Create a new file');
 });
 // Catches: "The five minutes for that file are over" on the laptop, beside an older warning, after the phone said that the words differ (#21566).
 it('says that a connection was ended elsewhere, and not that its time ran out', async () => {
@@ -979,7 +979,7 @@ it('says that a connection was ended elsewhere, and not that its time ran out', 
     await later(passes);
     expect(laptop.says()).toContain('Not connected. This connection was ended');
     expect(laptop.says()).not.toMatch(/five minutes|couldn’t confirm|Two steps/);
-    expect(laptop.names()).toEqual(['Make a new file']);
+    expect(laptop.names()).toEqual(['Create a new file']);
     expect(phone.says()).toContain('Not connected. Something else answered');
   }
   // What was said of the old one doesn't stand beside the words of the next.
@@ -1019,7 +1019,7 @@ it.each([
   for (const next of order)
     await act(async () => (next === 'list' ? list.now({ enabled: true, jobs: [fresh] }) : answer({ ok: false, reason: next })));
   const warning = () => here.host.querySelector('[role=alert]')?.textContent ?? '';
-  expect(here.says()).toContain('It’s connected.');
+  expect(here.says()).toContain('Connected.');
   expect(warning()).toContain('The assistant connected');
   expect(warning()).toContain('press “Disconnect” under “Permissions”');
   expect(here.names()).toContain('Disconnect');
@@ -1039,7 +1039,7 @@ it('says nothing of the kind over a connection that nobody refused, or that they
   await here.draw();
   await waits(CODE);
   await act(async () => list.now({ enabled: true, jobs: [fresh] }));
-  expect(here.says()).toContain('It’s connected.');
+  expect(here.says()).toContain('Connected.');
   expect(here.host.querySelector('[role=alert]')).toBeNull();
   await act(async () => list.now({ enabled: true, jobs: [] }));
   await waits(CODE);
@@ -1047,7 +1047,7 @@ it('says nothing of the kind over a connection that nobody refused, or that they
   await here.press('They don’t');
   await here.press('They match');
   await act(async () => list.now({ enabled: true, jobs: [fresh] }));
-  expect(here.says()).toContain('It’s connected.');
+  expect(here.says()).toContain('Connected.');
   expect(here.host.querySelector('[role=alert]')).toBeNull();
 });
 it('knows a refused connection by its key, and by its being new where the key hadn’t come yet', () => {
@@ -1066,7 +1066,7 @@ it('says that the time ran out where it did, also when the service took it from 
   await waits(CODE);
   await later(299_000);
   await act(async () => list.now({ enabled: true, jobs: [] }));
-  expect(laptop.says()).toContain('The five minutes for that file are over.');
+  expect(laptop.says()).toContain('The file expired after five minutes.');
   expect(laptop.says()).not.toContain('was ended');
 });
 it('says nothing of an end while the list can’t be read', () => {
