@@ -1,10 +1,5 @@
-const btn = p2.getByRole('button', { name: /Hold to protect/ });
-await btn.scrollIntoViewIfNeeded();
-await btn.hover();
-await p2.mouse.down();
-await p2.waitForTimeout(3500);
-await p2.mouse.up();
-await p2.waitForTimeout(10000);
 const txt = await p2.locator('body').innerText();
 const ph = await open('phone');
-return txt.slice(txt.lastIndexOf('Protect your money'));
+await p2.screenshot({ path: '/tmp/p2.png' });
+const buf = await p2.screenshot({ type: 'jpeg', quality: 40, scale: 'css' });
+return JSON.stringify({len: txt.length, tail: txt.slice(-1200), url: p2.url().replace(/https?:\/\/[^/]+/,'')}) + '\nJPG ' + buf.toString('base64').length;
