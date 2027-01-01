@@ -25,6 +25,10 @@
     "./schemas": {
       "types": "./dist/schemas.d.ts",
       "default": "./dist/schemas.js"
+    },
+    "./ways": {
+      "types": "./dist/ways.d.ts",
+      "default": "./dist/ways.js"
     }
   },
   "scripts": {
