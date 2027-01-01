@@ -1,6 +1,12 @@
-const { friend } = globalThis.all;
-await page.goto('/uc/account'); await kit.wait(4000);
-await page.getByRole('button', { name: /^Somebody got in/ }).click(); await kit.wait(1500);
+const { friend, hold, shop, sale } = globalThis.all;
 const r = page.getByRole('region', { name: 'Unauthorized account access' });
-print(await kit.squash(r)); print(await t.snap('stop-says'));
-print(Object.keys(t), JSON.stringify(t.who ?? t.person ?? null)?.slice(0, 80).replace(/password":"[^"]*/,'password":"…'));
+await r.getByLabel(/^Your password/).fill(t.user.password); await kit.wait(500);
+await hold(t, /^Hold to freeze account/);
+for (let i = 0; i < 12; i++) { await kit.wait(2000); const now = await kit.squash(page.locator('body')); if (/Frozen|frozen|Every card/.test(now) && !/Hold to freeze/.test(now)) break; }
+print('owner', page.url(), (await kit.squash(page.locator('body'))).slice(0, 1200)); print(await t.snap('stopped'));
+await kit.wait(6000);
+print('friend till', await kit.squash(friend.page.locator('main'))); print(await friend.snap('till-after-stop'));
+await friend.page.goto('/my/card'); await kit.wait(4000);
+print('friend card', await kit.squash(friend.page.getByRole('region', { name: 'More cards', exact: true }))); print(await friend.snap('lent-over'));
+const code = await sale('2', 'Salt'); await friend.page.goto('/my/till/pay/' + code); await kit.wait(5000);
+print('friend new sale', await kit.squash(friend.page.locator('main')));
