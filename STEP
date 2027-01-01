@@ -1,0 +1,7 @@
+await page.goto('/coin/SOL').catch(async () => t.go('/coin/SOL'));
+await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Buy', exact: true }).first().click({ timeout: 20000 });
+await page.getByRole('textbox', { name: /^You pay/ }).fill('5000');
+await page.waitForTimeout(2500);
+await t.snap('1-buy');
+print(await kit.pressable(page));
