@@ -33,8 +33,6 @@ export default {
     'person:remove way in',
     'person:set mail word',
     'person:set idle sign-out',
-    'person:lock changes',
-    'person:ask to unlock',
     'person:stop the reset',
     'person:sign out',
     'person:sign out device',

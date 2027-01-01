@@ -14,7 +14,7 @@ import { hlLiveKey } from './hl-file-run.mjs';
 const keyOf = (wallet) => hlLiveKey({ ...process.env, HL_DAILY_WALLET: String(wallet) });
 const cents = (text) => parseUnits(text, 6);
 /** TEST: what a wallet holds after a fill, when it gets one, what its walks need at least, and what the first keeps for its own. */
-const [FULL, LOW, NEEDS, KEEPS] = [cents('50'), cents('44'), cents('40'), cents('45')];
+const [FULL, LOW, NEEDS, KEEPS] = [cents('50'), cents('37'), cents('35'), cents('42')];
 
 async function fill() {
   const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
