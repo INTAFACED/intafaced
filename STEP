@@ -1,2 +1,0 @@
-const p = mm.t.page, a = mm.t; await p.bringToFront();
-await p.getByRole('link', { name: 'Activity', exact: true }).or(p.getByRole('button', { name: 'Activity', exact: true })).first().click(); await kit.wait(2500); await a.snap('8-activity'); print('activity:', (await mm.text()).slice(60, 900));
