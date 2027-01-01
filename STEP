@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","40","So many numbers. Stop loss at 48,370, good, minus 100. But then minus 119.80, and minus 506.92 if the stop only fills at 43,533?? I thought I lose 100 at most. That scares me. And 'allow this browser to send your orders, it can never withdraw'. What browser? I just want to buy. Well, it is simulated, I press Allow trading."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
