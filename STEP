@@ -1,6 +1,0 @@
-await page.goto('https://app.local-test.invalid/my/limits'); await page.waitForTimeout(8000);
-await t.snap('n-limits-stopped');
-await page.getByRole('button',{name:'Let payments go again'}).click(); await page.waitForTimeout(8000);
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,250);
-await page.setViewportSize({width:1440,height:900});
-return a;
