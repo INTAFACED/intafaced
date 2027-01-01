@@ -374,6 +374,19 @@ test('a round that finds the old version not answering, or its TEST chain replac
   }
 });
 
+// Catches: a stack stopped whole for new start settings behind an open door, a 502 for whoever was on (project-state#6153, 1 January 2027).
+test('a version that brings new start settings is built beside the old one, and the beta says so before it stops', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.settings, 'LOCAL_STACK_USER_VENUE=on\n');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const { io, seen } = fakes(paths);
+  assert.equal((await round(paths, io)).state, 'up');
+  assert.deepEqual(
+    seen.slice(0, 5).map((s) => `${s.step}: ${s.shown}`),
+    ['checkout: app', 'install: app', 'build: app', 'stop: updating', 'launch: updating'],
+  );
+});
+
 // Catches: the beta down after a version that doesn't build (the exam of project-state#5207, 23 December: it started half of it).
 test('a version that does not build never closes the beta: the old one serves until its own files are built again, then restarts', async () => {
   for (const builds of [0, 2]) {

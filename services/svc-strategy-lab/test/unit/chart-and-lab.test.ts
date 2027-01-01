@@ -1,4 +1,5 @@
 import { columns, studyOf } from '@intafaced/conditions';
+import { ownLine, workedOut } from '@intafaced/conditions/own-line';
 import type { Expr } from '@intafaced/strategy-lab-contract';
 import { describe, expect, it } from 'vitest';
 import * as line from '../../src/format/indicators.js';
@@ -37,31 +38,56 @@ const PAIRS: readonly (readonly [study: string, set: readonly number[], at: numb
   ['roc', [9], 0, line.rateOfChange(9)],
 ];
 
+/** Where the two lines the lab gives for a formula and a level differ from the one that is drawn. */
+function differs(lab: Expr, drawn: readonly number[]): string[] {
+  const seen = drawn.slice(SETTLED).toSorted((a, b) => a - b);
+  const wrong: string[] = [];
+  for (const share of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    const level = seen[Math.floor(seen.length * share)]!.toFixed(4);
+    const signal = rulesSignal({
+      kind: 'rules',
+      inputs: [],
+      lines: [],
+      enterLong: line.above(lab, line.num(level)),
+      exitLong: line.below(lab, line.num(level)),
+    });
+    bars.forEach((bar, i) => {
+      const said = signal.next(bar, 'flat'),
+        value = drawn[i]!;
+      if (i < SETTLED || Math.abs(value - Number(level)) < 1e-4 * Math.max(1, Math.abs(value))) return;
+      const isAbove = 'enterLong' in said && said.enterLong;
+      if (isAbove !== value > Number(level)) wrong.push(`${i}: ${value} against ${level}`);
+    });
+  }
+  return wrong.slice(0, 5);
+}
+
 describe('an indicator in the lab and on the chart', () => {
   // Catches: "Hull 9" that is one line on the chart and another in the test of a strategy, so that a rule rings where nobody sees it cross.
   it.each(PAIRS)('%s %j, line %i: is the same number', (id, set, at, lab) => {
     const study = studyOf(id);
     expect(study, id).toBeDefined();
     const drawn = [...study!.run(chart, [...set])[at]!];
-    const seen = drawn.slice(SETTLED).toSorted((a, b) => a - b);
-    const wrong: string[] = [];
-    for (const share of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-      const level = seen[Math.floor(seen.length * share)]!.toFixed(4);
-      const signal = rulesSignal({
-        kind: 'rules',
-        inputs: [],
-        lines: [],
-        enterLong: line.above(lab, line.num(level)),
-        exitLong: line.below(lab, line.num(level)),
-      });
-      bars.forEach((bar, i) => {
-        const said = signal.next(bar, 'flat'),
-          value = drawn[i]!;
-        if (i < SETTLED || Math.abs(value - Number(level)) < 1e-4 * Math.max(1, Math.abs(value))) return;
-        const isAbove = 'enterLong' in said && said.enterLong;
-        if (isAbove !== value > Number(level)) wrong.push(`${i}: ${value} against ${level}`);
-      });
-    }
-    expect(wrong.slice(0, 5)).toEqual([]);
+    expect(differs(lab, drawn)).toEqual([]);
+  });
+
+  // Catches: a formula that draws one line on the chart and means another in a test, in any word of the language. That a formula is an `Expr` the types hold.
+  it.each([
+    'ema(close, 20) - ema(close, 50)',
+    '(highest(high, 20) + lowest(low, 20)) / 2',
+    'rma(change(close, 1), 14) * 3 - -sma(hlc3 - hl2, 9)',
+    'wma(ohlc4, 9) + 2 * atr(14)',
+    'rsi(close[3], 14)',
+    'stdev(close, 20) / sma(close, 20) * 100',
+    'volume / sma(volume, 30)',
+    'max(close, open) - min(close[1], open[1])',
+    'abs(close - open) / (high - low + 0.5)',
+    'close > ema(close, 50) and not (rsi(close, 14) >= 60) or volume < sma(volume, 5) ? close - low : high - close',
+    'sma(crossover(close, sma(close, 9)) ? 1 : crossunder(close, sma(close, 9)) ? 0 - 1 : 0, 7)',
+  ])('draws %s as the lab works it out', (text) => {
+    const read = ownLine(text);
+    if ('wrong' in read) throw new Error(read.wrong);
+    const lab: Expr = read.is;
+    expect(differs(lab, [...workedOut(read.is, chart)])).toEqual([]);
   });
 });

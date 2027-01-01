@@ -9,6 +9,8 @@ import { useHands } from '../parts';
 import { type ChartChoice, Glyph, label, PROFILES, useHorizon } from './Chart';
 import type { Drawing } from './drawings';
 import type { Mark } from './marks';
+import { isFormula, OwnLines, TYPED, useOwnLines } from './OwnLine';
+import { pressed } from './chart-sets';
 import type { SetsProps } from './Sets';
 import type { Stage } from './stage';
 import { INKS, STUDIES } from './studies';
@@ -37,6 +39,8 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
   const markets = val(useFeed(usePlug().markets)) ?? [];
   const word = find.trim().toLowerCase();
   const list = STUDIES.filter((s) => (s.name + ' ' + s.short + ' ' + (s.also ?? '')).toLowerCase().includes(word));
+  const own = useOwnLines(word),
+    put = (studies: ChartChoice['studies']) => set({ studies });
   const traded = TRADED.filter(({ name }) =>
       (name + ' volume profile poc point of control value area vpvr vpsv session day').toLowerCase().includes(word),
     ),
@@ -63,10 +67,14 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
   const [onPrice, below] = (['price', 'lane'] as const).map((on) =>
     list.filter((s) => s.on === on).map((s) => ({ id: s.id as string, do: () => add(s) })),
   ) as [{ id: string; do: () => void }[], { id: string; do: () => void }[]];
-  const hits = [...onPrice, ...traded.map(({ how }) => ({ id: 'traded-' + how, do: () => profile(how) })), ...below].concat(
-      others.map((x) => ({ id: x.id, do: () => against(x.id) })),
-    ),
-    at = Math.min(lit, hits.length - 1);
+  const hits = [
+      ...(word ? own.map((one) => ({ id: one.id, do: () => put(pressed(one, chosen.studies)) })) : []),
+      ...onPrice,
+      ...traded.map(({ how }) => ({ id: 'traded-' + how, do: () => profile(how) })),
+      ...below,
+    ].concat(others.map((x) => ({ id: x.id, do: () => against(x.id) }))),
+    at = Math.min(lit, hits.length - 1),
+    writes = !hits.length && isFormula(word);
   const lamp = (id: string) => (word && hits[at]?.id === id ? ' lit' : '');
   return (
     <>
@@ -95,10 +103,14 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
               hits[at]!.do();
             }
           }}
+          form={TYPED}
           aria-activedescendant={word && hits[at] ? 'hit-' + hits[at]!.id : undefined}
         />
       </div>
-      {!word && <MySets studies={chosen.studies} put={(studies) => set({ studies })} />}
+      {!word && <MySets studies={chosen.studies} put={put} />}
+      {(!word || own.length > 0 || writes) && (
+        <OwnLines lines={own} studies={chosen.studies} put={put} find={find.trim()} lit={(word && hits[at]?.id) || null} />
+      )}
       {(['price', 'lane'] as const).map((on) => {
         const those = list.filter((s) => s.on === on);
         return (
@@ -164,7 +176,7 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
           })}
         </>
       )}
-      {!list.length && !traded.length && !others.length && <p className="pad muted">No matches.</p>}
+      {!hits.length && !writes && <p className="pad muted">No matches.</p>}
     </>
   );
 }

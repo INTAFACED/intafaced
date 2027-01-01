@@ -10,7 +10,7 @@ import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { cash, pct, plain, priced, tone, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
-import { alike, onto, setsOf, words } from '../desk/chart/chart-sets.ts';
+import { alike, isOn, ownIn, pressed, setsOf, words } from '../desk/chart/chart-sets.ts';
 import { NONE, SHAPES, type Drawing, type Drawings, type Shape, type Shelf } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark as Line } from '../desk/chart/marks.ts';
@@ -547,7 +547,9 @@ export function StudyMenu({ choice, set }: MenuProps): JSX.Element {
       tick(4);
       set(withStudies(studies));
     },
-    others = now.filter((u) => !OFFERED.some(([id, p]) => same(u, id, p)));
+    others = now.filter(
+      (u) => !OFFERED.some(([id, p]) => same(u, id, p)) && !sets.some((one) => ownIn(one) && one.studies[0]!.id === u.id),
+    );
   const dot = (u: Used | undefined, id: string): JSX.Element => {
     const s = studyOf(id);
     return <i style={{ background: plotInk[u?.ink ?? s?.traces[0]?.ink ?? 'pale'] }} />;
@@ -559,11 +561,12 @@ export function StudyMenu({ choice, set }: MenuProps): JSX.Element {
           <p>Your sets</p>
           <div className="st-sets">
             {sets.map((one) => {
-              const on = alike(one.studies, now);
+              const on = isOn(one, now),
+                own = ownIn(one);
               return (
-                <button key={one.id} type="button" aria-pressed={on} onClick={() => put(on ? [] : onto(one))}>
+                <button key={one.id} type="button" aria-pressed={on} onClick={() => put(on && !own ? [] : pressed(one, now))}>
                   <b>{one.name}</b>
-                  <small>{words(one)}</small>
+                  {own?.text === one.name ? null : <small>{own?.text ?? words(one)}</small>}
                 </button>
               );
             })}

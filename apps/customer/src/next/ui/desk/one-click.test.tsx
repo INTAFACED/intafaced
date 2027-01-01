@@ -359,7 +359,15 @@ describe('one-click trading', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ atOnce: true, draft: { kind: 'market', price: '100.55', size: { in: 'base', amount: '5' } } });
     expect(said()).toContain('Bought 5 X at 100.06');
-    expect(said()).toContain('This press sent nothing');
+    expect(said()).toMatch(/stop [\d.]+\. This press sent nothing\./);
+    expect(button('Take it back')).toBeUndefined();
+    // Only part of it got in before the worst price: what is missing is said, and nothing of it is waiting.
+    answers = async () => ({ result: 'accepted', filled: '2', price: '100.50', orders: [], protected: true });
+    await later(1_100);
+    await click(key());
+    await later(100);
+    expect(sent).toHaveLength(2);
+    expect(said()).toContain('Bought 2 X at 100.50. The rest wasn’t filled: the price went past 100.55');
     expect(button('Take it back')).toBeUndefined();
   });
 
