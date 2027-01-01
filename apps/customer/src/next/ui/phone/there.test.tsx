@@ -148,7 +148,7 @@ it('counts an order that opens a trade before that price, and only once it fills
     ),
   );
   expect(at('0.72')).toContain('$985.02');
-  expect(at('0.72')).toContain('Your open order fills on the way, and its stop closes it.');
+  expect(at('0.72')).toContain('Your open order fills on the way, and its stop loss closes it.');
   expect(at('0.69')).toContain('fills on the way and is liquidated at 0.7405.');
   expect(at('0.78')).not.toContain('Everything you’d have');
   act(() => root.unmount());

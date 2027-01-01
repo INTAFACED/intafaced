@@ -568,6 +568,20 @@ describe('what happened while somebody was away', () => {
         params,
       }),
     );
+  // Catches: "Tell us how it went" under which nothing can be told.
+  it('opens the letter that it asks about', () => {
+    const asks = partial<Notification>({
+      id: 'n',
+      kind: 'support.rate_request',
+      title: 'How did we do?',
+      body: 'Your support request was resolved. Tell us how it went.',
+      severity: 'info',
+      readAt: null,
+      createdAt: '2026-12-24T10:00:00Z',
+      params: { ticketId: 'the-letter' },
+    });
+    expect(messageOf(asks)).toMatchObject({ about: 'support', letter: 'the-letter' });
+  });
   // Catches: a stop told as an ordinary order, or an amount that isn't the one that was filled.
   it('tells a fill with its own figures, and a stop as a stop', () => {
     expect(fill({ symbol: 'BTC-PERP', side: 'buy', qty: '0.00125', price: '96250.5' })).toMatchObject({

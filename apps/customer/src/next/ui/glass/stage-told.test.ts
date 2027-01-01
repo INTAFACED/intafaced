@@ -798,7 +798,7 @@ it('names what really fills, says that fees are not in it, and what can’t be r
     'what if btc falls 10%',
     false,
   );
-  expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your target at 45,410');
+  expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your take profit at 45,410');
   expect(told?.foot).toContain('before fees');
   const unsure = asked(at({ unsure: true, positions: [{ market: 'BTC-PERP', profit: '0', ends: null }] }), 'what if btc rises 30%', false);
   expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Liquidation', text: 'can’t be ruled out' }));
@@ -1109,9 +1109,9 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   const both = plug('9993', [order('sell', '0.95', '9993')], '0.65');
   it('a stop and a target end it on the way', () => {
     expect(title(both, 'what if xrp falls to 0.50')).toBe('If XRP falls 38%, you lose $1,498.95');
-    expect(words(both, 'what if xrp falls to 0.50')).toContain('Your 9,993 XRP, sold at your stop at 0.6500: −$1,498.95');
+    expect(words(both, 'what if xrp falls to 0.50')).toContain('Your 9,993 XRP, sold at your stop loss at 0.6500: −$1,498.95');
     expect(title(both, 'what if xrp rises to 1')).toBe('If XRP rises 25%, you make $1,498.95');
-    expect(words(both, 'what if xrp rises to 1')).toContain('Your 9,993 XRP, sold at your target at 0.9500: +$1,498.95');
+    expect(words(both, 'what if xrp rises to 1')).toContain('Your 9,993 XRP, sold at your take profit at 0.9500: +$1,498.95');
   });
   it('a buy that waits is told with its condition, and where it isn’t reached that is told', () => {
     const waiting = plug(null, [order('buy', '0.65', '153')]);

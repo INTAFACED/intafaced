@@ -209,6 +209,12 @@ export function Top({ face, name, sub, market }: { face: ReactNode; name: string
     </div>
   );
 }
+/** Somebody's first order is a purchase to them, so these are what they buy and never what it may lose. */
+const FIRST_AMOUNTS = [
+  ['$100', '100'],
+  ['$500', '500'],
+  ['$1,000', '1000'],
+] as const;
 /** What the amount means: what the trade is worth, or what it may lose. */
 type Basis = 'worth' | 'risk' | 'loss';
 const By = ({ on, turn, offer, coins }: { on: Basis; turn(to: Basis): void; offer: boolean; coins: boolean }): JSX.Element => (
@@ -644,14 +650,20 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     [chosen, count] = useState<Basis | null>(
       was ? was.by : page.risk !== undefined ? 'risk' : page.amount !== undefined || page.stop !== undefined ? 'worth' : null,
     ),
-    by = chosen === 'risk' && preference.enabled ? 'loss' : (chosen ?? (preference.preferred === 'loss' ? 'loss' : 'worth'));
+    by =
+      chosen === 'risk' && preference.enabled
+        ? 'loss'
+        : (chosen ?? (preference.preferred === 'loss' && !preference.first ? 'loss' : 'worth'));
+  // Their history is read again while the form is open, and a late answer must not rebuild it under their thumb.
+  const [begins, begin] = useState(false);
+  if (preference.first && !begins) begin(true);
   /** A sentence says dollars, and so does an amount that was kept without a word of what it counts. Null: nobody chose. */
   const [chosenCoins, countCoins] = useState<boolean | null>(
       was && (was.text || was.coins) ? !!was.coins : page.amount === undefined ? null : false,
     ),
     coins = by === 'worth' && (chosenCoins ?? preference.preferred === 'base'),
     [post, postOnly] = useState(was?.post ?? false);
-  const [details, expand] = useState(false);
+  const [opened, expand] = useState<boolean | null>(null);
   const body = useRef<HTMLDivElement>(null);
   function changeStop() {
     expand(true);
@@ -690,6 +702,19 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     /** Money left trading: their usual size made smaller, to press. Under a loss it would be another kind of amount. */
     smaller = usual.smaller && m && cmp(usual.smaller.next, leastOf(m)) >= 0 ? usual.smaller : null,
     byLoss = by === 'loss' && !against,
+    /** The first order asks what it buys. Its stop and what that loses stand in one sentence, and the rest behind Details. */
+    asksWorth = begins && by === 'worth' && !coins && !less && !same,
+    /** What came along from a sentence or an unsent order is never hidden. */
+    more = !!(
+      page.at ||
+      page.when ||
+      page.stop ||
+      page.target ||
+      (page.lever && page.lever !== 1) ||
+      (was && (was.kind !== 'now' || was.stop || was.target || was.targets.length || was.spread || (was.lever && was.lever !== '1')))
+    ),
+    details = opened ?? (asksWorth && more),
+    simple = (byLoss || asksWorth) && !details,
     picked = readMargin(saved.is === 'known' ? saved.value?.[market] : undefined),
     terms =
       m &&
@@ -843,6 +868,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       const sum = riskOf(account, of);
       return sum && cash(sum);
     };
+  const firsts = asksWorth && free ? FIRST_AMOUNTS.filter(([, x]) => cmp(x, free) <= 0) : [];
   const size: Size | null = byRisk
     ? risk
       ? { in: 'risk', amount: risk }
@@ -919,9 +945,17 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
   const loss = reviewStop(proposed, v).makes;
   const lossLine =
-    byLoss && !trouble && m && v?.size && loss && stopAt ? (
+    (byLoss || asksWorth) && !trouble && m && v?.size && loss && stopAt ? (
       <LossLine side={side} size={many(v.size, 8)} coin={m.base} at={priced(m, stopAt)} cost={cash(noLess(abs(loss)))} edit={changeStop} />
     ) : null;
+  const firstLine = !asksWorth
+    ? null
+    : (lossLine ??
+      (!amount && !share && stopAt && stopAt !== 'none' && m ? (
+        <>
+          {stopCap(side)} {priced(m, stopAt)}. {youCanUse(account, free)}.
+        </>
+      ) : null));
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...marks.filter((x) => x.kind !== 'stop' && x.kind !== 'target'),
@@ -984,7 +1018,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   };
   return (
     <>
-      <div ref={body} className="sh-body" data-loss={byLoss ? (details ? 'details' : 'simple') : undefined}>
+      <div ref={body} className="sh-body" data-loss={byLoss || asksWorth ? (simple ? 'simple' : 'details') : undefined}>
         <Top
           face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
           name={`${up ? 'Long' : 'Short'} ${a?.name ?? id}`}
@@ -1019,6 +1053,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             {m && stopAt && stopAt !== 'none' ? `, ${priced(m, stopAt)}` : null}
           </div>
         )}
+        {asksWorth && <div className="lossQuestion">{up ? 'How much to buy' : 'How much to short'}</div>}
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : coins ? 'Size' : 'Worth'}
           unit={coins ? (m?.base ?? '') : '$'}
@@ -1032,6 +1067,16 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           }}
           share={part_ ?? share}
           pick={pick}
+          {...(asksWorth && firsts.length
+            ? {
+                shares: firsts,
+                fills: firsts.find(([, x]) => x === text)?.[0] ?? null,
+                pick: (x: string | null, word?: string) => {
+                  pick(null);
+                  if (word && x) set(x);
+                },
+              }
+            : {})}
           {...(against ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} coins={coins} /> })}
           {...(byRisk
             ? {
@@ -1048,7 +1093,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           means={byRisk ? (risk ? cash(risk) : null) : coins ? (v?.size ? many(v.size) : null) : v?.value ? cash(v.value) : null}
           wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
-        {by === 'worth' && !coins && usual.place && (
+        {by === 'worth' && !coins && !asksWorth && usual.place && (
           <SmallerLine
             of={smaller}
             on={!!smaller && !!amount && cmp(amount, smaller.next) === 0}
@@ -1062,12 +1107,12 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             }}
           />
         )}
-        {byLoss && (
+        {(byLoss || asksWorth) && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
             Details
           </button>
         )}
-        {canSpread && m && (!byLoss || details || slips !== null) && (
+        {canSpread && m && (!simple || slips !== null) && (
           <SpreadField
             market={m}
             mark={mark ?? null}
@@ -1337,6 +1382,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             <span className="warn">{stuck}</span>
           ) : byLoss && impactNotice ? null : byLoss ? (
             <span className="lossSummary">{lossLine}</span>
+          ) : firstLine ? (
+            <span className="lossSummary">{firstLine}</span>
           ) : (
             <>{youCanUse(account, free)}</>
           )
@@ -1346,6 +1393,8 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             stuck
           ) : byLoss && impactNotice ? null : byLoss ? (
             <span className="lossSummary">{lossLine}</span>
+          ) : firstLine ? (
+            <span className="lossSummary">{firstLine}</span>
           ) : !v ? null : less ? (
             v.earns ? (
               <>

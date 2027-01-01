@@ -2377,9 +2377,12 @@ live/money/tax-file.ts
   =halves → funding
   =left → sub#0:left | sub#1:share
   =many → took | many
+  =older → fee
   =parts → fee | took
   =plus → add#0:sum | add#1:value
   =rated → rate
+  =unknownFee → took.fee | took | fee
+  =unknownNet → net | funding
   =worth → rate
   Amount → many
   Coins you sold, before fees → gain
@@ -2388,7 +2391,7 @@ live/money/tax-file.ts
   Ended → closed ×2 | funding ×2 | fees ×2
   Entry → entry
   Exit → exit
-  Fees → add#0:fee | add#1:fees | fees
+  Fees → took.fee | took | fee | fees ×2
   Funding → funding ×2
   Futures, before funding and fees → closed
   Net result → sub#0:app | sub#1:listed
@@ -8985,6 +8988,7 @@ ui/first/book.tsx
   =project → change
   =put → value
   =row → result
+  =shared → borrowed
   =slide → max#1:min·20 | round#0:left
   =then → add#0:total | add#1:change
   =there → value
@@ -12084,6 +12088,7 @@ ui/phone/forms.tsx
   =canSpread → borrowed
   =changed → changed ×3
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
+  =firstLine → stopAt
   =froms → from
   =give → noBetter#0:mul·floor | mul#0:base ×2 | mul#1:share ×2 | mul·floor
   =hasSafeTarget → target ×4
@@ -12095,6 +12100,7 @@ ui/phone/forms.tsx
   =m → risk
   =mark → mark ×5
   =mine → amount
+  =more → stop ×2 | target ×2 | lever ×4 | spread
   =nextVal → safeQuote | safeBase
   =over → size
   =part → min#0:div·ceil | div#0:typed | div#1:size
@@ -15059,7 +15065,7 @@ live/money/spared.ts → 1 | 5
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
 live/money/statements.ts → 16 | 7
-live/money/tax-file.ts → 1 | 5
+live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 133 | 40
 live/money/unlisted.ts → 13 | 1
@@ -15211,19 +15217,22 @@ live/you/account.feature.ts → 0 | 1
 live/you/acts.ts → 1 | 0
 live/you/answers.ts → 5 | 0
 live/you/can.ts → 2 | 0
+live/you/closing.feature.ts → 0 | 2
 live/you/closing.ts → 0 | 2
 live/you/facts.ts → 2 | 4
 live/you/inbox.ts → 16 | 1
 live/you/index.ts → 3 | 0
 live/you/later.ts → 0 | 2
-live/you/letters.ts → 0 | 5
+live/you/letters.ts → 0 | 6
 live/you/lock.ts → 2 | 4
+live/you/my-data.ts → 0 | 1
 live/you/notices.feature.ts → 0 | 1
 live/you/orders.ts → 12 | 14
 live/you/parts.ts → 0 | 15
 live/you/reads.ts → 0 | 1
 live/you/sign-in-lock.feature.ts → 1 | 1
 live/you/somebody-got-in.feature.ts → 0 | 1
+live/you/support.feature.ts → 0 | 1
 live/you/telling-sends.ts → 0 | 5
 live/you/telling-words.ts → 2 | 0
 live/you/told.ts → 0 | 1
@@ -15641,7 +15650,8 @@ ui/you/kept/unwarned.tsx → 0 | 2
 ui/you/kept/which.tsx → 4 | 0
 ui/you/left.ts → 27 | 14
 ui/you/left.tsx → 9 | 20
-ui/you/letters.tsx → 4 | 2
+ui/you/letters.tsx → 6 | 2
+ui/you/my-data.tsx → 0 | 1
 ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 2
 ui/you/parts.tsx → 15 | 12

@@ -18,6 +18,7 @@ import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
 import { Friend, HandOver, Helping, IfOpen, isKept, KeptRoom, State } from './kept/index.tsx';
 import { Letter, Letters } from './letters.tsx';
+import { MyData } from './my-data.tsx';
 import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { WhatIsLeft } from './left.tsx';
@@ -155,6 +156,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                     <Letters go={go} />
                   ) : act.do === 'letter' ? (
                     <Letter id={act.id ?? ''} go={go} />
+                  ) : act.do === 'my data' ? (
+                    <MyData />
                   ) : act.do === 'dollars' ? (
                     <Begin />
                   ) : isKept(act) ? (

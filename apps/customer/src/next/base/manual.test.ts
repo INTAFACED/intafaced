@@ -35,8 +35,12 @@ it('answers anew when the pages come after the words', async () => {
   c.open();
   c.type('what is a trailing stop');
   expect(c.read().rows[0]?.note ?? '').not.toContain('A trailing stop does the same');
+  const { c: named } = box(true);
+  named.open();
+  named.type('What is your money doing?');
   await bringManual();
   await vi.waitFor(() => expect(c.read().rows[0]!.note).toContain('A trailing stop does the same'));
+  await vi.waitFor(() => expect(named.read().rows[0]!.id).toBe('place:manual-money'));
 });
 
 // Catches: a question about a word that Search leaves without an answer, or whose answer doesn't lead on to the page.

@@ -391,6 +391,19 @@ it('every answer of our services tells the names that are in it', async () => {
   expect(own('Late Opening')).toBe('Late Opening');
   names.forgetTyped();
 });
+// Catches: one half of a what-if answer staying English beside the other, or a buy on the way said as a sale.
+it('what a move of prices reaches has its Spanish, with take profit and stop loss as they stand', () => {
+  for (const [en, es] of [
+    ['BTC take profit 61,000', 'take profit de BTC a 61,000'],
+    ['BTC you own, take profit 61,000', 'BTC que tienes, take profit 61,000'],
+    ['BTC take profit at 61,000', 'take profit de BTC a 61,000'],
+    ['XRP buy at 0.76, stop loss at 0.7372', 'Compra de XRP a 0.76, stop loss a 0.7372'],
+    ['XRP sell 0.76, take profit 0.7', 'XRP, vender 0.76, take profit 0.7'],
+    ['Your take profit closes it on the way, at 61,000.', 'Tu take profit la cierra en el camino, a 61,000.'],
+    ['From now · before fees · take profit at 61,000', 'Desde ahora · antes de comisiones · take profit en 61,000'],
+  ] as const)
+    expect(said(en)).toBe(es);
+});
 it('the line under an invoice on Pay has its Spanish', () => {
   expect(said('Pay it from your wallet.')).toBe('Págala desde tu billetera.');
 });

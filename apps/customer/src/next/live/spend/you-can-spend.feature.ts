@@ -2,7 +2,7 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'You can spend',
-  called: ['spendable', 'how much can i spend', 'spending money'],
+  called: ['spendable', 'how much can i spend', 'spending money', 'available to spend'],
   for: 'Says how much can be spent now without touching a trade, a bill or safe money.',
   never: [
     'It is asked again when the payment is made, even if the figure looks the same.',
@@ -14,18 +14,24 @@ export default {
   reads: ['balance', 'position', 'protection', 'order', 'price'],
   changes: ['spendable'],
   on: { desktop: 'apps/customer/src/next/ui/spend/glass.tsx', phone: 'apps/customer/src/next/ui/spend/phone.tsx' },
+  decides: ['goesNow', 'spendNow', 'pocketsOf', 'spendable'],
   code: [
     'packages/spendable/src',
-    'apps/customer/src/next/live/spend/index.ts',
+    'packages/spendable/src/pockets.ts#spendable',
+    'apps/customer/src/next/live/spend/index.ts#pocketsOf',
     'apps/customer/src/next/live/spend/follows.ts',
     'apps/customer/src/next/live/spend/plug.ts',
     'apps/customer/src/next/live/money/spared.ts',
-    'apps/customer/src/next/base/spend-now.ts',
+    'apps/customer/src/next/base/spend-now.ts#goesNow',
+    'apps/customer/src/next/base/spend-now.ts#spendNow',
+    'apps/customer/src/next/base/can-spend.ts#canSpend',
     'apps/customer/src/next/ui/spend/said.ts',
     'apps/customer/src/next/ui/spend/glass.tsx',
     'apps/customer/src/next/ui/spend/phone.tsx',
   ],
   proof: [
+    'packages/spendable/src/pockets.test.ts',
+    'apps/customer/src/next/base/spend-now.test.ts',
     'apps/customer/src/next/ui/spend/one-figure.test.tsx',
     'apps/customer/src/next/live/spend/spend.test.ts',
     'apps/customer/src/next/live/spend/follows.test.ts',

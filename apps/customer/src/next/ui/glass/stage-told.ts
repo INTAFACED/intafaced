@@ -14,7 +14,7 @@ import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../..
 import { coverAll, forAll, openPart } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { metNoun, stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
 import { alsoNow, alsoWords, sortsOf, tradesItself, walkBeside } from '../../base/also.ts';
@@ -1869,11 +1869,11 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     ownEnds = !sold.length
       ? ''
       : sold.at(-1)!.ends
-        ? `, sold at your ${sold.at(-1)!.ends} at ${said(sold.at(-1)!)}`
-        : `, after ${sold.map((o) => `your ${o.what === 'stop' ? 'stop' : 'sale'} at ${said(o)} sells ${many(o.size, 5)}`).join(' and ')}`,
+        ? `, sold at your ${metNoun(sold.at(-1)!.ends!, 'coin')} at ${said(sold.at(-1)!)}`
+        : `, after ${sold.map((o) => `your ${o.what === 'stop' ? metNoun('stop', 'coin') : 'sale'} at ${said(o)} sells ${many(o.size, 5)}`).join(' and ')}`,
     end = (m: string): string => {
       const q = w.ends.find((one) => one.market === m),
-        met = (q?.met ?? []).map((o) => `your ${o.what} at ${priced(marketsBy(plug).get(m) ?? null, o.price)}`);
+        met = (q?.met ?? []).map((o) => `your ${metNoun(o.what)} at ${priced(marketsBy(plug).get(m) ?? null, o.price)}`);
       // Where an order fills first, the stop or the target closes only what that one left.
       return met.length
         ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then liquidation' : ''}`

@@ -6,7 +6,7 @@ import { someRead } from '../../base/known.ts';
 import { useCopiedAt } from '../first/reading.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { metNoun, stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
@@ -545,14 +545,14 @@ function Told({
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
             at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price,
-            endWord = e.ends === 'liquidation' ? 'liquidated' : e.ends === 'stop' ? stopNoun(p?.side) : e.ends;
+            endWord = e.ends === 'liquidation' ? 'liquidated' : metNoun(e.ends!, p?.side);
           return line(`${name(e.market)} ${endWord} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`, ifClosed(e));
         }),
         ...i.opened.map((o) =>
           o.profit === null
             ? `${name(o.market)}, the waiting order isn’t counted~~~dim`
             : line(
-                `${name(o.market)} ${o.met.map((x) => `${x.what} ${priced(marketsBy(plug).get(o.market) ?? null, x.price)}`).join(', ')}`,
+                `${name(o.market)} ${o.met.map((x) => `${metNoun(x.what)} ${priced(marketsBy(plug).get(o.market) ?? null, x.price)}`).join(', ')}`,
                 o.profit,
               ),
         ),
@@ -560,8 +560,8 @@ function Told({
           const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
             last = c.met.at(-1)!;
           return c.ends
-            ? [line(`${c.asset} you own, ${c.ends === 'stop' ? 'stop loss' : c.ends} ${priced(m, last.price)}`, c.change)]
-            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what === 'stop' ? 'stop loss' : x.what} ${priced(m, x.price)} fills~~~`);
+            ? [line(`${c.asset} you own, ${metNoun(c.ends, 'coin')} ${priced(m, last.price)}`, c.change)]
+            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${metNoun(x.what, 'coin')} ${priced(m, x.price)} fills~~~`);
         }),
         ...i.stopped.map((x) =>
           line(

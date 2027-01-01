@@ -28,6 +28,8 @@ export interface Feature {
   readonly on: { readonly desktop: string; readonly phone: string };
   /** Where to start reading: a path from the root of the repository, or `path#name` for something inside it. */
   readonly code: readonly string[];
+  /** Function names from code's path#name entries that make a decision, as distinct from callers and screens. */
+  readonly decides?: readonly string[];
   /** Exact names in the code that belong to it alone. The command looks up where they stand at that moment. */
   readonly marks?: readonly string[];
   /** The tests and walks that guard it. */
