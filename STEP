@@ -1,3 +1,2 @@
-const g = globalThis.mem; const s = ()=>new Promise(r=>setTimeout(r,8000));
-await g.getByRole('button',{name:'Use a new wallet with $600'}).dispatchEvent('click'); await s();
-print((await g.locator('body').innerText()).slice(100,1200)); print(await kit.pressable(g));
+const g = globalThis.mem; await new Promise(r=>setTimeout(r,15000));
+print((await g.locator('body').innerText()).slice(200,1200)); print(await kit.pressable(g));
