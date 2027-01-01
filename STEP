@@ -1,19 +1,6 @@
-globalThis.who3 = kit.freshTester();
-const q = globalThis.t3 = await kit.another('laptop', 'third'), p = q.page;
-await p.getByRole('button', { name: 'Your account' }).click();
-await p.getByRole('button', { name: 'Sign out', exact: true }).last().click();
-await p.waitForTimeout(2000);
-await p.getByRole('button', { name: 'Sign out', exact: true }).last().click();
-await p.waitForTimeout(4000);
-await kit.signUp(q, globalThis.who3);
-await p.waitForTimeout(5000);
-await p.getByRole('button', { name: 'Skip' }).click().catch(()=>{});
+const q = globalThis.t3, p = q.page;
+await q.snap('23-third');
 await q.go('/money');
 await p.waitForTimeout(3000);
-await p.getByRole('button', { name: 'Buy' }).first().click();
-await p.getByRole('textbox', { name: /You pay/ }).fill('1000');
-await p.waitForTimeout(1500);
-const allow = p.getByRole('button', { name: /^Allow trading/ });
-if (await allow.count()) { await allow.click(); await p.waitForTimeout(6000); }
-await q.snap('23-third-buy');
-return await kit.pressable(p);
+await q.snap('24-third-money');
+return (await kit.pressable(p)).slice(0,700);
