@@ -591,6 +591,15 @@ export default {
     'Tu orden sí llegó al exchange y se canceló: {size} {coin} a {price}. No se compró nada.',
   'Your order did reach the exchange and was cancelled: {size} {coin} at {price}. Nothing was sold.':
     'Tu orden sí llegó al exchange y se canceló: {size} {coin} a {price}. No se vendió nada.',
+  'Your own limit': 'Tu propio límite',
+  'Your daily limit held back your {coin} long of {cash} at {price}.': 'Tu límite diario frenó tu long de {coin} de {cash} a {price}.',
+  'Your daily limit held back your {coin} short of {cash} at {price}.': 'Tu límite diario frenó tu short de {coin} de {cash} a {price}.',
+  'You were done for now, so your {coin} long of {cash} at {price} didn’t go out.':
+    'Habías terminado por ahora, así que tu long de {coin} de {cash} a {price} no salió.',
+  'You were done for now, so your {coin} short of {cash} at {price} didn’t go out.':
+    'Habías terminado por ahora, así que tu short de {coin} de {cash} a {price} no salió.',
+  'The price is now {cash} higher for it.': 'El precio está ahora {cash} más alto para esa orden.',
+  'The price is now {cash} lower for it.': 'El precio está ahora {cash} más bajo para esa orden.',
   'Your stop loss bought back at {price}.': 'Tu stop loss recompró a {price}.',
   'Your stop loss sold at {price}.': 'Tu stop loss vendió a {price}.',
   'The price is now {cash} higher for your {size} {coin}.': 'El precio está ahora {cash} más alto para tus {size} {coin}.',

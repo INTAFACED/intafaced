@@ -913,6 +913,7 @@ live/index.ts
   .change → change
   .coin → value ×3
   .copyAccount → value
+  .count → value
   .crossAvailable → crossAvailable.value | crossAvailable
   .decimals → value ×2 | value.decimals
   .everything → everything
@@ -923,12 +924,14 @@ live/index.ts
   .lastPicture → keep
   .lastRisk → value
   .lends → owed
-  .loss → loss
+  .loss → loss | value
   .mayLeave → free
   .other → other
   .ownRule → value
+  .pause → value
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
+  .rules → loss
   .safeMoneyTarget → value.target | value
   .sale → sale
   .send → sale | size.amount | size
@@ -1077,6 +1080,18 @@ live/lines/day.ts
   safeMoneyOf() → bills.value | safeMoney
   usd() money#0 → up
   usd() → money·
+live/lines/held-back.ts
+  .size → size
+  .value → value.mark | value
+  =asked → price | size
+  =by → sub#0:now | sub#1:from | sub#0:from | sub#1:now
+  =from → value.mark | value
+  =isPlain → spread
+  =market → value
+  =one → value
+  =size → size
+  The price is now # → by
+  at $# → then
 live/lines/leave.ts
   .amount → cost
   .coveredShare → size
@@ -9748,6 +9763,7 @@ ui/glass/home.tsx
   =gone → size
   =happened → plain#0:words
   =k → borrowed.cents | borrowed
+  =leaving → leaving
   =lengthOf → leverage | value
   =lines → amount
   =list → volume ×3 | abs#0:move ×2
@@ -9782,6 +9798,7 @@ ui/glass/home.tsx
   shareAt() → toFixed·1 | sum
   was=<Then → value
   …Unknown projected → profit
+  …late → face
   …worth then → value
 ui/glass/if-asked.ts
   useAskedMove() → current.ask
@@ -11982,20 +11999,24 @@ ui/phone/home.tsx
   =gone → size
   =had → amount | add#0:a | add#1:b
   =ids → size | percent
+  =leaving → leaving
   =made → add#0:a | add#1:b
   =may → target
   =mine → day
   =more → cash
+  =oneLineMode → next.wallet
   =open → account.openProfit
   =p → leverage | size | value | pct·1 | share | stop.trigger | stop ×2 | stop.covers
   =projected → result ×2
   =rest → needs
+  =shut → next.wallet
   =start → volume
   =sum → add#0:a | add#1:b | v
   =trades → size | value ×2
   =trim → v | plus
   =useLines → amount
   =v → made
+  =walk → next.wallet
   =wideOf → min·124 | min#1:max·64 | max#0:value | max#1:leverage
   =worth → add#0:a | add#1:b
   =worthOf → value
@@ -12006,6 +12027,7 @@ ui/phone/home.tsx
   b=<Line → value ×4 | borrowed.cents | borrowed | worth ×2 | add#0:worth | add#1:more | profit | pct·1 | share
   className=<span → change | change24h | result.profit | result | openProfit | share ×2 | profit | brings
   d=<Line → change | change24h | pct·1 ×2 | share ×2 | brings
+  face=<Line → face
   lever=<Then → leverage
   mid=<Line → price | made
   mid=All your coins Other coins → rest
@@ -14689,7 +14711,7 @@ live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 13
-live/index.ts → 23 | 17
+live/index.ts → 26 | 17
 live/lab/index.ts → 13 | 2
 live/lab/numbers.ts → 5 | 0
 live/lab/said.ts → 0 | 13
@@ -14699,6 +14721,7 @@ live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
 live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
+live/lines/held-back.ts → 3 | 0
 live/lines/leave.ts → 31 | 11
 live/lines/live.ts → 15 | 2
 live/lines/of-now.ts → 3 | 2
