@@ -16,4 +16,5 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 await off();
-await err('what if', async () => { await P.getByRole('button', { name: /What if I/ }).first().click(); await P.waitForTimeout(6000); await t.snap('replay'); return P.url() + ' ' + (await sq(P.locator('body'))).slice(0, 2500); });
+await err('dismissed what if?', async () => { await t.snap('c13'); return (await led()).slice(0, 500); });
+await err('ask replay', async () => { const x = await t.ask('replay my last trade'); await P.keyboard.press('Enter'); await P.waitForTimeout(6000); await t.snap('replay'); return x + ' ==> ' + P.url() + ' ' + (await sq(P.locator('body'))).slice(0, 2500); });
