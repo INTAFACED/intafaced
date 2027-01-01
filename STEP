@@ -1,3 +1,5 @@
 const q = globalThis.q;
-const money = await q.locator('body').innerText();
-return money.replace(/0x[0-9a-fA-F….]{6,}/g,'0x…').slice(0,1900);
+const read = async () => { const s = await q.locator('body').innerText(); const i = s.indexOf('Month by month'); return s.slice(i, i+160).replace(/\n+/g,' | '); };
+const out = [];
+for (let n=0;n<4;n++) { await q.waitForTimeout(30000); out.push(await read()); }
+return out;
