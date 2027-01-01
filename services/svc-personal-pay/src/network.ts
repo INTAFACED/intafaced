@@ -11,6 +11,8 @@ import {
   payTogetherDeployment,
   walletCardAddress,
   walletCardDeployment,
+  moreCardsAddress,
+  moreCardsDeployment,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -117,6 +119,8 @@ export class Network {
   readonly card: Address;
   /** Puts a payment in with a part of it out of savings. */
   readonly together: Address;
+  /** For one purchase, and shared. */
+  readonly moreCards: Address;
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
     byHash: (blockHash) => this.client.getBlock({ blockHash }),
@@ -130,6 +134,7 @@ export class Network {
     this.pay = payOnceAddress(at.token, at.house ?? undefined);
     this.card = walletCardAddress(this.pay);
     this.together = lowerHex(payTogetherAddress(this.pay));
+    this.moreCards = moreCardsAddress(this.pay);
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
@@ -178,6 +183,10 @@ export class Network {
             : []),
           { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } },
           ...(together ? [{ at: this.together, making: { to: DEPLOYER, data: payTogetherDeployment(this.pay) } }] : []),
+          // After the one that it asks for its dollars when it is made.
+          ...(practice && this.at.house === PRACTICE_HOUSE
+            ? [{ at: this.moreCards, making: { to: DEPLOYER, data: moreCardsDeployment(this.pay) } }]
+            : []),
         ]),
   ];
   spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));

@@ -762,6 +762,32 @@ live/fill-result.ts
   =adjustment → settlementAdjustment
   =gross → realisedPnl
   settledOf() → add#0:gross | add#1:amount
+live/follow/shape.ts
+  .anyway → soFar ×2
+  .at → progress.percent
+  .before → progress.before
+  .began → began
+  .between → short
+  .bitcoin → bitcoin
+  .cannot → short
+  .dollars → dollars
+  .elsewhere → elsewhere
+  .enough → enough
+  .few → unknown | short
+  .from → from ×4
+  .funding → paid.funding
+  .gain → gain
+  .inBitcoin → inBitcoin
+  .least → least
+  .left → left ×2
+  .part → sharpest.part
+  .percent → progress.percent ×2
+  .says → says
+  .short → short
+  .soFar → soFar ×2
+  .unknown → unknown
+  .verdict → short
+  .worth → worth
 live/from-wallet/index.ts
   .about → about | buy.decimals | buy
   .after → max#0:number
@@ -2952,6 +2978,7 @@ live/orders/engine.ts
   .preview → difference
   .price → price ×3
   .quantity → size
+  .rows → spread
   .sent → sent
   .size → size ×5
   .sum → sum
@@ -3269,7 +3296,6 @@ live/orders/names.ts
 live/orders/over-time.ts
   .filled → filled
   .size → amount
-  =forReview → value
   =piecesIn → value ×2
 live/orders/plan.ts
   # of → size ×2
@@ -4772,6 +4798,9 @@ live/rooms/card/checkout.ts
 live/rooms/card/index.ts
   .left → data.left
   .limit → limit
+live/rooms/card/more.ts
+  =alone → done
+  moreChoices() cmp#0 → limit
 live/rooms/card/notices.ts
   $# for bills isn’t set asid → waiting
 live/rooms/card/sale.ts
@@ -5831,6 +5860,7 @@ ui/columns/home.tsx
   shareText() tenthsText#2 → whole
   soon() someRead#0 → waits
   soon() sort#0 → near ×2
+  soon() → ideas
   split() → add#0:asset | value | cents
   stop → stop
   swapped() cash#0 → usd
@@ -5839,6 +5869,7 @@ ui/columns/home.tsx
   target → target
   tradeAhead() → target.ahead | target
   useOtherLines() map#0 → price ×2 | on.says | amount | each | stop.trigger | stop ×2 | stop.covers | failed.stop
+  useOtherLines() stringify#0 → ideas
   useOtherLines() usePart#0 → waits
   useShares() usePart#1 → everything
   useSoonLines() map#0 → size ×2 | filled | price | trigger | stop.trigger | stop ×3 | stop.covers | stop.bare | target.trigger | target | carry | fired.left
@@ -10576,7 +10607,7 @@ ui/glass/stage-told.ts
   =gone → from | to | booked | alone.settled | alone
   =has → min·1 | min#0:n
   =held → change ×2
-  =ideas → round·12·half-up | round#0:move | mark
+  =ideas → ideas | round·12·half-up | round#0:move | mark
   =last → value.everything | value ×2 | coins
   =limited → most
   =lines → many·5 | amount | leverage
@@ -13006,6 +13037,13 @@ ui/rooms/card/metal.tsx
   =step → toFixed·4 ×3
   =tx → min·1 | min#1:max·0
   =ty → min·1 | min#1:max·0
+ui/rooms/card/more.tsx
+  Limit → limit
+  One purchase, up to # → limit
+  Paying · → amount
+  onBlur=Maximum → left
+  onChange=Card name → target.value | target
+  value=Maximum → value
 ui/rooms/card/parts.tsx
   # on hold. → held
   .height → max·7 | max#1:amount
@@ -13651,8 +13689,7 @@ ui/rooms/till/sale.tsx
   =lies → amount
   =much → waiting
   =off → short | limit
-  =offered → amount
-  =options → amount ×2
+  =offered → amount ×3
   =page → value
   =paid → value.buys | value
   =part → amount
@@ -14288,7 +14325,7 @@ ui/you/words.ts
 `;
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
-live/access.ts → 14 | 11
+live/access.ts → 14 | 12
 live/account.ts → 39 | 13
 live/act.ts → 5 | 2
 live/alert-reads.ts → 0 | 5
@@ -14316,6 +14353,8 @@ live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 6
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 19
+live/follow/said.ts → 0 | 5
+live/follow/shape.ts → 0 | 2
 live/from-wallet/index.ts → 82 | 26
 live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 1
@@ -14480,6 +14519,7 @@ live/rooms/borrow/index.ts → 5 | 6
 live/rooms/card/card.feature.ts → 0 | 1
 live/rooms/card/closed.ts → 3 | 0
 live/rooms/card/index.ts → 7 | 8
+live/rooms/card/more.ts → 0 | 1
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
@@ -14575,7 +14615,7 @@ ui/columns/doors.tsx → 1 | 1
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
 ui/columns/home-dollars.ts → 3 | 0
-ui/columns/home.tsx → 30 | 7
+ui/columns/home.tsx → 27 | 6
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
@@ -14844,6 +14884,7 @@ ui/rooms/borrow/parts.tsx → 3 | 4
 ui/rooms/borrow/phone.tsx → 1 | 1
 ui/rooms/borrow/words.ts → 0 | 3
 ui/rooms/card/collect.tsx → 0 | 3
+ui/rooms/card/more.tsx → 0 | 3
 ui/rooms/card/parts.tsx → 8 | 10
 ui/rooms/card/refill.tsx → 2 | 2
 ui/rooms/card/shop-pass.tsx → 0 | 6

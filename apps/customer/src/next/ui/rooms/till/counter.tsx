@@ -135,7 +135,6 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
       <form
         className="till-form"
         onClickCapture={begin}
-        onInputCapture={begin}
         onSubmit={(e) => {
           e.preventDefault();
           if (!amount || !title) return;
@@ -169,6 +168,7 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
               value={typed}
               onChange={(e) => {
                 hush();
+                begin();
                 type(e.target.value);
               }}
             />
@@ -184,6 +184,7 @@ function Start({ sales, to, typing, plug, opens, begin }: StartProps): JSX.Eleme
             value={what}
             onChange={(e) => {
               hush();
+              begin();
               describe(e.target.value);
             }}
           />

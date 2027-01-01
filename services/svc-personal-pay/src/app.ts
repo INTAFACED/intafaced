@@ -32,6 +32,7 @@ export interface App {
   cards: boolean;
   /** Whether our contract that brings a part out of savings is there. */
   together: boolean;
+  moreCards: boolean;
   /** Something is to be sent or looked at now, and not only in the next round. */
   wake: () => void;
   /** Waits until the next round has looked, and never longer than this. */

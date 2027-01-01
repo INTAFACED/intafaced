@@ -113,7 +113,7 @@ import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageF
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import type { Pieces, Schedules } from './still-trades';
-import { inPieces, spreadsIn } from '../../base/spread';
+import { spreadsIn } from '../../base/spread';
 import { inCoin, marginInDollars, NO_RATE, otherDollar, planInDollars, previewInDollars, type RateOf } from './in-dollars';
 import { paidIn } from './names';
 import {
@@ -863,7 +863,7 @@ export function createOrders(deps: OrdersDeps) {
       return undefined;
     if (!owner || !deps.spreads || !status()?.spreads) return undefined;
     const { current, doubt } = spreadsIn(deps.spreads.read());
-    return { rows: current.filter((row) => row.owner === owner).map(inPieces), doubt };
+    return { rows: current.filter((one) => one.spread.owner === owner), doubt };
   }
 
   function previewOf(asked: Draft, market: string, facts: Facts): Preview {
