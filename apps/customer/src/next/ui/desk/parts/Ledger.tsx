@@ -59,16 +59,6 @@ import {
 const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode; guest?: boolean }>(() =>
   import('../FirstTrade').then((m) => m.FirstSteps),
 );
-/** "Partial · 0.1 of 0.3". The whole size stands in its own column too, so a narrower table leaves it out here (desk.css). */
-function ExitStatus({ of }: { of: string }) {
-  const [part, all] = of.split(' of ');
-  return (
-    <>
-      {part}
-      {all && <span className="ofAll"> of {all}</span>}
-    </>
-  );
-}
 const PositionRow = memo(function PositionRow({
   row: r,
   spread,
@@ -196,14 +186,12 @@ const PositionRow = memo(function PositionRow({
             onClick={() => popup({ edit: r })}
           >
             {stop.unsure && (stop.unsure === 'server' ? 'Server ' : 'Unsure ')}
-            {stop.full ? (
-              price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
-            ) : stop.status === 'After liquidation' ? (
-              'Late ' + price(stop.trigger, m)
-            ) : (
-              <ExitStatus of={stop.status} />
-            )}{' '}
-            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : <ExitStatus of={target.status} />}{' '}
+            {stop.full
+              ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
+              : stop.status === 'After liquidation'
+                ? 'Late ' + price(stop.trigger, m)
+                : stop.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No take profit' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>

@@ -11,7 +11,6 @@ import {
   numbersIn,
   openToTrade,
   positionsShown,
-  readyToTrade,
   review,
   send,
   theTrade,
@@ -188,29 +187,32 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   await page.keyboard.press('Escape');
   await expect(mine).not.toContainText('Stop 3,100.0');
   expect(await orders()).toEqual(fresh);
+});
 
-  // Catches: exits for only a part pushing Close off the table at 1440 × 900 (#22456).
+// Catches: exits for only a part of the trade pushing Close off the table at 1440 × 900 (#22456).
+test('Half and Close are whole beside a stop and a take profit for a part of the trade', async ({ page }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
   const btc = { market: 'BTC-PERP', side: 'long', stop: '57000' };
-  await fillTicket(page, { ...btc, size: '0.0101' });
-  await ticketLeverage(page, '5');
-  // The way in by address above was a new page, which has to be allowed to trade once more.
-  await readyToTrade(page);
-  await confirm(theTrade(page), ['0.0101', '57000']);
+  const { privateKey } = await wallet(btc.market);
+  await openToTrade(page, run.read().listed, privateKey);
+  await fillTicket(page, { ...btc, size: '0.0061' });
+  await confirm(theTrade(page), ['0.0061', '57000']);
   await windowsAway(page);
-  await fillTicket(page, { ...btc, size: '0.0051', target: '66000' });
+  await fillTicket(page, { ...btc, size: '0.0031', target: '66000' });
   await page.getByRole('form', { name: 'Order for BTC-PERP' }).getByRole('checkbox', { name: 'Stop loss', exact: true }).uncheck();
-  await confirm(theTrade(page), ['0.0051', '66000']);
+  await confirm(theTrade(page), ['0.0031', '66000']);
   await windowsAway(page);
-  const partly = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible');
-  await expect(partly.getByRole('button', { name: 'Edit BTC exits', exact: true })).toContainText(
-    /Partial · 0\.0101.* \/ Partial · 0\.0051/,
+  const row = page.locator('table.openPositions tr[data-market="BTC-PERP"]:visible');
+  await expect(row.getByRole('button', { name: 'Edit BTC exits', exact: true })).toContainText(
+    /Partial · 0\.0061.* \/ Partial · 0\.0031/,
     wait,
   );
   for (const name of ['Close half of BTC', 'Close'])
     await expect
       .poll(
         () =>
-          partly.getByRole('button', { name, exact: true }).evaluate((button) => {
+          row.getByRole('button', { name, exact: true }).evaluate((button) => {
             const end = (el) => el.getBoundingClientRect().right;
             return end(button) <= end(button.closest('.scroll'));
           }),
