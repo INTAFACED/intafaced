@@ -1,0 +1,195 @@
+# Plays four stories again that failed once at night. Never merged.
+name: Replay of four stories
+on:
+  push:
+    branches: [local/5649-replay]
+permissions:
+  contents: read
+jobs:
+  replay:
+    name: ${{ matrix.of }} ${{ matrix.random_seed }} ${{ matrix.when }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              of: money,
+              random_seed: '73271510042',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 1,
+            }
+          - {
+              of: money,
+              random_seed: '73271510042',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 2,
+            }
+          - {
+              of: money,
+              random_seed: '73271510042',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 3,
+            }
+          - {
+              of: money,
+              random_seed: '73271510042',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 4,
+            }
+          - {
+              of: money,
+              random_seed: '73271510042',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 5,
+            }
+          - { of: money, random_seed: '73271510042', ref: main, when: today, n: 1 }
+          - { of: money, random_seed: '73271510042', ref: main, when: today, n: 2 }
+          - { of: money, random_seed: '73271510042', ref: main, when: today, n: 3 }
+          - { of: money, random_seed: '73271510042', ref: main, when: today, n: 4 }
+          - { of: money, random_seed: '73271510042', ref: main, when: today, n: 5 }
+          - {
+              of: money,
+              random_seed: '73271540168',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 1,
+            }
+          - {
+              of: money,
+              random_seed: '73271540168',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 2,
+            }
+          - {
+              of: money,
+              random_seed: '73271540168',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 3,
+            }
+          - {
+              of: money,
+              random_seed: '73271540168',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 4,
+            }
+          - {
+              of: money,
+              random_seed: '73271540168',
+              ref: 0cd9a19924c421154bd2f6c500e372560a34a421,
+              when: night,
+              n: 5,
+            }
+          - { of: money, random_seed: '73271540168', ref: main, when: today, n: 1 }
+          - { of: money, random_seed: '73271540168', ref: main, when: today, n: 2 }
+          - { of: money, random_seed: '73271540168', ref: main, when: today, n: 3 }
+          - { of: money, random_seed: '73271540168', ref: main, when: today, n: 4 }
+          - { of: money, random_seed: '73271540168', ref: main, when: today, n: 5 }
+          - {
+              of: savings,
+              random_seed: '52730460014',
+              ref: 4803553dda47fee83198797f9c8d779105c08810,
+              when: night,
+              n: 1,
+            }
+          - {
+              of: savings,
+              random_seed: '52730460014',
+              ref: 4803553dda47fee83198797f9c8d779105c08810,
+              when: night,
+              n: 2,
+            }
+          - {
+              of: savings,
+              random_seed: '52730460014',
+              ref: 4803553dda47fee83198797f9c8d779105c08810,
+              when: night,
+              n: 3,
+            }
+          - {
+              of: savings,
+              random_seed: '52730460014',
+              ref: 4803553dda47fee83198797f9c8d779105c08810,
+              when: night,
+              n: 4,
+            }
+          - { of: savings, random_seed: '52730460014', ref: main, when: today, n: 1 }
+          - { of: savings, random_seed: '52730460014', ref: main, when: today, n: 2 }
+          - { of: savings, random_seed: '52730460014', ref: main, when: today, n: 3 }
+          - { of: savings, random_seed: '52730460014', ref: main, when: today, n: 4 }
+          - {
+              of: ideas,
+              random_seed: '42020330007',
+              ref: 9b4de067aaf37644b5dd30307c588b61406927d8,
+              when: night,
+              n: 1,
+            }
+          - { of: ideas, random_seed: '42020330007', ref: main, when: today, n: 1 }
+          - { of: refunds, random_seed: '73271510000', ref: main, when: today, n: 1 }
+          - { of: refunds, random_seed: '73271520000', ref: main, when: today, n: 2 }
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      OF: ${{ matrix.of }}
+      RANDOM_SEED: ${{ matrix.random_seed }}
+      WHEN: ${{ matrix.when }}
+      N: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - run: |
+          git fetch -q --depth=1 https://github.com/INTAFACED/intafaced "$GITHUB_SHA"
+          git show FETCH_HEAD:replay/patch.py > "$RUNNER_TEMP/patch.py"
+          git show FETCH_HEAD:replay/cert.pem > "$RUNNER_TEMP/cert.pem"
+          [ "$OF" = money ] || python3 "$RUNNER_TEMP/patch.py" "$OF"
+      - uses: ./.github/actions/node-modules
+      - name: Build
+        run: |
+          case "$OF" in
+            money|refunds) f=(--filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay) ;;
+            savings) f=('--filter=@intafaced/svc-savings^...' '--filter=@intafaced/svc-money^...'); docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1 ;;
+            ideas) f=('--filter=@intafaced/svc-trade^...')
+              docker run -d --name stories --network host --tmpfs /var/lib/postgresql/data:rw,size=4g -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=intafaced_trade_test postgres:16-alpine -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+              timeout 60 bash -c 'until docker exec stories pg_isready -h 127.0.0.1 -U postgres; do sleep 0.2; done' ;;
+          esac
+          node_modules/.bin/turbo run build "${f[@]}"
+      - name: Play
+        run: |
+          export SEED=${RANDOM_SEED}
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"; end=$(( SECONDS + 1800 )); plays=0; red=0; last="$RUNNER_TEMP/last.txt"
+          while [ $SECONDS -lt $end ]; do
+            plays=$((plays+1)); code=0
+            case "$OF" in
+              # As at night: four at once, and the days that stood beside it.
+              money) (cd packages/money-judge && node dist/play.js --part get-paid,wallet-promises --from $((SEED-3)) --days 7 --at-once 4 --steps 50 --out "$out/$plays") > "$last" 2>&1 || code=$?
+                     ls "$out/$plays" | grep -oE 'day-[0-9]+' || true ;;
+              refunds) (cd packages/money-judge && node dist/play.js --part get-paid,wallet-promises --from $SEED --days 9000 --minutes 25 --at-once 4 --steps 50 --out "$out/$plays") > "$last" 2>&1 || code=$?
+                     grep -h '^REFUND' "$last" | sort | uniq -c; grep -E '^[0-9]+ days|^This says' "$last"; end=0 ;;
+              savings) (cd services/svc-savings && RUNS=1 pnpm exec vitest run test/stories.test.ts) > "$last" 2>&1 || code=$? ;;
+              ideas) (cd services/svc-trade && RUNS=1 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/intafaced_trade_test pnpm exec vitest run src/quant/live-run/random-runs.pg.test.ts) > "$last" 2>&1 || code=$?
+                     [ $plays -lt 60 ] || end=0 ;;
+            esac
+            if [ $code != 0 ]; then red=$((red+1)); echo "play $plays: red"; cp "$last" "$out/$plays.txt"; fi
+          done
+          cp "$last" "$out/last.txt"
+          echo "PLAYED $plays, red $red"
+      - name: Seal what was said
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP" && tar czf out.tgz out && openssl smime -encrypt -binary -aes256 -outform DER -in out.tgz -out "$OF-$RANDOM_SEED-$WHEN-$N.sealed" cert.pem
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.of }}-${{ matrix.random_seed }}-${{ matrix.when }}-${{ matrix.n }}
+          path: ${{ runner.temp }}/*.sealed
+          retention-days: 2
