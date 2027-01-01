@@ -1,1 +1,4 @@
-return { url: page.url(), size: page.viewportSize(), text: (await page.locator('body').innerText()).slice(0,900) };
+await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click();
+await page.waitForTimeout(4000);
+await t.snap('b-desk');
+return { url: page.url(), can: String(await kit.pressable(page)).slice(0,2500) };
