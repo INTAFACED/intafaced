@@ -1,14 +1,7 @@
-await page.getByRole('textbox',{name:'In the link $'}).fill('')
+await t.go('/home'); await t.go('/money'); await t.draws(30)
 const b = page.getByRole('button',{name:/^Pay yourself/}).first()
-const out = []
 const state = () => page.evaluate(()=>({open: !!document.querySelector('dialog[open]'), focus: document.activeElement?.tagName+' '+(document.activeElement?.textContent||'').slice(0,30), url: location.pathname}))
-for (const how of ['escape','button','escape']) {
-  await b.focus(); await page.keyboard.press('Enter'); await t.draws(30)
-  out.push({how, opened: await state()})
-  if (out.length===1) await t.snap('17-payyourself-open')
-  if (how==='escape') await page.keyboard.press('Escape'); else await page.locator('dialog[open]').getByRole('button',{name:/Close|Done|×/}).first().click()
-  await t.draws(30)
-  out.push({after: await state()})
-}
+const out=[]
+for (let n=0;n<3;n++){ await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); const o = await state(); if(n===0) await t.snap('17-payyourself-open'); await page.keyboard.press('Escape'); await page.waitForTimeout(800); out.push([o, await state()]) }
 await t.snap('18-payyourself-closed')
 return out
