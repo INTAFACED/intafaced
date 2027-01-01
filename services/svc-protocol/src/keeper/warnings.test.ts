@@ -401,7 +401,7 @@ describe('who is told', () => {
 });
 
 describe('who may hear of an account', () => {
-  // Catches: a phone that rings for somebody else's account (only the owner's own may, project-state#5944), also where a stranger names your wallet as
+  // Catches: a phone that rings for somebody else's account (only the owner's own may), also where a stranger names your wallet as
   // the everyday one or the next owner of theirs, and one that stays silent when your own is taken.
   it('says that an account is theirs only to whoever showed the key that owns it', async () => {
     const { world, warnings, happens } = setup();

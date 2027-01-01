@@ -56,7 +56,7 @@ it('a warning is tried again for a day, and not five times', async () => {
 });
 
 // Catches: a thief at somebody's money of whom their phone says nothing, a friend's or an heir's phone that rings for it, and an address or an amount on a
-// screen that anybody can read (project-state#6092, #5944).
+// screen that anybody can read.
 it('reaches the owner’s own devices with the app closed, once, and nobody else’s', async () => {
   const sent: OutboundMessage[] = [];
   const out = OUT_OF_APP_CHANNELS.map((channel): NotificationChannel => ({
