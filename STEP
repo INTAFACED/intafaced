@@ -1,8 +1,3 @@
-const l = await open('laptop');
-const pages = l.page.context().pages();
-dp = pages.length > 1 ? pages[pages.length-1] : null;
-if (!dp) { const [np] = await Promise.all([l.page.context().waitForEvent('page', { timeout: 8000 }).catch(()=>null), l.page.getByRole('button', { name: /^Partner desk/ }).first().click()]); dp = np; }
-if (!dp) { dp = await l.page.context().newPage(); await dp.goto('https://desks.local-test.invalid/'); }
-await dp.waitForTimeout(6000);
-await dp.screenshot({ path: '/tmp/x.png' }).catch(()=>{});
-return [pages.length, dp.url(), (await dp.locator('body').innerText()).slice(0,1500), await dp.locator('button, a, input').evaluateAll(e=>e.slice(0,30).map(x=>(x.tagName+' '+(x.textContent||x.placeholder||x.getAttribute('aria-label')||'').trim()).slice(0,60)))]
+await dp.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+await dp.waitForTimeout(5000);
+return [dp.url(), (await dp.locator('body').innerText()).slice(0,700), await dp.locator('button, a, input').evaluateAll(e=>e.filter(x=>x.offsetParent).slice(0,25).map(x=>(x.tagName+' '+(x.textContent||x.placeholder||x.getAttribute('aria-label')||'').trim()).slice(0,60)))]
