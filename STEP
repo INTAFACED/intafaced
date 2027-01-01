@@ -1,2 +1,5 @@
+await page.getByRole('button', { name: /Cross · 5×/ }).click();
+await page.waitForTimeout(1500);
+await t.snap('margin0');
 const s = await kit.pressable(page);
-return [s.slice(4000,9000), (await page.locator('body').innerText()).match(/[\s\S]{0,200}(Cross|Isolated)[\s\S]{0,300}/)?.[0]];
+return s.slice(-1500);
