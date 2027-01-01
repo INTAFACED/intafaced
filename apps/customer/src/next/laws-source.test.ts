@@ -1580,13 +1580,13 @@ live/money/cents.ts
   =over → add#0:down | sub#1:around
   =owes → value
   =own → amount ×2
-  =rest → sub#0:whole | sub#0:value | sub#1:amount
+  =rest → sub#0:total | sub#0:whole | sub#0:value | sub#1:amount
   =said → amount
+  =savings → value
   =says → amount
   =takes → amount
-  =top → sub#0:total
   =under → sub#0:total
-  =whole → value | amount
+  =whole → value ×2 | amount
   =written → value | sub#0:whole | sub#1:coins
   writtenOf() filter#0 → value
 live/money/closes.ts
@@ -13598,7 +13598,6 @@ ui/rooms/savings/words.ts
   #% a year. Variable, not g → hundredths·floor | hundredths#0:percent
   =over → sub#0:free | sub#1:keep
   =s → savings
-  =savedCents → add#0:worth
   Wallet balance #. No deposit yet. Only mo → free
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
