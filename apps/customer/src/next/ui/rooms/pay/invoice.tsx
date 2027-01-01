@@ -257,12 +257,13 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     partner = checked?.preview.leavesMs ? undefined : checked?.preview.wallet,
     ownNo = costs ? (frozen ? FROZEN : own.no(costs)) : null,
     split = costs && ownNo === null ? own.parts(costs) : null,
-    // The wallet, as long as it can pay this. Spending where only that can without savings. What they chose themselves stays.
+    // The wallet, as long as it can pay this, and where nothing is in Spending. Spending where only that can without savings. What they chose themselves stays.
     isOwn =
       when === 'now' &&
       !!checked &&
       (!!home?.onlyWallet ||
-        (!!partner && (chosen ?? ((ownNo === null && !split) || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+        (!!partner &&
+          (chosen ?? ((ownNo === null && !split) || !spending || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
     both = isOwn ? split : null,
     ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
     lacks = isOwn && partner && !frozen && costs ? own.lacks(costs) : null,
