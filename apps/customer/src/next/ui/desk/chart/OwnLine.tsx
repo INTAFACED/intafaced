@@ -132,7 +132,7 @@ export function OwnForm({ was, text: typed, done }: OwnFormProps) {
   return (
     <form
       id={typed === undefined ? undefined : TYPED}
-      className="ownLine"
+      className="ownFormula"
       onSubmit={(e) => {
         e.preventDefault();
         if (wrong || stops) return;
