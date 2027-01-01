@@ -1,5 +1,7 @@
 const m = await open('phone'); const p = m.page;
-await p.goto('https://app.local-test.invalid/my/till/supplier'); await p.waitForTimeout(8000);
-print((await p.locator('body').innerText()).slice(0, 600));
+await p.getByRole('button', { name: 'Pagar a un proveedor' }).click(); await p.waitForTimeout(4000);
+const d = () => p.getByRole('dialog').last();
+await d().getByRole('button', { name: 'Enlace' }).click().catch((e)=>print(e.message.slice(0,100))); await p.waitForTimeout(1500);
+await d().getByRole('textbox').first().fill('1.200').catch((e)=>print(e.message.slice(0,100))); await p.waitForTimeout(3000);
+print((await p.locator('body').innerText()).slice(-700));
 print(JSON.stringify(await kit.pressable(p)).slice(0, 700));
-await m.snap('es-supplier');
