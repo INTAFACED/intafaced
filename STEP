@@ -1,10 +1,3 @@
-const s = async (w) => kit.squash(w.page.locator('body'));
 await page.goto('/notifications'); await kit.wait(3500);
-await page.getByRole('radio', { name: 'Money' }).or(page.getByRole('button', { name: 'Money', exact: true })).last().click().catch((e) => print('no tab', String(e).slice(0, 200))); await kit.wait(800);
-const row = page.getByRole('button', { name: /waits for your yes/ }).first();
-print('button', await row.count(), page.url()); print(await t.snap('v3-notice'));
-await row.click(); await kit.wait(4000); print('laptop now at', page.url(), (await kit.squash(globalThis.all.more(t))).slice(0, 400)); print(await t.snap('v3-notice-opened'));
-const phone = await home('phone'); await phone.page.goto('/notifications'); await kit.wait(4000);
-const r2 = phone.page.getByRole('button', { name: /waits for your yes/ }).first(); print('phone button', await r2.count(), phone.page.url());
-print(await phone.snap('v3-notice')); await r2.click(); await kit.wait(4000); print('phone now at', phone.page.url()); 
-print((await kit.squash(globalThis.all.more(phone))).slice(0, 400)); print(await phone.snap('v3-notice-opened'));
+await page.locator('.y-news').getByText('Money', { exact: true }).first().click(); await kit.wait(1000);
+print('under Money:', await kit.squash(page.locator('.y-news'))); print(await t.snap('v3-notice-money'));
