@@ -1,2 +1,4 @@
-print(t.snap('now'), JSON.stringify(await t.native.ask('GET','/status')).slice(0,300));
-print(await t.native.says(1500));
+await t.back(); await kit.wait(3000); t.device.again();
+print(t.snap('now'), await t.text().catch((e) => e.message));
+const { execFileSync: x } = await import('node:child_process');
+print(x('sh', ['-c', 'ls -t ~/Library/Logs/DiagnosticReports | head -5; memory_pressure | tail -2; sysctl vm.swapusage']) + '');
