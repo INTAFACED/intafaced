@@ -3,6 +3,7 @@ import type { GetPaidPart, Page } from './get-paid';
 /** The till has no separate record of a payment. Both phones watch the same sale. */
 export interface TillChoice {id:string;tail:string;wallet?:boolean;version?:string;frozen?:boolean;confirm?:boolean}
 export interface TillCards {
+ walletOffer?(amount:string):Promise<TillChoice|null>;
  payWalletCard?(page:Page,choice:TillChoice,confirmed:boolean):Promise<'taken'|'declined'|'unanswered'>;
  offer(amount:string,shop:string):Promise<TillChoice|null>;
  /** `unanswered`: it may or may not have got there. The same one again is safe: one sale is paid once, and goes back once. */

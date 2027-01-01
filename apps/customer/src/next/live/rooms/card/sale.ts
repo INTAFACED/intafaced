@@ -28,14 +28,14 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'> & Parti
   const { sign } = deps;
   return {
     ...(sign && {
+      walletOffer: async (amount: string) => {
+        if (!userId.read() || !deps.address.read()) return null;
+        return import('./checkout.ts').then((m) => m.walletChoice(deps, amount)).catch(() => null);
+      },
       payWalletCard: async (page, choice, confirmed) =>
         (await import('./checkout.ts')).payWithCard({ ...deps, sign }, page, choice, confirmed),
     }),
     async offer(amount, shop) {
-      if (sign && userId.read() && deps.address.read()) {
-        const choice = await import('./checkout.ts').then((m) => m.walletChoice(deps, amount)).catch(() => null);
-        if (choice) return choice;
-      }
       try {
         minor(amount);
         const owner = await check();

@@ -5,7 +5,7 @@ import { cmp, plain, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
-import type { TillPart } from '../../../plug/rooms/till.ts';
+import type { TillChoice, TillPart } from '../../../plug/rooms/till.ts';
 import type { Plug } from '../../../plug.ts';
 import { readDollars } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
@@ -291,7 +291,6 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
   );
 }
 
-type How = 'card' | 'wallet';
 /** Two ways to pay, each with what it leaves them, and one yes for the one they chose. */
 function Pay({
   sales,
@@ -312,7 +311,11 @@ function Pay({
     doing = useKnown(sales.doing),
     [sent, send] = useState(false);
   const offered = useAsked(
-    useCallback(() => sales.cards?.offer(page.amount, page.shop ?? 'Shop') ?? Promise.resolve(null), [sales.cards, page.shop, page.amount]),
+    useCallback(async () => {
+      if (!sales.cards) return [];
+      const options = await Promise.all([sales.cards.walletOffer?.(page.amount), sales.cards.offer(page.amount, page.shop ?? 'Shop')]);
+      return options.filter((one): one is TillChoice => !!one);
+    }, [sales.cards, page.shop, page.amount]),
     15000,
   );
   const read = useLive(plug.spend?.now ?? NOT_YET),
@@ -325,40 +328,56 @@ function Pay({
       const one = spend.parts.find((part) => part.pocket === pocket);
       return one ? one.amount : '0';
     },
-    [picked, pick] = useState<How | null>(null),
+    [selected, pick] = useState<string | null>(null),
+    picked = selected === null ? null : selected === 'wallet' ? 'wallet' : 'card',
     [confirmed, confirm] = useState<string | null>(null),
     /** The card may have paid, and nobody has said so yet: until somebody does, the wallet can't pay it as well. */ [unsure, wonder] =
       useState(false),
-    card = offered.is ?? null,
+    options = offered.is ?? [],
+    card = options.find((one) => one.id === selected),
+    preferred = options[0],
+    after = (one?: TillChoice) => afterSays(lies(one?.wallet ? 'wallet' : 'spending'), page.amount, speech),
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
     confirmation = card?.wallet && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
     of = {
-      card: afterSays(lies(card?.wallet ? 'wallet' : 'spending'), page.amount, speech),
+      card: after(card),
       wallet: afterSays(lies('wallet'), page.amount, speech),
     };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
-  if (!picked && !asking && !reading) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
+  if (!picked && !asking && !reading) pick(preferred && (!after(preferred).short || of.wallet.short) ? preferred.id : 'wallet');
   const off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card);
   if (sent) return <p role="status">{say('Checking payment… Don’t pay again.')}</p>;
   return (
     <>
       <div className="rk-pick" role="radiogroup" aria-label={say('Pay with')}>
-        {sales.cards && (card || asking || picked === 'card') ? (
-          <button type="button" role="radio" aria-checked={picked === 'card'} disabled={!card || !!busy} onClick={() => pick('card')}>
+        {options.map((one) => (
+          <button
+            key={one.id}
+            type="button"
+            role="radio"
+            aria-checked={selected === one.id}
+            disabled={!!busy || (unsure && selected !== one.id)}
+            onClick={() => pick(one.id)}
+          >
             <i className="rk-dot" aria-hidden>
               <Sign of="card" />
             </i>
             <span>
-              <b>{card ? say('Card •• {tail}', { tail: card.tail }) : say('Card')}</b>
+              <b>{say('Card •• {tail}', { tail: one.tail })}</b>
               <small>
-                {card
-                  ? card.wallet
-                    ? card.frozen
-                      ? say('Wallet card frozen')
-                      : `Wallet · ${of.card.words}`
-                    : `Spending · ${of.card.words}`
-                  : say(asking ? 'Reading your card' : 'This card can’t pay this right now')}
+                {one.frozen ? say('Wallet card frozen') : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
               </small>
+            </span>
+          </button>
+        ))}
+        {sales.cards && (asking || (picked === 'card' && !card)) ? (
+          <button type="button" role="radio" aria-checked={picked === 'card'} disabled>
+            <i className="rk-dot" aria-hidden>
+              <Sign of="card" />
+            </i>
+            <span>
+              <b>{say('Card')}</b>
+              <small>{say(asking ? 'Reading your card' : 'This card can’t pay this right now')}</small>
             </span>
           </button>
         ) : null}
