@@ -1,3 +1,6 @@
-await page.getByRole('button',{name:'$100 a day'}).first().click(); await page.waitForTimeout(5000);
-await t.snap('z11-limit100');
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/The most in 24 hours.{0,300}/)?.[0];
+await t.go('/'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(3000);
+const chip=page.getByRole('button',{name:/trader_3bef784a0b07/}).first(); if(await chip.count()) await chip.click(); await page.waitForTimeout(2000);
+const box=page.getByRole('textbox',{name:/They get/}).first(); await box.fill('30'); await page.waitForTimeout(3000);
+await t.snap('z12-pay30');
+return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,200}(You can send now|left after this).{0,200}/g), await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,700))];
