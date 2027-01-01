@@ -1,3 +1,4 @@
-await t.go('/home').catch(()=>{});
-const a = await t.long('ETH', 2000, { stop: 1500 }).catch(e=>e.message.slice(0,700));
-return { a, b: String(await kit.bookLine(await kit.venueBook(t.user))).slice(0,600), user: typeof t.user };
+const a = await t.close('ETH').catch(e=>e.message.slice(0,200));
+const b = await t.long('ETH', 2000, { stop: 2940 }).catch(e=>e.message.slice(0,200));
+await page.waitForTimeout(2000); await t.snap('a-long-desk');
+return { a, b, txt: (await page.locator('body').innerText()).split('Positions').slice(1).join('Positions').slice(0,500) };
