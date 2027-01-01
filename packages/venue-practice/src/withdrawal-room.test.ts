@@ -43,14 +43,14 @@ it('rechecks a signed withdrawal on the same state as the debit and lets it thro
   expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 100000, marginMode: 'cross' })).toMatchObject(ok);
   expect(await send(w, who, market('buy', { amount: '0.25', price: '52000' }))).toMatchObject(ok);
   expect((await w.venue.accountSummary(who.account)).value.withdrawable).toBe(a('0'));
-  expect((await room())?.why).toMatch(/^Your BTC trade has no auto-sell, so up to \$13,[\d.]+ stays behind it\.$/);
+  expect((await room())?.why).toMatch(/^Your BTC trade has no stop loss, so up to \$13,[\d.]+ stays behind it\.$/);
   expect(await send(w, who, exit('stop_loss', 'sell', { amount: '0.25', at: '44500' }))).toMatchObject(ok);
   const before = await money(w, who);
   const denied = await room();
   expect(denied?.allowed).toBe(false);
   expect(denied?.most).toBeLessThan(amount);
   expect((await w.venue.accountSummary(who.account)).value.withdrawable).toBe(denied?.most);
-  // Its auto-sell comes after the forced close, so nothing may leave and no amount says how much it needs.
+  // Its stop loss comes after the forced close, so nothing may leave and no amount says how much it needs.
   expect(overWire((await w.venue.accountSummary(who.account)).value).heldBack).toMatchObject([{ what: 'trade', symbol: BTC, upTo: null }]);
   expect(await w.venue.submit(ready.prepared, ready.signature)).toMatchObject({
     definite: true,
@@ -211,7 +211,7 @@ it('carries an approval across the service wire with a resting coin purchase', a
   expect((await w.venue.accountSummary(who.account)).value.withdrawable).toBeLessThan(a('10000'));
 });
 
-// Catches: money that goes to an account beside the main one from behind an open trade, whose forced close then comes before its auto-sell.
+// Catches: money that goes to an account beside the main one from behind an open trade, whose forced close then comes before its stop loss.
 it('lets no more go to an account beside than the open trades can spare, asked before the signature and at the move itself', async () => {
   const w = world({ start: '2000', venueId });
   const who = customer('beside-out');
@@ -236,7 +236,7 @@ it('lets no more go to an account beside than the open trades can spare, asked b
 
   expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 100000, marginMode: 'cross' })).toMatchObject(ok);
   expect(await send(w, who, market('buy', { amount: '0.25', price: '52000' }))).toMatchObject(ok);
-  await expect(signed(w, who, move(a('51')))).rejects.toThrow('Your BTC trade has no auto-sell');
+  await expect(signed(w, who, move(a('51')))).rejects.toThrow('Your BTC trade has no stop loss');
   expect(await send(w, who, exit('stop_loss', 'sell', { amount: '0.25', at: '44500' }))).toMatchObject(ok);
   const [before, at] = [await money(w, who), await forcedClose()];
   await expect(signed(w, who, move(a('51')))).rejects.toThrow('can spare up to 0 USDC');
@@ -247,7 +247,7 @@ it('lets no more go to an account beside than the open trades can spare, asked b
   });
   expect([await money(w, who), await money(w, beside), await forcedClose()]).toEqual([before, '0', at]);
 
-  // With a nearer auto-sell the trades can spare some of it, to the cent.
+  // With a nearer stop loss the trades can spare some of it, to the cent.
   expect(await send(w, who, market('sell', { amount: '0.15', price: '52000', reduceOnly: true }))).toMatchObject(ok);
   const most = (await w.venue.practiceWithdrawal(who.account, a('100000'))).value?.most ?? a('0');
   expect(most).toBeGreaterThan(a('51'));
@@ -262,7 +262,7 @@ it('lets no more go to an account beside than the open trades can spare, asked b
   expect(await send(w, who, move(a('51')))).toMatchObject(ok);
 });
 
-// Catches: money taken out of an account beside the main one from behind a trade that is kept there, whose forced close then comes before its auto-sell.
+// Catches: money taken out of an account beside the main one from behind a trade that is kept there, whose forced close then comes before its stop loss.
 it('lets no more leave an account beside than the trade kept there can spare, and all of it once that is closed', async () => {
   const w = world({ start: '20000', venueId });
   const who = customer('kept-beside');
@@ -401,10 +401,10 @@ it('says why less may leave where every trade has its stop, and takes the reason
   expect(await why()).toEqual({
     what: 'trade',
     symbol: BTC,
-    words: 'Your BTC trade needs $… more behind it, or the exchange could close it before its auto-sell does.',
+    words: 'Your BTC trade needs $… more behind it, or the exchange could close it before its stop loss does.',
   });
 
-  // An auto-close at a price that may be missed keeps its own part. The trade beside it still needs some, and that is said as well.
+  // A stop loss at a price that may be missed keeps its own part. The trade beside it still needs some, and that is said as well.
   await sent({ kind: 'update_leverage', symbol: 'HYPE-PERP', leverageBps: 50000, marginMode: 'cross' });
   await sent(market('sell', { symbol: 'HYPE-PERP', amount: '20', price: '59' }));
   const loose = { ...exit('stop_loss', 'buy', { symbol: 'HYPE-PERP', amount: '20', at: '63' }), price: a('64') };
@@ -415,7 +415,7 @@ it('says why less may leave where every trade has its stop, and takes the reason
       what: 'trade',
       symbol: BTC,
       upTo: null,
-      words: 'Your BTC trade needs some of it behind it too, or the exchange could close it before its auto-sell does.',
+      words: 'Your BTC trade needs some of it behind it too, or the exchange could close it before its stop loss does.',
     },
   ]);
   await sent({ kind: 'cancel_order', symbol: 'HYPE-PERP', clientOrderKey: loose.clientOrderKey });
@@ -423,7 +423,7 @@ it('says why less may leave where every trade has its stop, and takes the reason
   expect(await why()).toEqual({
     what: 'trade',
     symbol: null,
-    words: 'Your 2 trades need $… more behind them, or the exchange could close one before its auto-close or auto-sell does.',
+    words: 'Your 2 trades need $… more behind them, or the exchange could close one before its stop loss does.',
   });
 
   await sent(market('sell', { amount: '0.5', price: '49000', reduceOnly: true }));
@@ -439,11 +439,11 @@ it('says why less may leave where every trade has its stop, and takes the reason
   expect(await why()).toEqual({
     what: 'trade',
     symbol: BTC,
-    words: 'Your BTC trade needs $… more behind it, or the exchange could close it before its auto-sell does.',
+    words: 'Your BTC trade needs $… more behind it, or the exchange could close it before its stop loss does.',
   });
 });
 
-// Catches: all the free money of an account held back because one small order waits, or one small trade has no auto-sell, and nobody told why.
+// Catches: all the free money of an account held back because one small order waits, or one small trade has no stop loss, and nobody told why.
 it('lets all the free money leave beside a small trade and a waiting order, and holds back what they need by name once they need it', async () => {
   const w = world({ start: '10000', venueId });
   const who = customer('small-trade');
@@ -462,7 +462,7 @@ it('lets all the free money leave beside a small trade and a waiting order, and 
   expect(before.withdrawable).toBe(before.free);
   expect(before.heldBack).toBeUndefined();
 
-  // Without its auto-sell the trade may lose all it is worth. At 10× the exchange itself would let more go than that leaves.
+  // Without its stop loss the trade may lose all it is worth. At 10× the exchange itself would let more go than that leaves.
   expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 100000, marginMode: 'cross' })).toMatchObject(ok);
   expect(await send(w, who, { kind: 'cancel_order', symbol: BTC, clientOrderKey: stop.clientOrderKey })).toMatchObject(ok);
   const bare = await summary();
@@ -471,7 +471,7 @@ it('lets all the free money leave beside a small trade and a waiting order, and 
     ['order', 'HYPE-PERP'],
   ]);
   expect(bare.heldBack?.map(({ words }) => words)).toEqual([
-    expect.stringMatching(/^Your BTC trade has no auto-sell, so up to \$60\d\.\d\d stays behind it\.$/),
+    expect.stringMatching(/^Your BTC trade has no stop loss, so up to \$60\d\.\d\d stays behind it\.$/),
     'Your waiting HYPE order can open a trade, so up to $303.30 stays behind it.',
   ]);
   const most = bare.withdrawable ?? a('0');
@@ -500,10 +500,10 @@ it('lets all the free money leave beside a small trade and a waiting order, and 
 it.each([
   { trade: 'a long', side: 'buy', stop: false, beside: null },
   { trade: 'a short', side: 'sell', stop: false, beside: null },
-  { trade: 'a long with its auto-sell', side: 'buy', stop: true, beside: null },
-  { trade: 'a short with its auto-close', side: 'sell', stop: true, beside: null },
+  { trade: 'a long with its stop loss', side: 'buy', stop: true, beside: null },
+  { trade: 'a short with its stop loss', side: 'sell', stop: true, beside: null },
   { trade: 'a long beside a shared trade', side: 'buy', stop: false, beside: 'bare' },
-  { trade: 'a long beside a shared trade with its auto-sell', side: 'buy', stop: false, beside: 'stopped' },
+  { trade: 'a long beside a shared trade with its stop loss', side: 'buy', stop: false, beside: 'stopped' },
 ] as const)('holds the own margin of $trade back once while an order waits in its market', async ({ side, stop, beside }) => {
   const w = world({ start: '10000', venueId });
   const who = customer('own-margin');

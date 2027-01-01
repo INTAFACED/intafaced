@@ -225,7 +225,7 @@ describe('a warning of before is no answer about now', () => {
   const loss = (market: string, cost: string): Danger => ({
     kind: 'stop',
     market,
-    words: `${market.replace('-PERP', '')} 1% lower: ≈−$${cost} from now if it fills at the auto-sell.`,
+    words: `${market.replace('-PERP', '')} 1% lower: ≈−$${cost} from now if it fills at the stop loss.`,
     cost,
     fix: { do: 'close', market, share: '0.5', kind: 'market' },
   });
