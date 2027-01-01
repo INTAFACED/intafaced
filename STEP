@@ -1,4 +1,5 @@
 globalThis.plain = (p) => p.evaluate(() => [...document.querySelectorAll('span.coin.letters')].filter((e) => !(e.nextElementSibling?.tagName === 'IMG')).map((e) => (e.closest('button,a,li,tr,.row')?.innerText ?? e.textContent).replace(/\s+/g, ' ').slice(0, 60)));
-await t.page.getByRole('link', { name: 'Markets', exact: true }).or(t.page.getByRole('button', { name: 'Markets', exact: true })).first().click(); await t.settle(); await t.snap('markets-1710');
-print(t.page.url(), 'markets letters', await plain(t.page), await t.page.evaluate(() => document.querySelectorAll('.coin').length));
-print((await t.page.locator('main').last().innerText()).replace(/\n+/g, ' | ').slice(0, 3000));
+globalThis.text = async (p, n = 2500) => (await p.locator('main').filter({ visible: true }).last().innerText()).replace(/\n+/g, ' | ').slice(0, n);
+await t.page.goto(kit.PUBLIC + '/trade'); await t.settle(); await t.snap('markets-1710');
+print(t.page.url(), 'letters', await plain(t.page), await t.page.evaluate(() => document.querySelectorAll('.coin').length));
+print(await text(t.page, 3500));
