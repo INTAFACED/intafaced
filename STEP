@@ -1,6 +1,0 @@
-const s = await kit.webShop(); const two = await globalThis.order();
-const t0 = Date.now(); const posts = []; two.b.on('request', (r) => { if (r.method() === 'POST') { let m = ''; try { m = r.postDataJSON()?.method ?? ''; } catch {} posts.push(Math.round((Date.now() - t0) / 100) / 10 + 's ' + new URL(r.url()).pathname.replace(/[\w-]{12,}/g, '…') + ' ' + m); } });
-await two.b.getByRole('button', { name: /^Pay \$/ }).click(); await two.b.waitForTimeout(9000);
-print('order', two.id); print(posts.join('\n')); print((await two.b.locator('body').innerText()).replace(/\s+/g, ' ').slice(120, 800));
-await two.b.screenshot({ path: kit.here.out + '/two.png' });
-print('first order now', JSON.stringify((await s.order(globalThis.one.id)).record.state)); await globalThis.again.reload(); await globalThis.again.waitForTimeout(3000); print(await kit.pressable(globalThis.again));
