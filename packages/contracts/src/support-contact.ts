@@ -1,8 +1,5 @@
 import { z } from 'zod';
 
-export const SUPPORT_CONTACT_ERROR_CODES = ['support.contact_setting_invalid', 'support.contact_revision_stale'] as const;
-export type SupportContactErrorCode = (typeof SUPPORT_CONTACT_ERROR_CODES)[number];
-
 export const SUPPORT_CONTACT_SETTINGS = ['email', 'phone', 'chatHours', 'replyTime'] as const;
 export type SupportContactSetting = (typeof SUPPORT_CONTACT_SETTINGS)[number];
 
@@ -10,7 +7,6 @@ export const SUPPORT_CONTACT_EMAIL_MAX = 254;
 export const SUPPORT_CONTACT_PHONE_MAX = 32;
 export const SUPPORT_CONTACT_HOURS_MAX = 120;
 export const SUPPORT_CONTACT_REPLY_MAX = 80;
-export const SUPPORT_CONTACT_REASON_MAX = 500;
 
 const EMAIL_LOCAL = /^[A-Za-z0-9]+(?:[._+-][A-Za-z0-9]+)*$/;
 const EMAIL_LABEL = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
@@ -52,42 +48,9 @@ export function supportContactProblem(setting: SupportContactSetting, value: str
 
 const channel = z.string().min(1).nullable();
 
-export const supportContactChannelsSchema = z
-  .object({
-    email: channel,
-    phone: channel,
-    chatHours: channel,
-    replyTime: channel,
-    revision: z.number().int().min(0),
-    updatedAt: z.string().datetime().nullable(),
-  })
-  .strict();
-export type SupportContactChannels = z.infer<typeof supportContactChannelsSchema>;
-
 const settable = (setting: SupportContactSetting) =>
   z
     .string()
     .trim()
     .nullable()
     .refine((value) => value === null || supportContactProblem(setting, value) === null, { message: 'support.contact_setting_invalid' });
-
-export const supportContactSetInputSchema = z
-  .object({
-    email: settable('email').optional(),
-    phone: settable('phone').optional(),
-    chatHours: settable('chatHours').optional(),
-    replyTime: settable('replyTime').optional(),
-    expectedRevision: z.number().int().min(0).max(2_147_483_646),
-    reason: z.string().trim().min(1).max(SUPPORT_CONTACT_REASON_MAX),
-    approvalId: z.string().max(128).nullish(),
-    operationId: z.string().max(128).nullish(),
-  })
-  .strict()
-  .refine((input) => SUPPORT_CONTACT_SETTINGS.some((setting) => input[setting] !== undefined), {
-    message: 'support.contact_setting_invalid',
-  });
-export type SupportContactSetInput = z.infer<typeof supportContactSetInputSchema>;
-
-export function supportContactSetKey(expectedRevision: number): string {
-  return `support.contact:r${expectedRevision}`;
-}
