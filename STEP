@@ -1,4 +1,0 @@
-const P = await open('phone'); const p=P.page;
-await p.getByRole('button',{name:'Dibujar'}).first().click({timeout:5000}); await kit.wait(1000); print('DRAW TOOLS', String(await kit.pressable(p)).slice(0,700));
-const tool = p.getByRole('button',{name:/(horizontal|nivel|línea|linea)/i}).first(); print('tool', await tool.innerText().catch(()=>'?'), await tool.getAttribute('aria-label').catch(()=>'?')); await tool.click({timeout:4000}).catch(e=>print('tool fail',String(e).slice(0,100)));
-const c = await p.locator('canvas').last().boundingBox(); print('canvas',c); if(c){ await p.touchscreen.tap(c.x+c.width*.3,c.y+c.height*.4); await kit.wait(500); await p.touchscreen.tap(c.x+c.width*.7,c.y+c.height*.6);} await kit.wait(1200); await P.snap('drawn'); print('AFTER', String(await kit.pressable(p)).slice(0,500));
