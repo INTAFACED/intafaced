@@ -1,8 +1,9 @@
-const out=[];
-const r2 = await t.long('ETH', 40000, { leverage: 20, stop: false }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
-out.push(JSON.stringify(r2).slice(0,900));
-await page.getByRole('button',{name:/^Done/}).first().click({timeout:3000}).catch(()=>{});
-await page.getByText('BTC', {exact:true}).first().click().catch(()=>{});
-await t.draws(10);
-await t.snap('a5-late-row');
-return out.join('\n');
+await t.go('/'); await t.draws(10);
+await t.snap('a6-home');
+const home=(await page.locator('body').innerText()).split('\n').filter(l=>/stop|liq|walk/i.test(l)).join(' | ');
+await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{}); await t.draws(5);
+await page.getByText(/Move stop loss to/).first().click();
+await t.draws(5);
+await t.snap('a7-move');
+const txt=await page.locator('body').innerText();
+return home+'\n---\n'+txt.slice(txt.indexOf('Review'), txt.indexOf('Review')+900);
