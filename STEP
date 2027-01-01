@@ -1,3 +1,7 @@
-await page.goto(new URL(page.url()).origin + '/money'); await page.waitForTimeout(9000);
-const b = await page.locator('body').innerText(); print(b.slice(0,900).replace(/\n+/g,' | ')); print(b.slice(b.indexOf('Trading\nOnly'), b.indexOf('Trading\nOnly')+450).replace(/\n+/g,' | ')); print(b.slice(b.indexOf('What moved lately'), b.indexOf('Tax reports')).replace(/\n+/g,' | '));
-await t.snap('money-loan');
+t = await open('phone'); page = t.page;
+await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(9000);
+await t.snap('p-home-loan');
+const b = await page.locator('body').innerText(); print(b.slice(0,1200).replace(/\n+/g,' | '));
+const c = b.indexOf('What you own'); print(b.slice(c, c+400).replace(/\n+/g,' | '));
+await t.go('/money'); await page.waitForTimeout(3000);
+const m = await page.locator('body').innerText(); const i = m.indexOf('Balances'); print('PMONEY', m.slice(i, i+500).replace(/\n+/g,' | '));
