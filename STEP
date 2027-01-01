@@ -1,1 +1,3 @@
-await pp.goto(new URL('/my/pay', page.url()).href); await pp.waitForTimeout(3500); print((await pp.locator('body').innerText()).slice(0,60)); print(new Date().toISOString());
+await page.goto(new URL('/my/card/wallet', page.url()).href); await page.waitForTimeout(4000);
+await page.getByLabel('Per purchase').fill('10'); await page.getByLabel('Per day').fill('15');
+await page.getByRole('button',{name:/Create wallet card/}).click(); await page.waitForTimeout(8000); await t.snap('wcard'); print((await page.locator('body').innerText()).slice(60,900));
