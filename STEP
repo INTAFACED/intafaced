@@ -1,9 +1,12 @@
-t = await open('phone'); const p = t.page;
-const s = await p.locator('body').innerText();
-const i = s.search(/Month|month/);
-const out = [s.replace(/0x[0-9a-fA-F….]{6,}/g,'0x…').slice(-700)];
-const h = p.getByText(/Month by month|Reading your months|Your months/).last();
-if (await h.count()) { await h.scrollIntoViewIfNeeded(); await p.waitForTimeout(3000); }
-else { await p.mouse.wheel(0, 4000); await p.waitForTimeout(3000); }
-await t.snap('p-un-months');
-return out;
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(8000);
+const use = page.getByRole('button', { name: 'Use your INTAFACED wallet' });
+if (await use.count()) { await use.first().click(); await page.waitForTimeout(8000); }
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(15000); await t.draws(30);
+await t.snap('l-orders-there');
+const before = await page.locator('body').innerText();
+await page.route('**/api/onchain/**', r => r.fulfill({ status: 503, body: 'away' }));
+await page.reload(); await page.waitForTimeout(25000); await t.draws(30);
+await t.snap('l-orders-away');
+const away = await page.locator('body').innerText();
+const pick = s => s.split('\n').filter(l => /wallet for orders|service|still in your wallet|couldn|Not read|Everything|^\$[0-9]/i.test(l)).slice(0,14);
+return [pick(before), pick(away)];
