@@ -1,0 +1,6 @@
+print(await t.long('BTC', 20000, { stop: false }));
+await t.go('/money');
+await page.waitForTimeout(4000);
+await t.snap('money');
+const text = await page.evaluate(() => document.body.innerText);
+print(text.slice(0, 3000));
