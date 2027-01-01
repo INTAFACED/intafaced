@@ -287,6 +287,43 @@ describe('the ticket', () => {
     }
   });
 
+  // Catches: an Enter after "+" that adds an order nobody asked for instead of reviewing the ones that stand there.
+  test('leaves the cursor in Size when an order is added, and its key never turns the ladder off', async () => {
+    await desk();
+    const ask = () => act(async () => shown({ instruction: { market: BTC, action: 'Ladder' } }));
+    await ask();
+    expect(last()).toMatchObject({ do: 'ladder', count: 3 });
+    expect(document.activeElement).toBe(input('Size'));
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    document.querySelector('[aria-label="One order more"]')!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    await type('From', '49100');
+    await ask();
+    expect(last()).toMatchObject({ do: 'ladder', from: '49100', count: 3 });
+  });
+
+  // Catches: a digit or an Enter in the leverage panel that goes to the order behind it, or a letter that changes more than the margin.
+  test('takes the margin and the leverage from the keyboard, and Shift+Enter asks for exactly those', async () => {
+    await desk();
+    const panel = document.querySelector('.ticket .marginPop')!;
+    await act(async () => void panel.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' })));
+    const key = (name: string, more: KeyboardEventInit = {}) =>
+      act(async () => {
+        const on = panel.contains(document.activeElement) ? document.activeElement! : panel.querySelector('button')!;
+        on.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more }));
+      });
+    await key('i');
+    expect(document.activeElement).toBe(input('Leverage'));
+    await act(async () => panel.querySelector('button')!.focus());
+    await key('5');
+    expect(document.activeElement).toBe(input('Leverage'));
+    expect(input('Leverage')!.value).toBe('5');
+    await key('Enter', { shiftKey: true });
+    expect(text('[role=dialog], dialog')).toContain('5×');
+    expect(text('[role=dialog], dialog')).toContain('solated');
+    expect(answer).toBeNull();
+  });
+
   // Catches: Review moving as a ladder gets its first quote, or space left behind on a single limit order.
   test('reserves the rows for the chosen order count and releases them on leaving Ladder', async () => {
     await laddered();

@@ -138,14 +138,6 @@ export interface ChartFeedApplied {
   readonly control: ChartFeedControlRow;
 }
 
-export interface ChartFeedExport {
-  readonly asOf: string;
-  readonly from: string | null;
-  readonly to: string | null;
-  readonly rowLimit: number;
-  readonly rows: readonly ChartFeedControlRow[];
-}
-
 export interface ChartFeedControlsDeps {
   readonly sql: Sql;
   readonly approvals: ApprovalBook;

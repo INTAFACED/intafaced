@@ -177,10 +177,3 @@ export function optionalFlag(body: unknown, ...keys: string[]): boolean {
   const rec = body as Record<string, unknown>;
   return keys.some((key) => rec[key] === true);
 }
-
-export function optionalFlagFromExchange(body: unknown, ...keys: string[]): boolean {
-  if (!body || typeof body !== 'object') return false;
-  const envelope = body as { result?: { data?: { json?: unknown } } };
-  const data = envelope.result?.data?.json ?? envelope.result?.data ?? body;
-  return optionalFlag(data, ...keys);
-}

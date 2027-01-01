@@ -229,3 +229,50 @@ export async function wrongClaim(t: Words, of: Undone): Promise<string | null> {
     ? null
     : 'It would go to another wallet than yours. Nothing was collected.';
 }
+
+/** A payment out of their own wallet to a partner who makes it, as it stood in front of them. */
+export interface SpendSeen {
+  readonly id: string;
+  readonly from: string;
+  readonly amount: Dec;
+  /** Every word they said yes to. Its hash is in the number that is signed. */
+  readonly agreed: string;
+  /** How long its way lets the dollars wait for the partner, in seconds. */
+  readonly waits: number;
+  readonly terms: {
+    readonly chainId: number;
+    readonly token: string;
+    readonly partner: string;
+    readonly guard: string;
+    readonly ours: Dec;
+    readonly until: string;
+  };
+}
+/** The dollars go into our contract and nowhere else, and the number they go under fits this payment alone: its text, its partner, our part and its end. */
+export async function wrongSpend(all: readonly ToSign[], { id, from, amount, agreed, waits, terms }: SpendSeen): Promise<string | null> {
+  const [first, ...more] = all;
+  if (!first || more.length || first.id !== id) return 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+  const { payOnceAddress, purposeOf, spendId } = await import('@intafaced/personal-pay-vault');
+  const m = first.typedData.message,
+    hex = (text: string) => text as `0x${string}`,
+    { chainId } = terms,
+    pay = payOnceAddress(hex(terms.token)),
+    [until, before] = [BigInt(terms.until), /^\d{1,12}$/.test(m['validBefore'] ?? '') ? BigInt(m['validBefore']!) : 0n],
+    now = BigInt(seconds(Date.now())),
+    slack = BigInt(seconds(HOUR + OFF));
+  if (!is('ReceiveWithAuthorization', first.typedData, { chainId, contract: terms.token }))
+    return 'What has to be signed isn’t a payment in dollars. Nothing was signed.';
+  if (m['value'] !== String(units(amount))) return 'What has to be signed is another amount. Nothing was signed.';
+  if (!same(m['from'], from)) return 'This is paid from another wallet than the one that is open here. Open that one, and review it again.';
+  if (!same(m['to'], pay)) return 'What has to be signed pays somebody else. Nothing was signed.';
+  if (m['validAfter'] !== '0' || before > now + slack || until > now + BigInt(waits) + slack)
+    return 'It could still be taken after the time you read. Nothing was signed. If the clock of this device is wrong, set it first.';
+  const number = spendId(
+    { chainId, pay },
+    {
+      ...{ payer: hex(from), partner: hex(terms.partner), guard: hex(terms.guard), purpose: purposeOf(id, agreed) },
+      ...{ amount: units(amount), ours: units(terms.ours), until },
+    },
+  );
+  return same(m['nonce'], number) ? null : 'What has to be signed isn’t what you reviewed. Nothing was signed.';
+}

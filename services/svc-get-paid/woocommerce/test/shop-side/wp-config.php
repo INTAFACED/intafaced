@@ -14,6 +14,7 @@ define( 'WP_SITEURL', getenv( 'SHOP_URL' ) );
 define( 'DISABLE_WP_CRON', true );
 // Nothing on the internet is asked during a test. This computer still is.
 define( 'WP_HTTP_BLOCK_EXTERNAL', true );
+define( 'WP_ACCESSIBLE_HOSTS', (string) getenv( 'SHOP_APP_HOST' ) );
 define( 'AUTOMATIC_UPDATER_DISABLED', true );
 define( 'WP_DEBUG', true );
 define( 'WP_DEBUG_DISPLAY', false );

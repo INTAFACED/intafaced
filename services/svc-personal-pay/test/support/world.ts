@@ -196,6 +196,7 @@ export class World {
     await running.server.listen({ host: '127.0.0.1', port: Number(port) });
     const url = `http://127.0.0.1:${port}`;
     running.watch.start();
+    running.abroad?.start();
     await until(
       'the service to see the network',
       () => fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status),

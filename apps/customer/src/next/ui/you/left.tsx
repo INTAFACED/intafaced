@@ -68,6 +68,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolea
     places = useLive((all && plug.money?.places) || NOT_YET),
     here = useLive((all && plug.protected?.here) || NOT_YET),
     kept = useLive((all && plug.protected?.accounts) || NOT_YET),
+    wallets = useLive((all && plug.person?.wallets) || NOT_YET),
     alone = useLive((frozen && plug.alone?.now) || NOT_YET),
     sells = useLive((frozen && plug.fromWallet?.here) || NOT_YET),
     orders = useLive((frozen && plug.fromWallet?.items) || NOT_YET),
@@ -101,6 +102,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolea
       orders: frozen && 'value' in sells && sells.value ? orders : undefined,
       // Only where it is offered: nobody hears of protected money who can't have any.
       kept: all && 'value' in here && here.value ? kept : undefined,
+      wallets: all && plug.person ? wallets : undefined,
       savings: frozen && savings.offered !== false ? saved : undefined,
       loan: all && plug.money ? loanOf(places) : undefined,
     },

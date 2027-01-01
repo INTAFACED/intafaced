@@ -2,6 +2,7 @@ import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import { passkeyKind, type PasskeyKind, type StoredPasskey } from './enroll-passkey.js';
 import { AuthError } from './auth-service.js';
+import { assertFactorsMayChange } from './factor-gate.js';
 import { purposesOf, type PasskeyPurpose } from './passkey-purposes.js';
 
 const PASSKEY_LABEL_MAX = 64;
@@ -104,6 +105,7 @@ export async function setPasskeyPurposes(
       SELECT status, webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE`;
     if (!rows[0]) throw new PasskeyManageError('auth.not_found');
     if (rows[0].status !== 'active') throw new PasskeyManageError('auth.account_frozen');
+    await assertFactorsMayChange(tx, userId);
     const creds = asCreds(rows[0].webauthn_creds);
     const current = creds.find((c) => c.credentialId === credentialId);
     if (!current) throw new PasskeyManageError('auth.not_found');
@@ -122,6 +124,7 @@ export async function setPasskeySecondStep(sql: Sql, userId: string, on: boolean
       SELECT status, webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE`;
     if (!rows[0]) throw new PasskeyManageError('auth.not_found');
     if (rows[0].status !== 'active') throw new PasskeyManageError('auth.account_frozen');
+    await assertFactorsMayChange(tx, userId);
     if (on && asCreds(rows[0].webauthn_creds).length === 0) throw new PasskeyManageError('auth.webauthn_not_enrolled');
     await tx`UPDATE users SET passkey_second_step = ${on}, updated_at = now() WHERE id = ${userId}`;
     return on;

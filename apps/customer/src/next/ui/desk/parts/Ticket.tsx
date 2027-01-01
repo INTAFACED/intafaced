@@ -621,6 +621,25 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       else t.setPct(div(action.slice(5, -1), '100', 'half-up'));
     } else if (action === 'Focus size') {
       if (!instruction.stay) focusSize(form.current);
+    } else if (action === 'Leverage and margin') {
+      const face = form.current?.closest('.ticket')?.querySelector<HTMLButtonElement>('.marginFace');
+      if (face) face.click();
+      else tell(`${m.base} is bought outright, without leverage.`, false, 'ticket');
+    } else if (action === 'Ladder') {
+      if (m.kind !== 'perp') return tell('Ladders are for futures.', false, 'ticket');
+      // Asked for again it only takes the cursor back to Size, and the prices somebody set stay.
+      if (!t.ladder) {
+        t.reduceTo(false);
+        t.waitFor(null);
+        t.kindTo('limit');
+        t.ladderTo(true);
+      }
+      if (instruction.stay) return;
+      // At once, so that the next digit is no shortcut. Out of sizing by loss the field is another one, and there is only then.
+      focusSize(form.current);
+      requestAnimationFrame(() => {
+        if (!form.current?.contains(document.activeElement)) focusSize(form.current);
+      });
     } else {
       t.reduceTo(false);
       t.ladderTo(false);

@@ -9,7 +9,21 @@ import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, A
 import type { LabResult, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { FromTrading, SpendPart } from '../../../plug/spend.ts';
 import type { Lab } from '../state.ts';
-import { AloneList, Compared, Did, Everything, Limits, Offer, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
+import {
+  AloneList,
+  Compared,
+  Did,
+  Everything,
+  hasAlone,
+  Limits,
+  listName,
+  Offer,
+  RunHead,
+  RunTrades,
+  Start,
+  StopIt,
+  Unexplained,
+} from './parts.tsx';
 import { useAlone } from './state.ts';
 import { copyHead } from '../../follow/copy-words.ts';
 import { abs, add, cmp, neg, sign, sub } from '../../../base/dec.ts';
@@ -802,4 +816,45 @@ it('counts every figure beside its test over the same closed trades, and says wh
   expect(['A trade, on average', 'Made money', 'Best trade', 'Worst trade'].map((name) => none.rows[name])).toEqual(
     Array(4).fill(['–', '–']),
   );
+});
+
+// Catches: an idea that trades while Lab shows neither it nor a way to stop it, because its list couldn't be read (#22349).
+it('says that the list of ideas can’t be read, and keeps the way to stop everything', async () => {
+  const why = 'This can’t be read right now, so nobody can say that nothing trades.';
+  function Beside({
+    runs,
+    now = { is: 'loading' },
+    as = 'person',
+  }: {
+    runs: Known<never[]>;
+    now?: Known<AloneNow>;
+    as?: Who['as'];
+  }): JSX.Element {
+    const alone = useAlone({
+      ...plugWith({ runs: still(runs), now: still(now) }),
+      who: still(known(partial<Who>({ as }))),
+    });
+    return hasAlone(alone) ? (
+      <section>
+        <h2>{listName(alone)}</h2>
+        <AloneList alone={alone} />
+      </section>
+    ) : (
+      <></>
+    );
+  }
+  const unread = { is: 'unknown', why } as const;
+  for (const now of [{ is: 'loading' }, unread, known(NOW), known({ ...NOW, off: true, tradesNothing: true })] as const) {
+    await show(<Beside runs={unread} now={now} />);
+    expect(box.querySelector('h2')?.textContent).toBe('Trading by itself');
+    expect(box.textContent).toContain(why);
+    expect(buttons()).toEqual(['Stop everything']);
+  }
+  // Nobody is signed in, the list is on its way, or it was read and is empty: there is nothing to say.
+  await show(<Beside runs={{ is: 'unknown', why: 'Sign in first.' }} as="visitor" />);
+  expect(box.textContent).toBe('');
+  for (const runs of [{ is: 'loading' }, known([])] as const) {
+    await show(<Beside runs={runs} />);
+    expect(box.textContent).toBe('');
+  }
 });

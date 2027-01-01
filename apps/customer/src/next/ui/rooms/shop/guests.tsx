@@ -5,6 +5,7 @@ import { hoursSay, ZONES, zoneHere } from '../../../base/offer-hours.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { Guests, GuestOffer, NewGuest, ShopPart } from '../../../plug/rooms/shop.ts';
 import { Chips, useAsked, useOne } from '../family.tsx';
+import { RupiahIn } from './rupiah-in.tsx';
 
 /** A smaller week wouldn't cover one bill that customers are shown the shop for. */
 const LEAST = '5000';
@@ -116,22 +117,15 @@ function Offer({ engine, offer, again }: { engine: ShopPart; offer: GuestOffer |
         ) : null}
         <label>
           At most in seven days
-          <span className="till-amount">
-            <span aria-hidden>Rp</span>
-            <input
-              aria-label="At most in seven days, in rupiah"
-              inputMode="numeric"
-              placeholder="0"
-              autoComplete="off"
-              maxLength={16}
-              disabled={!!busy}
-              value={typed}
-              onChange={(e) => {
-                hush();
-                type(e.target.value);
-              }}
-            />
-          </span>
+          <RupiahIn
+            label="At most in seven days, in rupiah"
+            value={typed}
+            busy={!!busy}
+            set={(to) => {
+              hush();
+              type(to);
+            }}
+          />
         </label>
         {typed && !enough ? <p role="alert">Use whole rupiah, at least {rupiah(LEAST)}.</p> : null}
         {bad ? <p role="alert">{bad}</p> : null}

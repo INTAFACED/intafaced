@@ -25,6 +25,8 @@ import {
   signedSchema,
   titleSchema,
   toSignSchema,
+  walletCardChangeSchema,
+  walletCardSchema,
 } from './schemas.js';
 
 /** Behind the front door's `/api/people-pay`. Every call is one signed-in person's; what isn't theirs answers `not_found`. */
@@ -589,4 +591,36 @@ export const OVERVIEW_READ = defineProcedure({
   access,
   refusals: WHO,
   output: overviewSchema,
+});
+
+export const WALLET_CARD_READ = defineProcedure({
+  ...base,
+  name: 'personal_pay.card.read',
+  method: 'GET',
+  path: '/v1/card',
+  access,
+  refusals: { ...WHO, ...NO_WALLET, ...NETWORK },
+  output: walletCardSchema,
+});
+
+export const WALLET_CARD_CHANGE = defineProcedure({
+  ...base,
+  name: 'personal_pay.card.change',
+  method: 'POST',
+  path: '/v1/card',
+  access,
+  refusals: {
+    ...CALL,
+    ...NO_WALLET,
+    ...NETWORK,
+    ...FREEZE,
+    'personal_pay.signature_wrong': 'BAD_REQUEST',
+    'personal_pay.card_changed': 'CONFLICT',
+  },
+  input: walletCardChangeSchema,
+  output: walletCardSchema,
+  samples: [
+    { verdict: 'accept', input: { perPayment: '5', perDay: '10', frozen: false, version: '0', deadline: '1800000000', signature: SIGNED } },
+    { verdict: 'refuse', input: { perPayment: '5', perDay: '10', frozen: false, version: '0', deadline: '1800000000' } },
+  ],
 });

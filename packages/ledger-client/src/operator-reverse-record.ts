@@ -21,7 +21,6 @@ export const operatorReverseOutputSchema = z.object({
 });
 
 export type OperatorReverseCall = z.infer<typeof operatorReverseInputSchema>;
-export type OperatorReverseReceipt = z.infer<typeof operatorReverseOutputSchema>;
 
 export const OPERATOR_REVERSE_ALREADY_REVERSED = 'ledger.reversal_already_reversed';
 
