@@ -1,7 +1,3 @@
-await page.getByRole('button', { name: /^0x8501/ }).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Copy trader', exact: true }).last().click(); await page.waitForTimeout(2000);
-const dlg = page.getByRole('dialog').last(); const where = (await dlg.count()) ? dlg : page.locator('body');
-print((await where.innerText()).replace(/\s+/g, ' ').slice(-1300));
-const luck = page.getByRole('button', { name: 'I know that it may be luck' }); if (await luck.count()) await luck.click(); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Start copying', exact: true }).click(); await page.waitForTimeout(15000);
-const x=(await page.locator('main, body').last().innerText()).replace(/\s+/g,' '); print(x.slice(x.search(/Copying/)).slice(0,900)); await t.snap('g12-started');
+await page.getByRole('button', { name: 'I know that it lost money' }).click(); await page.waitForTimeout(400);
+await page.getByRole('button', { name: 'Start copying', exact: true }).click(); await page.waitForTimeout(8000);
+print((await page.locator('.fo-copy').first().innerText().catch(()=>'-')).replace(/\s+/g,' ').slice(0,500));
