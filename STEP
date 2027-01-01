@@ -1,5 +1,2 @@
-print(await t.close('BTC', { half: true }));
-print(await t.close('BTC'));
-await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByRole('tab', { name: 'Activity' }).first().click(); await page.waitForTimeout(4000);
-await t.snap('p3-activity');
+const p = await open('phone');
+print(typeof p, Object.keys(p).slice(0,40).join(','));
