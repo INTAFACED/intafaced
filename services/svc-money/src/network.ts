@@ -82,7 +82,7 @@ export class Network {
   }
 
   /** Who takes the numbers of this part of the app. The transfer is the token's in any case. */
-  private readonly keepers = (room: Room): readonly Address[] => (room === 'save' ? this.savings : [this.token]);
+  private readonly keepers = (room: Room): Address[] => (room === 'save' ? [...this.savings] : [this.token]);
 
   /** Whether these are the dollars that are looked at here. What becomes of any others nobody here can see. */
   readonly isOurs = ({ chainId, token }: Coin): boolean => chainId === this.chainId && token === this.token;
@@ -202,7 +202,7 @@ export class Network {
   }
   /** `moved` null: it was cancelled. */
   private async tookIt({ room, wallet, nonce }: Numbered, at: Block, near?: bigint) {
-    const ofIt = { address: [...this.keepers(room)], abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
+    const ofIt = { address: this.keepers(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
     const hint = near !== undefined && near <= at.number ? [{ fromBlock: near, toBlock: near }] : [];
     for (let page = 0; page < MOST_PAGES; page++) {

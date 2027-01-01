@@ -5,9 +5,9 @@ export default {
   never: [
     'It moves only what the one signed plan allows, until its day.',
     'No dollar is in a payment and on its way into savings.',
-    'A pool that can’t pay out lowers the figure at once.',
+    'A pool that can’t pay lowers the figure at once.',
     'Another wallet gets them only by a payment the person signed.',
-    'Nothing goes in while the dollars don’t trade at a dollar; it still comes out.',
+    'Nothing goes in while a dollar isn’t one; it still comes out.',
   ],
   note: 'A promise at svc-money lets it in.',
   reads: ['balance', 'spendable'],
