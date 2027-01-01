@@ -14,7 +14,6 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await p.getByRole('button', { name: '$1,000', exact: true }).last().click(); await p.waitForTimeout(800); await lp.snap('ticket-full'); await left(p, 'laptop ticket full');
-print((await esnames(p)).slice(-8));
-await p.getByRole('button', { name: /^(Revisar|Ver)/ }).last().click(); await p.waitForTimeout(2000); await lp.snap('review'); await left(p, 'laptop review'); 
-await p.getByRole('button', { name: /^Permitir trading/ }).last().click(); await p.waitForTimeout(5000); await lp.snap('ready'); await left(p, 'laptop ready'); print((await esnames(p)).slice(-6));
+await eshold(p, p.getByRole('button', { name: /^Mantén pulsado para abrir long/ }).last()); await p.waitForTimeout(3500); await lp.snap('bought'); await left(p, 'laptop bought'); print((await esnames(p)).slice(-14));
+await p.goto('https://app.local-test.invalid/home'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('home-trade'); await left(p, 'laptop home trade');
+await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1500); await lp.snap('coin-trade'); await left(p, 'laptop coin trade'); print((await esnames(p)).slice(-22));
