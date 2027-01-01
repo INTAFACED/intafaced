@@ -1,3 +1,7 @@
-print(page.url(), (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 700));
-globalThis.labels = async (app) => (await P.screen(app)).split('\n').map((l) => l.split('|')).filter((x) => x[1]).map((x) => `${x[0]}:${x[1]}`).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
-const s0 = Date.now(); await S('3-now'); print(await labels(), (Date.now() - s0) / 1000);
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+print(new Date().toISOString());
+print('press at', await P.press('Pay $12.34', { seconds: 8 }), at());
+for (let i = 0; i < 20; i++) { if (/Paid|Received|Receipt/.test(await page.locator('main').last().innerText())) break; await nap(500); }
+print('till', at(), (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 500));
+await Promise.all([S('4-paid'), t.snap('till-paid')]);
+print('phone', await labels(), at());
