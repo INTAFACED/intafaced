@@ -87,9 +87,10 @@ export default {
       has: [
         {
           steps: [
-            'Open Money and choose your trading account.',
-            'Press **Move it to your wallet** and type the amount.',
-            'Read the review: the fee, what arrives, and how long it takes. With trades open it also shows how much closer their [liquidation](leverage) comes.',
+            'Open Money. Under **You can spend** it says what Trading can add.',
+            'Press **Bring it over** and change the amount if you want less.',
+            'Read the review: the fee, what arrives, and how long it takes. With trades open it also says whether each still reaches its [stop loss](stop-loss).',
+            'Hold the button to send it.',
           ],
         },
         'Part of Trading is held as margin by your open trades and your waiting orders. Only the rest can leave.',

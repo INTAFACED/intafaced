@@ -225,7 +225,7 @@ function howTo(plug: Plug, t: string): Asked | null {
 }
 
 // ---------------------------------------------------------------- words of the trade
-const wordIs = (t: string): Asked | null => {
+export const wordIs = (t: string): Asked | null => {
   if (!/^(what('?s| is| are| does)|whats|explain|define|meaning of|how (do|does|is))\b/.test(t) || /\b(i|my|me)\b/.test(t)) return null;
   const w = wordIn(t),
     page = pageAsked(t) ?? (w && pageAsked(`what is ${w.title}`)),

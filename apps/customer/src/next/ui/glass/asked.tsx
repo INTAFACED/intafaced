@@ -27,7 +27,7 @@ import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../pl
 import type { Gap } from '../../plug/money.ts';
 import type { Told } from '../../plug/rest.ts';
 import { asksSpend, spendLive } from '../../base/can-spend.ts';
-import { manual } from '../../base/manual.ts';
+import { asksWord, manual } from '../../base/manual.ts';
 import '../../base/manual-mark.css';
 import { inCents } from '../../base/total.ts';
 import { unreadHere } from '../columns/can.ts';
@@ -41,7 +41,7 @@ import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './st
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
-import { asksOpen, asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
+import { asksOpen, asksRisk, asksToWalk, notKnown, toldOf, wordIs } from './stage-told.ts';
 import { Dated, whatIf } from './sums.tsx';
 
 const ASKS =
@@ -419,6 +419,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       foot: '',
       ...(row.picture && { picture: row.picture }),
     };
+  const word = asksWord(text) ? wordIs(text.trim().toLowerCase()) : null;
+  if (word) return word;
   // Those are read from an address, and none of them is a trade of this account.
   if (plug.real && asksRealTrades(text)) return null;
   // The rows say that it isn't here. An answer to half of the words would be one to another question.

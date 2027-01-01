@@ -62,7 +62,7 @@ export const bringManual = (): Promise<void> =>
   ));
 
 const QUESTION =
-  /^(?:(?:what|wtf)(?:['’]?s| is| are| does| do)?(?: an?| the| my)?|explain(?: to me)?(?: what)?(?: an?| the)?|how (?:does|do|to|can|is|are)(?: i| an?| the| my)*(?: (?:use|set|get|make|change|see|find|trade with))?(?: an?| the| my)?|(?:the )?meaning of(?: an?)?|tell me about(?: an?| the)?|help(?: me)?(?: with)?) /;
+  /^(?:(?:what|wtf)(?:['’]?s| is| are| does| do)?(?: an?| the)?|explain(?: to me)?(?: what)?(?: an?| the)?|how (?:does|do|to|can|is|are)(?: i| an?| the)*(?: (?:use|set|get|make|change|see|find|trade with))?(?: an?| the)?|(?:the )?meaning of(?: an?)?|tell me about(?: an?| the)?|help(?: me)?(?: with)?) /;
 const plain = (text: string): string =>
   text
     .trim()
@@ -70,6 +70,8 @@ const plain = (text: string): string =>
     .replace(/[’]/g, "'")
     .replace(/[?!.]+$/, '')
     .replace(/\s+/g, ' ');
+/** Somebody asks what a word means, and not about anything of their own. */
+export const asksWord = (text: string): boolean => !/\b(?:i|my|me|mine|we|our)\b/i.test(text) && pageAsked(text) !== null;
 /** The page that these words ask about, whole: "what is a trailing stop", "how does leverage work". A bare word is no question. Null: none. */
 export function pageAsked(text: string): Head | null {
   const said = plain(text);

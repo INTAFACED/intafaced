@@ -39,7 +39,7 @@ it('says what can be spent now, and no sum that can’t', () => {
   expect(says(known({ ...HAS, today: '100' }))).toMatchObject({ title: 'You can spend $100 now', sum: '100' });
   expect(says({ is: 'loading' })).not.toHaveProperty('sum');
   expect(says({ is: 'unknown', why: 'The wallet didn’t answer.' })).not.toHaveProperty('sum');
-  expect(says({ is: 'old', value: HAS, at: AT - 100_000, why: '' })).not.toHaveProperty('sum');
+  expect(says({ is: 'old', value: HAS, at: AT - 100_000 })).not.toHaveProperty('sum');
   expect(says(known({ ...HAS, parts: [HAS.parts[0]!, { pocket: 'wallet', amount: null }] }))!.words).toContain(
     'in your wallet can’t be read',
   );

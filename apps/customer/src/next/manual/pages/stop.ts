@@ -52,15 +52,18 @@ export default {
           ways: [
             [
               'New order',
-              `On the ticket, type the price under ${named(stopCap())}. If that box is missing, tick ${named(stopCap())} first. The stop goes out with your order.`,
+              `Type the price under ${named(stopCap())} on the ticket. If it isn’t there, open **Details** or tick ${named(stopCap())}. The stop goes out with your order.`,
             ],
-            ['Open trade, desktop', 'In **Positions**, press the pencil under **Stop / target**.'],
-            ['Open trade, phone', `Open the trade and tap ${named(stopAction(false))} or ${named(stopAction(true))}.`],
+            ['Open trade, Desk', 'In **Positions**, press the pencil under **Stop / target**.'],
             [
-              'Keyboard, desktop',
+              'Open trade, Home and phone',
+              `Open the trade and press **Stop loss**, ${named(stopAction(false))} or ${named(stopAction(true))}.`,
+            ],
+            [
+              'Keyboard, Desk',
               `${key(defaults['Move stop']!)} picks up the stop. [[↑]] [[↓]] move it, with ${key('Shift')} ten steps at a time. ${key('Enter')} opens the review, [[Esc]] puts it back.`,
             ],
-            ['Search', '`stop btc 58000`'],
+            ['Search', '`stop btc 2%`, or a price in place of the percent.'],
           ],
         },
         'Nothing changes until you confirm the review.',
@@ -69,7 +72,7 @@ export default {
     {
       title: 'Let it trail',
       has: [
-        `On the ticket, tick **Trailing** beside ${named(stopCap())}. On an open trade, choose ${named(TRAIL_WAYS[1][1])}. Set the distance in percent or in dollars.`,
+        `On the Desk, tick **Trailing** beside ${named(stopCap())}. On Home and the phone, choose ${named(TRAIL_WAYS[1][1])}. Set the distance in percent or in dollars.`,
         'In Search, `trail btc 2%` is for a trade you have, and `long btc 1000 with a 2% trailing stop` for a new one.',
       ],
     },
@@ -77,14 +80,14 @@ export default {
       title: `Example: long at $100, trailing by ${AWAY}%`,
       has: [
         { table: [['Price', 'Highest so far', 'Your stop'], ...walked()] },
-        'It never moves back. On a short it follows the lowest price, from above.',
-        'A closer stop keeps more of a gain, but an ordinary swing can close you out. Compare the distance with how far the market moves on a usual day.',
+        'It never moves back. On a short it follows the lowest price.',
+        'A closer stop keeps more of a gain, but an ordinary swing can close you out. Compare it with an ordinary day’s move.',
       ],
     },
     {
       title: 'Move the stop to your entry',
       has: [
-        `Press ${key(defaults['Stop to entry with fees']!)}, or type \`stop to entry\`. The stop goes to the price where the trade comes out at about zero, fees included. The price has to be past that point already.`,
+        `Press ${key(defaults['Stop to entry with fees']!)}, or type \`stop to entry\`. The stop goes to the price where the trade comes out at about zero, fees included, and ${key('Enter')} opens the review. The price has to be past that point already.`,
       ],
     },
     {
@@ -94,7 +97,7 @@ export default {
           facts: [
             [
               'The price you get isn’t promised.',
-              'When the stop is reached, a market order goes out. In a fast market it can fill at a worse price. If the price jumps past the worst one the order accepts, some or all of the trade can stay open.',
+              'When the stop is reached, a market order goes out. In a fast market it can fill at a worse price. If the price jumps too far, some or all of the trade can stay open.',
             ],
             ['The mark price sets it off, not the last trade.', 'One odd print on the chart doesn’t.'],
             [
@@ -114,7 +117,7 @@ export default {
     {
       title: 'Check that it stands',
       has: [
-        `Look at **Stop / target** in **Positions**. A price there covers the whole trade, and a trailing stop shows its distance too. ${named(noStopStatus())}, **Late**, **Waiting** and **Unconfirmed** all mean that you can’t count on a stop yet.`,
+        `Look at **Stop / target** in **Positions**. A price there covers the whole trade, and a trailing stop shows its distance too. ${named(noStopStatus())}, **Late**, **Waiting** and **Unconfirmed** mean that you can’t count on a stop yet.`,
       ],
     },
   ],

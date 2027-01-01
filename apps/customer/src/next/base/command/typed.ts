@@ -877,7 +877,7 @@ function spending(s: Seen, asked: string): Said | null {
       title: x.title,
       note: x.words,
       from: spendLive(s.plug),
-      copy: x.sum,
+      ...(x.sum && !isZero(x.sum) ? { copy: x.sum } : {}),
       more: [
         { id: 'money', title: 'Open Money', do: room(s, 'money') },
         { id: 'manual', title: 'Read more', do: { to: 'go', run: () => manual.open('money') } },

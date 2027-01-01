@@ -82,10 +82,10 @@ export default {
         {
           ways: [
             [
-              'Desktop',
+              'Desk',
               'Press the button at the top of the ticket that says **Cross** or **Isolated** and a number. Choose, and it goes with your next order. With a trade open, **Review leverage** changes that trade.',
             ],
-            ['Phone', 'Choose **Leverage** in the form for a new trade.'],
+            ['Home and phone', 'In the form for a new trade, choose the number under **Leverage**.'],
             ['Search', '`change btc leverage to 3x`'],
           ],
         },
@@ -112,7 +112,7 @@ export default {
             ['It moves.', 'Funding, fees, more size and losses on your other cross trades all bring it closer.'],
             ['The mark price decides,', 'not the last trade you see on the chart.'],
             ['A short has no ceiling.', 'A price can rise by more than 100%, so a short can be liquidated even at 1×.'],
-            ['Taking money out of trading', 'brings the liquidation of your cross trades closer. The review shows by how much.'],
+            ['Taking money out of trading', 'brings the liquidation of your cross trades closer.'],
           ],
         },
       ],
