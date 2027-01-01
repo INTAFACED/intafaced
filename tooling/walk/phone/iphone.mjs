@@ -217,7 +217,7 @@ export async function iphone({ say }) {
     },
     /** Chooses from the list a field opened, which iOS draws itself. */
     async pick(label) {
-      const { width, height } = await hand('GET', '/window/size');
+      const { height } = await hand('GET', '/window/size');
       for (let i = 0; i < 40; i++) {
         const one = (await native.find(label)).at(-1);
         const at = one && (await hand('GET', `/element/${Object.values(one)[0]}/rect`));
