@@ -1,4 +1,6 @@
-const o={};
-const p=await home('phone'); await p.page.waitForTimeout(3000); await p.snap('home');
-let H=await p.page.innerText('body'); o.phone=H.slice(0,2500);
-return JSON.stringify(o,null,1)
+await page.bringToFront().catch(()=>{});
+await t.go('/'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(5000); await t.snap('desk');
+const H=await page.innerText('body');
+const i=H.search(/exposure/i);
+return JSON.stringify({url:page.url().replace(/https?:\/\/[^/]+/,''), i, around:H.slice(Math.max(0,i-200), i+900), head:H.slice(0,600), buttons:(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,80), tabs:(await page.getByRole('tab').allInnerTexts())})
