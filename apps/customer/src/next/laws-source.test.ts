@@ -7131,6 +7131,30 @@ ui/desk/look/walk.ts
   =at → target ×2
 ui/desk/margins.ts
   =one → value
+ui/desk/one-click-go.tsx
+  1-click → waits
+  =answered → waits
+  =byHand → lev
+  =now → value
+  =row → dataset.price | target
+  …Try again Take it back → words
+ui/desk/one-click-send.ts
+  .amount → size
+  .crosses → price | value
+  .filled → filled
+  .stands → add#0:one
+  .watch → add#0:run
+  =MOST → AT_ONCE_MOST
+  =filled → filled
+  =rests → sub#0:size | sub#1:filled
+  =sets → leverage | lev
+  =size → size
+  =stop → stop | cover.stop
+  =taken → cover.stop
+  Close Buy Sell# → size
+  at # → price
+  at# → price ×2
+  · target# → target
 ui/desk/one-line.tsx
   .stop → stop
   readDeskTicketClaim() → best
@@ -11243,6 +11267,11 @@ ui/phone/pro-book.tsx
   translate3d(#px, → max·10
   …up to here Last price → price
   …up to here → many·3 | total
+ui/phone/pro-hold.tsx
+  .line → price
+  .now → value
+  =answered → waits
+  …Try again Take it back → words
 ui/phone/pro-pick.tsx
   onChange=<select → target.value | target
 ui/phone/pro-way.ts
@@ -13435,6 +13464,8 @@ ui/desk/last-picture.ts → 0 | 1
 ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
 ui/desk/margins.ts → 1 | 0
+ui/desk/one-click-go.tsx → 7 | 1
+ui/desk/one-click-send.ts → 3 | 0
 ui/desk/parts/ActivityNotice.tsx → 10 | 0
 ui/desk/parts/Book.tsx → 15 | 5
 ui/desk/parts/ContextPanels.tsx → 8 | 4
@@ -13575,6 +13606,7 @@ ui/phone/opens.ts → 11 | 0
 ui/phone/pin.tsx → 3 | 1
 ui/phone/place.ts → 2 | 1
 ui/phone/pro-book.tsx → 2 | 4
+ui/phone/pro-hold.tsx → 8 | 1
 ui/phone/pro.tsx → 0 | 4
 ui/phone/results.tsx → 2 | 1
 ui/phone/roll.tsx → 0 | 1
