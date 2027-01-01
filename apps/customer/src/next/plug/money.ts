@@ -85,6 +85,11 @@ export interface Place {
   /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
   value: Dec;
   mayLeave: Dec;
+  /**
+   * Of trading, where `mayLeave` is only what the exchange lets go. `checking`: what the open trades can spare is being worked out, so no amount is said yet.
+   * `exchange`: nobody can tell it now, and the amount is called what it is. Left out: both limits are in it.
+   */
+  limit?: 'checking' | 'exchange';
   stuck: readonly Stuck[];
   /** Of the trading account: why less may leave than lies free, the largest first. Missing: nothing more is kept back, or its exchange doesn't say. */
   because?: readonly Because[];
@@ -158,6 +163,8 @@ export interface Way {
   asset: string;
   /** The most and the least that can be typed now. The fee is inside the amount. */
   most: Dec | null; // null from outside
+  /** Out of trading: what of `most` the open trades can spare, and so what a form offers (`base/can-go.ts`). Missing: all of it, or nobody can tell. */
+  spares?: Dec;
   least: Dec | null;
   /** All fees together, in `asset`. Null: not known, and the screen says so. */
   fee: Dec | null;

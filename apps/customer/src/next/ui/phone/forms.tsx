@@ -1,3 +1,4 @@
+import { canGo } from '../../base/can-go.ts';
 import { noBetter, noLess } from '../../base/cents.ts';
 import { SpreadField, spreadBudget, useSlips } from '../columns/spread';
 /**
@@ -2595,7 +2596,9 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     [share, pick] = useState<string | null>(null);
   useLive(plug.account);
   const n = good(text),
-    amount: Dec | 'all' | null = share === '1' ? 'all' : share && way?.most ? noBetter(mul(way.most, share, 'floor')) : n;
+    may = canGo(way),
+    // All that the open trades can spare is an amount. The engine's own "all" is what the exchange lets go.
+    amount: Dec | 'all' | null = share === '1' && !way?.spares ? 'all' : share && may ? noBetter(mul(may, share, 'floor')) : n;
   const draft: MoneyDraft | null = amount ? { do: 'move', asset: 'USDC', amount, from, to } : null,
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
@@ -2711,7 +2714,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
           off={!ready}
           step={step}
           press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-          note={way?.most ? <>{`${gets(way.most)} USDC ${frozen ? 'frozen' : 'available'} in ${PLACE[from]}`}</> : undefined}
+          note={may ? <>{`${gets(may)} USDC ${frozen ? 'frozen' : 'available'} in ${PLACE[from]}`}</> : undefined}
           answer={
             bad?.weight === 'stops' ? (
               plain(bad.words)
@@ -2771,8 +2774,9 @@ export function SendForm({
     way = ways.find((w) => w.asset === asset && w.from === from),
     usd = asset === 'USDC';
   const n = good(text),
+    may = canGo(way),
     amountIs: Dec | 'all' | null =
-      share === '1' ? 'all' : share && way?.most ? (usd ? noBetter(mul(way.most, share, 'floor')) : mul(way.most, share, 'floor')) : n;
+      share === '1' && !way?.spares ? 'all' : share && may ? (usd ? noBetter(mul(may, share, 'floor')) : mul(may, share, 'floor')) : n;
   const draft: MoneyDraft | null = amountIs
       ? { do: 'send', asset, amount: amountIs, from, to, ...(note.trim() ? { note: note.trim() } : {}) }
       : null,
@@ -2852,9 +2856,9 @@ export function SendForm({
         step={step}
         press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
         note={
-          way?.most ? (
+          may ? (
             <>
-              {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} {frozen ? 'frozen' : 'available'} in {PLACE[from]}
+              {usd ? `${gets(may)} USDC` : `${many(may)} ${asset}`} {frozen ? 'frozen' : 'available'} in {PLACE[from]}
             </>
           ) : out && sendUnread(plug, from) ? (
             `${END[from]}: not read`

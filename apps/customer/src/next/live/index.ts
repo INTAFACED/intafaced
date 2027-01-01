@@ -56,6 +56,7 @@ import { createSafeMoneyPart, createSafeMoneyRemote } from './lines/safe';
 import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
 import * as market from './market';
 import * as money from './money';
+import { spared } from './money/spared';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
 import { paydayAllowed, spendPart } from './spend/plug';
@@ -1071,6 +1072,14 @@ const spend = later(() =>
     }),
   ),
 );
+/** What may leave trading has one answer on every screen. `spend` itself asks the exchange's own. */
+const plugMoney = {
+  ...liveMoney,
+  ...spared(
+    liveMoney,
+    spend.live((part) => part.trading),
+  ),
+};
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
@@ -1418,7 +1427,7 @@ const plug: Plug = {
   holdings: then.holdings,
   owned,
   seen: { ...seen, said },
-  money: liveMoney,
+  money: plugMoney,
   safeMoney,
   spend: spendPart(spend),
   ownWallets,
@@ -1542,7 +1551,7 @@ const plug: Plug = {
     holds: rooms.live((now) => now.holds),
     part: async (name) => (await rooms.get()).part(name),
   },
-  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
+  rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now, plugMoney), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));

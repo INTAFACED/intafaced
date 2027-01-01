@@ -16,6 +16,8 @@ import type { InOrders } from './orders-wallet';
 import type { InProtected } from './protected';
 import type { InSavings } from './savings';
 
+/** What the exchange keeps beyond the margin of each trade and order. */
+export const HELD_BACK = 'Held back by the exchange';
 /** Why nobody can say what in the trading account is theirs, although it was read. */
 export const LENDING_UNREAD = 'Your lent and borrowed amounts there are unknown right now';
 /** Only what the words of the gap don't say already. */
@@ -429,7 +431,7 @@ export function haveOf(seen: Seen, now: number): Have {
         const waits = least(left, sum(own.orders));
         hold('orders', 'Behind your open orders', waits, parts(waits, own.orders, 'The rest'));
       }
-      hold('other', left < ZERO ? 'Owed to the exchange' : 'Held back by the exchange', left);
+      hold('other', left < ZERO ? 'Owed to the exchange' : HELD_BACK, left);
     }
     if (own.apart === null) gap('vaults', 'trading', 'Your vault balance couldn’t be read');
     for (const { asset, amount } of own.apart ?? [])

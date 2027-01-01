@@ -17,7 +17,7 @@ import { inCents } from '../../base/total.ts';
 import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../../base/free-in.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { NOT_SAID, heldShort, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
+import { heldShort, notSaid, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, gets, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
@@ -332,7 +332,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           ) : (
             <>
               {today ? may.label[0]!.toLowerCase() + may.label.slice(1) : may.label}{' '}
-              <b>{may.amount === null ? NOT_SAID.toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
+              <b>{may.amount === null ? notSaid(p).toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
             </>
           )}
         </span>

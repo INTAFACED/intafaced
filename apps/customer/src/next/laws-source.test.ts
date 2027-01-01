@@ -964,6 +964,7 @@ live/index.ts
   .goes → goes
   .have → have ×3
   .hidden → value
+  .home → wallet
   .lastPicture → keep
   .lastRisk → value
   .lends → owed
@@ -1003,6 +1004,7 @@ live/index.ts
   =one → value
   =openTrades → value | room
   =own → value
+  =plugMoney → trading
   =previewChanges → have
   =protectedPaying → paying
   =push → value
@@ -2314,6 +2316,17 @@ live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
   =onPage → from
+live/money/spared.ts
+  .amount → amount
+  .value → value ×2 | sub#0:value ×2 | sub#1:value
+  =isOwn → value
+  =isSmall → value
+  =leaves → mayLeave
+  =may → most
+  =mayLeave → mayLeave
+  =more → sub#0:leaves | sub#1:may
+  =of → mayLeave
+  mostOf() → value.most | value
 live/money/spent.ts
   .back → cents | waits
   .fee → waits
@@ -5372,7 +5385,7 @@ live/spend/index.ts
   =lacks → lacks
   =leftSince → from
   =may → mayLeave
-  =most → most ×2
+  =most → most ×2 | from | to
   =moves → amount
   =noFee → noFee
   =ours → most
@@ -5384,7 +5397,7 @@ live/spend/index.ts
   =room → day.left
   =there → value
   =valueOf → value
-  =way → brought.amount | from | to ×2 | off.closed
+  =way → to | off.closed
   =wentAt → max#0:startedAt
   at # → stop ×2
   fromSavings() dec#0 → saved
@@ -6322,7 +6335,6 @@ ui/columns/money.tsx
   =today → value
   =trading → from | to
   =why → deposits | withdrawals | trading | funding | fees
-  You can send up to # from your trading accoun → most
   You have now → now.all
   Your coins → ahead ×4 | ahead.change | ahead.byIdeas
   Your trades, ideas and copies, incl. exits Your trades, incl → ahead ×3 | ahead.byIdeas
@@ -6331,7 +6343,7 @@ ui/columns/money.tsx
   b=<Part → amount
   b=<Row → value ×2 | amount | result
   b=Can be paid by name now, free → amount
-  b=Dollars → most ×2
+  b=Dollars → most
   c=Dollars → change24h
   className=<span → change24h | result
   figure=<Head → value | figure
@@ -10118,12 +10130,12 @@ ui/glass/money-bills.tsx
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
 ui/glass/money-form.tsx
-  # can go → most ×2
+  # can go → most | may
   # liquidation moves to# → risk.before ×2 | risk ×4 | risk.after ×2
   # minutes → round#0:takes
   # on ## → plain#0:x | from
   # seconds → takes
-  #, frozen → most ×2
+  #, frozen → most | may
   #ch → max·1 | max#1:value
   .address → to ×2
   .amount → amount | raise ×2 | raise.most
@@ -10150,7 +10162,6 @@ ui/glass/money-form.tsx
   =line → before | after
   =m → risk ×2
   =money → asset
-  =most → most
   =moved → amount | arrives
   =need → needs
   =ok → out
@@ -10169,14 +10180,12 @@ ui/glass/money-form.tsx
   =ways → to | most ×3 | from
   =who → to
   =x → paying
-  All → most ×2
   Already hold dollars? Move it from your wallet to trading → most
   Arrives → arrives
   Asks you for → needs
   Cancel move → amount
   From To → value
   From → from
-  Half → most
   Hold to send # → amount
   Lands() line#0 → from | to
   Move # from trading first → amount
@@ -10185,7 +10194,6 @@ ui/glass/money-form.tsx
   MoveCard() stepSays#1 → from
   MoveCard() → figure
   MoveForm() useKnown#0 → safeMoney
-  Quarter → most
   Send # to ### ## Withdraw Move . → move
   Send # to → amount
   Send to ## this addressMove to ## → plain#0:words | changed | to
@@ -10194,7 +10202,6 @@ ui/glass/money-form.tsx
   aria-label=<button → wallet
   autoFocus=<input → out
   isEmpty() isZero#0 → value
-  most=<Amount → most ×2
   move .id → move
   of=<Sign → wallet
   on=<Out → to
@@ -10654,6 +10661,7 @@ ui/glass/stage-lists.tsx
   =away → exit | entry | daily.away
   =c → everything
   =funded → carry | abs#0:carry ×2
+  =leaving → leaving
   =list → volume
   =mine → value ×2
   =most → max·1
@@ -10675,6 +10683,7 @@ ui/glass/stage-lists.tsx
   It didn’t happen → plain#0:words
   Planned PnL at ## → said.amount
   Price → price
+  Then() → face
   What it is made of → cents | each
   What we told you → told
   Why() cash#0 → v
@@ -12011,7 +12020,7 @@ ui/phone/finger.tsx
   translate3d(#px, → max·10
 ui/phone/forms.tsx
   # # of ### until now → many·8 | x ×2
-  # USDC → most ×2
+  # USDC → may ×2
   # away → pct·1 | far
   # fired# → many·8 | x
   # liquidation moves to# → risk.before | risk ×2 | risk.after
@@ -12039,8 +12048,8 @@ ui/phone/forms.tsx
   =Say → plain#0:words
   =adds → mul·floor | mul#0:mul·floor | mul#0:free | mul#1:share | mul#1:lever
   =all → value
-  =amount → cut#0:mul·floor | mul#0:have | mul#1:share ×2 | noBetter#0:mul·floor | mul#0:most
-  =amountIs → noBetter#0:mul·floor | mul#0:most ×2 | mul#1:share ×2 | mul·floor
+  =amount → cut#0:mul·floor | mul#0:have | mul#1:share ×2 | noBetter#0:mul·floor | mul#0:may
+  =amountIs → noBetter#0:mul·floor | mul#0:may ×2 | mul#1:share ×2 | mul·floor
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
@@ -12147,7 +12156,7 @@ ui/phone/forms.tsx
   means=You pay You sell → gives
   means=You sell → many·8 | amount
   never once# times# → price
-  note=<GoBar → many·8 | have | most ×2
+  note=<GoBar → many·8 | have | most | may
   of # → many·8 | size
   of=<Chips → x ×2 | abs#0:x
   off=<GoBar → ready
@@ -13753,7 +13762,6 @@ ui/rooms/pay/bring.tsx
   .from → from
   .has → noBetter#0:most
   .left → sub#0:ROUND | noLess#0:lacks
-  .most → noBetter#0:most
   =fee → noLess#0:fee
   =isFree → spend | add#0:round | add#1:safe | fee
   =isOut → from | to
@@ -15013,6 +15021,7 @@ live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 65 | 20
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
+live/money/spared.ts → 1 | 5
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
 live/money/statements.ts → 16 | 7
@@ -15225,7 +15234,7 @@ ui/columns/kit.tsx → 17 | 20
 ui/columns/landed.ts → 2 | 0
 ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
-ui/columns/leaves.ts → 1 | 5
+ui/columns/leaves.ts → 1 | 8
 ui/columns/left.ts → 1 | 0
 ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0

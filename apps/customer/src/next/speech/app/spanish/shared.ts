@@ -365,6 +365,7 @@ export default {
   'In your account at {keptBy}': 'En tu cuenta en {keptBy}',
   'Only you can take it out': 'Solo tú puedes sacarlo',
   'Can leave now': 'Se puede retirar ahora',
+  'Exchange limit': 'Límite del exchange',
   'Could leave': 'Se podría retirar',
   'Coins in trading': 'Monedas en trading',
   'Margin in use': 'Margen en uso',
@@ -1179,6 +1180,8 @@ export default {
   'Your withdrawable trading balance couldn’t be read': 'No se pudo leer tu saldo de trading retirable',
   'Owed to the exchange': 'Se lo debes al exchange',
   'Held back by the exchange': 'Retenido por el exchange',
+  'Held back for positions and orders': 'Retenido para posiciones y órdenes',
+  'Under the minimum transfer': 'Por debajo de la transferencia mínima',
   'Your vault balance couldn’t be read': 'No se pudo leer tu saldo en vaults',
   'This wallet isn’t connected for trading. Its trading account isn’t shown':
     'Esta billetera no está conectada para operar. Su cuenta de trading no se muestra',
