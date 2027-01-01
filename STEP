@@ -1,4 +1,3 @@
-const p = t.page; await p.bringToFront();
+t = await open('phone'); await t.page.waitForTimeout(4000);
 await t.snap('ph-home');
-const a = await p.locator('body').innerText();
-return { size: t.size, vp: p.viewportSize(), s: a.slice(0,500), btns: (await p.getByRole('button').allInnerTexts()).slice(0,20) };
+return { size: t.size, btns: (await t.page.getByRole('button').allInnerTexts()).slice(0,20) };
