@@ -60,13 +60,13 @@ test('on the phone send dollars to the checked address once and reconcile both w
   for (const risk of await sheet.getByRole('checkbox').all()) await risk.check();
   await four.fill(friend.slice(-3));
   await expect(hold).toBeDisabled();
-  // A complete answer is checked when held. A wrong one must stop before the wallet is asked.
+  // A wrong answer is said before anything is held, and holding all the same must stop before the wallet is asked.
   const signatures = browserWallet.requests.length;
   await four.fill(friend.endsWith('0000') ? 'ffff' : '0000');
   await four.blur();
-  await expect(hold).toBeEnabled(wait);
-  await hold.click({ delay: 1200 });
-  await expect(sheet.getByText(/aren.t the last four characters.*Nothing was sent/i)).toBeVisible(wait);
+  await expect(sheet.getByText(/aren.t the last four characters/i)).toBeVisible(wait);
+  await expect(hold).toBeDisabled();
+  await hold.click({ delay: 1200, force: true });
   expect(browserWallet.requests).toHaveLength(signatures);
   expect(browserWallet.sends).toHaveLength(0);
   expect(await balance(owner)).toBe(before);
