@@ -1,4 +1,5 @@
-const u = new URL(page.url()); await page.goto(u.origin + '/my/card'); await page.waitForTimeout(8000);
-await t.snap('card');
-const b = await page.locator('body').innerText(); print(b.slice(-1500));
-print(String(await kit.pressable(page)).slice(0,1500));
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(8000);
+await t.snap('payyourself');
+const b = await page.locator('body').innerText(); print(page.url()); print(b.slice(-2500));
+print(String(await kit.pressable(page)).slice(0,2000));
