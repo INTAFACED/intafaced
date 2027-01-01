@@ -1,5 +1,1 @@
-await page.getByRole('checkbox').first().click({ force: true }); await kit.wait(500); await holdOn(page, /^Hold to move/);
-for (let i = 0; i < 90; i++) { await kit.wait(1000); if (/Spending \$?300\.00|Spending \$300/.test(await words(page))) break; }
-print((await words(page)).match(/Spending.{0,60}/g)?.join(' ## ')); await t.snap('spending');
-await page.goto(new URL('/my/pay', page.url()).href); await kit.wait(2500); print('PAY', (await words(page)).slice(0, 900)); await t.snap('pay');
-await page.getByRole('button', { name: /Pay a shop in Indonesia/ }).first().click(); await kit.wait(2000); print(page.url(), (await words(page)).slice(0, 1400)); await t.snap('shop-scan');
+await page.reload(); await kit.wait(4000); print('AGAIN', (await words(page)).slice(0, 1200)); await t.snap('pay-2'); await page.goto(new URL('/money', page.url()).href); await kit.wait(3500); print((await words(page)).match(/Spending.{0,60}/g)?.join(' ## '));
