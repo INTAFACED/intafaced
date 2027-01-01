@@ -646,17 +646,21 @@ class Town {
           }
         });
         const came = story.people.flatMap((one) => [...one.funds, ...one.arrivals]);
-        const sure = sumOf(came.filter(({ took }) => took === true).map(({ cents }) => cents));
-        // Whoever locked their phone before they heard of a top-up can't ask. It came or it didn't, and nothing in between.
-        let ways = new Set([sure]);
-        for (const { took, cents } of came) if (took === null) ways = new Set([...ways].flatMap((sum) => [sum, sum + cents]));
+        sums.came = sumOf(came.filter(({ took }) => took === true).map(({ cents }) => cents));
+        // Whoever locked their phone before they heard of a top-up can't ask. The partner has it in its own list, under its name, or it never came.
+        for (const who of story.people) {
+          const unheard = who.funds.filter(({ took }) => took === null);
+          if (unheard.length === 0) continue;
+          const moves = await story.at.partner('/moves', who.id);
+          if (moves === null) isRead = false;
+          for (const one of unheard) if (moves?.some(({ key }) => key === `pay-in:${who.id}|${one.key}`) === true) sums.came += one.cents;
+        }
         // What went home is looked for on the network, and not in what the bank says about it.
         if (wallets !== null && wallets.pay !== null) {
           for (const who of story.people) sums.home += wallets.hasMore(who);
           sums.paid += wallets.elsewhere(story.people);
         }
-        sums.came = ways.has(all()) ? all() : sure;
-        return isRead && ways.has(all());
+        return isRead && all() === sums.came;
       },
       30_000,
     );
