@@ -1,6 +1,2 @@
-const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1); const SB = 'com.apple.springboard';
-await P.press('Use Passkey', { app: SB, seconds: 4 }); await nap(1000); await P.face();
-for (let i = 0; i < 40 && !heard.some((h) => h.startsWith('used')); i++) await nap(250);
-print(heard.join(' | '), at()); await S('19-used');
-await P.open(first); await nap(4500); await S('20-guest-receipt'); print((await labels()).slice(150, 1100), at());
-print('till', (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 260));
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+print(Object.keys(P).join(','), '|', P.press.toString().slice(0, 500), '|', typeof toShop, String(toShop).slice(0, 700), at());
