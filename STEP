@@ -1,0 +1,4 @@
+const p = await home('phone'); p.page.on('pageerror',e=>print('page error', String(e.message).slice(0,200)));
+await p.page.waitForTimeout(5000); await p.snap('fresh-home-phone');
+await p.page.getByRole('button',{name:/^Bitcoin/}).first().click(); await p.page.waitForTimeout(5000);
+await p.snap('fresh-coin-phone'); let x=await p.page.locator('body').innerText(); print('reading prices still:', /Reading prices/.test(x)); print(x.slice(-600));
