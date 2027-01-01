@@ -39,6 +39,7 @@ it('a busy group is asked to wait, the other one places its order, whoever close
     );
   let out = await closes();
   for (let i = 0; i < 20 && out.includes('Too much is going on at once'); i += 1) {
+    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the exchange's limit fills again by the clock of the built service
     await new Promise((later) => setTimeout(later, 2_000));
     out = await closes();
   }
