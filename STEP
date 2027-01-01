@@ -1,4 +1,6 @@
+globalThis.auth = async (x) => { const cdp = await x.ctx.newCDPSession(x.page); await cdp.send('WebAuthn.enable'); const r = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } }); x.cdp = cdp; x.authId = r.authenticatorId; };
+await auth(P);
 await P.page.getByRole('button', { name: 'Create main key' }).last().click();
 await P.page.waitForTimeout(8000);
-await P.snap('after-key');
-return (await P.page.locator('body').innerText()).slice(-2500);
+await P.snap('after-key2');
+return (await P.page.locator('body').innerText()).split('Protect your money').slice(-1)[0].slice(0, 2500);
