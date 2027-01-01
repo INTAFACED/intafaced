@@ -1,5 +1,6 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
+import { verify } from './desk.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { honestAccount, madeAndCost, reviewedAndSent } from './next-hl-trade.mjs';
@@ -100,6 +101,8 @@ test('on Hyperliquid’s test network a large order goes in by pieces, each with
   const before = await exchange.account(owner);
   const began = Date.now() - 1_000;
   await quiet();
+  // An order that goes on by itself asks for more than a single one does.
+  await verify(page, run.read().person, 'Basic');
   await openToTrade(page, run.read().person, privateKey);
 
   await quiet();

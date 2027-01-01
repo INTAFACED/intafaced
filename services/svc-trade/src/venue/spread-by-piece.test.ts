@@ -1,7 +1,7 @@
 /** A large order over time on an exchange that holds a stop for each piece, as on Hyperliquid: our real engine and its real key, over the line. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { venueClientOrderId, type UserVenueAccount, type UserVenueOrder } from '@intafaced/venue-contracts';
 import { NO_PAUSES } from '../controls/platform-pauses.js';
 import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryServerAgentKeyStore } from './server-agent-keys.js';
@@ -21,7 +21,9 @@ let door: UserVenueDoor;
 let agent: VenueSpotConditionals;
 let store: InMemoryVenueAlgoStore;
 let engine: () => VenueAlgoOrders;
+let paused = false;
 beforeEach(async () => {
+  paused = false;
   kit = await TestVenueDoor.start();
   kit.sim.declareExitsWithEntry(true);
   kit.sim.setMarketLimits(ETH, { minOrderNotional: a('10') });
@@ -44,7 +46,7 @@ beforeEach(async () => {
       store,
       agent,
       closeSlippageBps: 1000,
-      pauses: { snapshot: async () => NO_PAUSES, symbolPausedMs: async () => 0 },
+      pauses: { snapshot: async () => (paused ? { ...NO_PAUSES, symbols: new Set([ETH]) } : NO_PAUSES), symbolPausedMs: async () => 0 },
       now,
     });
   const asked = await agent.prepareAgent(kit.principal, kit.owner);
@@ -121,28 +123,35 @@ it.each(['fired', 'taken off'] as const)('sends nothing more once its stop was %
   expect(await stops()).toEqual(how === 'fired' ? [] : [PIECE]);
 });
 
+/** What the exchange says about this one order is another answer until `mockRestore`. */
+const says = (key: string, instead: (order: UserVenueOrder | null) => UserVenueOrder | null) => {
+  const real = door.venue.bind(door);
+  const named = venueClientOrderId(kit.sim.venue.id, key);
+  return vi.spyOn(door, 'venue').mockImplementation(async () => {
+    const venue = await real();
+    const orderByClientId = async (account: UserVenueAccount, asked: string) => {
+      const read = await venue.orderByClientId(account, asked);
+      return asked === named ? { ...read, value: instead(read.value) } : read;
+    };
+    return new Proxy(venue, { get: (target, prop) => (prop === 'orderByClientId' ? orderByClientId : Reflect.get(target, prop)) });
+  });
+};
+const keysOf = (piece: number) => pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, piece);
+
 // Catches: a piece that filled, whose stop the exchange refused, and that is left open with nothing behind it, also when the exchange can't say yet how
-// much of it filled; or closed twice.
-it.each(['at once', 'later'] as const)(
-  'closes what filled without its stop again, once, and ends, when its fill is known %s',
-  async (known) => {
+// much of it filled or can't be reached for the close; or closed twice.
+it.each(['at once', 'after its fill is known', 'after a close that could not leave'] as const)(
+  'closes what filled without its stop again, once, and ends: %s',
+  async (when) => {
     const id = await start();
-    const entry = venueClientOrderId(kit.sim.venue.id, pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, 0).entry);
-    const real = door.venue.bind(door);
-    const late = vi.spyOn(door, 'venue').mockImplementation(async () => {
-      const venue = await real();
-      const nobodyKnows: typeof venue.orderByClientId = async (account, asked, opts) => {
-        const read = await venue.orderByClientId(account, asked, opts);
-        return asked === entry ? { ...read, value: null } : read;
-      };
-      return new Proxy(venue, { get: (target, prop) => (prop === 'orderByClientId' ? nobodyKnows : Reflect.get(target, prop)) });
-    });
-    if (known === 'at once') late.mockRestore();
+    const unknown = when === 'after its fill is known' ? says(keysOf(0).entry, () => null) : null;
+    let away = when === 'after a close that could not leave';
     const send = agent.sendAsAgent.bind(agent);
     vi.spyOn(agent, 'sendAsAgent').mockImplementation(async (one, intent, opts) => {
-      const { stop } = pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, 0);
+      if (intent.kind === 'place_order' && away) return { kind: 'not_sent', detail: 'TEST the exchange is away' };
       const answer = await send(one, intent, opts);
       if (intent.kind !== 'place_orders' || answer.kind !== 'done') return answer;
+      const { stop } = keysOf(0);
       const stands = (await kit.sim.orderByClientId(kit.account, venueClientOrderId(kit.sim.venue.id, stop))).value?.status === 'open';
       if (stands) kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: stop });
       return { ...answer, order: null, bare: 'TEST the price is already past this stop' };
@@ -151,9 +160,10 @@ it.each(['at once', 'later'] as const)(
     await later(0);
     kit.wire = 'through';
     await later(1_000);
-    if (known === 'later') {
+    if (when !== 'at once') {
       expect([await held(), (await row(id))?.status]).toEqual(['0.01', 'sending']);
-      late.mockRestore();
+      unknown?.mockRestore();
+      away = false;
       await later(1_000);
     }
     await later();
@@ -161,6 +171,31 @@ it.each(['at once', 'later'] as const)(
     expect(await row(id)).toMatchObject({ status: 'failed', nextSlice: 1, failure: 'TEST the price is already past this stop' });
   },
 );
+
+// Catches: a piece that stays open with nothing behind it, because the exchange took its stop first and refused it a moment later.
+it('closes the newest piece again when its stop turns out to be refused', async () => {
+  const id = await start();
+  await later(0);
+  kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: keysOf(0).stop });
+  says(keysOf(0).stop, (order) => order && { ...order, status: 'rejected' });
+  await later();
+  await later();
+  expect([await held(), await stops()]).toEqual(['0', []]);
+  expect(await row(id)).toMatchObject({ status: 'cancelled', nextSlice: 1, failure: 'stop-ended' });
+});
+
+// Catches: a piece whose answer was lost and that nobody asks about for as long as orders by themselves are paused.
+it('settles a piece that is on its way although new ones are paused', async () => {
+  const id = await start();
+  kit.wire = 'answer lost';
+  await later(0);
+  kit.wire = 'through';
+  paused = true;
+  await later(1_000);
+  await later();
+  expect([await held(), await stops()]).toEqual(['0.01', [PIECE]]);
+  expect(await row(id)).toMatchObject({ status: 'active', nextSlice: 1 });
+});
 
 // Catches: an order that buys back in after somebody closed the whole trade, and one that ends although they closed only half.
 it('ends with a close of all of it and goes on after a close of a part', async () => {

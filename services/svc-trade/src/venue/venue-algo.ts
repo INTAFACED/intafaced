@@ -684,9 +684,11 @@ export class VenueAlgoOrders {
           row = started;
         }
         if (!(await this.sliceDue(row, now)) || (await this.halted(row))) continue;
-        if (bringsItsStop(row) && !(await inOrderLane(() => this.lastStopStands(row)))) {
-          await this.deps.store.update(row, { status: 'cancelled', failure: 'stop-ended' }, now);
-          continue;
+        if (bringsItsStop(row)) {
+          const at = row;
+          const stop = await inOrderLane(() => this.lastStop(at));
+          if (stop === 'ended') await this.deps.store.update(row, { status: 'cancelled', failure: 'stop-ended' }, now);
+          if (stop !== 'stands') continue;
         }
         const claimed = await this.deps.store.update(row, { status: 'sending' }, now);
         if (!claimed) continue;
@@ -700,8 +702,11 @@ export class VenueAlgoOrders {
     return { sent };
   }
 
-  /** The stop of the newest piece that filled still waits, at the price that was confirmed. Nothing filled yet: nothing ended. */
-  private async lastStopStands(row: VenueAlgoOrder): Promise<boolean> {
+  /**
+   * The stop of the newest piece that filled still waits, at the price that was confirmed. Nothing filled yet: nothing ended.
+   * A stop that the exchange took and then refused protects nothing: that piece is closed again first.
+   */
+  private async lastStop(row: VenueAlgoOrder): Promise<'stands' | 'ended' | 'closing'> {
     const venue = await this.spreadVenue();
     const account = await this.deps.door.account(row.owner);
     for (let slice = row.nextSlice - 1; slice >= 0; slice -= 1) {
@@ -709,11 +714,15 @@ export class VenueAlgoOrders {
       const id = venueClientOrderId(row.venueId, keys.entry);
       if (this.foundNobody.has(id)) continue;
       const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, keys.stop))).value;
-      if (stop?.status === 'open' && stop.trigger?.state === 'waiting') return stop.trigger.price === row.stop?.trigger;
-      if ((await venue.orderByClientId(account, id)).value?.filled !== ZERO) return false;
+      if (stop?.status === 'open' && stop.trigger?.state === 'waiting')
+        return stop.trigger.price === row.stop?.trigger ? 'stands' : 'ended';
+      if ((await venue.orderByClientId(account, id)).value?.filled !== ZERO) {
+        if (stop?.status === 'rejected' && !(await this.closeBare(row, slice))) return 'closing';
+        return 'ended';
+      }
       this.foundNobody.add(id);
     }
-    return true;
+    return 'stands';
   }
 
   /**
@@ -738,7 +747,7 @@ export class VenueAlgoOrders {
       clientOrderKey: pieceKeys(row, index).closed,
       builderFee: null,
     });
-    return closed.kind !== 'pending';
+    return closed.kind !== 'pending' && closed.kind !== 'not_sent';
   }
 
   private withItsStop(
