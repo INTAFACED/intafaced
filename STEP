@@ -1,13 +1,10 @@
-const click = async (txt)=>page.getByText(txt,{exact:true}).filter({visible:true}).first().click();
-await click('Market');
-await page.getByText('Spread over time').filter({visible:true}).first().click();
-await page.locator('input:visible[inputmode]').first().fill('800');
-await t.snap('l-ticket-spread');
-print(await page.locator('.ticket:visible, form:visible').allInnerTexts().then(a=>a.join('\n').slice(0,900)));
-const b = page.getByRole('button',{name:/^Review/}).filter({visible:true}).last();
-print(await b.innerText()); await b.click();
-await page.getByRole('dialog').last().waitFor();
-await page.waitForTimeout(1500);
+await page.getByText('Stop loss',{exact:true}).filter({visible:true}).first().click();
+await page.waitForTimeout(800);
+const b = page.locator('button.cta:visible').last();
+print(await b.innerText(), await b.isDisabled());
+if (await b.isDisabled()) { await t.snap('l-ticket-disabled'); return; }
+await b.click();
+await page.getByRole('dialog').last().waitFor(); await page.waitForTimeout(1500);
 print(await page.getByRole('dialog').last().innerText());
 await t.snap('l-spread-review');
 print(await page.getByRole('dialog').last().getByRole('button').allInnerTexts());
