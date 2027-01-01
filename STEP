@@ -1,6 +1,2 @@
-await page.setViewportSize({ width: 1440, height: 900 });
-const seen = [];
-page.on('response', async (r) => { const u = r.url(); if (/money|people-pay|savings|personal|protect|frozen/.test(u)) { const b=(await r.text().catch(()=>'')); if (/frozen|freeze|notOurs|alarm/i.test(b)) { const i=b.search(/frozen|freeze|notOurs|alarm/i); seen.push(r.request().method()+' '+u.replace(/^https?:\/\/[^/]+/,'').slice(0,90)+' …'+b.slice(Math.max(0,i-200),i+300)); } } });
-await page.goto(new URL('/my/savings', page.url()).href); await page.waitForTimeout(5000);
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(4000);
-print(seen.join('\n\n').slice(0,5000));
+const txt = async (n=900) => (await page.locator('main, body').first().innerText()).replace(/\s+/g,' ').slice(0,n);
+for (const p of ['/my/account','/my/alerts','/my/protected']) { await page.goto(new URL(p, page.url()).href); await page.waitForTimeout(3000); const s=await txt(6000); const i=s.search(/froz|freez/i); print(p, page.url(), i, s.slice(Math.max(0,i-300), i+500)); }
