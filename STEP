@@ -1,6 +1,7 @@
-await t.out(3000);
+await page.getByRole('button',{name:'Close'}).last().click().catch(()=>{});
 await t.go('/money');
-await page.getByRole('button',{name:/^Protected money/}).click();
-await page.waitForTimeout(3000);
-await t.snap('p-protect-setup');
-return (await page.locator('body').innerText()).slice(0,3000) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,1200);
+const b = await page.locator('body').innerText();
+await t.ask('buy $100 of bitcoin at 45000 from my wallet');
+await page.waitForTimeout(1500);
+await t.snap('p-ask-buy');
+return b.slice(0,900) + '\n---\n' + (await page.locator('body').innerText()).slice(0,900);
