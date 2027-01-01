@@ -1,3 +1,8 @@
 const t = await home('laptop');
-const v = await t.page.context().browser()?.newContext?.({ viewport: { width: 1710, height: 980 } }).catch((e) => String(e));
-print(typeof v, v && v.newPage ? 'ctx' : v, Object.keys(t).join(','), Object.keys(kit).join(','));
+const base = new URL(t.page.url()).origin;
+const ctx = await t.browser.newContext({ viewport: { width: 1710, height: 980 } });
+const p = await ctx.newPage();
+await p.goto(base + '/fees'); await kit.wait(9000);
+print(p.url(), (await kit.squash(p.locator('body'))).slice(0, 1800));
+await p.screenshot({ path: 'visitor.png' }).catch((e) => print(String(e).slice(0, 200)));
+globalThis.v = p;
