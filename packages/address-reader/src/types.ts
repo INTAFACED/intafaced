@@ -198,6 +198,17 @@ export interface RealMarginMove {
   readonly dexDeltas?: Readonly<Record<string, Amount>>;
 }
 
+/** What an account that is followed holds this moment, with every trade in it that the exchange has told of since. */
+export interface RealNow {
+  readonly atMs: number;
+  readonly money: RealMoney;
+  /** Of all market lists together. */
+  readonly worth: Amount;
+  /** Both are below zero for a short. */
+  readonly open: readonly { readonly coin: string; readonly size: Amount; readonly price: Amount }[];
+  readonly coins: readonly RealCoin[];
+}
+
 /** What the exchange counted for the address at one moment, vaults and staking too. `made` counts up to now, so it ends at zero. */
 export interface RealPoint {
   readonly atMs: number;

@@ -66,7 +66,7 @@ const WHERE = {
   trading: 'in trading',
   spending: 'to spend',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'in your wallet for orders',
   savings: 'in your savings',
 } as const;

@@ -84,3 +84,12 @@ it('has the page behind every question mark', () => {
   expect(asked.length).toBeGreaterThan(5);
   expect(asked.filter((id) => !pageOf(id))).toEqual([]);
 });
+
+// Catches: the page "You can spend" opens lying over the form that its own steps send somebody to. The browser places it by this one name.
+it('ends where the form of Money begins', () => {
+  const room = readFileSync(join(NEXT, 'ui/glass/money.css'), 'utf8'),
+    sheet = readFileSync(join(NEXT, 'manual/manual.css'), 'utf8');
+  expect(room).toMatch(/^\.money \.hand \{[^}]*anchor-name: --works;/m);
+  expect(sheet).toMatch(/\.mn-right \{\s*right: anchor\(--works left, 0px\);/);
+  expect(sheet).toMatch(/\.mn-free \{\s*left: max\(0px, anchor\(--works left, var\(--w\)\) - var\(--w\)\);/);
+});

@@ -295,6 +295,11 @@ function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null, yes: AtOnce): R
   };
 }
 
+/** What the last press did, and that this one did nothing. */
+const nothingMore = (words: string): string => {
+  const before = words.replace(/\.? This press sent nothing\.$/, '');
+  return `${before}${/[.…]$/.test(before) ? '' : '.'} This press sent nothing.`;
+};
 /** One press, one order. False: this press isn't one that sends, and does what it does without the switch. */
 function press(p: Plug, m: Market, one: Ready, hands: Hands, e: { detail: number }): boolean {
   const desk = deskOf(p),
@@ -303,7 +308,7 @@ function press(p: Plug, m: Market, one: Ready, hands: Hands, e: { detail: number
   if (e.detail > 1 || now - desk.pressedAt < SAME_PRESS_MS) return true;
   if (desk.busy || (desk.atMarket && atMarket(one.draft) && now - desk.pressedAt < SAME_MARKET_MS)) {
     const said = desk.said();
-    if (said) desk.say({ ...said, words: said.words.replace(/ This press sent nothing\.$/, '') + ' This press sent nothing.' });
+    if (said) desk.say({ ...said, words: nothingMore(said.words) });
     return true;
   }
   desk.pressedAt = now;

@@ -120,6 +120,8 @@ function librariesBehind(names, from) {
  * told. The same answer for two versions means the same program, so the network goes on and only the service beside it starts again.
  */
 export async function networkOf(room, { dir, anvil }) {
+  // No program of its own: it stands on the app's exchange, which the stack keeps.
+  if (room.practice.withTheApp) return `the app's exchange at ${room.practice.settings.HL_API_URL}`;
   const { run, port, told } = room.practice;
   const cwd = path.join(dir, 'services', room.service);
   const libraries = new Set();

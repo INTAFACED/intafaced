@@ -94,7 +94,10 @@ export default {
         {
           facts: [
             ['It doesn’t cover', 'money in trading, or what lies in the everyday wallet itself.'],
-            ['We warn you only while the app is open.', 'With the app closed, nothing reaches you, your friends or your heir yet.'],
+            [
+              'With the app closed, we warn only you.',
+              'Turn notifications on at your protected money. Your friends and your heir hear of it only while their app is open.',
+            ],
             ['No outside expert has checked the contract yet.', 'The page says so too.'],
             ['While the money isn’t real, the waits are minutes.', 'With real money they will be days.'],
           ],

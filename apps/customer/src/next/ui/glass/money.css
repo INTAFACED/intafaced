@@ -22,6 +22,8 @@
   flex-direction: column;
   gap: 11px;
   min-height: 0;
+  /* A page of the manual stands beside this column and never over it (manual.css). */
+  anchor-name: --works;
 }
 
 /* ---- the picture: the sum over the whole width, the trading account under it with the most room, and beside it the wallet and where it leads */
@@ -568,7 +570,11 @@
   }
   & .v-bit {
     display: inline-block;
-    white-space: pre;
+    max-width: 100%;
+    white-space: pre-wrap;
+  }
+  & .v-bit:not(:last-child)::after {
+    content: ', ';
   }
   & strong {
     font-size: 20px;
@@ -3170,22 +3176,37 @@
     display: none;
   }
   .money .hand {
+    /* It lies under the picture here, with the form at its left. */
+    anchor-name: none;
     display: grid;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
-    & .m-waits {
-      grid-column: 1 / -1;
+    /* What waits, over both; then the form at the left over every other row, and at the right one part under another, however many there are. The last of
+       them has what is left. An unused row is nothing high, so the distance belongs to the parts and not to the rows. */
+    grid-template: auto repeat(8, auto) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 0;
+    & > * {
+      grid-column: 2;
+      margin-block-end: 11px;
     }
-    & .m-hand {
-      grid-area: 2 / 1;
+    & > .m-waits {
+      grid-area: 1 / 1 / 2 / -1;
     }
-    & .m-hand + * {
-      grid-area: 2 / 2;
+    & > .m-hand {
+      grid-area: 2 / 1 / -1 / 2;
+      margin-block-end: 0;
+    }
+    &:not(:has(> .m-waits)) > .m-hand {
+      grid-row-start: 1;
+    }
+    & > :last-child:not(.m-hand) {
+      grid-row: -2 / -1;
       min-height: 0;
+      margin-block-end: 0;
     }
-    &:not(:has(.m-waits)) :is(.m-hand, .m-hand + *) {
-      grid-row: 1 / -1;
+    /* One line and a button are as tall as they are, also where nothing stands under them. */
+    & > :is(.m-referral, .pd-pane) {
+      align-self: start;
     }
-    & .m-hand:last-child {
+    & > .m-hand:last-child {
       grid-column: 1 / -1;
     }
   }
@@ -3229,15 +3250,8 @@
 /* What the wallet has going stands under what is between people, beside the form. Rows as tall as what is in them: the column scrolls here as well. */
 @media (max-width: 1160px) {
   .money .hand:has(> :is(.pay-between, .fw-between)) {
-    grid-template-rows: max-content max-content minmax(max-content, 1fr);
-    grid-auto-rows: max-content;
+    grid-template-rows: max-content repeat(8, max-content) minmax(max-content, 1fr);
     overflow-y: auto;
-    & > .pay-between:has(+ .fw-between) {
-      grid-row-end: 3;
-    }
-    & > .pay-between + .fw-between {
-      grid-area: 3 / 2;
-    }
   }
 }
 /* No room for the picture as well: the bar over it says where the money lies. */

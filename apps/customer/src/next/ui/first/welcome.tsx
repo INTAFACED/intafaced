@@ -244,7 +244,7 @@ export function Balance({ children }: { children?: ReactNode }) {
           </button>
         </div>
       ) : (
-        <small>We provide simulated funds for trading at market prices. You can’t withdraw them.</small>
+        <small>We provide simulated funds for trading at market prices. They can’t leave INTAFACED.</small>
       )}
     </div>
   );

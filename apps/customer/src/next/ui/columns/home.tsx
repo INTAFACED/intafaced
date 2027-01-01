@@ -9,6 +9,7 @@ import { coverOf, forAll, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { ownTwaps, twapSize, UNREAD_OVER_TIME } from '../../base/spread.ts';
 import { stopNoun } from '../../base/stop-words.ts';
+import { kindOf } from '../../base/also.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
@@ -379,7 +380,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(market, one.stop.at),
           market,
           face: face(market),
-          name: `Your idea’s ${one.coin} ${stopNoun(one.side)}`,
+          name: `Your ${kindOf(run)}’s ${one.coin} ${stopNoun(one.side)}`,
           page: placePage('ideas'),
           at: one.stop.at,
           brings: neg(one.stop.loss),

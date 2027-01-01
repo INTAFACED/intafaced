@@ -27,7 +27,7 @@ const now = (held: Record<string, string>, said: TraderWants | null, more: Parti
   nowMs: NOW,
   held: new Map(Object.entries(held).map(([symbol, size]) => [symbol, $(size)])),
   says: said,
-  beganMs: NOW - 3_600_000,
+  askedMs: NOW - 3_600_000,
   answered: new Set(),
   markets: ['BTC', 'ETH', 'SOL', 'HYPE'],
   smallest: () => ({ dollars: $('10'), price: $('100') }),
@@ -84,7 +84,7 @@ it('closes and ends when nobody has seen them for five minutes, and waits while 
   expect(traderSteps(now({ BTC: '2' }, old))).toEqual([expect.objectContaining({ does: 'end', why: 'trader_unread' })]);
   expect(traderSteps(now({ BTC: '0' }, old, { answered: new Set([`follow:${FOLLOW}:3`]) }))).toEqual([]);
   expect(brief(traderSteps(now({ BTC: '2' }, null)))).toEqual(['end trader_unread']);
-  expect(traderSteps(now({ BTC: '2' }, null, { beganMs: NOW - 1_000 }))).toEqual([]);
+  expect(traderSteps(now({ BTC: '2' }, null, { askedMs: NOW - 1_000 }))).toEqual([]);
   expect(brief(traderSteps(now({}, says([], { over: 'They took their money out.' }))))).toEqual(['end trader_over']);
 });
 
@@ -121,11 +121,27 @@ it('asks and understands what svc-follow does', async () => {
     asked = [String(url), wantsAskedSchema.parse(JSON.parse(String(init?.body)))];
     return new Response(JSON.stringify(body), { status });
   })!;
-  const question = { followId: FOLLOW, worth: $('1000.5'), left: $('200'), held: new Map([['BTC', $('-1')]]) };
+  const question = {
+    followId: FOLLOW,
+    worth: $('1000.5'),
+    own: $('900'),
+    stays: $('1'),
+    left: $('200'),
+    held: new Map([['BTC', { size: $('-1'), dollars: $('700') }]]),
+    opened: new Map([['BTC', 3]]),
+  };
   expect(await ask(question)).toEqual({ ...says([want('BTC', '-0.25', 3, { opensUntilMs: NOW + 1, why: 'limited' })]), asOfMs: NOW });
   expect(asked).toEqual([
     'http://127.0.0.1:4061/internal/wants',
-    { followId: FOLLOW, worth: '1000.5', left: '200', held: [{ market: 'BTC', size: '-1' }] },
+    {
+      followId: FOLLOW,
+      worth: '1000.5',
+      own: '900',
+      stays: '1',
+      left: '200',
+      held: [{ market: 'BTC', size: '-1', opened: '700' }],
+      opened: [{ market: 'BTC', n: 3 }],
+    },
   ]);
   for (const wrong of [{}, { ...reply, wants: [{ ...reply.wants[0], size: 1 }] }, { ...reply, asOf: 'now' }]) {
     body = wrong;
@@ -164,7 +180,7 @@ function story(seed: number) {
   const log: string[] = [];
   const has = (symbol: string): Amount => held.get(symbol) ?? ZERO;
   const size = (amount: Amount): Amount => (amount < ZERO ? -amount : amount);
-  const run = (): TraderRunNow => now({}, said, { nowMs, held: new Map(held), answered, markets: symbols, beganMs: NOW });
+  const run = (): TraderRunNow => now({}, said, { nowMs, held: new Map(held), answered, markets: symbols, askedMs: NOW });
   for (let turn = 0; turn < 60 && ended === null; turn += 1) {
     nowMs += 1_000 * (1 + roll(20)) * (roll(12) === 0 ? 20 : 1);
     const symbol = symbols[roll(symbols.length)]!;

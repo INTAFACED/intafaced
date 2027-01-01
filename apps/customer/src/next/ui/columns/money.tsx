@@ -4,7 +4,7 @@ import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
-import { toIdeaPage } from '../../base/lab-of.ts';
+import { AlonePages } from './alone-pages.tsx';
 import type { Change, Dec, Live, Range } from '../../plug.ts';
 import type { Also } from '../../plug/also.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -20,7 +20,7 @@ import { Why, useMove } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { useMadeInADay } from '../glass/reach.ts';
-import { NOT_SAID, useByName, useLeaves } from './leaves.ts';
+import { NOT_SAID, heldAt, heldShort, useByName, useLeaves } from './leaves.ts';
 import { BecauseOf } from './because.tsx';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
@@ -61,7 +61,7 @@ export const NAME: Record<Where, string> = {
   spending: 'Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Wallet for orders',
 };
 const SIGN: Record<Where, string> = {
@@ -150,7 +150,7 @@ export function Everything(): JSX.Element {
         (t) => money(t.ahead && t.ahead.change - t.ahead.trades - t.ahead.byIdeas, true),
       ])}
       {line('Your trades', (x) => x.trading, false, [
-        hasIdeas ? 'Your trades and ideas, exits inside' : 'Your trades, exits inside',
+        hasIdeas ? 'Your trades, ideas and copies, exits inside' : 'Your trades, exits inside',
         (t) => money(t.ahead && t.ahead.trades + t.ahead.byIdeas, true),
       ])}
       {line('Funding', (x) => x.funding, false, ['Stop losses reached', (t) => ended(t, 'stop')])}
@@ -171,7 +171,7 @@ export function Everything(): JSX.Element {
           to={placePage(p.where)}
           face={<Sign of={SIGN[p.where]} />}
           name={PLACE[p.where]}
-          more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : p.keptBy}
+          more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : heldShort(p)}
           b={p.read === 'unknown' ? 'Not read' : p.aside ? cash(p.value) : <At of={(t) => money(t.place(p.where))}>{cash(p.value)}</At>}
         />
       ))}
@@ -268,7 +268,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       <Head
         face={<Sign of={SIGN[where]} />}
         name={PLACE[where]}
-        sub={p.keptBy ? `Kept by: ${p.keptBy}` : ''}
+        sub={where === 'trading' ? heldAt(p) : p.keptBy ? `Kept by: ${p.keptBy}` : ''}
         figure={p.read === 'unknown' ? 'Not read' : cash(p.value)}
         more={
           today ? (
@@ -331,7 +331,11 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send money'} />
         ) : null}
         {where === 'ideas' && leave ? (
-          <Row id="ideas" press={() => toIdeaPage(leave)} face={<Sign of="find" />} name="Open your ideas" />
+          <AlonePages
+            plug={plug}
+            leave={leave}
+            row={({ id, sign, name, go }) => <Row key={id} id={id} press={go} face={<Sign of={sign} />} name={name} />}
+          />
         ) : null}
         {where === 'savings' && leave ? (
           <Row id="savings" press={() => leave({ room: 'more', part: 'savings' })} face={<Sign of="go" />} name="Open your savings" />

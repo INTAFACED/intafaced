@@ -1,10 +1,10 @@
 /** What the ideas do to a sum over everything, for the screens that count with a move. Apart from `also.ts`, which every page starts with. */
 import type { Dec } from '../plug.ts';
-import type { Also } from '../plug/also.ts';
+import type { Also, AlsoRun } from '../plug/also.ts';
 import { add, cmp, mul, sign, sub } from './dec.ts';
 
-/** What an idea holds, closed at its stop on the way of a move. `loss`: about what that costs from here. */
-export interface IdeaStopped {
+/** What an idea holds, closed at its stop on the way of a move. `loss`: about what that costs from here. `what`: it is of a trader they copy. */
+export interface IdeaStopped extends Pick<AlsoRun, 'what'> {
   readonly coin: string;
   readonly side: 'long' | 'short';
   readonly at: Dec;
@@ -22,7 +22,9 @@ export function ideasMoved(
 ): { readonly change: Dec | null; readonly stopped: readonly IdeaStopped[] } {
   let change: Dec | null = also.ideasRead === 'all' ? '0' : null;
   const stopped: IdeaStopped[] = [];
-  for (const { coin, side, size, stop } of also.ideas.flatMap(({ run }) => run.holds ?? [])) {
+  for (const { coin, side, size, stop, what } of also.ideas.flatMap(({ run }) =>
+    (run.holds ?? []).map((one) => ({ ...one, what: run.what })),
+  )) {
     const market = `${coin}-PERP`;
     if (change === null || !moves(market)) continue;
     const mark = markOf(market);
@@ -34,7 +36,7 @@ export function ideasMoved(
       ahead = side === 'long' ? by : sub('0', by),
       there = add(mark, by);
     if (stop && sign(ahead) < 0 && (side === 'long' ? cmp(there, stop.at) <= 0 : cmp(there, stop.at) >= 0)) {
-      stopped.push({ coin, side, at: stop.at, loss: stop.loss });
+      stopped.push({ coin, side, at: stop.at, loss: stop.loss, ...(what ? { what } : {}) });
       change = sub(change, stop.loss);
     } else change = add(change, mul(size, ahead, 'half-up'));
   }

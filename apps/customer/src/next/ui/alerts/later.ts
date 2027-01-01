@@ -6,7 +6,7 @@ import type { TellInsideProps } from './TellHere.tsx';
 
 export const Condition = later<ConditionProps>(() => import('./Condition.tsx').then((m) => m.Condition));
 const Tell = later<TellInsideProps>(() => import('./TellHere.tsx').then((m) => m.TellInside));
-/** "Shall we tell you on this phone?", under an alert that was just set. The alert's own words stand there already, so nothing waits in its place. */
+/** "Shall we tell you on this phone?", under an alert that was just set, and at their protected money. The alert's own words stand there already, so nothing waits in its place. */
 export function TellInside(props: TellInsideProps): JSX.Element | null {
   const { is } = Tell.useWay(true);
   return is ? createElement(is, props) : null;

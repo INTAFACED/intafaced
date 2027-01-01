@@ -1,8 +1,8 @@
-import { termsSchema } from '@intafaced/follow-contract';
+import { termsSchema, withoutBorrowing } from '@intafaced/follow-contract';
 import type { Store } from './store.js';
 
 /** With the stop that a copy always has. */
-const TERMS = termsSchema.parse({ stop: '0.1' });
+const TERMS = withoutBorrowing(termsSchema.parse({ stop: '0.1' }));
 /** An answer about one of them is read anew after so long. */
 const AGAIN_MS = 7 * 86_400_000;
 const LOOKS_EVERY_MS = 60_000;

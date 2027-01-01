@@ -1222,6 +1222,19 @@ it.each(strategyPermissionEnds.schema.shape.when.options)('tells them once that 
   for (const key of [items[0]!.titleKey, items[0]!.bodyKey]) expect(Object.keys(en)).toContain(key);
 });
 
+// Catches: a message about a copied trader that leads to the page of ideas, which knows no copies.
+it('leads to the copy when what ended, or waits for a signature, follows a trader', async () => {
+  const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+  const bus = new MemoryEventBus('svc-trade');
+  await subscribeNotificationEvents(bus, notify);
+  const runId = '0d8d6c1e-1111-4111-8111-111111111111';
+  const copy = { userId: PERSON, runId, name: 'Follows 0xabab…abab', symbol: '*' };
+  await bus.publish('strategyPermissionEnds', { ...copy, when: 'over', endsAt: '2027-03-30T12:00:00.000Z', noticeKey: 'TEST-permission' });
+  await bus.publish('strategyRunEnded', { ...copy, reason: 'trader_over', endedAt: '2027-03-30T12:00:00.000Z', endKey: 'TEST-ended' });
+  const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+  expect(items.map((one) => one.href)).toEqual([`/follow?copy=${runId}`, `/follow?copy=${runId}`]);
+});
+
 // Catches: a strategy that stopped in the night, and a person who only finds out by looking, is told twice, or reads a key instead of a sentence.
 it.each(strategyRunEnded.schema.shape.reason.options)(
   'says once, also out of the app, that a strategy stopped by itself (%s)',

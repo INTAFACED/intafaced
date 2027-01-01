@@ -7,7 +7,7 @@ export default {
   never: [
     'Off until switched on, and seen while it is on. Market orders need their own yes.',
     'Never above the largest order they chose, $10,000 at most. Engine and service each check.',
-    'Size, side, stop and a market order’s worst price stand beside the key before.',
+    'Size, side, stop and a market order’s worst price stand beside the key.',
     'One press is one order, and a double press too.',
     'No key sends while somebody types.',
   ],

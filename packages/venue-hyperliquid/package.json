@@ -26,6 +26,10 @@
       "types": "./dist/public-wire.d.ts",
       "default": "./dist/public-wire.js"
     },
+    "./circle-domains": {
+      "types": "./dist/circle-domains.d.ts",
+      "default": "./dist/circle-domains.js"
+    },
     "./wire-json": {
       "types": "./dist/wire-json.d.ts",
       "default": "./dist/wire-json.js"

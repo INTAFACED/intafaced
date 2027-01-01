@@ -34,6 +34,8 @@ export const NEXT_PATHS: readonly string[] = [
 export const NEXT_COIN = '/coin/';
 /** The later rooms, each at its own name: `/my/card`, and a part of it: `/my/card/limits`. */
 export const NEXT_MY = '/my/';
+/** A leader's link into their trading group: `/join/<its code>`. */
+export const NEXT_JOIN = '/join/';
 /** One trade's page: `/deal/BTC-PERP/<its first order>`, and without that order the trade that is open there. */
 export const NEXT_DEAL = /^\/deal\/[^/]+(?:\/[^/]+)?$/;
 

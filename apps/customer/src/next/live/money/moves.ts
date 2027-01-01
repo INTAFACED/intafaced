@@ -13,7 +13,7 @@ export const PLACE: Record<Where, string> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 const HOLDS: Record<Where, string> = {
@@ -22,7 +22,7 @@ const HOLDS: Record<Where, string> = {
   spending: 'In Spending.',
   savings: 'In savings.',
   protected: 'In protected money.',
-  ideas: 'With your ideas.',
+  ideas: 'With your ideas and copies.',
   orders: 'In your wallet for orders.',
 };
 const size = (one: Scaled) => (one < ZERO ? -one : one);

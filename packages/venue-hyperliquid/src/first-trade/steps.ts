@@ -87,11 +87,19 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   };
   const until = async <T>(what: string, look: () => Promise<T | null>, seconds = 60): Promise<T> => {
     const end = now().getTime() + seconds * 1_000;
+    let silent = '';
     for (;;) {
-      const seen = await look();
-      if (seen !== null) return seen;
-      if (now().getTime() >= end) return stop(`${what}: the exchange doesn't show it after ${seconds} seconds`);
-      await wait(1_500);
+      try {
+        const seen = await look();
+        if (seen !== null) return seen;
+        silent = '';
+      } catch (error) {
+        // It only looks, so a look that got no answer is made again. Nothing is sent in here.
+        if (error instanceof FirstTradeStopped) throw error;
+        silent = `: ${error instanceof Error ? error.message : String(error)}`;
+      }
+      if (now().getTime() >= end) return stop(`${what}: the exchange doesn't show it after ${seconds} seconds${silent}`);
+      await wait(2_500);
     }
   };
   /** The exchange's figure beside ours. Another one ends the run. */

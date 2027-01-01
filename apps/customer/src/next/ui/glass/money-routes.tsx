@@ -21,7 +21,7 @@ const NAMES: Record<End, string> = {
   spending: 'spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
   outside: 'outside',
   somebody: 'somebody',
