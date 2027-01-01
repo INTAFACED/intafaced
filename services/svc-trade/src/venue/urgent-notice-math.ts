@@ -5,7 +5,7 @@
  * `features/trade/screen/futures/exit-figures.ts`, and `live/risk/dangers.ts` using scaled bigint
  * `@intafaced/ledger-client/money` arithmetic (zero floats).
  */
-import { worstDayEnds } from '@intafaced/contracts/no-stop-gate';
+import { NEAR_LIQUIDATION, NEAR_LIQUIDATION_AGAIN, worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { coverOfStops, standsAsExit, type UserVenueOrder, type UserVenuePosition, type VenueCandle } from '@intafaced/venue-contracts';
 
@@ -20,13 +20,13 @@ const TEN = parseAmount('10');
 const ONE_CENT = parseAmount('0.01');
 const ONE_TENTH_PCT = parseAmount('0.1');
 /** Near liquidation threshold: strictly below 10% distance (matches `dangers.ts` `far < TENTH`). */
-export const NEAR_LIQUIDATION_THRESHOLD = parseAmount('0.1');
+export const NEAR_LIQUIDATION_THRESHOLD = parseAmount(NEAR_LIQUIDATION[0]);
 /** Nearer than these it is told again: nobody should sleep through the way from 10% down to 1%. */
-const NEARER = [parseAmount('0.05'), parseAmount('0.02')];
+const NEARER = NEAR_LIQUIDATION.slice(1).map((one) => parseAmount(one));
 /** How near a forced close is: 1 under 10%, 2 under 5%, 3 under 2%. */
 export const nearnessOf = (distance: Amount): number => 1 + NEARER.filter((one) => compare(distance, one) < 0).length;
 /** Rearm hysteresis: distance must recover to at least 15% before firing another near-liquidation notice. */
-export const NEAR_LIQUIDATION_REARM = parseAmount('0.15');
+export const NEAR_LIQUIDATION_REARM = parseAmount(NEAR_LIQUIDATION_AGAIN);
 
 export type UrgentDangerBucket = 'forced_close' | 'unprotected';
 export type UrgentDangerKind = 'forced_close' | 'no_stop' | 'part_stop' | 'late_stop';

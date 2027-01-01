@@ -1,13 +1,12 @@
-import type { Dec, Known, OverTime } from '../plug';
+import type { Known, OverTime } from '../plug';
 import { clockTime, dayDate } from './shared';
-import { size } from './format';
-import { UNREAD_OVER_TIME } from './spread';
+import { price } from './format';
+import { twapSize, UNREAD_OVER_TIME } from './spread';
 import './spread.css';
 
-const exact = (amount: Dec): string => size(amount, amount);
 /** The exchange says nothing of a piece it missed, so past its time an order may still be finishing. */
 function ends(one: OverTime, at: number): string {
-  if (one.startsAt) return `Starts ${one.startsAt.above ? 'above' : 'below'} ${exact(one.startsAt.price)}`;
+  if (one.startsAt) return `Starts ${one.startsAt.above ? 'above' : 'below'} ${price(one.startsAt.price, one.startsAt.price)}`;
   if (one.ends === null) return 'End unknown';
   const minutes = Math.ceil((one.ends - at) / 60_000);
   if (minutes <= 0) return 'Finishing';
@@ -32,7 +31,9 @@ export function OverTimeRows({ now, markets }: { now: Known<readonly OverTime[]>
           <strong>
             {one.market.replace(/-PERP$/, '')} · {one.side === 'buy' ? 'Buy' : 'Sell'} TWAP
           </strong>
-          <span>{one.filled === null ? `${exact(one.size)} · filled unknown` : `${exact(one.filled)} / ${exact(one.size)} filled`}</span>
+          <span>
+            {one.filled === null ? `${twapSize(one.size)} · filled unknown` : `${twapSize(one.filled)} / ${twapSize(one.size)} filled`}
+          </span>
           {one.closesOnly && <span>Reduce only</span>}
           <span>
             {now.is === 'old' ? 'Last read · ' : ''}

@@ -1579,3 +1579,32 @@ it('answers a question about a word with the word, and leads to its page', async
   expect(asked(plug, 'what is leverage?', false)).toMatchObject({ manual: 'leverage' });
   expect(asked(plug, 'what is my leverage', false)?.manual).toBeUndefined();
 });
+
+// Catches: Search denying orders shown on Home, or treating an unread schedule or missing progress as zero.
+it('answers both open lists with the exchange’s TWAPs alongside ordinary orders', () => {
+  const plug = plugWith(null, {});
+  const row = { id: 'a', market: BTC.id, side: 'sell', size: '0.5', filled: '0.2', ends: null, startsAt: null, closesOnly: false } as const;
+  const waiting = { ...row, id: 'b', startsAt: { above: true, price: '51000' }, closesOnly: true, filled: null };
+  const order = partial<Order>({ market: BTC.id, role: 'entry', side: 'buy', price: '48500', size: '1', filled: '0' });
+  for (const t of ['my orders', 'what do i have open']) {
+    const view = (change: Partial<Plug>) => asked({ ...plug, ...change }, t, false)!;
+    expect(view({ overTime: live([row]) }).title).toContain('1 order');
+    const all = view({ overTime: live([row, waiting]), orders: live([order, { ...order, role: 'stop' }]) });
+    expect(all.title).toContain('3 orders');
+    expect(all.lines).toHaveLength(3);
+    const text = all.lines.map((x) => x.words + ' ' + x.text).join(' ');
+    for (const part of ['Buy 1 BTC', 'Sell BTC TWAP', '0.3 left', 'filled unknown', 'above 51,000', 'Reduce only'])
+      expect(text).toContain(part);
+    for (const state of ['loading', 'unknown', 'old'] as const) {
+      const overTime: Plug['overTime'] = state === 'old' ? staleRows([]) : { ...live([]), read: () => ({ is: state, why: 'TEST' }) };
+      const answer = view({ overTime });
+      expect(answer.title).not.toMatch(/No order waits|Nothing of yours is open/);
+      expect(answer.foot).toContain('TWAP');
+      expect(view({ overTime, orders: live([order]) }).lines[0]?.words).toContain('Buy 1 BTC');
+    }
+    for (const hidden of [{ borrowed: {} as never }, { replayAt: 1 }]) {
+      expect(view({ ...hidden, overTime: live([row]) }).lines).toEqual([]);
+    }
+  }
+  expect(title({ ...plug, orders: live([order]), overTime: live([]) }, 'my orders')).toBe('1 order waits for a price');
+});

@@ -678,6 +678,7 @@ function refusedApproval(row: StoredVenueAction): boolean {
 const neverApproved = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
+const tryNumber = (key: string, base: string): number => (key === base ? 1 : Number(key.slice(base.length + ORDER_RETRY_INFIX.length)));
 const WEEKLY_PAYMENT = /^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/;
 /** It was made ready, and it can't go out any more. */
 const neverWent = (row: StoredVenueAction, at: number): boolean =>
@@ -4462,20 +4463,39 @@ export class UserVenueDoor {
     return this.cannotLand(row.prepared, at);
   }
 
+  /** Every try of one action, the first one first. */
+  private async triesOf(userId: string, base: string): Promise<readonly StoredVenueAction[]> {
+    const first = await this.deps.store.find(userId, base);
+    if (first === null) return [];
+    const later = (await this.deps.store.listByPrefix(userId, `${base}${ORDER_RETRY_INFIX}`))
+      .filter((r) => Number.isInteger(tryNumber(r.businessKey, base)))
+      .sort((a, b) => tryNumber(a.businessKey, base) - tryNumber(b.businessKey, base));
+    return [first, ...later];
+  }
+
   private async retryOrderSlot(
     principal: Principal,
     base: string,
     next: (latest: StoredVenueAction) => boolean | Promise<boolean>,
   ): Promise<{ readonly key: string; readonly row: StoredVenueAction | null }> {
-    const prefix = `${base}${ORDER_RETRY_INFIX}`;
-    const first = await this.deps.store.find(principal.userId, base);
-    if (first === null) return { key: base, row: null };
-    const n = (key: string) => (key === base ? 1 : Number(key.slice(prefix.length)));
-    const tries = [first, ...(await this.deps.store.listByPrefix(principal.userId, prefix))].filter((r) =>
-      Number.isInteger(n(r.businessKey)),
-    );
-    const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
-    return (await next(latest)) ? { key: `${prefix}${n(latest.businessKey) + 1}`, row: null } : { key: latest.businessKey, row: latest };
+    const latest = (await this.triesOf(principal.userId, base)).at(-1);
+    if (!latest) return { key: base, row: null };
+    return (await next(latest))
+      ? { key: `${base}${ORDER_RETRY_INFIX}${tryNumber(latest.businessKey, base) + 1}`, row: null }
+      : { key: latest.businessKey, row: latest };
+  }
+
+  /** What became of an order is what became of its last signed try. A try before it was refused, or there would be no later one. */
+  private async lastSignedTry(row: StoredVenueAction): Promise<StoredVenueAction> {
+    const [base = row.businessKey] = row.businessKey.split(ORDER_RETRY_INFIX);
+    if (row.prepared.intent.kind !== 'place_order' || !refusedOrder(row)) return row;
+    return (await this.triesOf(row.userId, base)).findLast((one) => one.signature !== null) ?? row;
+  }
+
+  /** The key of the try that this signature was made for. One that fits none is judged by the newest. */
+  async keyOfSignedTry(principal: Principal, base: string, digest: string | undefined): Promise<string> {
+    const tries = await this.triesOf(principal.userId, base);
+    return (tries.find((one) => one.prepared.digest === digest) ?? tries.at(-1))?.businessKey ?? base;
   }
 
   private async retryOrderKey(
@@ -5269,13 +5289,13 @@ export class UserVenueDoor {
     if (!row || !isOrder) {
       throw new UserVenueDoorError(`no order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     }
-    return this.orderState(principal.userId, row);
+    return this.orderState(principal.userId, await this.lastSignedTry(row));
   }
 
   async ownOrderState(userId: string, actionKey: string): Promise<VenueOrderByKey | null> {
     const row = await this.deps.store.find(userId, actionKey);
     if (!row || row.prepared.intent.kind !== 'place_order') return null;
-    return this.orderState(userId, row);
+    return this.orderState(userId, await this.lastSignedTry(row));
   }
 
   async orders(principal: Principal, owner: string, cursor: string | undefined, limit: string | undefined): Promise<VenueOrderPage> {
@@ -5299,9 +5319,12 @@ export class UserVenueDoor {
     const rows = await this.deps.store.listSignedOrders(principal.userId, account, after, size + 1);
     const page = rows.slice(0, size);
     const open = page.some((row) => this.needsVenueOrderRead(row)) ? await this.openOrdersByClientId(account) : null;
-    const orders = await mapBounded(page, VENUE_ORDER_READ_CONCURRENCY, (row) => this.orderState(principal.userId, row, open));
+    // An order that was sent again after a refusal is one order: its last try stands for it.
+    const orders = await mapBounded(page, VENUE_ORDER_READ_CONCURRENCY, async (row) =>
+      (await this.lastSignedTry(row)).businessKey === row.businessKey ? this.orderState(principal.userId, row, open) : null,
+    );
     const last = page.at(-1);
-    return { orders, nextCursor: rows.length > size && last ? encodeCursor(last) : null };
+    return { orders: orders.filter((one) => one !== null), nextCursor: rows.length > size && last ? encodeCursor(last) : null };
   }
 
   async placedOrderKeys(
@@ -5685,7 +5708,9 @@ export class UserVenueDoor {
       this.deps.store.sentBuilderFeeOrders(account.venueId, account, [cloid]),
     ]);
     const order = this.enrichOrder(rawOrder, labels);
-    const charged = sent.has(cloid) ? ((await this.deps.store.builderFeeOrders(account.venueId, [cloid])).get(cloid) ?? null) : null;
+    const charged = sent.has(cloid)
+      ? ((await this.deps.store.builderFeeOrders(account.venueId, [cloid], account)).get(cloid) ?? null)
+      : null;
     let builderFee: VenueOrderRecordOfOurs['builderFee'] = null;
     if (charged !== null) {
       let published: Amount | null = this.deps.builder?.feeBps ?? null;

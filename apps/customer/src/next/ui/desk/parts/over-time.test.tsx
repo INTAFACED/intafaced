@@ -6,6 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
 import type { Known, Market, Order, OverTime, Plug, Position, Quote } from '../../../plug';
+import { asked, useAskedTime } from '../../glass/asked';
+import { useKept } from '../../columns/kept';
 import { soon } from '../../columns/home';
 import { SpreadRows } from '../../columns/spread';
 import { Engine, Shell } from '../core';
@@ -89,4 +91,22 @@ test('where it can’t be read every list says so, and none of them says that th
 test('an account that is only looked at shows none of the person’s own', async () => {
   const plug = { ...account(known([RUNS])), borrowed: {} as never };
   expect(await shown(plug, <SpreadRows plug={plug} />)).toBe('');
+});
+
+// Catches: the dock keeps an empty answer, or the previous fill, until somebody types again.
+test.each(['my orders', 'what do i have open'])('%s changes when only the exchange schedule changes', async (text) => {
+  const overTime = cell<readonly OverTime[]>();
+  const plug = { ...account(known([])), holdings: cell(known([])), overTime };
+  function Question() {
+    const current = useAskedTime(plug, text);
+    const answer = useKept([current], () => asked(plug, text, false));
+    return <output>{[answer?.title, answer?.foot, answer?.lines[0]?.text].join(' ')}</output>;
+  }
+  expect(await shown(plug, <Question />)).toContain('TWAP orders are still being read');
+  act(() => overTime.set(known([RUNS])));
+  expect(document.body.textContent).toContain('10,800.25 left');
+  act(() => overTime.set(known([{ ...RUNS, filled: '1200.26' }])));
+  expect(document.body.textContent).toContain('10,800.24 left');
+  act(() => overTime.set(UNREAD));
+  expect(document.body.textContent).toContain('TWAP orders couldn’t be read');
 });

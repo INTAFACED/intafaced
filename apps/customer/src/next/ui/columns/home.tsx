@@ -7,7 +7,7 @@ import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
 import { coverOf, forAll, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
-import { UNREAD_OVER_TIME } from '../../base/spread.ts';
+import { ownTwaps, twapSize, UNREAD_OVER_TIME } from '../../base/spread.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
@@ -101,7 +101,7 @@ function useOtherLines(plug: Plug): void {
   );
   usePart(plug.waits ?? (NONE as never), waitLines);
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
-  usePart(plug.overTime ?? (NONE as never), (all: readonly OverTime[]) => JSON.stringify(all));
+  usePart(ownTwaps(plug) ?? (NONE as never), (all: readonly OverTime[]) => JSON.stringify(all));
   usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>
     JSON.stringify(all.filter((x) => x.stuck || waitsWell(x)).map((x) => [x.id, x.state, x.stuck?.is, x.price, x.times?.next])),
   );
@@ -158,7 +158,8 @@ export function waitingFor(plug: Plug, timed = false) {
   if (plug.daily?.alerts) of.push(plug.daily.alerts);
   if (plug.waits) of.push(plug.waits);
   // One that can't be read has a line of its own in the list.
-  if (plug.overTime && plug.overTime.read().is !== 'unknown') of.push(plug.overTime);
+  const timedOrders = ownTwaps(plug);
+  if (timedOrders && timedOrders.read().is !== 'unknown') of.push(timedOrders);
   if (timed && plug.money?.moves) of.push(plug.money.moves);
   if (plug.owned && plug.money?.gaps) of.push(plug.money.gaps);
   if (plug.fromWallet && known(plug.fromWallet.here.read())) of.push(plug.fromWallet.items);
@@ -187,6 +188,7 @@ export const byTime = (x: Soon): boolean =>
   x.id === 'funding' ||
   (x.id.startsWith('overtime:') && !x.at) ||
   (x.page.k === 'fromwallet' && !x.at);
+export const twapName = (plug: Plug, o: OverTime): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${baseOf(plug, o.market)} TWAP`;
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
@@ -274,7 +276,7 @@ export function soon(plug: Plug): Soon[] {
           brings: null,
         });
     }
-  const timed = plug.overTime?.read();
+  const timed = ownTwaps(plug)?.read();
   // Where the other orders weren't read either, the list says that of all of them.
   if (timed?.is === 'unknown' && known(plug.orders.read()))
     out.push({
@@ -293,7 +295,7 @@ export function soon(plug: Plug): Soon[] {
       near: at ? far(o.market, at) : -1e12 + (o.ends ?? 0) / 1e3,
       market: o.market,
       face: face(o.market),
-      name: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${baseOf(plug, o.market)} TWAP · ${o.filled === null ? '' : `${many(o.filled)} of `}${many(o.size)}`,
+      name: `${twapName(plug, o)} · ${o.filled === null ? '' : `${twapSize(o.filled)} of `}${twapSize(o.size)}`,
       page: coinOf(plug, o.market),
       ...(at ? { at } : o.ends ? { until: o.ends } : {}),
       brings: null,

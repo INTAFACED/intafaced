@@ -35,7 +35,18 @@ import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
 import { isVenueOrderWorking } from '../orders/order-status';
 import { nearStep } from '../orders/so-far';
-import { ANOTHER_ACCOUNT, bothFirst, clock, feeFirst, notSent, refusedAs, shown, waitsForPrices, type Refusal } from '../orders/words';
+import {
+  ANOTHER_ACCOUNT,
+  bothFirst,
+  clock,
+  feeFirst,
+  NOTHING_NEW,
+  notSent,
+  refusedAs,
+  shown,
+  waitsForPrices,
+  type Refusal,
+} from '../orders/words';
 import { PAUSED, sizeOf, swapOf, tooSmallToBuy, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
   apartWords,
@@ -117,6 +128,10 @@ export interface CoinsDeps {
   readonly unread: () => readonly Allow[] | null;
   /** Answers as soon as it is known whether this browser may trade, or that nobody can say. */
   readonly mayTrade: () => Promise<boolean | null>;
+  /** Whether their account is known to be frozen, as it is read this moment. */
+  readonly isFrozen: () => boolean;
+  /** The same, asked and waited for. Our service gives no permission to trade there, so none is offered. */
+  readonly frozenNow: () => Promise<boolean>;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem: () => boolean;
   readonly makesRoom?: (what: Offered) => string;
@@ -233,6 +248,7 @@ export function createCoins(deps: CoinsDeps) {
       return [{ field: 'account', words: 'Checking that you can trade.', weight: 'stops', reading: true }];
     const fee = side === 'sell' && lacks.includes('fee');
     if (!lacks.includes('trading') && !fee) return [];
+    if (lacks.includes('trading') && deps.isFrozen()) return [{ field: 'account', words: NOTHING_NEW.words, weight: 'stops' }];
     const first = lacks.includes('trading') ? tradingFirst(fee) : { words: feeFirst(status()).words, next: offer('fee') };
     return [{ field: 'account', words: first.words.replace(' Nothing was sent.', ''), weight: 'stops', next: first.next }];
   }
@@ -499,7 +515,7 @@ export function createCoins(deps: CoinsDeps) {
     if (small) return small;
     // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
     if ('needs' in chooseSigner('place_order', owner, session()))
-      return tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
+      return (await deps.frozenNow()) ? NOTHING_NEW : tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
     const listed = await convert().pairs();
     if (!listed.ok) return refusedHere(listed);
     const pairs = listed.data;

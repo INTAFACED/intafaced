@@ -29,8 +29,9 @@ export class SqlNewOrdersStop implements NewOrdersStop {
 
   async stands(): Promise<boolean> {
     if (asked.getStore()) return true;
-    const [row] = Standing.parse(await this.sql`SELECT EXISTS (SELECT 1 FROM trade.new_orders_stops) AS stands`);
-    return row!.stands;
+    const { sql } = this;
+    const standing = Standing.parse(await sql`SELECT EXISTS (SELECT 1 FROM trade.new_orders_stops) AS stands`);
+    return standing.some((one) => one.stands);
   }
 
   async stop(source: StopSource, reason: string): Promise<void> {
