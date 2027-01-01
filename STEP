@@ -1,0 +1,8 @@
+const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
+const v = await (await fetch(kit.here.exchange+'/venue')).json(); print(JSON.stringify(v).slice(0,1500));
+await t.long('BTC', 6000, {stop:false}); await kit.price('BTC', 62000); await t.close('BTC'); s('won');
+s(await t.out(600));
+await t.snap('money-after');
+globalThis.other = await kit.another(); s('other '+other.who.handle);
+await page.goto(kit.PUBLIC+'/my/pay'); await t.settle(); await t.snap('pay-room');
+print(await kit.pressable(page));
