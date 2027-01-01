@@ -1,2 +1,0 @@
-const fs = await import('node:fs');
-print(fs.readFileSync('/tmp/fee.log', 'utf8').replace(/\x1b\[[0-9;]*m/g, '').slice(-6000));
