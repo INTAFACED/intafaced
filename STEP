@@ -1,8 +1,11 @@
-await page.getByRole('button', { name: 'Hold to buy BTC' }).click({ delay: 1400 }); await page.waitForTimeout(4000);
-const tail = async (n = 700) => (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-n);
-const list = async () => (await page.getByRole('button').filter({ visible: true }).evaluateAll((l) => l.map((b) => (b.getAttribute('aria-label') ?? b.innerText).replace(/\s+/g, ' ').slice(0, 40)))).slice(-8).join(' | ');
-print('BOUGHT', await tail(), '||', await list());
-await t.snap('bought');
-await page.keyboard.press('Escape'); await page.goto('about:blank'); await page.goto(kit.PUBLIC + '/money'); await page.waitForTimeout(4000);
-print('MONEY', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
-print((await page.getByRole('button').filter({ visible: true }).evaluateAll((l) => l.map((b) => (b.getAttribute('aria-label') ?? b.innerText).replace(/\s+/g, ' ').slice(0, 40)))).join(' | '));
+const tail = async (n = 800) => (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-n);
+const list = async () => (await page.getByRole('button').filter({ visible: true }).evaluateAll((l) => l.map((b) => (b.getAttribute('aria-label') ?? b.innerText).replace(/\s+/g, ' ').slice(0, 40)))).slice(-14).join(' | ');
+await page.getByRole('button', { name: /^Bitcoin \$9/ }).first().click(); await page.waitForTimeout(2000);
+const sell = page.getByRole('button', { name: /^Sell/ }).filter({ visible: true }).first();
+print(await sell.count(), await list());
+await sell.click(); await page.waitForTimeout(1500); print('1', await list());
+const all = page.getByRole('button', { name: /^(All|Max|All of it|100%)/ }).filter({ visible: true }).last();
+if (await all.count()) { await all.click(); await page.waitForTimeout(1000); }
+const rev = page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last();
+if (await rev.count()) { await rev.click(); await page.waitForTimeout(2500); }
+await t.snap('coin-sell-review'); print('REVIEW', await tail(), '||', await list());
