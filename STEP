@@ -1,8 +1,11 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
 const o=[];
-await page.getByRole('button',{name:/^Stop loss Set stop loss/}).click();
-await page.waitForTimeout(1500);
-await t.snap('coin-stoploss');
-o.push(clean((await page.locator('body').innerText()).split('Moves like it').pop().slice(0,1500)));
-o.push((await kit.pressable(page)).toString().match(/(button|tab|radio) "[^"]*"/g).slice(-20).join(', '));
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:2000}).catch(()=>{});
+const rooms = page.getByRole('tablist',{name:'Rooms'});
+await rooms.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Order from your own wallet/}).click();
+await page.waitForTimeout(3000);
+await t.snap('from-wallet');
+o.push(clean((await page.locator('body').innerText()).slice(-2500)));
+o.push((await kit.pressable(page)).toString().match(/(button|tab|radio|textbox) "[^"]*"/g).slice(-25).join(', '));
 return o.join('\n---\n');
