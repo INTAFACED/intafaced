@@ -1,2 +1,7 @@
-await page.waitForTimeout(1500);
-const txt = await page.locator('[class*=ticket]').first().innerText(); print(txt.includes('Waiting for account') ? 'WAITING '+txt.slice(0,400) : 'ready');
+await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(800);
+const ticket = page.locator('[class*=ticket]').first();
+await ticket.getByText('Market',{exact:true}).first().click(); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'$100.00'}).first().click().catch(()=>{}); await page.waitForTimeout(1200);
+print(await ticket.innerText()); await t.snap('market-before');
+await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(1800); await t.snap('uw-market-before');
+await page.setViewportSize({width:1710,height:980});
