@@ -100,6 +100,11 @@ export const INVITE_USED = 'This link was already used, or the seller made you a
 /** Something of it has come. In their free days somebody is a member and has paid nothing yet. */
 export const hasPaid = ({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why'>[] }): boolean =>
   payments.some(({ state, why }) => (state === 'arrived' || state === 'paid') && why !== 'stray');
+/** Above the button of a thing that is bought once, for whoever has bought it: nobody pays a second time because they forgot, or didn't see it go. */
+export function boughtBefore({ amount, payments }: Pick<Purchase, 'amount' | 'payments'>): string {
+  const at = payments.find(({ paidAt }) => paidAt !== null)?.paidAt ?? null;
+  return at === null ? `Your payment of ${sum(amount)} for this is still open.` : `You already paid for this: ${sum(amount)}, ${when(at)}.`;
+}
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase): string {
   const { every, seat } = p,
