@@ -1,9 +1,5 @@
-const tab = async n => { await page.getByRole('tab',{name:n,exact:true}).first().click(); await page.waitForTimeout(1500); };
-await tab('Activity');
-await t.snap('l-10-activity');
-const act = (await page.locator('body').innerText()).slice(0,900);
-await tab('Markets');
-await page.getByRole('button',{name:'Long',exact:true}).first().click();
-await page.waitForTimeout(2000);
-await t.snap('l-11-ticket');
-return act + '\n----\n' + (await page.locator('body').innerText()).slice(-900);
+await page.getByRole('button',{name:'$5,000',exact:true}).first().click();
+await page.waitForTimeout(2500);
+await t.snap('l-12-ticket-5000');
+const s = await page.getByText(/Spread over time/).count();
+return 'spread boxes: ' + s + '\n' + (await page.locator('body').innerText()).split('You earn when it rises')[1]?.slice(0,900);
