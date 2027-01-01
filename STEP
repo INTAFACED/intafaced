@@ -1,1 +1,3 @@
-return 'alive ' + new URL(page.url()).pathname;
+await page.waitForTimeout(1500);
+await t.snap('z8-protected');
+return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200), await kit.pressable(page).then(x=>JSON.stringify(x).slice(0,1200))];
