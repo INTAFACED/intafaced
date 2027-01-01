@@ -1,8 +1,7 @@
-const to = page.getByRole('textbox',{name:'To'})
-const v = await to.inputValue()
-await to.fill('')
-await to.pressSequentially('trader_e1f1358365a8',{delay:20})
-await t.draws(100)
-await t.snap('04-payee')
+await page.getByRole('button',{name:/@trader_e1f1358365a8 you never/}).click()
+await page.getByRole('textbox',{name:/They get/}).fill('7')
+await page.getByRole('button',{name:'Every week'}).click()
+await t.draws(20)
 const a = await page.locator('body').innerText()
-return {v, first:a.slice(a.indexOf('They get'), a.indexOf('They get')+700), p:(await kit.pressable(page)).slice(-900)}
+await t.snap('05-weekly-form')
+return {first:a.slice(a.indexOf('They get'), a.indexOf('They get')+700), p:(await kit.pressable(page)).slice(-600)}
