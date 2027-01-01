@@ -1,8 +1,4 @@
-const out = {};
-await page.getByRole('button', { name: /^Set aside a bill/ }).click(); await page.waitForTimeout(3000);
+await page.getByText('Set aside a bill', { exact: true }).click(); await page.waitForTimeout(3000);
 await t.snap('bill-form');
-const txt = await page.locator('body').innerText();
-const i = txt.indexOf('Pay yourself');
-out.form = txt.slice(i, i+2500);
-out.formP = (await kit.pressable(page)).slice(-2500);
-return JSON.stringify(out, null, 1);
+const d = page.getByRole('dialog').last();
+return JSON.stringify({ text: (await d.innerText()).slice(0, 2500), html: await d.evaluate(e => [...e.querySelectorAll('input,select,button,summary,textarea,[role=button],[role=radio],[role=tab]')].map(x => `${x.tagName}:${x.getAttribute('aria-label')||x.name||x.placeholder||x.innerText?.slice(0,40)}`).join(' | ')) }, null, 1);
