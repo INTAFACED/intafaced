@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["hold","1507","850"]);
+await globalThis.nc.do(print, ["say","10","Open, filled 49,054, stop covers all 0.02027 at 48,400. Good. But I held twice - is there one position or two? And the home page still ghosts through the chart. Check history."]);
