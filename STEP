@@ -1,4 +1,6 @@
-t = await home('laptop');
-await page.goto('https://app.local-test.invalid/my/borrow'); await page.waitForTimeout(3500); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-await t.snap('b1');
-return { text: (await page.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ').slice(0,2000), press: (await kit.pressable(page)).slice(0,1000) };
+const T = async () => (await page.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ').slice(0,1500);
+await page.getByRole('textbox', { name: /Borrow against BTC/ }).fill('100'); await page.waitForTimeout(1500); await t.snap('b2');
+const typed = await T();
+await page.getByRole('button', { name: 'Borrow', exact: true }).click(); await page.waitForTimeout(2500); await t.snap('b3');
+const rev = (await page.locator('body').innerText()).slice(-900).replace(/\n+/g,' | ');
+return { typed, rev, press: (await kit.pressable(page)).slice(-500) };
