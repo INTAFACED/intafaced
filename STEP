@@ -27,8 +27,18 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// short trades: stop, trailing, targets; own prices
-await kit.price('SOL', 150); await kit.price('ETH', 3000); await kit.price('BTC', 60000);
-await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-await F.fillTicket(L.page, { market: 'SOL-PERP', side: 'short', size: '20', stop: '160', minutes: 10 }); await sent(F.theTrade(L.page)); await kit.wait(40000);
-await everywhere('SOL', 'f1-short-spread', { asks: ['am I protected', 'can I walk away', 'what am I waiting for'] });
+const fills = async (coin) => (await rec('/fills')).filter?.((x) => x.symbol === coin + '-PERP').map((x) => `${x.side} ${x.size ?? x.quantity}@${x.price} fee ${x.fee?.amount ?? x.fee}`) ?? [];
+// closing the short ends its spread
+await T.visit(L, '/trade/futures?symbol=SOL-PERP'); await sent(F.closeAll(L.page, 'SOL-PERP')); const one = await held('SOL'); await kit.wait(45000); print('CLOSED ' + one + ' → 45 s later ' + await held('SOL'));
+// short with three targets, price falls through the first, half, then the trail on a second short
+await F.fillTicket(L.page, { market: 'ETH-PERP', side: 'short', size: '0.5', stop: '3100', targets: [{ at: '2900', percent: '30' }, { at: '2800', percent: '30' }, { at: '2700', percent: '40' }] });
+await sent(F.theTrade(L.page)); print(await held('ETH'));
+await kit.price('ETH', 2950); await kit.wait(1500); await kit.price('ETH', 2895); await kit.wait(6000); print('FIRST TARGET ' + await held('ETH'));
+await everywhere('ETH', 'f2-short-targets', { asks: ['am I protected', 'can I walk away'] });
+await T.visit(L, '/trade/futures?symbol=ETH-PERP'); await sent(F.closeHalf(L.page, 'ETH-PERP')); print('HALF ' + await held('ETH'));
+await F.fillTicket(L.page, { market: 'BTC-PERP', side: 'short', size: '0.03', stop: '62000' }); await sent(F.theTrade(L.page));
+await T.visit(L, '/trade/futures?symbol=BTC-PERP'); await sent(await F.anotherTrail(L.page, 'BTC-PERP', '3'), true); print('TRAIL ' + await held('BTC'));
+await kit.price('BTC', 58000); await kit.wait(5000); print('FALLS TO 58000 ' + await held('BTC'));
+await everywhere('BTC', 'f2-short-trail', { asks: ['am I protected', 'can I walk away'] });
+await kit.price('BTC', 59000); await kit.wait(3000); print('BACK TO 59000 ' + await held('BTC')); await kit.price('BTC', 59800); await kit.wait(8000); print('THROUGH THE STOP ' + await held('BTC'));
+await everywhere('BTC', 'f2-after', { phone: false, asks: ['what happened while I was gone'] });
