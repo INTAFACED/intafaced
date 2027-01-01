@@ -1,7 +1,9 @@
-await t.snap('56-toast');
-const tb = page.getByRole('button',{name:'Take it back'});
-const n = await tb.count();
-if (n) await tb.first().click().catch(e=>e.message);
+await page.mouse.click(112,660); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Cancel all'}).first().click().catch(()=>{});
+await page.getByText('Cancel all',{exact:true}).first().click().catch(()=>{});
+await page.waitForTimeout(3000);
+const d=(await page.getByRole('dialog').last().innerText().catch(()=>'' )).slice(0,300);
+await page.getByRole('dialog').last().getByRole('button',{name:/Confirm|Cancel .*order|Cancel all/}).last().click().catch(()=>{});
 await page.waitForTimeout(8000);
-await t.snap('57-after-takeback');
-return n+' '+JSON.stringify(await t.book().catch(e=>String(e.message)));
+await t.snap('58-cancelled');
+return d+'\n'+JSON.stringify(await t.book().catch(e=>String(e.message)));
