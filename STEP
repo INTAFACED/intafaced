@@ -1,3 +1,5 @@
 const p = mm.t.page, a = mm.t;
-for (let i = 1; i <= 3; i++) { const said = await mm.yes(); if (!said) break; print('yes ' + i + ':', said.match(/1 of \d|"amount".{0,8}/)?.[0], said.match(/withdraw:[a-z0-9.]+/)?.[0]); await kit.wait(3000); print('  sent:', mm.sent.splice(0)); print('  page:', (await mm.side()).slice(0, 260)); }
-await kit.wait(6000); await a.snap('w5-both-yes'); print('end page:', (await mm.side()).slice(0, 300)); print('free:', (await mm.text()).match(/Free(?: in trading)? \$[\d,.]+/)?.[0]); print('moved lately:', (await mm.text()).match(/What moved lately.{0,260}/)?.[0]);
+await a.go('/home'); await a.go('/money'); await kit.wait(1000);
+const out = a.out(60).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e));
+const q = await mm.until(mm.no, 6); print('no to:', q?.match(/"amount".{0,8}/)?.[0]); await kit.wait(2000);
+print('after no:', (await mm.side()).slice(0, 420)); await a.snap('w6-no'); print('sent:', mm.sent.splice(0)); print('free:', (await mm.text()).match(/Free(?: in trading)? \$[\d,.]+/)?.[0]);
