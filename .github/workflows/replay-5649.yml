@@ -1,0 +1,67 @@
+# The cloud's scenes and the two planted mistakes together, on today's main. Never merged.
+name: Proof of the refunds
+on:
+  push:
+    branches: [local/5649-together-try]
+permissions:
+  contents: read
+jobs:
+  play:
+    name: ${{ matrix.of }} ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { of: 'plants get-paid', n: 1 }
+          - { of: 'plants get-paid', n: 2 }
+          - { of: 'plants get-paid', n: 3 }
+          - { of: 'plants get-paid', n: 4 }
+          - { of: 'plants get-paid', n: 5 }
+          - { of: 'plants get-paid', n: 6 }
+          - { of: 'plants get-paid', n: 7 }
+          - { of: 'plants get-paid', n: 8 }
+          - { of: 'plants wallet-promises', n: 1 }
+          - { of: 'plants wallet-promises', n: 2 }
+          - { of: 'plants wallet-promises', n: 3 }
+          - { of: 'scenes get-paid', n: 1 }
+          - { of: 'scenes get-paid,wallet-promises', n: 2 }
+          - { of: 'get-paid', n: 61 }
+          - { of: 'get-paid', n: 62 }
+          - { of: 'get-paid,wallet-promises', n: 63 }
+          - { of: 'get-paid,wallet-promises', n: 64 }
+          - { of: 'wallet-promises', n: 65 }
+          - { of: 'get-paid,wallet-promises,people-pay', n: 66 }
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+      OF: ${{ matrix.of }}
+      N: ${{ matrix.n }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay
+      - name: Play
+        run: |
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"; cd packages/money-judge; code=0
+          days() { node dist/play.js --part "$1" --from $((81000000000 + N * 10000)) --days 9000 --minutes "$2" --at-once 4 --steps 50 --out "$out/days" > "$out/said.txt" 2>&1; }
+          case "$OF" in
+            plants\ get-paid) node dist/plants.js --of get-paid --part "$N/8" --days 300 --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
+            plants\ wallet-promises) node dist/plants.js --of wallet-promises --part "$N/3" --days 300 --out "$out/planted" > "$out/said.txt" 2>&1 || code=$? ;;
+            scenes\ *) node dist/play.js --part "${OF#* }" --scenes all --out "$out/days" > "$out/said.txt" 2>&1 || code=$? ;;
+            *) days "$OF" 30 || code=$? ;;
+          esac
+          grep -E '^[0-9]+ days|^This says|^caught|^MISSED|, [0-9]+ wrong' "$out/said.txt" | cut -c1-60,1-200 | sed -E 's/(caught +[^:]*: day [0-9]+).*/\1/' || true
+          echo "ended with $code"
+      - name: Seal what was said
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP" && tar czf out.tgz out && openssl smime -encrypt -binary -aes256 -outform DER -in out.tgz -out said.sealed "$GITHUB_WORKSPACE/replay/cert.pem"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/said.sealed
+          retention-days: 2
