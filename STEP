@@ -1,18 +1,4 @@
 const say = async (what, f) => { try { print(`${what}: ${await f()}`); } catch (e) { print(`${what} FAILED: ${String(e.message).slice(0, 600)}`); throw e; } };
-const two = async (way, coin, stop, limit, own) => {
-  await say(`${way} ${coin} 1, 40 with stop ${stop}`, () => t[way](coin, 40, { stop }));
-  await say(`${way} 2 half`, () => t.close(coin, { half: true }));
-  await say(`${way} 3, 20 with stop ${stop}`, () => t[way](coin, 20, { stop }));
-  await say(`${way} 4 half`, () => t.close(coin, { half: true }));
-  await say(`${way} 5 review limit ${limit} stop ${own}`, () => t[way](coin, 20, { limit, stop: own, send: false }));
-  await t.snap(`${way}-review`);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-  const form = page.getByRole('form', { name: `Order for ${coin}-PERP`, exact: true });
-  print(`${way} ticket: ` + (await form.innerText()).replace(/\s+/g, ' ').replace(/^.*Whole position/, 'Whole position'));
-  await t.snap(`${way}-ticket`);
-  await say(`${way} 6 review without a stop of its own`, () => t[way](coin, 20, { limit, stop: false, send: false }));
-  await t.snap(`${way}-no-own-stop`);
-  await page.keyboard.press('Escape');
-};
-await two('long', 'BTC', 57600, 55000, 54000);
-await two('short', 'SOL', 156, 160, 164);
+t = await home('phone');
+await say('phone review', () => t.long('BTC', 20, { limit: 55000, stop: 54000, send: false }));
+await t.snap('phone-two-stops-review');
