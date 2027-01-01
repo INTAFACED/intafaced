@@ -88,3 +88,24 @@ it('tells the same of what can be spent in Money, in Pay and in Search, in every
   expect(told).toEqual(worlds.map(([, says, search = says]) => [says, says, search]));
   vi.unstubAllGlobals();
 });
+
+// Catches: "You can spend $0.00" over "Your wallet can’t be read right now", beside $10,000 in Trading: 3 of 20 new people stopped there.
+it('says no zero while a place that could hold something is silent', () => {
+  const asked = (parts: SpendNow['parts'], now = '0', frozen = false) =>
+    canSpend(
+      plugOf({ spend: known({ ...HAS, now, parts }), ...(frozen ? { standing: known(partial<Standing>({ is: 'frozen' })) } : {}) }),
+      cash,
+    );
+  const [wallet, savings] = [
+    { pocket: 'wallet', amount: null },
+    { pocket: 'savings', amount: null },
+  ] as const;
+  expect(asked([{ pocket: 'spending', amount: '0' }, wallet])).toEqual({
+    title: 'What you can spend isn’t known right now',
+    words: 'Your wallet can’t be read right now',
+  });
+  expect(asked([savings, wallet])?.words).toBe('Your savings and your wallet can’t be read right now');
+  // What was found stands, and a freeze makes it nothing whatever lies there.
+  expect(asked([{ pocket: 'spending', amount: '20' }, wallet], '20')?.sum).toBe('20');
+  expect(asked([wallet], '0', true)?.sum).toBe('0');
+});
