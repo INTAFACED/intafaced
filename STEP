@@ -1,6 +1,3 @@
-const { page } = t;
-const seen = [];
-page.on('response', async (r) => { if (/bankPay|bank\./.test(r.url())) seen.push(r.status() + ' ' + r.url().split('/').slice(3).join('/').slice(0, 90) + ' ' + (await r.text().catch(() => '')).slice(0, 400)); });
-await page.waitForTimeout(12000);
-print(seen.slice(0, 12).join('\n'));
-print((await page.locator('.py-ways').innerText().catch(() => 'no ways')));
+const cp = await import('node:child_process'), fs = await import('node:fs');
+const pids = cp.execSync('pgrep -f svc-bank || pgrep -f svc_bank').toString().trim().split('\n');
+for (const p of pids) { try { const e = fs.readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').map((x) => x.split('=')[0]); print(p, e.filter((x) => /^BANK_(MONEY|WALLET|TEST_PARTNER|PAYDAY)/.test(x)).join(' ')); } catch (x) { print(p, 'unread'); } }
