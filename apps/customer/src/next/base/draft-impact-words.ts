@@ -2,8 +2,9 @@
  * One short sentence beside the order telling a person which other trade or upcoming bill this order puts in danger,
  * and one press that cuts the order to the largest safe size. Quiet when safe; honest when something cannot be checked.
  */
+import { nearest, noBetter, noLess, usd as dollars } from './cents.ts';
 import type { Dec, DraftImpact } from '../plug.ts';
-import { abs, add, cmp, mul, round, sub, toStep } from './dec.ts';
+import { abs, add, cmp, mul, round, sub } from './dec.ts';
 import { money, percent } from './format.ts';
 import { owedTo } from './owed-to.ts';
 
@@ -53,14 +54,12 @@ const coinName = (market: string): string => market.replace(/^[a-z0-9]+:/i, '').
 
 /** Format a dollar shortfall conservatively (rounding UP to whole cents so $0.004 shows as $0.01, never $0.00). */
 const shortUsd = (amount: Dec): string => {
-  const up = cmp(amount, '0') > 0 && cmp(amount, '0.01') < 0 ? '0.01' : round(amount, 2, 'ceil');
-  const whole = cmp(up, '1000') >= 0 && round(up, 0, 'floor') === round(up, 0, 'ceil');
-  return `$${money(up, { places: whole ? 0 : 2 })}`;
+  const up = noLess(amount);
+  return dollars(up, { bare: cmp(up, '1000') >= 0 });
 };
 
 /** Format a regular dollar amount (for cut labels). */
-const usd = (amount: Dec): string =>
-  `$${money(amount, { places: cmp(amount, '1000') >= 0 && round(amount, 0, 'floor') === round(amount, 0, 'ceil') ? 0 : 2 })}`;
+const usd = (amount: Dec): string => dollars(amount, { bare: cmp(amount, '1000') >= 0 });
 
 /** Format a bare market price (no leading `$`) without rounding sub-dollar coins down to a false `0.00`. */
 const priceBare = (amount: Dec): string => {
@@ -99,11 +98,11 @@ function plainUnknownReason(raw: string | undefined): string {
 function quoteForBase(safeBase: Dec, price: Dec | null | undefined, sizeStep: Dec | null | undefined): Dec | null {
   if (!price || cmp(price, '0') <= 0) return null;
   if (sizeStep && cmp(sizeStep, '0') > 0) {
-    const up = toStep(mul(safeBase, price, 'ceil'), '0.01', 'ceil');
+    const up = noLess(mul(safeBase, price, 'ceil'));
     const nextLot = mul(add(safeBase, sizeStep), price, 'floor');
     if (cmp(up, nextLot) < 0) return up;
   }
-  return toStep(mul(safeBase, price, 'floor'), '0.01', 'floor');
+  return noBetter(mul(safeBase, price, 'floor'));
 }
 
 function cutChoice(
@@ -193,12 +192,12 @@ function billDetail(
   if (b.availableAfter == null) {
     return { shortfall: b.shortfallAfter, note: '' };
   }
-  const needCents = round(b.cumulativeNeeded ?? b.amount, 2, 'ceil');
+  const needCents = noLess(b.cumulativeNeeded ?? b.amount);
   const { together } = owedTo(impact, b);
   const outsideRaw = impact.outsideCash != null && cmp(impact.outsideCash, '0') > 0 ? impact.outsideCash : '0';
-  const outsideCents = cmp(outsideRaw, '0') > 0 ? round(outsideRaw, 2, 'floor') : '0';
+  const outsideCents = cmp(outsideRaw, '0') > 0 ? noBetter(outsideRaw) : '0';
 
-  const ticketShown = opts.availableAfter != null ? round(opts.availableAfter, 2, 'half-up') : null;
+  const ticketShown = opts.availableAfter != null ? nearest(opts.availableAfter) : null;
   const ticketNonNeg = ticketShown != null && cmp(ticketShown, '0') > 0 ? ticketShown : '0';
   const day0MatchesTicket =
     ticketShown != null &&
@@ -210,7 +209,7 @@ function billDetail(
     // Day-0 withdrawable equals the ticket's Available after: reconcile in displayed cents so every line adds up to the cent.
     const day0PlusOutside = add(impact.withdrawableAfter!, outsideRaw);
     const fundingRaw = sub(day0PlusOutside, b.availableAfter);
-    const fundingCents = cmp(fundingRaw, '0') > 0 ? round(fundingRaw, 2, 'ceil') : '0';
+    const fundingCents = cmp(fundingRaw, '0') > 0 ? noLess(fundingRaw) : '0';
     const rawUsable = sub(add(ticketNonNeg, outsideCents), fundingCents);
     const usableCents = cmp(rawUsable, '0') > 0 ? rawUsable : '0';
     const rawShort = sub(needCents, usableCents);
@@ -232,7 +231,7 @@ function billDetail(
   }
 
   // Day-0 withdrawable differs from Available after (e.g. cross withdrawal floor, resting limit fee, or no ticket free shown).
-  const availFloor = round(b.availableAfter, 2, 'floor');
+  const availFloor = noBetter(b.availableAfter);
   const usableCents = cmp(availFloor, '0') > 0 ? availFloor : '0';
   const rawShort = sub(needCents, usableCents);
   const shortfall = cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';

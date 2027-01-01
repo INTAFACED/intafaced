@@ -2,8 +2,9 @@
  * What is missing when more has to be set aside than there is. The exchange asks for the margin of every open trade at the price of now, so after a move against
  * them that can be more than the account is worth: then nothing is free, and two figures that can't both be true stand under each other until somebody says so.
  */
+import { nearest } from './cents.ts';
 import type { Account, Dec, MarketId, Position, Short } from '../plug.ts';
-import { add, cmp, isDec, mul, round, sub } from './dec.ts';
+import { add, cmp, isDec, mul, sub } from './dec.ts';
 import { accountAmount } from './total.ts';
 import { sharedOf } from './worst-day.ts';
 
@@ -42,11 +43,10 @@ export const behindEach = (a: Account | null, open: readonly Behind[]): Record<M
 export const worthName = ({ before, after }: { before: Short; after: Short }, whole: string): string =>
   before.apart || after.apart ? 'Money behind it' : whole;
 
-const cents = (x: Dec): Dec => round(x, 2, 'half-up');
 /** Counted in the cents that stand on the screen, so that the three figures add up. Null: nothing is missing, or nobody knows. */
 export function missing({ equity, marginUsed }: Pick<Short, 'equity' | 'marginUsed'>): Dec | null {
   if (equity === null || marginUsed === null) return null;
-  const short = sub(cents(marginUsed), cents(equity));
+  const short = sub(nearest(marginUsed), nearest(equity));
   return cmp(short, '0') > 0 ? short : null;
 }
 /** Once this is through, or as it is now where nobody knows how it will be. `say` writes dollars the way that screen does. */
@@ -65,6 +65,6 @@ export function wholeMissingSays(a: Account, say: (x: Dec) => string): string | 
   if (!a.together) return missingSays({ before: a, after: a }, say);
   const lacking = a.together.lists.filter((one) => missing(one) !== null);
   if (lacking.length === 0) return null;
-  const [needs, lacks] = [lacking.map((one) => cents(one.marginUsed!)), lacking.map((one) => missing(one)!)];
+  const [needs, lacks] = [lacking.map((one) => nearest(one.marginUsed!)), lacking.map((one) => missing(one)!)];
   return `Some of your trades need ${say(add('0', ...needs))} set aside, ${say(add('0', ...lacks))} more than lies behind them.${a.together.free === '0' ? NOTHING_NEW : ''}`;
 }

@@ -1,11 +1,12 @@
+import { nearest } from './cents.ts';
 import { clockTime } from '../../shared/time.ts';
 import type { Change, Dec, Holding, Known, Missed } from '../plug.ts';
-import { abs, add, cmp, div, max, round, sign, sub } from './dec.ts';
+import { abs, add, cmp, div, max, sign, sub } from './dec.ts';
 
 /** Deposits and withdrawals only move money. Keep all four parts exact until the gain is shown or divided. */
 export const exactGain = (c: Change): Dec => add(c.trading, c.coins, c.funding, c.fees);
 /** What a span of time made, in cents: trades, coins, funding and fees together. What was added or taken out is no gain and no loss. */
-export const madeBy = (c: Change): Dec => round(exactGain(c), 2, 'half-up');
+export const madeBy = (c: Change): Dec => nearest(exactGain(c));
 /**
  * What a span of time made as a share of what was there: "0.05" is +5 %.
  * Positive deposits count in the base so putting money in never reads like a gain. Null when nothing positive was there.

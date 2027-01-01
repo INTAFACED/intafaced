@@ -4,6 +4,7 @@
  */
 import type { Dec } from '../plug.ts';
 import type { RealPast, RealTrade } from '../plug/real-trades.ts';
+import { usd } from './cents.ts';
 import { add, abs, cmp, div, isZero, mul, neg, sub } from './dec.ts';
 import { money, percent } from './format.ts';
 import { counted } from './results-said.ts';
@@ -42,7 +43,7 @@ export const costsOf = (trades: readonly RealTrade[]): Costs => ({
   result: add('0', ...trades.map((one) => one.result)),
 });
 
-const cash = (v: Dec): string => `$${money(abs(v))}`;
+const cash = (v: Dec): string => usd(abs(v));
 const up = (v: Dec): boolean => cmp(v, '0') >= 0;
 const did = (v: Dec): string => `${up(v) ? 'made' : 'lost'} ${cash(v)}`;
 const ink = (v: Dec): 'pos' | 'neg' => (up(v) ? 'pos' : 'neg');

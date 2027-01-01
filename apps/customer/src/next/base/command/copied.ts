@@ -1,6 +1,7 @@
 /** "Use my trades" from the search line: a public account as play money. The same calls as the button of the first minutes (`plug/copy.ts`). */
 import type { CopyNow, CopyPart } from '../../plug/copy.ts';
-import { clock, money } from '../format.ts';
+import { usd } from '../cents.ts';
+import { clock } from '../format.ts';
 import type { Do } from './rows.ts';
 
 /** Said wherever an address can be pasted: what happens to it, and to the account it belongs to. */
@@ -42,7 +43,7 @@ function after(copy: CopyPart, how: How, now: CopyNow | null | 'late', asks: Ask
   const { at, here, trades, orders, coins, line } = now.made;
   const what = [many(trades, 'trade'), many(orders, 'order'), many(coins, 'coin')].join(', ');
   const back = how === 'clear' ? 'Your account from before is back. ' : '';
-  return told(`${back}Copied, as it stood at ${clock(at)}: ${what}, $${money(here)} in all.${line ? ` ${line}.` : ''}`);
+  return told(`${back}Copied, as it stood at ${clock(at)}: ${what}, ${usd(here)} in all.${line ? ` ${line}.` : ''}`);
 }
 
 /** Waits as long as anybody waits here, and says what became of it. `home`: where a visitor sees it, who has no account that it could go into. */

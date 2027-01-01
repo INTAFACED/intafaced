@@ -1,3 +1,4 @@
+import { noLess } from './cents.ts';
 import type { Dec, Time } from '../plug.ts';
 import type { PastPay } from '../plug/payday.ts';
 import { add, cmp, div, max, min, mul, round, sub } from './dec.ts';
@@ -26,7 +27,7 @@ export function earned(net: Dec, high: Dec, rule: Pick<Budget, 'rule' | 'amount'
 export function enoughForMonth(plan: Budget): Dec | null {
   if (plan.rule !== 'percent' || cmp(plan.amount, '0') <= 0 || cmp(plan.amount, '100') > 0) return null;
   const byShare = div(mul(plan.rent, '100', 'ceil'), plan.amount, 'ceil');
-  return round(max(add(plan.rent, plan.fee), byShare), 2, 'ceil');
+  return noLess(max(add(plan.rent, plan.fee), byShare));
 }
 
 function openAt(past: PastPay, at: Time) {

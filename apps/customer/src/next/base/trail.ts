@@ -1,4 +1,5 @@
 /** A stop that follows the price, in words and in what a screen draws before the engine has answered. The exchange holds and moves it. */
+import { hundredths } from './cents.ts';
 import type { Dec, Draft, Exit, Live, Preview, Side, Trail } from '../plug.ts';
 import { still } from './still.ts';
 import { cmp, div, isDec, mul, sub, toStep } from './dec.ts';
@@ -43,7 +44,7 @@ export function trailTo(was: Trail, side: Side, now: Dec, to: Dec): Trail | null
   const away = side === 'long' ? sub(now, to) : sub(to, now);
   if (cmp(away, '0') <= 0) return null;
   if (was.by === 'price') return { by: 'price', away };
-  const share = toStep(mul(div(away, now, 'half-up'), '100', 'half-up'), '0.01', 'half-up');
+  const share = hundredths(mul(div(away, now, 'half-up'), '100', 'half-up'), 'half-up');
   return cmp(share, '0') > 0 && cmp(share, '100') < 0 ? { by: 'percent', away: share } : null;
 }
 

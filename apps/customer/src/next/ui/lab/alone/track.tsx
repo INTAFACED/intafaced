@@ -2,8 +2,9 @@
  * The idea at work, laid over its own test: after as many trades, where nine of ten runs end as far as that test can tell, its pace, and what this one
  * really did, all in dollars. It stands there from the first day, so that falling behind is seen as soon as being ahead. Numbers are plain because they are only drawn.
  */
+import { nearest } from '../../../base/cents.ts';
 import { useMemo, type JSX } from 'react';
-import { add, div, mul, round, sub, toPixel } from '../../../base/dec.ts';
+import { add, div, mul, sub, toPixel } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { AloneAsk } from '../../../plug/alone.ts';
 import { useSize } from '../../columns/kit.tsx';
@@ -83,7 +84,7 @@ export function Track({
     drawn = test.join(' '),
     lane = useMemo(() => {
       const its = drawn ? drawn.split(' ') : [],
-        worth = (of: Dec): Dec => round(div(mul(of, each, 'half-up'), '100', 'half-up'), 2, 'half-up');
+        worth = (of: Dec): Dec => nearest(div(mul(of, each, 'half-up'), '100', 'half-up'));
       // No further than its test went: after that nobody has seen anything.
       return laneOf(noLane(its) ? [] : its, Math.min(its.length, Math.max(FIRST, n + 5))).map((one) => ({
         n: one.n,

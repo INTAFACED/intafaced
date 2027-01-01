@@ -2,10 +2,11 @@
  * What of the wallet can be paid to somebody by name although the network's own coin is missing there. A payment by name needs none of it, an address
  * and every other move does. Only for telling it: `Place.mayLeave` stays what can go anywhere, and a payment asks its own service.
  */
+import { noBetter } from './cents.ts';
 import type { Dec, Known } from '../plug.ts';
 import type { Place, Stuck } from '../plug/money.ts';
 import type { PayNow } from '../plug/pay.ts';
-import { cmp, min, round, sub } from './dec.ts';
+import { cmp, min, sub } from './dec.ts';
 
 /** A read that comes a little late is still of now. */
 const LATE_MS = 60_000;
@@ -33,7 +34,7 @@ export function byNameIn(p: Pick<Place, 'read' | 'at' | 'stuck'>, pay: Known<Pay
   for (const [i, one] of p.stuck.entries())
     for (const [k, x] of (one.parts ?? []).entries()) {
       if (!x.lacks || x.lacks.chainId !== chainId) continue;
-      const amount = min(round(min(here, x.lacks.dollars), 2, 'floor'), x.amount);
+      const amount = min(noBetter(min(here, x.lacks.dollars)), x.amount);
       if (cmp(amount, '0') <= 0) return null;
       const over = sub(x.amount, amount),
         // what rounding leaves is no money that waits for anything

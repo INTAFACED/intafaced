@@ -1,7 +1,8 @@
 /** Safe money that is short, in one sentence. "Am I safe?" and the card on Home both say it with this, so they never name two amounts. */
 import type { Dec } from '../plug.ts';
 import type { SafeMoneyStatus } from '../plug/safe-money.ts';
-import { cmp, isDec, plain, round, sign } from './dec.ts';
+import { noBetter, noLess } from './cents.ts';
+import { cmp, isDec, plain, sign } from './dec.ts';
 
 /** Thousands apart, and every digit of the text as it stands. */
 const apart = (text: string, by: string, point: string): string => {
@@ -14,7 +15,8 @@ const written = (text: string, de: boolean): string =>
 export const grouped = (x: Dec, by: string, point: string): string => apart(plain(x), by, point);
 export const amount = (x: Dec, de: boolean) => written(plain(x), de);
 /** As Money writes it: no cents where there are none, else always two digits. What is missing is rounded up, what moves is rounded down. */
-export const cents = (x: Dec, de: boolean, way: 'ceil' | 'floor') => written(round(x, 2, way).replace(/\.\d$/, '$&0'), de);
+export const cents = (x: Dec, de: boolean, way: 'ceil' | 'floor') =>
+  written((way === 'ceil' ? noLess : noBetter)(x).replace(/\.\d$/, '$&0'), de);
 export const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 
 /** What is missing, and what is on its way already, without the full stop. Null: nothing is known to be missing. */

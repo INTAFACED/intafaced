@@ -5,7 +5,8 @@ import type { Account, Dec } from '../../plug';
 import type { Place, Way, Where } from '../../plug/money';
 import { inTrading } from '../../ui/desk/core';
 import { previewOf } from '../moves/sending/ways';
-import { behindOf, shared, tradesInCents, written } from './cents';
+import { sharedCents as shared } from '../../base/cents.ts';
+import { behindOf, tradesInCents, written } from './cents';
 import { haveOf, type Coin, type Have, type Kept, type Seen } from './have';
 
 const PRICES: Record<string, string> = { USDC: '1', ETH: '1703.77', BTC: '90123.45', HYPE: '27.183', SOL: '131.0049', PURR: '0.0731' };

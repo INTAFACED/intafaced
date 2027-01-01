@@ -1,9 +1,10 @@
 /** What somebody does with an idea that trades by itself, the same on the desktop and on the phone. Only a press starts, stops or moves anything. */
+import { noBetter } from '../../../base/cents.ts';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aloneAsked } from '../../../base/alone-of.ts';
 import { ALONE_LOST, backWords } from '../../../base/also-said.ts';
 import { coverOf } from '../../../base/cover.ts';
-import { round, sub } from '../../../base/dec.ts';
+import { sub } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Account, Dec, Known, Plug, Position } from '../../../plug.ts';
@@ -49,7 +50,7 @@ const ANY: Room = { mostEach: null, least: null, leaves: null, lies: null, times
 const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: string; good: boolean } =>
   a.ok
     ? {
-        words: backWords(a.amount === null ? null : exact(round(a.amount, 2, 'floor'), false), a.permission),
+        words: backWords(a.amount === null ? null : exact(noBetter(a.amount), false), a.permission),
         good: true,
       }
     : { words: a.words, good: false };

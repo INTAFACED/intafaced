@@ -1,4 +1,5 @@
 /** The pieces of an idea that trades by itself, shared by the desktop and the phone: the offer, the form, how it does, and what stops it. */
+import { noBetter } from '../../../base/cents.ts';
 import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -37,7 +38,6 @@ import {
   kindsOf,
   knowOf,
   lossOf,
-  madeCents,
   madeOf,
   madeWith,
   madeZero,
@@ -103,7 +103,7 @@ export function Offer({ alone, lab, test, result }: { alone: Alone; lab: Lab; te
           {run.inAll !== null ? (
             <>
               , and {sign(run.inAll) < 0 ? 'lost' : 'made'}{' '}
-              <b className={madeOf(run.inAll, null, false).tone}>{exact(abs(madeCents(run.inAll)), false)}</b>
+              <b className={madeOf(run.inAll, null, false).tone}>{exact(abs(noBetter(run.inAll)), false)}</b>
             </>
           ) : null}
           .{run.permission?.over ? ' Its permission to trade has ended.' : ''}
@@ -417,7 +417,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     // Its account went to a newer one, so only its own trades still say what it made.
     made = run.inAll ?? (isOver && !run.unread ? (result?.net ?? null) : null),
     // Nobody can count what it made, and still its money is there.
-    lies = run.made === null && run.worth !== null ? `${exact(round(run.worth, 2, 'floor'), false)} lies in its account right now. ` : '',
+    lies = run.made === null && run.worth !== null ? `${exact(noBetter(run.worth), false)} lies in its account right now. ` : '',
     may = run.permission,
     // While it still closes something, no number of it is the last one.
     done = isDone(run),
@@ -447,7 +447,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
           <>
             {head.begins}{' '}
             <b className={head.tone}>
-              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(madeCents(made)), false)}
+              {sign(made) < 0 ? 'lost' : 'made'} {exact(abs(noBetter(made)), false)}
             </b>
             {on}.
           </>
@@ -654,7 +654,7 @@ function Holds({ run }: { run: AloneRun }): JSX.Element {
 }
 /** What is used of each limit, drawn and said. */
 export function Limits({ run }: { run: AloneRun }): JSX.Element {
-  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(madeCents(of)) : '0'),
+  const lost = (of: Dec | undefined): Dec | null => (of === undefined ? null : sign(of) < 0 ? abs(noBetter(of)) : '0'),
     line = (name: string, of: Dec | null, most: Dec): JSX.Element => {
       const part =
         of === null || isZero(most) ? 0 : Math.min(100, Number(round(mul(div(of, most, 'half-up'), '100', 'half-up'), 1, 'half-up')));
@@ -804,7 +804,7 @@ export function StopIt({
           {alone.busy === back ? 'Waiting for your wallet' : 'Close its trade and bring its money back'}
         </button>
       );
-    const stands = run.worth && round(run.worth, 2, 'floor'),
+    const stands = run.worth && noBetter(run.worth),
       // Its trade was kept, it can still get one, or nobody can say. It stands in an account of its own, so this is where it can be closed.
       closes = holds || run.leaving,
       // Without a figure the button names none. The exchange knows what lies there, and also says when that is nothing.
@@ -942,7 +942,7 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
       <span className="n">
         {run.state === 'waiting' ? null : run.inAll !== null ? (
           // A line doesn't know how many trades stand behind it, so a gain has its colour only on its own page.
-          <b className={madeOf(run.inAll, null, false).tone}>{exact(madeCents(run.inAll))}</b>
+          <b className={madeOf(run.inAll, null, false).tone}>{exact(noBetter(run.inAll))}</b>
         ) : run.state === 'over' && !run.unread ? (
           // Its account went to a newer one. Its own page counts it from its trades.
           <small>{run.began === null ? 'Never traded' : 'See what it made'}</small>
