@@ -1,4 +1,7 @@
-await page.getByText('Add a bill reminder').first().click();
+const vals = await page.locator('input:visible').evaluateAll(e=>e.map(i=>(i.getAttribute('aria-label')||i.labels?.[0]?.innerText||i.placeholder||'')+'='+i.value));
+await page.getByRole('button',{name:'Save reminder'}).click();
 await t.draws?.(5);
-await t.snap('n-billform');
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300)+' ... '+(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1200);
+await t.snap('n-billsaved');
+const x=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const i=x.indexOf('Safe money');
+return JSON.stringify(vals)+'\n'+x.slice(0,500)+' ... '+x.slice(i,i+700);
