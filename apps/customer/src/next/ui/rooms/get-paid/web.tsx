@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import { useLive } from '../../../base/use-live.ts';
 import { sum } from '../../../get-paid/words.ts';
 import type { Shop, WebOrder } from '../../../plug/rooms/get-paid.ts';
-import { Sign } from '../../columns/kit.tsx';
+import { cash, Sign } from '../../columns/kit.tsx';
 import { keep } from '../../columns/paper.tsx';
 import { known } from '../../columns/trail.ts';
 import { Copy, No, useGo, useHere } from './kit.tsx';
@@ -63,7 +63,7 @@ function OrderRow({ order: o, shop, press }: { order: WebOrder; shop: boolean; p
         <small>{[orderSays(o), shop ? o.shop.name : null].filter(Boolean).join(' · ')}</small>
       </span>
       <span className="much">
-        <b className={gone ? 'none' : isIn ? 'in' : undefined}>{sum(o.amount)}</b>
+        <b className={gone ? 'none' : isIn ? 'in' : undefined}>{cash(o.amount)}</b>
         <small>{timeOf(o.paidAt ?? o.at)}</small>
       </span>
     </button>
@@ -125,7 +125,9 @@ function Connected({ shop }: { shop: Shop }): JSX.Element {
         {shop.hook === null ? <p className="rk-note">This shop checks for payments itself, every few minutes.</p> : null}
         {sure ? (
           <>
-            <p className="rk-note">Your shop can’t take new payments with this key. Open orders can still be paid.</p>
+            <p className="rk-note">
+              Your shop takes no new orders with this key. Open orders can still be paid, and you still get that money.
+            </p>
             <div className="gr-does">
               <button type="button" className="press quiet" disabled={busy} onClick={() => ask(false)}>
                 Keep connected
@@ -136,7 +138,7 @@ function Connected({ shop }: { shop: Shop }): JSX.Element {
             </div>
           </>
         ) : (
-          <button type="button" className="m-copy" onClick={() => ask(true)}>
+          <button type="button" className="press quiet" onClick={() => ask(true)}>
             Disconnect
           </button>
         )}
