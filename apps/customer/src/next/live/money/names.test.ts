@@ -193,6 +193,14 @@ describe('what a person calls somebody', () => {
       'Paid Ran Song|THB 462.00',
     ]);
   });
+  // Catches: "USDC sent to 0x…" in the list of whoever shared a card, for dollars that another person spent with it.
+  it('names what somebody else paid with their card, and who did', () => {
+    const moved = betweenIn(
+      movedOf({ ...none, passed: [passed('out', 'USDC', '7.25', 4, hash('a'), { with: ANNA })] }),
+      spentIn([], [{ hash: hash('a'), payee: '@warung', title: 'Vegetables', by: 'rio' }]),
+    );
+    expect(moved.map(({ words, more }) => [words, more])).toEqual([['Paid @warung', 'Vegetables · @rio']]);
+  });
   // Catches: a pass whose code is found only by whoever remembers the room it lies in.
   it('leads from what a pass cost to the pass', () => {
     const moved = betweenIn(

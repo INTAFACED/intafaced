@@ -179,7 +179,10 @@ it('the second person pays out of the owner’s wallet up to the limit, and abov
   expect([await w.balance(ada), await w.balance(rio)]).toEqual([usd(587.5), 0n]);
   expect(lent(await list(rio), id)).toMatchObject({ left: '7.5', purchases: [{ id: first.id, amount: '12.5', state: 'paid' }] });
   expect((await w.ok(rio, SPENDS_LIST)).spends).toMatchObject([{ id: first.id, sharedBy: 'ada' }]);
-  expect((await w.ok(ada, SPENDS_LIST)).spends).toEqual([]);
+  // The dollars left the owner's wallet: its owner is told what that was, and nobody else.
+  const went = (await shop.seen({ id: first.id })).spend.transaction?.hash;
+  expect(await w.ok(ada, SPENDS_LIST)).toEqual({ spends: [], lent: [{ hash: went, payee: first.payee, title: first.title, by: 'rio' }] });
+  for (const other of [rio, eve]) expect(await w.ok(other, SPENDS_LIST)).not.toHaveProperty('lent');
   // It counts in the owner's day, and in nobody else's.
   await until('the owner’s purse to know', () => money.people.purse({ userId: ada.id, wallet: ada.wallet.address.toLowerCase() }), {
     good: (p) => p.free === '587.5',

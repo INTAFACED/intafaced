@@ -280,8 +280,14 @@ export const SPENDS_LIST = defineProcedure({
   method: 'GET',
   path: '/v1/spends',
   refusals: WHO,
-  /** Everything of theirs that they signed, the newest first. */
-  output: z.object({ spends: z.array(spendSchema) }),
+  /**
+   * Everything of theirs that they signed, the newest first. `lent`: what others paid with a card that this person shared, by the transaction in which
+   * the dollars left this person's wallet, so that a list of what moved there can say what it was. Left out: nobody did.
+   */
+  output: z.object({
+    spends: z.array(spendSchema),
+    lent: z.array(z.object({ hash: z.string(), payee: titleSchema, title: noteSchema, by: z.string() })).optional(),
+  }),
 });
 export const SPEND_READ = defineProcedure({
   ...mine,
