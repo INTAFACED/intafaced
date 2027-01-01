@@ -1,3 +1,5 @@
-const names = await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(n=>/×|Cross|Isol|everage|argin/.test(n)));
-await t.snap('l-eth');
-return JSON.stringify(names);
+await page.getByRole('button',{name:'Margin mode and leverage'}).click(); await page.waitForTimeout(2000);
+await t.snap('l-margin-mode');
+const names = await page.locator('button:visible, input:visible, [role=radio]:visible, [role=tab]:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText||e.name||e.type).replace(/\n/g,' ')));
+const txt = await page.locator('body').innerText();
+return JSON.stringify(names.slice(-30)) + '\n' + txt.match(/BTC\nOrder[\s\S]{0,500}/)?.[0];
