@@ -1,0 +1,6 @@
+const txt = async (w, sel='body') => print('## ' + w + ': ' + (await page.locator(sel).last().innerText()).replace(/\n+/g,' | ').slice(0,3500));
+print(await t.long('BTC', 2000, { stop: '5%', leverage: 20 }).catch(e => 'ERR '+e.message.slice(0,500)));
+await t.snap('desk');
+await t.ask('what if btc falls 10%'); await txt('whatif','[role=dialog]').catch(()=>txt('whatif'));
+await t.snap('whatif');
+await t.ask('how far am i from liquidation'); await txt('liq','[role=dialog]').catch(()=>txt('liq'));
