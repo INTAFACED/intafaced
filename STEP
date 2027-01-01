@@ -1,1 +1,1 @@
-return { url: page.url(), kit: Object.keys(kit), t: Object.keys(t), contexts: page.context().browser()?.contexts().length };
+return [String(kit.another).slice(0,900), String(kit.freshTester).slice(0,500), String(kit.openTester).slice(0,500)];
