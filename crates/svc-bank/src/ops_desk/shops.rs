@@ -95,3 +95,40 @@ pub fn days(c: &mut Client) -> Result<Json, Refusal> {
             .collect(),
     ))
 }
+/// Exact dollars of so many cents.
+fn dollars(cents: i64) -> Json {
+    let sign = if cents < 0 { "-" } else { "" };
+    let whole = cents.unsigned_abs();
+    Json::str(format!("{sign}{}.{:02}", whole / 100, whole % 100))
+}
+/// What every payment, refund and first bill was made of, the newest first. Below zero: it went back. Our dollars lie at the bank that holds Spending,
+/// our rupiah at the partner that pays shops. `bookedAt` null beside a part of ours: the ledger hasn't said yet that it has it.
+pub fn money(c: &mut Client) -> Result<Json, Refusal> {
+    let rows = c
+        .query(
+            "SELECT x.what||':'||x.ref::text,x.paid::text,x.what,x.at_ms,x.guest,x.shop,x.partner,x.asked,x.ours,x.ours_minor,b.booked_ms
+             FROM bank.shop_parts x LEFT JOIN bank.shop_booked b ON b.what=x.what AND b.ref=x.ref ORDER BY x.at_ms DESC,1 LIMIT 200",
+            &[],
+        )
+        .map_err(|e| pg(&e))?;
+    let one = |r: &postgres::Row| {
+        let at = |i: usize| r.get::<_, i64>(i);
+        Json::obj([
+            ("id", Json::str(r.get::<_, String>(0))),
+            ("payment", Json::str(r.get::<_, String>(1))),
+            ("what", Json::str(r.get::<_, String>(2))),
+            ("at", when(at(3))),
+            ("guest", dollars(at(4))),
+            ("shop", Json::str(at(5).to_string())),
+            ("partner", dollars(at(6))),
+            ("asked", dollars(at(7))),
+            ("ours", dollars(at(8))),
+            ("oursRupiah", Json::str(at(9).to_string())),
+            (
+                "bookedAt",
+                r.get::<_, Option<i64>>(10).map_or(Json::Null, when),
+            ),
+        ])
+    };
+    Ok(Json::Array(rows.iter().map(one).collect()))
+}

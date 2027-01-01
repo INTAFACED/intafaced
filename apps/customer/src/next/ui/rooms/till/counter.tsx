@@ -2,7 +2,7 @@ import { useContext, useEffect, useState, useSyncExternalStore, type JSX } from 
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
-import { SpeechSwitch } from '../../../speech/speaks.tsx';
+import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useSpeech, type Lang } from '../../../speech/speech.ts';
 import { cash, HouseIs, useKnown, useOpen } from '../../columns/kit.tsx';
 import { CHOOSE_SHOP, isGiven } from '../../pay/my-name.tsx';

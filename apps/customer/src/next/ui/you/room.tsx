@@ -4,6 +4,8 @@
  */
 import { useContext, type JSX } from 'react';
 import { chosenName } from '../../base/named.ts';
+import { InShop } from '../../speech/in-shop.tsx';
+import { useSpeech } from '../../speech/speech.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import type { Act } from '../columns/trail.ts';
@@ -24,6 +26,22 @@ import { fromTill, midway, titleOfAct } from './words.ts';
 import './mark.css';
 import './you.css';
 
+/** What the shop is called. Whoever came for it from the till goes on selling there, in the language of the till. */
+function NameShop({ act, go, back }: { act: Act; go(act: Act): void; back(): void }): JSX.Element {
+  const speech = useSpeech();
+  return (
+    <div className="y-act">
+      <button type="button" className="y-back" onClick={back}>
+        <Mark of="go" />
+        {speech.say('Back to the till')}
+      </button>
+      <h2>{titleOfAct(act, null, speech)}</h2>
+      <Guard>
+        <AccountForm act={act} back={back} go={go} />
+      </Guard>
+    </div>
+  );
+}
 export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     person = usePlug().person,
@@ -115,7 +133,11 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
         {/* What a change ended with stays, also when it signed this device out: that is where they read it. */}
         {outside && !(act && left) ? null : (
           <Pane className="y-hand" edge={20} label={title}>
-            {act ? (
+            {act && fromTill(act) ? (
+              <InShop is>
+                <NameShop act={act} go={go} back={() => house.leave?.({ room: 'more', part: 'till' })} />
+              </InShop>
+            ) : act ? (
               <div className="y-act" key={JSON.stringify(act)}>
                 <button type="button" className="y-back" onClick={shut}>
                   <Mark of="go" />
@@ -153,8 +175,7 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                   ) : act.do === 'close account' ? (
                     <Closing back={shut} go={go} />
                   ) : (
-                    // Whoever came from the till to name the shop goes on selling there.
-                    <AccountForm act={act} back={fromTill(act) ? () => house.leave?.({ room: 'more', part: 'till' }) : shut} go={go} />
+                    <AccountForm act={act} back={shut} go={go} />
                   )}
                 </Guard>
               </div>

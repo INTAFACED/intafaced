@@ -25,6 +25,11 @@ on:
         required: false
         default: ''
         type: string
+      only_first_trade:
+        description: 'Only the rehearsal of the first real trade, with a deposit, and none of the files.'
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -39,7 +44,7 @@ env:
 jobs:
   live:
     name: Venue files on the live test network
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.only_first_trade
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -160,12 +165,42 @@ jobs:
         if: always() && steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs stop || true
 
+  # The first real trade (packages/venue-hyperliquid/src/first-trade), with the same wallet and the same code the founders run later: the account, our
+  # fee, a small order with its stop, half out, all out, a withdrawal, and every amount beside what the exchange says. After the files, because both
+  # sign with one wallet. A deposit over Circle costs the wallet 3 TEST USDC, which go to the account that refills it, so only a run by hand makes one.
+  first-trade:
+    name: The first trade, rehearsed
+    needs: live
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - name: Build what it runs
+        run: node_modules/.bin/turbo run build --filter=@intafaced/venue-hyperliquid
+      - name: The first trade (TEST funds only)
+        env:
+          HL_REHEARSAL_KEY: ${{ secrets.HL_TESTNET_DAILY_KEY }}
+          HL_REHEARSAL_DEPOSIT: ${{ inputs.only_first_trade && 'on' || 'off' }}
+        run: |
+          set -o pipefail
+          node apps/customer/tests/real-app/first-trade-rehearsal.mjs | grep -v --line-buffered '"hl.venue_weight_minute"' | tee first-trade.txt
+      - name: Keep what it said
+        if: ${{ !cancelled() }}
+        run: |
+          { echo '```'; cat first-trade.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   # One issue while the live run is red: opened on the first red, commented on each later one, closed by the next green. A run of
   # only some files says nothing about the others, so it leaves the issue alone.
   issue:
     name: Keep the red-run issue
-    needs: live
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files }}
+    needs: [live, first-trade]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -173,7 +208,7 @@ jobs:
     steps:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RESULT: ${{ needs.live.result }}
+          RESULT: ${{ needs.live.result == 'success' && needs.first-trade.result || needs.live.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail

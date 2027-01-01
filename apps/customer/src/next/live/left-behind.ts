@@ -26,8 +26,10 @@ export const STAYS: readonly string[] = [
   'desk:keys-enabled',
   'desk:order-preferences',
   'desk:order-unit',
+  'desk:alert-sound', // On or off, and how loud, on this device.
   'desk:tape-from',
   'phone:order-unit',
+  'phone:pro',
   'order-margins',
   'had-trades',
   'height-*',

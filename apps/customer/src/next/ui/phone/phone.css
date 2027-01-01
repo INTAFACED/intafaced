@@ -3596,6 +3596,102 @@ body {
     padding: 0 14px;
   }
 }
+/* What the amount counts, and a press that counts it the other way. */
+.ph .f-amount .f-unit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  margin-inline-end: -8px;
+  padding-inline: 8px;
+  color: var(--w2);
+  font-size: 14px;
+  & .face,
+  & svg {
+    width: 12px;
+    height: 12px;
+    color: var(--w3);
+  }
+}
+.ph .f-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 2px 12px 0;
+}
+.ph .f-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--w2);
+  font-size: 13px;
+  & input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: #69e4b4;
+  }
+}
+/* ---- how much of it, under one thumb */
+.ph .f-slide {
+  position: relative;
+  display: block;
+  height: 44px;
+  margin: 0 22px;
+  & input {
+    position: absolute;
+    inset: 0 -11px;
+    z-index: 1;
+    width: calc(100% + 22px);
+    height: 44px;
+    margin: 0;
+    background: none;
+    appearance: none;
+    touch-action: pan-y;
+  }
+  & input::-webkit-slider-thumb {
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgb(var(--g2));
+    box-shadow: inset 0 0 0 1.5px rgba(var(--t1), 0.85);
+  }
+  & input::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: 1.5px solid rgba(var(--t1), 0.85);
+    border-radius: 50%;
+    background: rgb(var(--g2));
+  }
+  & > span {
+    position: absolute;
+    inset: 21px 0 auto;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgba(var(--t1), 0.7) var(--at), rgba(var(--t3), 0.22) var(--at));
+  }
+  &:dir(rtl) > span {
+    background: linear-gradient(-90deg, rgba(var(--t1), 0.7) var(--at), rgba(var(--t3), 0.22) var(--at));
+  }
+  & i {
+    position: absolute;
+    top: -2px;
+    width: 6px;
+    height: 6px;
+    margin-inline-start: -3px;
+    border-radius: 50%;
+    background: rgb(var(--g2));
+    box-shadow: 0 0 0 1px rgba(var(--t3), 0.5);
+  }
+  & i.on {
+    background: rgba(var(--t1), 0.85);
+    box-shadow: none;
+  }
+}
 /* The usual size made smaller. Two rows from the start: an answer that comes late moves nothing. */
 .ph .smallerLine {
   height: 59px;
@@ -4283,6 +4379,66 @@ body {
   /* It stands in line with what is over it: the bar already keeps 12 of the edge. */
   & .f-say {
     padding: 0 calc(var(--pad) - 12px) 8px;
+  }
+}
+
+/* Pro or not: at the same place on both pages, in the line over the button. */
+.ph .f-go .f-note.switched {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin-bottom: 6px;
+  padding-inline-start: calc(var(--pad) - 12px);
+  text-align: start;
+  & > span {
+    flex: 1;
+  }
+}
+.ph .p-switch {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding-inline: 8px 2px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--w2);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+  & i {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    border-radius: 9px;
+    background: rgba(var(--t3), 0.14);
+    box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.3);
+  }
+  & i::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--w3);
+  }
+  &[aria-checked='true'] {
+    color: var(--w1);
+    & i {
+      background: var(--plate);
+      box-shadow: inset 0 0 0 1px rgba(var(--t1), 0.55);
+    }
+    & i::after {
+      inset-inline-start: 15px;
+      background: rgb(var(--t1));
+    }
   }
 }
 

@@ -37,7 +37,7 @@ const PUSHED: Readonly<Record<string, string>> = {
 };
 /** When a trade speaks here, and when it doesn't. The service decides it: `evaluateForcedClose` and `evaluateUnprotected` in svc-trade's `urgent-notice-math.ts`. */
 const DANGERS =
-  'Also with the app closed, you hear of a trade near liquidation, one whose stop covers only a part or comes after liquidation, and one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop.';
+  'Also with the app closed, you hear of a trade near liquidation, one whose stop covers only a part or doesn’t clear liquidation, and one without a stop that a bad day could liquidate. You get no warning about any other trade without a stop.';
 const listed = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const placesOf = (here: boolean, others: number): string =>
   here
@@ -60,7 +60,7 @@ export function reachOf(ways: Told['ways'], canPush = false, about: Told['about'
     others = pushWay?.others ?? 0,
     device = ` On ${placesOf(pushWay?.here !== false, others)} you hear of ${listed(told)}, also with the app closed.`,
     chat =
-      ' On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.';
+      ' On Telegram you hear of your alerts, of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.';
   if (on.length)
     return `It stands in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${push ? device : ''}${telegram ? chat : ''}`;
   const why = out.some((w) => w.state !== 'off')

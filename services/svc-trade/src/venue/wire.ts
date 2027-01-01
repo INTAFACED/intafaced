@@ -197,7 +197,10 @@ export function wireUserVenue(deps: {
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
         store: userVenueStore,
         stepUp,
-        builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS),
+        builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS, {
+          sale: env.TRADE_USER_VENUE_SALE_FEE_BPS,
+          waiting: env.TRADE_USER_VENUE_WAITING_FEE_BPS,
+        }),
         builderAddress: parseBuilderAddress(env.TRADE_USER_VENUE_BUILDER_ADDRESS),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         spreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,

@@ -80,6 +80,7 @@ import {
   type UserVenueDescriptor,
   type UserVenueOrder,
   type UserVenueOrderRecord,
+  type UserVenueCircleRoute,
   type UserVenueDepositRoute,
   type UserVenueWithdrawalTerms,
   type WithdrawalRouteChosen,
@@ -130,6 +131,7 @@ import {
   type VenueRoutingGate,
 } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, highestBuilderFee, type BuilderFeeBook } from './builder-fee-versions.js';
+import { mostOfOurs, onlyWaits, ourRate, ratesProblem, type OurRates } from './our-fee.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
 import {
   VENUE_ORDER_LABEL_RE,
@@ -853,24 +855,41 @@ function decodeCursor(cursor: string | undefined): { createdAt: Date; businessKe
   throw new UserVenueDoorError('cursor must be the nextCursor of the previous page', 'trade.invalid_cursor', 400);
 }
 
-export interface BuilderFeeValue {
+export interface BuilderFeeValue extends OurRates {
   readonly address: string;
-  readonly feeBps: Amount;
 }
 
-export function parseBuilderFee(address: string | undefined, feeBps: string | undefined): BuilderFeeValue | null {
-  const a = (address ?? '').trim().toLowerCase();
-  const f = (feeBps ?? '').trim();
-  if (a === '' || f === '') return null;
-  if (!ADDRESS_RE.test(a)) throw new Error(`TRADE_USER_VENUE_BUILDER_ADDRESS must be a 0x address, got ${JSON.stringify(address)}`);
+function parseFeeBps(name: string, text: string | undefined): Amount | null {
+  const f = (text ?? '').trim();
+  if (f === '') return null;
   let fee: Amount;
   try {
     fee = parseAmount(f);
   } catch (cause) {
-    throw new Error(`TRADE_USER_VENUE_BUILDER_FEE_BPS must be a decimal number of basis points, got ${JSON.stringify(feeBps)}`, { cause });
+    throw new Error(`${name} must be a decimal number of basis points, got ${JSON.stringify(text)}`, { cause });
   }
-  if (fee < 0n) throw new Error('TRADE_USER_VENUE_BUILDER_FEE_BPS must not be negative');
-  return { address: a, feeBps: fee };
+  if (fee < 0n) throw new Error(`${name} must not be negative`);
+  return fee;
+}
+
+/** `other`: our fee on a coin that is sold, and on an order that can only wait. */
+export function parseBuilderFee(
+  address: string | undefined,
+  feeBps: string | undefined,
+  other: { readonly sale?: string; readonly waiting?: string } = {},
+): BuilderFeeValue | null {
+  const a = (address ?? '').trim().toLowerCase();
+  const fee = a === '' ? null : parseFeeBps('TRADE_USER_VENUE_BUILDER_FEE_BPS', feeBps);
+  if (fee === null) return null;
+  if (!ADDRESS_RE.test(a)) throw new Error(`TRADE_USER_VENUE_BUILDER_ADDRESS must be a 0x address, got ${JSON.stringify(address)}`);
+  const rates: OurRates = {
+    feeBps: fee,
+    saleFeeBps: parseFeeBps('TRADE_USER_VENUE_SALE_FEE_BPS', other.sale),
+    waitingFeeBps: parseFeeBps('TRADE_USER_VENUE_WAITING_FEE_BPS', other.waiting),
+  };
+  const problem = ratesProblem(rates);
+  if (problem) throw new Error(problem);
+  return { address: a, ...rates };
 }
 
 export function parseBuilderAddress(address: string | undefined): string | null {
@@ -883,6 +902,7 @@ export function parseBuilderAddress(address: string | undefined): string | null 
 export type ConnectedUserVenue = UserVenue & {
   readonly chainId?: number;
   readonly depositRoute?: UserVenueDepositRoute | null;
+  readonly circleDeposit?: () => Promise<UserVenueCircleRoute | null>;
   readonly walletReads?: VenueWalletReads | null;
 };
 
@@ -1608,10 +1628,24 @@ export class UserVenueDoor {
       ...(test ? { label: 'TEST' } : {}),
       chainId: venue.chainId ?? null,
       deposit: venue.depositRoute ?? null,
+      circleDeposit: venue.circleDeposit ? await venue.circleDeposit() : null,
       walletReads: venue.walletReads ?? null,
-      builder: this.deps.builder ? { address: this.deps.builder.address, feeBps: formatAmount(this.deps.builder.feeBps) } : null,
+      builder: this.publishedRates(),
       builderAddress: this.publishedBuilderAddress(),
       closeSlippageBps: this.deps.closeSlippageBps ?? null,
+    };
+  }
+
+  private publishedRates() {
+    const { builder } = this.deps;
+    if (!builder) return null;
+    const { address, feeBps, saleFeeBps = feeBps, waitingFeeBps } = builder;
+    return {
+      address,
+      feeBps: formatAmount(feeBps),
+      saleFeeBps: saleFeeBps === null ? null : formatAmount(saleFeeBps),
+      waitingFeeBps: formatAmount(waitingFeeBps ?? feeBps),
+      mostFeeBps: formatAmount(mostOfOurs(builder)),
     };
   }
 
@@ -1928,19 +1962,20 @@ export class UserVenueDoor {
     venue: UserVenue,
     intent: PlaceUserOrderIntent,
     knownKind?: 'spot' | 'perpetual',
+    waits = onlyWaits(intent),
   ): Promise<PlaceUserOrderIntent> {
     const kind = knownKind ?? (await this.marketKind(venue, intent.symbol));
     if (kind === 'spot' && intent.side === 'buy') return { ...intent, builderFee: null };
     const venueId = venue.venue.id;
     const address = this.builderAddress();
-    let feeBps: Amount | null = this.deps.builder?.feeBps ?? null;
+    let feeBps: Amount | null;
     try {
       const versioned = builderFeeOf((await this.deps.builderFeesAt?.(this.deps.now())) ?? null, {
         venueId,
         symbol: intent?.symbol ?? '',
         kind,
       });
-      if (versioned) feeBps = versioned.feeBps;
+      feeBps = ourRate(this.deps.builder, { kind, waits, set: versioned?.feeBps ?? null });
     } catch (err) {
       if (!(err instanceof BuilderFeeVersionError)) throw err;
       throw new VenueRefusalError({
@@ -3519,7 +3554,12 @@ export class UserVenueDoor {
   }
 
   private async prepareFeesAndEligibility(principal: Principal, venue: UserVenue, intent: VenueIntent): Promise<VenueIntent> {
-    const finalIntent = await eachFee(intent, (order) => this.withBuilderFee(venue, order));
+    // One signed action carries one fee of ours. Beside an order that may trade at once, one that only waits pays the ordinary fee too.
+    const apart =
+      intent.kind === 'place_orders' &&
+      !(entryWithExitsOf(intent.orders) || isReversal(intent.orders)) &&
+      !intent.orders.every((order) => onlyWaits(order));
+    const finalIntent = await eachFee(intent, (order) => this.withBuilderFee(venue, order, undefined, apart ? false : onlyWaits(order)));
     if (finalIntent.kind === 'replace_order' && finalIntent.order.builderFee && venue.venue.replacesCarryBuilderFee === false) {
       throw new UserVenueDoorError(
         `${venue.venue.displayName} takes no builder fee on a one-action replacement: cancel the order, then place the new one. Nothing was signed or sent`,
@@ -3539,7 +3579,7 @@ export class UserVenueDoor {
       }
       if (finalIntent.builder.toLowerCase() !== builder) invalid(`the builder to approve is ours, ${builder}`);
       const book = (await this.deps.builderFeesAt?.(this.deps.now())) ?? null;
-      const most = highestBuilderFee(book, venue.venue.id, this.deps.builder?.feeBps ?? null);
+      const most = highestBuilderFee(book, venue.venue.id, this.deps.builder ? mostOfOurs(this.deps.builder) : null);
       if (most !== null && compare(finalIntent.maxFeeBps, most) > 0)
         invalid(`our fee is at most ${formatAmount(most)} bps, so nobody is asked to agree to more`);
     }
@@ -5719,13 +5759,12 @@ export class UserVenueDoor {
       : null;
     let builderFee: VenueOrderRecordOfOurs['builderFee'] = null;
     if (charged !== null) {
-      let published: Amount | null = this.deps.builder?.feeBps ?? null;
+      let published: Amount | null = null;
       try {
         const book = (await this.deps.builderFeesAt?.(placed?.placedAt ?? this.deps.now())) ?? null;
-        const kind = book ? await this.marketKind(venue, order.symbol).catch(() => null) : null;
+        const kind = await this.marketKind(venue, order.symbol).catch(() => null);
         const versioned = book && kind ? builderFeeOf(book, { venueId: account.venueId, symbol: order.symbol, kind }) : null;
-        if (book && !kind) published = null;
-        if (versioned) published = versioned.feeBps;
+        if (kind) published = ourRate(this.deps.builder, { kind, waits: onlyWaits(order), set: versioned?.feeBps ?? null });
       } catch (err) {
         if (!(err instanceof BuilderFeeVersionError)) throw err;
         published = null;

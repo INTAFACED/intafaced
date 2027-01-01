@@ -16,6 +16,7 @@ const GOLDEN: &str = include_str!("fixtures/post-recipe.golden.jsonl");
 const CAMPAIGNS: &str = include_str!("fixtures/recipes/campaigns.jsonl");
 const TRADE: &str = include_str!("fixtures/recipes/trade.jsonl");
 const PAY: &str = include_str!("fixtures/recipes/pay.jsonl");
+const BANK: &str = include_str!("fixtures/recipes/bank.jsonl");
 
 fn caller_of(c: &Json) -> Option<Caller> {
     match c.get("kind") {
@@ -172,11 +173,13 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     let campaigns = hold(CAMPAIGNS, &[]);
     let trade = hold(TRADE, &[]);
     let pay = hold(PAY, &[]);
+    let bank = hold(BANK, &[]);
     let superseded: Vec<String> = campaigns
         .recipes
         .iter()
         .chain(&trade.recipes)
         .chain(&pay.recipes)
+        .chain(&bank.recipes)
         .cloned()
         .collect();
     let frozen = hold(GOLDEN, &superseded);
@@ -187,6 +190,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
             .chain(&campaigns.recipes)
             .chain(&trade.recipes)
             .chain(&pay.recipes)
+            .chain(&bank.recipes)
             .map(String::as_str)
             .collect::<Vec<_>>(),
         NAMES,
@@ -197,6 +201,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         ("post-recipe-campaigns", &campaigns),
         ("post-recipe-trade", &trade),
         ("post-recipe-pay", &pay),
+        ("post-recipe-bank", &bank),
     ] {
         assert!(
             held.posts > 0,

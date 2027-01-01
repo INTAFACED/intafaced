@@ -91,6 +91,16 @@
       "value": "2.5",
       "note": "LOCAL TEST ONLY: 0.025% of notional as our builder fee, the one number for the exchange and for every room that says what a trade costs (tooling/beta/beta-rooms-list.mjs). Blank, every venue order refuses builder_fee_not_published; LOCAL_STACK_USER_VENUE_BUILDER_FEE=off leaves it blank."
     },
+    "TRADE_USER_VENUE_SALE_FEE_BPS": {
+      "service": "trade",
+      "value": "10",
+      "note": "LOCAL TEST ONLY: 0.10% of what a sold coin brings, as our builder fee; a coin that is bought has none. Blank, no coin is sold (builder_fee_not_published)."
+    },
+    "TRADE_USER_VENUE_WAITING_FEE_BPS": {
+      "service": "trade",
+      "value": "1.5",
+      "note": "LOCAL TEST ONLY, not an owner decision: 0.015% on a perpetual order that can only wait (post only). Blank, such an order pays the ordinary fee."
+    },
     "TRADE_AGENT_ACCOUNT_CEILING": {
       "service": "trade",
       "value": "500",

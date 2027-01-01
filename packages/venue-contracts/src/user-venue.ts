@@ -305,6 +305,14 @@ export interface SpotPerpsTransferIntent {
   readonly moveKey: string;
 }
 
+/**
+ * Everything the exchange owes this address for fees of ours that others paid there, in one payment into its own account. The exchange
+ * decides the amount when it gets this, so a second one finds nothing left and pays nothing twice.
+ */
+export interface ClaimRewardsIntent {
+  readonly kind: 'claim_rewards';
+}
+
 export interface SetAccountModeIntent {
   readonly kind: 'set_account_mode';
   readonly mode: VenueAccountMode;
@@ -424,6 +432,7 @@ export type VenueIntent =
   | WithdrawIntent
   | UsdSendIntent
   | ApproveBuilderFeeIntent
+  | ClaimRewardsIntent
   | ApproveAgentIntent
   | RevokeAgentIntent
   | CreateSubAccountIntent
@@ -446,6 +455,7 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
   'withdraw',
   'usd_send',
   'approve_builder_fee',
+  'claim_rewards',
   'approve_agent',
   'revoke_agent',
   'create_sub_account',
@@ -464,6 +474,7 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
 
 export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
   'usd_send',
+  'claim_rewards',
   'create_sub_account',
   'sub_account_transfer',
   'move_position',
@@ -1184,6 +1195,26 @@ export interface UserVenueDepositRoute {
   readonly arrivalSeconds?: number | null;
   /** The payment says which of the wallet's accounts it is for (`withDepositAccount`). Only practice on its TEST chain reads that. */
   readonly namesAccount?: true;
+}
+
+/**
+ * Money that goes in over Circle's CCTP and not by a plain transfer: `address` is Circle's contract on that network, and what arrives is the
+ * amount less `circle.fee`. A plain transfer to that address is lost, so this route always travels under a name of its own and never as a
+ * `UserVenueDepositRoute` somebody could take for the usual one.
+ */
+export interface UserVenueCircleRoute extends UserVenueDepositRoute {
+  readonly circle: CircleDepositWay;
+}
+
+export interface CircleDepositWay {
+  /** In the coin itself, as a decimal string. Circle keeps it out of the amount. */
+  readonly fee: string;
+  /** Circle's number for where it arrives, and the contract there that pays it into the account. */
+  readonly domain: number;
+  readonly forwarder: string;
+  /** What the coin's own contract calls itself in a signature. */
+  readonly tokenName: string;
+  readonly tokenVersion: string;
 }
 
 export interface UserVenueAssetRoute {
