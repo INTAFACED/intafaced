@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
+await globalThis.nc.do(print, ["say","8","I have 10,000 dollars, simulated funds. So it is not real money? Good, fine for first time. Trade Bitcoin, I know Bitcoin."]);
