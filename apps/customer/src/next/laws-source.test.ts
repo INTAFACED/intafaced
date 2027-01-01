@@ -2153,10 +2153,10 @@ live/money/rooms.ts
   =crossed → from | to
   =daysFor → value ×2
   =drawn → value
-  =fees → perpetual.takerFeeBps | perpetual.makerFeeBps
   =flies → value
   =gaps → value
   =isCopied → value
+  =leaving → fee.value | fee
   =main → up
   =moved → open
   =out → value ×5
@@ -2167,10 +2167,12 @@ live/money/rooms.ts
   =terms → value
   =text → value
   =told → value ×2
+  =value → value
   =volume → volume.value | account.volume
   =why → value
   =years → value
   file() → value
+  nextTier() said#0 → perpetual.takerFeeBps | perpetual.makerFeeBps
   ratesOf() mine#0 → takerFeeBps | makerFeeBps
   ratesOf() mine#1 → takerFeeBps | makerFeeBps
 live/money/savings.ts
@@ -13223,6 +13225,7 @@ ui/rooms/family.tsx
   =canUse → noBetter#0:of
 ui/rooms/fees/parts.tsx
   # on → fee
+  # to → trading
   .exchange → waits.exchange | waits
   .ours → sub#0:waits.ours | sub#0:waits | sub#1:postOnly
   .places → max·2
@@ -13230,6 +13233,7 @@ ui/rooms/fees/parts.tsx
   =a → mul·half-up | mul#0:share | mul#1:THOUSAND
   =fees → money.fees
   =here → here
+  =leaving → leaving | fees
   =onThousand → usd· | a
   =rows → trading
   Exchange → percentOf#0:cost.exchange | percentOf#0:cost
@@ -14629,7 +14633,7 @@ live/money/past.ts → 6 | 5
 live/money/protected.ts → 15 | 5
 live/money/reads.ts → 35 | 17
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 63 | 20
+live/money/rooms.ts → 64 | 20
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3

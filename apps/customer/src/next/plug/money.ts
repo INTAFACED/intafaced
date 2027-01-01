@@ -610,6 +610,8 @@ export interface Fees {
   next: { volume: Dec; now: Rate; waits: Rate } | null;
   /** The most of our part this person agreed to. Null: they haven't agreed yet. */
   agreed: Dec | null;
+  /** What the exchange takes for sending dollars out of trading, for somebody whose own ways of moving money can't be read yet. */
+  leaving?: Dec;
 }
 
 /** What changes for somebody who names us as the one who brought them to the exchange, as shares of the exchange's own fees. */

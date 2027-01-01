@@ -810,6 +810,19 @@ export const feeTiersSchema = z.object({
   volumeDays: z.number().int().positive(),
 });
 export type VenueFeeTiers = z.infer<typeof feeTiersSchema>;
+/** `GET /venue/fees`, for anybody: what trading costs somebody who has traded nothing yet, and our part of it. `ours` null: we take none. */
+export const venuePublicFeesSchema = z.object({
+  asOf: isoTime,
+  value: z.object({
+    schedule: feeTiersSchema,
+    ours: z
+      .object({ feeBps: decimalSchema, saleFeeBps: decimalSchema.nullable(), waitingFeeBps: decimalSchema, mostFeeBps: decimalSchema })
+      .nullable(),
+    markets: z.array(feeRatesSchema.extend({ symbol: z.string(), kind: z.enum(['spot', 'perpetual']) })),
+    withdrawal: z.object({ asset: z.string(), fee: maybeKnown(decimalSchema) }).nullable(),
+  }),
+});
+export type VenuePublicFees = z.infer<typeof venuePublicFeesSchema>;
 export const venueMarketStateSchema = z.object({
   symbol: z.string(),
   kind: z.enum(['spot', 'perpetual']),
