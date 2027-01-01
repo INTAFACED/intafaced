@@ -1,5 +1,6 @@
-await kit.wait(1600)
-await t.snap('after-issue')
-await t.go('/my/till/pay/'+kit.here.sale)
-await kit.wait(1800)
-return (await page.locator('body').innerText()).slice(-420)
+const reply=page.waitForResponse(r=>r.url().includes('people-pay/v1/card'),{timeout:6000}).catch(()=>null)
+await t.go('/my/card')
+await page.getByRole('button',{name:'Wallet card',exact:true}).click({timeout:3200});await kit.wait(2000)
+const r=await reply;const x=await r?.json()
+await t.snap('card-made')
+return [r?.status(),x?.pending,x?.current?.version,(await page.locator('body').innerText()).slice(-300)]
