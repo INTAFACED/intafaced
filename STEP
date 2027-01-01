@@ -1,4 +1,3 @@
-await page.getByRole('button', { name: 'Add made-up people' }).click(); await page.waitForTimeout(45000);
-await page.getByRole('button', { name: '← Get paid' }).click().catch(()=>{}); await page.waitForTimeout(6000);
-await t.snap('getpaid-ahead');
-return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 3500), press: (await kit.pressable(page)).slice(-1500) }, null, 1);
+await page.getByRole('button', { name: /^E Example group/ }).click(); await page.waitForTimeout(5000);
+await t.snap('group');
+return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 3000), press: (await kit.pressable(page)).slice(-1800) }, null, 1);
