@@ -1,5 +1,12 @@
-print(await page.evaluate(() => [...document.querySelectorAll('.orderForm input')].map((i) => (i.closest('[data-label]')?.dataset.label ?? '') + '|' + (i.getAttribute('aria-label') ?? '') + '|' + i.value).join(' ; ')));
-const box = page.locator('.orderForm input').first(); await box.fill('1000'); await page.waitForTimeout(1500);
-const d = page.locator('.orderForm summary, .orderForm details'); print(await d.count());
-print((await page.locator('.orderForm').first().innerText()).replace(/\n/g,' | '));
-await t.snap('ticket');
+const say = async (s) => print(s + ': ' + (await page.locator('.orderForm').first().innerText()).replace(/\n/g,' | ').slice(0,900));
+await page.getByRole('button',{name:'0.5%',exact:true}).click(); await page.waitForTimeout(1200);
+await t.snap('slippage-card');
+await page.locator('[data-label="Market orders"] input').fill('0.7'); await page.waitForTimeout(300); await t.snap('slippage-wrong');
+await page.locator('[data-label="Market orders"] input').fill('0.1');
+await page.locator('[data-label="Market closes"] input').fill('1');
+await page.getByRole('button',{name:'Save'}).click(); await page.waitForTimeout(1500);
+await say('own'); await t.snap('slippage-set');
+await page.locator('.orderAction .cta').first().click(); await page.waitForTimeout(3000);
+await t.snap('slippage-review');
+print((await page.locator('[role=dialog]').last().innerText()).replace(/\n/g,' | '));
+await page.getByRole('button',{name:/confirm/i}).last().click(); await page.waitForTimeout(5000); await t.snap('slippage-sent');
