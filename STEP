@@ -1,3 +1,15 @@
-t = await home('phone'); await page.waitForTimeout(3000);
-await t.snap('m-ph-home');
-return { url: page.url(), press: String(await kit.pressable(page)).slice(0,900), text: (await page.locator('body').innerText()).slice(0,600) }
+const sayP = async (q, name) => {
+  await page.keyboard.press('Escape').catch(()=>{}); await page.waitForTimeout(500);
+  const box = page.getByRole('combobox', { name: 'Search or say what to do' }).filter({visible:true}).first();
+  await box.click(); await box.fill(q); await page.waitForTimeout(5000);
+  await t.snap(name+'-typed');
+  const head = (await page.locator('body').innerText()).slice(0,350);
+  const b = page.getByRole('button',{name:/^Do it/}).filter({visible:true});
+  let did = false; if (await b.count()) { await b.first().click(); did = true; await page.waitForTimeout(3500); await t.snap(name+'-set'); }
+  return { head, did };
+};
+const a = await sayP('If sol rsi goes above 70 on 1h, buy eth $500 stop 2%', 'm-ph-wait');
+const c = page.getByRole('button',{name:'Close',exact:true}).filter({visible:true}).first(); if (await c.count()) await c.click().catch(()=>{});
+const b = await sayP('tell me when eth funding goes negative', 'm-ph-funding');
+if (await c.count()) await c.click().catch(()=>{});
+return { a, b, press: String(await kit.pressable(page)).slice(0,400) }
