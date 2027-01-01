@@ -25,54 +25,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Critical inbox row + fan-out on liquidation only',
   },
   {
-    event: 'p2pEscrowLocked',
-    durable: 'notify-p2p-escrow-locked',
-    subject: 'intafaced.p2p.escrow.locked',
-    effect: 'Inbox rows for seller and buyer',
-  },
-  {
-    event: 'p2pEscrowReleased',
-    durable: 'notify-p2p-escrow-released',
-    subject: 'intafaced.p2p.escrow.released',
-    effect: 'Inbox rows when escrow releases to buyer',
-  },
-  {
-    event: 'p2pEscrowRefunded',
-    durable: 'notify-p2p-escrow-refunded',
-    subject: 'intafaced.p2p.escrow.refunded',
-    effect: 'Inbox rows when escrow returns to seller',
-  },
-  {
-    event: 'p2pTradeDisputed',
-    durable: 'notify-p2p-trade-disputed',
-    subject: 'intafaced.p2p.trade.disputed',
-    effect: 'Inbox row for the opener only (no counterparty on payload)',
-  },
-  {
-    event: 'p2pTradeFiatSent',
-    durable: 'notify-p2p-trade-fiat-sent',
-    subject: 'intafaced.p2p.trade_fiat.sent',
-    effect: 'Inbox row for the seller when the buyer marks paid',
-  },
-  {
-    event: 'p2pTraderPosted',
-    durable: 'notify-p2p-trader-posted',
-    subject: 'intafaced.p2p.trader.posted',
-    effect: 'Inbox row for each follower when a trader they follow posts a new public ad',
-  },
-  {
-    event: 'p2pOfferPaused',
-    durable: 'notify-p2p-offer-paused',
-    subject: 'intafaced.p2p.offer.paused',
-    effect: 'Inbox row for the maker when removing a payment method paused their ads',
-  },
-  {
-    event: 'p2pRemarkCaseOpened',
-    durable: 'notify-p2p-remark-case-opened',
-    subject: 'intafaced.p2p.remark_case.opened',
-    effect: 'Inbox row for the reported party when a payment-note remark is reported',
-  },
-  {
     event: 'kycApproved',
     durable: 'notify-kyc-approved',
     subject: 'intafaced.identity.kyc.approved',
@@ -135,34 +87,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Inbox row bank.deposit.credited for the customer whose crypto deposit the ledger credited, once per deposit',
   },
   {
-    event: 'agentUsageAlertCrossed',
-    durable: 'notify-agent-usage-alert',
-    subject: 'intafaced.agents.usage_alert.crossed',
-    effect:
-      'Inbox row agents.usage_alert.crossed for the owner of an own agent whose monthly spend reached their alert, once per agent and month',
-  },
-  {
-    event: 'agentAlertFired',
-    durable: 'notify-agent-alert-fired',
-    subject: 'intafaced.agents.alert.triggered',
-    effect:
-      'Inbox row agents.alert.fired for the operator who stored an agent alert rule that went above its threshold, sent out of app on every confirmed channel, once per rule and window',
-  },
-  {
-    event: 'agentApprovalRequested',
-    durable: 'notify-agent-approval-requested',
-    subject: 'intafaced.agents.approval.requested',
-    effect:
-      'Inbox row agents.approval.requested for the owner of an own agent whose tool call waits for their approval, naming the action and linking to the agent, once per request',
-  },
-  {
-    event: 'agentRunCompleted',
-    durable: 'notify-agent-run-completed',
-    subject: 'intafaced.agents.run.completed',
-    effect:
-      'Inbox row agents.run.completed for the person whose background agent run finished, linking to the agent, once per run; the email, SMS or push they asked for gets its delivery row even when no vendor is set',
-  },
-  {
     event: 'followLookCompleted',
     durable: 'notify-follow-look-completed',
     subject: 'intafaced.follow.look.completed',
@@ -174,18 +98,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     subject: 'intafaced.support.ticket.resolved',
     effect:
       'Inbox row support.rate_request asking the owner to rate a resolved request; email where an address is confirmed, and with no email sender set its email row waits pending vendor.email',
-  },
-  {
-    event: 'agentActionRejected',
-    durable: 'notify-agent-action-rejected',
-    subject: 'intafaced.agents.action.rejected',
-    effect: 'Inbox row when a guardrail refuses an agent action',
-  },
-  {
-    event: 'agentActionCompleted',
-    durable: 'notify-agent-action-completed',
-    subject: 'intafaced.agents.action.completed',
-    effect: 'Inbox row on completion / session_close only (not tool_call noise)',
   },
   {
     event: 'ledgerFreezeUpdated',

@@ -130,8 +130,11 @@ async function files() {
   return tree;
 }
 
-/** `change` edits the copy of the plugin in the shop, to see whether the checks notice a broken one. */
-export async function startShop({ change } = {}) {
+/**
+ * `change` edits the copy of the plugin in the shop, to see whether the checks notice a broken one. `app`: `{ host, door }`, where an app with
+ * a name that leads nowhere stands on this machine (tooling/walk).
+ */
+export async function startShop({ change, port: wanted, app } = {}) {
   const tree = await files();
   const folder = join(HOME, `run-${process.pid}-${Date.now()}`);
   const data = join(folder, 'mysql');
@@ -194,10 +197,17 @@ export async function startShop({ change } = {}) {
     const db = start(mysqld, [...base, ...small, '--innodb-lock-wait-timeout=2', '--bind-address=127.0.0.1', `--port=${dbPort}`]);
     await ready(db, /ready for connections/);
 
-    const port = await freePort();
-    const url = `http://localhost:${port}`;
+    const port = wanted ?? (await freePort());
+    const url = wanted ? `http://127.0.0.1:${port}` : `http://localhost:${port}`;
     const token = randomBytes(16).toString('hex');
-    const env = { SHOP_DB: `127.0.0.1:${dbPort}`, SHOP_URL: url, SHOP_TOKEN: token, SHOP_FOLDER: folder };
+    const env = {
+      SHOP_DB: `127.0.0.1:${dbPort}`,
+      SHOP_URL: url,
+      SHOP_TOKEN: token,
+      SHOP_FOLDER: folder,
+      SHOP_APP_HOST: app?.host ?? '',
+      SHOP_APP_DOOR: app?.door ?? '',
+    };
     const php = [
       '-d',
       'memory_limit=256M',

@@ -946,6 +946,23 @@ export const REFUSED = {
   ],
   'personal_pay.person_twice': ['Somebody is in it twice.', 'Hay una persona repetida.'],
   'personal_pay.service_only': ['This can’t be done from here. Nothing was sent.', 'Esto no se puede hacer desde acá. No se envió nada.'],
+  'personal_pay.bill_paid': ['This bill has already been paid. Nothing was sent.', 'Esta cuenta ya está pagada. No se envió nada.'],
+  'personal_pay.price_over': [
+    'The price has changed. Look at the new one. Nothing was paid.',
+    'El precio cambió. Mirá el nuevo. No se pagó nada.',
+  ],
+  'personal_pay.rate_closed': [
+    'There is no rate we can rely on right now. Nothing was paid. Pay another way.',
+    'Ahora no hay un tipo de cambio confiable. No se pagó nada. Pagá de otra forma.',
+  ],
+  'personal_pay.shop_unknown': [
+    'This shop can’t be paid here. Nothing was paid.',
+    'A este comercio no se le puede pagar acá. No se pagó nada.',
+  ],
+  'personal_pay.shops_closed': [
+    'Shops abroad can’t be paid right now. Nothing was paid. Pay another way.',
+    'Ahora no se puede pagar en comercios de otros países. No se pagó nada. Pagá de otra forma.',
+  ],
   'personal_pay.shares_do_not_add_up': ['The shares don’t come to the bill.', 'Las partes no suman la cuenta.'],
   'personal_pay.signature_wrong': [
     'The signature doesn’t fit this payment. Nothing left. Review it again.',

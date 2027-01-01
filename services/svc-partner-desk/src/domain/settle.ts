@@ -622,7 +622,7 @@ const nextTime = (ctx: Context) => ctx.sql`
     THEN now() + make_interval(secs => least(${LOOK_AGAIN_MAX_MS / 1000}::float8, ${ctx.env.LOOK_AGAIN_MS / 1000}::float8 * power(2, least(looks + 1, 20)))) END`;
 
 /** The order was called "not placed" before. If it turns up now, it is taken back, and the member is told: see `adopt` and `storePage`. */
-async function concludeAgain(
+export async function concludeAgain(
   ctx: Context,
   { order, firstHalf: { began }, finding }: { order: OrderRow; firstHalf: Pick<FirstHalf, 'began'>; finding: Finding | undefined },
 ): Promise<void> {

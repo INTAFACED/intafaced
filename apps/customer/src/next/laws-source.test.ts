@@ -1665,7 +1665,7 @@ live/money/have.ts
   haveOf() filter#0 → to
   haveOf() lies#1 → between.value
   haveOf() setAside#2 → value
-  haveOf() → trading | apart
+  haveOf() → trading | apart | savings | between.unknown
   parts() compare#0 → value
   parts() compare#1 → value
   together() filter#0 → amount
@@ -1689,7 +1689,7 @@ live/money/ideas.ts
   madeBy() row#3 → fees
 live/money/index.ts
   .all → total
-  .amount → total | sub#0:amount | sub#1:fee | amount ×5 | worth ×2
+  .amount → total | amount ×6 | sub#0:amount | sub#1:fee | worth ×2
   .apart → value | amount
   .buysCoins → free | value ×2
   .change → change24h
@@ -1705,7 +1705,7 @@ live/money/index.ts
   .read → value
   .separateDollars → amount
   .stays → value
-  .takes → amount ×4 | add#0:asked | add#1:fee.value | add#1:fee
+  .takes → amount ×5 | add#0:asked | add#1:fee.value | add#1:fee
   .value → value ×3
   .words → symbol ×2 | remaining
   =amount → amount
@@ -1716,6 +1716,7 @@ live/money/index.ts
   =everything → value.everything | value
   =extra → value | equity
   =freeOf → free
+  =heardAt → min#0:at
   =interest → interest
   =isTold → value
   =known → value
@@ -1730,6 +1731,7 @@ live/money/index.ts
   =mayLend → value
   =other → value ×2
   =owed → amount | owed
+  =own → value
   =ownAccount → value
   =priced → value ×2
   =rows → value
@@ -1760,11 +1762,15 @@ live/money/lists.ts
   = → min#0:at | min#1:at
   =asked → value.from | now.value
   =door → value
+  =found → proof.value
   =home → value
+  =leftWallet → value
   =newer → value ×2
   =passed → value
+  =rows → value
   =take → value
   =up → value ×2
+  =wholeOf → value
 live/money/lots.ts
   .cost → sub#0:bare | sub#1:fee | cost ×3 | add#0:own.cost | add#1:cost | own.cost | sub#0:own.cost | sub#1:own.cost
   .fee → add#0:fee ×3 | sub#0:paid ×2 | sub#1:bare ×2 | fee ×5 | add#1:fee ×2 | add#0:own.fee | own.fee | sub#0:fee | sub#1:fee | sub#0:own.fee | sub#1:own.fee
@@ -1935,18 +1941,26 @@ live/money/names.ts
   =same → plain#0:a | plain#0:b
   =why → value
 live/money/once.ts
+  =before → max#0:before | max#1:block
   =by → sub#0:worth ×2 | sub#1:worth ×2
   =counted → left ×4 | whole
+  =had → amount
   =isBy → add#0:step | add#1:step
   =landed → left
+  =landedBy → min#0:landedBy | min#1:block
   =late → left
+  =mayBeTheirs → up | savings | rest ×2
   =off → sub#0:amount | sub#1:step | sub#0:step | sub#1:amount
   =rest → sub#0:rest | sub#1:amount
   =step → up | rest ×2
+  =whole → departs.whole | whole
   =worth → worth
+  byBlock() → left ×2
   createOnce() → value | add#0:id
+  heardAt() → before ×2
   isApart() compare#0 → add#0:by | add#1:by
   isApart() → worth ×2 | left | whole ×3
+  isUnsaid() → from
   moved() → rest
 live/money/orders-wallet.ts
   .amount → add#0:amount
@@ -2031,6 +2045,20 @@ live/money/past.ts
   wayBack() set#1 → add#1:value
   worthAt() times#0 → amount
   worthAt() → amount
+live/money/protected.ts
+  .amount → amount
+  .at → value ×2
+  .keys → value
+  .paid → value
+  .to → to
+  .unproven → value
+  .value → value
+  =all → value
+  =clock → value
+  =coins → value
+  =inWallet → value | amount
+  =said → to
+  outOfProtected() get#0 → paying
 live/money/reads.ts
   .amount → withdrawable
   .at → value
@@ -3710,8 +3738,15 @@ live/pay/link.ts
   keep() setItem#1 → by
 live/pay/may-sign.ts
   .amount → amount
+  .ours → ours
   .sender → from
   =isCancel → from
+live/pay/spend.ts
+  .agreed → agreed
+  .amount → amount
+  .sign → done
+  .waits → waits
+  =why → amount
 live/pay/whose-payment.ts
   .value → value
   =before → value.by | value
@@ -4663,6 +4698,12 @@ live/rooms/card/notices.ts
 live/rooms/card/sale.ts
   =decimal → plain#0:amount
   =open → value
+live/rooms/get-paid/book-file.ts
+  =came → amount
+  =cents → plain#0:sum
+  =rows → month | hour | did
+  =soFar → add#0:soFar | add#1:came | sub#1:went
+  =went → amount
 live/rooms/get-paid/index.ts
   .amount → amount ×2
   .done → done ×7
@@ -4675,7 +4716,7 @@ live/rooms/get-paid/index.ts
   .value → value
   =backFor → done
   =buy → done | amount
-  =came → done
+  =came → done.back | done
   =giveBack → done
   =kept → amount
   =leader → trading.leader | value.trading | value
@@ -4685,11 +4726,20 @@ live/rooms/get-paid/index.ts
   =signOffer → done
   =stop → done
   =withWallet → done
+live/rooms/get-paid/web.ts
+  .connect → done
+  .file → done
+  .text → done | value
 live/rooms/index.ts
   .now → value
   =all → value | goes
   =says → goes
   =value → needs | value
+live/rooms/pay/abroad.ts
+  .amount → amount
+  .dollars → amount
+  .ours → price.ours | price | ours
+  =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
 live/rooms/savings/index.ts
   .dollars → value.dollars | value | dollars
   =by → elsewhere
@@ -11290,10 +11340,12 @@ ui/phone/forms.tsx
   note=<GoBar → many·8 | have | most ×2
   of # → many·8 | size
   of=<Chips → x ×2 | abs#0:x
+  off=<GoBar → ready
   onBlur=<input → left ×3
   onChange=<input → target ×3 | target.value ×2
   onClick=<button → safeQuote
   open, #× → leverage
+  press=<GoBar → ready
   says=<Finger → many·5 | size | s | t | brings
   set=How much of the trade → div·floor
   size=<LossLine → many·8 | size
@@ -12643,6 +12695,12 @@ ui/rooms/get-paid/room.tsx
 ui/rooms/get-paid/says.ts
   .amount → add#0:amount | add#1:amount
   You keep #. → sub#0:left | sub#1:amount
+ui/rooms/get-paid/web.tsx
+  , refunded #. → refunded
+  OrderRow() cash#0 → amount
+  Saved. Received #, refunded → got
+  onChange=Shop address → target.value | target
+  onChange=Shop name → target.value | target
 ui/rooms/group/parts.tsx
   .all → add#0:exchange | add#1:leader | add#2:ours
   .places → max·2
@@ -12674,6 +12732,34 @@ ui/rooms/group/parts.tsx
   style=<i → exchange | leader | ours
   title=<span → leader
   …each time you buy or sell for $ → all
+ui/rooms/pay/abroad.tsx
+  # came back. → refunded
+  # left your wallet → amount
+  # more is in Savings. → saved
+  # of it, at most 2% → ours
+  , # of it for us → ours
+  .places → max·2
+  .price → said
+  =dollars → usd· | of
+  =has → sub#0:most | sub#1:saved
+  =lacks → sub#0:amount | sub#1:has
+  =local → money·2 | amount
+  =most → most
+  =over → amount
+  =pay → price
+  =price → price
+  =today → today.left | today
+  AbroadReceipt() → total
+  Ask() local#1 → total | amount
+  From your wallet → amount
+  Hold to pay # → amount
+  It is #. → amount
+  One payment to a shop can be → most
+  Rate → money·4 | perDollar
+  You pay → amount
+  Your wallet is → noLess#0:lacks
+  onChange=<input → target.value | target
+  …Hide code Show code to scan → amount | about
 ui/rooms/pay/bring.tsx
   # leaves → amount
   $ All → takes
@@ -13554,6 +13640,9 @@ ui/you/news.tsx
   of=<Mark → about
   …at → many·8 | size
 ui/you/parts.tsx
+  # holds the rest → stops
+  # holds → stops
+  # stops them. → stops
   , since # → added
   =address → made
   =all → reach
@@ -13662,10 +13751,10 @@ live/money/cents.ts → 1 | 0
 live/money/coins.ts → 4 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 6
-live/money/have.ts → 32 | 38
+live/money/have.ts → 32 | 39
 live/money/ideas.ts → 13 | 6
-live/money/index.ts → 81 | 15
-live/money/lists.ts → 38 | 12
+live/money/index.ts → 89 | 15
+live/money/lists.ts → 40 | 12
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
 live/money/months-shared.ts → 1 | 0
@@ -13675,10 +13764,11 @@ live/money/moved.ts → 15 | 0
 live/money/moves.ts → 7 | 7
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
-live/money/once.ts → 11 | 0
+live/money/once.ts → 13 | 1
 live/money/orders-wallet.ts → 23 | 7
 live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
+live/money/protected.ts → 15 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 61 | 20
@@ -13739,7 +13829,7 @@ live/orders/words.ts → 0 | 4
 live/pay/index.ts → 29 | 14
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
-live/pay/may-sign.ts → 1 | 4
+live/pay/may-sign.ts → 1 | 5
 live/pay/pay.feature.ts → 0 | 1
 live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
@@ -13778,7 +13868,9 @@ live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 12
+live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/index.ts → 10 | 5
+live/rooms/pay/abroad.ts → 0 | 5
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
@@ -14133,7 +14225,9 @@ ui/rooms/get-paid/receipt.tsx → 1 | 2
 ui/rooms/get-paid/room.tsx → 4 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
+ui/rooms/get-paid/web.tsx → 1 | 2
 ui/rooms/group/parts.tsx → 1 | 4
+ui/rooms/pay/abroad.tsx → 1 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1

@@ -1,5 +1,7 @@
 import type {BankPart,Destination} from './bank.ts';
 import type { CardPart } from './card.ts';
+import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
+import type { SpendState, WayId } from '@intafaced/money-contract/ways';
 export interface Terms {
   id: string;
   shop: string;
@@ -39,7 +41,48 @@ export interface PayTarget {
   shop?:ShopCode;
   why?:string;
 }
+/** What they type themselves, in the shop's money. A code that names its amount takes none. */
+export interface AbroadSaid {
+  readonly code: string;
+  readonly amount?: string | undefined;
+  readonly tip?: string | undefined;
+}
+/** A payment to a shop in another country, as far as it is. */
+export interface AbroadPaid {
+  readonly way: WayId;
+  readonly state: SpendState;
+  /** Nothing can change it any more. */
+  readonly final: boolean;
+  readonly amount: string;
+  /** Our part of it. Null: it can't be read. */
+  readonly ours: string | null;
+  readonly refunded: string;
+  readonly shop: string;
+  /** What the shop gets, as it is written: "THB 462.00". */
+  readonly total: string;
+  readonly at: number;
+}
+export interface AbroadCode {
+  readonly code: string;
+  readonly name: string;
+  readonly country: string;
+  readonly about: string;
+  readonly currency: string;
+  readonly amount: string | null;
+}
+/** Shops in other countries, paid straight from the person's own wallet. */
+export interface AbroadPart {
+  /** Null: nobody here can pay that shop. */
+  shop(code: string): Promise<AbroadShop | null>;
+  price(said: AbroadSaid): Promise<AbroadPrice>;
+  /** Signs exactly this price, once. It throws only where it is certain that nothing left. */
+  pay(id: string, said: AbroadSaid & { readonly shop: string }, price: AbroadPrice): Promise<void>;
+  /** Null: there is no such payment. */
+  look(id: string): Promise<AbroadPaid | null>;
+  codes(): Promise<readonly AbroadCode[]>;
+}
 export interface PayPart {
+  abroad: AbroadPart;
   bank: BankPart;
   ways(bill:TillBill):readonly ShopWay[];
   identify(text:string):PayTarget;
