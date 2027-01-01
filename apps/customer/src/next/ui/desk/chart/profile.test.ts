@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
-import type { Candle, Plug } from '../../../plug.ts';
+import type { Candle, Known, Plug } from '../../../plug.ts';
 import { FineCandles, finest, pricesOf, profileOf, rowSize } from './profile.ts';
 import { DAY, HOUR } from './steps.ts';
 
 const candle = (t: number, l: number, h: number, v: number): Candle => ({ t, o: l, h, l, c: h, v });
+
+const partial = <T>(some: Partial<T>): T => some as T;
 
 it('spreads a candle evenly over its range, and nothing gets lost', () => {
   const its = profileOf(
@@ -53,9 +55,13 @@ it('draws from the chart’s own candles until the finer ones reach back to the 
     return Promise.resolve(true);
   });
   const tell = vi.fn(),
-    candles = vi.fn(() => ({ read: () => ({ is: 'known', value: fine, at: now }), watch: () => () => {}, older })),
+    candles = vi.fn<Plug['candles']>(() => ({
+      read: (): Known<readonly Candle[]> => ({ is: 'known', value: fine, at: now }),
+      watch: () => () => {},
+      older,
+    })),
     own = { list: [candle(from, 1, 2, 9)], step: '1h' },
-    it = new FineCandles({ candles } as unknown as Plug, 'X', tell);
+    it = new FineCandles(partial<Plug>({ candles }), 'X', tell);
   expect(it.of(from, now, own)).toBe(own);
   expect(candles).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(300);
