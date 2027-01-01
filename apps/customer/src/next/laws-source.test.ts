@@ -1024,8 +1024,6 @@ live/lines/leave.ts
   =wrongSide → mark ×2
   Orders waiting on your account put # at stake while you’re aw → stake
   fired with # still open. No price is → cost
-  leave() cmp#0 → stake
-  leave() cmp#1 → stake
   leaveComes() isDec#0 → size
   leaveComes() sign#0 → size
   positionCandidate() → add#0:market ×3
@@ -1033,6 +1031,8 @@ live/lines/leave.ts
   stopIsSafe() isDec#0 → liquidation
   stopIsSafe() sign#0 → liquidation
   stopIsSafe() → liquidation
+  toldOf() cmp#0 → stake
+  toldOf() cmp#1 → stake
 live/lines/live.ts
   =addDeferred → add#0:key
   =dayLimitOffered → value
