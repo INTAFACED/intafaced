@@ -1,13 +1,5 @@
 t = await open('phone'); const p = t.page;
 const body = async()=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
 const sheet = p.locator('aside.manual');
-const amount = p.getByRole('textbox').first();
-await amount.fill('100'); await p.waitForTimeout(800);
-await p.getByRole('button',{name:'What is leverage?'}).click(); await p.waitForTimeout(1500);
-print('sheet', await sheet.count(), await sheet.locator('h1').innerText()); await t.snap('p08-over-form');
-await p.goBack(); await p.waitForTimeout(1200);
-print('back: sheet', await sheet.count(), 'form still', await p.getByText('Long Bitcoin').count(), 'amount', await amount.inputValue().catch(()=>'gone'));
-await p.getByRole('button',{name:'What is leverage?'}).click(); await p.waitForTimeout(1200); await sheet.getByRole('button',{name:'Close the manual'}).click(); await p.waitForTimeout(1200);
-print('x: sheet', await sheet.count(), 'form still', await p.getByText('Long Bitcoin').count(), 'amount', await amount.inputValue().catch(()=>'gone'));
-await p.goBack(); await p.waitForTimeout(1200); print('next back closes form:', await p.getByText('Long Bitcoin').count()===0, p.url().replace(/^https:\/\/[^/]+/,''));
-await t.long('BTC', 100).then(r=>print(JSON.stringify(r).slice(0,300))).catch(e=>print(e.message.slice(0,400)));
+await t.go('/home').catch(e=>print(e.message)); await p.waitForTimeout(2500); await t.snap('p09-home-open'); let s=await body(); print(s.slice(0,600));
+await p.getByRole('button',{name:/BTC|Bitcoin/}).filter({hasText:/Long|long/}).first().click().catch(e=>print(e.message.slice(0,600))); await p.waitForTimeout(2000); s=await body(); print('TRADE', s.slice(-600)); await t.snap('p10-trade');
