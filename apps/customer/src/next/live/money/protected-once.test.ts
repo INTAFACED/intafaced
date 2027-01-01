@@ -114,9 +114,10 @@ it('never shows a sum that wasn’t there, there and back, whatever is read when
       if (now === first || (now > first && now % 20 === l)) reads.list = now;
       const { apart, sum, seen } = look(reads);
       told += seen.value.length;
-      const half = (one: Moved) => one.to === 'protected' && one.block <= reads.wallet !== one.block <= reads.protected;
-      // No list tells of it yet and only one of the two places has it. Beside it another can hide what changed, and then nobody can know of it.
-      const hides = chain.moves.length + chain.paid.length > 1 && chain.moves.some((one) => half(one) && one.block > (reads.list ?? 0));
+      // Only one of the two places has it, and what would tell of it was read before it. A payment beside it can hide what changed: nobody can know of it then.
+      const half = (one: Moved) => one.block <= reads.wallet !== one.block <= reads.protected;
+      const untold = (one: Moved) => one.block > (one.to === 'wallet' ? reads.protected : (reads.list ?? 0));
+      const hides = chain.moves.length + chain.paid.length > 1 && chain.moves.some((one) => half(one) && untold(one));
       if (hides) unlisted += 1;
       else if (apart) held += 1;
       else {
