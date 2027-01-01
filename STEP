@@ -1,2 +1,1 @@
-console.log('hi', page.url());
-await t.snap('start');
+return page.url()
