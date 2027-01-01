@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","18","The big number says .62, but I chose ,000. Is that my trade size or what I put aside? Size 0.02008 BTC, OK. And 'First allow this browser to send your orders'... will this pop up MetaMask? It's locked. 'It can never withdraw' reassures me a bit. I'll press Allow trading."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
