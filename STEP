@@ -1,10 +1,3 @@
-await page.setViewportSize({width:1710,height:980});
-await t.go('/trade/futures'); await t.settle();
-print(await t.long('BTC', 600, { stop: 58000 }));
-await t.settle();
-const form = page.getByRole('form', { name: /^Order for / }).first();
-await form.getByRole('textbox',{name:'Size'}).fill('137');
-const charts = async () => page.evaluate(() => [...document.querySelectorAll('[data-box^="chart"]')].map(e => e.dataset.box + ':' + (e.innerText.match(/\b(BTC|ETH|SOL|LINK|ADA|XRP|DOGE|BNB|AVAX|SUI|LTC)(-PERP)?\b/)||[])[0]));
-print('charts', await charts(), 'desk', await kit.squash(page.getByRole('button',{name:/^Desks/})));
-print(new Date().toISOString(), await t.ask('btc leaders charts and notify'));
-await t.snap('ask');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('button',{name:/^How many charts/}).click(); await kit.wait(500);
+print(await kit.pressable(page)); await t.snap('how-many');
