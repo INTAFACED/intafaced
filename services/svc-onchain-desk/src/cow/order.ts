@@ -24,7 +24,6 @@ export const KIND_SELL = keccak256(stringToHex('sell'));
 export const BALANCE_ERC20 = keccak256(stringToHex('erc20'));
 export const digestInUid = (uid: Hex): Hex => sliceHex(uid, 0, 32);
 export const ownerInUid = (uid: Hex): Address => lower(sliceHex(uid, 32, 52));
-export const validToInUid = (uid: Hex): number => Number.parseInt(uid.slice(-8), 16);
 
 /** An order as the contracts give it, in the shape CoW's order book takes. Null when it is of a kind this desk does not make. */
 export function onTheWire(o: CowOrderOnChain): CowOrderWire | null {

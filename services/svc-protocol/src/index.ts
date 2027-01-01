@@ -116,7 +116,7 @@ const registry = new AccountRegistry(new PostgresAccountStore(db.drizzle), { cha
 
 const relay = new SessionRelay();
 
-let relayEnabled = env.PROTOCOL_RELAY_ENABLED;
+const relayEnabled = env.PROTOCOL_RELAY_ENABLED;
 
 const representationSetting = representationFromSetting(
   env.PROTOCOL_REPRESENTATION_VERSION,
@@ -455,10 +455,6 @@ app.log.info(
   },
   'svc-protocol ready — non-custodial, permissionless',
 );
-
-export function setRelayEnabled(next: boolean): void {
-  relayEnabled = next;
-}
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {

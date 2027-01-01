@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 export const outreachAudienceSchema = z.enum(['investor', 'trader', 'merchant', 'academy', 'partner']);
-export type OutreachAudience = z.infer<typeof outreachAudienceSchema>;
 
 const id = z.string().guid();
 const timestamp = z.string().datetime({ offset: true });
@@ -37,7 +36,6 @@ export const outreachIndicativeAmountSchema = z.discriminatedUnion('status', [
     })
     .strict(),
 ]);
-export type OutreachIndicativeAmount = z.infer<typeof outreachIndicativeAmountSchema>;
 
 export const outreachTimingSchema = z.enum(['as_available', 'within_three_months', 'later', 'undecided']);
 const timingFields = { timing: outreachTimingSchema, message: message.optional() };
@@ -116,7 +114,6 @@ export const outreachQuestionnaireSchema = z.discriminatedUnion('audience', [
   z.object({ audience: z.literal('academy'), version: z.literal(1), answers: academyAnswers }).strict(),
   z.object({ audience: z.literal('partner'), version: z.literal(1), answers: partnerAnswers }).strict(),
 ]);
-export type OutreachQuestionnaire = z.infer<typeof outreachQuestionnaireSchema>;
 
 export const outreachContactCaptureSchema = z
   .object({
@@ -128,7 +125,6 @@ export const outreachContactCaptureSchema = z
     marketingOptIn: z.boolean(),
   })
   .strict();
-export type OutreachContactCapture = z.infer<typeof outreachContactCaptureSchema>;
 
 export const outreachContinuationTokenSchema = z
   .string()
@@ -153,7 +149,6 @@ export type OutreachContinuationInput = z.infer<typeof outreachContinuationInput
 export const outreachCaptureReceiptSchema = z
   .object({ submissionId: id, revision: z.number().int().positive(), capturedAt: timestamp, continuationExpiresAt: timestamp })
   .strict();
-export type OutreachCaptureReceipt = z.infer<typeof outreachCaptureReceiptSchema>;
 
 export const outreachQuestionnaireInputSchema = outreachContinuationInputSchema
   .extend({ requestId: id, expectedRevision: z.number().int().positive(), questionnaire: outreachQuestionnaireSchema })
@@ -195,7 +190,6 @@ export const crmSubmissionSchema = z
   .object({ ...submissionFields, contactId: id })
   .strict()
   .superRefine(validateSubmission);
-export type CrmSubmission = z.infer<typeof crmSubmissionSchema>;
 
 export const crmEmailEvidenceSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('unverified') }).strict(),
@@ -230,17 +224,14 @@ export const crmContactSchema = z
     updatedAt: timestamp,
   })
   .strict();
-export type CrmContact = z.infer<typeof crmContactSchema>;
 
 export const crmOrganisationSchema = z
   .object({ id, name: shortText, website: website.nullable(), countries: z.array(country).max(50), createdAt: timestamp })
   .strict();
-export type CrmOrganisation = z.infer<typeof crmOrganisationSchema>;
 
 export const crmInvestorStageSchema = z.enum(['new', 'qualified', 'diligence', 'terms', 'closed']);
 export const crmCommunityStageSchema = z.enum(['new', 'qualified', 'invited', 'onboarding', 'closed']);
 export const crmOpportunityStageSchema = z.enum(['new', 'qualified', 'diligence', 'terms', 'invited', 'onboarding', 'closed']);
-export type CrmOpportunityStage = z.infer<typeof crmOpportunityStageSchema>;
 
 const opportunityFields = {
   id,
@@ -326,7 +317,6 @@ export const crmTaskSchema = z
     updatedAt: timestamp,
   })
   .strict();
-export type CrmTask = z.infer<typeof crmTaskSchema>;
 
 export const crmListInputSchema = z
   .object({
@@ -344,7 +334,6 @@ export const crmSubmissionSummarySchema = z
   .object({ submissionId: id, completedAt: timestamp.nullable(), organisationName: shortText.nullable() })
   .strict();
 export const crmAliasMatchSchema = z.object({ opportunityId: id, name: z.string().min(1).max(120) }).strict();
-export type CrmAliasMatch = z.infer<typeof crmAliasMatchSchema>;
 export const crmOpportunityPageSchema = z
   .object({
     items: z.array(crmOpportunitySchema).max(200),
@@ -381,4 +370,3 @@ export const crmOpportunityPageSchema = z
         message: 'Alias matches must belong to the visible opportunities',
       });
   });
-export type CrmOpportunityPage = z.infer<typeof crmOpportunityPageSchema>;
