@@ -294,7 +294,7 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
   ...read,
   name: 'bank.bankPay.tillSales',
   path: 'bankPay.tillSales',
-  input: z.object(which).optional(),
+  input: z.object(which).nullish(),
   // `checked` false: nobody could say what came in, so a sale that looks open may have been paid.
   // `shop` null: they haven't named it yet, and sell nothing before that. `me`: a cashier on shift, who reads what they sold themselves.
   output: z.object({
@@ -364,7 +364,7 @@ export const BANK_PAY_TILL_DAYS = defineProcedure({
   ...read,
   name: 'bank.bankPay.tillDays',
   path: 'bankPay.tillDays',
-  input: z.object(which).optional(),
+  input: z.object(which).nullish(),
   output: tillDays,
 });
 /** Closes what came since the last close, if every rupiah is explained. The same `id` is the same day. */

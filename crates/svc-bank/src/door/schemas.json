@@ -4669,7 +4669,7 @@
     },
     {
       "t": "optional",
-      "in": 563
+      "in": 568
     },
     {
       "t": "string",
@@ -4697,6 +4697,10 @@
     {
       "t": "union",
       "options": [566, 534]
+    },
+    {
+      "t": "nullable",
+      "in": 563
     }
   ],
   "inputs": {

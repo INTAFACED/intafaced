@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "integration test")]
 //! The same till in dollars: what guests pay goes to the owner's wallet, and the day closes to the cent beside a drawer of dollars. A stand-in answers as
 //! svc-get-paid does (its own side: services/svc-get-paid/test/counter.test.ts).
+use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{
     Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call_as, principal_in, text, uuid, with_settings,
 };
+use crate::shop_payments_db::identity;
 use service_kit::json::{self, Json};
 use std::{
     collections::BTreeMap,
@@ -104,13 +106,18 @@ fn counter() -> (String, Sales) {
     });
     (url, all)
 }
-fn kit() -> Option<(Kit, Sales)> {
+fn kit() -> Option<(Kit, Sales, PretendBank)> {
     let (url, sales) = counter();
-    let settings = BTreeMap::from([
-        ("BANK_TEST_SALES_URL".into(), url),
-        ("BANK_TEST_SALES_SIGNING".into(), uuid()),
+    let bank = PretendBank::start();
+    let mut settings = bank.settings();
+    settings.extend([
+        ("BANK_TEST_SALES_URL".to_owned(), url),
+        ("BANK_TEST_SALES_SIGNING".to_owned(), uuid()),
     ]);
-    Some((with_settings(Opts::default(), settings)?, sales))
+    let mut k = with_settings(Opts::default(), settings)?;
+    let wired = identity(&k, false);
+    k.door = k.door.with_transfers(wired);
+    Some((k, sales, bank))
 }
 /// At the till in dollars, unless `till` says otherwise.
 fn ask(k: &Kit, user: &str, path: &str, fields: &[(&str, &str)]) -> Answer {
@@ -144,7 +151,9 @@ fn set(sales: &Sales, id: &str, state: &'static str) {
 
 #[test]
 fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
-    let Some((k, sales)) = kit() else { return };
+    let Some((k, sales, _bank)) = kit() else {
+        return;
+    };
     // Nothing is sold before the shop has a name, and this name may have any letters.
     assert_ne!(sell(&k, HOLDER, &uuid(), "450").0, 200);
     let shop = ask(&k, HOLDER, "tillShop", &[("name", "Café Löwe")]).ok();
@@ -252,7 +261,7 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
 
 #[test]
 fn nobody_reaches_the_shop_of_somebody_else() {
-    let Some((k, _)) = kit() else { return };
+    let Some((k, _, _bank)) = kit() else { return };
     for user in [HOLDER, OTHER] {
         ask(&k, user, "tillShop", &[("name", "Corner")]).ok();
     }
