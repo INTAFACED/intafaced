@@ -21,7 +21,7 @@ export default {
     'Break-even is neither won nor lost.',
     'Nothing to divide by gives no figure, never 0.',
     'A figure opens exactly the trades it is made of.',
-    'Risk is that of the stop it opened with, never of one added later.',
+    'Risk is that of its opening stop.',
     'What isn’t read is named, and fewer than 20 trades say so.',
   ],
   note: 'A borrowed account’s trades hold no funding, and say that.',
