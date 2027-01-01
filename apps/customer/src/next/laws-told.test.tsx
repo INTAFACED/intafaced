@@ -4775,7 +4775,7 @@ BTC long, ~ → −$279.64
 BTC sold → −$275.60
 BTC trades → −$346.00
 BTC · Amount → −$0.14 | −$275.60 | −$0.15 | −$0.16 | −$3.73 | −$63.93 | −$2.29
-BTC · At stop → −$12.99
+BTC · At stop → −$10.51
 BTC · Margin @ desk a → $499.97
 BTC · Margin @ desk whole → $499.97
 BTC · Price @ desk last → 47,800
@@ -5643,7 +5643,7 @@ const TRUE_CALM = `
 # went out → $41.50
 # winning trade, # together → 1 +$9.00
 #.~ leave trading now. → $4,256
-#h high @ desk a → 3,161.2 | +1% | 3,158.7 | −$68.28
+#h high @ desk a → 3,161.2 | +1% | 3,158.7 | −$47.18
 #h high @ desk ticket → 158.40
 #h high @ desk whole → 50,990 | +$22.78
 #h low @ desk a → 3,021.9 | −5% | 2,971.0 | +$206.99
@@ -5685,8 +5685,8 @@ At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
 At or below, a price: # @ phone swap → 149.69
 It brings, fees included @ phone trade → +$7.54
 Liquidation @ phone trade → 302.18
-Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9 | −$110.53
-Stop loss @ desk ticket → 154.33 | −$1.31 | +1% | 152.81 | −$0.81
+Stop loss @ desk a → +1% | +2% | +3% | +5% | 3,189.9 | −$89.43
+Stop loss @ desk ticket → 154.33 | −$1.06 | +1% | 152.81 | −$0.56
 Stop loss price: # → 3,221.2 | 155.84
 Stop loss set at # → 152.20
 Stop loss @ phone trade → −2.0% | +2.6%
@@ -6046,7 +6046,7 @@ SOL short, ~ → −$42.42
 SOL sold → +$5.88
 SOL trades → −$36.80
 SOL · Amount → +$5.88 | −$41.62 | −$0.80
-SOL · At stop → −$12.98
+SOL · At stop → −$10.52
 SOL · Distance → 97.5%
 SOL · Interval → 1
 SOL · Liquidation @ desk a → 3.78
@@ -6377,7 +6377,7 @@ Stop loss @ desk ticket → 154.33
 Stop loss @ phone trade → −0.2% | +1.9% | +2.6%
 Stop loss price: # → 3,221.2 | 51,758 | 155.84
 Stop loss # away → 1% | 2% | 5% | 10%
-Stop loss @ desk whole → 49,245 | −$0.31
+Stop loss @ desk whole → 49,245 | −$0.25
 Stop loss, a price: # → 3122.7
 Available @ desk a → $0.00
 Available @ desk account → $0.00
@@ -6393,7 +6393,7 @@ BTC · Interval → 1
 BTC · Rate → +0.0017%
 Bid @ desk a → 3,127.3
 Bid @ desk ticket → 151.29
-Bid @ desk whole → 50,249 | −1% | 49,748 | −$0.19
+Bid @ desk whole → 50,249 | −1% | 49,748 | −$0.13
 Bitcoin @ glass home → +2.53% | 0.9×
 Bitcoin @ phone markets → 50,250 | +3.81% | +2.5%
 Bitcoin @ phone own → 50,250 | +2.53%
@@ -6511,7 +6511,7 @@ Open on the desk @ glass home → 48,620 50,990
 Open on the desk @ glass order → 3,021.9 3,161.2 | 48,620 50,990
 Open orders → 0
 Positions → 0
-Price change · # at # estimated # → −5% 47,738, −$0.31
+Price change · # at # estimated # → −5% 47,738, −$0.25
 Price now @ glass if → 3,127.5 | 50,251 | 151.21 | 2,973.8
 Price of one → 152.71
 SOL @ glass home → 151.20 | −3.07%
@@ -6561,7 +6561,7 @@ Uniswap @ glass home → −2.93% | 1.0×
 Waiting for history → 50,250 | 3,127.4 | 151.30 | $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 What happened, newest first @ column room → $0.00
 What you do shows up here. → $0
-With this order @ desk whole → −$0.31 | −5%
+With this order @ desk whole → −$0.25 | −5%
 Withdrawable → $0.00
 Worth @ glass if → $696.49 | $1,280.00 | $1,492.45 | $298.49 | $899.86
 XRP @ glass home → +2.67%
@@ -6638,6 +6638,9 @@ rose and @ glass markets → 1
 Trading account @ desk whole → $0.00
 # at worst entry # @ desk whole → −$0.31 50,502
 Loss at worst entry # → 3,143.1 | −$30.40
+Closed before fees @ glass activity → $0.00
+Closed before fees @ glass home → $0.00
+Unrealized PnL before fees → $0.00
 `;
 const TRUE_PART = `
  @ phone home → $13,793.91
