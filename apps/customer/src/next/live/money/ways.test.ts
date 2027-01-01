@@ -203,14 +203,15 @@ it('offers with play money only what leads somewhere', () => {
 
 // Catches: "The network's own" fee and a time nobody knows in the form, where the review says that we pay and it takes ten seconds (the beta, 1 Jan 2027).
 it('says of dollars that our service sends what the review says, and only of those', () => {
-  const coins = ['USDC', 'TEST'].map((asset) => ({ asset, amount: '5', sure: true })),
-    out = (sentByUs: number | null) =>
+  // Two dollars of one name: only the contract that our service sends is said to be sent by us.
+  const coins = ['0xours', '0xother'].map((token) => ({ asset: 'USDC', token, amount: '5', sure: true })),
+    out = (ours: number | null) =>
       waysOf({
         address: '0xme',
         exchange: 'Hyperliquid',
         route: { value: null, at: 1 },
         networks: [1, 2].map((chainId) => ({ chainId, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' })),
-        sentByUs,
+        sentByUs: ({ chainId, token }) => chainId === ours && token === '0xours',
         leaves: '10',
         stays: false,
         dollar: 'USDC',

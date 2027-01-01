@@ -421,12 +421,14 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
     line = useTellsRoom(),
     /** There is no wrong field: a handle is paid by name, and a code or a link goes on to where it is read. */
     handle = pay ? handleIn(to) : null,
+    /** People are paid in dollars, so an amount of another coin stays behind. */
+    dollars = !asset || asset === 'USDC',
     read = pay && line && putAs(to)?.is === 'line' ? line : null,
     name = !looksUpNames(plug) && !handle && !read && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
     stays = staysHome(plug),
     ok = !!handle || !!read || (to.trim().length > 10 && !name),
     go = (): void => {
-      if (handle) open('new', { k: 'pay', names: [handle], ...(amount ? { amount } : {}) }, true);
+      if (handle) open('new', { k: 'pay', names: [handle], ...(amount && dollars ? { amount } : {}) }, true);
       else if (read) read(to.trim());
       else if (ok) open('new', { k: 'send', to: to.trim(), name: null, ...what }, true);
     },
@@ -451,7 +453,7 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
         <Field label="To" wide value={to} set={set} placeholder="0x…" go={go} />
         {name ? <Words warn>{PASTE}</Words> : null}
         <Go kind="quiet" press={go} off={!ok}>
-          {handle ? `Pay @${handle}` : 'Go on'}
+          {handle ? `Pay @${handle}${dollars ? '' : ' in dollars'}` : 'Go on'}
         </Go>
         {frozen ? <Words warn>{FROZEN}</Words> : coins.length ? <Part name="You can send" a="" b="at most" /> : <NothingToSend />}
         {(frozen ? [] : coins).map((w) => (

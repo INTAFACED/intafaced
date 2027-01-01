@@ -16,8 +16,8 @@ export interface WaysIn {
   /** Null: the exchange takes no deposits from a wallet. */
   readonly route: Answer<DoorIn | null>;
   readonly networks: readonly Network[];
-  /** The network on which our service sends this wallet's dollars and pays for it. Null: nowhere. */
-  readonly sentByUs?: number | null;
+  /** Whether our service sends this very coin of the wallet and pays for it. */
+  readonly sentByUs?: (coin: { readonly chainId: number; readonly token: string | null }) => boolean;
   /** What may leave trading. Null: that couldn't be read. */
   readonly leaves: Dec | null;
   /** Why less may leave than lies free there, where the exchange says it. */
@@ -168,7 +168,7 @@ export function waysOf(all: WaysIn): Way[] {
       });
     }
     for (const one of coins) {
-      const byUs = one.asset === 'USDC' && all.sentByUs === net.chainId;
+      const byUs = all.sentByUs?.({ chainId: net.chainId, token: one.token ?? null }) === true;
       out.push({
         id: `wallet-somebody-${one.asset}${net === networks[0] ? '' : `-${net.chainId}`}`,
         from: 'wallet',

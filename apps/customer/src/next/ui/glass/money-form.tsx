@@ -817,11 +817,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         </label>
       ) : null}
       {name && !t.who ? (
-        pay ? (
-          handleIn(to) ? (
-            <p className="m-note">{`Press Enter to pay @${handleIn(to)} by name.`}</p>
-          ) : null
-        ) : (
+        pay && handleIn(to) ? (
+          <p className="m-note">{`Press Enter to pay @${handleIn(to)} by name.`}</p>
+        ) : pay && line && putAs(to)?.is === 'line' ? null : (
           <Trouble>{PASTE}</Trouble>
         )
       ) : null}

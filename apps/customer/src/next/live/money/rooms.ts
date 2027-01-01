@@ -467,7 +467,7 @@ const ways = part((get): Answer<readonly Way[]> => {
       exchange: keeperOf(up) ?? 'the exchange',
       route,
       networks,
-      sentByUs: has(byUs) && byUs.value && isHandedIn(byUs.value, address, byUs.value) ? byUs.value.chainId : null,
+      sentByUs: (coin) => has(byUs) && isHandedIn(byUs.value, address, coin),
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
       because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),

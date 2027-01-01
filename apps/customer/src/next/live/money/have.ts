@@ -26,6 +26,8 @@ export interface Coin {
   readonly amount: Dec;
   /** Known by its contract, or by the exchange that holds it. A name alone is no proof: anybody can call a coin "USDC". */
   readonly sure: boolean;
+  /** Its contract, where it lies in a wallet. Null: the network's own coin. */
+  readonly token?: string | null;
   /** What one of it counts, where whoever keeps it says so. Left out: its market says it. */
   readonly each?: Dec;
 }

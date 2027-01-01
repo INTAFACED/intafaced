@@ -5,6 +5,8 @@ import { nameIn } from './my-code.tsx';
 const ADDRESS = /^0x[0-9a-f]{40}$/i,
   HANDLE = /^@?[a-z0-9_]{3,32}$/i,
   ACCOUNT = /^(?:[a-z]{2}\d{2}(?: ?[a-z0-9]){11,30}|(?:DE|GB|UK|US|ID)[: -]*\d(?:[ -]?\d){7,})$/i;
+/** "123456.00" or "$1,250,000": an amount belongs where the cursor stood. */
+const SUM = /^(?:\p{Sc}|[a-z]{3,4})? ?\d[\d.,]* ?(?:\p{Sc}|[a-z]{3,4})?$/iu;
 export type Put =
   | { readonly is: 'address'; readonly to: string }
   /** Their own link, or the code on their phone. */
@@ -19,7 +21,7 @@ export function putAs(text: string): Put | null {
   if (name) return { is: 'person', name };
   if (ACCOUNT.test(line)) return { is: 'line', text: line };
   // A part of an address is said to be one, right where it stands.
-  if (HANDLE.test(line) || /^0x[0-9a-f]*$/i.test(line)) return null;
+  if (HANDLE.test(line) || SUM.test(line) || /^0x[0-9a-f]*$/i.test(line)) return null;
   return /\n|:\/\//.test(line) || /\d{6}/.test(line) ? { is: 'line', text: line } : null;
 }
 /** A handle in the field for an address. */

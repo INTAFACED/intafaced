@@ -12,6 +12,7 @@ import type { Money, Move } from '../../plug/money.ts';
 import type { Me } from '../../plug/person.ts';
 import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
 import { ColIs, HouseIs, type House } from '../columns/kit.tsx';
+import { People } from '../columns/money.tsx';
 import type { Page } from '../columns/trail.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -22,6 +23,7 @@ import { useGlassStand } from '../glass/way-back.ts';
 import type { Visit } from '../../base/house.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
+import { putAs } from './elsewhere.ts';
 import { MyCode } from './my-code.tsx';
 import { PayLine, PhoneAsks } from './lines.tsx';
 import { fullDay, meansOf, openSays } from './words.ts';
@@ -1303,11 +1305,28 @@ describe('there is no wrong field', () => {
       'DE89 3704 0044 0532 0130 00',
       'Pay to: A\nIBAN: B',
     ]);
+    // An amount is no code, however many digits it has.
+    for (const sum of ['123456.00', '$1,250,000', 'IDR 1.250.000']) expect(putAs(sum)).toBe(null);
     // What something is for may say anything.
     await paste('[data-field="note"]', 'https://elsewhere.test/pay/1');
     expect(line).toHaveBeenCalledTimes(4);
     await paste(NAME, `${location.origin}/my/pay/to/test_zoe`);
     expect(box.querySelector<HTMLInputElement>(NAME)!.value).toBe('test_zoe');
     await vi.waitFor(() => expect(find).toHaveBeenCalledWith('test_zoe'));
+  });
+  // Catches: 0.5 ETH that becomes $0.50, or 500 of a cheap coin that becomes $500, because a name was written where an address is asked for.
+  test.each([
+    [undefined, { amount: '0.5' }],
+    ['USDC', { amount: '0.5' }],
+    ['ETH', {}],
+  ])('a name in the field for an address is paid in dollars, and %s brings along %o', async (asset, brings) => {
+    await show(plugOf(payOf({})), <People {...(asset ? { asset } : {})} amount="0.5" />);
+    const to = box.querySelector<HTMLInputElement>('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(to, '@test_ana');
+      to.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    });
+    await press('Pay @test_ana');
+    expect(opened.at(-1)).toEqual({ k: 'pay', names: ['test_ana'], ...brings });
   });
 });
