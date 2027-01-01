@@ -88,10 +88,10 @@ function trading(get: Get): Answer<Trading> {
   const reads = [account.summary(get), account.balances(get), account.heldPositions(get), account.lending(get)] as const;
   return all(reads, (now, balances, held, lending): Trading => {
     const { rows, dollars, lends } = liesIn(now, balances, lending);
-    const beside = (of: 'lent' | 'owed') =>
+    const beside = (of: 'lentOut' | 'owed') =>
       lends.flatMap((one): Coin[] => (positive(one[of]) ? [{ asset: coinName(one.asset), amount: one[of], sure: true }] : []));
     const owedThere = beside('owed');
-    const [lent, owes] = [beside('lent'), owedThere.filter((one) => one.asset !== 'USDC')];
+    const [lent, owes] = [beside('lentOut'), owedThere.filter((one) => one.asset !== 'USDC')];
     const interest = str(sumOf(lends.filter((one) => isDollar(coinName(one.asset))).map((one) => dec(one.interest) ?? ZERO)));
     // the exchange counts the open result in the account's worth, and not always in the balance beside it
     const coins = rows.map((one): Coin => ({

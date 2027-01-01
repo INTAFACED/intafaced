@@ -471,7 +471,7 @@ export const venueLendingSchema = z
     z.object({
       asset: z.string().min(1),
       total: signedDecimalSchema,
-      lent: decimalSchema,
+      lentOut: decimalSchema,
       owed: decimalSchema,
       interest: signedDecimalSchema,
     }),

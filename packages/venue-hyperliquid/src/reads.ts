@@ -2031,7 +2031,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    *
    * The list of moves names every loan and is read anyway for what came and left, so whoever never had one costs no question more.
    */
-  async lending(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>> {
+  async lentAndOwed(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>> {
     const user = this.user(account);
     const { entries, askedAt } = await this.ledgerUpdates(user);
     if (!entries.some((entry) => obj(obj(entry, 'ledger update').delta, 'ledger delta').type === 'borrowLend'))
@@ -2068,7 +2068,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   private async lentCoins(spot: { [key: string]: Json }, loans: ReadonlyMap<number, HlLoan>): Promise<readonly UserVenueLentCoin[]> {
-    const nothing = { total: ZERO, lent: ZERO, owed: ZERO, interest: ZERO };
+    const nothing = { total: ZERO, lentOut: ZERO, owed: ZERO, interest: ZERO };
     const coins = new Map<string, UserVenueLentCoin>();
     for (const raw of arr(spot.balances, 'spot balances')) {
       const row = obj(raw, 'spot balance');
@@ -2081,7 +2081,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const asset = tokenNames.get(token);
       if (asset === undefined) throw refusal(this.venue.id, 'venue_down', `a loan in the token ${token}, which the venue does not list`);
       const interest = sub(sub(supply.value, supply.basis), sub(borrow.value, borrow.basis));
-      coins.set(asset, { ...(coins.get(asset) ?? { ...nothing, asset }), lent: supply.value, owed: borrow.value, interest });
+      coins.set(asset, { ...(coins.get(asset) ?? { ...nothing, asset }), lentOut: supply.value, owed: borrow.value, interest });
     }
     return [...coins.values()].sort((a, b) => a.asset.localeCompare(b.asset));
   }
@@ -2299,7 +2299,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * without a `token`) raises the account's worth and not its own result, so it has to be told. What a new coin gives out (`spotGenesis`) comes
    * before its first trade: the exchange counts it for nothing then, and all it is worth later as result. It is below zero for who put dollars
    * into it, and zero for who got none. With `borrowLend` something is lent out and comes back with its interest in `amount`, or is borrowed and
-   * paid back with it, and `interest` is what of it is: no balance here has what is lent, or takes off what is owed (`lending`). `accountActivationGas` and the two auctions are costs.
+   * paid back with it, and `interest` is what of it is: no balance here has what is lent, or takes off what is owed (`lentAndOwed`). `accountActivationGas` and the two auctions are costs.
    * Left out: `activateDexAbstraction`, which brings what lay in a separate futures account to the rest of the same account (worth and result
    * stay as they were), and `reserveRequestWeight`, which the account's own result counts already. Read on public accounts on 27 Dec 2026; of
    * the costs only the shapes are published, and none was seen there.

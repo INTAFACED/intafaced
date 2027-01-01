@@ -203,7 +203,7 @@ export function walletReader(
         } else if (read === 'ownMoves') {
           value = await reads.ownMoves(account);
         } else if (read === 'lending') {
-          value = await reads.lending(account);
+          value = await reads.lentAndOwed(account);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);

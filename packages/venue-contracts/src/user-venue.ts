@@ -1289,14 +1289,14 @@ export interface UserVenueLoan {
 
 /**
  * One coin of an account that lends out at the venue or borrowed there. All of it is of one moment, because the venue tells what lies in an account and
- * what it lends and owes in two answers: theirs is `total` and `lent` less `owed`.
+ * what it lends and owes in two answers: theirs is `total` and `lentOut` less `owed`.
  */
 export interface UserVenueLentCoin {
   readonly asset: string;
   /** What lies in the account. What was borrowed lies in it, and what is lent out doesn't. */
   readonly total: Amount;
   /** What is lent out, and what is owed, each with its interest until now. */
-  readonly lent: Amount;
+  readonly lentOut: Amount;
   readonly owed: Amount;
   /** What of the two is interest that no move has told yet: below zero where the debt costs more than the lending brings. */
   readonly interest: Amount;
@@ -2078,7 +2078,7 @@ export interface UserVenue {
    * Every coin of an account that ever lent or borrowed here. Null: it never did, or its balances count both already. Where the two answers can't be brought
    * to one moment it is refused, and never told without one of them.
    */
-  lending?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>>;
+  lentAndOwed?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>>;
   staking?(): Promise<AsOf<UserVenueStaking>>;
   stakingAccount?(account: UserVenueAccount): Promise<AsOf<UserVenueStakingAccount>>;
 

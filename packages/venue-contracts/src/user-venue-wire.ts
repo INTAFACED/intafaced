@@ -161,7 +161,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'room',
   'fall',
   // what an account lends out at the venue
-  'lent',
+  'lentOut',
   'interest',
 ]);
 

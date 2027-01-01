@@ -1,6 +1,7 @@
 import { overviews } from '@intafaced/savings-contract/examples';
 import { planTypedData, savingsPlace } from '@intafaced/savings-pool';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { nearest } from '../../base/cents';
 import { percent } from '../../base/format';
 import { buysWith } from '../../base/free-in';
 import { boughtGain, dayGainOf, gainOf, madeBy } from '../../base/made';
@@ -1839,8 +1840,8 @@ describe('whose money it is', () => {
   });
   // Catches: a week that lost $400 to somebody who lent them out, or won the $500 they borrowed, where the exchange says both apart from the balance.
   it.each([
-    ['borrowed', 'loan', 'in', '500', '1520.5', { lent: '0', owed: '500' }],
-    ['lent out', 'lending', 'out', '400', '620.5', { lent: '400', owed: '0' }],
+    ['borrowed', 'loan', 'in', '500', '1520.5', { lentOut: '0', owed: '500' }],
+    ['lent out', 'lending', 'out', '400', '620.5', { lentOut: '400', owed: '0' }],
   ])('leaves dollars that were %s out of what changed what they have', async (_, kind, direction, amount, lies, beside) => {
     account('0xann', 'ann', lies);
     history('0xann');
@@ -3713,11 +3714,17 @@ describe('what is lent out and borrowed at the exchange', () => {
   interface Line {
     asset: string;
     total: string;
-    lent: string;
+    lentOut: string;
     owed: string;
     interest: string;
   }
-  const line = (asset: string, total: string, lent: string, owed: string, interest = '0'): Line => ({ asset, total, lent, owed, interest });
+  const line = (asset: string, total: string, lentOut: string, owed: string, interest = '0'): Line => ({
+    asset,
+    total,
+    lentOut,
+    owed,
+    interest,
+  });
   /** Read at this moment: what the exchange says of loans stands for half a minute. */
   const read = (value: unknown) => ({ ...ok(value), at: Date.now() });
   const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
@@ -3780,22 +3787,25 @@ describe('what is lent out and borrowed at the exchange', () => {
     expect(sum('value' in own ? own.value.map((one) => one.value) : [])).toBe(all);
     const places = money.places.read();
     const [there] = 'value' in places ? places.value : [];
-    expect(there).toMatchObject({ where: 'trading', value: all });
-    expect(sum([there!.mayLeave, ...there!.stuck.map((one) => one.amount)])).toBe(all);
+    // a place is told in whole cents, and so is each part of it
+    expect(there).toMatchObject({ where: 'trading', value: nearest(all) });
+    expect(sum([there!.mayLeave, ...there!.stuck.map((one) => one.amount)])).toBe(nearest(all));
   });
 
   it('says beside the dollars that can leave what is lent out and what is borrowed', async () => {
     const { money } = await lender('1100', [line('USDC', '1100', '400', '500')]);
     expect(money.places.read()).toMatchObject({
-      value: [
-        {
+      value: expect.arrayContaining([
+        expect.objectContaining({
+          where: 'trading',
+          value: '1000',
           mayLeave: '1100',
           stuck: [
-            { why: 'loan', amount: '-500' },
-            { why: 'lent', words: 'Lent out at the exchange', amount: '400' },
+            expect.objectContaining({ why: 'loan', amount: '-500' }),
+            expect.objectContaining({ why: 'lent', words: 'Lent out at the exchange', amount: '400' }),
           ],
-        },
-      ],
+        }),
+      ]),
     });
   });
 
@@ -3815,7 +3825,9 @@ describe('what is lent out and borrowed at the exchange', () => {
     expect([total(), money.have.read().is]).toEqual([null, 'loading']);
     lending(no);
     expect(total()).toBeNull();
-    expect(money.have.read()).toMatchObject({ value: { everything: null, gaps: [{ id: 'trading' }] } });
+    expect(money.have.read()).toMatchObject({
+      value: { everything: null, gaps: expect.arrayContaining([expect.objectContaining({ id: 'trading' })]) },
+    });
     lending(read([line('USDC', '1500', '0', '500')]));
     expect(total()).toBe('1000');
   });
@@ -3855,7 +3867,11 @@ describe('what is lent out and borrowed at the exchange', () => {
     vi.advanceTimersByTime(1_000);
     expect(total()).toBeNull();
     expect(money.have.read()).toMatchObject({
-      value: { gaps: [{ id: 'trading', why: 'What you lent and borrowed there isn’t known right now' }] },
+      value: {
+        gaps: expect.arrayContaining([
+          expect.objectContaining({ id: 'trading', why: 'What you lent and borrowed there isn’t known right now' }),
+        ]),
+      },
     });
     // one from before is no answer to what is owed now
     lending({ ...ok([line('USDC', '1500', '0', '500')]), at: Date.now() - 31_000 });

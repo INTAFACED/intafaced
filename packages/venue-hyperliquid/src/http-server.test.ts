@@ -452,8 +452,8 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     const read = async () => {
       const [status, body] = await post(venue, '/lending', { account: RECORDED_ORDER_ACCOUNT });
       expect(status).toBe(200);
-      const { value } = body as { value: { asset: string; total: string; lent: string; owed: string; interest: string }[] | null };
-      return value?.map((one) => [one.asset, one.total, one.lent, one.owed, one.interest]) ?? null;
+      const { value } = body as { value: { asset: string; total: string; lentOut: string; owed: string; interest: string }[] | null };
+      return value?.map((one) => [one.asset, one.total, one.lentOut, one.owed, one.interest]) ?? null;
     };
     return { venue, read, asked };
   };
@@ -512,9 +512,9 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
 
     // where the two can't be brought together, or one of them doesn't come, it is refused and never told without it
     const restless = lender({ loans: ['100.0', '200.0', '300.0', '400.0', '500.0'].map((basis) => owes(basis)), cash: ['1500.0'] });
-    await expect(restless.venue.lending(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('the loans changed each time');
+    await expect(restless.venue.lentAndOwed(RECORDED_ORDER_ACCOUNT)).rejects.toThrow('the loans changed each time');
     for (const bad of [undefined, [[999, { borrow: lies('5.0'), supply: lies('0.0') }]], [[0, { borrow: lies('5.0') }]]])
-      await expect(lender({ loans: [bad], cash: ['1500.0'] }).venue.lending(RECORDED_ORDER_ACCOUNT)).rejects.toThrow();
+      await expect(lender({ loans: [bad], cash: ['1500.0'] }).venue.lentAndOwed(RECORDED_ORDER_ACCOUNT)).rejects.toThrow();
   });
 
   // Catches: "not known" for good after a move to a sub-account or a vault (#17004), the leader's part of a vault counted as money that
