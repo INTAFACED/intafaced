@@ -1,8 +1,8 @@
 const r = [];
-t = await home('phone');
-await page.keyboard.press('Escape');
-r.push((await t.out(9263.07).catch(e=>e.message)).slice(0,500));
-await t.go('/money'); await page.waitForTimeout(3000);
-r.push((await page.locator('body').innerText()).match(/Everything you have[\s\S]{0,900}/)?.[0]);
-await t.snap('phone-money3');
+t = await home('laptop').catch(async()=>await open('laptop'));
+await t.go('/money');
+await page.locator('button:has-text("BTC buy45000")').click();
+await page.waitForTimeout(2000);
+r.push((await kit.pressable(page)).slice(0,300));
+r.push((await page.locator('body').innerText()).match(/[\s\S]{0,200}Cancel[\s\S]{0,200}/)?.[0]);
 return r;
