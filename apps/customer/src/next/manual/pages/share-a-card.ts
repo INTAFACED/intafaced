@@ -31,14 +31,14 @@ export default {
             'Press **Share card**. It is ready within a minute, here and with them.',
           ],
         },
-        'They need an account here with a wallet and a name. Money in their wallet isn’t needed.',
+        'They need an account here, and in it **Others can find me by it** has to be on, beside their name. Their own wallet can be empty.',
       ],
     },
     {
       title: 'They pay with it',
       has: [
         'They scan the code of a shop that sells with INTAFACED, and choose your card under **Pay with**. The day starts again at midnight UTC.',
-        'If it costs more than what is left today, they can ask you. You find the question on Home and in **Card**: hold to pay it, or press **No**. You have a few minutes, and no answer is a no. What you allow this way doesn’t use up the day.',
+        'If it costs more than what is left today, you are asked first. The question stands on Home and in **Card**: hold to pay it, or press **No**. Without an answer within 5 minutes nothing is paid. What you allow this way doesn’t use up the day.',
       ],
     },
     {
@@ -47,7 +47,7 @@ export default {
         {
           ways: [
             ['They see', 'Your name, the limit, what is left today, and what they paid with this card.'],
-            ['They don’t see', 'Your balance, your trades, or your other cards.'],
+            ['They don’t see', 'Your balance, your trades, or your other cards. The app shows them nothing else of yours.'],
             ['You see', 'Every purchase: the shop, the amount and the time. Press the card in **Card**.'],
           ],
         },
@@ -56,7 +56,7 @@ export default {
     {
       title: 'End it',
       has: [
-        'Press the card under **Cards you share**, then the button that says Stop and their name. It ends at once, without asking again. To change the limit, end it and share a new one.',
+        'Press the card under **Cards you share**, then the button that says Stop and their name. It ends at once, without asking you if you are sure. To change the limit, end it and share a new one.',
       ],
     },
     {
@@ -64,11 +64,14 @@ export default {
       has: [
         {
           facts: [
-            ['Freezing your own card doesn’t stop it.', 'End the shared one too, or freeze [the whole account](protected).'],
+            [
+              'Freezing your own card doesn’t stop it.',
+              'End the shared one too. If you freeze [the whole account](protected), nobody can pay with it.',
+            ],
             ['Money back goes to you.', 'If a shop returns a purchase, it lands in your wallet. They aren’t told.'],
             [
               'It uses your own limit for a day.',
-              'The whole daily limit of a shared card counts in [what can leave](what-can-leave), every day, also if they buy nothing.',
+              'The whole daily limit of a shared card counts in [what can leave](what-can-leave) as long as the card is open, also if they buy nothing.',
             ],
             ['20 cards can be open at a time.', 'Single-use cards count too.'],
           ],
@@ -76,6 +79,6 @@ export default {
       ],
     },
   ],
-  act: { words: 'Open Card', desktop: { room: 'more', part: 'card' }, phone: { room: 'more', part: 'card' } },
+  act: { words: 'Share a card', desktop: { room: 'more', part: 'card/share' }, phone: { room: 'more', part: 'card/share' } },
   next: ['card', 'what-can-leave', 'pay'],
 } satisfies Page;
