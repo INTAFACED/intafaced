@@ -1,7 +1,4 @@
-const ph = await home('phone'); const p = ph.page; globalThis.ph = ph;
-await ph.go('/money');
-await p.getByRole('tab', { name: 'Home' }).click(); await p.waitForTimeout(1000);
-const e = p.getByRole('button', { name: /Everything you can do/ }); await e.first().click(); await p.waitForTimeout(800);
-await p.getByRole('button', { name: /^Savings/ }).first().click(); await p.waitForTimeout(5000);
+const ph = globalThis.ph || await home('phone'); const p = ph.page; globalThis.ph = ph;
+await p.getByRole('button', { name: /^Savings Dollars/ }).click(); await p.waitForTimeout(5000);
 await ph.snap('savings-phone');
 return JSON.stringify({ text: (await p.locator('body').innerText()).slice(0, 2000), press: (await kit.pressable(p)).slice(-1500) }, null, 1);
