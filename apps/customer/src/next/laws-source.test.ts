@@ -3167,6 +3167,7 @@ live/pay/index.ts
   =waitingFor → waits
   =who → to
   =withSavingsNow → worth | keep
+  A payment to @# → to
   Another payment to @# came up just now. Nothin → to
   Shared bill .includeMe → total
   Shared bill .shares → from
@@ -3174,9 +3175,11 @@ live/pay/index.ts
   This is your own link. Your wallet isn’t ready yet. Once it  .from → from
   You can pay with # now, your savings includ → most
   Your wallet has #. → most
+  alone() request#2 → add#0:name
   ask() → from
   createPay() → made
   go() → add#0:id
+  intafaced.paying.#.## → to
   lookForCut() valueOf#0 → made
   review() → add#0:id
   settle() → waits
@@ -11833,10 +11836,11 @@ live/orders/plans.ts → 0 | 3
 live/orders/record.ts → 1 | 0
 live/orders/rules.ts → 4 | 11
 live/orders/words.ts → 0 | 4
-live/pay/index.ts → 28 | 13
+live/pay/index.ts → 29 | 13
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 4
+live/pay/pay.feature.ts → 0 | 1
 live/pay/words.ts → 0 | 8
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0

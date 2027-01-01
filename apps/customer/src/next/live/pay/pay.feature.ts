@@ -16,6 +16,7 @@ export default {
   never: [
     'The wallet signs exactly what was read.',
     'One form pays once, however often pressed.',
+    'Two tabs of one browser never both ask the wallet for the same payment.',
     'While a signed payment can still go out, nothing says no money left.',
     'A link’s secret stays behind the #.',
     'What fell due in a freeze goes only with a new yes.',
