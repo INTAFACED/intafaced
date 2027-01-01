@@ -1,5 +1,0 @@
-await page.getByRole('button', { name: /^0x1111…1111/ }).click(); await page.waitForTimeout(2000);
-await page.getByRole('textbox', { name: 'Amount $' }).fill('130'); await page.waitForTimeout(4000);
-await page.getByRole('textbox', { name: 'Amount $' }).scrollIntoViewIfNeeded(); await t.snap('neg-again');
-const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return s.slice(s.indexOf('may leave your wallet')-100, s.indexOf('may leave your wallet')+500);
