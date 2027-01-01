@@ -1,16 +1,15 @@
 const q=ph.page; const out=[];
-await q.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{});
-if(!(await q.getByRole('button',{name:'Ladder',exact:true}).filter({visible:true}).count())){ await q.getByRole('button',{name:/^Short|^Long/}).first().click({timeout:3000}).catch(()=>{}); await ph.draws(12); }
-await q.getByRole('button',{name:'Start again'}).click({timeout:2000}).catch(()=>{}); await ph.draws(8);
+for(let i=0;i<4;i++){ await q.getByRole('button',{name:'Close this page'}).last().click({timeout:1500}).catch(()=>{}); await ph.draws(8); }
+await q.getByRole('button',{name:'Markets',exact:true}).click().catch(()=>{}); await ph.draws(10);
+await q.getByRole('button',{name:/^Dogecoin/}).first().click(); await ph.draws(12);
+await q.getByRole('button',{name:/^Long/}).first().click(); await ph.draws(15);
 await q.getByRole('button',{name:'Stop',exact:true}).click(); await ph.draws(10);
-const trig=q.getByRole('textbox',{name:/Trigger|Stop price|When|price/i}).filter({visible:true}).first();
-out.push(await trig.getAttribute('aria-label')+' = '+await trig.inputValue());
-const row=q.getByRole('button',{name:/^Bid /}).filter({visible:true}).nth(5);
+out.push((await q.locator('[role=dialog]').last().locator('input:visible').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')+'='+e.value))).join(', '));
+const row=q.getByRole('button',{name:/^Ask /}).filter({visible:true}).nth(5);
 const box=await row.boundingBox(); out.push('row '+(await row.getAttribute('aria-label')));
 const n0=(await kit.venueBook(ph.user)).orders.length;
-await q.mouse.move(box.x+30,box.y+box.height/2); await q.mouse.down(); await new Promise(r=>setTimeout(r,700)); await ph.draws(15);
-await ph.snap('g20-held'); await q.mouse.move(box.x+30,box.y+box.height*3.5,{steps:6}); await ph.draws(12); await ph.snap('g21-slid'); await q.mouse.up(); await ph.draws(12);
-out.push('after slide '+await trig.inputValue()+' orders '+n0+'->'+(await kit.venueBook(ph.user)).orders.length);
+await q.mouse.move(box.x+30,box.y+box.height/2); await q.mouse.down(); await new Promise(r=>setTimeout(r,800)); await ph.draws(15);
+await ph.snap('g20-held'); await q.mouse.move(box.x+30,box.y+box.height*2.5,{steps:6}); await ph.draws(12); await ph.snap('g21-slid'); await q.mouse.up(); await ph.draws(12);
+out.push('after slide '+(await q.locator('[role=dialog]').last().locator('input:visible').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')+'='+e.value))).join(', ')+' orders '+n0+'->'+(await kit.venueBook(ph.user)).orders.length);
 await q.getByRole('button',{name:'Put the book on the right'}).click(); await ph.draws(12); await ph.snap('g22-lefthand');
-out.push(JSON.stringify(await kit.pressable(q)).slice(0,200));
 return out.join('\n');
