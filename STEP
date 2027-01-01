@@ -1,6 +1,12 @@
-print(await t.ask('daily limit'));
-await page.keyboard.press('Enter');
-await page.waitForTimeout(4000);
-print(page.url());
-print((await page.locator('main, [role=dialog]').allInnerTexts()).join('\n---\n').slice(0, 2500));
-await t.snap('limits');
+await t.safe(8000);
+const sizes = { laptop: t, phone: await home('phone') };
+for (const [name, one] of Object.entries(sizes)) {
+  for (const room of ['/home', '/money', '/pay']) {
+    await one.go(room);
+    await one.page.waitForTimeout(3500);
+    const text = (await one.page.locator('body').innerText()).replace(/\s+/g, ' ');
+    const hits = [...text.matchAll(/(Dollars in your wallet \S+|You can spend( now)? \S+|[^.]{0,20}is there in all\.[^.]*\.\d\d[^.]*|\S+ (has left the exchange|is outside trading)[^.]*\.\d\d[^.]*short|Your safe money is \S+ short|[^ ]* of (it|your safe money) is still in trading|\S+ arrives|Move \S+ out|Dollars in trading \S+|All (of it is )?in your wallet)/g)].map((m) => m[0]);
+    print(name, room, JSON.stringify([...new Set(hits)]));
+    await one.snap(`${name}-${room.slice(1)}`);
+  }
+}
