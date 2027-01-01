@@ -1,21 +1,5 @@
-const lim = async (words) => {
-  const where = page.url();
-  await page.keyboard.press('Control+k');
-  const box = page.getByRole('dialog', { name: 'Search and do anything' });
-  await box.getByRole('combobox').fill(words);
-  await kit.wait(1500);
-  const o = box.getByRole('option').first();
-  const said = await o.innerText();
-  await o.click();
-  await kit.wait(1500);
-  const yes = box.getByRole('button', { name: /^(Set it|Stop new trades)/ });
-  await yes.click({ delay: 1300 });
-  await kit.wait(3000);
-  return said;
-};
-await page.keyboard.press('Escape');
-await kit.wait(1500);
-print(await lim('day limit 30'));
+const sq = async (l) => (await l.innerText()).replace(/\s+/g, ' ');
+const line = async (p = page) => { for (const s of await p.locator('.one-line-pane, .after.oneLine').all()) if (await kit.vis(s)) return (await s.innerText()).replace(/\s+/g, ' '); return 'SILENT'; };
 const ph = await home('phone');
-print((await ph.go('/')) ?? '');
-await ph.snap('p-limit');
+const p = ph.page ?? page;
+print(Object.keys(ph).join(' '));
