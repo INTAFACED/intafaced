@@ -11,7 +11,7 @@ import { kill, sql, takeAway } from './bad-day.mjs';
 import { dollars, exchangeId, record, sum, there, units } from './day-there.mjs';
 import { phones } from './phone.mjs';
 import { OUTSIDE as KEPT } from './settings.mjs';
-import { ROOT, healthy, onHost, pause, run, services, weight } from './stack.mjs';
+import { ROOT, compose, healthy, onHost, pause, run, services, weight } from './stack.mjs';
 
 const OUTSIDE = ['outside', 'mail', 'chain'];
 const { generatePrivateKey, privateKeyToAccount } = createRequire(new URL('../../apps/customer/package.json', import.meta.url))(
@@ -40,6 +40,12 @@ export function daySettings({ env, own }) {
     // Our exchange outside is one process on the same clock. The real one has many, and its figures stay as they are.
     VENUE_LAG_MS: '5000',
     DEEP_READ_MS: '15000',
+  });
+  // The day's hours are minutes here, so our fee is read at a faster pace than the real exchange lets one address ask: three accounts a minute.
+  Object.assign((own['svc-trade'] ??= {}), {
+    TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: '60',
+    TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '60',
+    TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '30000',
   });
 }
 
@@ -78,7 +84,7 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
   for (const symbol of ['BTC-PERP', 'ETH-PERP']) await there('/exchange/test/set-depth', { symbol, dollars: 100_000 });
   if (!(await there('/market/play', { from: begins })).ok) throw new Error(`the market does not begin at ${begins}`);
   const opened = Date.now();
-  const got = { came: [], trades: [], asked: [], outs: [], spreads: [], trouble: [] };
+  const got = { came: [], trades: [], asked: [], outs: [], spreads: [], trouble: [], again: [] };
   const answers = new Map();
   const work = new Worker(new URL('./day-people.mjs', import.meta.url), {
     workerData: { ca, people: many, seed, minutes, invite: head.code },
@@ -91,6 +97,7 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
     else if (one.asked) got.asked.push(one);
     else if (one.out) got.outs.push({ ...one.out, ms: one.ms });
     else if (one.spread) got.spreads.push(one.spread);
+    else if (one.again) got.again.push(one.again);
     else if (one.trouble) {
       got.trouble.push({ ...one, at: Date.now() });
       console.log(`  somebody can't get on (${one.kind ?? one.owner}): ${one.trouble.slice(0, 400)}`);
@@ -126,7 +133,8 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
   await pause(3_000);
   const down = await healthy(lasting, 80, { patient: true });
   for (const one of down) fail(`${one.name} did not come back after svc-trade died: ${JSON.stringify(one)}`);
-  await tell(`svc-trade died in the middle of it and was healthy again after ${s(Date.now() - died)}`);
+  const healed = Date.now();
+  await tell(`svc-trade died in the middle of it and was healthy again after ${s(healed - died)}`);
 
   await until(MACHINE_DIES);
   const lost = Date.now();
@@ -151,7 +159,12 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
   await tell(
     `the market stands still at the end of the crash; whoever wanted their money out has asked for it (${got.outs.length} in all)`,
   );
-  const after = got.trouble.filter((one) => one.at < lost || one.at > back + 60_000);
+  // Somebody who asks in the seconds without trading, or while the machine is gone, gets no answer. Anywhere else that is a fault.
+  const away = (at) => (at >= died && at < healed + 15_000) || (at >= lost && at < back + 60_000);
+  const after = got.trouble.filter((one) => !away(one.at));
+  const unheard = got.trouble.length - after.length;
+  if (unheard) note(`${unheard} times somebody got no answer while trading or the whole machine was away, and every time it was said`);
+  if (got.again.length) note(`${got.again.length} people had to confirm their withdrawal a second time, because their sign-in had changed`);
   for (const words of new Set(after.map((one) => one.trouble.replace(/0x[0-9a-f]+/g, '…').slice(0, 300))))
     fail(`somebody could not get on: ${words}`);
 
@@ -172,6 +185,7 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
       `${strangers.asked} times somebody asked for another person's trades, money or group, or for their money itself: nobody got anything`,
     );
   await ourFee({ got, head, note, fail });
+  await planted({ got, moved, lost, back, note, fail });
   for (const one of heard.filter((one) => one.broken)) fail(`a push that ${one.phone} could not open: ${one.broken}`);
   if (heard.some((one) => one.phone.endsWith('signed out'))) fail('a phone that was signed out rang');
   note(`what the founders' phones said all day: ${[...new Set(heard.map((one) => `"${one.title}"`))].join(', ') || 'nothing'}`);
@@ -389,11 +403,11 @@ async function everyScreen({ ask, got, note, fail }) {
     note(`the screens of all ${got.came.length} people say exactly what the exchange holds: trades, orders, their history and their money`);
 }
 
-async function everyCent({ got, note, fail }) {
+async function everyCent({ got, note, fail, without = null }) {
   let wrong = 0;
   let all = 0n;
   for (const { owner } of got.came) {
-    const fills = await record(owner, '/fills', { since: new Date(0).toISOString() });
+    const fills = (await record(owner, '/fills', { since: new Date(0).toISOString() })).slice(owner === without ? 1 : 0);
     const [{ equity }, open] = [await record(owner, '/account-summary'), await record(owner, '/positions')];
     const left = await record(owner, '/departures');
     const paid = await record(owner, '/funding-payments', { since: new Date(0).toISOString() });
@@ -405,7 +419,8 @@ async function everyCent({ got, note, fail }) {
       sum(fills.map((one) => one.builderFee)) +
       sum(open.map((one) => one.unrealisedPnl)) +
       sum(paid.map((one) => one.amount)) -
-      sum(left.map((one) => one.amount));
+      sum(left.map((one) => one.amount)) -
+      sum(left.map((one) => one.accountFee ?? '0'));
     all += units(equity);
     if (units(equity) !== should) {
       wrong += 1;
@@ -424,7 +439,7 @@ async function everyCent({ got, note, fail }) {
 async function nothingTwice({ got, note, fail }) {
   const venue = await exchangeId();
   const idOf = (key) => `0x${createHash('sha256').update(`${venue}\0${key}`).digest('hex').slice(0, 32)}`;
-  let [wrong, orders, unanswered] = [0, 0, 0];
+  let [wrong, orders, unanswered, unsent] = [0, 0, 0, 0];
   for (const { owner, kind } of got.came) {
     const ids = (await record(owner, '/order-history')).map(({ order }) => order.venueClientOrderId);
     orders += ids.length;
@@ -435,11 +450,13 @@ async function nothingTwice({ got, note, fail }) {
       const keys = trade?.exits.length ? [`${one.key}:entry`, ...trade.exits.map((each) => each.key)] : [one.key];
       for (const key of keys) known.set(idOf(key), key);
       const times = ids.filter((id) => id === idOf(keys[0])).length;
-      if (one.lost) unanswered += 1;
-      if (times > 1 || (!one.lost && times !== (one.outcome.accepted ? 1 : 0))) {
+      if (one.lost && one.sent) unanswered += 1;
+      if (one.lost && !one.sent) unsent += 1;
+      const should = one.lost ? (one.sent ? times : 0) : one.outcome.accepted ? 1 : 0;
+      if (times > 1 || times !== should) {
         wrong += 1;
         fail(
-          `${keys[0]} was ${one.lost ? 'never answered' : one.outcome.accepted ? 'accepted' : `refused (${one.outcome.refusal?.code})`}, and the exchange has it ${times} times`,
+          `${keys[0]} was ${one.lost ? (one.sent ? 'never answered' : 'never sent') : one.outcome.accepted ? 'accepted' : `refused (${one.outcome.refusal?.code})`}, and the exchange has it ${times} times`,
         );
       }
     }
@@ -453,7 +470,7 @@ async function nothingTwice({ got, note, fail }) {
   }
   if (!wrong)
     note(
-      `${orders} orders are at the exchange, each once and each asked for; ${unanswered} presses while the machine was gone ended without an answer, and none of them went out twice`,
+      `${orders} orders are at the exchange, each once and each asked for; ${unanswered} presses ended without an answer and none of them went out twice; ${unsent} were refused or given up before anything was sent, and none of those is there`,
     );
 }
 
@@ -515,6 +532,50 @@ async function told({ stops, note, fail, back }) {
     );
 }
 
+const booked = () =>
+  sum(
+    sql(
+      `SELECT e.amount FROM ledger.ledger_entries e JOIN ledger.ledger_tx t ON t.id = e.tx_id WHERE t.reason = 'trade.builder_fee.earned' AND e.direction = 'credit'`,
+    ).flat(),
+  );
+
+/** The same questions once more with a mistake planted for each. One that doesn't see its mistake is worth nothing. */
+async function planted({ got, moved, lost, back, note, fail }) {
+  const quiet = () => {};
+  const sees = async (what, words, look) => {
+    const said = [];
+    await look((one) => said.push(one));
+    if (!said.some((one) => one.includes(words))) fail(`planted, and nobody saw it: ${what}`);
+    return what;
+  };
+  const people = new Set(got.came.filter((one) => one.kind !== 'spread').map((one) => one.owner));
+  const real = got.asked.find((one) => one.outcome?.accepted && people.has(one.owner));
+  const fired = got.trades.find((one) => one.accepted && one.trade.exits.some((each) => each.role === 'stop_loss' && !each.trail));
+  const before = booked();
+  const seen = [
+    await sees('an order that nobody asked for', 'never asked for', (say) =>
+      nothingTwice({ got: { ...got, asked: got.asked.filter((one) => one !== real) }, note: quiet, fail: say }),
+    ),
+    await sees('an order that got lost', 'the exchange has it 0 times', (say) =>
+      nothingTwice({ got: { ...got, asked: [...got.asked, { ...real, key: `${real.key}:lost` }] }, note: quiet, fail: say }),
+    ),
+    await sees("one fill missing in a person's day", 'adds up to', (say) =>
+      everyCent({ got: { ...got, came: got.came.filter((one) => one.owner === real.owner) }, note: quiet, fail: say, without: real.owner }),
+    ),
+    await sees('a stop that is not where it was asked for', 'is not at the exchange', (say) => {
+      const exits = fired.trade.exits.map((one) => ({ ...one, key: `${one.key}:lost` }));
+      const trades = [{ ...fired, trade: { ...fired.trade, exits } }];
+      return everyStop({ got: { ...got, trades, spreads: [] }, moved, lost, back, note: quiet, fail: say });
+    }),
+  ];
+  // The last one changes the ledger itself, so nothing is asked after it.
+  sql(
+    `SET session_replication_role = replica; DELETE FROM ledger.ledger_entries WHERE tx_id = (SELECT id FROM ledger.ledger_tx WHERE reason = 'trade.builder_fee.earned' ORDER BY seq LIMIT 1);`,
+  );
+  if (booked() === before) fail('planted, and nobody saw it: a fee lost from our ledger');
+  else note(`planted, and each was seen: ${[...seen, 'a fee lost from our ledger'].join(', ')}`);
+}
+
 async function ourFee({ got, head, note, fail }) {
   let whole = 0n;
   for (const { owner } of got.came)
@@ -526,17 +587,16 @@ async function ourFee({ got, head, note, fail }) {
   const [ours, theirs] = [await totals('0x116d8f7751e72306d499dd61ae826e46a726c632'), await totals(head.owner)];
   if (ours + theirs !== whole)
     fail(`the exchange took ${dollars(whole)} in our name and gave ${dollars(ours)} to us and ${dollars(theirs)} to the leader`);
-  const booked = () =>
-    sum(
-      sql(
-        `SELECT e.amount FROM ledger.ledger_entries e JOIN ledger.ledger_tx t ON t.id = e.tx_id WHERE t.reason = 'trade.builder_fee.earned' AND e.direction = 'credit'`,
-      ).flat(),
-    );
-  // Our fees are read three accounts a minute, as the exchange limits what one address may ask. So the last one comes after a whole round.
+  // The last fee comes after a whole round over everybody who trades.
   const asked = Date.now();
-  while (booked() !== ours && Date.now() - asked < 50 * 60_000) await pause(5_000);
-  if (booked() !== ours) fail(`the exchange holds ${dollars(ours)} for us and our ledger says ${dollars(booked())}`);
-  else note(`our fee of ${dollars(ours)} is in the ledger to the last digit, ${s(Date.now() - asked)} after the day closed`);
+  while (booked() !== ours && Date.now() - asked < 12 * 60_000) await pause(5_000);
+  if (booked() !== ours) {
+    const lines = sql(`SELECT status, count(*), sum(amount) FROM trade.venue_builder_fees GROUP BY 1 ORDER BY 1`);
+    fail(
+      `the exchange holds ${dollars(ours)} for us and our ledger says ${dollars(booked())}; fees as trading knows them: ${lines.map((one) => one.join(' ')).join(', ')}`,
+    );
+    console.log(compose(['logs', '--no-log-prefix', '--tail', '80', 'svc-trade']).stdout);
+  } else note(`our fee of ${dollars(ours)} is in the ledger to the last digit, ${s(Date.now() - asked)} after the day closed`);
   for (const [asset, off] of sql(
     `SELECT asset_id, sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) FROM ledger.ledger_entries GROUP BY 1 HAVING sum(CASE direction WHEN 'debit' THEN amount ELSE -amount END) <> 0`,
   ))

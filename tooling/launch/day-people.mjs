@@ -6,7 +6,8 @@ import { totpNow } from '../scripts/local-founder-seed.mjs';
 import { Person } from './person.mjs';
 import { SITE } from './settings.mjs';
 import { pause } from './stack.mjs';
-import { record } from './day-there.mjs';
+import { venueBound } from '../../packages/contracts/src/venue-price.ts';
+import { decimal, record, units } from './day-there.mjs';
 
 const { ca, people: many, seed, minutes, invite } = workerData;
 setDefaultCACertificates([...getCACertificates(), ca]);
@@ -25,7 +26,10 @@ export function dice(from) {
 /** A price as the exchange takes it: five figures. */
 const figures = (price) => String(Number(Number(price).toPrecision(5)));
 const SIZE_DECIMALS = { 'BTC-PERP': 5, 'ETH-PERP': 4 };
-const WORST = 0.1; // how far a stop may cross the market (TRADE_CLOSE_SLIPPAGE_BPS in the TEST values)
+const TICK = { 'BTC-PERP': '0.1', 'ETH-PERP': '0.1' };
+/** The worst price an exit may fetch, as the review shows it: a tenth past its trigger (TRADE_CLOSE_SLIPPAGE_BPS in the TEST values), by the app's own rule. */
+const worst = (side, trigger, tick) =>
+  venueBound(side, { moved: decimal((units(trigger) * (side === 'sell' ? 9n : 11n)) / 10n), reference: trigger, tick });
 const LONGEST = 600_000;
 
 class Customer extends Person {
@@ -68,7 +72,7 @@ class Customer extends Person {
     const from = Date.now();
     const said = await this.byDesk(intent, key)
       .then(({ outcome }) => ({ outcome }))
-      .catch((err) => ({ lost: err.message }));
+      .catch((err) => ({ lost: err.message, sent: !/was not made ready/.test(err.message) }));
     tell({ asked: what, owner: this.owner, key, from, ms: Date.now() - from, ...said });
     return said;
   }
@@ -90,7 +94,7 @@ class Customer extends Person {
         ...base,
         side: side === 'buy' ? 'sell' : 'buy',
         amount: size,
-        price: figures(Number(figures(at)) * (1 - way * WORST)),
+        price: worst(side === 'buy' ? 'sell' : 'buy', figures(at), TICK[symbol]),
         reduceOnly: true,
         builderFee: null,
         clientOrderKey: `${key}:${name}`,
@@ -183,20 +187,29 @@ class Customer extends Person {
     const key = `launch:out:${this.owner}:${(this.orders += 1)}`;
     const identity = (what, input) => this.must('POST', `/api/identity/trpc/${what}`, input);
     const fields = { withdrawalKey: key, owner: this.owner, subAccount: '', asset: 'USDC', amount, destination: this.owner };
-    const { challengeId } = await identity('stepUp.begin', {
-      scope: 'trade.step_up.venue.withdraw',
-      purpose: 'venue.withdraw',
-      target: key,
-      amount,
-      fields,
-    });
-    const { stepUpApprovalId } = await identity('stepUp.complete', { challengeId, totpCode: totpNow(this.authenticator) });
-    const prepared = await this.must('POST', '/api/v1/venue/prepare', {
-      owner: this.owner,
-      signer: { role: 'owner', address: this.owner },
-      intent: { kind: 'withdraw', asset: 'USDC', amount, destination: this.owner, withdrawalKey: key },
-      actionKey: key,
-      stepUpApprovalId,
+    const confirmed = async () => {
+      const { challengeId } = await identity('stepUp.begin', {
+        scope: 'trade.step_up.venue.withdraw',
+        purpose: 'venue.withdraw',
+        target: key,
+        amount,
+        fields,
+      });
+      const { stepUpApprovalId } = await identity('stepUp.complete', { challengeId, totpCode: totpNow(this.authenticator) });
+      return this.must('POST', '/api/v1/venue/prepare', {
+        owner: this.owner,
+        signer: { role: 'owner', address: this.owner },
+        intent: { kind: 'withdraw', asset: 'USDC', amount, destination: this.owner, withdrawalKey: key },
+        actionKey: key,
+        stepUpApprovalId,
+      });
+    };
+    // A sign-in that changed in between is asked to confirm once more, as the app does. Nothing was sent by then.
+    const prepared = await confirmed().catch(async (err) => {
+      if (!err.message.includes('step_up_required')) throw err;
+      tell({ again: this.owner });
+      await pause((Math.floor(Date.now() / 30_000) + 1) * 30_000 + 500 - Date.now());
+      return confirmed();
     });
     const from = Date.now();
     const { outcome } = await this.sign(prepared, this.wallet, LONGEST);
@@ -212,7 +225,12 @@ export function crowd(from, count, window) {
   const roll = dice(from);
   const between = (low, high) => low + roll() * (high - low);
   const parts = { looks: 0.18, stop: 0.34, trail: 0.12, targets: 0.12, spread: 0.08, busy: 0.06, out: 0.06, bare: 0.04 };
-  const kinds = Object.entries(parts).flatMap(([kind, part]) => Array(Math.round(part * count)).fill(kind));
+  const kinds = [];
+  let share = 0;
+  for (const [kind, part] of Object.entries(parts)) {
+    share += part;
+    while (kinds.length < Math.round(share * count)) kinds.push(kind);
+  }
   for (let i = kinds.length - 1; i > 0; i -= 1) {
     const j = Math.floor(roll() * (i + 1));
     [kinds[i], kinds[j]] = [kinds[j], kinds[i]];
@@ -285,9 +303,18 @@ async function screens() {
       const { status, body } = await person.call('GET', `/api/v1/venue/${path}${path.includes('?') ? '&' : '?'}owner=${person.owner}`);
       return status === 200 ? (body.value ?? body) : { refused: status, body: JSON.stringify(body).slice(0, 200) };
     };
-    const [positions, open, summary, history] = await Promise.all(
-      ['positions', 'orders/open', 'account-summary', 'orders/history'].map(get),
-    );
+    const [positions, open, summary] = await Promise.all(['positions', 'orders/open', 'account-summary'].map(get));
+    // The history comes in pages, newest first, and a person can turn all of them.
+    let history = [];
+    for (let before = ''; before !== null;) {
+      const page = await get(`orders/history?limit=100${before && `&before=${before}`}`);
+      if (!page.orders) {
+        history = page;
+        break;
+      }
+      history.push(...page.orders);
+      before = page.next ?? null;
+    }
     read[person.owner] = { positions, open, summary, history };
   }
   return read;

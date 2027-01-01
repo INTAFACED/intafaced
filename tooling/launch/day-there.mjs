@@ -28,6 +28,8 @@ export const units = (text) => {
   return (String(text).startsWith('-') ? -1n : 1n) * BigInt(whole + frac.padEnd(18, '0'));
 };
 export const sum = (all) => all.reduce((total, one) => total + units(one), 0n);
+/** The other way round: the plain decimal text of an exact sum above zero. */
+export const decimal = (amount) => `${amount / 10n ** 18n}.${String(amount % 10n ** 18n).padStart(18, '0')}`.replace(/\.?0+$/, '');
 export const dollars = (amount) => {
   const size = amount < 0n ? -amount : amount;
   const text = `${size / 10n ** 18n}.${String(size % 10n ** 18n).padStart(18, '0')}`.replace(/0{1,16}$/, '');
