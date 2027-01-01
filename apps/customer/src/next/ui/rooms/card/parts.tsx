@@ -26,11 +26,11 @@ export function Can({ now }: { now: CardsNow }): JSX.Element {
     add = useMoneyRoom();
   return (
     <div className="cd-can" aria-live="polite">
-      <h2>This card can spend</h2>
+      <h2>Available to spend</h2>
       <Sum>{said.figure}</Sum>
       <p className="rk-note">
         {said.under}
-        {held && cmp(held, '0') > 0 ? ` ${cash(held)} more is set aside for shops.` : ''}
+        {held && cmp(held, '0') > 0 ? ` ${cash(held)} on hold.` : ''}
       </p>
       {poor ? (
         <button type="button" className="m-copy" onClick={add}>
@@ -43,16 +43,16 @@ export function Can({ now }: { now: CardsNow }): JSX.Element {
 /** Where the press to get a card would be while none can be made: why, and nothing to press. */
 export const Shut = (): JSX.Element => (
   <div className="cd-shut" role="status">
-    <b>Cards aren’t open yet</b>
-    <p className="rk-note">Nobody can get one right now. As soon as you can, the button appears here.</p>
+    <b>Cards unavailable</b>
+    <p className="rk-note">New cards can’t be created right now.</p>
   </div>
 );
 /** Under the card as long as there is no answer: no amount, and why. */
 export const Unread = ({ lost }: { lost: boolean }): JSX.Element => (
   <div className="cd-can" aria-live="polite">
-    <h2>{lost ? 'Your cards can’t be read right now' : 'This card can spend'}</h2>
+    <h2>{lost ? 'Your cards can’t be read right now' : 'Available to spend'}</h2>
     {lost ? null : <Sum>–</Sum>}
-    <p className="rk-note">{lost ? 'We keep asking, and they stand here as soon as there is an answer.' : 'Reading your cards'}</p>
+    <p className="rk-note">{lost ? 'We’ll keep checking.' : 'Loading cards'}</p>
   </div>
 );
 /** Freezing is one press, and it says what it doesn't stop. */
@@ -96,8 +96,8 @@ export function Pile({ now, engine, to, making }: { now: CardsNow; engine: CardP
               {one.status === 'frozen'
                 ? 'Frozen'
                 : one.status === 'inactive'
-                  ? 'Not active'
-                  : `${whereWords(one, engine.categories)}, up to ${brief(one.perAuthorizationLimit)}`}
+                  ? 'Inactive'
+                  : `${whereWords(one, engine.categories)} · ${brief(one.perAuthorizationLimit)} per purchase`}
             </small>
           </span>
           <i>{one.panTail}</i>
@@ -144,11 +144,11 @@ export function Places({ now }: { now: CardsNow }): JSX.Element {
         <div key={one.shop}>
           <i style={{ width: `${Math.max(2, (toPixel(one.amount) / most) * 100)}%` }} />
           <b>{one.shop}</b>
-          {one.times > 1 ? <small>{one.times} times</small> : null}
+          {one.times > 1 ? <small>{one.times} purchases</small> : null}
           <strong>{cash(one.amount)}</strong>
         </div>
       ))}
-      {isZero(cameBack) ? null : <p className="rk-note cd-back">{cash(cameBack)} came back and is already taken off.</p>}
+      {isZero(cameBack) ? null : <p className="rk-note cd-back">{cash(cameBack)} in refunds deducted.</p>}
     </div>
   );
 }
@@ -173,15 +173,15 @@ export function Refused({ now, goes }: { now: CardsNow; goes(page: Page): void }
       <Letter of={one.shop} />
       <span>
         <b>
-          {one.shop} was refused, {brief(one.amount)}
+          Declined: {one.shop}, {brief(one.amount)}
         </b>
         <small>
           {done
             ? one.repair === 'limit'
-              ? 'The limit changed. Check what this card can spend before trying again.'
+              ? 'Limit updated. Check the available amount, then try again.'
               : one.repair === 'fund'
-                ? 'There is enough in Spending now. Try again at the shop.'
-                : 'The card is unfrozen. Check what it can spend before trying again.'
+                ? 'Spending has enough now. Try again at the merchant.'
+                : 'Card unfrozen. Check the available amount, then try again.'
             : one.repair === 'fund' && refill?.is === 'coming'
               ? refill.words
               : one.says}
@@ -194,16 +194,16 @@ export function Refused({ now, goes }: { now: CardsNow; goes(page: Page): void }
           disabled={!!now.busy}
           onClick={() => void now.settle({ perAuthorizationLimit: one.amount })}
         >
-          {now.busy === 'settings' ? 'One moment' : `Allow ${brief(one.amount)}`}
+          {now.busy === 'settings' ? 'Saving' : `Raise limit to ${brief(one.amount)}`}
         </button>
       ) : one.repair === 'unfreeze' ? (
         <button type="button" className="m-copy" disabled={!!now.busy} onClick={() => void now.freeze(false)}>
-          {now.busy === 'unfreeze' ? 'One moment' : 'Unfreeze'}
+          {now.busy === 'unfreeze' ? 'Unfreezing' : 'Unfreeze'}
         </button>
       ) : one.repair === 'fund' ? (
         <RefillPress refill={refill} goes={goes} add={add} />
       ) : null}
-      <button type="button" className="cd-x" aria-label="Put this away" onClick={() => close(one.id)}>
+      <button type="button" className="cd-x" aria-label="Dismiss" onClick={() => close(one.id)}>
         <Sign of="shut" />
       </button>
     </div>
@@ -235,7 +235,7 @@ export function Weeks({ now, many = 14 }: { now: CardsNow; many?: number }): JSX
       </div>
       <p>
         <span>{day ? heading(day.at) : heading(days[0]!.at)}</span>
-        <span>{day ? (isZero(day.amount) ? 'Nothing' : cash(day.amount)) : 'Today'}</span>
+        <span>{day ? (isZero(day.amount) ? 'No spending' : cash(day.amount)) : 'Today'}</span>
       </p>
     </div>
   );
@@ -271,12 +271,12 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
                 <p className="rk-note">
                   {one.says}
                   {/[.!?]$/.test(one.says) ? '' : '.'}
-                  {one.until ? ` You can ask for it back until ${dayHeading(one.until)}.` : ''}
+                  {one.until ? ` Request a refund by ${dayHeading(one.until)}.` : ''}
                 </p>
                 <MoneyBack one={one} now={now} />
                 {now.makes ? (
                   <button type="button" className="m-copy" onClick={() => to(`new/shop/${encodeURIComponent(one.shop)}`)}>
-                    A card only for {one.shop}
+                    New card for {one.shop}
                   </button>
                 ) : null}
               </div>
@@ -291,16 +291,14 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
 export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): JSX.Element {
   if (!now.bought)
     return (
-      <p className="rk-note cd-pad">
-        {now.reportLost ? 'What was bought can’t be read right now. We keep asking.' : 'Reading what was bought…'}
-      </p>
+      <p className="rk-note cd-pad">{now.reportLost ? 'Purchases can’t be read right now. We’ll keep checking.' : 'Loading purchases…'}</p>
     );
   return (
     <div className="cd-none cd-pad">
-      <p>Nothing bought yet. A purchase stands here the second it happens.</p>
+      <p>No purchases yet.</p>
       {now.makes && now.card?.status === 'active' && now.all?.length === 1 ? (
         <button type="button" className="press" disabled={!!now.busy} onClick={() => void now.tryOut()}>
-          {now.busy === 'try' ? 'Paying' : `Try it at our own till, ${cash(fromMinor(engine.trial().minor))}`}
+          {now.busy === 'try' ? 'Paying' : `Pay ${cash(fromMinor(engine.trial().minor))} at our own shop`}
         </button>
       ) : null}
       <Tells />
@@ -316,7 +314,7 @@ export function Most({ value, set }: { value: string; set(next: string): void })
   return (
     <div className="cd-most">
       <Chips
-        label="The most in one purchase"
+        label="Limit per purchase"
         of={STEPS.map((x) => [x, brief(x)] as const)}
         on={STEPS.find((x) => isDec(value) && cmp(x, value) === 0) ?? null}
         set={set}
@@ -326,7 +324,7 @@ export function Most({ value, set }: { value: string; set(next: string): void })
         <input
           inputMode="decimal"
           autoComplete="off"
-          aria-label="Another amount"
+          aria-label="Custom amount"
           placeholder="Other"
           value={typed.value}
           onChange={typed.onChange}
@@ -367,18 +365,18 @@ export function WhereIt({
   return (
     <div className="cd-where">
       <Chips
-        label="Where it works"
+        label="Allowed merchants"
         of={[
-          ['any', 'Any shop'],
-          ['kind', 'One kind'],
-          ['shop', 'One shop'],
+          ['any', 'Any merchant'],
+          ['kind', 'Category'],
+          ['shop', 'One merchant'],
         ]}
         on={value.is}
         set={(is) => set({ ...value, is })}
       />
       {value.is === 'kind' ? (
         <Chips
-          label="Which kind"
+          label="Merchant category"
           of={engine.categories.map((x) => [x.code, x.name] as const)}
           on={value.kind}
           set={(kind) => set({ ...value, kind })}
@@ -388,7 +386,7 @@ export function WhereIt({
         <>
           {shops.length ? (
             <Chips
-              label="Where you bought before"
+              label="Previous merchants"
               of={shops.slice(0, 6).map((x) => [x, x] as const)}
               on={value.shop}
               set={(shop) => set({ ...value, shop })}
@@ -399,8 +397,8 @@ export function WhereIt({
               maxLength={96}
               autoComplete="off"
               spellCheck={false}
-              aria-label="The shop"
-              placeholder="Its name, as the receipt has it"
+              aria-label="Merchant name"
+              placeholder="As shown on the receipt"
               value={shops.includes(value.shop) ? '' : value.shop}
               onChange={(e) => set({ ...value, shop: e.target.value })}
             />
@@ -433,7 +431,7 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
         disabled={!ok || !!now.busy}
         onClick={() => void now.settle(next).then((done) => done && turn(null))}
       >
-        {now.busy === 'settings' ? 'One moment' : 'Save'}
+        {now.busy === 'settings' ? 'Saving' : 'Save'}
       </button>
     ),
     row = (which: NonNullable<typeof open>, label: string, value: string, body: JSX.Element): JSX.Element => (
@@ -459,8 +457,8 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
     <div className="cd-may">
       {row(
         'most',
-        'In one purchase',
-        `Up to ${brief(card.perAuthorizationLimit)}`,
+        'Limit per purchase',
+        brief(card.perAuthorizationLimit),
         <>
           <Most value={most} set={setMost} />
           {save(goodMost(most) && cmp(most, card.perAuthorizationLimit) !== 0, { perAuthorizationLimit: most })}
@@ -468,7 +466,7 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
       )}
       {row(
         'where',
-        'Where it works',
+        'Allowed merchants',
         whereWords(card, engine.categories),
         <>
           <WhereIt value={where} set={setWhere} engine={engine} shops={shops} />
@@ -477,11 +475,11 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
       )}
       {row(
         'name',
-        'Its name',
+        'Card name',
         nameOf(card),
         <>
           <label className="rk-field">
-            <input maxLength={48} autoComplete="off" aria-label="Its name" value={name} onChange={(e) => setName(e.target.value)} />
+            <input maxLength={48} autoComplete="off" aria-label="Card name" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           {save(!!name.trim() && name.trim() !== nameOf(card), { purpose: name.trim() })}
         </>,
@@ -489,7 +487,7 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
       <div className="cd-row still">
         <div>
           <span>Pays from</span>
-          <b>Spending, never a trade</b>
+          <b>Spending</b>
         </div>
       </div>
       {now.makes === true && engine.collection && card.status === 'active'
@@ -497,12 +495,12 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
         : null}
       {row(
         'lost',
-        'Lost, stolen, damaged or never arrived',
+        'Lost, stolen, damaged or not received',
         '',
         <>
           <p className="rk-note">
-            Freeze it if you may find it again. Closing stops this number and its metal card for good. Approved purchases still go through.
-            You can then get a replacement.
+            Freeze the card temporarily or close it permanently. Closing disables this number and its metal card. Approved purchases can
+            still settle. You can request a replacement after closing.
           </p>
           <button
             type="button"
@@ -510,7 +508,7 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
             disabled={!!now.busy}
             onClick={() => void now.close().then((done) => done && to(`again/${card.id}`))}
           >
-            {now.busy === 'close' ? 'Closing' : 'Close it for good'}
+            {now.busy === 'close' ? 'Closing' : 'Close card permanently'}
           </button>
           <PhoneToo />
         </>,
@@ -531,23 +529,23 @@ type For = 'shop' | 'trip' | 'ai' | 'own';
 export const FOR: readonly { readonly is: For; readonly title: string; readonly why: string; readonly draft: Draft }[] = [
   {
     is: 'shop',
-    title: 'One shop',
-    why: 'Its number is worth nothing anywhere else.',
-    draft: { name: 'One shop', most: '50', where: { ...ANY, is: 'shop' } },
+    title: 'One merchant',
+    why: 'Declined everywhere else.',
+    draft: { name: 'One merchant', most: '50', where: { ...ANY, is: 'shop' } },
   },
   {
     is: 'trip',
-    title: 'One trip',
-    why: 'See what it cost, and close it when you’re home.',
+    title: 'Travel',
+    why: 'Track what the trip costs, then close the card.',
     draft: { name: 'Trip', most: '250', where: ANY },
   },
   {
     is: 'ai',
-    title: 'One AI',
-    why: 'For what it bills you, and not a dollar more at once.',
+    title: 'AI subscription',
+    why: 'One provider, with a limit per purchase.',
     draft: { name: 'My AI', most: '20', where: { ...ANY, is: 'shop' } },
   },
-  { is: 'own', title: 'Something else', why: 'You decide what it may do.', draft: { name: '', most: '100', where: ANY } },
+  { is: 'own', title: 'Custom', why: 'Set your own limits.', draft: { name: '', most: '100', where: ANY } },
 ];
 /** Still called what the purpose called it, so the shop may give it its name. */
 const unnamed = (name: string): boolean => !name.trim() || FOR.some((one) => one.draft.name === name);
@@ -616,12 +614,12 @@ export function Make({
       }}
     >
       <section>
-        <h3>Its name</h3>
+        <h3>Card name</h3>
         <label className="rk-field">
           <input
             maxLength={48}
             autoComplete="off"
-            aria-label="Its name"
+            aria-label="Card name"
             placeholder="Groceries"
             value={draft.name}
             onChange={(e) => set({ name: e.target.value })}
@@ -629,11 +627,11 @@ export function Make({
         </label>
       </section>
       <section>
-        <h3>In one purchase, up to</h3>
+        <h3>Limit per purchase</h3>
         <Most value={draft.most} set={(most) => set({ most })} />
       </section>
       <section>
-        <h3>Where it works</h3>
+        <h3>Allowed merchants</h3>
         <WhereIt
           value={draft.where}
           set={(where) =>
@@ -649,7 +647,7 @@ export function Make({
         />
       </section>
       <button type="submit" className="press" disabled={!ok || !!now.busy || !now.makes}>
-        {now.busy === 'make' ? 'Making it' : old ? 'Make the new one' : 'Make this card'}
+        {now.busy === 'make' ? 'Creating card' : old ? 'Create replacement' : 'Create card'}
       </button>
     </form>
   );
@@ -661,16 +659,16 @@ export function Face({ now, engine, draft }: { now: CardsNow; engine: CardPart; 
     <Plate
       engine={engine}
       card={card ?? undefined}
-      name={draft ? draft.name.trim() || 'Its name' : card ? nameOf(card) : undefined}
+      name={draft ? draft.name.trim() || 'Card name' : card ? nameOf(card) : undefined}
       glints={now.came.n}
     />
   );
 }
 /** What it is, for whoever has none yet or hasn't used it. */
 const TELLS: readonly (readonly [string, string, string])[] = [
-  ['shield', 'Your trades stay out of it', 'It pays from Spending and never closes a trade for a coffee.'],
-  ['dollar', 'It has a limit from the start', 'You decide the most that goes in one purchase.'],
-  ['bell', 'You see it the second it happens', 'Each purchase, and why one was refused.'],
+  ['shield', 'Separate from Trading', 'Card purchases don’t close positions.'],
+  ['dollar', 'Purchase limit', 'Set a maximum for each purchase.'],
+  ['bell', 'Purchase history', 'See purchases and reasons for declines.'],
 ];
 export const Tells = (): JSX.Element => (
   <>
