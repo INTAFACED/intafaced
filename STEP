@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["hold","Hold","to","short","ETH"]);
+await globalThis.nc.do(print, ["say","5","ETH short is open, stop loss covers all 2.6057 ETH at 1,643.8. Good. Only odd: the loss at the stop now says -72.05, not the 79 or 100 from before. Done."]);
