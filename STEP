@@ -1,0 +1,32 @@
+const fs = await import('node:fs');
+const path = await import('node:path');
+const p = await home('phone');
+const heads = async (one) => {
+  const got = one.page.waitForRequest((r) => r.url().includes('/api/') && r.headers().authorization, { timeout: 40000 });
+  await one.page.reload();
+  return (await got).headers().authorization;
+};
+const call = (one, auth, svc, name, body, get) => one.page.evaluate(async ([auth, svc, name, body, get]) => {
+  const r = await fetch(`/api/${svc}/trpc/${name}`, { method: get ? 'GET' : 'POST', headers: { authorization: auth, 'content-type': 'application/json' }, ...(get ? {} : { body: JSON.stringify(body) }) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+}, [auth, svc, name, body, get]);
+const out = () => { const f = path.join(kit.here.state, 'push-outbox.log'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l.replace('LOCAL-TEST ', ''))) : []; };
+const A = { laptop: [t, await heads(t)], phone: [p, await heads(p)] };
+for (const [name, [one, auth]] of Object.entries(A)) {
+  const address = JSON.stringify({ endpoint: `https://push.example.com/${name}-device`, keys: { p256dh: 'p'.repeat(40), auth: 'a'.repeat(22) } });
+  const reg = await call(one, auth, 'notify', 'notify.registerTarget', { channel: 'push', address });
+  const code = /\b(\d{6})\b/.exec(out().filter((m) => m.to === address).at(-1)?.body ?? '')?.[1];
+  const ver = await call(one, auth, 'notify', 'notify.verifyTarget', { channel: 'push', code });
+  print(name, reg.status, reg.body?.result?.data?.status, ver.body?.result?.data);
+}
+const devices = async () => (await call(t, A.laptop[1], 'notify', 'notify.targets', null, true)).body?.result?.data?.map((x) => x.devices);
+const since = async (act) => { const n = out().length; await act(); for (let i = 0; i < 40 && out().length === n; i++) await new Promise((r) => setTimeout(r, 1000)); await new Promise((r) => setTimeout(r, 4000)); return out().slice(n).map((m) => `${m.kind} -> ${/push.example.com\/(\w+)/.exec(m.to)?.[1]}`); };
+print('devices', await devices());
+const fam = (a) => JSON.parse(Buffer.from(a.split('.')[1], 'base64url').toString()).fam;
+print('two sign-ins', fam(A.laptop[1]) !== fam(A.phone[1]));
+const r = await call(t, A.laptop[1], 'identity', 'revokeSessionFamily', { familyId: fam(A.phone[1]) });
+print('end', r.status, JSON.stringify(r.body?.error?.message ?? r.body?.result?.data?.revoked));
+print('after the phone ended', await since(() => t.long('BTC', 300, { stop: false })));
+const now = await heads(t);
+const d = await call(t, now, 'notify', 'notify.targets', null, true);
+print('devices', d.status, JSON.stringify(d.body?.result?.data?.map((x) => x.devices) ?? d.body?.error?.message));
