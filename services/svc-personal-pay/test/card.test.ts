@@ -50,8 +50,8 @@ it('the same owner-signed card comes back once, stops in an account freeze and c
   const empty = await read();
   expect(empty.current).toBeNull();
   const body = await signed(me, empty, false);
-  expect(await w.no(other, WALLET_CARD_CHANGE, { body })).toBe('personal_pay.signature_wrong');
-  expect(await w.no(me, WALLET_CARD_CHANGE, { body: { ...body, perDay: '9' } })).toBe('personal_pay.signature_wrong');
+  expect(await w.no(other, WALLET_CARD_CHANGE, { body })).toBe('400 personal_pay.signature_wrong');
+  expect(await w.no(me, WALLET_CARD_CHANGE, { body: { ...body, perDay: '9' } })).toBe('400 personal_pay.signature_wrong');
   await Promise.all([1, 2].map(() => w.ok(me, WALLET_CARD_CHANGE, { body })));
   const made = await finish('1');
   expect(made.current).toMatchObject({ perPayment: '5.000001', perDay: '8', frozen: false, spent: '0' });
@@ -61,9 +61,9 @@ it('the same owner-signed card comes back once, stops in an account freeze and c
   const stopped = await finish('2');
   expect(stopped.current?.frozen).toBe(true);
   const open = await signed(me, stopped, false);
-  expect(await w.no(me, WALLET_CARD_CHANGE, { body: open })).toBe('personal_pay.frozen');
+  expect(await w.no(me, WALLET_CARD_CHANGE, { body: open })).toBe('409 personal_pay.frozen');
   w.frozen.delete(me.id);
   await w.ok(me, WALLET_CARD_CHANGE, { body: await signed(me, stopped, false) });
   expect((await finish('3')).current?.frozen).toBe(false);
-  expect(await w.no(me, WALLET_CARD_CHANGE, { body })).toBe('personal_pay.card_changed');
+  expect(await w.no(me, WALLET_CARD_CHANGE, { body })).toBe('409 personal_pay.card_changed');
 });
