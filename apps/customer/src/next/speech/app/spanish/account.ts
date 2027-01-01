@@ -206,6 +206,10 @@ export default {
     'Sigue abierta. El exchange la cerraría a la fuerza antes de su {guard} en {exactly}. Puedes cerrarla.',
   'It stays open. Its {guard} at {exactly} lies at the exchange, but {unsureSays}. You can close it.':
     'Sigue abierta. Su {guard} en {exactly} está puesto en el exchange, pero {unsureSays}. Puedes cerrarla.',
+  'It stays open. Its {guard} at {exactly} isn’t confirmed at the exchange. You can close it.':
+    'Sigue abierta. Su {guard} en {exactly} no está confirmado en el exchange. Puedes cerrarla.',
+  'It stays open. Its {guard} at {exactly} waits on our server. A freeze tries to move it to the exchange. If that fails, it ends and nothing closes the trade. You can close it.':
+    'Sigue abierta. Su {guard} en {exactly} espera en nuestro servidor. Al congelar, se intenta pasar al exchange. Si falla, termina y nada cierra la operación. Puedes cerrarla.',
   'Its {guard} was reached, and the exchange is closing it.': 'Se alcanzó su {guard}, y el exchange la está cerrando.',
   'It stays open and has no {guard}, so nothing closes it when the price {way}. You can close it.':
     'Sigue abierta y no tiene {guard}, así que nada la cierra cuando el precio {way}. Puedes cerrarla.',
