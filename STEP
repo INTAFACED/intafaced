@@ -1,4 +1,4 @@
 const mm = await kit.metamask(); const m = mm.t; const p = m.page;
-await p.getByRole('button', { name: 'Skip' }).click().catch(()=>{});
-await p.getByText('Sign in', { exact: true }).first().click(); await p.waitForTimeout(4000); await m.snap('mm-signin');
-return (await kit.pressable(p)).slice(0,900);
+await m.snap('mm-now');
+await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(8000); await m.snap('mm-home');
+return [p.url(), (await kit.pressable(p)).slice(0,900)];
