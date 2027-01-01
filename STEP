@@ -1,3 +1,1 @@
-const ctx = await page.context().browser().newContext({ ignoreHTTPSErrors:true, viewport:{width:1440,height:900} });
-const b = await ctx.newPage(); await b.goto(new URL('/', page.url()).href); await b.waitForTimeout(8000);
-return b.url()+'\n'+(await b.locator('body').innerText()).slice(0,600)+'\nBUTTONS '+(await b.getByRole('button').allInnerTexts()).join(' | ').slice(0,400)+'\nKIT '+Object.keys(kit).join(',')+'\n'+(await page.locator('body').innerText()).split('Today').pop().slice(0,300);
+return ['another','signUp','freshTester','openTester','comeIn','webShop'].map(k=>k+': '+String(kit[k]).split('\n')[0].slice(0,160)).join('\n');
