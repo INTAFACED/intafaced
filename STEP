@@ -7,9 +7,10 @@ const form = (c) => P.getByRole('form', { name: `Order for ${c}-PERP`, exact: tr
 const dlg = () => P.getByRole('dialog').last();
 const err = async (what, f) => { try { const r = await f(); print('OK ' + what + ': ' + (r ?? '')); return r; } catch (e) { print('ERR ' + what + ': ' + String(e.message).slice(0, 700)); await t.snap('err-' + what.replace(/\W+/g, '-').slice(0, 40)).catch(() => {}); } };
 const size = (w = 1710, h = 980) => P.setViewportSize({ width: w, height: h });
-await F.windowsAway(P);
-await kit.price('ETH', 3000);
-await err('ladder', async () => { await P.keyboard.press('Shift+L'); await P.waitForTimeout(1200); await t.snap('ladder'); return sq(P.locator('dialog:visible').last()); });
-await err('ladder inputs', async () => JSON.stringify(await P.locator('dialog:visible input, dialog:visible select, dialog:visible button').evaluateAll(a=>a.map(x=>[x.tagName,x.ariaLabel||x.name||x.innerText||x.placeholder||x.closest('label')?.innerText||'',x.value]))));
-await F.windowsAway(P);
-await err('stop entry', async () => { const f = form('ETH'); await f.getByRole('button', { name: 'Stop Entry', exact: true }).click(); await P.waitForTimeout(500); await t.snap('stopentry'); return sq(f) + JSON.stringify(await f.locator('input').evaluateAll(a=>a.map(x=>[x.ariaLabel||x.labels?.[0]?.innerText||x.closest('.field')?.dataset.label||'',x.value]))); });
+const off = async () => { await F.windowsAway(P); await P.evaluate(() => document.activeElement?.blur()); };
+const f = form('ETH');
+await err('ladder', async () => { await f.getByRole('textbox', { name: 'Size' }).fill('900'); await f.getByRole('textbox', { name: 'From' }).fill('2980'); await f.getByRole('textbox', { name: 'To' }).fill('2900'); const a = F.theTrade(P); const r = await F.review(a); await t.snap('ladder-rev'); await F.send(a); const w = JSON.stringify(await F.answer(a)); await t.snap('ladder-done'); return (await sq(f)) + '\n' + r.words.replace(/\n/g,' | ') + '\n' + w; });
+print(await ex()); await off();
+await err('reload', async () => { await P.reload(); await t.settle(); await P.waitForTimeout(1500); await t.snap('reload'); return JSON.stringify(await F.ordersShown(P)) + ' ' + await sq(form('ETH')) + ' ' + await sq(P.locator('section.wallet')); });
+await err('fill first', async () => { await kit.price('ETH', 2979); return (await ex()); });
+await err('X cancel market', async () => { await off(); await P.keyboard.press('x'); await P.waitForTimeout(1500); await t.snap('x'); return sq(P.locator('dialog:visible').last()); });
