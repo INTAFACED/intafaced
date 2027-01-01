@@ -1,5 +1,5 @@
-const at = () => page.evaluate(() => { const e = document.activeElement; return { url: location.pathname, tag: e?.tagName, ph: e?.placeholder ?? null, label: e?.closest('label')?.innerText?.slice(0,30) ?? null, value: e?.value ?? null }; });
-const key = async (k) => { await page.goto('https://app.local-test.invalid/desk'); await page.waitForSelector('.chart', { timeout: 60000 }); await page.waitForTimeout(4000); print('desk', await at()); await page.keyboard.press(k); await page.waitForTimeout(5000); print(k, await at()); };
+const at = () => page.evaluate(() => { const e = document.activeElement; return JSON.stringify({ url: location.pathname, tag: e?.tagName, ph: e?.placeholder ?? null, label: e?.closest('label')?.innerText?.slice(0,30) ?? null, value: e?.value ?? null }); });
+const key = async (k) => { await page.goto('https://app.local-test.invalid/'); const b = page.getByText('Desk', { exact: true }).first(); await b.waitFor({ timeout: 30000 }); await b.click(); await page.waitForTimeout(6000); print('desk', await at()); await page.keyboard.press(k); await page.waitForTimeout(4000); print(k, await at()); };
 await key('Shift+W');
 await page.keyboard.type('0x12'); print('typed', await at());
 await t.snap('send-to');
