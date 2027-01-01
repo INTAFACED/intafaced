@@ -218,6 +218,24 @@ it('says that the wallet they chose is closed, opens ours on a press, and opens 
   stop();
 });
 
+// Catches: a second tab that calls an unlocked wallet closed, because they have none of ours and nothing else opened it.
+it('opens the wallet they chose when it lets the page in and there is none of ours', async () => {
+  vi.useFakeTimers();
+  try {
+    Object.assign(at, { said: { wallet: null, provider: null }, wallets: [RABBY], choice: 'io.rabby' });
+    const { shutNow, startWallet } = await import('./wallet');
+    vi.stubGlobal('window', new EventTarget());
+    const stop = startWallet();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(at.held).toBe(RABBY);
+    expect(at.connect).toHaveBeenCalledTimes(1);
+    expect(shutNow()).toBeNull();
+    stop();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 // Catches: a press that ends in "another network" without saying which, or any way on.
 it('names the network a wallet has to go to, and shows the other wallets', async () => {
   const held = { info: RABBY.info, provider: { request: async () => '0x1' } };
