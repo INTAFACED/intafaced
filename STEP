@@ -1,9 +1,6 @@
-const count = async()=> page.evaluate(()=>({vol:document.body.innerText.includes('Vol 1h'), focused:document.activeElement?.tagName, dialogs:document.querySelectorAll('dialog[open],:popover-open').length}));
-print('now', await count());
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.mouse.click(400, 884); await page.waitForTimeout(500);
-await page.keyboard.press('Alt+1'); await page.waitForTimeout(1200); print('desk1', await count());
-await page.keyboard.press('Alt+2'); await page.waitForTimeout(1200); print('desk2', await count());
-await page.keyboard.press('Alt+z'); await page.waitForTimeout(1500); print('altZ', await count());
-await page.keyboard.press('Alt+s'); await page.waitForTimeout(1500); await t.snap('d38-save'); print((await page.getByRole('dialog').allInnerTexts()).map(x=>x.replace(/\n+/g,' | ').slice(-400)), await page.getByRole('textbox').evaluateAll(a=>a.map(e=>e.placeholder||e.getAttribute('aria-label'))));
-await page.keyboard.press('Escape');
+t = await home('phone');
+const p = t.page;
+await p.waitForTimeout(2000);
+print(p.viewportSize(), p.url());
+await t.snap('p01-home');
+print(await p.evaluate(()=>[...document.querySelectorAll('button,[role=tab],a')].filter(e=>/search|say|find/i.test((e.getAttribute('aria-label')||'')+e.textContent)).map(e=>(e.getAttribute('aria-label')||e.textContent).slice(0,40))));
