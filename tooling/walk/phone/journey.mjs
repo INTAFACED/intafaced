@@ -43,13 +43,17 @@ export function journey(t, print) {
       } else await t.keys(code);
       await t.type('Full legal name', 'TEST Walk Person');
       await t.type('Birth date · DDMMYYYY', '01051990');
-      for (const list of ['Nationality', 'Country of residence']) {
-        await t.tap(list, { box: true });
-        await wait(900);
-        if (list === 'Nationality') t.snap('04-list');
-        await t.native.pick('Germany');
-        await wait(900);
-      }
+      for (const list of ['Nationality', 'Country of residence'])
+        for (let go = 1; go <= 3; go++) {
+          await t.tap(list, { box: true });
+          await wait(900);
+          if (list === 'Nationality') t.snap('04-list');
+          await t.native.pick('Germany');
+          await wait(900);
+          const { value } = await t.see(list, { box: true });
+          if (value === 'DE') break;
+          say(`${list} says "${value}" after the list, once more`);
+        }
       await t.tap('No');
       await t.type('Choose a password', t.who.password);
       say('about you:', await still('05-about'));
