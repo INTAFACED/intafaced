@@ -1,0 +1,6 @@
+globalThis.words = (p) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')); globalThis.until = async (p, re, n = 50) => { for (let i = 0; i < n && !re.test(await words(p)); i++) await kit.wait(400); return re.test(await words(p)); };
+await page.goto(new URL('/my/get-paid', page.url()).href); print('WAY', await until(page, /Your shop in Indonesia/)); await kit.wait(600); await t.snap('0-get-paid');
+await page.getByRole('button', { name: /Your shop in Indonesia/ }).click(); print('OPEN', await until(page, /Open your shop/), page.url()); await kit.wait(500); await t.snap('1-open');
+await page.getByLabel('Shop name').fill('Kopi Satu'); await page.getByLabel('Town').fill('Ubud'); await kit.wait(400); await t.snap('2-named'); print((await words(page)).slice(0, 500));
+await page.getByRole('button', { name: 'Open the shop' }).click(); print('TILL', await until(page, /Amount/)); await kit.wait(500); await t.snap('3-till'); print((await words(page)).slice(0, 500));
+await page.getByLabel('Amount in rupiah').fill('45.000'); await page.getByPlaceholder('Optional').fill('Kopi susu'); await page.getByRole('button', { name: /^Show code for/ }).click(); print('WAITS', await until(page, /Waiting for payment/)); await kit.wait(600); await t.snap('4-code'); print(page.url(), (await words(page)).slice(0, 500));
