@@ -470,9 +470,6 @@ export async function openTester({ size = 'laptop', state = null, credentials = 
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2',
-      // For this walk alone: a main key needs a passkey that also keeps a secret.
-      ctap2Version: 'ctap2_1',
-      hasPrf: true,
       transport: 'internal',
       hasResidentKey: true,
       hasUserVerification: true,
@@ -557,8 +554,8 @@ export async function signUp(t, who) {
   const fill = (name, value) => field(p, name).fill(value);
   await p.goto(`${PUBLIC}/register`);
   await fill('Email', who.email);
-  await btn(p, 'Send me a code').click();
-  await fill('The 6 digits', await t.mailedCode(who.email, 'signup-code'));
+  await btn(p, 'Send code').click();
+  await fill('6-digit code', await t.mailedCode(who.email, 'signup-code'));
   await fill('Full name, as on your papers', 'TEST Walk Person');
   await fill('Born: day month year', '01051990');
   for (const list of ['Nationality', 'Country you live in']) await field(p, list).selectOption('DE');
@@ -575,9 +572,9 @@ export async function signIn(t, who) {
   await field(p, 'Email, phone or handle').fill(who.email);
   await field(p, 'Password').fill(who.password);
   await btn(p, 'Sign in').click();
-  const asks = p.getByRole('heading', { name: 'New on this browser', exact: true });
+  const asks = p.getByRole('heading', { name: 'Verify this browser', exact: true });
   await Promise.race([asks.waitFor(), p.waitForURL((u) => !u.pathname.startsWith('/login'))]).catch(noop);
-  if (await asks.isVisible()) await field(p, 'The 6 digits').fill(await t.mailedCode(who.email, 'new-device-code', before));
+  if (await asks.isVisible()) await field(p, '6-digit code').fill(await t.mailedCode(who.email, 'new-device-code', before));
   await letIn(p, 'after the password');
   await t.settle();
 }
@@ -658,15 +655,6 @@ export async function clock(to) {
     ['date', '-u', '-s', at.toISOString()],
   ])
     execFileSync('sudo', ['-n', ...args]);
-}
-/** Somebody whose wallet opens with a passkey, as everybody's on the beta who isn't a walker. */
-export async function owner(size = 'phone', name = 'owner', ready = async () => {}) {
-  const who = freshTester();
-  who.email = `own${who.email.slice(4)}`;
-  const t = await openTester({ size, shotName: (x) => `${name}-${x}.webp` });
-  await ready(t);
-  await signUp(t, who);
-  return Object.assign(t, { who });
 }
 /** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
 export async function another(size = 'laptop', name = 'second') {
