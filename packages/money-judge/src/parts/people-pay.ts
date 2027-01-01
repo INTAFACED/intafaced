@@ -8,7 +8,7 @@ import { MONEY_TAKE } from '@intafaced/money-contract';
 import * as call from '@intafaced/personal-pay-contract';
 import { claimTypedData } from '@intafaced/personal-pay-vault';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
-import type { Hex } from 'viem';
+import { numberToHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { unitsOf, usd, type Book, type Deal, type Ending, type Press } from '../book.js';
 import { Front, type Heard } from '../front.js';
@@ -895,37 +895,45 @@ export class PeoplePay implements Part {
     await this.parts.rounds();
     return who;
   }
-  /** Whoever keeps the promises has said yes to three days, and nobody hears it for a day. The first is over by then, and the others are still promised. */
+  /**
+   * Whoever keeps the promises has said yes to three days, and nobody hears it for a day. The first is over by then, which it knows before the other service
+   * sees that day too, and the others are still promised.
+   */
   private async lateYes(line: ServiceLine): Promise<void> {
-    const { world, nodesOf } = this.parts;
+    const { world, nodesOf, rounds } = this.parts;
     const { book } = this;
     const who = await this.somebodyNew('ida', 20_000_000n);
     const r = this.plansRepeat(who, { to: sure(this.others(who)[0]).handle, units: 2_000_000n, times: 3, every: 'day' });
-    let hears: () => void = () => undefined;
-    const isHeard = new Promise<void>((done) => (hears = done));
-    let asked = 0;
-    // The first answer gets lost, and the same question again is on its way until that day is over.
-    line.meets = (path) => (path !== MONEY_TAKE.path ? null : asked++ === 0 ? 'after' : isHeard.then(() => null));
+    let [isOver, answered] = [false, 0];
+    line.meets = (path) => {
+      if (path !== MONEY_TAKE.path) return null;
+      if (isOver) answered++;
+      return isOver ? null : 'after';
+    };
+    const nodes = nodesOf('svc-personal-pay');
     try {
       await this.repeatGoesOn(r, true);
+      const old = { latest: numberToHex(world.newest.number), finalized: numberToHex(world.final.number) };
+      for (const provider of nodes) {
+        const node = sure(provider.nodes.find((n) => n.options.kind === 'fine'));
+        provider.instead = ({ method, params: [tag, full] }) =>
+          method === 'eth_getBlockByNumber' && (tag === 'latest' || tag === 'finalized')
+            ? node.answer(method, [old[tag], full])
+            : undefined;
+      }
       await world.jump(86_400 + 60);
       await world.blocks(16);
-      const looks = (): number[] =>
-        nodesOf('svc-money').map(
-          (p) => p.transcript.filter(({ method, params }) => method === 'eth_getBlockByNumber' && params[0] === 'latest').length,
-        );
-      const before = looks();
-      await until('whoever keeps the promises to see that the day is over', () => looks().every((n, i) => n >= sure(before[i]) + 3), {
-        good: (is) => is,
-        seconds: 4,
-        everyMs: 20,
-      }).catch(() => undefined);
+      for (let i = 0; i < 3; i++) await rounds();
+      isOver = true;
+      await until('the yes to be heard', () => answered > 0, { good: (is) => is, seconds: 20, everyMs: 10 });
+      await rounds();
+      await rounds();
     } finally {
       line.meets = null;
-      hears();
+      for (const provider of nodes) provider.instead = null;
     }
-    await this.parts.rounds();
-    await this.parts.rounds();
+    await rounds();
+    await rounds();
     const heard = await this.front.ask(who, call.OVERVIEW_READ);
     const mine =
       heard.is === 'yes' ? call.OVERVIEW_READ.output.parse(heard.json).repeats.flatMap((x) => x.payments.map((y) => y.payment)) : [];
