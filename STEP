@@ -1,3 +1,4 @@
 const all = await page.locator('body').innerText();
 print(all.split('\n').filter((x) => /final|in a block|arrived|on its way|has it/i.test(x)).slice(-5).join(' | '));
-await t.snap('later');
+print(Object.keys(kit));
+print(Object.keys(t));
