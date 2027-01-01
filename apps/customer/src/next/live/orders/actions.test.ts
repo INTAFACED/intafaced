@@ -492,6 +492,9 @@ describe('cancel all', () => {
     expect(await press(tab, { do: 'cancel', orders: 'all', market: BTC })).toMatchObject({ result: 'accepted' });
     expect(x.state.submits).toBe(3);
     expect(x.resting()).toEqual([]);
+    expect(await refusedIn(tab, { do: 'cancel', orders: 'all', market: BTC })).toMatchObject({
+      words: 'You have no BTC order that waits.',
+    });
   });
 });
 
