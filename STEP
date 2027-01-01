@@ -13,4 +13,5 @@ globalThis.fill = async (name,v)=>{ const x=page.getByRole('textbox',{name}).fil
 globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).slice(-n).join(' ¦ ');
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
-await run(()=>at('/follow'),()=>diff(5000),()=>btns(24)); await t.snap('follow7');
+await run(()=>press(/^Copy|^Follow with|^Set up/),()=>btns(18)); await t.snap('follow8');
+await run(()=>at('/lab'),()=>press(/^Buy BTC when it falls 5%/),()=>press('See how it does'),()=>press('Stop it'),()=>btns(8)); await t.snap('alone5');
