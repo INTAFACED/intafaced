@@ -1,9 +1,11 @@
 t = await open('phone');
 const p = t.page;
 await p.waitForTimeout(1000);
-if (await p.getByRole('button', { name: 'Close this page' }).count()) await p.getByRole('button', { name: 'Close this page' }).click();
-await p.waitForTimeout(1500);
-await p.getByRole('button', { name: 'Buy', exact: true }).click();
+await p.getByRole('button', { name: /^Bitcoin BTC / }).click();
 await p.waitForTimeout(3000);
-await t.snap('p-buy1');
-return (await p.locator('body').innerText()).slice(-700) + '\n' + (await kit.pressable(p)).toString().slice(0,900);
+const b = p.getByRole('button', { name: '$100', exact: true });
+if (await b.count()) await b.click(); else { const h = await kit.pressable(p); if (!/\$100|you (pay|buy)/i.test(h.toString())) return h.toString().slice(0,900); await p.getByRole('textbox').first().fill('100'); }
+await p.waitForTimeout(4000);
+await t.snap('p-frozen-buy');
+const s = await p.locator('body').innerText();
+return 'BUY: ' + (s.match(/Your account is frozen[^\n]*/)?.[0]) + ' reviewOff=' + await p.getByRole('button', { name: 'Review' }).isDisabled({timeout:3000}).catch(()=>'n/a') + ' allow=' + await p.getByRole('button', { name: /Allow trading/ }).count() + '\n' + (await kit.pressable(p)).toString().slice(0,600);
