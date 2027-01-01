@@ -1,2 +1,10 @@
-const on = async (r) => { const u = new URL(r.url()); if (/venue\/submit/.test(u.pathname)) { const b = await r.text().catch(()=>''); print('SUBMIT', kit.unspoken(b).slice(0, 2500)); } if (/together/.test(u.pathname) && !globalThis.__tg && globalThis.__after) { const b = await r.text().catch(()=>''); if (/entryPrice/.test(b)) { globalThis.__tg = 1; const a = JSON.parse(b).answers; print('ASK', decodeURIComponent(u.search).slice(0,600)); for (const x of a) print(x.status, JSON.stringify(x.body).slice(0, 1100)); } } };
-globalThis.__tg = 0; page.on('response', on); print(await t.short('SOL', 400, { stop: 1000, limit: 400 }).catch((e) => e.message.slice(0,300))); globalThis.__after = 1; print(await t.long('SOL', 400)); await kit.wait(5000); page.off('response', on);
+const HALF=0;
+const { execFileSync: x } = await import('node:child_process'); const fs = await import('node:fs');
+const sh = (c) => { try { return x('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1<<28, stdio: ['ignore','pipe','pipe'] }).trim(); } catch (e) { return 'ERR ' + (e.stderr||e.message).slice(0,500); } };
+print(sh('git fetch -q --depth=1 https://github.com/INTAFACED/intafaced.git chaos/bombadil && D=$RUNNER_TEMP/src-$(date +%s) && mkdir -p $D && git archive FETCH_HEAD tooling/bombadil | tar -x -C $D && ln -sfn $D $RUNNER_TEMP/src && echo $D'));
+const src = sh('readlink $RUNNER_TEMP/src');
+const { play } = await import(src + '/tooling/bombadil/play.mjs'); const { story } = await import(src + '/tooling/bombadil/tested.mjs');
+const seen = (r) => fs.readFileSync(r.out + '.jsonl','utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((s) => s.metadata);
+const pics = (r, all) => { for (const n of all) sh(`mkdir -p ${r.out}-p && ${r.bin} trace ${r.out} --state ${n} --screenshots ${r.out}-p --json > /dev/null && cp ${r.out}-p/${n}.jpeg ${kit.here.out}/seen-${n}.jpeg`); };
+const { PLANTS } = await import(src + '/tooling/bombadil/plants.mjs'); const names = Object.keys(PLANTS).filter((_, i) => i % 2 === HALF);
+for (const name of names) { const from = Date.now(); try { const r = await play({ kit, minutes: 0.85, mood: 'fair', plant: name }); const rules = Object.keys(r.broken); print(rules.includes(PLANTS[name].rule) ? 'CAUGHT' : 'MISSED', name, '|', rules.join(', '), '|', r.states, 'states', Math.round((Date.now()-from)/1000), 's', JSON.stringify(r.orders), 'tested', r.tested[PLANTS[name].rule]); } catch (e) { print('ERROR', name, e.message.slice(0, 300)); } }
