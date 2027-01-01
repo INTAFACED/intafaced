@@ -1,3 +1,2 @@
-for (const c of ['BTC','ETH','SOL','XRP','DOGE','AVAX']) { try { console.log(c, JSON.stringify(await t.long(c, 150, { stop: false }))?.slice(0,120)); } catch (e) { console.log(c, e.message.slice(0,200)); } }
-await t.snap('lap-after-buys');
+await t.snap('now');
 console.log((await page.locator('body').innerText()).slice(0,2500));
