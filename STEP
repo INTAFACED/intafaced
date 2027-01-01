@@ -1,1 +1,4 @@
-print((await t.heard()).slice(-16).join(' / ')); print((await t.text()).slice(-400)); print((await t.native.says(9000)).slice(-500));
+await t.native.pick('Germany'); await kit.wait(1000);
+print((await t.see('Nationality', { box: true })).value, (await t.see('Country of residence', { box: true })).value);
+await t.tap('Create account'); await t.there(/^Join /, { most: 60000 }); await kit.wait(1500);
+print(t.snap('06-account'), (await t.native.says(9000)).match(/Save Password[^]{0,400}/)?.[0]);
