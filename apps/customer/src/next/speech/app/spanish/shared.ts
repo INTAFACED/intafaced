@@ -1150,4 +1150,25 @@ export default {
   'Sells once the mark price falls to the trigger. The exchange holds the order, also with this page closed.':
     'Vende cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
   'Reduce only': 'Solo reducir',
+  'take profit {i}': 'take profit {i}',
+  'You hold an {base} long. This order only reduces it, so it takes no stop loss or take profit.':
+    'Tienes un long de {base}. Esta orden solo lo reduce, así que no acepta stop loss ni take profit.',
+  'You hold an {base} short. This order only reduces it, so it takes no stop loss or take profit.':
+    'Tienes un short de {base}. Esta orden solo lo reduce, así que no acepta stop loss ni take profit.',
+  'You hold a {base} long. This order only reduces it, so it takes no stop loss or take profit.':
+    'Tienes un long de {base}. Esta orden solo lo reduce, así que no acepta stop loss ni take profit.',
+  'You hold a {base} short. This order only reduces it, so it takes no stop loss or take profit.':
+    'Tienes un short de {base}. Esta orden solo lo reduce, así que no acepta stop loss ni take profit.',
+  'stop loss and take profit': 'stop loss y take profit',
+  'Remove take profit {i}': 'Quitar take profit {i}',
+  'Long, at take profit': 'Long, en take profit',
+  'Short, at take profit': 'Short, en take profit',
+  'It trails {trailShown} behind the highest price {coin} reaches and only moves up. The exchange moves it, also when INTAFACED is closed or down.':
+    'Sigue a {trailShown} por detrás del precio más alto que alcance {coin} y solo sube. Lo mueve el exchange, también cuando INTAFACED está cerrado o caído.',
+  'It trails {trailShown} away from the highest price {coin} reaches and only moves up. The exchange moves it, also when INTAFACED is closed or down.':
+    'Sigue a {trailShown} del precio más alto que alcance {coin} y solo sube. Lo mueve el exchange, también cuando INTAFACED está cerrado o caído.',
+  'It trails {trailShown} behind the lowest price {coin} reaches and only moves down. The exchange moves it, also when INTAFACED is closed or down.':
+    'Sigue a {trailShown} por detrás del precio más bajo que alcance {coin} y solo baja. Lo mueve el exchange, también cuando INTAFACED está cerrado o caído.',
+  'It trails {trailShown} away from the lowest price {coin} reaches and only moves down. The exchange moves it, also when INTAFACED is closed or down.':
+    'Sigue a {trailShown} del precio más bajo que alcance {coin} y solo baja. Lo mueve el exchange, también cuando INTAFACED está cerrado o caído.',
 };
