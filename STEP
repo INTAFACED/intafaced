@@ -1,8 +1,8 @@
-globalThis.urg = () => kit.phone().filter(m=>/urgent/.test(m.kind)).map(m=>[m.kind,m.title,m.body.replace(/^TEST[^.]*\. /,'')]);
-await kit.price('BTC', 58400); await page.waitForTimeout(60000);
+globalThis.urg = () => kit.phone().filter(m=>/urgent/.test(m.kind)).map(m=>m.body.replace(/^TEST[^.]*\. /,'').slice(0,60));
+await kit.price('BTC', 70000); await page.waitForTimeout(60000);
 const a = urg();
-await page.waitForTimeout(40000);
-const a2 = urg().length;
-await kit.price('BTC', 56700); await page.waitForTimeout(70000);
-await t.snap('m-btc-near');
-return { a, a2, b: urg() }
+await kit.price('BTC', 59800); await page.waitForTimeout(70000);
+const b = urg();
+await t.snap('m-btc-again');
+await t.close('BTC'); await page.waitForTimeout(3000);
+return { a: a.length, b }
