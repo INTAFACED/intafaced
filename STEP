@@ -1,6 +1,2 @@
-await page.keyboard.press('Escape');
-const o = await kit.another('laptop', 'older', { older: true });
-const p = o.page ?? o;
-await (o.go ?? t.go)('/card').catch(e=>console.log(e.message.slice(0,200)));
-await (o.snap ?? t.snap)('older-card-l');
-console.log((await p.locator('body').innerText()).slice(0,2500));
+const o = (await kit.pages?.()) ;
+return Object.keys(kit).join(' ') + ' | ' + (await page.locator('body').innerText()).slice(0,600);
