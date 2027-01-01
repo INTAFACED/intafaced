@@ -13198,6 +13198,7 @@ ui/you/kept/money.tsx
   .silence → waits
   =after → waits
   =fuel → fuel
+  =held → made
   =here → here
   =higher → aDay
   =tooMuch → left
@@ -13345,6 +13346,7 @@ ui/you/left.ts
   =exactly → plain#0:a ×2
   =gives → gives.amount | gives
   =kept → waits
+  =made → made
   =most → byMainKey.today | canTake
   =name → size
   =next → each
@@ -13368,6 +13370,23 @@ ui/you/left.ts
   for # → gives.amount | gives
   leftOf() → each | add#0:id | stops | keeps
   open trades, each with its # → bare
+ui/you/left.tsx
+  .value → value
+  =alone → alone
+  =approved → part
+  =cards → part ×2
+  =here → protected.here
+  =none → value
+  =offered → value
+  =pay → part
+  =saved → part
+  =sells → fromWallet.here
+  =words → stopped
+  Pay # for → amount
+  Waits for its day → waits | stop
+  We couldn’t check → of
+  how=<StopOne → stop
+  of=Waits for its day → waits
 ui/you/letters.tsx
   =words → current.value
   =write → current.value
@@ -14013,6 +14032,7 @@ ui/you/kept/said.ts → 0 | 2
 ui/you/kept/send-in.tsx → 0 | 1
 ui/you/kept/which.tsx → 4 | 0
 ui/you/left.ts → 25 | 10
+ui/you/left.tsx → 9 | 18
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 3
