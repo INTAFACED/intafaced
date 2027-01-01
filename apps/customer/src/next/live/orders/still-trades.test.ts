@@ -314,6 +314,7 @@ it('doesn’t claim to know which of several stops the spread hangs on', () => {
     side: 'sell',
     status: 'open',
     venueClientOrderId: 'first',
+    reduceOnly: true,
     trigger: { role: 'stop_loss', price: '48000.0', state: 'waiting', source: 'mark', triggeredAt: null, failure: null },
   } as const;
   const next = { ...one, venueClientOrderId: 'second' };
@@ -333,6 +334,8 @@ it('doesn’t claim to know which of several stops the spread hangs on', () => {
   expect(words([{ ...one, venueClientOrderId: null }], [], 'first')).toEqual(possible);
   for (const other of [
     { ...one, waitsForEntry: true },
+    { ...one, reduceOnly: false },
+    { ...one, status: 'canceled' },
     { ...one, status: 'cancelled' },
     { ...one, trigger: { ...one.trigger, state: 'triggered' } },
     { ...one, trigger: { ...one.trigger, role: 'take_profit' } },

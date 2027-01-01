@@ -1,3 +1,5 @@
+import { exitProtectsNow, standsAsExit } from '@intafaced/venue-contracts';
+import { isVenueOrderWorking } from './order-status';
 import type { VenueOrder } from '../../../features/trade/plain';
 import type { OverTime, Spread } from '../../plug';
 import { type Local, OVER_TIME, TWAP, twapLeft, twapStart, UNREAD_OVER_TIME, workingTwap } from '../../base/spread';
@@ -157,14 +159,11 @@ export function besideStop(
   return scheduled({ overTime, spreads }, market, position, 'stop', changed);
 }
 
-type Stop = Pick<VenueOrder, 'symbol' | 'side' | 'trigger' | 'waitsForEntry' | 'venueClientOrderId' | 'status'>;
+type Stop = Pick<VenueOrder, 'symbol' | 'side' | 'trigger' | 'waitsForEntry' | 'venueClientOrderId' | 'status' | 'reduceOnly'>;
 interface ChangedStops {
   readonly gone: readonly Stop[];
   readonly stay: readonly Stop[];
 }
-
-const waitingStop = (order: Stop) =>
-  order.status === 'open' && !order.waitsForEntry && order.trigger?.role === 'stop_loss' && order.trigger.state === 'waiting';
 
 /** The price must still agree with the original instruction. It never establishes identity, even for a lone stop. */
 function stopEffect(one: Local, { gone, stay }: ChangedStops) {
@@ -172,9 +171,10 @@ function stopEffect(one: Local, { gone, stay }: ChangedStops) {
   if (!stop || id === null) return;
   const matches = (order: Stop) => id && order.venueClientOrderId?.toLowerCase() === id;
   if (stay.some(matches)) return;
+  const trade = { symbol: one.market, side: opens(one) };
   let possible = false;
   for (const order of gone) {
-    if (!waitingStop(order) || order.symbol !== one.market || order.side === one.side || cmp(order.trigger!.price, stop) !== 0) continue;
+    if (!isVenueOrderWorking(order.status) || !standsAsExit(trade, order, 'stop_loss') || cmp(order.trigger!.price, stop) !== 0) continue;
     if (matches(order)) return 'ends';
     if (!id || !order.venueClientOrderId) possible = true;
   }
@@ -182,9 +182,17 @@ function stopEffect(one: Local, { gone, stay }: ChangedStops) {
 }
 
 export function withoutStops(spreads: Schedules['spreads'], market: string, changed: ChangedStops): Said[] {
-  if (!changed.gone.some(waitingStop)) return [];
   const unread = spreads?.doubt;
-  if (unread) return [warns('market', `${unread}. Removing the stop loss a spread was set with stops its remaining pieces.`)];
+  if (unread) {
+    if (
+      !changed.gone.some(
+        (order) =>
+          order.symbol === market && isVenueOrderWorking(order.status) && exitProtectsNow(order) && order.trigger?.role === 'stop_loss',
+      )
+    )
+      return [];
+    return [warns('market', `${unread}. Removing the stop loss a spread was set with stops its remaining pieces.`)];
+  }
   return (spreads?.rows ?? []).flatMap((one) => {
     if (one.market !== market) return [];
     const effect = stopEffect(one, changed);

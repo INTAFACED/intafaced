@@ -3807,7 +3807,6 @@ live/orders/still-trades.ts
   =reduces → add#0:reduces
   =row → spread ×2
   =total → min#0:reduces | min#1:size | add#1:other
-  =waitingStop → trigger ×2
   The spread was set with its own stop at #. Changing or removing it → stop
   is for the # → size
   stopEffect() → spread
