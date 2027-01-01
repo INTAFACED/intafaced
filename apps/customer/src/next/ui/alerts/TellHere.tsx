@@ -10,7 +10,7 @@ import { price } from '../../base/format.ts';
 import { still } from '../../base/known.ts';
 import { timeWords } from '../../base/locale.ts';
 import type { Visit } from '../../base/house.ts';
-import { tellHere, type Moment } from '../../base/tell-here.ts';
+import { inTheirChat, tellHere, type Moment } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert, Alerts } from '../../plug/markets.ts';
@@ -85,7 +85,8 @@ function Offer({
 }): JSX.Element | null {
   const device = useMemo(() => deviceOf(), []),
     can = useCan(plug, moment),
-    too = hearsElsewhere(useTelling(plug)),
+    told = useTelling(plug),
+    too = hearsElsewhere(told) || inTheirChat(told),
     [phase, go] = useState<Phase>({ is: 'ask' }),
     [code, type] = useState(''),
     here = useRef(true),
