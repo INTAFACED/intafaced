@@ -13,6 +13,7 @@ import type { Behind, FromTrading, Pocket, SpendNow, SpendPart } from '../../plu
 import { price } from '../../base/format';
 import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
+import { knowingOurs } from '../../base/cover';
 import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
 import { reading } from '../risk/own';
@@ -331,7 +332,10 @@ export function createSpend({
     const after = leaving(sight, amount ?? ZERO);
     const words = {
       // Where something can still leave, each part that stays says why. Where nothing can, it is the line of "Can I walk away?".
-      missing: amount !== ZERO && kept.length > 0 ? kept.map((one) => one.words).join(' ') : walk.line,
+      missing:
+        amount !== ZERO && kept.length > 0
+          ? kept.map((one) => knowingOurs(one.words, own.covers.get(marketOf(one.market)))).join(' ')
+          : walk.line,
       unread: `Available transfer from Trading unknown.${reason ? ` ${reason.words}` : ''}`,
     };
     return known({

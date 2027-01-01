@@ -6,7 +6,21 @@ import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import type { VenueAccountSummary, VenueBalance, VenuePosition } from '../../../features/trade/venue-api';
 import { spreadsIn } from '../../base/spread';
 import type { Known, Spread } from '../../plug';
-import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, tier, worthNow } from '../account';
+import {
+  balances,
+  covers,
+  heldPositions,
+  mode,
+  openOrders,
+  orderId,
+  orNull,
+  own,
+  ownListing,
+  placed,
+  summary,
+  tier,
+  worthNow,
+} from '../account';
 import { quote } from '../market';
 import { ideaAccounts } from '../money/ideas';
 import { answered, api, read, venue, venueStatus } from '../services';
@@ -159,10 +173,12 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
   const [money, sums, ideas, pieces] = [balances(get), summary(get), get(ideaAccounts), get(overTime)];
   const [{ up }, rates] = [get(venueStatus), tier(get)];
   const local = up?.spreads === true ? get(spreads.orders) : NO_SPREADS;
+  const stands = covers(get);
   // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
   const books = new Map((has(positions) ? positions.value : []).map((one) => [one.symbol, bookFor(get, one)]));
   if ([positions, orders, how, keys, ours, subs, ideas, dated].some(loading) || !has(positions) || !has(orders) || !has(listed))
     return null;
+  if (stands.coming) return null;
   const open = positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
   const feeComes = (market: string) => listed.value.some((one) => one.symbol === market && !one.takerFeeBps.known);
   if (loading(rates) && open.some((one) => feeComes(one.symbol))) return null;
@@ -178,6 +194,7 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     at: parts.some((one) => one.late) ? null : Math.min(...parts.map((one) => one.at)),
     positions: open,
     orders: orders.value,
+    covers: stands.by,
     placedAt: new Map((orNull(dated) ?? []).map((one) => [orderId(one.order), Date.parse(one.placedAt)])),
     markets: listed.value,
     pricedAt: listed.late ? null : listed.at,
@@ -225,6 +242,8 @@ export function lightReading(get: Get, { closed, silent, now }: Pick<Around, 'cl
     at: parts.some((one) => one.late) ? null : Math.min(...parts.map((one) => one.at)),
     positions: open,
     orders: orders.value,
+    // Only prices are worked out from this reading, and no sentence.
+    covers: new Map(),
     placedAt: new Map(),
     markets: listed.value,
     pricedAt: listed.late ? null : listed.at,

@@ -66,6 +66,7 @@ import { later, takes, type Sure } from './worst.js';
 
 /** A trade without a stop, and what a bad day could take from it. */
 export interface BareTrade {
+  readonly market: MarketId;
   readonly coin: string;
   readonly side: 'long' | 'short';
   readonly bareSize: Dec;
@@ -77,7 +78,6 @@ export interface BareTrade {
 }
 /** Any open trade, for what one bad night could take from all of them together. `bareSize`: what no stop in time covers. */
 export interface HeldTrade extends BareTrade {
-  readonly market: MarketId;
   /** Its stops in time, the nearest first, and how much of the trade each of them closes. */
   readonly stops: readonly { readonly price: Dec; readonly size: Dec }[];
 }
@@ -125,6 +125,7 @@ function bareTradeOf(f: Facts, { open, pos, mark }: Row, worstDay: How['worstDay
   const money = pos.iso === null ? behind : open.margin;
   const value = valueAt(pos, mark);
   return {
+    market: open.market,
     coin: shortName(open.market),
     side: pos.dir === 1 ? 'long' : 'short',
     bareSize: text(open.size),
@@ -145,7 +146,7 @@ function heldTradeOf(f: Facts, r: Row, worstDay: How['worstDay']): HeldTrade {
     left -= closes;
     return { price: text(price), size: text(closes) };
   });
-  return { ...bareTradeOf(f, r, worstDay), market: r.open.market, bareSize: text(left), stops };
+  return { ...bareTradeOf(f, r, worstDay), bareSize: text(left), stops };
 }
 
 const cantJudge = (f: Facts): boolean => f.blind || f.doubts.some(({ id, what }) => what === 'margin' || id === 'mode');
