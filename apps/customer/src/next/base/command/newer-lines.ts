@@ -251,7 +251,8 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
   const size = number && amountOf(number[2]!),
     // Whoever says "down 5%" means below minus five.
     typed = size && `${number![1] || (move && way === 'below') ? '-' : ''}${plainDec(size)}`,
-    crosses = way === 'through' ? 'crosses' : `is ${way}`,
+    // It rings on the way there, and never because it is so already.
+    crosses = way === 'through' ? 'next crosses' : `next goes ${way}`,
     study = (id: string, set: readonly number[], line = 0): WatchSide => ({ is: 'study', id, set: [...set], line });
   let what: WatchSide,
     than: WatchSide,
@@ -268,7 +269,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
   if (famous) {
     if (number) return off('One condition at a time.');
     [what, than, side] = [study('sma', [50]), study('sma', [200]), famous === 'golden' ? 'above' : 'below'];
-    says = `SMA 50 is ${side} SMA 200`;
+    says = `SMA 50 next goes ${side} SMA 200`;
   } else if (averages.length) {
     const read = averages.map((x) => {
       const id = x[3] === 'vwap' ? 'vwap' : x[3] === 'ema' ? 'ema' : 'sma',
@@ -323,7 +324,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
   return make(
     'alert',
     `Tell me when ${name}: ${says}`,
-    [fact ? 'As soon as it is so' : `Judged when a ${frame} candle closes`, again ? 'every time' : ''].filter(Boolean).join(' · '),
+    [fact ? 'As soon as it happens' : `Judged when a ${frame} candle closes`, again ? 'every time' : ''].filter(Boolean).join(' · '),
     same ? 'You have this alert already.' : null,
     `${m.id}|${JSON.stringify(watch)}|${again}`,
     {

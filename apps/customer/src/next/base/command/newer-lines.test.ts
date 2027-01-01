@@ -2,6 +2,8 @@
 import { watchSchema } from '@intafaced/contracts/alert-watch';
 import { expect, it, vi } from 'vitest';
 import type { Known, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { AlertAsk } from '../../plug/markets.ts';
+import { goesSays } from '../alerts.ts';
 import { Command } from './command.ts';
 import { newWithTrail } from './newer-lines.ts';
 
@@ -221,3 +223,19 @@ it.each([
   ['alert me when btc is oversold', 'Oversold by which measure?'],
   ['alert me on bollinger bands', 'Choose this one in Alerts.'],
 ])('“%s” makes no alert at a price', (text, off) => expect(first(text, ONE).row).toMatchObject({ id: 'alert', off }));
+
+// Catches: an alert typed for what is so already that reads as if it told that, and then waits without a word for the next time.
+it.each([
+  ['alert me when btc funding below 1%', 'funding next goes below 1% an hour', 'funding goes below 1% an hour'],
+  ['alert btc rsi below 99 1m', 'RSI 14 next goes below 99', 'RSI 14 goes below 99'],
+  ['alert btc open interest above $1000', 'open interest next goes above 1000', 'open interest goes above $1K'],
+  ['alert btc ema 20 crosses ema 50', 'EMA 20 next crosses EMA 50', 'EMA 20 crosses EMA 50'],
+  ['alert me on a btc golden cross', 'SMA 50 next goes above SMA 200', 'SMA 50 goes above SMA 200'],
+])('“%s” says it rings the next time, in the line, once it is set and in the list', async (text, says, listed) => {
+  make.mockClear();
+  const { row } = first(text, ONE),
+    act = row.acts![0]!.do as { run: () => Promise<unknown> };
+  expect(row.title).toBe(`Tell me when BTC: ${says}`);
+  expect(await act.run()).toMatchObject({ good: true, words: expect.stringContaining(`Alert set · BTC · ${says}`) });
+  expect(goesSays((make.mock.calls[0]![0] as AlertAsk).on!)).toBe(listed);
+});
