@@ -56,7 +56,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         if (bill || kind === 'invoice') to('');
         set((was) => ({ n: (was?.n ?? 0) + 1, asked, over: null }));
       },
-      address: (address) => open('pay', { k: 'send', to: address, name: null }),
+      address: (address, amount) => open('pay', { k: 'send', to: address, name: null, ...(amount ? { asset: 'USDC', amount } : {}) }),
       bill: (one) => {
         end();
         to(`bill/${one}`);

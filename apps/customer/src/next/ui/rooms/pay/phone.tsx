@@ -32,7 +32,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     [kind, id] = at.split('/'),
     begins: Begins = {
       people: (asked) => open({ k: 'pay', ...asked }, -1),
-      address: (address) => open({ k: 'send', to: address, name: null }, -1),
+      address: (address, amount) => open({ k: 'send', to: address, name: null, ...(amount ? { asset: 'USDC', amount } : {}) }, -1),
       bill: (one) => to(`bill/${one}`),
       bring: (page) => open(page, -1),
     },

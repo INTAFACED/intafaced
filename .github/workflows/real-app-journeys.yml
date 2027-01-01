@@ -548,7 +548,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [watch]
+        part: [watch, after]
     env: *day-env
     steps: *day-steps
 

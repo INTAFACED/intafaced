@@ -84,7 +84,9 @@ it('remembers only a 403 for a minute, scoped to the user and session', async ()
   vi.useFakeTimers();
   let answer = () => Response.json({ message: 'No access' }, { status: 403 });
   const call = vi.fn(async () => answer());
-  const session = vi.spyOn(api, 'read').mockReturnValue(createApiClient({ fetch: call }));
+  // Only the accounts are counted here: what else Spending asks has its own test.
+  const fetch: typeof globalThis.fetch = async (at) => (String(at).includes('spaces.list') ? call() : Response.json({}, { status: 503 }));
+  const session = vi.spyOn(api, 'read').mockReturnValue(createApiClient({ fetch }));
   const user = vi.spyOn(userId, 'read').mockReturnValue('ann');
   const view = derive(spending);
   const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
@@ -107,7 +109,7 @@ it('remembers only a 403 for a minute, scoped to the user and session', async ()
     await pass();
     expect(call).toHaveBeenCalledTimes(11);
 
-    session.mockReturnValue(createApiClient({ fetch: call }));
+    session.mockReturnValue(createApiClient({ fetch }));
     answer = () => Response.json({ code: 'tier.insufficient' }, { status: 403 });
     await pass(12_000);
     expect(call).toHaveBeenCalledTimes(12);
@@ -122,6 +124,35 @@ it('remembers only a 403 for a minute, scoped to the user and session', async ()
   } finally {
     stop();
   }
+});
+
+// Catches: somebody new who is never offered the way into Spending, because the account opens only with the first money that takes it.
+it('has an empty Spending for somebody the bank names an address for, and none where it names none', async () => {
+  vi.useFakeTimers();
+  const payIn = { label: 'TEST', chainId: 1, token: '0xusdc', tokenDecimals: 6, address: '0xhers', asset: 'USDC', confirmations: 12 };
+  const seenBy = async (who: string, summary: () => Response) => {
+    const fetch: typeof globalThis.fetch = async (at) =>
+      String(at).includes('spaces.list')
+        ? Response.json({ result: { data: [] } })
+        : String(at).includes('payYourself.summary')
+          ? summary()
+          : Response.json({ result: { data: { held: false } } });
+    vi.spyOn(api, 'read').mockReturnValue(createApiClient({ fetch }));
+    vi.spyOn(userId, 'read').mockReturnValue(who);
+    const view = derive(spending);
+    const stop = view.watch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const now = view.read();
+    stop();
+    return now;
+  };
+  const says = (to: object) => () =>
+    Response.json({
+      result: { data: { payIn: to, partnerFee: '0', realised: { unread: 'x' }, moves: [], credits: [], rule: null } },
+    });
+  expect(await seenBy('new', says(payIn))).toMatchObject({ value: { label: 'TEST', coins: [], leaves: [] } });
+  expect(await seenBy('closed', says({ unset: 'bank.pay_in_unset' }))).toBeNull();
+  expect(await seenBy('silent', () => Response.json({}, { status: 503 }))).toBeNull();
 });
 
 // Catches: Spending staying hidden after verification finishes without a new sign-in.

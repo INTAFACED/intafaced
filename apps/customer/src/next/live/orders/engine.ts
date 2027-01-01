@@ -104,7 +104,6 @@ import {
   MOVE_UNFINISHED,
   STOPPED,
   TRADING_FIRST,
-  withRoom,
   clock,
   coinOf,
   notSent,
@@ -187,8 +186,8 @@ export interface OrdersDeps {
   readonly feeAgreed?: (owner: string) => boolean | null;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem?: () => boolean;
-  /** Which device loses its permission when this one gets one, as a sentence (`roomWords`). Empty: none does. */
-  readonly makesRoom?: () => string;
+  /** Which device loses its permission when this is allowed, as a sentence (`roomWords`). Empty: none does. */
+  readonly makesRoom?: (what: Offered) => string;
   /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */
   readonly shownAt?: (what: Allow, owner: string) => number | null;
   /** What rests at the exchange and what is over there, for whatever is told of an order after its answer. */
@@ -851,7 +850,9 @@ export function createOrders(deps: OrdersDeps) {
       problems: problems
         .filter(({ allow }) => !allow?.includes('fee'))
         .map(({ allow, ...problem }) =>
-          allow && offer ? { ...problem, words: whyNot?.(allow) ?? problem.words, next: offer(allow) } : problem,
+          allow && offer
+            ? { ...problem, words: whyNot?.(allow) ?? problem.words + (makesRoom?.(allow) ?? ''), next: offer(allow) }
+            : problem,
         ),
     });
     const coin = ofCoin(draft, facts);
@@ -1207,7 +1208,7 @@ export function createOrders(deps: OrdersDeps) {
     if (await mayNotTrade(asked)) {
       if (await frozenNow?.()) return NOTHING_NEW;
       const first = lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST;
-      return offeredWith(withRoom(first, makesRoom?.() ?? ''));
+      return offeredWith(first);
     }
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
@@ -1259,7 +1260,8 @@ export function createOrders(deps: OrdersDeps) {
     const { allow, passes: _, ...why } = refusal;
     if (!allow || !offer) return passes(refusal) ? { ...why, again: true } : why;
     const no = whyNot?.(allow);
-    return { ...why, words: no ? `${no} ${why.words}` : why.words, next: offer(allow) };
+    const words = why.words + (makesRoom?.(allow) ?? '');
+    return { ...why, words: no ? `${no} ${words}` : words, next: offer(allow) };
   }
 
   /** One press for several markets, all judged on one reading. A market that refuses is named and never stops the others. */

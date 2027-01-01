@@ -4,6 +4,7 @@ import { act, useContext } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NOT_YET } from '../../base/known.ts';
+import { manual } from '../../base/manual.ts';
 import type { Plug } from '../../plug.ts';
 import { HouseIs } from '../columns/kit.tsx';
 import Phone from './index.tsx';
@@ -143,4 +144,10 @@ it('goes to another of its rooms from a sheet, and no sheet stays over it', asyn
   await act(async () => button('See it in Activity').click());
   // One step for the room, and none any more for the two sheets that lay over Home.
   expect(history.state).toMatchObject({ phone: 1, room: 'activity', over: null });
+});
+
+// Catches: every place at the exchange taken, and the one button offered, "See who may act for you", that changes the address bar and nothing else.
+it('is led to who may act for them by a button of the order, over whatever lies open', async () => {
+  await act(async () => manual.way()!({ room: 'account', part: 'keys' }));
+  expect(history.state).toMatchObject({ over: { k: 'account', act: { do: 'keys' } } });
 });

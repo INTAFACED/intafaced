@@ -402,8 +402,10 @@ export interface Keys {
 }
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
-  /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs. */
+  /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs, or a `program`. */
   id: string;
+  /** Another program than ours, by the name it has at the exchange. Absent: a device of theirs, or the stops. */
+  program?: string;
   /** Of another device: the `id` it has among `devices`, also after it was signed out. */
   device: string | null;
   /** Of another device: false once it is signed out, and then no order of it is taken. Null: nobody could say. */
