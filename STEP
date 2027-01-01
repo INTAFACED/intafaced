@@ -1,3 +1,3 @@
 t = await home('phone'); page = t.page; page.setDefaultTimeout(5000);
-const big = page.getByRole('button', { name: 'Make the chart large' }); if (await big.count()) { await big.last().tap(); await page.waitForTimeout(1800); }
-print(await t.snap('p1'));
+await page.getByRole('button', { name: /BTC/ }).filter({ hasText: 'Long' }).first().tap(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Make the chart large' }).last().tap(); await page.waitForTimeout(1800); print(await t.snap('p2'));
