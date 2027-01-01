@@ -1,7 +1,5 @@
-await globalThis.pcdp.send('Fetch.disable').catch(()=>{});
-const q = globalThis.t5, p = q.page;
-await p.getByRole('button', { name: 'Create link' }).click(); await p.waitForTimeout(7000);
-await q.snap('85-link');
-const s = await p.locator('body').innerText();
-globalThis.link = s.match(/https?:\/\/[^\s]+\/(pay|get-paid)[^\s]*/i)?.[0] ?? s.match(/[a-z0-9.:]+\/pay\/[^\s]+/i)?.[0];
-return { found: !!globalThis.link, tail: s.slice(-900).replace(/https?:\/\/\S+/g,'<link>'), btn: await kit.pressable(p).then(x=>x.slice(-500)) };
+const origin = new URL(page.url()).origin;
+const path = globalThis.link.slice(globalThis.link.indexOf('/pay/'));
+await page.goto(origin + path); await page.waitForTimeout(8000);
+await t.snap('86-pay-page');
+return { text: (await page.locator('body').innerText()).slice(0,1200).replace(/0x[0-9a-fA-F…]+/g,'<a>'), btn: await kit.pressable(page).then(x=>x.slice(-500).replace(/0x[0-9a-fA-F…]+/g,'<a>')) };
