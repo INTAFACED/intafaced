@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","3","Trade Bitcoin, great, that's what I want. Didn't read the grey bit under it. Do I even have money in here? Don't know, let's see."]);
+await globalThis.nc.do(print, ["press","Trade","Bitcoin"]);
