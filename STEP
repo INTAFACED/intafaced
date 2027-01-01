@@ -1,3 +1,13 @@
-t = await open('phone'); const pg = t.page;
-await pg.getByRole('button', { name: 'Use a new wallet with $500' }).click(); await pg.waitForTimeout(8000); await t.snap('guest1');
-return { s: (await kit.squash(pg.locator('body'))).slice(0,900), p: (await kit.pressable(pg)).slice(0,1200) };
+const ph = (await open('phone')).page;
+await ph.getByRole('button', { name: 'Pay $18.93' }).click();
+const start = Date.now(); let g = null, s = null, gt = '', st = '';
+for (let i = 0; i < 60 && (g === null || s === null); i++) {
+  await ph.waitForTimeout(500);
+  const extra = ph.getByRole('button', { name: /Confirm|Approve|Send|Pay /i });
+  if (await extra.count() && await extra.first().isEnabled().catch(()=>false)) { await extra.first().click().catch(()=>{}); }
+  gt = await kit.squash(ph.locator('body')); st = await kit.squash(page.locator('body'));
+  if (g === null && /\bPaid\b/.test(gt) && !/called paid once/.test(gt)) g = (Date.now() - start)/1000;
+  if (s === null && /\bPaid\b/.test(st)) s = (Date.now() - start)/1000;
+}
+await (await open('phone')).snap('guest-paid'); await (await open('laptop')).snap('shop-paid');
+return { g, s, guest: gt.slice(0,800), shop: st.slice(0,900) };
