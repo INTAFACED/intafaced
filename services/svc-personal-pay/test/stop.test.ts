@@ -78,7 +78,7 @@ it.each([true, null])('what stays their own goes on while the answer is %s', asy
   const stop = await w.ok(eve, call.REPEAT_STOP_WORDS, { at });
   await w.ok(eve, call.REPEAT_STOP, { at, body: await w.sign(eve, stop.toSign) });
   const second = async () => (await w.repeat(eve, body.id)).payments[1]?.payment;
-  await until('the second to be stopped', second, { good: (p) => p?.state === 'stopped' });
+  await until('its stop to reach the network', second, { good: (p) => p?.state === 'stopping' && p.transaction !== null });
   await w.rounds(3);
   expect(await got(eve, fay)).toEqual([usd(10)]);
 });
