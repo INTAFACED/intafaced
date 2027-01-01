@@ -84,9 +84,10 @@ function freePort() {
 function ready(child, says) {
   return new Promise((done, fail) => {
     let out = '';
-    child.once('exit', () => fail(new Error(`A server stopped while starting: ${out.slice(-1_000)}`)));
+    child.once('exit', (code, signal) => fail(new Error(`A server stopped (${signal ?? code}): ${out.slice(-1_000)}`)));
     child.stderr.setEncoding('utf8').on('data', (part) => {
-      if (out !== null && says.test((out += part))) done((out = null));
+      out = (out + part).slice(-20_000);
+      if (says.test(out)) done();
     });
   });
 }
@@ -231,8 +232,10 @@ export async function startShop({ change } = {}) {
         `opcache.cache_id=${process.pid}-${i}`,
       ];
       const child = start('php', [...php, ...cache, '-S', `127.0.0.1:${workerPort}`, '-t', tree, join(HERE, 'shop-side/router.php')], env);
-      child.once('exit', () => {
-        if (!stopping) hire(i).then(next, () => {});
+      child.once('exit', (code, signal) => {
+        // A trap ends its process with SIGKILL. Anything else is a fault.
+        if (!stopping && signal !== 'SIGKILL') console.error(`PHP stopped by itself (${signal ?? code})`);
+        if (!stopping) hire(i).then(next, (err) => console.error(err.message));
       });
       await ready(child, /Development Server .* started/);
       workers[i] = { port: workerPort, busy: false };
