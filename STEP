@@ -1,5 +1,7 @@
-await t.go('/money'); await t.draws(30).catch(()=>{});
-await page.waitForTimeout(3000);
 await t.snap('money-start');
-print((await page.locator('body').innerText()).slice(0,3000));
-print(JSON.stringify(await kit.pressable(page)).slice(0,2500));
+print((await page.locator('body').innerText()).slice(0,3500));
+await page.getByRole('button', {name:/^Pay yourself/}).click();
+await page.waitForTimeout(3000);
+await t.snap('payday-empty');
+print('--- payday:', (await page.locator('body').innerText()).slice(0,3000));
+print(JSON.stringify(await kit.pressable(page)).slice(0,2000));
