@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","30","Now it says 0. My 100 dollars are gone, and it didn't tell me what the 0.067 Bitcoin cost. And now lots of things: leverage, 2x, 20x, Stop entry. I don't want leverage. 1x is already marked. The stop loss 48299 is still there, good. I'll type what I want to buy: 500 dollars."]);
+await globalThis.nc.do(print, ["press","560","316"]);
