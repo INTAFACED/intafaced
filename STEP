@@ -1,0 +1,45 @@
+const visit = async (x, room) => { await x.page.goto(kit.PUBLIC + room).catch(() => x.page.goto(kit.PUBLIC + room)); await kit.settlePage(x.page); };
+const until = async (what, look, ms = 20000) => { let last; for (const end = Date.now() + ms; Date.now() < end; await kit.wait(300)) { last = await look().catch(String); if (last === true) return; } kit.fail(what + '. Instead: ' + String(last).replaceAll(name ?? '-', 'name').slice(0, 500)); };
+const holds = async (x) => x.page.getByRole('button', { name: /^Hold to / }).last().click({ delay: 1200 });
+let name;
+const body = (x) => x.page.evaluate(() => document.body.innerText);
+const friend = await kit.another('phone', 'friend');
+await visit(friend, '/money');
+await friend.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
+await until('found by name', async () => Boolean((name = /You are @(\w+)/.exec(await body(friend))?.[1])) || 'not shown');
+print('the friend can be found');
+await t.out(50);
+await until('the wallet has it', async () => { await visit(t, '/my/pay'); return /\$4\d|\$50/.test(await body(t)) || (await body(t)).slice(0, 300); }, 90000);
+const form = async (x, amount) => {
+  await visit(x, '/my/pay');
+  const press = (one) => (x.size === 'phone' ? one.tap() : one.click());
+  const known = x.page.getByRole('button', { name: new RegExp(name) }).first();
+  if (!(await known.isVisible().catch(() => false))) await x.page.getByRole('textbox', { name: 'Pay to' }).fill(name);
+  await known.waitFor();
+  await press(known);
+  const box = x.page.locator('input[inputmode="decimal"]').filter({ visible: true }).last();
+  await box.waitFor();
+  await box.fill(amount);
+};
+await form(t, '5');
+await t.page.getByRole('button', { name: /^Review/ }).last().click();
+await holds(t);
+await until('paid', async () => /on its way|arrived/i.test(await body(t)) || (await body(t)).slice(0, 300), 60000);
+print('paid once');
+await kit.wait(35000);
+const pages = [t, await open('phone')];
+for (const x of pages) {
+  await form(x, '300');
+  await until('offers to bring', async () => /Bring \$[\d.,]+ from/.test(await body(x)) || (await body(x)).slice(-400), 45000);
+  print(x.size, 'can be found:', /Bring \$[\d.,]+ from \w+ first/.exec(await body(x))[0]);
+}
+await visit(friend, '/uc/account');
+await friend.page.getByText('Others can find me by it').first().tap();
+await kit.wait(3000);
+print('the friend: ' + (await friend.page.getByRole('button', { name: /Others can find me/ }).first().innerHTML()).slice(-120));
+for (const x of pages) {
+  await form(x, '300');
+  await until('says it', async () => { const b = await body(x); return (/Nobody can be found as/.test(b) && !/Bring \$/.test(b)) || b.slice(-400); });
+  print(x.size, 'hidden:', /Nobody can be found as.*/.exec(await body(x))[0].replace(name, 'name'));
+  await x.snap('not-found');
+}
