@@ -1,4 +1,8 @@
 const p = t.page;
-await t.snap('k-oc-ready2');
+await p.getByRole('button',{name:'Buy 0.01016 BTC now'}).dblclick(); await p.waitForTimeout(12000);
+await t.snap('k-oc-sent');
 const b = await p.locator('body').innerText();
-return b.slice(b.indexOf('Limit\n'), b.indexOf('Slippage')+10).replace(/\n+/g,' | ').slice(0,900);
+await p.getByText(/^Open orders/).first().click().catch(()=>{}); await p.mouse.click(107,657); await p.waitForTimeout(1500);
+await t.snap('k-oc-orders');
+const c = await p.locator('body').innerText();
+return b.slice(b.indexOf('Positions'), b.indexOf('Positions')+300).replace(/\n+/g,' | ') + '\nORDERS ' + c.slice(c.indexOf('Positions'), c.indexOf('Positions')+600).replace(/\n+/g,' | ');
