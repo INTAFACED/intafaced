@@ -1,3 +1,7 @@
-const words = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-const w = await words(page); print(w.slice(w.indexOf('Withdraw People'), w.indexOf('Withdraw People') + 700));
-print(await page.locator('button,[role=button],[class*=hold]').evaluateAll((all) => all.filter((b) => b.closest('form,section,aside') && /hold|move|type|sign/i.test(b.textContent)).map((b) => b.tagName + '.' + b.className + ':' + b.textContent).join(' | ')));
+globalThis.words = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+globalThis.holdOn = async (p, name) => { const h = p.getByRole('button', { name }).first(); await h.waitFor({ timeout: 15000 }); await h.scrollIntoViewIfNeeded(); const at = await h.boundingBox(); await p.mouse.move(at.x + at.width / 2, at.y + at.height / 2); await p.mouse.down(); await kit.wait(2200); await p.mouse.up(); };
+await page.getByRole('button', { name: /^Review/ }).first().click(); await kit.wait(1500);
+print(await page.getByRole('button').evaluateAll((all) => all.map((b) => b.textContent).filter((x) => /hold|confirm|move/i.test(x)).join(' | ')));
+await holdOn(page, /^Hold/);
+for (let i = 0; i < 75; i++) { await kit.wait(1000); if (/Spending[^$]{0,30}\$300\.00/.test(await words(page))) break; }
+const w = await words(page); print(w.slice(w.indexOf('You can spend'), w.indexOf('You can spend') + 120)); print(w.slice(w.indexOf('What moved'), w.indexOf('What moved') + 250)); await t.snap('spending');
