@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","20","I'm in, I think. Now 'Join Night Shift' and 'You agree to the app fee once: 0.025% on a trade like this'. I just want to buy a bit of Bitcoin. Do I have to join? My friend sent the link, so I suppose yes. There's no 'buy Bitcoin' button anywhere."]);
