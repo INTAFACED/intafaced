@@ -5087,7 +5087,7 @@ ui/columns/sure.tsx
   sold .left → left
   sold .price → price
   sure .draft → left
-  …No other action pending. → plain#0:words ×3 | result | left
+  …No action pending. → plain#0:words ×3 | result | left
   …none → plain#0:no | plain#0:words ×2 | changed
 ui/columns/taken.ts
   .leverage → min#1:FIRST_LEVER

@@ -1110,7 +1110,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
     const hasShort = Boolean(positionsWithExits(plug.positions.read())?.some((p) => p.side === 'short'));
     return five(hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost', costs);
   }
-  const title = all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now';
+  const title = all.length ? `${all.length} ${all.length === 1 ? 'item' : 'items'} to review` : 'Nothing of yours needs you now';
   if (all.some((n) => !n.cost)) return five(title, [...all.map(line), ...idea]);
   return say(
     title,
