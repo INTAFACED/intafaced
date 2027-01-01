@@ -47,6 +47,22 @@ export async function visit(t, room) {
   await t.page.goto(kit.PUBLIC + room).catch((e) => (/ERR_ABORTED/.test(e) ? t.page.goto(kit.PUBLIC + room) : Promise.reject(e)));
   await settlePage(t.page);
 }
+/** The levels they drew on the charts of this coin, as this device keeps them. */
+export const levels = (t, coin) =>
+  t.page.evaluate((of) => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(`desk:drawings:${of}-PERP`));
+    return JSON.parse(localStorage.getItem(key) ?? '[]').flatMap((one) => (one.shape === 'level' ? one.at.map(({ p }) => p) : []));
+  }, coin);
+/** Draws a level on the chart that stands there, and says at which price. */
+export async function drawsLevel(t, coin) {
+  const box = t.page.locator('[data-box="chart1"]');
+  await box.getByRole('button', { name: 'Draw', exact: true }).click();
+  await box.getByRole('button', { name: 'Level', exact: true }).click();
+  const at = await box.locator('canvas[role="application"]').first().boundingBox();
+  await t.page.mouse.click(at.x + at.width / 2, at.y + at.height / 3);
+  await until('the level is kept', async () => (await levels(t, coin)).length === 1 || JSON.stringify(await levels(t, coin)));
+  return (await levels(t, coin))[0];
+}
 /** Everything a row needs of this one person. */
 function person(user, lt, ph) {
   const read = async (route, more) => (await record(user(), route, more)).value;

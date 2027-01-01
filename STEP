@@ -1,15 +1,21 @@
-const a = await kit.another('laptop', 'first');
-await a.long('BTC', 500);
-const ask = (one) => one.page.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^Allow/ }).first();
-for (const name of ['second', 'third']) {
-  const one = await kit.sameAt('laptop', a, a.who, { shotName: (x) => `${name}-${x}.webp` });
-  await kit.go(one.page, '/trade/futures');
-  await ask(one).click({ timeout: 30000 });
-  await ask(one).waitFor({ state: 'hidden', timeout: 30000 });
+const post = (route, body) => fetch(kit.here.exchange + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => [r.status, await r.text()]);
+const t = await home('laptop'), ph = await home('phone');
+await kit.funding('BTC', '0.0005');
+await t.long('BTC', 2000, { stop: false });
+const next = new Date(Math.ceil(Date.now() / 3600000) * 3600000);
+await kit.clock(new Date(next.getTime() - 8000).toISOString());
+await kit.wait(4000);
+print('cut', JSON.stringify(await post('/test/cut-line', { seconds: 170 })));
+await kit.wait(24000);
+const text = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+for (const [who, one] of [['laptop', t], ['phone', ph]]) {
+  for (const coin of ['BTC', 'ETH']) {
+    await one.page.goto(`${kit.PUBLIC}/coin/${coin}`); await kit.settlePage(one.page); await kit.wait(3000);
+    print('coin', who, coin, (await text(one.page)).match(/Fees · Funding.{0,60}/)?.[0]); await one.page.getByText('Fees · Funding').first().scrollIntoViewIfNeeded().catch(() => {}); await one.snap(`coin-${coin}-${who}`);
+  }
 }
-const p = await kit.sameAt('phone', a, a.who, { shotName: (x) => `fourth-phone-${x}.webp` });
-await kit.go(p.page, '/home');
-await kit.wait(9000);
-await p.close('BTC', { send: false }).then(print, (e) => print('refused: ' + e.message));
-await p.snap('review');
-print((await kit.squash(p.page.locator('body'))).slice(0, 700));
+await t.page.goto(kit.PUBLIC + '/money/activity'); await kit.settlePage(t.page); await kit.wait(3000);
+for (const coin of ['BTC', 'ETH']) {
+  await t.page.locator('input[type=search], input[type=text], input:not([type])').last().fill(coin).catch((e) => print(String(e).slice(0, 200))); await kit.wait(1500);
+  print('list', coin, (await text(t.page)).slice(0, 900)); await t.snap(`list-${coin}`);
+}
