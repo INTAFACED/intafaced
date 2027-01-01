@@ -115,6 +115,7 @@ export function passedOf(
     network,
     failed: row.status !== 'success',
     link: null,
+    ...(row.from ? { by: low(row.from) } : {}),
   };
   const known = (token: string) => sure.has.has(low(token));
   return [
