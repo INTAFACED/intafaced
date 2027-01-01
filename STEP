@@ -1,10 +1,12 @@
-const sheet = p2.getByRole('dialog', { name: 'Protected money' });
-await sheet.getByRole('textbox', { name: 'Amount to deposit' }).fill('10');
-await sheet.getByRole('button', { name: /^Review$/ }).first().click();
-await p2.waitForTimeout(5000);
-let txt = await sheet.innerText();
-const hold = sheet.getByRole('button', { name: /^Hold/ });
-let tail = '';
-if (await hold.count()) { tail = txt.slice(txt.indexOf('Deposit'), txt.indexOf('Deposit')+700); await hold.first().scrollIntoViewIfNeeded(); await hold.first().hover(); await p2.mouse.down(); await p2.waitForTimeout(3500); await p2.mouse.up(); await p2.waitForTimeout(8000); txt = await sheet.innerText(); }
-const j = await p2.screenshot({ path: '/tmp/dep.png' });
-return tail + '\n=== AFTER\n' + txt.slice(0,1000);
+await p2.close();
+const ph = await open('phone');
+await ph.page.reload();
+await ph.page.waitForTimeout(4000);
+await ph.page.getByRole('button', { name: /What can leave|Everything you can do/ }).first().click().catch(()=>{});
+await ph.page.waitForTimeout(1500);
+let b = ph.page.getByRole('button', { name: /^What can leave/ });
+if (await b.count()) { await b.first().click(); await ph.page.waitForTimeout(3000); }
+await ph.snap('48-phone-limits-stopped');
+const txt = await ph.page.locator('body').innerText();
+const btns = await ph.page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
+return ph.page.url().replace(/https?:\/\/[^/]+/,'') + ' ' + JSON.stringify(btns.slice(0,30)) + '\n' + txt.slice(0,1200);
