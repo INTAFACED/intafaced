@@ -1,50 +1,36 @@
-const w=globalThis.walk;
-const fs=await import('node:fs'), {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
-const {onlyOurs}=await import(w.root+'/tooling/life/only.mjs');
-const {assert,STATE,root}=w;
-const pid=()=>JSON.parse(fs.readFileSync(STATE+'/run/processes.json','utf8')).bank.pid;
-const owner=p=>{
- onlyOurs(process.env,{cwd:fs.readlinkSync('/proc/'+p+'/cwd'),repo:root});
- assert.match(fs.readlinkSync('/proc/'+p+'/exe'),/\/svc-bank( \(deleted\))?$/);
+const w=globalThis.walk,{btn,p,m,guest,shop,assert,wait,until,words,set}=w;
+assert.equal(await w.free(),'100');assert.equal((await w.orders()).length,0);
+w.requests=[];w.sales20=[];
+w.begin20=Date.now();
+set('deaf','lookup','99999');
+w.doOne=async n=>{
+ const b=await w.show('18522','Cup '+n);
+ w.sales20.push(b);
+ await w.scan(b);
+ const [sent]=await Promise.all([p.waitForResponse(r=>r.url().includes('trpc/bankPay.schedule')&&r.request().method()==='POST'),w.pay()]);
+ const r=(await sent.json()).result?.data;
+ if(!r)throw Error('sale '+n+' was not accepted ('+sent.status()+') '+await words(p,'.py-till'));
+ w.requests.push(r.id);assert.equal(r.stage,'submitting');
+ await w.waitText(p,/Don’t pay this again/);
+ if(n<20){
+  await Promise.all([btn(m,/^New sale$/).click(),btn(p,/^Done$/).click()]);
+  await btn(p,/^Cancel$/).click();
+  await p.getByLabel('Pay to',{exact:true}).waitFor();
+ }
 };
-owner(pid());
-const path=STATE+'/data/test-transfer-bank.sqlite';
-const hit=path+'.stopAt',got=path+'.reached';
-const cmd=async(...args)=>(await promisify(execFile)(process.execPath,['tooling/scripts/local-test-stack.mjs',...args],{timeout:75000})).stdout.split('\n').filter(x=>/switch:|started again/.test(x));
-const bank=root+'/packages/pretend-rails/src/bank.mjs';
-const marker='  const result = (goesWrong.isDaily() ? daily : book.request)(q);';
-const test=`
-  const stop=(where)=>{
-    const at=env.TEST_BANK_FILE+'.stopAt';
-    const out=env.TEST_BANK_FILE+'.reached';
-    if(!existsSync(at)||existsSync(out)||readFileSync(at,'utf8')!==where)return;
-    writeFileSync(out,q.ref);
-    const limit=Date.now()+5000;
-    while(existsSync(out)&&Date.now()<limit)Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5);
-  };
-  if(q.op==='lookup')stop('before send');
-  if(q.op==='submit')stop('after send');
-`+marker+`
-  if(q.op==='submit')stop('before receipt');
-`;
-const code=fs.readFileSync(bank,'utf8');
-assert.ok(code.includes(marker)&&!code.includes('.stopAt'));
-fs.writeFileSync(bank,"import {existsSync,writeFileSync} from 'node:fs';\n"+code.replace(marker,test));
-const pause=STATE+'/run/checking-change';
-print(await cmd('switch','--pause',pause));if(fs.existsSync(pause))fs.unlinkSync(pause);
-w.arm=key=>fs.writeFileSync(hit,key);
-w.crash=async(next)=>{
- await w.until('held at boundary',async()=>fs.existsSync(got),{every:5,seconds:36});
- const id=fs.readFileSync(got,'utf8');
- const point=fs.readFileSync(hit,'utf8');
- const old=pid();owner(old);
- const count=w.sql("select ref from orders").filter(x=>x.ref===id).length;
- process.kill(old,'SIGKILL');
- await w.until('bank stopped',async()=>!fs.existsSync('/proc/'+old)||/ Z /.test(fs.readFileSync('/proc/'+old+'/stat','utf8')),{every:10,seconds:4});
- fs.unlinkSync(hit);fs.unlinkSync(got);
- if(next)w.arm(next);
- const result=await cmd('revive','bank');
- assert.notEqual(pid(),old);owner(pid());
- return [point,id.slice(-6),count,result];
+w.complete=async()=>{
+ const before=await w.orders();print(['waiting',before.length,before.filter(o=>o.stage==='submitting').length,await w.free(),w.sql('select count(*) n from rupiah_holds'),Date.now()-w.begin20]);
+ assert.equal(before.length,20);
+ w.arm('before send');set('over');
+ w.kills=[];
+ for(const next of ['after send','before receipt',null]){
+  const hit=await w.crash(next);w.kills.push(hit);print(hit);
+ }
+ w.restart=Date.now();
+ const t=async()=>[(await words(p,'.py-till')).slice(0,220),(await words(m,'.till')).slice(0,220),await m.locator('.till-today li').count(),await m.locator('.till-today li').filter({hasText:'received'}).count()];
+ const screens=await until('twenty',async()=>{const x=await t();return x[0].includes('Paid')&&x[3]===20&&x},{seconds:30,every:250}).catch(()=>t());
+ print(['phones ms',Date.now()-w.restart,screens]);
+ await Promise.all([guest.t.snap('after-restart'),shop.t.snap('after-restart')]);
 };
-print([await w.free(),(await w.orders()).length,(await w.sales()).length]);
+for(let n=1;n<=20;n++){await w.doOne(n);if(n%5===0)print([n,Date.now()-w.begin20]);}
+await w.complete();
