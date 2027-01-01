@@ -1,5 +1,8 @@
-await page.getByRole('button', { name: '$100', exact: true }).click();
-await t.draws(40);
-await t.snap('buy100');
-const d = page.getByRole('dialog').last();
-return (await d.innerText().catch(async()=> (await page.locator('body').innerText()).slice(-1500))) + '\n---\n' + (await page.getByRole('button').allInnerTexts()).slice(-12).join(' | ');
+await page.getByRole('button', { name: /^Review/ }).click();
+await t.draws(60);
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^(Confirm|Buy)\b.*/ }).last().click();
+await page.waitForTimeout(8000);
+await t.draws(30);
+await t.snap('bought');
+return (await page.locator('body').innerText()).slice(0,300) + '\n...' + (await page.locator('body').innerText()).split('Buy BTC').pop().slice(0,600);
