@@ -1,0 +1,12 @@
+await t.go('/money');
+const m = page.getByText(/Month by month/).first();
+print('month link', await m.count());
+await m.click().catch((e) => print('no month link: ' + String(e).slice(0, 200)));
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0, 3500));
+await page.waitForTimeout(80000);
+await t.snap('1-month-before');
+await page.goto('https://app.local-test.invalid/coin/ETH');
+await page.waitForTimeout(4000);
+print(await page.getByRole('button').filter({ visible: true }).allInnerTexts());
+await t.snap('2-coin');
