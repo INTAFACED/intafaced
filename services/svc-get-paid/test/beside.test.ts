@@ -475,6 +475,28 @@ it('one to give back that nobody signed holds no room, and another amount goes i
   expect([await friend(maya, '5.000001'), (await friend(maya, '5')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
 });
 
+// Catches: a refund that its seller signed, and that waits for ever because another one of the same payment was opened after it.
+it.each(['before', 'after'] as const)(
+  'of two that are open for the same payment the one they sign goes beside the day, signed %s the payment is there for good',
+  async (when) => {
+    const [maya, sam] = [await w.person('maya'), await w.stranger(30)];
+    const offer = await w.offer(maya, { amount: '30' });
+    const payment = (await w.until('it to arrive', sam, await w.buy(sam, offer.code), (p) => p.state === 'on')).payments[0]?.id ?? '';
+    await limit(maya, '5');
+    const opens = async (amount: string) => {
+      const id = randomUUID();
+      return { id, ...(await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left: '30' } })) };
+    };
+    const [first, second] = [await opens('20'), await opens('25')];
+    if (when === 'after') await w.chain.finish();
+    await w.ok(maya, call.BACK_SIGN, await signs(maya, first));
+    if (when === 'before') await w.chain.finish();
+    await until('the one they signed to be back', () => w.balance(sam), { good: (has) => has === usd(20) });
+    expect(await w.no(maya, call.BACK_SIGN, await signs(maya, second))).toBe('409 get_paid.more_than_came');
+    expect([await friend(maya, '5.000001'), (await friend(maya, '5')).ok]).toEqual([{ ok: false, code: 'money.over_day' }, true]);
+  },
+);
+
 // Catches: a refund that was signed before its seller stopped payments, and that goes by itself once they pay again.
 it('what goes back and was signed before they stopped payments never goes later, and is given back anew', async () => {
   const [maya, sam] = [await w.person('maya'), await w.stranger(10)];
