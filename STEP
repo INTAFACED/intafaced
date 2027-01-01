@@ -1,1 +1,4 @@
-return (await page.locator("body").innerText()).slice(0,300)+" ## "+(await kit.pressable(page)).toString().slice(0,1200)
+await page.getByRole('combobox').fill('day limit 2'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
+await t.snap('daylimit-review');
+return (await page.locator('body').innerText()).split('\n').filter(x=>/limit|day|stop|left|until|close/i.test(x)).slice(0,30).join(' | ')+' ## '+(await kit.pressable(page)).toString().slice(0,600);
