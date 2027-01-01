@@ -1,10 +1,7 @@
 const o={};
 const p=await home('phone');
 const body=async()=>(await p.page.innerText('body'));
-await p.page.keyboard.press('Escape');
-await p.go('/'); await p.page.waitForTimeout(1500);
-o.out=await p.out(500).catch(e=>String(e).slice(0,300)); await p.page.keyboard.press('Escape');
-await p.page.waitForTimeout(12000);
+await p.page.getByRole('button',{name:'Close this page'}).first().click().catch(e=>o.c=String(e).slice(0,100)); await p.page.waitForTimeout(1500);
 await p.ask('stop payments'); await p.page.waitForTimeout(1500); await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(3000);
 await p.page.getByRole('button',{name:'Stop now'}).click().catch(e=>o.e=String(e).slice(0,200)); await p.page.waitForTimeout(5000); await p.snap('p-stopped');
 await p.go('/money'); await p.page.waitForTimeout(3000); await p.snap('p-money-stopped'); let H=await body(); o.money=H.slice(H.search(/You (can|could) spend/), H.search(/You (can|could) spend/)+250);
