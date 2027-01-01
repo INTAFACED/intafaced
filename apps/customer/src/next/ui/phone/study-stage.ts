@@ -121,7 +121,8 @@ export class PhoneStage extends Stage {
       // Each line is called what the rest of the phone calls it. What the engine alone knows, such as what the trade makes, stays behind it.
       else if (there.firm && there.kind === kinds[one.kind].kind && one.word) {
         there.name = one.word;
-        if (there.kind === 'order') delete there.extra;
+        // The phone's word for a stop already says how it follows and how much it covers.
+        if (there.kind === 'order' || there.kind === 'stop') delete there.extra;
       }
     }
     if (this.pointed)

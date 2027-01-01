@@ -2,6 +2,7 @@ import {
   agentActionCompleted,
   agentActionRejected,
   personalTransferPosted,
+  billExpired,
   billToNewPayee,
   moneyNotice,
   payDepositCreditPosted,
@@ -664,6 +665,24 @@ export async function subscribeNotificationEvents(
           severity: 'action',
           sourceSubject: billToNewPayee.subject,
           sourceIdempotencyKey: `${payload.billId}:${payload.setUpAt}`,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'billExpired', billExpired.subject, 'notify-bill-expired', async ({ billId, userId, scheduled }) => {
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: 'bank.bill.missed',
+          titleKey: scheduled ? 'notify.bank.bill_missed.title' : 'notify.bank.bill_missed.now.title',
+          bodyKey: 'notify.bank.bill_missed.body',
+          params: {},
+          href: `/my/pay/invoice/${billId}`,
+          severity: 'action',
+          sourceSubject: billExpired.subject,
+          sourceIdempotencyKey: billId,
         }),
       );
     }),

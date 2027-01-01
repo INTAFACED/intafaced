@@ -43,7 +43,7 @@ class Seen extends PhoneStage {
   }
 }
 const xOf = (place: number): number => stage.where(place);
-const make = (studies: readonly Used[] = []): Seen => {
+const make = (studies: readonly Used[] = [], positions: readonly Position[] = []): Seen => {
   const host = document.createElement('div');
   Object.defineProperties(host, { clientWidth: { value: 374 }, clientHeight: { value: 300 } });
   host.getBoundingClientRect = () => new DOMRect(0, 0, 374, 300);
@@ -61,7 +61,7 @@ const make = (studies: readonly Used[] = []): Seen => {
     partial<Plug>({
       candles: () => Object.assign(live<readonly Candle[]>(candles), { older: () => Promise.resolve((older++, false)) }) as never,
       quote: () => live(partial<Quote>({ mark: '1002', last: '1002' })),
-      positions: live<readonly Position[]>([]),
+      positions: live(positions),
       orders: live([]),
       fills: live([]),
     }),
@@ -134,6 +134,32 @@ it('shows what is theirs under the phone’s own words, and finds the line under
   // What the finger points at stands at its own height, and can be taken there.
   expect(stage.line()?.y).toBeCloseTo(stage.yAt(1008), 3);
   expect(stage.priceTo(stage.yAt(1008))).toBeCloseTo(1008, 6);
+});
+// Catches: "Stop loss, follows by 2% trails 2%": the desk's words behind the phone's, which say it already.
+it('says once that a stop follows the price, or how much it covers', () => {
+  const exit = { orderId: 's', trigger: '995', result: null, open: null },
+    trade = {
+      market: 'X-PERP',
+      side: 'long',
+      size: '2',
+      entry: '1001',
+      profit: '1',
+      liquidation: null,
+      target: null,
+      guardsRead: 'known',
+    } as const;
+  for (const [stop, word] of [
+    [{ ...exit, trail: { by: 'percent', away: '2' } }, 'Stop loss, follows by 2%'],
+    [{ ...exit, covers: '0.5' }, 'Stop loss, 50% of it'],
+  ] as const) {
+    said = [[], [], []];
+    stage?.end();
+    stage = make([], [partial<Position>({ ...trade, stop })]);
+    stage.hear([{ price: '995', kind: 'stop', word }], null);
+    stage.frame(16);
+    stage.frame(32);
+    expect(words(1).filter((w) => w.startsWith('Stop'))).toEqual([word]);
+  }
 });
 // Catches: an average of 200 that began a moment ago, and a day's average price without the day: two screens said two numbers for one candle.
 it('asks for as much of the past as its indicators need', async () => {

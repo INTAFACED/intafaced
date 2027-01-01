@@ -12,9 +12,12 @@ import type { Have, Kept } from './have';
 
 const exact = (of: Dec | null | undefined): Scaled => dec(of) ?? ZERO;
 
-/** The open profit of each trade in the cents that come to the open profit of all of them, which the account writes above. */
-export function tradesInCents<T extends { readonly profit: Dec }>(rows: readonly T[]): (T & { cents: Dec })[] {
-  const parts = rows.map(({ profit }) => ({ of: exact(profit), last: 0 }));
+/** The open profit of each trade in the cents that come to the open profit of all of them, which the account writes above. `of`: that profit in dollars. */
+export function tradesInCents<T extends { readonly profit: Dec }>(
+  rows: readonly T[],
+  of: (row: T) => Dec = ({ profit }) => profit,
+): (T & { cents: Dec })[] {
+  const parts = rows.map((row) => ({ of: exact(of(row)), last: 0 }));
   const says = sharedCents(parts, centsNear(sumOf(parts.map((one) => one.of))));
   return rows.map((row, i) => ({ ...row, cents: str(says[i]!) }));
 }

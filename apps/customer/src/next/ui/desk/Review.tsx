@@ -201,15 +201,18 @@ function pressed(d: Draft) {
   }
   return headline(d);
 }
-/** "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. */
+/**
+ * "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. All of it is one line of words beside
+ * the key: as parts of their own, each would be squeezed by itself and break within a word.
+ */
 function Confirms({ what, side }: { what: string; side: boolean }) {
   const words = what.replace(/^./, (s) => s.toLowerCase()),
     [, way = '', rest = words] = (side && /^(buy|sell|long|short)\b(.*)$/s.exec(words)) || [];
   return (
-    <>
+    <span>
       Confirm {way ? <span className="direction">{way}</span> : null}
       {rest}
-    </>
+    </span>
   );
 }
 const Liquidation = ({ v }: { v: Preview }) => (
