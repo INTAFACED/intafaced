@@ -7,7 +7,7 @@ import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { urgencyOf } from '../one-line.ts';
 import { safeUnread } from '../safe-short.ts';
-import { ownSpreads, ownTwaps, spreadsIn, twapsIn } from '../spread.ts';
+import { scheduleLists, scheduledOrders } from '../spread-orders.ts';
 import { stillLoading } from '../still-loading.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
@@ -188,7 +188,7 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
     case 'liquidation':
       return [p.positions];
     case 'orders':
-      return [p.orders, ownSpreads(p), ownTwaps(p)];
+      return [p.orders, ...scheduleLists(p)];
     case 'transfers':
       return [p.money?.moves];
     case 'balance':
@@ -201,12 +201,6 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
     default:
       return [];
   }
-}
-
-/** Their own orders in pieces, by our service and by the exchange. Null: one of the two lists isn't there now. */
-function runningOf(p: Plug): number | null {
-  const both = [spreadsIn(ownSpreads(p)?.read()), twapsIn(ownTwaps(p)?.read())];
-  return both.some((one) => one.doubt !== undefined) ? null : both.reduce((n, one) => n + one.current.length, 0);
 }
 
 function read(s: Seen, names: Shelf, q: Question): Row {
@@ -227,7 +221,8 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     const a = current(p.account);
     facts.positions = current(p.positions);
     facts.orders = current(p.orders);
-    facts.running = runningOf(p);
+    const { count, doubts } = scheduledOrders(p);
+    facts.running = doubts.length ? null : count;
     if (PICTURED.has(q.intent) && facts.positions?.length) {
       beside = besideOf(p, names, facts.positions);
       facts.owns = besideNames(beside);

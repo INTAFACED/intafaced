@@ -357,8 +357,11 @@ function Pay({
   const offered = useAsked(
     useCallback(async () => {
       if (!sales.cards) return [];
-      const options = await Promise.all([sales.cards.walletOffer?.(page.amount), sales.cards.offer(page.amount, page.shop ?? 'Shop')]);
-      return options.filter((one): one is TillChoice => !!one);
+      const [wallets, spending] = await Promise.all([
+        sales.cards.walletOffer?.(page.amount),
+        sales.cards.offer(page.amount, page.shop ?? 'Shop'),
+      ]);
+      return [...(wallets ?? []), ...(spending ? [spending] : [])];
     }, [sales.cards, page.shop, page.amount]),
     15000,
   );
@@ -379,7 +382,8 @@ function Pay({
       useState(false),
     options = offered.is ?? [],
     card = options.find((one) => one.id === selected),
-    preferred = options[0],
+    // A single-use card is over after one sale, so only the person themselves picks it.
+    preferred = options.find((one) => !one.once),
     after = (one?: TillChoice) => afterSays(lies(one?.wallet ? 'wallet' : 'spending'), page.amount, speech),
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
     confirmation = card?.wallet && !card.limit && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
@@ -414,13 +418,15 @@ function Pay({
               <Sign of="card" />
             </i>
             <span>
-              <b>{say('Card •• {tail}', { tail: one.tail })}</b>
+              <b>{one.name ? <bdi>{one.name}</bdi> : say('Card •• {tail}', { tail: one.tail })}</b>
               <small>
                 {one.frozen
                   ? say('Wallet card frozen')
                   : one.limit
                     ? say(one.limit)
-                    : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
+                    : one.once
+                      ? `${say('Single-use card')} •• ${one.tail} · ${after(one).words}`
+                      : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
               </small>
             </span>
           </button>

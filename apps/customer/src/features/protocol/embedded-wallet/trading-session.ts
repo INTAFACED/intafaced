@@ -1,6 +1,7 @@
 import {
   builderFeeApprovalSchema,
   tradingDoorStatusSchema,
+  tradingClosingPreparedSchema,
   tradingOrderByKeySchema,
   tradingPreparedSchema,
   tradingSessionPreparedSchema,
@@ -69,6 +70,9 @@ export function createTradingSessionApi(api: ApiClient) {
         method: 'POST',
         body: { ...owner(address), agentAddress },
       }),
+    /** Only in a frozen account, and only where `serviceSignsCloses`: what the wallet confirms so that our service can close for a few minutes. */
+    startClosing: (address: string) =>
+      api.rest('/venue/session/start', tradingClosingPreparedSchema, { method: 'POST', body: { ...owner(address), toClose: true } }),
     /** Without `sessionId` the one of this sign-in. */
     end: (address: string, sessionId?: string) =>
       api.rest('/venue/session/end', tradingSessionPreparedSchema, {
