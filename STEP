@@ -1,1 +1,5 @@
-return { fresh: kit.freshTester.length + ' ' + String(kit.freshTester).split('\n')[0], open: String(kit.openTester).split('\n')[0], sign: String(kit.signUp).split('\n')[0], another: String(kit.another).split('\n')[0], come: String(kit.comeIn).split('\n')[0] };
+globalThis.P = await home('phone');
+await P.go('/money');
+await P.snap('money-phone');
+globalThis.A = await kit.another('phone', 'ana');
+return { p: Object.keys(P), a: A && Object.keys(A), atxt: A?.page && (await A.page.locator('body').innerText()).slice(0, 600), url: A?.page?.url() };
