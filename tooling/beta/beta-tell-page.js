@@ -416,6 +416,9 @@ canvas{flex:1;min-width:0;height:26px}
     return phone && seen ? Math.max(0, innerHeight - seen.height * seen.scale - seen.offsetTop) : 0;
   };
   const level = () => {
+    // The desk draws its whole page larger or smaller. This keeps its own size and measures as the screen does.
+    const drawn = host.currentCSSZoom ?? 1;
+    all.style.zoom = drawn === 1 ? '' : String(1 / drawn);
     for (const one of [sheet, line]) {
       if (one.hidden) continue;
       const r = button()?.getBoundingClientRect() ?? { left: innerWidth, bottom: 46 },
@@ -772,7 +775,7 @@ canvas{flex:1;min-width:0;height:26px}
     const waits = !letter && letters.some((l) => l.asks && l.seen);
     sheet.innerHTML = `<div class="ours" hidden></div>
 <div class="said" role="log" aria-label="Sent just now"></div>
-<div class="box"><textarea rows="2" maxlength="${MOST.typed}" aria-label="Your feedback"></textarea>
+<div class="box"><textarea rows="2" enterkeyhint="send" maxlength="${MOST.typed}" aria-label="Your feedback"></textarea>
 <div class="talk" hidden><canvas aria-hidden="true"></canvas><span class="time"></span><button type="button" class="x" data-do="unsay" aria-label="Leave what you said out">${CROSS}</button></div>
 <div class="row"></div></div>
 <p class="note" role="status"></p>
