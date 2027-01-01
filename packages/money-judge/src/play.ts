@@ -7,7 +7,7 @@ import { startPostgres } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
 import { change, copyOf } from './changed.js';
 import { DayClock, turnDatabase, turnHere } from './clock.js';
-import { GOES_BACK, playDay, type Day } from './day.js';
+import { playDay, type Day } from './day.js';
 import { PARTS } from './parts/index.js';
 
 /** Plays days and says which were wrong. `node dist/play.js --from 1 --days 20 --at-once 4`. */
@@ -152,9 +152,7 @@ process.stdout.write(
     `${sum.calls} calls, ${sum.starts} starts, ${Math.round((Date.now() - began) / 1000)} s\n`,
 );
 // Where nothing goes, nothing can go wrong: a stand-in that no longer answers what a service asks looks like many good days.
-const still = [...went].filter(
-  ([part, [meant, paid]]) => (meant >= (part.endsWith(GOES_BACK) ? 20 : 100) && paid * 8 < meant) || (sum.days >= 30 && paid === 0),
-);
+const still = [...went].filter(([, [meant, paid]]) => (meant >= 100 && paid * 8 < meant) || (sum.days >= 30 && paid === 0));
 for (const [part, [meant, paid]] of still)
   process.stdout.write(`This says nothing about ${part}: of ${meant} payments only ${paid} went.\n`);
 process.exitCode = wrong.length > 0 || still.length > 0 ? 1 : 0;

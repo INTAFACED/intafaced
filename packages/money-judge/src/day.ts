@@ -30,9 +30,6 @@ export interface DayOptions {
   /** How bad the network is. `any`: by the seed, never worse than on a usual day. */
   readonly network?: 'any' | 'calm' | 'ordinary' | 'rare';
 }
-/** Ends the name of what goes back by a part, where a round counts it apart. */
-export const GOES_BACK = ', what goes back';
-
 export interface Day {
   readonly seed: number;
   readonly complaints: readonly Complaint[];
@@ -344,9 +341,8 @@ async function play(options: DayOptions): Promise<Day> {
         .filter(({ kind }) => !quiet.has(kind.name))
         .flatMap(({ kind: { name, givesBack } }) =>
           [false, ...(givesBack === true ? [true] : [])].map((isBack) => {
-            // Most of what is asked back is rightly refused: too much, too early, or to somebody who never paid. Each no is judged by itself.
-            const own = book.deals.filter((d) => d.part === name && d.isBack === isBack && (!isBack || (d.signed && d.no === null)));
-            return [isBack ? `${name}${GOES_BACK}` : name, [own.length, own.filter(book.everPaid).length]];
+            const own = book.deals.filter((d) => d.part === name && d.isBack === isBack && !d.isTry);
+            return [isBack ? `${name}, what goes back` : name, [own.length, own.filter(book.everPaid).length]];
           }),
         ),
     ),
