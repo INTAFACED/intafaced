@@ -73,7 +73,7 @@ import { keptFrom, leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
 import { baseOf, isStanding, known, leadsTo, needs, placePage, type Need, type Page } from '../columns/trail.ts';
-import { became, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
+import { became, changeOver, countedSince, isChecked, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { ideasAtStop, notCounted, onTheWay, ownAt } from './sums.tsx';
@@ -1731,10 +1731,21 @@ function missed(plug: Plug, t: string): Asked | null {
       [without],
       ['See all that happened', { k: 'away' }],
     );
-  if (!b)
-    return isChecked(plug, span, from)
-      ? say(`Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`, [], ['See all that happened', { k: 'away' }])
-      : null;
+  if (!b) {
+    if (isChecked(plug, span, from))
+      return say(
+        `Checking what changed ${from === null ? 'in 24 hours' : 'since you left'}…`,
+        [],
+        ['See all that happened', { k: 'away' }],
+      );
+    // The question is a good one: what is missing is the account (#22496).
+    const now = changeOver(plug, span, from)?.read();
+    return now?.is === 'unknown'
+      ? read('I can’t tell right now', [now.why], ACTIVITY)
+      : now?.is === 'loading'
+        ? read('Reading your account…', [], ACTIVITY)
+        : null;
+  }
   const x = partsOf(b, 4),
     when = since ?? (from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`);
   return say(

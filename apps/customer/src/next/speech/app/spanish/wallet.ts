@@ -361,7 +361,7 @@ export default {
   Partial: 'Parcial',
   Check: 'Revisar',
   'Back at': 'De vuelta a las',
-  'Back at, the time on this computer': 'De vuelta a las, la hora de este ordenador',
+  'Back at, the time on this computer': 'De vuelta a las, la hora de esta computadora',
   'Use a time like 07:00. I kept {clock}.': 'Usa una hora como 07:00. Dejé {clock}.',
   'My last look is too old.': 'Mi última mirada es demasiado antigua.',
   'Check the account on Hyperliquid.': 'Revisa la cuenta en Hyperliquid.',

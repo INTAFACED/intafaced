@@ -34,7 +34,7 @@ export function inPieces(row: Spread): Local {
 }
 
 /** Maximum still able to trade. Without progress the full amount is a bound, never a claim that nothing filled. */
-export const twapLeft = (one: OverTime) => (one.filled === null ? one.size : max('0', sub(one.size, one.filled)));
+export const twapLeft = (one: Pick<OverTime, 'size' | 'filled'>) => (one.filled === null ? one.size : max('0', sub(one.size, one.filled)));
 
 export const workingTwap = (one: OverTime) => sign(twapLeft(one)) > 0;
 

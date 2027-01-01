@@ -101,6 +101,13 @@ export const SENTENCES = {
     'Say how much to refund.': 'Escribí cuánto devolver.',
     '{amount} stays with you.': 'Te quedan {amount}.',
     'Checking the refund…': 'Revisando la devolución…',
+    'Your refund of {amount} isn’t sent yet. You can send it until {time}.':
+      'Tu devolución de {amount} todavía no se envió. Podés enviarla hasta las {time}.',
+    'Your refund of {amount} wasn’t sent. You can start it again in a few minutes.':
+      'Tu devolución de {amount} no se envió. En unos minutos podés empezarla de nuevo.',
+    'Hold to send {amount}': 'Mantené apretado para enviar {amount}',
+    'You can refund this in a few minutes, once the payment is confirmed for good.':
+      'Vas a poder devolverlo en unos minutos, cuando el pago esté confirmado del todo.',
     'Checking…': 'Revisando…',
     'Keep holding until it is full': 'Seguí apretando hasta que se llene',
     'Card returns aren’t available.': 'Ahora no se puede devolver a una tarjeta.',
@@ -1034,6 +1041,10 @@ export const REFUSED = {
     'This can’t be paid from an exchange. Pay it from a wallet.',
     'Esto no se puede pagar desde un exchange. Pagalo desde una billetera.',
   ],
+  'get_paid.no_fee': [
+    'Your wallet has no ETH for the network fee. Add a little and try again. Nothing was sent.',
+    'Tu billetera no tiene ETH para la comisión de la red. Cargá un poco y probá de nuevo. No se envió nada.',
+  ],
   'get_paid.no_wallet': ['Make your wallet first.', 'Primero creá tu billetera.'],
   'get_paid.not_enough': [
     'There isn’t enough in your wallet for this. Nothing was sent.',
@@ -1146,6 +1157,10 @@ export const REFUSED = {
     'No podemos ver la red ahora. Probá de nuevo en un momento. Por más que aprietes, sale una sola vez.',
   ],
   'personal_pay.no_wallet': ['You need a wallet first. Nothing left.', 'Primero necesitás una billetera. No salió nada.'],
+  'personal_pay.not_your_wallet': [
+    'This wallet isn’t connected to your account here. Nothing was sent.',
+    'Esta billetera no está conectada a tu cuenta. No se envió nada.',
+  ],
   'personal_pay.nobody': [
     'Nobody can be found by that name. They switch it on in their account, or you send them a link.',
     'No encontramos a nadie con ese nombre. Lo activa en su cuenta, o le mandás un enlace.',
@@ -1243,6 +1258,19 @@ export const REFUSED = {
     'What has to be signed isn’t what you reviewed. Nothing was signed.',
     'Lo que hay que firmar no es lo que revisaste. No se firmó nada.',
   ],
+  'next.differs_send': [
+    'What has to be sent isn’t this payment. Nothing was sent.',
+    'Lo que hay que enviar no es este pago. No se envió nada.',
+  ],
+  'next.refund_unread': [
+    'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.',
+    'No podemos conectarnos con la red ahora. La devolución todavía no se envió. Probá de nuevo en un momento.',
+  ],
+  'next.refund_lost': [
+    'Your wallet didn’t say whether the refund went out. You can press again: it goes back only once.',
+    'Tu billetera no dijo si la devolución salió. Podés apretar de nuevo: se devuelve una sola vez.',
+  ],
+  'next.no_refund': ['There is no refund to send here.', 'Acá no hay ninguna devolución para enviar.'],
   'next.gone': ['This isn’t here any more.', 'Esto ya no está acá.'],
   'next.lost': [
     'We couldn’t reach INTAFACED. Try again in a moment.',

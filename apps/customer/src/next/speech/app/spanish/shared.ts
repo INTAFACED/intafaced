@@ -151,9 +151,8 @@ export default {
   Year: 'Año',
   'A long of $1,000 gets': 'Un long de $1,000 recibe',
   'A long of $1,000 pays': 'Un long de $1,000 paga',
-  'Last {stopNoun}, not checked': 'Último {stopNoun}, sin comprobar',
-  'First {stopNoun}': 'Primer {stopNoun}',
-  'First {stopNoun}, {shareCovered} in all': 'Primer {stopNoun}, {shareCovered} en total',
+  'First stop loss': 'Primer stop loss',
+  'First stop loss, {shareCovered} in all': 'Primer stop loss, {shareCovered} en total',
   '{stopCap}, on our server': '{stopCap}, en nuestro servidor',
   '{stopCap}, may not hold': '{stopCap}, puede no aguantar',
   '{stopCap}, {shareCovered} of it': '{stopCap}, {shareCovered} de ella',
@@ -1337,7 +1336,7 @@ export default {
   'Add to watchlist': 'Añadir a la lista de seguimiento',
   'Add a bill and its amount counts as safe money until it’s paid.':
     'Añade una factura y su importe cuenta como dinero a salvo hasta que se pague.',
-  'Amount to keep out of trading': 'Cantidad para mantener fuera del trading',
+  'Keep out of trading': 'Mantener fuera del trading',
   'The safe money outside trading is unknown right now.': 'Ahora no se sabe cuánto dinero a salvo hay fuera de trading.',
   'Already hold dollars?': '¿Ya tienes dólares?',
   'Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.':
@@ -1775,4 +1774,17 @@ export default {
   'Max {dollars} per market.': 'Máx. {dollars} por mercado.',
   'Max {dollars} per market. Stop loss on every order, {percent} from entry.':
     'Máx. {dollars} por mercado. Stop loss en cada orden, a {percent} de la entrada.',
+  '{fmtAmount} {name} is not closed yet after the {exit} at {fmtPrice}. We keep trying. Don’t place a second order.':
+    '{fmtAmount} {name} aún no se cerró tras el {exit} a {fmtPrice}. Seguimos intentándolo. No envíes una segunda orden.',
+  '{fmtAmount} {name} is no longer covered by the {exit} at {fmtPrice}. Check your exit orders.':
+    '{fmtAmount} {name} ya no está cubierto por el {exit} a {fmtPrice}. Revisa tus órdenes de salida.',
+  'Margin ratio reached {fmtAmount}%. Your alert level: {fmtAmount2}%. Margin needed then to return to it: {dollars}.':
+    'La ratio de margen llegó al {fmtAmount}%. Tu nivel de alerta: {fmtAmount2}%. Margen necesario entonces para volver a ese nivel: {dollars}.',
+  'Margin ratio reached {fmtAmount}%. Liquidation at {fmtAmount2}%. Margin needed then to return to that level: {dollars}.':
+    'La ratio de margen llegó al {fmtAmount}%. Liquidación al {fmtAmount2}%. Margen necesario entonces para volver a ese nivel: {dollars}.',
+  'API key created': 'Clave de API creada',
+  'API key revoked': 'Clave de API revocada',
+  'with an email code': 'con un código por correo',
+  'Authenticator removed': 'Autenticador eliminado',
+  'Passkey removed': 'Llave de acceso eliminada',
 };

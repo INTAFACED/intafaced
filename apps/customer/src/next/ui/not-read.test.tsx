@@ -5,8 +5,8 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, test } from 'vitest';
 import { still } from '../base/known.ts';
-import type { Account, Danger, Known, Live, Market, Owned, Plug, Position, Preview, Quote } from '../plug.ts';
-import type { Asset, MarketsPart } from '../plug/markets.ts';
+import type { Account, Change, Danger, Known, Live, Market, Owned, Plug, Position, Preview, Quote } from '../plug.ts';
+import type { Asset, Away, MarketsPart } from '../plug/markets.ts';
 import type { Activity as Told, Drawn, Gap, Money } from '../plug/money.ts';
 import type { Wait } from '../plug/waits.ts';
 import { HouseIs, type House } from './columns/kit.tsx';
@@ -222,6 +222,52 @@ test('what may leave and what a trade loses are told again the moment they go ol
   }
   act(() => root.unmount());
 });
+
+// Catches: "I can’t answer that yet" on the phone to "what happened while I was away", where only the account couldn't be read (#22496).
+it.each([null, Date.now() - 3 * 3_600_000])(
+  'the time away is told as unreadable, never as a question nobody answers, and again once it is read',
+  (since) => {
+    const sum: { now: Known<Change> } = { now: { is: 'loading' } },
+      heard = new Set<() => void>(),
+      change: Live<Change> = { read: () => sum.now, watch: (run) => (heard.add(run), () => heard.delete(run)) },
+      plug = partial<Plug>({
+        change: () => change,
+        changeSince: () => change,
+        account: still({ is: 'unknown', why: 'unread' }),
+        positions: live([]),
+        holdings: live([]),
+        markets: live([]),
+        events: live([]),
+        daily: partial<NonNullable<Plug['daily']>>({
+          away: live(since === null ? null : partial<Away>({ since })),
+          assets: live([]),
+          find: () => [],
+        }),
+      }),
+      put = (now: Known<Change>) =>
+        act(() => {
+          sum.now = now;
+          for (const run of heard) run();
+        });
+    function Phone() {
+      const text = 'what happened while I was away',
+        time = useAskedTime(plug, text);
+      return <p>{useKept([time], () => JSON.stringify(asked(plug, text, false)))}</p>;
+    }
+    const box = document.createElement('div'),
+      root = createRoot(box);
+    act(() => root.render(<Phone />));
+    expect(box.textContent).toContain('Reading your account…');
+    put({ is: 'unknown', why: 'Your fills can’t be read right now.' });
+    expect(box.textContent).toContain('I can’t tell right now');
+    expect(box.textContent).toContain('Your fills can’t be read right now.');
+    expect(box.textContent).not.toContain('answer that yet');
+    const none = { deposits: '0', withdrawals: '0', coins: '0', funding: '0', fees: '0', by: [] };
+    put({ is: 'known', value: { from: '100', to: '87.6', trading: '-12.4', ...none }, at: 0 });
+    expect(box.textContent).toContain('You are down $12.40');
+    act(() => root.unmount());
+  },
+);
 
 // Catches: "Nothing has happened yet." right above "Loading one more list."
 it.each([

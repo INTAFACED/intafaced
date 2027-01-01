@@ -105,7 +105,7 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     none =
       sent || !all
         ? !!now && !now.off && now.most !== null && isZero(now.most)
-        : isZero(all.now) && all.parts.every((one) => one.amount !== null);
+        : isZero((all.earlier?.of ?? all).now) && all.parts.every((one) => one.amount !== null);
   if (!none) return null;
   return source || coming ? (
     <Bring goes={begins.bring} />
@@ -443,7 +443,7 @@ export function Ways({
         ))}
       {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
-          Pay now or on the due date.
+          {home?.onlyWallet ? 'Pay it from your wallet.' : 'Pay now or on the due date.'}
         </Go>
       ) : null}
       {(shops !== undefined && !home?.unavailable) || abroad ? (

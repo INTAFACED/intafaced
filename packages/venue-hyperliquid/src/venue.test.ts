@@ -4265,8 +4265,18 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       { NVDA: '2027-03-15T00:05Z', SP500: '2027-03-14T22:00Z', CL: '2027-03-14T22:00Z' },
     ],
     ['the weekend clocks go back', '2027-11-06T12:00Z', { NVDA: '2027-11-08T01:05Z', SP500: '2027-11-07T23:00Z' }],
-    ['a holiday with unpublished futures hours', '2027-01-18T15:00Z', { NVDA: '2027-01-19T01:05Z', SP500: 'unknown', SKHX: 'unknown' }],
-    ['after the calendars end', '2028-01-04T15:00Z', { NVDA: 'unknown', CL: 'unknown' }],
+    [
+      'a holiday with unpublished futures hours',
+      '2027-01-18T15:00Z',
+      { NVDA: '2027-01-19T01:05Z', SP500: 'unknown', SKHX: '2027-01-19T00:01Z' },
+    ],
+    ['New Year in Seoul', '2027-01-01T03:00Z', { SKHX: 'no time', SMSN: 'no time', HYUNDAI: 'no time' }],
+    ['the late first morning in Seoul', '2027-01-04T00:30Z', { SKHX: 'unknown' }],
+    ['the first session in Seoul', '2027-01-04T01:01Z', { SKHX: 'open', SMSN: 'open', HYUNDAI: 'open' }],
+    ['a trading day in Seoul', '2027-01-05T00:01Z', { SKHX: 'open', SMSN: 'open', HYUNDAI: 'open' }],
+    ['the evening before an unconfirmed Korean holiday', '2027-09-13T11:00Z', { SKHX: 'no time' }],
+    ['an unconfirmed Korean holiday', '2027-09-15T03:00Z', { SKHX: 'unknown', SMSN: 'unknown', HYUNDAI: 'unknown' }],
+    ['after the calendars end', '2028-01-04T15:00Z', { NVDA: 'unknown', CL: 'unknown', SKHX: 'unknown' }],
   ])('markets: home-market hours on %s (%s)', async (_name, at, expected) => {
     const coins = [...Object.keys(expected), 'CORN'];
     const { fake, venue } = hip3Venue(Date.parse(at));

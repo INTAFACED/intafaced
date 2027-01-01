@@ -7,9 +7,9 @@ import { PAGES, pageOf } from './index.ts';
 import { PARTS, type Block, type Page } from './kinds.ts';
 
 const NEXT = fileURLToPath(new URL('..', import.meta.url));
-/** The app's own text, without the manual and its tests: a name that only stands there is no name on a screen. */
+/** The app's own text, without the manual, its tests and the list of translations: a name that only stands there is no name on a screen. */
 const code = readdirSync(NEXT, { recursive: true, encoding: 'utf8' })
-  .filter((one) => /\.tsx?$/.test(one) && !/\.(test|testkit|fixtures|feature)\.tsx?$/.test(one) && !/^(manual|testing)\//.test(one))
+  .filter((one) => /\.tsx?$/.test(one) && !/\.(test|testkit|fixtures|feature)\.tsx?$/.test(one) && !/^(manual|testing|speech)\//.test(one))
   .map((one) => readFileSync(join(NEXT, one), 'utf8'))
   .join('\n');
 const textIn = (of: Block): string[] =>
