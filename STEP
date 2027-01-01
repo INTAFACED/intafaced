@@ -1,48 +1,26 @@
-const app=process.cwd();
-const {person,tool,until,STATE,wait,PORTS}=await import(app+'/tooling/life/world.mjs');
-const {onlyOurs}=await import(app+'/tooling/life/only.mjs');
-const {rehearsal}=await import(app+'/packages/pretend-rails/src/rehearsal.mjs');
-const {DatabaseSync}=await import('node:sqlite');
-const fs=await import('node:fs');
-const {randomUUID:id}=await import('node:crypto');
-const {spawn,execFileSync:exec}=await import('node:child_process');
-const {default:assert}=await import('node:assert/strict');
-const pid=()=>JSON.parse(fs.readFileSync(STATE+'/run/processes.json','utf8')).bank.pid;
-const owner=(p)=>{
- onlyOurs(process.env,{cwd:fs.readlinkSync('/proc/'+p+'/cwd'),repo:app});
- assert.match(fs.readlinkSync('/proc/'+p+'/exe'),/\/svc-bank( \(deleted\))?$/);
+const s=globalThis.shopWalk;
+const {shop,customer,id,assert,tool,set,get,standing}=s;
+assert.ok(!s.bills);
+const bills=s.bills=[];
+s.sales=async()=>{const v=await shop.read('bankPay.tillSales'); assert.ok(v.checked);return v.sales};
+s.orders=()=>customer.read('bankPay.orders');
+s.spend=async()=>(await customer.read('spending.list')).rows.filter(x=>x.kind==='bank');
+s.pay=async b=>customer.write('bankPay.schedule',b.request);
+s.receipts=async()=>{
+ const orders=await s.orders(),sales=await s.sales(),spending=await s.spend();
+ const groups=xs=>xs.reduce((o,x)=>({...o,[x.stage]:(o[x.stage]||0)+1}),{});
+ const sum=(xs,key)=>String(xs.reduce((a,x)=>a+BigInt(x[key]),0n));
+ return {customer:groups(orders),activity:groups(spending),dollars:await standing(),shop:sales.filter(x=>x.receipt).length,salesRp:sum(sales.filter(x=>x.receipt),'minor'),backRp:sum(sales,'refunded'),lines:get('select kind,count(*) n,cast(sum(minor) as text) total from rupiah_lines group by kind'),holds:get('select count(*) n,cast(coalesce(sum(minor),0) as text) total from rupiah_holds')};
 };
-owner(pid());
-const file=STATE+'/data/test-transfer-bank.sqlite';
-assert.ok(fs.existsSync(file));
-const access=(act)=>{const db=new DatabaseSync(file,{timeout:5000});try{return act(db)}finally{db.close()}};
-const set=(...args)=>access(db=>rehearsal(db,Date.now).call(args));
-const get=q=>access(db=>db.prepare(q).all());
-const hash=['d934c5b8fab6e4acdbd04d6252c4a2fedf055f83','aa974f4eba4299bc8a97ddfdc514d3e401dbaa3f'];
-const builds=[];
-const prepare=i=>{
- assert(!builds[i]);const h=hash[i];assert.ok(h);
- const log=STATE+'/logs/upgrade'+i+'.log';
- const fd=fs.openSync(log,'w');
- const job=spawn('bash',['-ec',`git fetch --no-tags --depth=1 origin ${h}
-git restore --source=${h} --worktree -- crates/svc-bank packages/pretend-rails/src
-node tooling/scripts/local-test-stack.mjs build --beside --no-admin`],{stdio:['ignore',fd,fd]});fs.closeSync(fd);
- builds[i]={job,log};
-};
-const built=i=>{
- const b=builds[i];return [b.job.exitCode,fs.readFileSync(b.log,'utf8').split('\n').filter(s=>/build: |^fatal:|error:|^Error:/.test(s)).slice(-6).map(s=>s.slice(0,160))];
-};
-const S=globalThis.shopWalk={access,get,set,pid,owner,prepare,built,builds,assert,fs,STATE,wait,until,person,tool,id,spawn,exec,PORTS};
-prepare(0);
-const openAccount=async(p)=>{
- await p.t.page.goto('/money',{waitUntil:'domcontentloaded'});
- await until('account',async()=>p.id);
- assert.equal((await tool('/set',{owner:p.id,custody:'off'})).status,200);
- await until('Spending',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200);
-};
-S.customer=person(t,'customer');
-await openAccount(S.customer);
-S.shop=person(await kit.another(),'merchant');
-await openAccount(S.shop);
-S.standing=async()=>{const r=await tool('/standing',{owner:S.customer.id});assert.equal(r.status,200);return {free:r.body.free,beside:r.body.beside}};
-print([built(0),await S.standing(),(await S.customer.read('bankPay.home')).orders.length]);
+await shop.write('bankPay.tillShop',{name:'Kopi Pinang',city:'Ubud'});
+for(let i=0n;i<20n;i++){
+ const minor=String(18523n+i*331n);
+ const sale=await shop.write('bankPay.till',{id:id(),minor,what:'Coffee '+(i+1n)});
+ const {shop:scanned}=await customer.write('bankPay.shop',{code:sale.code});
+ assert.equal(scanned.minor,minor);
+ const debit=String((BigInt(minor)*100n+18521n)/18522n);
+ bills.push({sale:sale.id,request:{id:id(),payee:scanned.payee,minor,debit,currency:'IDR',fee:'0',source:'new',cadence:'once',times:'1',firstMs:'now',shopCode:sale.code}});
+}
+print(['built',s.built(0),'issued',bills.length]);
+const refused=await s.pay(bills[0]).then(o=>o.stage,e=>'refused '+e.status);
+print([refused,await s.receipts()]);
