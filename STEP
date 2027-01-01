@@ -1,4 +1,20 @@
-const urls = new Set(); page.on('request', (r) => { if (/onth/i.test(r.url() + (r.postData() ?? ''))) urls.add(r.method() + ' ' + r.url().slice(0, 400) + ' ' + (r.postData() ?? '').slice(0, 300)); });
-const all = new Set(); page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) for (const a of [u.pathname, ...u.searchParams.getAll('ask')]) all.add(a.split('?')[0]); });
-await page.goto('/money'); await page.waitForTimeout(9000);
-print([...urls].join('\n')); print([...all].join(' ')); print(page.url());
+const measure = () => page.evaluate(() => {
+  const r = (s) => [...document.querySelectorAll('.money ' + s)].map((e) => { const b = e.getBoundingClientRect(); return `${e.className.replace(/\s+/g,'.')} y${b.top.toFixed(0)}-${b.bottom.toFixed(0)} h${b.height.toFixed(0)}`; });
+  return JSON.stringify({ total: r('.m-total'), flow: r('.flow'), right: r('.f-right'), kids: r('.f-right > *'), pair: r('.m-pair .aparts'), months: r('.months'), lens: r('.months .lens button').length, text: document.querySelector('.money .m-total')?.innerText }, null, 1);
+});
+const M = (id, from, to, start, end) => ({ id, from, to, start, in: '0', out: '0', apart: '0', trading: String(end - start), coins: '0', funding: '0', fees: '0', corrected: '0', end: String(end), made: '0', prices: [], note: null });
+const KEPT = { opening: { at: '2026-10-03T09:12:00.000Z', value: '9000', made: '0', prices: [] }, months: [
+  M('2026-10', '2026-10-03T09:12:00.000Z', '2026-11-01T00:00:00.000Z', 9000, 9300), M('2026-11', '2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 9300, 9800), M('2026-12', '2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', 9800, 10000)] };
+await page.route(/keptMonths/, async (route) => {
+  const res = await route.fetch(); const text = await res.text(); let j; try { j = JSON.parse(text); } catch { return route.fulfill({ response: res }); }
+  print(res.status() + ' ' + text.slice(0, 300));
+  const names = new URL(route.request().url()).pathname.split('/').pop().split(',');
+  const put = (x, n) => { if (/keptMonths/.test(n) && x.result) x.result.data = x.result.data?.json ? { ...x.result.data, json: KEPT } : KEPT; };
+  Array.isArray(j) ? j.forEach((x, i) => put(x, names[i] ?? names[0])) : put(j, names[0]);
+  print('kept months answered: ' + names.join());
+  await route.fulfill({ response: res, json: j });
+});
+const sum = async (what) => { const m = JSON.parse(await measure()); print(what + ' ' + [...m.total, ...m.right, ...m.kids, ...m.months].join(' | ') + ' lens ' + m.lens + '\n' + m.text.replace(/\n+/g, ' / ')); };
+await page.goto('/money'); await page.waitForTimeout(9000); await sum('months'); await t.snap('m');
+for (const a of ['balances', 'overview', 'arrivals', 'vault-holdings']) await t.holdBack(a, { fail: 503 });
+await page.goto('/money'); await page.waitForTimeout(9000); await sum('failing'); await t.snap('f');
