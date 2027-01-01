@@ -1181,8 +1181,10 @@ export default {
     'Ahora no se conocen las ganancias del ahorro de un mes y pueden aparecer en otro mes.',
   'Spending isn’t included. Money you moved there is still yours, but this page counts it as an outflow.':
     'Spending no está incluido. El dinero que moviste allí sigue siendo tuyo, pero esta página lo cuenta como salida.',
-  'Spending isn’t included. Money you move there counts as an outflow.':
-    'Spending no está incluido. El dinero que mueves allí cuenta como salida.',
+  'Spending isn’t in here. What you moved there is still yours, though it counts as gone out on this page.':
+    'Spending no está incluido aquí. Lo que moviste allí sigue siendo tuyo, aunque en esta página cuenta como salido.',
+  'Spending isn’t in here: what you move there counts as gone out.':
+    'Spending no está incluido aquí: lo que mueves allí cuenta como salido.',
   'Activity since {everywhere} is unknown right now. {why}': 'Ahora no se conoce la actividad desde {everywhere}. {why}',
   'Your balance at the first hour of {unknown} is unknown, so it {goes}.':
     'No se conoce tu saldo de la primera hora de {unknown}, así que {goes}.',
