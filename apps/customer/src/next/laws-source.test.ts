@@ -999,9 +999,9 @@ live/lines/leave.ts
   .amount → cost
   .coveredShare → size
   .liquidation → liquidation ×2
-  .mark → mark ×4
-  .room → room ×3
-  .stake → cost ×2
+  .mark → mark ×6
+  .room → room ×4
+  .stake → cost ×3
   .tested → stop
   .value → value ×2
   =all → add#0:sum | add#1:value
@@ -1026,6 +1026,7 @@ live/lines/leave.ts
   fired with # still open. No price is → cost
   leaveComes() isDec#0 → size
   leaveComes() sign#0 → size
+  liquidation_cost .amount → cost
   positionCandidate() → add#0:market ×3
   stopIsSafe() behindEnd#2 → liquidation
   stopIsSafe() isDec#0 → liquidation
@@ -1036,9 +1037,10 @@ live/lines/leave.ts
 live/lines/live.ts
   =addDeferred → add#0:key
   =dayLimitOffered → value
-  =next → value ×3
+  =next → near | value ×3
   =pos → value
   =readVal → value
+  =roomOf → room | value
   =urgent → value
   sameLine() → stake ×2
 live/lines/of-now.ts
@@ -12459,7 +12461,7 @@ live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
 live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
-live/lines/leave.ts → 29 | 11
+live/lines/leave.ts → 30 | 11
 live/lines/live.ts → 13 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
