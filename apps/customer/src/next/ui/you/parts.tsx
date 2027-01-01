@@ -19,7 +19,7 @@ import { turn } from '../glass/tuner-state.ts';
 import { Mark, Press, type MarkOf } from './bits.tsx';
 import { KeptTrouble } from './kept/index.tsx';
 import { choose } from '../../speech/chosen.ts';
-import { NAMES, appLanguage } from '../../speech/app/pick.tsx';
+import { NAMES, appLanguage, nextLanguage } from '../../speech/app/pick.tsx';
 import { useHidden } from './eye.tsx';
 import { midway, nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
@@ -756,7 +756,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
           press={hidden.turn}
         />
       ) : null}
-      <Row face="tongue" name="Language" end={NAMES[language]} press={() => choose(language === 'es' ? 'en' : 'es', true)} />
+      <Row face="tongue" name="Language" end={NAMES[language]} press={() => choose(nextLanguage(language), true)} />
       {telling ? <Row face="bell" name="Notifications" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       {p?.letters ? (
         <Row face="mail" name="Write to us" more="read by our team" end={answered} press={() => go({ do: 'letters' })} />

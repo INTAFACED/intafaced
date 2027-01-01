@@ -1,5 +1,9 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  'Change due': 'Cambio',
+  'At most in seven days in rupiah': 'Máximo en siete días, en rupias',
+  'Receipt copied. Paste it into a message.': 'Recibo copiado. Pégalo en un mensaje.',
+  'The receipt couldn’t be shared.': 'No se pudo compartir el recibo.',
   Borrow: 'Préstamos',
   'Loading loan details': 'Cargando los datos del préstamo',
   'Borrow against your coins {a}': 'Pide prestado con tus monedas {a}',
@@ -1033,7 +1037,10 @@ export default {
   'after {named}. Frozen until you unfreeze your account': 'después de {named}. Congelado hasta que descongeles tu cuenta',
   'in Spending. Frozen until you open your account': 'en Spending. Congelado hasta que abras tu cuenta',
   'in Spending, without {named}. Frozen until you open your account': 'en Spending, sin {named}. Congelado hasta que abras tu cuenta',
+  'to spend': 'para gastar',
   'to spend, after {named}': 'para gastar, después de {named}',
+  'Now, within your 24-hour limit:': 'Ahora, dentro de tu límite de 24 horas:',
+  'Now, with payments stopped:': 'Ahora, con los pagos detenidos:',
   'to spend, once {named} is set aside': 'para gastar, cuando {named} esté apartado',
   'to spend, once {named} are set aside': 'para gastar, cuando {named} estén apartados',
   'Couldn’t read the full history. Check the address or try again in a minute.':
