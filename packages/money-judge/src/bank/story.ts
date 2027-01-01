@@ -827,9 +827,9 @@ export class Story implements Listens {
     if (why !== null && this.calm && this.at.bank.on) await pause(200);
   }
 
-  /** Asks until it is so. What never is stays wrong. */
+  /** Asks until it is so. What never is stays wrong. It waits by real time: a night that goes by meanwhile, on the town's own clock, doesn't use it up. */
   readonly stays = async (what: string, is: () => Promise<boolean>, most = 12_000): Promise<boolean> => {
-    for (const end = Date.now() + most; Date.now() < end; await pause(200)) if (await is()) return true;
+    for (const end = performance.now() + most; performance.now() < end; await pause(200)) if (await is()) return true;
     this.wrong('6 settles', `it stays that ${what}`, what.replace(/\d+/g, ''));
     return false;
   };
