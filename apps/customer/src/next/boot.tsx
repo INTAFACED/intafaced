@@ -13,13 +13,13 @@ import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
 import { attachRewindBelief } from './live/rewind-belief';
 import { followChoice, speakChosen } from './speech/app/follow';
-import { chosen } from './speech/chosen';
+import { lang } from './speech/lang';
 
 /**
- * Whoever chose Spanish gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the Spanish
+ * Whoever chose Spanish, or chose nothing in a browser that speaks it, gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the Spanish
  * one needs parts of this one and would wait for it in turn. Should it not come, the app stands in English, and English waits for nothing.
  */
-const spoken = chosen() === 'es' ? speakChosen() : null;
+const spoken = lang() === 'es' ? speakChosen() : null;
 const onceSpoken = (draw: () => void): void => (spoken ? void spoken.then(draw) : draw());
 
 /**

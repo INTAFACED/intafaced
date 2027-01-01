@@ -2450,4 +2450,53 @@ export default {
   'Your {a}': 'Tu {a}',
   Your: 'Tu',
   Liquidation: 'Liquidación',
+  "What {paidIn} is worth in dollars isn't known right now, so this margin can't be changed yet.":
+    'Ahora no se sabe cuánto vale {paidIn} en dólares, así que este margen no se puede cambiar todavía.',
+  'You have {limit} free.': 'Tienes {limit} libre.',
+  'At most {limit} can come out: the exchange wants {limit2} kept in this trade.':
+    'Puedes sacar como máximo {limit}: el exchange exige dejar {limit2} en esta operación.',
+  'Nothing can come out now: the exchange wants {limit} kept in this trade.':
+    'Ahora no puedes sacar nada: el exchange exige dejar {limit} en esta operación.',
+  'First allow this browser to send your orders, only this once. It can never withdraw.':
+    'Primero permite que este navegador envíe tus órdenes, solo esta vez. Nunca puede retirar.',
+  'Still getting ready to read this.': 'Preparando la lectura de esto.',
+  'A part of the app didn’t load, so this can’t be read yet. The next letter tries again.':
+    'Una parte de la app no cargó, así que esto no se puede leer todavía. La próxima letra lo intenta de nuevo.',
+  'A part of the app didn’t load, so this can’t be answered yet. The next letter tries again.':
+    'Una parte de la app no cargó, así que esto no se puede responder todavía. La próxima letra lo intenta de nuevo.',
+  'In a block, not final yet': 'En un bloque, aún no es definitivo',
+  'Long {id}': 'Long {id}',
+  'Short {id}': 'Short {id}',
+  'Long {b}': 'Long {b}',
+  'Short {b}': 'Short {b}',
+  'No action needed.': 'No hace falta hacer nada.',
+  'Leverage and margin': 'Apalancamiento y margen',
+  'No open {base} orders.': 'No hay órdenes abiertas de {base}.',
+  'No open orders.': 'No hay órdenes abiertas.',
+  '{base} uses cross margin. Only isolated margin is added or removed.':
+    '{base} usa margen cruzado. Solo se puede añadir o quitar margen aislado.',
+  '{none} then.': '{none} entonces.',
+  '{base} is bought outright, without leverage.': '{base} se compra directamente, sin apalancamiento.',
+  'Ladders are for futures.': 'Las escaleras son para futuros.',
+  'Booked since {day}': 'Registrado desde el {day}',
+  'Positions after this order': 'Posiciones después de esta orden',
+  'So your {side} is': 'Así que tu {side} queda',
+  'Your {symbol} {side} have cost you {usd} so far': 'Tus {side} de {symbol} te han costado {usd} hasta ahora',
+  'Your {symbol} {side} have brought you {usd} so far': 'Tus {side} de {symbol} te han dado {usd} hasta ahora',
+  'Long {cash}, short {cash2}': 'Long {cash}, short {cash2}',
+  'Price flat': 'Precio sin cambios',
+  'Stop loss covers': 'El stop loss cubre',
+  'Bitcoin stop': 'Stop de Bitcoin',
+  '{coin} stop': 'Stop de {coin}',
+  'At the price now the whole trade loses about {cents}, fees included.':
+    'Al precio actual, la operación completa pierde unos {cents}, comisiones incluidas.',
+  'At the price now the whole trade makes about {cents}, fees included.':
+    'Al precio actual, la operación completa gana unos {cents}, comisiones incluidas.',
+  'At the price now the whole trade loses about {cents}.': 'Al precio actual, la operación completa pierde unos {cents}.',
+  'At the price now the whole trade makes about {cents}.': 'Al precio actual, la operación completa gana unos {cents}.',
+  'stop loss and take profit': 'stop loss y take profit',
+  'trailing stop and target': 'trailing stop y objetivo',
+  'stop losses and targets': 'stop losses y objetivos',
+  'Others can’t find {name} yet': 'Otros aún no pueden encontrar a {name}',
+  'You are {name}': 'Eres {name}',
 };

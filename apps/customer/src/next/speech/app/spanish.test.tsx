@@ -19,10 +19,9 @@ vi.mock('react/jsx-dev-runtime', async (real) => {
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(
-  ['./spanish/*.ts', '!./spanish/index.ts', '!./spanish/all.ts'],
-  { eager: true },
-);
+const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(['./spanish/*.ts', '!./spanish/{index,all,said,ahead}.ts'], {
+  eager: true,
+});
 const { ALL } = await import('./spanish/all.ts');
 const said = saidBy(ALL);
 const rows = Object.entries(files).flatMap(([file, { default: list }]) => Object.entries(list).map(([en, es]) => ({ file, en, es })));
@@ -285,4 +284,22 @@ it('only the switch of the whole app draws its pages anew', async () => {
   off();
   const { speakEnglish } = await import('./spanish/index.ts');
   speakEnglish();
+});
+// Catches: an English welcome before a Spanish app, and the app's own place read a second time.
+it('what stands there before the app does is said too', async () => {
+  const frame = document.createElement('div');
+  frame.attachShadow({ mode: 'open' }).innerHTML = '<button>Sign in</button>';
+  document.body.innerHTML =
+    '<div id="root"><p>Close</p></div><div class="pa" aria-label="A short look around"><h1>Welcome to INTAFACED</h1></div>';
+  document.documentElement.insertBefore(frame, document.body);
+  await import('./spanish/ahead.ts');
+  const read = (): string => document.body.textContent + frame.shadowRoot!.textContent;
+  expect(read()).toBe('CloseTe damos la bienvenida a INTAFACEDIniciar sesión');
+  const late = document.createElement('p');
+  late.innerHTML = '<b>Skip</b>';
+  document.querySelector('.pa')!.append(late);
+  await vi.waitFor(() => expect(read()).toContain('Saltar'));
+  frame.remove();
+  document.body.innerHTML = '';
+  document.documentElement.lang = 'en';
 });
