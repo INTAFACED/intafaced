@@ -10134,7 +10134,7 @@ ui/phone/slide.ts
 ui/phone/sure.tsx
   # minutes → round#0:takes
   # seconds → takes
-  #Look once, then hold to send# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
+  #Review order# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
   =ends → x
   =go → preview.value | safeMoney | move
   =m → risk
@@ -10164,7 +10164,7 @@ ui/phone/sure.tsx
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move
-  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
+  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
   …Your wallet now after → many·8 | amount | price | value | fee | gets
 ui/phone/taken.tsx
   .price → entry | target
