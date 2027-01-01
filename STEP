@@ -1,17 +1,3 @@
-globalThis.askAll = async (pg, tester, tag) => {
-  const out = [];
-  let i=0;
-  for (const q of ['can I walk away','what am I waiting for','am I safe']) {
-    await pg.keyboard.press('Escape'); await tester.draws(20);
-    await tester.ask(q); await tester.draws(60); await pg.waitForTimeout(3000);
-    await tester.snap(tag+'-'+(++i));
-    out.push(q+' => '+(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,450));
-  }
-  await pg.keyboard.press('Escape');
-  return out;
-};
-await page.getByText(/Buy ETH spread/).first().click().catch(()=>{}); 
-await page.getByRole('button',{name:'Open the desk'}).or(page.getByRole('button',{name:/^Desk$/})).first().click({timeout:5000}).catch(()=>{}); await t.draws(60); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Resume'}).first().click(); await t.draws(60); await page.waitForTimeout(4000);
-t = await home('phone'); let p = t.page; 
-return [p.viewportSize(), p.url().replace(/0x[0-9a-f]+/gi,'')]
+t = await open('phone'); const p = t.page; await t.draws(60);
+await t.snap('p1-home-spread');
+return [p.viewportSize(), (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700)]
