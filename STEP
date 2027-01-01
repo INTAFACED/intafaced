@@ -1,7 +1,9 @@
-t = await open('laptop'); const o={};
-await page.keyboard.press('Escape'); 
-await t.go('/'); await page.waitForTimeout(1200);
-await page.getByText('Desk',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await t.snap('d-desk');
-o.btn = (await kit.pressable(page)).slice(-1500);
+const o={};
+const money = async()=> JSON.stringify(await kit.venueMoney(t.user), (k,v)=>typeof v==='bigint'?String(v):v).slice(0,200);
+const size = page.getByRole('textbox',{name:/^Size/}).first();
+const avail = async()=> (await page.locator('body').innerText()).match(/Available\n\$[\d,.]+/g);
+o.max=[];
+for (const n of ['10%','25%','50%','Max']) { try { await page.getByRole('button',{name:n}).first().click({timeout:5000}); await page.waitForTimeout(800); o.max.push([n, await size.inputValue(), await avail()]); } catch(e){ o.max.push([n,e.message.slice(0,200)]); } }
+o.money = await money();
+await t.snap('d-max');
 return o;
