@@ -1,2 +1,6 @@
-await t.snap('walk5-state');
-return { url: page.url(), text: (await page.locator('body').innerText()).slice(0,900) };
+await page.reload();
+await page.waitForTimeout(4000);
+await t.ask('can I walk away');
+await page.waitForTimeout(2000);
+await t.snap('walk6');
+return 'ok';
