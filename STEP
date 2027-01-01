@@ -1,12 +1,11 @@
-await kit.clock('2027-01-02T19:30:00Z');
 const ph = await open('phone'); t = ph; const p=ph.page; const lap = await open('laptop'); const q=lap.page;
-await p.goto('https://app.local-test.invalid/money'); await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(10000);
-await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.waitForTimeout(2500);
-await p.getByRole('button',{name:/Send by link/}).click(); await p.waitForTimeout(2500);
-await q.getByRole('tab',{name:'People'}).or(q.getByRole('button',{name:'People',exact:true})).first().click(); await q.waitForTimeout(2000);
-await q.getByRole('button',{name:'By link'}).click(); await q.waitForTimeout(2000);
-await p.locator('input[placeholder="0"]').last().fill('600'); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(3000);
-await q.getByRole('textbox',{name:'In the link'}).fill('300'); await q.waitForTimeout(2500);
 const line=async(x)=>((await x.locator('body').innerText()).match(/\$[\d,.]+ to pay with[^\n]*/)||['-'])[0];
-return ['phone '+await line(p), 'laptop '+await line(q), (await p.locator('body').innerText()).slice(-450)];
+const b=p.getByRole('button',{name:'Hold to make the link'}); await b.scrollIntoViewIfNeeded(); const box=await b.boundingBox();
+await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
+const t0=Date.now(); await p.waitForTimeout(500);
+const out=[];
+const rv=q.getByRole('button',{name:/^Review/}); await rv.click({timeout:8000});
+for (let i=0;i<9;i++){ await q.waitForTimeout(1500); const x=await q.locator('body').innerText(); const m=x.match(/Comes out of savings\n\$[\d,.]+\nAfter it\n[^\n]+/); out.push(((Date.now()-t0)/1000).toFixed(1)+'s '+await line(q)+' | review: '+(m?m[0].replace(/\n/g,' '):'-')); if(i===1) await lap.snap('g-review300b'); }
+await lap.snap('g-review300b-later'); await ph.snap('g-ph-link600');
+out.push((await p.locator('body').innerText()).slice(-350));
+return out.join('\n');
