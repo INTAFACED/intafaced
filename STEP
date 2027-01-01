@@ -1,4 +1,3 @@
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(2500);
 const get = () => page.evaluate(() => {
   const c = document.querySelector('canvas[aria-label^="BTC chart"]'); const k = Object.keys(c).find(k => k.startsWith('__reactFiber'));
   let f = c[k], found = null; const seen = new Set();
@@ -8,11 +7,12 @@ const get = () => page.evaluate(() => {
   if (!window.__ev) { window.__ev = []; for (const n of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(n, (e) => window.__ev.push([n.slice(7), Math.round(e.clientX), Math.round(e.clientY), e.target.tagName + '.' + String(e.target.className).slice(0, 18), s.hold?.what, s.hold?.moved, s.drag?.mark.drag, s.drag?.moved]), true); }
   return { box: [r.x, r.y, r.width, r.height], h: s.h, l: { at: l.at, left: l.left, right: l.right, drag: l.drag } };
 });
-for (const [name, slow, by] of [['first at once', 0, -10], ['second at once', 0, -10], ['slow', 400, -10], ['at once +10', 0, 10]]) {
-  const g = await get(), size = g.box[3] / g.h, x = g.box[0] + (g.l.left + g.l.right) / 2 * size, y = g.box[1] + g.l.at * size;
-  await page.mouse.move(x - 200, y - 90); await page.waitForTimeout(200); await page.evaluate(() => { window.__ev = window.__ev.slice(0, 0); });
-  await page.mouse.move(x, y); await page.waitForTimeout(slow); await page.mouse.down(); await page.waitForTimeout(slow); await page.mouse.move(x, y + by, { steps: 5 }); await page.waitForTimeout(200);
-  const to = await page.evaluate(() => [window.__s.drag?.to, window.__s.drag?.moved, window.__s.drag?.mark.kind]); await page.mouse.up(); await page.waitForTimeout(400);
-  print(name, JSON.stringify(g.l), JSON.stringify(to), JSON.stringify(await page.evaluate(() => window.__ev)));
-  for (let i = 0; i < 2; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
-}
+
+await page.evaluate(() => { window.__ev = []; });
+const g = await get(), size = g.box[3] / g.h, x = g.box[0] + (g.l.left + g.l.right) / 2 * size, y = g.box[1] + g.l.at * size;
+await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 10, { steps: 5 }); await page.waitForTimeout(200);
+const to = await page.evaluate(() => { const s = window.__s, d = s.drag; return { to: d?.to, moved: d?.moved, drag: d?.mark.drag, key: d?.mark.key, asked: !!s.asked, hold: s.hold, marks: s.marks.map((m) => [m.key, m.kind, m.drag]), pos: (({ guardsRead, stop }) => ({ guardsRead, stop }))(s.mine.position ?? {}), card: s.card.read()?.is, focus: document.activeElement?.className }; });
+await page.mouse.up(); await page.waitForTimeout(400);
+print(JSON.stringify(g.l), JSON.stringify(to), JSON.stringify(await page.evaluate(() => window.__ev)));
+for (let i = 0; i < 2; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
+print(await t.snap('idle'));
