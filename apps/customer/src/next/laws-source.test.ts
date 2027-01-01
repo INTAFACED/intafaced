@@ -8608,6 +8608,23 @@ ui/first/welcome.tsx
   =v → current.value | target.value | target
   Your money → everything
   onClick=<button → open
+ui/follow/copy.tsx
+  , # still on it → left
+  =b → value ×2
+  Beside() apartBy#0 → byPage
+  Beside() apartBy#1 → byCopy
+  Beside() dollars#0 → amount
+  Beside() → value
+  Bring its # back → left
+  Copy settings → says
+  Estimate → byPage
+  Offer() map#0 → says
+  That can’t be read right now. Something may be open. → theirs
+  Wallet approvals → terms.money
+  Your copy → byCopy
+  className=<dd → amount
+  disabled=<button → waits ×9
+  key=<button → says
 ui/from-wallet/acts.ts
   .cut → cut#0:p | cut#1:to
   .no → stop
@@ -10687,11 +10704,16 @@ ui/lab/chart.tsx
 ui/lab/index.tsx
   =b → state.result
   =o → other
-  =r → state.result ×2
+  =r → state.result ×3
+  =result → result
+  =t → part ×2
   Try # → other
   Try ## .result → state.result | other
+  each=<Against → each
   from=<LabChart → from
+  key=<Room → part
   now with → apart
+  of # made money → lost
   ours=<Failed → state.ours
   wait=<Longer → waits
 ui/lab/parts.tsx
@@ -14103,6 +14125,7 @@ ui/first/risk.tsx → 3 | 8
 ui/first/scenario.tsx → 8 | 8
 ui/first/trade-risks.tsx → 25 | 11
 ui/first/welcome.tsx → 1 | 13
+ui/follow/copy.tsx → 17 | 12
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
 ui/from-wallet/glass.tsx → 0 | 6
@@ -14157,7 +14180,7 @@ ui/glass/would.ts → 4 | 0
 ui/lab/alone/parts.tsx → 18 | 27
 ui/lab/alone/state.ts → 19 | 3
 ui/lab/alone/words.ts → 15 | 11
-ui/lab/index.tsx → 6 | 2
+ui/lab/index.tsx → 12 | 2
 ui/lab/parts.tsx → 6 | 14
 ui/lab/phone.tsx → 6 | 2
 ui/lab/state.ts → 3 | 7

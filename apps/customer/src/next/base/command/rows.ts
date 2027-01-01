@@ -46,7 +46,7 @@ import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
 import { term } from './terms.ts';
-import { manualFits, manualPlaces, pageAsked } from '../manual.ts';
+import { manualFits, manualPlaces, pageAsked, pageHow } from '../manual.ts';
 import { addsTo, changesOrder } from './what-is-there.ts';
 import { asksAfford, ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
@@ -57,7 +57,7 @@ import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
 import { examplesOf, isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
-import { inOurWords } from './our-words.ts';
+import { asksHow, inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
@@ -1159,8 +1159,15 @@ export function find(s: Seen, words: string): readonly Group[] {
   const found = search(s, words),
     there = new Set(found.flatMap((g) => g.rows.map((r) => r.id))),
     // A name can also be a question or several markets, which have the list to themselves. Typed whole, the scan stands there too.
-    left = scansCalled(s, text, EXACT).filter((h) => !there.has(h.row.id));
-  return left.length ? [...found, { title: TITLES.scans, rows: left.map((h) => h.row) }] : found;
+    left = scansCalled(s, text, EXACT).filter((h) => !there.has(h.row.id)),
+    // "How do I close my trade" shows the closing itself, and with nothing to close that alone would teach nobody how.
+    how = asksHow(text) ? `manual-${pageHow(text)?.id}` : null,
+    page = how && !there.has(`place:${how}`) ? s.places().find((p) => p.id === how) : undefined;
+  return [
+    ...found,
+    ...(left.length ? [{ title: TITLES.scans, rows: left.map((h) => h.row) }] : []),
+    ...(page ? [{ title: TITLES.help, rows: [placeRow(s, page)] }] : []),
+  ];
 }
 function search(s: Seen, words: string): readonly Group[] {
   const said = wholly(words),
