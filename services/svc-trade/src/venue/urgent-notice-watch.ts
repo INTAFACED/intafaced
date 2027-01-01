@@ -123,6 +123,8 @@ export interface UrgentNoticeWatchDeps {
   readonly orderedSince: (venueId: string, since: Date) => Promise<readonly (OwnerSignedAccount & { readonly at: Date })[]>;
   readonly store: UrgentNoticeStore;
   readonly publish: (notice: UrgentNoticeEvent) => Promise<void>;
+  /** Their open trades aren't what they were at the last look: a stop may have closed one. Kept before this look is, so that a crash between the two loses nothing. */
+  readonly moved?: (account: UserVenueAccount, at: Date) => Promise<void>;
   /** Nobody could look at their open trades for a while. */
   readonly unwatched?: (notice: UnwatchedEvent) => Promise<void>;
   readonly now: () => Date;
@@ -420,6 +422,7 @@ export class UrgentNoticeWatch {
         ordersReadAt: last?.ordersReadAt ?? null,
         fingerprint: '',
       };
+      if (last?.open) await this.deps.moved?.(account, readAt);
       await this.deps.store.setRead(account.venueId, nextRead);
       reads.set(tag, nextRead);
       if ((this.movedMs.get(tag) ?? 0) <= nowMs) this.movedMs.delete(tag);
@@ -574,6 +577,8 @@ export class UrgentNoticeWatch {
       ordersReadAt: needsOrders && !hadTransientWorstDayMiss ? readAt : (last?.ordersReadAt ?? null),
       fingerprint: hadTransientWorstDayMiss ? '' : fingerprint,
     };
+    // Without a fingerprint the last look doesn't say what was open.
+    if (last && (!last.open || (last.fingerprint !== '' && last.fingerprint !== fingerprint))) await this.deps.moved?.(account, readAt);
     await this.deps.store.setRead(account.venueId, nextRead);
     reads.set(tag, nextRead);
     if ((this.movedMs.get(tag) ?? 0) <= nowMs) this.movedMs.delete(tag);
