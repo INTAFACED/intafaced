@@ -80,7 +80,7 @@ const account: Scene = {
       say(said, QUESTION.slice(0, letters));
       line.classList.toggle('typed', letters > 0);
       line.classList.toggle('full', letters === QUESTION.length);
-      // Every price falls together, by a tenth of a percent at a time so that what is written is what was reckoned, and each trade stops at its own auto-sell.
+      // Every price falls together, by a tenth of a percent at a time so that what is written is what was reckoned, and each trade stops at its own stop loss.
       const fall = Math.round(FALL * 1_000 * soft(span(t, 1.95, 3.35))) / 1_000;
       at.style.setProperty('--stay', String(1 - 0.45 * soft(span(t, 3.35, 3.8)) + 0.45 * soft(span(t, 5.7, 6.2))));
       if (fall === was) return;
@@ -111,7 +111,7 @@ const account: Scene = {
         say(result, dollars(makes, true));
         result.className = tone(makes);
         el.classList.toggle('ended', ended === 'stop');
-        say(state, ended === 'stop' ? 'Auto-sell hit' : 'Open');
+        say(state, ended === 'stop' ? 'Stop loss hit' : 'Open');
       }
     };
   },
@@ -155,10 +155,10 @@ const heldAt = (t: number): number =>
   );
 const order: Scene = {
   title: 'Decide what you can lose',
-  words: 'You say $100. Pull the auto-sell: the size changes, the estimated loss doesn’t.',
+  words: 'You say $100. Pull the stop loss: the size changes, the estimated loss doesn’t.',
   go: 'Continue',
   long: 8,
-  drawn: `<div class="pa-order"><header class="pa-bar">${face('ETH')}<b>Long Ethereum</b><span>Example, nothing is sent</span></header><div class="asks"><div class="stays"><span>Loss at the auto-sell</span><b>${dollars(10_000)}</b></div><div><span>Size</span><b class="size"></b></div></div><div class="pa-chart"><svg class="candles" viewBox="0 0 240 108" preserveAspectRatio="none" aria-hidden="true"><g id="pa-candles">${candles}</g></svg>${level('target', 'Target', TARGET)}${level('last', '', LAST)}<div class="level was" style="top:${((yOf(STOP_FIRST / 10) / 108) * 100).toFixed(2)}%"><i></i><u>${price(STOP_FIRST, 1)}</u></div>${level('stop', 'Auto-sell', STOP_THEN)}<div class="loupe"><div class="seen"><svg preserveAspectRatio="none" aria-hidden="true"><use href="#pa-candles"/></svg><i></i></div><b></b><span></span></div><div class="pa-finger"></div></div><div class="hours" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div><dl><div><dt>If the auto-sell fires</dt><dd class="down loss"></dd></div><div><dt>At the target</dt><dd class="up gain"></dd></div></dl></div>`,
+  drawn: `<div class="pa-order"><header class="pa-bar">${face('ETH')}<b>Long Ethereum</b><span>Example, nothing is sent</span></header><div class="asks"><div class="stays"><span>Loss at the stop loss</span><b>${dollars(10_000)}</b></div><div><span>Size</span><b class="size"></b></div></div><div class="pa-chart"><svg class="candles" viewBox="0 0 240 108" preserveAspectRatio="none" aria-hidden="true"><g id="pa-candles">${candles}</g></svg>${level('target', 'Target', TARGET)}${level('last', '', LAST)}<div class="level was" style="top:${((yOf(STOP_FIRST / 10) / 108) * 100).toFixed(2)}%"><i></i><u>${price(STOP_FIRST, 1)}</u></div>${level('stop', 'Stop loss', STOP_THEN)}<div class="loupe"><div class="seen"><svg preserveAspectRatio="none" aria-hidden="true"><use href="#pa-candles"/></svg><i></i></div><b></b><span></span></div><div class="pa-finger"></div></div><div class="hours" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span></div><dl><div><dt>If the stop loss fires</dt><dd class="down loss"></dd></div><div><dt>At the target</dt><dd class="up gain"></dd></div></dl></div>`,
   begins(at) {
     const stop = one(at, '.level.stop'),
       tag = one(stop, 'u'),

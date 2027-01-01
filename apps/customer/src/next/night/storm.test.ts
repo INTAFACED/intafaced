@@ -201,13 +201,13 @@ test('a long without a stop is no yes, also where it can fall to zero without a 
     expect(why.map(({ what, market }) => [what, market])).toEqual([['no stop', 'DOGE'], ['no stop', 'BTC'], ['no stop', 'ETH']]); // prettier-ignore
     expect(why.every(({ price }) => price != null)).toBe(true);
     // 10% of 200,000, because this reading has no days of the past year
-    expect(line).toBe('DOGE, BTC and ETH have no auto-sell; a 10% move against each would cost $20,000 together.');
+    expect(line).toBe('DOGE, BTC and ETH have no stop loss; a 10% move against each would cost $20,000 together.');
     expect(rows.map(({ missing }) => missing)).toEqual(Array(3).fill('no stop'));
   }
   const worstDay = { BTC: { down: '0.2', up: null }, ETH: { down: '0.3', up: null }, DOGE: { down: '0.4', up: null } };
   // 0.2 × 50,000 + 0.3 × 50,000 + 0.4 × 100,000
   expect(judge(x.facts(), { worstDay }).answer.line).toBe(
-    'DOGE, ETH and BTC have no auto-sell; each one’s worst day this year would cost $65,000 together.',
+    'DOGE, ETH and BTC have no stop loss; each one’s worst day this year would cost $65,000 together.',
   );
   const y = followed(x, x.ask());
   expect(y.ask()).toMatchObject({ is: 'go', why: [], covered: 3 });
@@ -222,7 +222,7 @@ test('what a bad day costs is never more than the money behind the trades', () =
   const x = new Exchange('vault');
   x.held = [coin('BTC', 1, 50_000, { leverage: 20 }), coin('ETH', 20, 2_500, { leverage: 20 })];
   x.cash = { '': 8_000 };
-  expect(x.ask().line).toBe('BTC and ETH have no auto-sell; a 10% move against each would cost up to $8,000 together.');
+  expect(x.ask().line).toBe('BTC and ETH have no stop loss; a 10% move against each would cost up to $8,000 together.');
 });
 
 // Catches: a market that takes too little for a stop, or takes none now, left unsaid beside a trade that needs one.
@@ -276,8 +276,8 @@ test('no advice to set a stop comes without its price, whatever keeps the page f
   x.cash = { '': 6_000 };
   const said = (ask = x.ask()): (string | null)[] => ask.why.map(({ todo }) => todo);
   expect(said()).toEqual([
-    'Close your BTC long, or stay with it. The market takes too little of it, so I can’t say at which price an auto-sell on your BTC long fills.',
-    'I can’t say at which price an auto-sell on your ETH long holds while you hold BTC. Close that first, or stay with it.',
+    'Close your BTC long, or stay with it. The market takes too little of it, so I can’t say at which price a stop loss on your BTC long fills.',
+    'I can’t say at which price a stop loss on your ETH long holds while you hold BTC. Close that first, or stay with it.',
   ]);
   const { book, ...reading } = x.reading();
   const facts = factsOf({ ...reading, book: (id) => (id === 'ETH' ? null : book(id)), until: NOW + 8 * HOUR, known: new Set() });
@@ -291,7 +291,7 @@ test('one stop that is more than the exchange sells at once names how many it ta
   x.held = [btc({ size: 700, book: deep(50_000) })];
   x.stops = [stop(47_500, 0, { id: 'BTC', whole: true, worst: 42_750 })];
   x.cash = { '': 10_000_000 };
-  expect(x.ask()).toMatchObject({ is: 'cant tell', doubts: [{ todo: 'Split it into 2 auto-sells of 350 BTC.' }] });
+  expect(x.ask()).toMatchObject({ is: 'cant tell', doubts: [{ todo: 'Split it into 2 stop losses of 350 BTC.' }] });
 });
 
 // Catches: "I can't tell" above "Nothing is open", for an account that programs may trade or whose markets were never read.

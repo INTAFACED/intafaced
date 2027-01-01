@@ -309,7 +309,7 @@ test('the one sentence and its button have the same room in a card that asks for
       ...SAFE_SHORTFALL_LINE,
       id: 'sold:BTC-PERP',
       moment: 'sold',
-      words: 'Your auto-sell sold at $60,000.',
+      words: 'Your stop loss sold at $60,000.',
       button: 'OK',
       press: { open: 'dismiss' },
     });

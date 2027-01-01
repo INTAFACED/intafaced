@@ -105,16 +105,16 @@ export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect 
 
 /** What stands beside each of these figures, the same on every screen. The prices come written the way that screen writes them. */
 export const STOP_SAYS = {
-  at: (stop: string, side?: ExitSide | null): string => `${side ? stopCap(side) : 'Auto-exit'} at ${stop}, estimated`,
+  at: (stop: string, side?: ExitSide | null): string => `${side ? stopCap(side) : 'Stop loss'} at ${stop}, estimated`,
   ahead: (what: 'stop' | 'target', price: string, side?: ExitSide | null): string =>
-    `${what === 'stop' ? (side ? stopCap(side) : 'Auto-exit') : 'Target'} at ${price}, estimated from now`,
+    `${what === 'stop' ? (side ? stopCap(side) : 'Stop loss') : 'Target'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
   opened: (price: string): string => `If you get in at ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
     forced
       ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`
-      : `If the ${side ? stopNoun(side) : 'auto-exit'} only fills at ${price}`,
+      : `If the ${side ? stopNoun(side) : 'stop loss'} only fills at ${price}`,
   /** The same in one small line under the stop's own figure. `makes` null: nobody can count it, so only what happens is said. */
   beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string, side?: ExitSide | null): string => {
     if (makes === null) return STOP_SAYS.reach(reach, price, side);

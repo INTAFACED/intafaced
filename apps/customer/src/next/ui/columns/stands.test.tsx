@@ -100,7 +100,7 @@ test('what a trade had stops being announced the moment its receipt says that it
 });
 
 for (const [where, Page] of BOTH) {
-  // Catches: "ETH is closed" with "Also needs you: ETH has no auto-sell, −$9,961.56" under it, because the dangers are from before the press (beta, phone).
+  // Catches: "ETH is closed" with "Also needs you: ETH has no stop loss, −$9,961.56" under it, because the dangers are from before the press (beta, phone).
   test(`${where}: what a trade without a stop could cost goes with the trade, and an order without an answer stays`, () => {
     const danger = (market: string): Danger =>
         partial<Danger>({
@@ -179,7 +179,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).not.toMatch(/isn’t there|SL covers|leave it alone|No action pending/);
     later();
     expect(text()).toContain('Your stop isn’t there');
-    expect(text()).toContain('SL coversNone · No auto-close');
+    expect(text()).toContain('SL coversNone · No stop loss');
     expect(text()).not.toContain('auto-sell');
     expect(text()).not.toContain('No action pending');
   });

@@ -727,7 +727,7 @@ test.each([false, true])('"what comes next" is answered with the lines of the ca
     expect(told().title, words).toContain('3 things come by themselves');
     expect(told().lines, words).toEqual([
       'Money arrives: late, +$50.00',
-      'BTC auto-close: at 51,000, 2.0% away',
+      'BTC stop loss: at 51,000, 2.0% away',
       'BTC target: at 48,000, +$2,000.00',
     ]);
   }
