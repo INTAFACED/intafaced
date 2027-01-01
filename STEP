@@ -1,22 +1,15 @@
 const cp = await import('node:child_process'); const fs = await import('node:fs'); const rl = await import('node:readline')
-
-await t.snap('71-connect')
-const a = (await page.locator('dialog[open], [role=dialog]').allInnerTexts()).join('|') || (await page.locator('body').innerText()).slice(0,900)
-const dl = page.waitForEvent('download',{timeout:15000}).catch(()=>null)
-
-await page.getByRole('button',{name:'Save it again'}).click()
-const d = await dl
-if (!d) return {a, p:(await kit.pressable(page)).slice(-700)}
-const path = '/tmp/assistant-conn.mjs'; await d.saveAs(path)
-const src = fs.readFileSync(path,'utf8')
-const child = cp.spawn(process.execPath, ['--use-env-proxy', path], {env: {...process.env, NODE_TLS_REJECT_UNAUTHORIZED:'0'}})
-globalThis.child = child; globalThis.replies = []; globalThis.err = ''
+const path = '/tmp/assistant-conn.mjs'
+globalThis.child?.kill()
+const src = fs.readFileSync(path,'utf8').replace(/https:\/\/app\.local-test\.invalid/g,'http://127.0.0.1:6210')
+fs.writeFileSync(path, src)
+const child = cp.spawn(process.execPath, [path]); globalThis.child = child; globalThis.replies=[]; globalThis.err=''
 child.stderr.on('data', d=>globalThis.err+=d)
 rl.createInterface({input:child.stdout}).on('line', x=>globalThis.replies.push(JSON.parse(x)))
 let id=0
-globalThis.rpc = async (method, params) => { const i=++id; child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:i,method,params})+'\n'); for (let n=0;n<100;n++){ const r=globalThis.replies.find(r=>r.id===i); if(r) return r; await new Promise(r=>setTimeout(r,200)) } return 'no reply' }
+globalThis.rpc = async (method, params) => { const i=++id; child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:i,method,params})+'\n'); for (let n=0;n<100;n++){ const r=globalThis.replies.find(r=>r.id===i); if(r) return r.result?.content?.[0]?.text ?? JSON.stringify(r); await new Promise(r=>setTimeout(r,200)) } return 'no reply' }
 await rpc('initialize',{protocolVersion:'2025-06-18'})
 const access = await rpc('tools/call',{name:'access',arguments:{}})
-await page.waitForTimeout(4000)
+await page.waitForTimeout(5000)
 await t.snap('72-words')
-return {a:a.slice(0,600), name:d.suggestedFilename(), err:globalThis.err, access: JSON.stringify(access).slice(0,600), s:(await page.locator('body').innerText()).slice(0,900), p:(await kit.pressable(page)).slice(-500)}
+return {err:globalThis.err, access:access.slice(0,400), s:(await page.locator('body').innerText()).slice(0,900), p:(await kit.pressable(page)).slice(-400)}
