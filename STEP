@@ -1,4 +1,4 @@
-await t.go('/trading').catch(async () => { await page.getByRole('button', { name: 'Desk' }).first().click(); });
-await page.waitForTimeout(3000);
-await t.snap('02-desk');
-return page.url();
+await page.getByRole('button', { name: /^Desk/ }).last().click();
+await page.waitForTimeout(4000);
+await t.snap('03-desk');
+return { url: page.url(), ticket: await page.locator('section.ticket').first().innerText().catch(e => String(e)), bar: await page.locator('header').first().innerText().catch(e=>String(e)), nav: await page.locator('nav').allInnerTexts(), goesMarkets: await page.locator('[data-goes="markets"]').count() };
