@@ -1,5 +1,2 @@
 const q = page.context().pages().at(-1);
-await q.waitForTimeout(30000); await q.reload(); await q.waitForTimeout(8000);
-let x=await q.locator('body').innerText(); print(x.slice(150,900)); print(await q.getByRole('button').allInnerTexts());
-await q.getByRole('button',{name:'Not now'}).click().catch(()=>{}); await q.waitForTimeout(5000); x=await q.locator('body').innerText(); print('--', x.slice(150,1200)); print(await q.getByRole('button').allInnerTexts());
-await q.screenshot({path:'/tmp/look-5988/gh/canceled.png'});
+print(await q.evaluate(()=>Object.keys(localStorage).map(k=>k.replace(/0x[0-9a-fA-F]{8,}/g,'0x…')+' :'+(localStorage.getItem(k)||'').length)));
