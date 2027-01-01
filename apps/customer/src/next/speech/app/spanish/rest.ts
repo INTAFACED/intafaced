@@ -361,8 +361,6 @@ export default {
   'Create a new file': 'Crear un archivo nuevo',
   'Works with any assistant on this computer that supports MCP.': 'Funciona con cualquier asistente de esta computadora que admita MCP.',
   'Copy start command only': 'Copiar solo el comando de inicio',
-  'The file {file} is in Downloads and needs Node 22 or later. {a}':
-    'El archivo {file} está en Descargas y necesita Node 22 o posterior. {a}',
   'They also appear here. Some assistants need a restart first.':
     'También aparecen aquí. Algunos asistentes necesitan reiniciarse primero.',
   'They also appear here, until {hour}. Some assistants need a restart first.':
@@ -729,8 +727,6 @@ export default {
     'Estos días incluyen los días ocultos de {join}. Probarlos ahora elimina para siempre su comprobación final.',
   'These days include the hidden days of {join}. Testing them now permanently removes their final check.':
     'Estos días incluyen los días ocultos de {join}. Probarlos ahora elimina para siempre la comprobación final de esas ideas.',
-  'Add a local MCP server called {name} that runs over stdio. It starts with: {command}. Then ask it for its connection words and show me all six.':
-    'Añade un servidor MCP local llamado {name} que funcione por stdio. Arranca con: {command}. Luego pídele sus palabras de conexión y muéstrame las seis.',
   'Stopped because you stopped it.': 'Detenida porque la detuviste tú.',
   'Stopped because you stopped it. {words}': 'Detenida porque la detuviste tú. {words}',
   'Stopped because you stopped it. {words} Last looked at {whenOf}.': 'Detenida porque la detuviste tú. {words} Última revisión: {whenOf}.',
@@ -810,4 +806,17 @@ export default {
     'Salieron {gone} de {all}, {paid} en total. Suele liquidarse en {n} minutos. Hasta que la red confirme la detención, lo que aún no salió todavía se puede pagar.',
   '{gone} of {all} went out, {paid} in all. Of {open} nobody can say yet whether it went out.':
     'Salieron {gone} de {all}, {paid} en total. De {open}, nadie puede decir aún si salieron.',
+  'The file intafaced-{id}.mjs is in Downloads and needs Node 22 or later. {a}':
+    'El archivo intafaced-{id}.mjs está en Descargas y necesita Node 22 o posterior. {a}',
+  'Add a local MCP server called intafaced-{id} that runs over stdio. It starts with: node "$HOME/Downloads/intafaced-{id2}.mjs". Then ask it for its connection words and show me all six.':
+    'Añade un servidor MCP local llamado intafaced-{id} que funcione por stdio. Arranca con: node "$HOME/Downloads/intafaced-{id2}.mjs". Luego pídele sus palabras de conexión y muéstrame las seis.',
+  '1 year': '1 año',
+  '{n} years': '{n} años',
+  'Last 24h': 'Últimas 24h',
+  'Last {n} days': 'Últimos {n} días',
+  'Receipt {id}': 'Recibo {id}',
+  'What is a backtest?': '¿Qué es una prueba?',
+  'Your main key can take something out of it, and so can whoever has an allowance.':
+    'Tu clave principal puede sacar algo, y también quien tenga una asignación.',
+  '⚠ Liq. {pct}': '⚠ Liq. {pct}',
 };
