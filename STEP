@@ -1,1 +1,2 @@
-const o=(await import('node:os')).default; print('load', o.loadavg().join(' '), t.snap('now')); print(await t.native.says(600));
+const o=(await import('node:os')).default; for (const end=Date.now()+600000; Date.now()<end && o.loadavg()[0]>12; ) await kit.wait(5000);
+print('load', o.loadavg().map(x=>x.toFixed(0)).join(' '), (await import('node:child_process')).execSync('ps -Ao %cpu,comm -r | head -6',{encoding:'utf8'}));
