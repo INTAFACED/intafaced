@@ -607,6 +607,8 @@ export default {
   'This bill has already been paid. Nothing left your wallet.': 'Esta cuenta ya se pagó. No salió nada de tu billetera.',
   'the shop adds {local}': 'la tienda suma {local}',
   '{local} is your tip': '{local} son tu propina',
+  '{bill}, {tip} is your tip.': '{bill}, {tip} son tu propina.',
+  '{bill}, the shop adds {charge}, and {tip} is your tip.': '{bill}, la tienda suma {charge}, y {tip} son tu propina.',
   'The price can’t be read right now. Nothing was paid.': 'Ahora no se puede leer el precio. No se pagó nada.',
   'One payment to a shop can be {dollars} at most.': 'Un pago a una tienda puede ser de {dollars} como máximo.',
   'Your daily limit is used up.': 'Tu límite diario está agotado.',
