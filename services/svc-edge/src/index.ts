@@ -29,6 +29,7 @@ import { TradeStopTeller } from './trade-stop.js';
 import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
+import { PlatformWatch, registerPlatformStatus } from './platform-status.js';
 import { registerRateLimitsDoor } from './rate-limits-door.js';
 import { pageRooms, refusesItself, registerRoomsDoor } from './rooms-door.js';
 import { API_KEY_DENIED, apiKeyRefusalBody } from './api-key-refusal.js';
@@ -204,6 +205,11 @@ registerRoomsDoor(app, {
   appEnv: env.APP_ENV,
   isKilled: (module) => killSwitches.isKilled(module),
 });
+
+const platform = new PlatformWatch({ envLookup, appEnv: env.APP_ENV, isKilled: (module) => killSwitches.isKilled(module) });
+platform.start();
+app.addHook('onClose', async () => platform.end());
+registerPlatformStatus(app, platform);
 
 await app.register(async (api) => {
   api.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => {

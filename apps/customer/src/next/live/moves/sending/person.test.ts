@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import { APP_CHAIN_ID } from '../../../../features/protocol/plain';
 import { clockTime } from '../../../../shared/time';
-import type { MoneyDraft } from '../../../plug/money';
+import type { MoneyDraft, MoneyPreview } from '../../../plug/money';
 import type { WalletChainState } from '../../money/reads';
 import { pursesFromReads } from './index';
 import { purseFor, type Purse } from './person';
@@ -50,7 +50,12 @@ describe('sending to somebody out of the wallet', () => {
       w.state.block = height;
       await tab.look();
       const { move } = w.row();
-      expect(move).toMatchObject({ state: 'moving', endedAt: null, expected: null, now: { words: 'In a block, not final yet.' } });
+      expect(move).toMatchObject({
+        state: 'moving',
+        endedAt: null,
+        expected: null,
+        now: { words: 'It is there. For a few more minutes the network could still undo it.' },
+      });
       expect(move.steps.map(({ state }) => state)).toEqual(['done', 'done', 'now']);
     }
     expect((await reviewed(tab, toFriend('wallet', '10'))).preview.from?.before).toBe('60');
@@ -58,7 +63,7 @@ describe('sending to somebody out of the wallet', () => {
     w.state.tells = false;
     vi.setSystemTime(Date.now() + MINUTE);
     await tab.look();
-    expect(w.row().move.now.words, 'its block was taken back').not.toMatch(/block|arrived/);
+    expect(w.row().move.now.words, 'its block was taken back').not.toMatch(/there|arrived/);
     w.chain.sent.push(it!);
     w.state.block = 4;
     await tab.look();
@@ -397,6 +402,22 @@ describe('sending to somebody out of the wallet', () => {
       words: 'Your wallet has too little to pay the network. Nothing left.',
     });
     expect([w.state.prompts, w.chain.sent.length]).toEqual([0, 0]);
+  });
+
+  // Catches: "Arrives 0.5 ETH" in the form, and 0.499805 in the review of the very same payment.
+  it('says the same figures in the form and in the review, where the fee comes off the coin itself', async () => {
+    const w = world(),
+      figures = ({ amount, fee, arrives, gas }: MoneyPreview) => ({ amount, fee, arrives, gas });
+    w.state.ownFee = '0.000065';
+    const tab = w.tab(),
+      form = tab.preview(toFriend('wallet', '0.5', 'ETH'));
+    expect(form).toMatchObject({ amount: '0.5', fee: '0.000195', arrives: '0.499805' });
+    expect(form.problems.filter((one) => one.weight === 'stops')).toEqual([]);
+    expect(figures((await reviewed(tab, toFriend('wallet', '0.5', 'ETH'))).preview)).toEqual(figures(form));
+    w.state.ownFee = undefined;
+    expect(tab.preview(toFriend('wallet', '0.5', 'ETH')).problems).toMatchObject([{ weight: 'stops', reading: true }]);
+    w.state.ownFee = null;
+    expect(tab.preview(toFriend('wallet', '0.5', 'ETH')).problems[0]!.words).toMatch(/^The network doesn’t say what it takes/);
   });
 
   it('stops when the network got dearer than what was kept back, or less is there, right before it leaves', async () => {
