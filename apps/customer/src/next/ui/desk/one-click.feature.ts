@@ -5,9 +5,9 @@ export default {
   called: ['one click', '1-click', 'one-click orders', 'instant orders', 'one press'],
   for: 'Sends a small order on a perpetual at one press, for whoever switched it on.',
   never: [
-    'Off until the person switches it on, and seen while it is on. Market orders need a yes of their own.',
-    'Never above the largest order they chose, $10,000 at most. The engine and our service each check.',
-    'Size, side, stop and a market order’s worst price stand beside the key before the press.',
+    'Off until switched on, and seen while it is on. Market orders need their own yes.',
+    'Never above the largest order they chose, $10,000 at most. Engine and service each check.',
+    'Size, side, stop and a market order’s worst price stand beside the key before.',
     'One press is one order, and a double press too.',
     'No key sends while somebody types.',
   ],
