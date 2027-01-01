@@ -240,7 +240,8 @@ it('a no, no answer and a late yes pay nothing, and a frozen owner stops the car
   const late = await yes(bo, no);
   await w.ok(bo, CARD_ASK_ANSWER, { at: { id: no.id }, body: { yes: false } });
   expect(await w.no(bo, CARD_ASK_ANSWER, late)).toBe('409 personal_pay.over');
-  expect((await w.ok(rae, SPEND_READ, { at: { id: no.id } })).state).toBe('missed');
+  // The till says by this whom they waited for.
+  expect(await w.ok(rae, SPEND_READ, { at: { id: no.id } })).toMatchObject({ state: 'missed', sharedBy: 'bo', asked: true });
 
   const silent = await asks('40');
   const tooLate = await yes(bo, silent);

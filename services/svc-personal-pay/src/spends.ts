@@ -476,7 +476,11 @@ export async function mySpends(app: App, who: Who): Promise<{ spends: Spend[] }>
 }
 export async function readSpend(app: App, who: Who, id: string): Promise<Spend> {
   const row = await ownSpend(app, who, id);
-  return spendOf(app, row, await refundsOf(app.sql, row.id));
+  const [card] =
+    row.card_owner === null
+      ? []
+      : await app.sql<{ owner_handle: string | null }[]>`SELECT owner_handle FROM held_cards WHERE id = ${row.card}`;
+  return spendOf(app, { ...row, shared_by: card?.owner_handle ?? null }, await refundsOf(app.sql, row.id));
 }
 
 const words = (app: App, s: Fixed) => ({
