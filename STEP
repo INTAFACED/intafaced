@@ -1,3 +1,9 @@
-await page.getByRole('button', { name: 'One-click trading: off', exact: true }).click(); await page.waitForTimeout(1500);
-await t.snap('b7-oneclick');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /click|market|switch|checkbox|Largest|dialog|button "(Turn|Switch|Yes|On|Allow)|textbox|\$/i.test(l)).slice(0, 40).join('\n'));
+const d = page.getByRole('dialog', { name: 'One-click trading' });
+await d.getByRole('textbox', { name: 'Largest order' }).fill('600');
+await d.getByRole('switch', { name: 'Market orders too, from the order key' }).click();
+await page.waitForTimeout(600); await t.snap('b7-oneclick');
+await d.getByRole('button', { name: 'Turn it on' }).click(); await page.waitForTimeout(1500); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).first();
+await form.getByRole('textbox', { name: /^Size/ }).first().fill('500'); await page.waitForTimeout(1500);
+print((await form.ariaSnapshot()).split('\n').filter(l => /button|Worst/i.test(l)).join('\n'));
+await t.snap('b8-armed');
