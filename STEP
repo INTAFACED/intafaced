@@ -1,3 +1,7 @@
-globalThis.rooms2 = async () => { const r = []; for (const at of ['/money', '/card', '/pay', '/my/till', '/manual', '/activity', '/you', '/trade', '/home']) { try { await t.go(at); await kit.wait(3200); r.push(at + ' ' + (await t.js(() => location.pathname)) + ' ' + (await globalThis.big())); } catch (e) { r.push(at + String(e).slice(0, 150)); } } return r.join('\n'); };
-print(await globalThis.rooms2());
-await t.go('/money'); await kit.wait(3500); print(await t.js(() => { const e = document.querySelector('.tellme'); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(), c = getComputedStyle(e); return JSON.stringify([e.outerHTML.slice(0, 400), c.fontSize, c.textSizeAdjust, c.lineHeight, r.height]); })); print(await t.snap('c-money-most'));
+globalThis.tell = () => t.js(() => { const s = document.querySelector('.tellme span'), r = document.createRange(); r.selectNodeContents(s.firstChild); const b = [...r.getClientRects()]; return JSON.stringify({ lines: b.length, each: b[0]?.height, box: document.querySelector('.tellme').getBoundingClientRect().height, p: getComputedStyle(s.parentElement).fontSize }); });
+print('as it is', await globalThis.tell()); await t.js(() => document.querySelector('.tellme').scrollIntoView({ block: 'center' })); await kit.wait(800); print(await t.snap('c-tell-before'));
+const css = async (x) => { await t.js((x) => { document.getElementById('try')?.remove(); const s = document.createElement('style'); s.id = 'try'; s.textContent = x; document.head.append(s); }, x); await kit.wait(900); };
+await css('html{text-size-adjust:100%;-webkit-text-size-adjust:100%}'); print('adjust on root', await globalThis.tell());
+await css('html{text-size-adjust:none} body{text-size-adjust:none !important;-webkit-text-size-adjust:none !important}'); print('none', await globalThis.tell());
+await css(':where(html[data-phone] body *){max-height:1000000px}'); print('max-height', await globalThis.tell()); await kit.wait(600); print(await t.snap('c-tell-after'));
+await css(''); print('back', await globalThis.tell());
