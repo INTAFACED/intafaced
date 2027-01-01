@@ -1178,6 +1178,10 @@ export const REFUSED = {
   'personal_pay.not_wanted': ['They don’t want to be asked for money by you.', 'Esa persona no quiere que le pidas dinero.'],
   'personal_pay.nothing_to_stop': ['There is nothing left to stop.', 'Ya no queda nada para frenar.'],
   'personal_pay.over': ['This is over and can’t be paid any more.', 'Esto ya terminó y no se puede pagar más.'],
+  'personal_pay.parts_changed': [
+    'What can come out of your savings has changed. Nothing was sent. Look at it again.',
+    'Cambió lo que puede salir de tus ahorros. No se envió nada. Revisalo de nuevo.',
+  ],
   'personal_pay.over_day': [
     'That is more than can leave in 24 hours. Nothing was sent.',
     'Es más de lo que puede salir en 24 horas. No se envió nada.',
