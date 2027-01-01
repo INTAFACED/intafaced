@@ -1,11 +1,9 @@
-await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(6000);
 const d = page.getByRole('dialog').last();
-await d.getByText('Change my Friday',{exact:true}).click(); await page.waitForTimeout(2000);
-await d.getByLabel('Percent of new wins').fill('40'); await d.getByRole('button',{name:'Set my Friday'}).click(); await page.waitForTimeout(2000);
-const state = async()=>{ const txt = await d.innerText(); const q = /Prepare 40%[^\n]*/.exec(txt); const c = d.getByRole('button',{name:/Confirm|Checking/}); return {q:q&&q[0], confirm: await c.count()? (await c.first().innerText())+((await c.first().isDisabled())?' (off)':' (on)') : 'none'}; };
-const a = await state();
-const h = await t.holdBack('payYourself'); const seen=[a];
-for (let i=0;i<4;i++){ await page.waitForTimeout(8000); seen.push(await state()); }
+const state = async()=>{ const txt = await d.innerText(); const q = /Prepare 40%[^\n]*/.exec(txt); const c = d.getByRole('button',{name:/^(Confirm|Checking…)$/}); const checking=(txt.match(/[^\n]*(Checking|Reading|can’t read|old)[^\n]*/i)||[])[0]; return {q:!!q, confirm: await c.count()? (await c.first().innerText())+((await c.first().isDisabled())?' (off)':' (on)') : 'none', checking}; };
+if (!(await d.innerText()).includes('Prepare 40%')) { await d.getByRole('button',{name:'Set my Friday'}).click(); await page.waitForTimeout(1500); }
+const seen=[await state()];
+const h = await t.holdBack('payYourself.summary'); 
+for (let i=0;i<4;i++){ await page.waitForTimeout(7000); seen.push(await state()); }
 await t.snap('l-friday-question-held');
-await h.letGo(); await page.waitForTimeout(8000); seen.push(await state());
-return JSON.stringify(seen)+'\nheld:'+JSON.stringify(Object.keys(h));
+await h.letGo(); await page.waitForTimeout(9000); seen.push(await state());
+return JSON.stringify(seen);
