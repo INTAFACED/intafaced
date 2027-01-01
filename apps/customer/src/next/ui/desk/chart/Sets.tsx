@@ -2,7 +2,7 @@
 import { useContext, useState, useSyncExternalStore } from 'react';
 import { BenchContext, type useBench } from '../boxes/Boxes';
 import { Icon, useStored } from '../core';
-import { alike, called, MOST, nameOf, NAME_LENGTH, onto, saved, setsOf, without, words, type ChartSet } from './chart-sets';
+import { alike, called, MOST, nameOf, NAME_LENGTH, onto, ownIn, saved, setsOf, without, words, type ChartSet } from './chart-sets';
 import type { Used } from './studies';
 import './chart-sets.css';
 
@@ -49,13 +49,14 @@ export function Sets({ studies, put }: SetsProps) {
     sets = setsOf(raw),
     there = called(sets, name),
     stands = !!there && alike(there.studies, studies),
+    shown = sets.filter((one) => !ownIn(one)),
     full = !there && sets.length >= MOST;
   return (
     <>
-      {sets.length > 0 && (
+      {shown.length > 0 && (
         <div role="group" aria-label="Your sets">
           <h4>Your sets</h4>
-          {sets.map((one) => {
+          {shown.map((one) => {
             const on = alike(one.studies, studies);
             return (
               <div className="line" key={one.id}>

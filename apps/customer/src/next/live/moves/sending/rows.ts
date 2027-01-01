@@ -178,6 +178,10 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
   const proof = [one.confirmedAt === null ? 'You confirm that it’s you' : 'You confirmed it', one.confirmedAt] as const;
   type Step = readonly [string, Time | null];
   const pays: Step = [one.is === 'left' ? 'Your wallet sent it' : 'Your wallet signs and sends it', one.sentAt];
+  const raised: Step[] =
+    one.raisedAt === null || !one.gas?.most
+      ? []
+      : [[`You raised the network’s fee to at most ${many(one.gas.most, one.gas.coin)}`, one.raisedAt]];
   const comes = (at: Time | null, words = ''): Step => [`It ${state === 'arrived' ? 'arrived' : 'arrives'} ${goal}${words}`, at];
   const on = one.network ? ` on ${one.network}` : '';
   const signs = (is: boolean): Step => [is ? 'Your wallet signed it' : 'Your wallet signs it', one.sentAt];
@@ -204,10 +208,11 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
               : [comes(one.endedAt, on)]),
           ]
         : one.kind === 'send'
-          ? [pays, comes(one.endedAt, on)]
+          ? [pays, ...raised, comes(one.endedAt, on)]
           : [
               ...(halfway ? [['It left Spending and arrived in your wallet', passed.at] as const] : []),
               pays,
+              ...raised,
               [mined ? 'The network confirmed it' : 'The network confirms it', one.kind === 'fill' ? (passed?.at ?? null) : null],
               state === 'not credited' ? ['Not credited', null] : comes(one.kind === 'fill' ? one.endedAt : (credit ?? null)),
             ];
@@ -220,7 +225,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
         ? asked
           ? 3
           : 2
-        : (halfway ? 1 : 0) + (one.kind !== 'send' && mined ? 2 : 1);
+        : (halfway ? 1 : 0) + raised.length + (one.kind !== 'send' && mined ? 2 : 1);
   const behind =
     state === 'arrived'
       ? steps.length
@@ -318,6 +323,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       needs: state === 'needs you' ? needsOf(one) : null,
       problem: over || state === 'asking' ? one.why : null,
       canStop: state === 'needs you' && !begun(one),
+      ...(one.raise && one.gas && !over ? { raise: { asset: one.gas.coin, most: one.raise.most } } : {}),
       proof: tx ? { words: one.network ? `On ${one.network}` : 'On the network', value: tx, link: seen.in?.explorerUrl ?? null } : null,
     },
   };

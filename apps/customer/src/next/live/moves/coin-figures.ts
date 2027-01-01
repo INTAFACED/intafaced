@@ -9,7 +9,7 @@ import { marketFeeRate } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { ConvertPair, ConvertQuote } from '../../../features/trade/venue-convert-api';
 import type { VenueApi, VenueFeeRates, VenueMarket } from '../../../features/trade/plain';
-import type { Draft } from '../../plug';
+import type { Draft, Preview } from '../../plug';
 import { taken, type Depth } from '../orders/cost';
 import type { Found } from '../orders/rules';
 import { shown, type Refusal } from '../orders/words';
@@ -24,6 +24,8 @@ export interface Around {
   readonly ask: string | null;
   /** The worst price an order of now may get. */
   readonly limit: string | null;
+  /** How far that is from the best one. */
+  readonly slip?: Preview['slip'];
   readonly depth: Depth | null;
   /** What the exchange takes, and what we take from a sale, in hundredths of a percent. */
   readonly venueBps: string | null;

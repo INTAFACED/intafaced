@@ -15,6 +15,7 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
+import type { OwnSlips } from '../../base/slippage';
 import type { Dec } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
@@ -39,6 +40,8 @@ export interface Facts {
   readonly best: VenueBestPrices | null;
   /** How far past the best price a market order may go. Null: not known, so no market order. */
   readonly capBps: string | null;
+  /** The person's own limits, for an order that names none. Their stop keeps its own. */
+  readonly slips?: OwnSlips;
   readonly positions: readonly VenuePosition[];
   readonly orders: readonly VenueOrder[];
   /** Stops and targets our engine still owes a position. Null: not known. */

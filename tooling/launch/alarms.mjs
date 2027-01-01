@@ -3,7 +3,9 @@
 // another machine rings in its place.
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { sql } from './bad-day.mjs';
 import { MARKET, Person } from './person.mjs';
 import { phones } from './phone.mjs';
@@ -58,14 +60,24 @@ export async function alarms({ note, fail, founders }) {
     NODE_EXTRA_CA_CERTS: '/outside.pem',
   };
   const more = Object.keys(settings).flatMap((name) => ['-e', name]);
-  execFileSync(
-    'docker',
-    [
-      ...['run', '-d', '--name', 'launch-other-machine', '--network', 'host', '-v', `${KEPT}/ca.pem:/outside.pem:ro`],
-      ...[...more, 'intafaced/app:dev', 'node', 'tooling/alarm/watch.mjs'],
-    ],
-    { env: { ...process.env, ...settings }, stdio: 'pipe' },
-  );
+  const otherMachine = (...extra) =>
+    execFileSync(
+      'docker',
+      [
+        'run',
+        '-d',
+        '--name',
+        'launch-other-machine',
+        '--network',
+        'host',
+        '-v',
+        `${KEPT}/ca.pem:/outside.pem:ro`,
+        ...more,
+        ...extra,
+      ].concat(['intafaced/app:dev', 'node', 'tooling/alarm/watch.mjs']),
+      { env: { ...process.env, ...settings }, stdio: 'pipe' },
+    );
+  otherMachine();
   await pause(45_000); // both watches read the list of phones every half minute
   if (heard.length) fail(`phones rang although nothing was wrong: ${heard.map((one) => one.title).join(', ')}`);
 
@@ -138,6 +150,25 @@ export async function alarms({ note, fail, founders }) {
     if (heard.some((one) => one.alarm?.id === 'app-down' && one.at > since + 6_000)) fail('it rang on after somebody had answered');
     else note('after that answer it was quiet');
   }
+
+  // As production stands until its owner says PUSH=on: it pushes to no phone itself, and the copy rings the phones that said yes there.
+  process.env.WATCH_PUSHES = 'off';
+  compose(['up', '-d', '--no-build', '--no-deps', 'watch'], { quiet: true });
+  run('docker', ['rm', '-f', 'launch-other-machine'], { quiet: true });
+  const state = mkdtempSync(join(tmpdir(), 'copy-'));
+  const there = founders.map(({ userId }, i) => ({
+    person: userId,
+    second: false,
+    address: JSON.stringify(phone(`founder ${i + 1} at the copy`)),
+  }));
+  writeFileSync(join(state, 'phones.json'), JSON.stringify(there));
+  copyFileSync(`${ROOT}/.env.d/sender.json`, join(state, 'sender.json'));
+  for (const name of ['', 'phones.json', 'sender.json']) chmodSync(join(state, name), name ? 0o666 : 0o777);
+  from = Date.now();
+  otherMachine('-v', `${state}:/state`, '-e', 'WATCH_STATE=/state', '-e', 'WATCH_SENDER_FILE=/state/sender.json');
+  await alarm('app-down', 'production may not push, and a service of it is down', 90_000, from);
+  const wrongPhone = heard.find((one) => one.at > from && !one.phone.endsWith('at the copy'));
+  if (wrongPhone) fail(`production pushed although it may not: ${wrongPhone.phone} heard "${wrongPhone.title}"`);
 
   // The machine is gone, with everything that could ring on it.
   from = Date.now();

@@ -60,6 +60,7 @@ import { scanCharts } from './parts/scan-matches';
 import { scanPlaces, showScan, useScans, type Scan } from './parts/scans';
 import { type ChartChoice, chartPart, Spark, STUDIES, useBars } from './chart';
 import { RowView } from './CommandRow';
+import { isOn, ownIn, pressed, setsOf } from './chart/chart-sets';
 import { useBeside, useDeskWords } from './boxes/words';
 import { WaitCard } from './waits/cards';
 import mark from './mark.svg';
@@ -633,9 +634,21 @@ export function Commands({
                 'instant orders',
                 'fast orders',
               ],
-              also: 'one press instant limit order without review confirm perpetuals',
+              also: 'one press instant limit market order without review confirm perpetuals',
               now: () => (clickOn ? 'On' : 'Off'),
               go: () => popup('oneClick'),
+            },
+          ]
+        : []),
+      ...(p.slippage
+        ? [
+            {
+              id: 'slippage',
+              title: 'Max slippage',
+              kind: 'setting' as const,
+              called: ['slippage', 'my slippage', 'slippage limit', 'worst price'],
+              also: 'market order close largest limit percent',
+              go: () => popup('slippage'),
             },
           ]
         : []),
@@ -781,17 +794,13 @@ export function Commands({
         panel && (!chart || listing === chart.market)
           ? { ...chartPart.first, ...(panel.chosen as Partial<ChartChoice> | undefined) }
           : null;
-    if (front && set)
-      for (const s of STUDIES) {
-        const on = set.studies.some((u) => u.id === s.id),
-          studies = on
-            ? set.studies.filter((u) => u.id !== s.id)
-            : [...set.studies, { key: s.id + Date.now().toString(36), id: s.id, p: s.inputs.map((i) => i.first) }];
+    if (front && set) {
+      const offer = (id: string, name: string, short: string, also: string, on: boolean, studies: ChartChoice['studies']): void => {
         list.push({
-          id: 'study-' + s.id,
-          title: (on ? 'Take off ' : 'Add ') + s.name + (s.short === s.name ? '' : ' · ' + s.short),
+          id: 'study-' + id,
+          title: (on ? 'Take off ' : 'Add ') + name + short,
           kind: 'setting',
-          also: 'indicator chart study ' + s.short + ' ' + (s.also ?? ''),
+          also: 'indicator chart study ' + also,
           now: () => listing + ' · Chart ' + (all.indexOf(front) + 1),
           go: () => {
             const latest = store.read();
@@ -799,10 +808,28 @@ export function Commands({
               shell.tell('The chart changed. Choose it again.');
               return;
             }
-            store.set1(front, { chosen: { ...set, studies } }, s.name + (on ? ' taken off' : ' added'));
+            store.set1(front, { chosen: { ...set, studies } }, name + (on ? ' taken off' : ' added'));
           },
         });
+      };
+      for (const s of STUDIES) {
+        const on = set.studies.some((u) => u.id === s.id);
+        offer(
+          s.id,
+          s.name,
+          s.short === s.name ? '' : ' · ' + s.short,
+          s.short + ' ' + (s.also ?? ''),
+          on,
+          on
+            ? set.studies.filter((u) => u.id !== s.id)
+            : [...set.studies, { key: s.id + Date.now().toString(36), id: s.id, p: s.inputs.map((i) => i.first) }],
+        );
       }
+      for (const one of setsOf(sets)) {
+        const own = ownIn(one);
+        if (own) offer(one.id, one.name, '', 'your own formula ' + own.text, isOn(one, set.studies), pressed(one, set.studies));
+      }
+    }
     if (now.undo) list.push({ id: 'undo-layout', title: 'Undo layout change', kind: 'setting', now: () => now.undo!, go: store.undo });
     if (now.redo) list.push({ id: 'redo-layout', title: 'Redo layout change', kind: 'setting', now: () => now.redo!, go: store.redo });
     if (shell.connected)
@@ -839,12 +866,14 @@ export function Commands({
     p.borrowed,
     store,
     hand,
+    sets,
     now,
     countCharts,
     chart,
     market,
     clickOn,
     clickOffered,
+    p.slippage,
     payOut,
     paySays,
   ]);

@@ -76,7 +76,7 @@ import {
   SECOND_GATE_URL,
   TEST_CHAIN_ID,
 } from './local-test-chain.mjs';
-import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack } from './local-test-chain-kept.mjs';
+import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack, runFromNow } from './local-test-chain-kept.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -2588,8 +2588,7 @@ async function runLoadedChain(record) {
   const impersonateAddrs = [...new Set([record.feeRelayer, ...CHAIN_IMPERSONATE].filter(Boolean))];
   for (const addr of impersonateAddrs) await rpcCall('anvil_impersonateAccount', [addr]);
   await rpcCall('evm_setAutomine', [false]);
-  // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
-  await rpcCall('evm_setTime', [Math.floor(Date.now() / 1000)]);
+  await runFromNow({ ask: askChainLong });
   await rpcCall('evm_setIntervalMining', [chainBlockSeconds()]);
 }
 

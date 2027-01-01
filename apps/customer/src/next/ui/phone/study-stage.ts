@@ -12,7 +12,7 @@ import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
 import { Stage, type Shown } from '../desk/chart/stage.ts';
 import { isHole } from '../desk/chart/steps.ts';
-import { nameOf, studyOf, type Used } from '../desk/chart/studies.ts';
+import { figure, nameOf, studyOf, type Used } from '../desk/chart/studies.ts';
 import { corner, face, faceIs, plotInk as ink, setFace } from '../desk/look/chart.ts';
 import { DOWN, UP, look, round } from '../glass/tone.ts';
 import type { Hand } from './study-thumb.ts';
@@ -606,8 +606,9 @@ export class PhoneStage extends Stage {
       y = l.top + 14;
       put(calledOf(l.used), small, ink.dim);
       x += 5;
+      const its = studyOf(l.used.id);
       for (const v of this.values(l.used, now.place)) {
-        put(this.loose(v.value), strong, v.ink);
+        put(its ? figure(its, v.value) : this.loose(v.value), strong, v.ink);
         x += 7;
       }
     }

@@ -106,8 +106,10 @@ export function makeSettings({ as, owner, compose }) {
   const kept = (value) => (secrets.push(value), value);
   const secret = () => kept(randomBytes(32).toString('hex'));
   const der = (key) => kept(key.export({ format: 'der', type: 'pkcs8' }).toString('base64url'));
-  const { SITE: site, BACKUP_ENDPOINT, BACKUP_REGION, BACKUP_BUCKET, BACKUP_KEY_ID, BACKUP_KEY_SECRET, ...decided } = owner.env;
+  const { SITE: site, PUSH, BACKUP_ENDPOINT, BACKUP_REGION, BACKUP_BUCKET, BACKUP_KEY_ID, BACKUP_KEY_SECRET, ...decided } = owner.env;
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site)) throw new Error('SITE is a name alone, such as app.example.com');
+  // No message leaves the real-money application for anybody's phone unless the owner says so. The copy rings the founders for it then.
+  const push = as === 'production' ? (PUSH === 'on' ? 'on' : 'off') : 'on';
   const edge = generateKeyPairSync('ed25519');
   const pair = { edge: secret(), ws: secret(), pay: secret(), trade: secret() };
   const invites = generateInvites();
@@ -146,8 +148,10 @@ export function makeSettings({ as, owner, compose }) {
     IDENTITY_SIGNIN_CHALLENGE_KEY: secret(),
     SUPPORT_GUEST_ADDRESS_KEY: secret(),
     NOTIFY_SUPPORT_SERVICE_SECRET: secret(),
-    NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push',
-    NOTIFY_PUSH_GATEWAY_TOKEN: sender.token,
+    WATCH_PUSHES: push,
+    ...(push === 'on'
+      ? { COMPOSE_PROFILES: 'push', NOTIFY_PUSH_GATEWAY_URL: 'http://push:6295/push', NOTIFY_PUSH_GATEWAY_TOKEN: sender.token }
+      : {}),
     IDENTITY_MAIL_TRANSPORT: 'http-gateway',
     IDENTITY_MAIL_LINK_BASE: `https://${site}/`,
     WEBAUTHN_RP_ID: site,
@@ -173,7 +177,7 @@ export function makeSettings({ as, owner, compose }) {
       IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '3600',
     },
     'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret(), PROTOCOL_WALLET_SESSION_ORIGINS: `https://${site}` },
-    'svc-notify': { NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey },
+    'svc-notify': push === 'on' ? { NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey } : {},
   };
   // Every service checks who calls it against the public halves, and no shared secret opens anything any more.
   for (const name of names) (own[name] ??= {}).S2S_KEYRING = keys.keyring;

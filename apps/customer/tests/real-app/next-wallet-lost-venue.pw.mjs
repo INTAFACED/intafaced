@@ -8,6 +8,8 @@ import { test, expect, devices } from './journey.mjs';
 import { mailedLines, nextMailedCode, restartService, signUpInBrowser } from './stack.mjs';
 import { device, recorded } from './embedded-wallet.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
+import { chainRpc, chainUsd, whileNothingIsMined } from './chain-node.mjs';
+import { fundOnTestChain } from './dex.mjs';
 import { emptyIfThere, expectFront, expectSignedIn, fillTicket, readyToTrade, review, send, theTrade } from './next-front.mjs';
 import { asHyperliquid, START } from './next-venue.mjs';
 import { testDeposit, testVenueMinuteHasRoom, venueForThisFile, venueRecord } from './venue.mjs';
@@ -61,7 +63,12 @@ async function someDevice(browser, more = {}, isNew = true) {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
-  return { page, passkeys: await device(page), gone: () => context.close() };
+  // A page may still be loading when its device goes: what the two routes above were reading for it is lost with it, and that is no fault.
+  const gone = async () => {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+  };
+  return { page, passkeys: await device(page), gone };
 }
 const phone = () => {
   const { defaultBrowserType: _, ...it } = devices['iPhone 15'];
@@ -227,4 +234,83 @@ test('a phone with the only passkey is lost, and a laptop trades on with the sam
   await expect(laptop.page.locator('table.openPositions tbody tr').filter({ hasText: 'BTC' })).toBeVisible({ timeout: 60_000 });
   await picture(laptop.page, 'laptop-3-trades-on');
   await laptop.gone();
+});
+
+// Catches: a payment that hangs for good because its fee was too low, and a higher fee that pays somebody twice.
+test('a payment that the network leaves waiting is offered more for, and arrives once', async ({ browser }) => {
+  test.setTimeout(480_000);
+  const handle = 'wr' + randomBytes(7).toString('hex');
+  const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(12).toString('hex')}-9a` };
+  const { page, gone } = await someDevice(browser, phone(), false);
+  await signUpInBrowser(page, who);
+  await expectFront(page, 'next');
+  const box = await openCard(page);
+  await button(box, 'Create wallet').click(wait);
+  const address = (await box.getByText(/^0x[0-9a-f]{40}$/i).innerText(wait)).toLowerCase();
+  const friend = accounts.privateKeyToAccount(accounts.generatePrivateKey()).address.toLowerCase();
+  fundOnTestChain(address, 'venue');
+  const before = await chainUsd(address);
+  const count = async (at) => Number(await chainRpc('eth_getTransactionCount', [address, at]));
+  const handedIn = new Set();
+  page.on('request', (one) => {
+    const signed = one.method() === 'POST' && /embeddedWallet\.send\b/.test(one.url()) && /0x02[0-9a-f]{100,}/i.exec(one.postData() ?? '');
+    if (signed) handedIn.add(signed[0].toLowerCase());
+  });
+  const sent = () => [...handedIn].map((raw) => viem.parseTransaction(raw));
+  const most = async (words) => viem.parseEther(/([\d.]+)(?: ETH)?$/.exec(await words.innerText(wait))[1]);
+
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await button(page, 'Send').tap(wait);
+  const to = page.getByRole('textbox', { name: 'To', exact: true });
+  await to.fill(friend);
+  await to.press('Enter');
+  const amount = page.getByRole('textbox', { name: /^Amount/ });
+  await amount.fill('4.27');
+  await amount.blur();
+  await button(page, 'Review').tap(wait);
+  const hold = button(page, /^Hold to send \$4\.27$/);
+  const sheet = page.getByRole('dialog').filter({ has: hold });
+  const ceiling = await most(sheet.getByText(/never more than [\d.]+$/));
+  await picture(page, 'raise-1-the-review-says-the-most');
+  for (const risk of await sheet.getByRole('checkbox').all()) await risk.check();
+  const four = sheet.getByRole('textbox', { name: /last four|last 4/i });
+  await four.fill(friend.slice(-4));
+  await four.blur();
+  await expect(hold).toBeEnabled(wait);
+  await whileNothingIsMined(async () => {
+    await hold.click({ delay: 1200 });
+    await expect.poll(() => count('pending'), wait).toBe(1);
+    expect(await count('latest')).toBe(0);
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].gas * sent()[0].maxFeePerGas).toBeLessThanOrEqual(ceiling);
+    await page.goto('/money');
+    await expectFront(page, 'next');
+    await page.getByRole('button', { name: /4\.27/ }).first().tap(wait);
+    const raise = page.getByRole('button', { name: /^Raise the fee to at most [\d.]+ ETH/ });
+    await expect(raise, 'two minutes later').toBeVisible({ timeout: 180_000 });
+    await picture(page, 'raise-2-it-waits');
+    const more = await most(raise);
+    expect(more).toBeGreaterThan(ceiling);
+    await raise.tap();
+    await expect.poll(() => sent().length, wait).toBe(2);
+    await expect(raise).toHaveCount(0, wait);
+    await expect(page.getByText(/^You raised the network’s fee to at most /)).toBeVisible(wait);
+    await picture(page, 'raise-3-raised');
+    const [first, second] = sent();
+    expect([second.nonce ?? 0, second.to, second.data, second.value ?? 0n]).toEqual([
+      first.nonce ?? 0,
+      first.to,
+      first.data,
+      first.value ?? 0n,
+    ]);
+    expect(second.maxFeePerGas).toBeGreaterThan(first.maxFeePerGas);
+    expect(second.gas * second.maxFeePerGas).toBeLessThanOrEqual(more);
+    expect(await count('pending')).toBe(1);
+  });
+  await expect.poll(() => chainUsd(friend), wait).toBe(4_270_000n);
+  await expect(page.getByText(/Arrived/).first()).toBeVisible({ timeout: 60_000 });
+  await picture(page, 'raise-4-arrived');
+  expect([await count('latest'), await chainUsd(friend), await chainUsd(address)]).toEqual([1, 4_270_000n, before - 4_270_000n]);
+  await gone();
 });

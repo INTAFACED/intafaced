@@ -668,6 +668,9 @@ export const SENTENCES = {
     'Call it back': 'Frenarlo',
     'nothing has left yet': 'todavía no salió nada',
     'Call it back, nothing has left yet': 'Frenarlo: todavía no salió nada',
+    'Raise the fee to at most {amount}': 'Subir la comisión hasta {amount} como máximo',
+    'The network hasn’t taken it yet. It stays one payment and goes through once.':
+      'La red todavía no lo tomó. Sigue siendo un solo pago y pasa una sola vez.',
     'No answer. Look again in a moment.': 'No hubo respuesta. Volvé a mirar en un momento.',
     'Type the 6 digits from your authenticator app.': 'Escribí los 6 dígitos de tu app de autenticación.',
     'Your wallet signs it. Nothing has left yet.': 'Tu billetera lo firma. Todavía no salió nada.',

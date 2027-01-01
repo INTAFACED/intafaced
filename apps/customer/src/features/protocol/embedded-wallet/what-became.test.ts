@@ -29,7 +29,8 @@ const sent = (nonce: number, as: Partial<Sent> = {}): Sent => ({
 const callOf = ({ to, value, input }: Sent): Called => ({ chainId: CHAIN, to, value: String(BigInt(value)), data: input });
 
 /** A network whose blocks hang together, and which can put others in the place of the last ones. */
-function network({ keeps = Infinity }: { keeps?: number } = {}) {
+function network({ keeps = Infinity, chain = CHAIN }: { keeps?: number; chain?: number } = {}) {
+  let final = 0;
   let blocks: { readonly hash: string; readonly has: readonly Sent[] }[] = [];
   let waiting: readonly Sent[] = [];
   let n = 0;
@@ -42,12 +43,13 @@ function network({ keeps = Infinity }: { keeps?: number } = {}) {
   const used = (height: number): number =>
     Math.max(0, ...blocks.slice(0, height + 1).flatMap(({ has }) => has.map(({ nonce }) => nonce + 1)));
   const top = (): number => blocks.length - 1;
-  const heightOf = (at: unknown): number => (at === 'latest' ? top() : Number(at));
+  const heightOf = (at: unknown): number => (at === 'latest' ? top() : at === 'finalized' ? final : Number(at));
   const own = (one: Sent) => ({ hash: one.hash, from: ME, to: one.to, nonce: hex(one.nonce), value: one.value, input: one.input });
   let before: () => void = () => undefined;
   const ask: Asks = async (method, params) => {
     asked.push(method);
     before();
+    if (method === 'eth_chainId') return hex(chain);
     if (method === 'eth_getBlockByNumber') {
       const at = heightOf(params[0]);
       const one = blocks[at];
@@ -84,6 +86,8 @@ function network({ keeps = Infinity }: { keeps?: number } = {}) {
     rests: (many: number) => Array.from({ length: many }).forEach(() => mine()),
     queues: (...those: Sent[]) => void (waiting = [...waiting, ...those]),
     forgets: () => void (waiting = []),
+    /** From here on it calls everything final that is in it now. */
+    finals: () => void (final = top()),
     /** Its last blocks are gone. Whatever was in them is nowhere until it is mined again. */
     takesBack: (many: number) => void (blocks = blocks.slice(0, blocks.length - many)),
     /** Told before each answer. */
@@ -95,6 +99,15 @@ const brought = (net: Net) => ({ ask: net.ask, address: ME, ours: null });
 const may = (net: Net, taking: number | null) => canStillLand({ ask: net.ask, address: ME, handedIn: null }, taking);
 
 describe('one transaction in its network', () => {
+  it('is turned down on a real network only once the network itself calls that final', async () => {
+    const net = network({ chain: 1 });
+    const one = sent(0, { fails: true });
+    net.mine(one);
+    net.rests(40);
+    expect(await landed(net.ask, one.hash)).toEqual({ is: 'waiting', nonce: null, isDown: true });
+    net.finals();
+    expect(await landed(net.ask, one.hash)).toEqual({ is: 'failed' });
+  });
   // Catches: "turned down" about one that goes through in the block that takes the place of its own.
   it('is turned down only once no block can change that', async () => {
     const net = network();
@@ -188,6 +201,17 @@ describe('what became of a number, in a wallet that they brought', () => {
     net.takesBack(4);
     net.mine(one);
     expect(await asks()).toMatchObject({ is: 'done', hash: one.hash });
+  });
+  // Catches: "send it again" a few blocks after, on a network where money is real and which takes back more than three of them.
+  it('is replaced on a real network only once the network itself calls that final', async () => {
+    const net = network({ chain: 8453 });
+    const [one, cancel] = [sent(0), sent(0, { to: ME, value: '0x0' })];
+    const asks = () => fateOf(brought(net), callOf(one), { nonce: 0, hash: one.hash });
+    net.mine(cancel);
+    net.rests(40);
+    expect(await asks()).toMatchObject({ is: 'waits' });
+    net.finals();
+    expect(await asks()).toEqual({ is: 'replaced' });
   });
   // Catches: "it is in your wallet" about one that waits behind a number which the network forgot. Whoever pays again has paid twice once that is filled.
   it('is not unseen while a number before it is missing', async () => {
@@ -340,6 +364,13 @@ describe('whether the next one may leave', () => {
     const net = network();
     net.mine(sent(0), sent(1));
     expect(await Promise.all([may(net, 2), may(net, null)])).toEqual([false, false]);
+  });
+  // Catches: a quarter of an hour in which somebody with a wallet of their own can't pay a second time.
+  it('on a real network nobody waits until a payment that went through is final', async () => {
+    const net = network({ chain: 8453 });
+    net.mine(sent(0));
+    net.rests(4);
+    expect(await may(net, 1)).toBe(false);
   });
   // Catches: a wait in which the one that took a number is known to be there, and what had it before can come back with its block.
   it('waits where the older one of a number can still come back', async () => {

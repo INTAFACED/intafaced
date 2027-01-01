@@ -44,7 +44,8 @@ const clientOf = (address: string) => {
   const own = ours(address);
   if (!own?.wallet) return null;
   const { read, door, ticketFor } = createEmbeddedWalletApi(api.read());
-  return { client: own.provider && embeddedWalletClient(own.provider, own.wallet, read, door, ticketFor), id: own.wallet.providerWalletId };
+  const wallet = { ...own.wallet, sendsOn: made.read()?.sendsOn };
+  return { client: own.provider && embeddedWalletClient(own.provider, wallet, read, door, ticketFor), id: wallet.providerWalletId };
 };
 /** What answers for the wallet comes only once somebody sends or something is out. */
 const later = () => import('../../../../features/protocol/embedded-wallet/wallet-door').catch(() => null);
@@ -96,13 +97,19 @@ export const pay: Pay = async (call, owner, count, how) => {
   if (own) {
     const { client } = own;
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
-    const sent = await client.sendTransaction(own.id, { ...call, nonce: count, ...(how?.urgent ? { urgent: true } : {}) });
+    const sent = await client.sendTransaction(own.id, {
+      ...call,
+      nonce: count,
+      ...(how?.urgent ? { urgent: true } : {}),
+      ...(how?.ceiling === undefined ? {} : { ceiling: how.ceiling }),
+      ...(how?.raise ? { raise: true } : {}),
+    });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'replaced' && !sent.nothingSent) return no('wallet.replaced', TOOK_ITS_PLACE);
     const words = await later();
     if (!sent.nothingSent) {
       const why = words?.lostWords(sent);
-      return { is: 'lost', ...(why ? { words: why } : {}) };
+      return { is: 'lost', ...(why ? { words: why } : {}), ...(sent.unraised ? { unraised: sent.unraised } : {}) };
     }
     const at = sent.failure === 'twice' ? sent.waits?.since : undefined;
     return {

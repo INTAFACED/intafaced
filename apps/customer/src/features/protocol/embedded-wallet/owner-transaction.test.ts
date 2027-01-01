@@ -1491,6 +1491,92 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     expect(went.maxFeePerGas!).toBeGreaterThanOrEqual(p.chain.at.price);
   });
 
+  // Catches: "at most" on a review that the wallet doesn't hold.
+  it('signs nothing above what the person read as the most, and nothing where that can’t be read', async () => {
+    const p = person();
+    const page = await p.page();
+    const wei = 75_000n * 1_200_000_000n;
+    for (const ceiling of ['', '0.1', String(wei)])
+      expect(await page.send({ ceiling })).toMatchObject({ failure: 'refused', nothingSent: true });
+    expect(await page.send({ ceiling: hex(75_000n * p.chain.at.price - 1n) })).toMatchObject({ failure: 'fee_rose', nothingSent: true });
+    expect(p.passkey.asked()).toBe(0);
+    expect(await page.send({ ceiling: hex(wei) })).toMatchObject({ ok: true });
+    const went = viem.parseTransaction(p.handed[0] as Raw);
+    expect(went.gas! * went.maxFeePerGas!).toBe(wei);
+  });
+
+  describe('more is offered for one that the network leaves waiting', () => {
+    const hangs = async () => {
+      const p = person();
+      const page = await p.page();
+      const first = await page.send();
+      if (!first.ok) throw new Error(first.failure);
+      p.chain.at.price *= 5n;
+      p.chain.mine();
+      expect(p.chain.mined.size, 'too dear for it now').toBe(0);
+      return { p, page, first: first.data.hash };
+    };
+    const raise = (p: ReturnType<typeof person>) => ({ nonce: 0, raise: true as const, ceiling: hex(150_000n * p.chain.at.price) });
+
+    it('under the same number, so it is paid once', async () => {
+      const { p, page, first } = await hangs();
+      const more = await page.send(raise(p));
+      expect(more).toMatchObject({ ok: true });
+      const [old, now] = p.handed.map((raw) => viem.parseTransaction(raw as Raw));
+      expect([now!.nonce, now!.to, now!.value, now!.data]).toEqual([old!.nonce ?? 0, old!.to, old!.value, old!.data]);
+      expect(now!.gas! * now!.maxFeePerGas!).toBeLessThanOrEqual(150_000n * p.chain.at.price);
+      p.settle();
+      expect([...p.chain.mined.keys()]).toEqual([more.ok && more.data.hash]);
+      expect(p.chain.take(p.handed[0]!), 'the first one can’t follow').toBe('nonce too low');
+      expect(first).not.toBe([...p.chain.mined.keys()][0]);
+      expect(await page.became(p.wants({ nonce: 0 }))).toEqual(more);
+    });
+
+    // Catches: a passkey asked for, or a second payment, when the first one went in a moment before the press.
+    it('one that went in meanwhile is the answer, and nothing is signed', async () => {
+      const { p, page, first } = await hangs();
+      p.chain.at.price /= 5n;
+      p.chain.mine();
+      expect(await page.send(raise(p))).toEqual({ ok: true, data: { hash: first } });
+      expect([p.passkey.asked(), p.handed.length, p.chain.mined.size]).toEqual([1, 1, 1]);
+    });
+    it('also when it goes in while the passkey is asked', async () => {
+      const { p, page, first } = await hangs();
+      p.faults.passkey = async () => {
+        p.chain.at.price /= 5n;
+        p.chain.mine();
+        return undefined;
+      };
+      await page.send(raise(p));
+      p.settle();
+      expect([...p.chain.mined.keys()]).toEqual([first]);
+      expect(await page.became(p.wants({ nonce: 0 }))).toEqual({ ok: true, data: { hash: first } });
+    });
+    it('when the answer is lost, another press for it is still the same payment', async () => {
+      const { p, page } = await hangs();
+      p.service.does = 'dies after';
+      await page.send(raise(p));
+      p.service.does = 'takes';
+      await page.send(raise(p));
+      await (await p.page()).send(raise(p));
+      p.settle();
+      expect([p.chain.mined.size, p.chain.waiting.size]).toEqual([1, 0]);
+      expect(new Set(p.handed.map((raw) => viem.parseTransaction(raw as Raw).nonce ?? 0))).toEqual(new Set([0]));
+    });
+    it('says why nothing more was offered, and the first one goes on waiting', async () => {
+      const { p, page, first } = await hangs();
+      expect(await page.send({ ...raise(p), ceiling: hex(75_000n * p.chain.at.price - 1n) })).toEqual({ ...LOST, unraised: 'fee_rose' });
+      p.faults.passkey = async () => ({ ok: false, failure: 'passkey' });
+      expect(await page.send(raise(p))).toEqual({ ...LOST, unraised: 'passkey' });
+      expect([p.handed.length, [...p.chain.waiting.keys()]]).toEqual([1, [first]]);
+    });
+    it('never sends one that wasn’t out', async () => {
+      const p = person();
+      expect(await (await p.page()).send({ raise: true })).toMatchObject({ failure: 'replaced', nothingSent: true });
+      expect([p.passkey.asked(), p.handed.length]).toEqual([0, 0]);
+    });
+  });
+
   it('keeps no stamp and no signed transaction in what it says or in what our service notes', async () => {
     const p = person();
     p.service.does = 'is late';

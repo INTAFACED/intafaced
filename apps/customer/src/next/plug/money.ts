@@ -210,7 +210,13 @@ export interface MoneyPreview {
   amount: Dec | null;
   fee: Dec | null;
   /** What the wallet pays its network for it, beside `fee`: about, in the network's own coin, and in dollars where its price is known. Only a review knows it. */
-  gas?: { readonly asset: string; readonly amount: Dec; readonly worth: Dec | null };
+  gas?: {
+    readonly asset: string;
+    readonly amount: Dec;
+    readonly worth: Dec | null;
+    /** The network never gets more than that: the wallet we made signs for no more. Left out: their own wallet names the fee. */
+    readonly most?: { readonly amount: Dec; readonly worth: Dec | null };
+  };
   /** What lands. `amount` less `fee`. */
   arrives: Dec | null;
   takes: number | null;
@@ -333,10 +339,13 @@ export interface Move {
   problem: string | null;
   /** It can still be called back, because nothing left yet. */
   canStop: boolean;
+  /** The network leaves it waiting, and the same payment can be offered more for (`reply`). `most`: what the network then gets at most, for the whole of it. */
+  raise?: { asset: string; most: Dec };
   /** What anybody can check: the transaction on the network. */
   proof: { words: string; value: string; link: string | null } | null;
 }
-export type Reply = { code: string } | { signature: 'yes' | 'no' } | 'go on' | 'stop';
+/** `raise`: the most the network may have for one that waits, as the person read it in `Move.raise`. */
+export type Reply = { code: string } | { signature: 'yes' | 'no' } | { raise: Dec } | 'go on' | 'stop';
 
 // ---------------------------------------------------------------- what I earned
 

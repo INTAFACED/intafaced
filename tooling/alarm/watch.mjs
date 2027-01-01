@@ -21,6 +21,7 @@ const {
   SITE,
   WATCH_KEY,
   WATCH_RINGS = 'on',
+  WATCH_PUSHES = 'on',
   WATCH_OTHER_SITE = '',
   WATCH_OTHER_KEY = '',
   WATCH_STATE = '/state',
@@ -53,6 +54,10 @@ const books = { home: kept('home', {}), other: kept('other', {}) };
 const phones = { home: kept('phones', []), other: kept('phones-of-the-other', []) };
 const vapids = { home: null, other: kept('sender-of-the-other', null) };
 const heard = kept('heard', { byOther: null });
+/** What the other machine says is wrong with it, when it may not push to a phone itself. */
+const told = kept('told-by-the-other', []);
+/** What is wrong here and has to be rung from over there. */
+let passedOn = [];
 
 const vapid = () => {
   const { publicKey, privateKey, subject } = JSON.parse(readFileSync(env.WATCH_SENDER_FILE, 'utf8'));
@@ -85,8 +90,10 @@ const clock = (ms) => new Date(ms).toISOString().slice(11, 16);
 let saidNobody = 0;
 /** Rings one alarm at everybody it is for. True when at least one phone took it. */
 async function ring(where, one) {
-  const sender = where === 'home' ? vapid() : vapids.other.get();
-  const to = phones[where].get().filter((phone) => one.people === 'everybody' || !phone.second);
+  // Of a machine that may not push this one has no phones: then it rings those that said yes here.
+  const theirs = where === 'other' && vapids.other.get() !== null;
+  const sender = theirs ? vapids.other.get() : vapid();
+  const to = phones[theirs ? 'other' : 'home'].get().filter((phone) => one.people === 'everybody' || !phone.second);
   const site = where === 'home' ? SITE : WATCH_OTHER_SITE;
   const words =
     one.kind === 'over'
@@ -158,8 +165,22 @@ async function readPhones() {
   return [];
 }
 
+/** Signed out everywhere, or never said yes to notifications. It reaches the second person, who can tell them. */
+const deaf = () =>
+  phonesReadAt > 0 && !phones.home.get().some((phone) => !phone.second)
+    ? [
+        {
+          id: 'no-phone',
+          title: 'No phone of a founder would ring',
+          cause: 'No founder is signed in on a phone with notifications turned on, so an alarm would wake nobody but you.',
+          step: `They open ${SITE}, sign in and turn on notifications.`,
+          after: 10 * 60_000,
+        },
+      ]
+    : [];
+
 async function home() {
-  if (WATCH_RINGS !== 'on') return;
+  if (WATCH_RINGS !== 'on') return void (await unless('the phones', readPhones));
   const now = Date.now();
   // A database that is gone is one alarm, and the questions of it say nothing then.
   const [down, ...more] = await Promise.all([
@@ -171,19 +192,6 @@ async function home() {
     unless('the disk', () => diskFull(WATCH_STATE)),
     unless('the phones', readPhones),
   ]);
-  // Signed out everywhere, or never said yes to notifications. It reaches the second person, who can tell them.
-  const deaf =
-    phonesReadAt > 0 && !phones.home.get().some((phone) => !phone.second)
-      ? [
-          {
-            id: 'no-phone',
-            title: 'No phone of a founder would ring',
-            cause: 'No founder is signed in on a phone with notifications turned on, so an alarm would wake nobody but you.',
-            step: 'They open the app, sign in and turn on notifications.',
-            after: 10 * 60_000,
-          },
-        ]
-      : [];
   const { byOther } = heard.get();
   const alone =
     byOther !== null && now - byOther > 10 * 60_000
@@ -197,7 +205,9 @@ async function home() {
           },
         ]
       : [];
-  await keepBook('home', [...down, ...more.flat(), ...alone, ...deaf]);
+  const wrong = [...down, ...more.flat()];
+  if (WATCH_PUSHES === 'on') await keepBook('home', [...wrong, ...alone, ...deaf()]);
+  else passedOn = wrong;
 }
 
 /** The other machine, by its public address, as everybody else reaches it. */
@@ -219,6 +229,7 @@ async function other() {
   if (said) {
     phones.other.set(said.phones);
     vapids.other.set(said.sender);
+    told.set(said.wrong);
   }
   const gone = {
     id: 'site-gone',
@@ -234,7 +245,9 @@ async function other() {
     step: 'On that machine: docker compose logs watch.',
     after: 2 * 60_000,
   };
-  await keepBook('other', why === null ? [] : [why === 'watch' ? blind : gone]);
+  // Gone, it can't say that the rest is over.
+  const rest = vapids.other.get() === null ? [...told.get(), ...deaf()] : [];
+  await keepBook('other', why === null ? rest : [...rest, why === 'watch' ? blind : gone]);
 }
 
 const page = (title, body) =>
@@ -260,7 +273,14 @@ const server = http.createServer(async (req, res) => {
     for await (const piece of req) if ((text += piece).length > 4_000) return say(413, '', 'text/plain');
     if (!open(WATCH_KEY, text)) return say(401, '', 'text/plain');
     heard.set({ byOther: Date.now() });
-    return say(200, lock(WATCH_KEY, { phones: phones.home.get(), sender: vapid() }), 'text/plain');
+    return say(
+      200,
+      lock(
+        WATCH_KEY,
+        WATCH_PUSHES === 'on' ? { phones: phones.home.get(), sender: vapid(), wrong: [] } : { phones: [], sender: null, wrong: passedOn },
+      ),
+      'text/plain',
+    );
   }
   if (url.pathname === '/alarm/answer') {
     const [on, id, who, t] = ['on', 'id', 'who', 't'].map((name) => url.searchParams.get(name) ?? '');

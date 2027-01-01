@@ -1375,6 +1375,13 @@ describe('several accounts', () => {
     await show({ accounts: all({ waiting }) }, 'kept money');
     expect(document.querySelector('.k-which')?.textContent).toContain('pending request');
   });
+  // Catches: a warning pressed on a phone, which names no account, that opens the quiet one while a thief waits at the other.
+  it('opens the one that something was asked of when nothing is named', async () => {
+    const waiting = [{ id: '0x1', deed: { what: 'unknown' as const }, from: 9, until: 99 }];
+    await show({ accounts: all({ waiting, key: 'main' }) }, 'protect');
+    expect(document.querySelector('.k-which .on')?.textContent).toContain('Nora');
+    expect(document.querySelector('.k-warn')?.textContent).toContain('Stop it');
+  });
   // Catches: somebody who brings back one account and leaves the other one to whoever has the same key.
   it('says on the bad day which other accounts that key holds', async () => {
     expect(await show({ accounts: all() }, 'key taken', vi.fn(), mine)).toContain('That key holds Nora too');

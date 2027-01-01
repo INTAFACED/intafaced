@@ -233,7 +233,11 @@ async function founders() {
   const ids = hashes.map((hash) => found.get(hash)).filter(Boolean);
   if (ids.length !== 2) throw new Error(`${ids.length} of the two invitations were used so far`);
   await decide({ IDENTITY_FOUNDER_NITRO_USER_ID: ids[0], IDENTITY_FOUNDER_PHANTOM_USER_ID: ids[1] }, ['svc-identity', 'watch']);
-  say('the two founders are named, and the alarm rings their phones as soon as they turn on notifications in the app');
+  say(
+    valuesIn(join(ROOT, '.env')).WATCH_PUSHES === 'on'
+      ? 'the two founders are named, and the alarm rings their phones as soon as they turn on notifications in the app'
+      : 'the two founders are named. This machine pushes to no phone: the copy rings them for it, once they are named there and turn on notifications',
+  );
 }
 
 /** Puts something new into the settings, gives it to whom it concerns, and keeps it at the other place. */

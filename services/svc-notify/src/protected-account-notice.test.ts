@@ -96,10 +96,16 @@ it('reaches the owner’s own devices with the app closed, once, and nobody else
     rings.map((one) => [ALICE, `protocol.protected_account.own.${one}`]).sort(),
   );
   for (const { title, body, quiet, tag, ...all } of sent) {
+    // The device writes the time in its own, and a press leads to the request with its Stop. What left that page is told in the messages.
+    if (body.includes('UTC')) expect(all.moment).toEqual({ text: '16 January 2027 at 08:00 UTC', at: Date.parse('2027-01-16T08:00:00Z') });
+    const gone = /\.(owner_changed|unfollowed)$/.test(all.kind);
+    expect(all.href, all.kind).toBe(gone ? null : '/uc/account?kept=protect');
     expect(title.length, title).toBeLessThan(46);
     expect(`${title} ${body} ${JSON.stringify([quiet, tag, all.href])}`).not.toMatch(/0x|\{|notify\.|…|\d (USDC|USDT|ETH)|\$/);
   }
   // In the app both read all of it, the friend too.
   const { items } = await store.list({ userId: BOB, limit: 50, unreadOnly: false });
   expect(items).toHaveLength(PROTECTED_ACCOUNT_WARNINGS.length);
+  // That page shows somebody their own money, and a friend has none there.
+  expect(items.map(({ href }) => href)).toEqual(items.map(() => null));
 });

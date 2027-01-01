@@ -132,6 +132,39 @@ describe('venue Convert: an order whose answer was lost', () => {
   });
 });
 
+// Catches: a person's own largest slippage that is ignored, or one that widens our cap.
+describe('venue Convert: a nearer limit of their own', () => {
+  it('tightens our cap and never widens it', async () => {
+    const { door, converts } = desk();
+    const ask = (slippageBps?: number) => ({
+      owner,
+      from: 'BTC',
+      to: 'USDC',
+      amount: a('0.01'),
+      quoteKey: nextKey(),
+      ...(slippageBps === undefined ? {} : { slippageBps }),
+    });
+    const ours = await converts.quote(door, principal, ask());
+    const near = ask(1);
+    const theirs = await converts.quote(door, principal, near);
+    expect(theirs.slippageBps).toBe(1);
+    expect(theirs.limitPrice).toBeGreaterThan(ours.limitPrice);
+    expect(theirs.limitPrice).toBeGreaterThanOrEqual((theirs.bestPrice.price * 9_999n) / 10_000n);
+    const wide = await converts.quote(door, principal, ask(9_999));
+    expect(wide).toMatchObject({ slippageBps: ours.slippageBps, limitPrice: ours.limitPrice });
+    // The same key is the same price, and never one that runs further than is asked for now.
+    expect(await converts.quote(door, principal, near)).toEqual(theirs);
+    const { quoteKey } = ask();
+    const first = await converts.quote(door, principal, { ...ask(), quoteKey });
+    await expect(converts.quote(door, principal, { ...ask(1), quoteKey })).rejects.toMatchObject({
+      code: 'trade.convert_quote_key_reused',
+    });
+    expect(first.slippageBps).toBeGreaterThan(1);
+    for (const wrong of [0, -1, 1.5, 10_000, Number.NaN])
+      await expect(converts.quote(door, principal, ask(wrong))).rejects.toMatchObject({ code: 'trade.venue_request_invalid' });
+  });
+});
+
 // Catches: a coin worth less than the smallest order that can never be sold here although the exchange takes it, and a small part of a
 // bigger holding that is sent out only to be refused there.
 describe('venue Convert: the last of a coin', () => {
