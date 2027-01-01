@@ -1,9 +1,5 @@
-const ask = async (q) => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.ask(q); await t.draws?.(4);
-  return await page.evaluate(()=>{ const i=[...document.querySelectorAll('input')].find(i=>/Search or say/.test(i.getAttribute('aria-label')||i.placeholder||'')&&i.offsetParent!==null)||document.activeElement;
-    let e=i; const h=x=>{let m=x.getBoundingClientRect().bottom; for(const c of x.querySelectorAll('*')){const r=c.getBoundingClientRect(); if(r.height&&r.bottom>m)m=r.bottom;} return m-x.getBoundingClientRect().top;};
-    while(e.parentElement && e.parentElement!==document.body && h(e)<90) e=e.parentElement;
-    return (e.innerText||'').replace(/\n+/g,' | ').slice(0,600); }); };
-const run = async (list, tag) => { const out=[]; let n=0; for (const q of list) { const a = await ask(q); n++; await t.snap(`n-${tag}-${n}`); out.push(`${n}. ${q} => ${a}`); } return out.join('\n'); };
-await t.go('/');
-const a = await run(['buy sol $600 in 3 steps from 59 to 57 stop 55','long sol $600 at 58 stop 55','buy sol $600 in 3 steps from 59 to 57 stop 55'],'g');
-return a;
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.go('/money'); 
+await page.getByText('Pay yourself').first().click(); await t.draws?.(10);
+await t.snap('n-payday');
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2200);
