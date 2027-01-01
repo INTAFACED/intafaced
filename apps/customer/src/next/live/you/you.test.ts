@@ -599,12 +599,12 @@ describe('what happened while somebody was away', () => {
       words: expect.stringContaining('Margin used then: $805.10 of $1,000.00.'),
     });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2' }).words).toBe(
-      '1.2 SOL was left without the stop loss at 64. Check your current exit orders.',
+      '1.2 SOL is no longer covered by the stop loss at 64. Check your exit orders.',
     );
     // Catches: somebody told to act while our own stop still sells, who then sells twice.
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2', trying: 'to_close' })).toMatchObject({
       title: 'SOL: stop loss still closing',
-      words: '1.2 SOL is not closed yet after the stop loss at 64. We keep trying, so place no second order.',
+      words: '1.2 SOL is not closed yet after the stop loss at 64. We keep trying. Don’t place a second order.',
     });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2', trying: 'to_set' })).toMatchObject({
       title: 'SOL: stop loss not set yet',

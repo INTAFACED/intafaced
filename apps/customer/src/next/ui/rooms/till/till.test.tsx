@@ -167,6 +167,42 @@ it('asks a shop without a name for one before its first sale, and lets it go on'
   expect(host.textContent).not.toContain('Choose a name');
   act(() => root.unmount());
 });
+// Catches: a form taken away from under somebody who types, and a question that comes back after each sale.
+it('never puts the question for a name over a form that somebody has begun, and asks once', () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    sales = partial<TillPart['sales']>({ morning: live(partial<Morning>({ buys: [] })), doing: live(null) }),
+    show = (user: string, handle: string | null, sale = 0) => {
+      const person = partial<NonNullable<Plug['person']>>(
+          handle ? { me: live(partial<Me>({ handle, findable: true, handleChanges: null })) } : {},
+        ),
+        engine: TillPart = { owner: { read: () => user, watch: () => () => {} }, sales };
+      act(() => root.render(<Counter key={sale} plug={partial<Plug>({ person })} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
+    },
+    none = 'trader_29691ef02340',
+    asks = () => host.textContent!.includes('What is your shop called?');
+  // Nobody has touched it: the question may come.
+  show('kim', null);
+  show('kim', none);
+  expect(asks()).toBe(true);
+  act(() => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Not now')!.click());
+  expect(asks()).toBe(false);
+  // After a sale the till is drawn anew. Somebody else on this phone is still asked.
+  show('kim', none, 1);
+  expect(asks()).toBe(false);
+  show('lou', none, 2);
+  expect(asks()).toBe(true);
+  for (const [sale, touch] of [
+    [3, (field: HTMLInputElement) => field.click()],
+    [4, (field: HTMLInputElement) => field.dispatchEvent(new Event('input', { bubbles: true }))],
+  ] as const) {
+    show('lou', null, sale);
+    act(() => touch(host.querySelector('input')!));
+    show('lou', none, sale);
+    expect(asks()).toBe(false);
+  }
+  act(() => root.unmount());
+});
 it('shows the buyer who, what and how much, with no payment on open or rounding a smaller unit', () => {
   const { open, close, buy } = draw(),
     review = open('pay');

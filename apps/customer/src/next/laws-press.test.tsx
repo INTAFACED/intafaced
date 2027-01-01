@@ -1106,6 +1106,7 @@ const G = '0x' + '1'.repeat(40);
 const LISTS: Page[] = [
   { k: 'worth' },
   { k: 'taxes' },
+  { k: 'months' },
   { k: 'trades' },
   { k: 'place', where: 'trading' },
   { k: 'place', where: 'wallet' },
@@ -2794,6 +2795,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
   [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
   [/^Tax reports/, is('taxes')],
+  [/^Month by month/, is('months')],
   [/^(What you own|Balances|Allocation|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
   [/^(In the last 24 hours|Recent transfers|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
   [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
