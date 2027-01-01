@@ -488,6 +488,59 @@ live/alerts.ts
   createAlerts() watch#0 → open
   editOf() → targetPrice
   lookAt() → sub#1:mark
+live/alone/index.ts
+  .builder → fee.to | fee
+  .fee → fee
+  .free → value
+  .maxOpen → limits.open
+  .maxOrder → each
+  .mostBps → fee.mostBps | fee
+  .next → add#0:actionKey
+  .orderValue → each ×2
+  .runs → began ×2
+  .says → says
+  .stopPercent → stop
+  .totalLoss → limits.total
+  .value → value ×2
+  =allowed → fee
+  =asks → value
+  =beside → beside ×2
+  =by → typedData ×2 | allowed ×2
+  =does → elsewhere
+  =ended → size
+  =of → open
+  =signedBy → by
+  clearEnded() → add#0:id
+live/alone/later.ts
+  .free → free
+live/alone/shape.ts
+  .amount → amount ×2
+  .arrives → left.arrives | left
+  .ask → quote.ask
+  .at → made
+  .bid → quote.bid
+  .elsewhere → elsewhere
+  .from → from ×2
+  .holds → open ×2
+  .leaving → left
+  .lost → lost
+  .made → made
+  .net → net
+  .off → size
+  .percent → net | size | openPrice
+  .permission → left
+  .settled → settled
+  .size → size
+  .stop → stop
+  .to → to ×2
+  .today → made.today | made
+  .unexplained → unexplained
+  .until → to
+  .wants → target
+  =count → elsewhere
+  =runOf → left
+  Your wallet # → wallet
+  nowOf() → add#0:ours ×2 | add#0:wallets | elsewhere
 live/around-later.ts
   .away → daily.away
 live/around.ts
@@ -1593,6 +1646,24 @@ live/money/have.ts
   parts() compare#0 → value
   parts() compare#1 → value
   together() filter#0 → amount
+live/money/ideas.ts
+  .made → value ×2
+  .net → net
+  .takes → amount
+  .value → value
+  .watch → add#0:tell
+  =asksItsTrades → made
+  =isMissing → value ×2
+  =left → sub#0:total | sub#1:net
+  =madeInAll → made.total | made | net
+  =midnight → max#0:began
+  =readsIdeas → value
+  =today → made.today | made
+  =worthOf → made.worth | made | worth
+  =worths → value
+  madeBy() dec#0 → net
+  madeBy() row#2 → sub#0:total | sub#1:today
+  madeBy() row#3 → fees
 live/money/index.ts
   .all → total
   .amount → total | sub#0:amount | sub#1:fee | amount ×5 | worth ×2
@@ -4917,6 +4988,14 @@ ui/columns/SmallerLine.tsx
   =short → amount
   You took out #. → less
   Your usual → usual ×2
+ui/columns/afford.tsx
+  .availableAfter → freeAfter
+  .equity → equity
+  .exactAfterFree → after.free | after
+  .rates → value
+  =coin → value
+  =fresh → value
+  =nameOf → value
 ui/columns/again.ts
   .result → net
 ui/columns/all-ends.tsx
@@ -5211,7 +5290,7 @@ ui/columns/home.tsx
   swapped() many#0 → amount
   swapped() → arrives | many·8
   target → target
-  tradeAhead() → target.ahead | target | ahead
+  tradeAhead() → target.ahead | target
   useOtherLines() map#0 → price ×2 | on.says | amount | each | stop.trigger | stop ×2 | stop.covers | failed.stop
   useOtherLines() usePart#0 → waits
   useShares() usePart#1 → everything
@@ -7617,7 +7696,7 @@ ui/desk/parts/plan.ts
   usePlan() useLayoutEffect#1 → limit
   usePlan() useState#0 → size | limit | stop | target | from | to | spread
 ui/desk/parts/portfolio-risk-sums.ts
-  .ahead → ahead | neg#0:cost
+  .ahead → neg#0:cost
   .amount → size
   .bare → mul·ceil ×2 | mul#0:bare | mul#1:mark ×2 | mul#0:fired.left | abs#0:value
   .change → change | worst
@@ -7629,7 +7708,6 @@ ui/desk/parts/portfolio-risk-sums.ts
   .uncounted → profit
   .value → value
   .worst → worst
-  =ahead → add#0:ahead | noBetter#0:ahead
   =at → trigger | price
   =away → div·half-up | sub#0:at | sub#1:mark | div#1:mark
   =bare → add#0:bare | add#1:bare
@@ -9526,7 +9604,6 @@ ui/glass/stage-told.ts
   , worth # → value
   .amount → cents
   .c → carry
-  .change → sub#0:open | sub#1:profit | mul·half-up | sub#0:trigger | sub#1:mark | mul#1:size | neg#0:size
   .fee → fee
   .lines → plug | a | week | month
   .most → nearest#0:most
@@ -9561,7 +9638,7 @@ ui/glass/stage-told.ts
   =lines → many·5 | amount | leverage
   =linesOf → funding | fees
   =loose → most
-  =lose → change ×2
+  =lose → makes ×2
   =loseInAll → noBetter#0:change
   =lying → value | amount
   =made → v | digits | abs#0:v
@@ -9586,14 +9663,12 @@ ui/glass/stage-told.ts
   =price → mark ×2
   =rawMark → mark
   =reads → value
-  =result → ahead
   =said → value | price
   =same → closed ×2
   =share → v
   =short → from
   =sold → sold
   =span → closed
-  =stop → stop
   =sum → amount
   =target → mul·half-up
   =timed → value
@@ -9627,7 +9702,7 @@ ui/glass/stage-told.ts
   comes() pct#0 → top.below
   comes() says#1 → many·5 | pct·0
   comes() usd#0 → value
-  couldLose() gain#1 → noBetter#0:change ×2 | neg#0:most
+  couldLose() gain#1 → neg#0:most | noBetter#0:change
   couldLose() map#0 → neg#0:most
   days() usd#0 → cents | abs#0:v
   dealIn() say#0 → plain#0:words
@@ -9859,7 +9934,7 @@ ui/lab/alone/parts.tsx
   =left → asRun.open
   =lies → worth ×2
   =lost → noBetter#0:of
-  =made → inAll | net
+  =made → inAll
   =ms → max·0 | max#1:from
   =one → each
   =own → elsewhere
@@ -12585,6 +12660,10 @@ live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.feature.ts → 0 | 1
 live/alerts.ts → 9 | 21
+live/alone/ideas-alone.feature.ts → 0 | 1
+live/alone/index.ts → 19 | 9
+live/alone/said.ts → 0 | 8
+live/alone/shape.ts → 15 | 1
 live/around-later.ts → 0 | 2
 live/cell.ts → 0 | 1
 live/copy/before.ts → 0 | 4
@@ -12647,6 +12726,7 @@ live/money/coins.ts → 2 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 8
 live/money/have.ts → 20 | 22
+live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
 live/money/lists.ts → 22 | 6
 live/money/months-kept.ts → 1 | 4
@@ -12805,6 +12885,7 @@ ui/around/fresh.ts → 2 | 0
 ui/around/held.ts → 1 | 0
 ui/around/index.tsx → 3 | 0
 ui/around/says.ts → 1 | 0
+ui/columns/afford.tsx → 7 | 2
 ui/columns/again.ts → 1 | 0
 ui/columns/all-ends.tsx → 1 | 2
 ui/columns/alone.ts → 7 | 3
@@ -12820,7 +12901,7 @@ ui/columns/deal-words.ts → 7 | 4
 ui/columns/deal.tsx → 3 | 3
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
-ui/columns/home.tsx → 29 | 7
+ui/columns/home.tsx → 28 | 7
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
@@ -12995,7 +13076,7 @@ ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
 ui/glass/way-back.ts → 5 | 0
 ui/glass/would.ts → 4 | 0
-ui/lab/alone/parts.tsx → 14 | 27
+ui/lab/alone/parts.tsx → 13 | 27
 ui/lab/alone/words.ts → 15 | 11
 ui/lab/index.tsx → 6 | 2
 ui/lab/parts.tsx → 6 | 14

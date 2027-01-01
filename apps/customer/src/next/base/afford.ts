@@ -6,6 +6,8 @@
  */
 import type { Bill, Danger, Dec, Draft, DraftImpact, MarketId, Position, Preview } from '../plug.ts';
 import type { SpendNow } from '../plug/spend.ts';
+import { rateIn } from './aside.ts';
+import { atStops } from './at-stops.ts';
 import { add, cmp, isDec, neg, round, sign, sub } from './dec.ts';
 import { firstShort } from './draft-impact-words.ts';
 import { stopOf, wholeAhead } from './exits.ts';
@@ -21,6 +23,8 @@ export interface AffordFacts {
   /** What the whole trading account is worth now. */
   readonly equity: Dec | null;
   readonly spend: SpendNow | null;
+  /** What one of the dollars that each trade counts in is worth (`ratesEach`). Not there: only what counts in USDC is known. */
+  readonly rates?: Readonly<Record<MarketId, Dec | null>>;
   readonly bills: readonly Bill[] | null;
   /** What the order does to the bills while the trades are open. What they hold can't go to a bill. Null: nobody knows it. */
   readonly impact: DraftImpact | null;
@@ -88,8 +92,8 @@ export function afford(f: AffordFacts): Afford | null {
   if (mine === null) return say(`${first}. Loss on the full position unknown.`);
   const others = f.positions.filter((p) => p.market !== draft.market),
     cost = (p: Position): Dec | null => {
-      const d = f.dangers!.find((x) => x.kind === 'stop' && x.market === p.market);
-      return d?.cost && isDec(d.cost) ? d.cost : null;
+      const there = atStops(p, { is: 'known', value: f.dangers!, at: f.now }, rateIn(f.rates, p));
+      return there?.fees && there.makes && sign(there.makes) <= 0 ? neg(there.makes) : null;
     },
     open = others.filter((p) => cost(p) === null);
   if (open.length) {

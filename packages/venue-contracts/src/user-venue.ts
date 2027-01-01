@@ -1186,6 +1186,26 @@ export interface UserVenueDepositRoute {
   readonly namesAccount?: true;
 }
 
+/**
+ * Money that goes in over Circle's CCTP and not by a plain transfer: `address` is Circle's contract on that network, and what arrives is the
+ * amount less `circle.fee`. A plain transfer to that address is lost, so this route always travels under a name of its own and never as a
+ * `UserVenueDepositRoute` somebody could take for the usual one.
+ */
+export interface UserVenueCircleRoute extends UserVenueDepositRoute {
+  readonly circle: CircleDepositWay;
+}
+
+export interface CircleDepositWay {
+  /** In the coin itself, as a decimal string. Circle keeps it out of the amount. */
+  readonly fee: string;
+  /** Circle's number for where it arrives, and the contract there that pays it into the account. */
+  readonly domain: number;
+  readonly forwarder: string;
+  /** What the coin's own contract calls itself in a signature. */
+  readonly tokenName: string;
+  readonly tokenVersion: string;
+}
+
 export interface UserVenueAssetRoute {
   readonly asset: string;
   readonly network: string | null;
