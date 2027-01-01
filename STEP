@@ -1,7 +1,8 @@
-const r=[]; const p=t.page;
-await p.getByText('Markets',{exact:true}).last().click();
+const r=[]; t = await home('phone'); const p=t.page;
 await p.waitForTimeout(3000);
-await p.getByText('Bitcoin',{exact:false}).first().click().catch(async e=>{r.push('no bitcoin'); await p.getByText('BTC',{exact:true}).first().click();});
+await p.getByText('Markets',{exact:true}).last().click().catch(e=>r.push('ERR '+e.message.slice(0,200)));
+await p.waitForTimeout(3000);
+await p.getByText('Bitcoin',{exact:true}).first().click().catch(async e=>{r.push('no bitcoin'); await p.getByText('BTC',{exact:true}).first().click();});
 await p.waitForTimeout(4000);
 await t.snap('ph-coin');
 r.push(await p.evaluate(() => [...document.querySelectorAll('button,a')].filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\n/g,' ')).filter(x=>x&&x.length<60).join(' | ')));
