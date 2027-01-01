@@ -1,14 +1,4 @@
-await t.go('/money');
-const pane = page.getByRole('region', { name: 'Move, send, add', exact: true });
-await pane.waitFor();
-const m = await import(new URL('file://' + process.cwd() + '/apps/customer/e2e/next-hl-money.mjs')).catch(() => null);
-await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click();
-await page.getByRole('radiogroup', { name: 'From', exact: true }).getByRole('radio', { name: 'Trading', exact: true }).click();
-print(await pane.innerText());
-await page.getByRole('radiogroup', { name: 'To', exact: true }).getByRole('radio', { name: 'Spending', exact: true }).click();
-await pane.getByRole('textbox', { name: /^Amount/ }).fill('92.48');
-await pane.getByRole('button', { name: /^Review\b/ }).click();
-await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(1500);
 print(await page.getByRole('button').filter({ visible: true }).allInnerTexts());
-await t.snap('review');
-await t.go('/home'); await page.waitForTimeout(3000); print((await page.locator('body').innerText()).slice(0, 3000)); await t.snap('home');
+print((await page.locator('body').innerText()).slice(0, 1800));
+await t.snap('money');
