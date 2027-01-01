@@ -1,0 +1,4 @@
+const { spawn } = await import('node:child_process');
+const env = { ...process.env, ANVIL: `${process.env.RUNNER_TEMP}/anvil` };
+spawn('bash', ['-c', 'cd /home/runner/work/intafaced/intafaced/services/svc-savings && npx vitest run test/fee.test.ts > /tmp/fee.log 2>&1; echo DONE >> /tmp/fee.log'], { env, detached: true, stdio: 'ignore' }).unref();
+print('started');
