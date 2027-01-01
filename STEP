@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","5000"]);
+await globalThis.nc.do(print, ["say","8","OK Worth is notional, 0.10043 BTC. Margin 497.48, not 500 - why? And 'No price liquidates it' at 10x? So it's cross on the whole 10k I guess. No liq price shown, don't love that. Stop -156.55 at 48,048, fine. Review."]);
