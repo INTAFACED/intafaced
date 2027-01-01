@@ -1,7 +1,4 @@
 const txt=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Home'}).or(page.getByRole('link',{name:'Home'})).first().click();
-await page.waitForTimeout(3000);
-print((await txt()).match(/.{0,200}held back.{0,200}/)?.[0] || '(no held back on Home)');
-print('OK buttons', await page.getByRole('button',{name:'OK',exact:true}).count());
-await t.snap('a9-home-after-ok');
+for(let i=0;i<3;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(500);}
+await t.snap('a9-state');
+print(page.url(), (await txt()).match(/.{0,200}held back.{0,200}/)?.[0] || '(no held back)');
