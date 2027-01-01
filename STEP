@@ -1,5 +1,8 @@
-page.setDefaultTimeout(12000);
+try { print('OUT', String(await t.out(600)).slice(0,200)); } catch(e) { print('out failed', String(e.message).slice(0,200)); }
+t = await open('phone'); page = t.page; page.setDefaultTimeout(9000);
 const body=async(a=0,b=1000)=>(await kit.squash(page.locator('body'))).slice(a,b);
-const sheet=async(n=900)=>{const s=await body(0,30000); const i=s.lastIndexOf('Protect your money'); return s.slice(i<0?-n:i).slice(0,n);};
-const t0=Date.now();
-await page.getByRole('button',{name:'Create main key'}).click(); await kit.wait(5000); print('KEY', ((Date.now()-t0)/1000).toFixed(1)+'s', (await body(0,30000)).slice(-1100)); print('PRESS', String(await kit.pressable(page)).slice(0,1400)); await t.snap('p-key');
+const tail=async(n=900)=>(await body(0,60000)).slice(-n);
+const press=async(n=1200)=>String(await kit.pressable(page)).slice(0,n);
+const hold=async(n)=>{const b=page.getByRole('button',{name:n}).last(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await kit.wait(2200); await page.mouse.up();};
+await t.go('/money'); await page.getByRole('button',{name:/Protected money/}).first().click(); await kit.wait(1500);
+const t0=Date.now(); await page.getByRole('button',{name:'Create main key'}).click(); await kit.wait(4500); print('KEY', ((Date.now()-t0)/1000).toFixed(1)+'s', await tail(1100)); print('PRESS', await press()); await t.snap('p-key');
