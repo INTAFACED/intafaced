@@ -1,18 +1,13 @@
-// the long sentence of the real exchange, put into the same place: does it fit at both sizes of the window?
-const long = 'In your account at Hyperliquid. Only you can take it out, ';
-const fit = async (name) => {
-  const r = await page.evaluate((words) => {
-    const el = [...document.querySelectorAll('.v-bit')].find((e) => /Only you can take it out/.test(e.textContent));
-    if (!el) return 'no line';
-    el.textContent = words;
-    const gain = document.createElement('span'); gain.className = 'v-bit'; gain.textContent = '+$1,271.52 in 24h'; el.after(gain);
-    const box = el.parentElement;
-    return { cut: box.scrollWidth > box.clientWidth, high: box.clientHeight, wide: box.clientWidth, text: el.getBoundingClientRect().width };
-  }, long);
-  await t.snap(name); print(name, r);
-};
-await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(700); await fit('long-1710');
-await page.reload(); await page.waitForSelector('.v-bit'); await page.setViewportSize({ width: 1180, height: 800 }); await page.waitForTimeout(700); await fit('long-1180');
-await page.setViewportSize({ width: 1440, height: 900 });
-const p = await home('phone'); await p.go('/money'); await p.page.getByRole('button', { name: /^Trading/ }).first().click(); await p.page.waitForTimeout(1200); await p.snap('phone-trading');
-print('phone', (await p.page.locator('body').innerText()).replace(/\s+/g, ' ').match(/.{0,50}Only you can take it out.{0,50}/g));
+await page.goto('/money'); await page.waitForSelector('.v-bit');
+await page.addStyleTag({ content: '.v-bit { white-space: pre-wrap !important; max-width: 100% !important; }' });
+for (const [w, h] of [[1180, 800], [1440, 900], [1710, 980], [5120, 1440]]) {
+  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(600);
+  const r = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('.v-bit')].find((e) => /Only you can take it out/.test(e.textContent)); if (!el) return 'no line';
+    el.textContent = 'In your account at Hyperliquid. Only you can take it out, ';
+    if (!el.nextElementSibling) { const g = document.createElement('span'); g.className = 'v-bit'; g.textContent = '+$1,271.52 in 24h'; el.after(g); }
+    const b = el.parentElement, v = b.closest('.v-in') ?? b.closest('.vessel');
+    return { cut: b.scrollWidth > b.clientWidth, high: b.clientHeight, spills: v ? v.scrollHeight > v.clientHeight : null };
+  });
+  print(w, r); if (w === 1180) await t.snap('wrapped-1180');
+}
