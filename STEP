@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Create wallet card'}).click(); await page.waitForTimeout(6000);
+await page.getByLabel('Per purchase').fill('100'); await page.getByLabel('Per day').fill('500'); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Create wallet card'}).click(); await page.waitForTimeout(8000);
 await t.snap('l-card-made');
 const b = await page.locator('body').innerText();
-return b.slice(0,1800)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700);
+return b.slice(0,2000)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700);
