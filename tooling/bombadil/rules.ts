@@ -17,10 +17,9 @@ const look = extract((state) => {
     const now = shown(`table.${name}:not([data-last]) > tbody > tr`);
     return now.length ? now.map(row) : null;
   };
-  const tally = (name) => {
-    const tab = shown('[role="tab"]').find((e) => text(e).startsWith(name) && e.ariaSelected === 'true');
-    return tab && tab.querySelector('small') ? text(tab.querySelector('small')) : null;
-  };
+  const tab = (name) => shown('[role="tab"]').find((e) => text(e).startsWith(name));
+  const count = (name) => number(text(tab(name)?.querySelector('small')));
+  const tally = (name) => (tab(name)?.ariaSelected === 'true' ? count(name) : null);
   const positions = table('openPositions', (tr) => {
     const exits = text(tr.cells[8]).split('/');
     return {
@@ -44,6 +43,7 @@ const look = extract((state) => {
     truth,
     positions: positions ?? (tally('Positions') === '0' ? [] : null),
     orders: orders ?? (tally('Open orders') === '0' ? [] : null),
+    tallies: { positions: count('Positions'), orders: count('Open orders') },
     equity: shown('section.wallet strong data')[0]?.value ?? null,
     free: pair('Available'),
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
@@ -79,6 +79,13 @@ const ordersTrue = () => {
 };
 /** The waiting orders on the desk are the ones at the exchange. */
 export const ordersAreReal = always(now(() => !ordersTrue()).implies(soon(ordersTrue, 12)));
+
+const talliesTrue = () => {
+  const { tallies, truth } = look.current;
+  return !truth || tallies.positions === null || Number(tallies.positions) === truth.positions.length;
+};
+/** The number beside "Positions" is how many trades are open, whichever list is in front. */
+export const talliesAreReal = always(now(() => !talliesTrue()).implies(soon(talliesTrue, 12)));
 
 const stopsTrue = () => {
   const { positions, truth } = look.current;
@@ -118,6 +125,6 @@ export const staysSignedIn = always(() => !look.current.signedOut);
 /** "Checking…" ends: with an answer, or by saying that there is none. */
 export const waitingEnds = always(() => {
   const words = look.current.waiting;
-  return now(() => words !== null && calm(3000)).implies(soon(() => look.current.waiting !== words, 30));
+  return now(() => words !== null && calm(3000)).implies(soon(() => look.current.waiting !== words, 15));
 });
 export { noUncaughtExceptions, noUnhandledPromiseRejections } from '@antithesishq/bombadil/browser/defaults/properties';

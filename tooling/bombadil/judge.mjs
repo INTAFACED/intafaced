@@ -21,14 +21,15 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0 }) {
     const mine = free.findLastIndex((y) => y.at <= one.at + 250 && one.at - y.at < 45_000);
     const o = main(one);
     if (mine < 0) say('sentOnlyAfterYes', `${o.side} ${o.amount} ${o.symbol} left without a press of its own (${one.name.split(':').at(-1)})`);
-    else one.said = free.splice(mine, 1)[0];
+    // "Close all" is one yes for each trade it closes.
+    else one.said = o.reduceOnly && /\ball\b|everything/i.test(`${free[mine].words} ${free[mine].label}`) ? free[mine] : free.splice(mine, 1)[0];
   }
 
   // What was reviewed is what was sent: the side, the market and the amount.
   for (const one of meant.values()) {
     const o = main(one);
     const words = one.said?.review ?? '';
-    if (!/^(Confirm|Enter)/i.test(one.said?.words ?? '') || !words || o.reduceOnly) continue;
+    if (!/^Confirm/.test(one.said?.words ?? '') || !words || o.reduceOnly) continue;
     const coin = o.symbol.split('-')[0];
     const amounts = (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
     const side = o.side === 'buy' ? /\b(buy|long|reverse|add)\b/i : /\b(sell|short|reverse|add)\b/i;

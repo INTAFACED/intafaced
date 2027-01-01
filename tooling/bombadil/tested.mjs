@@ -7,6 +7,7 @@ const some = (list) => (list?.length ?? 0) > 0;
 const MET = {
   positionsAreReal: (l) => l.positions && some(l.truth?.positions),
   ordersAreReal: (l) => l.orders && some(l.truth?.orders),
+  talliesAreReal: (l) => l.tallies?.positions !== null && some(l.truth?.positions),
   stopsAreReal: (l) => some(l.positions) && l.truth?.orders.some((o) => o.role === 'stop_loss' && !o.waits),
   availableIsReal: (l) => l.free !== null && l.truth?.free && l.truth.free !== l.truth.total,
   reviewedIsSent: (l) => l.review !== null,

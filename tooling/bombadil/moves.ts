@@ -36,6 +36,7 @@ const steps = extract((state) => {
   add('order', all('table.openOrders tbody button:not([data-goes])'));
   add('window', all('dialog[open] button').filter((e) => /^Review/.test(e.innerText)));
   add('market', all('[data-goes^="coin "]').filter((e) => /^coin (BTC|ETH|SOL)\b/.test(e.dataset.goes)));
+  add('list', all('[role=tab]').filter((e) => /^(Positions|Open orders)/.test(e.innerText.trim())));
   // Every other room has the same door back to the desk.
   if (!form) add('desk', all('button').filter((e) => e.innerText.trim() === 'Desk'));
   const box = document.activeElement;
@@ -162,6 +163,7 @@ export const actions = weighted([
   [26, press('position')],
   [6, press('position', 'DoubleClick')],
   [14, press('order')],
+  [12, press('list')],
   [5, press('market')],
   [40, press('desk')],
   [50, safe],

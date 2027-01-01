@@ -82,6 +82,8 @@ const DEXS = { '': OWN, xyz: STOCKS };
 
 const stepOf = (price) => 10 ** (Math.floor(Math.log10(price)) - 4);
 /** External: a price has at most five leading figures. */
+/** A size the market takes: a fill of a finer one would leave a trade that nobody can close. */
+const taken = (size, decimals) => Math.max(size, 10 ** -decimals).toFixed(decimals);
 const text = (price) => String(Number(price.toPrecision(5)));
 
 export function testRealMarket({ now = Date.now } = {}) {
@@ -160,9 +162,8 @@ export function testRealMarket({ now = Date.now } = {}) {
   ];
   const book = (coin, step = stepOf(coins.get(coin).price)) => {
     const { price, depth, decimals } = coins.get(coin);
-    // The size breathes, because a book in which nothing moves is read as a stream that died. It is one the market takes: a fill of a finer size
-    // would leave a trade that nobody can close.
-    const size = Math.max((depth * (1 + (beats % 5) / 500)) / price, 10 ** -decimals).toFixed(decimals);
+    // The size breathes, because a book in which nothing moves is read as a stream that died.
+    const size = taken((depth * (1 + (beats % 5) / 500)) / price, decimals);
     const side = (way) => Array.from({ length: 20 }, (_, i) => ({ px: text(price + way * (i + 1) * step), sz: size, n: 1 }));
     return { coin, time: now(), levels: [side(-1), side(1)] };
   };
@@ -235,10 +236,10 @@ export function testRealMarket({ now = Date.now } = {}) {
   };
 
   const trade = (coin) => {
-    const { price } = coins.get(coin);
+    const { price, decimals } = coins.get(coin);
     const side = (trades += 1) % 2 === 0 ? 'B' : 'A';
     const px = text(price + (side === 'B' ? 1 : -1) * stepOf(price));
-    const row = { coin, side, px, sz: text(20 / price), time: now(), tid: trades, users: ['0x1', '0x2'] };
+    const row = { coin, side, px, sz: taken(20 / price, decimals), time: now(), tid: trades, users: ['0x1', '0x2'] };
     for (const { wanted, say } of sockets) if (wanted.has(JSON.stringify({ type: 'trades', coin }))) say('trades', [row]);
   };
   const beat = setInterval(() => {

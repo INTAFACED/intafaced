@@ -1,4 +1,4 @@
-// Hears each press that can say yes to an order, with the words that stood in the review at that moment. Only real presses count.
+// Hears each press that says yes to an order, with the words that stood in the review at that moment. Only real presses count.
 // It also keeps what the exchange holds beside the page, a few times a second: a rule can't ask for it itself, as Bombadil holds the page still then.
 (() => {
   const ask = async () => {
@@ -9,20 +9,35 @@
     setTimeout(ask, 300);
   };
   void ask();
-  const YES = /^(Confirm|Set|Let|Remove|Close|Half|Cancel|Hold|Reverse|Accept|Allow|Agree|Review)\b/i;
   const clean = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+  const open = () => document.querySelector('dialog.review[open]') ?? [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1) ?? null;
   const say = (how, words) => {
-    const review = document.querySelector('dialog.review[open]');
-    const sheet = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter((e) => e.checkVisibility()).at(-1);
-    const body = JSON.stringify({ how, words: clean(words).slice(0, 80), review: clean((review ?? sheet)?.innerText).slice(0, 900), label: (review ?? sheet)?.ariaLabel ?? null, path: location.pathname });
-    navigator.sendBeacon('/__world/yes', body);
+    const review = open();
+    const said = { how, words: clean(words).slice(0, 80), review: clean(review?.innerText).slice(0, 900), label: review?.ariaLabel ?? null, path: location.pathname };
+    navigator.sendBeacon('/__world/yes', JSON.stringify(said));
+  };
+  // The button of a review says yes at once. Close and Half on a trade only open a review, unless they are held: then the hold is the yes.
+  const HELD = 450;
+  let holding = 0;
+  const wordsOf = (e) => {
+    const button = e.target?.closest?.('button, [role=button]');
+    return button && !button.disabled ? clean(button.ariaLabel || button.innerText) : '';
   };
   const pressed = (e) => {
     if (!e.isTrusted) return;
-    const button = e.target?.closest?.('button, [role=button]');
-    const words = button && (button.ariaLabel || button.innerText);
-    if (button && !button.disabled && YES.test(clean(words))) say('press', words);
+    const words = wordsOf(e);
+    if (/^Confirm\b/.test(words)) say('press', words);
+    else if (/^(Close|Half|Hold|Reverse)\b/.test(words)) holding = setTimeout(() => say('hold', words), HELD);
+    else if (/^(Bid|Ask) · /.test(words)) say('book', words);
   };
   addEventListener('pointerdown', pressed, true);
-  addEventListener('keydown', (e) => e.isTrusted && !e.repeat && /^(Enter| |Space|[a-z])$/i.test(e.key) && say('key', e.key), true);
+  for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => clearTimeout(holding), true);
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!e.isTrusted || e.repeat || !/^(Enter| )$/.test(e.key)) return;
+      if (/^Confirm\b/.test(wordsOf(e)) || document.querySelector('dialog.review[open]')) say('key', `Confirm by ${e.key === ' ' ? 'Space' : e.key}`);
+    },
+    true,
+  );
 })();
