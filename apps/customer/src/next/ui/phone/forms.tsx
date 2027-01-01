@@ -10,7 +10,7 @@ import { alertSubtext, hasPlace, isOpen, followsName, goesSays } from '../../bas
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { ManualMark } from '../../base/manual-mark.tsx';
 import { useTrail } from '../../base/use-trail.ts';
-import { standingAims } from '../../base/targets.ts';
+import { holds, standingAims } from '../../base/targets.ts';
 import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
@@ -1584,7 +1584,10 @@ export function ExitForm({
     }),
     { trail } = follows;
   const [text, set] = useState<string | null>(null),
-    standing = stops || p?.coin ? undefined : standingFields(standingAims(p?.size ?? '0', p?.guards)),
+    standing = useMemo(
+      () => (stops || p?.coin ? undefined : standingFields(standingAims(p?.size ?? '0', p?.guards))),
+      [stops, p?.coin, p?.size, p?.guards],
+    ),
     targets = useTargets({
       offered: manyTargets && !stops && !!p && !p.coin,
       side: p?.side ?? 'long',
@@ -1624,18 +1627,28 @@ export function ExitForm({
     none = useNoneInTrading(a?.symbol ?? id),
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     reached = several ? 'Est. PnL at all take profits' : 'Est. PnL at take profit';
-  const lines = useMemo<readonly Mark[]>(
-    () => [
+  const lines = useMemo<readonly Mark[]>(() => {
+    const moves = { moves: !!now },
+      // Of several each speaks for itself: one that stands never reads as new because another is edited.
+      nearest = targets.fields.find((one) => one.at === price);
+    return [
       ...all.filter((x) => x.kind !== what || x.of !== market),
-      ...targets.fields.flatMap(({ at }) =>
-        at !== price && good(at) ? [{ price: at, word: 'Take profit', kind: 'target' as const }] : [],
+      ...targets.fields.flatMap((one) =>
+        one.at !== price && good(one.at)
+          ? [{ price: one.at, word: onLine(what, holds(standing, one) ? null : moves, null, false), kind: 'target' as const }]
+          : [],
       ),
       ...(price
-        ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p?.coin ? 'coin' : p?.side), kind: 'new' as const }]
+        ? [
+            {
+              price,
+              word: onLine(what, (nearest ? !holds(standing, nearest) : changed) ? moves : null, null, false, p?.coin ? 'coin' : p?.side),
+              kind: 'new' as const,
+            },
+          ]
         : []),
-    ],
-    [all, targets.fields, price, what, market, changed, now, p?.coin, p?.side],
-  );
+    ];
+  }, [all, targets.fields, standing, price, what, market, changed, now, p?.coin, p?.side]);
   if (!p)
     return m?.kind === 'spot' ? (
       <div className="sh-body">
@@ -1702,7 +1715,7 @@ export function ExitForm({
           </div>
         ) : null}
         {several ? (
-          <TargetList targets={targets} parts={v?.targets} />
+          <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
         ) : (
           <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
             <span>{trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}</span>
