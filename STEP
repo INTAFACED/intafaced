@@ -1,1 +1,6 @@
-print(await t.says()); await t.picture("pk-0")
+await t.tap('Close this page'); await new Promise(r=>setTimeout(r,1000));
+print(await t.run('location.href+" | secure "+isSecureContext+" | "+typeof PublicKeyCredential'));
+print(await t.run('(async()=>JSON.stringify(window.PublicKeyCredential? await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable():null))()'));
+await t.picture('pk-1');
+await t.tap('Add a passkey'); await new Promise(r=>setTimeout(r,6000));
+await t.picture('pk-2'); print((await t.run('document.body.innerText')).slice(-900));
