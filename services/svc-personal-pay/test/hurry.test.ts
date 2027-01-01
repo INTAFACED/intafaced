@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as call from '@intafaced/personal-pay-contract';
@@ -61,8 +62,7 @@ const rowOf = async (id: string): Promise<PaymentRow> => {
 };
 const at = (hash: Hex) => w.chain.read.getTransaction({ hash }).catch(() => null);
 /** It is handed in, and lies there. */
-const waiting = async (from: Human, amount = '10'): Promise<{ id: string; tx: Hex }> => {
-  const id = await w.send(from, { to: 'ben', amount });
+const lies = async (id: string): Promise<{ id: string; tx: Hex }> => {
   const { sent_tx: tx } = await until('it to be handed in', () => rowOf(id), {
     good: (row) => row.sent_tx !== null && row.problem === null,
   });
@@ -70,6 +70,7 @@ const waiting = async (from: Human, amount = '10'): Promise<{ id: string; tx: He
   await until('it to lie there', () => at(tx), { good: (one) => one !== null });
   return { id, tx };
 };
+const waiting = async (from: Human, amount = '10') => lies(await w.send(from, { to: 'ben', amount }));
 const offered = (who: Human, id: string) =>
   until('the press to be offered', () => w.payment(who, id), { good: (p) => p.hurry === 'offered' });
 /** Its next tries are due at once, and the service has made them. */
@@ -149,22 +150,26 @@ it('changes nothing where the fee is enough', async () => {
   expect(line.handedIn).toHaveLength(1);
 });
 
+// Whoever asked for it sees the payment from the start, and may still not read that it is stuck, nor press.
 it('is only for whoever pays it', async () => {
   const { ada, ben, kim } = people();
-  const { id } = await waiting(ada, '1');
+  const asked = randomUUID();
+  await w.ok(ben, call.ASKS_CREATE, { body: { id: asked, of: 'ada', amount: '1', note: '', payWithinDays: 1 } });
+  const { id: hers } = await rowOf(asked);
+  const { toSign } = await w.ok(ada, call.PAYMENT_WORDS, { at: { id: hers }, body: {} });
+  await w.ok(ada, call.PAYMENT_SIGN, { at: { id: hers }, body: await w.sign(ada, toSign) });
+  await lies(asked);
   line.fee = HIGH;
-  await offered(ada, id);
-  const { id: inside } = await rowOf(id);
-  expect(await w.no(kim, call.PAYMENT_HURRY, { at: { id: inside } })).toBe('404 personal_pay.not_found');
-  // Whoever is paid sees the payment, and neither reads that it is stuck nor does anything about it.
-  const theirs = await w.ok(ben, call.PAYMENT_HURRY, { at: { id: inside } }).catch(() => null);
-  expect(theirs?.hurry).toBeUndefined();
-  await triesAgain(id);
-  expect(await rowOf(id)).toMatchObject({ hurried_at: null, before_tx: null });
-  await hurry(ada, id);
-  await until('it to be raised', () => rowOf(id), { good: (row) => row.before_tx !== null && row.hurried_at === null });
+  await offered(ada, hers);
+  expect(await w.no(kim, call.PAYMENT_HURRY, { at: { id: hers } })).toBe('404 personal_pay.not_found');
+  expect(await hurry(ben, asked)).toMatchObject({ state: 'sending' });
+  expect((await w.payment(ben, asked)).hurry).toBeUndefined();
+  await triesAgain(asked);
+  expect(await rowOf(asked)).toMatchObject({ hurried_at: null, before_tx: null, problem: 'fee' });
+  await hurry(ada, hers);
+  await until('it to be raised', () => rowOf(asked), { good: (row) => row.before_tx !== null && row.hurried_at === null });
   await block();
-  await arrives(ada, id);
+  await arrives(ada, hers);
 });
 
 // Catches: a press that helps nothing, because somebody else's payment with too low a fee stands in front of theirs.
@@ -197,11 +202,16 @@ it('isn’t raised once it was stopped, or while the account is frozen', async (
   expect((await rowOf(one.id)).sent_tx).toBe(one.tx);
   w.frozen.delete(ada.id);
 
+  // Kim's lies there as well, and she takes it back instead.
+  line.fee = null;
   const two = await waiting(kim, '1');
+  line.fee = HIGH;
+  await triesAgain(two.id);
+  await offered(kim, two.id);
   const { toSign } = await w.ok(kim, call.PAYMENT_STOP_WORDS, { at: { id: two.id } });
   await w.ok(kim, call.PAYMENT_STOP, { at: { id: two.id }, body: await w.sign(kim, toSign) });
   expect((await hurry(kim, two.id)).hurry).toBeUndefined();
-  expect((await rowOf(two.id)).hurried_at).toBeNull();
+  expect(await rowOf(two.id)).toMatchObject({ hurried_at: null, before_tx: null });
   await w.app.sql`UPDATE payments SET problem = NULL, hurried_at = NULL WHERE given = ${one.id}`;
   line.fee = null;
   await w.chain.mine(1);
