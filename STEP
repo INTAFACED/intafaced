@@ -1,7 +1,9 @@
 const urls = [];
-page.on('request', (r) => { if (r.url().includes('/api/')) urls.push(new URL(r.url()).pathname + decodeURIComponent(new URL(r.url()).search).replace(/owner=[^&]*/g,'owner=x')); });
-const resp = page.waitForResponse((r) => decodeURIComponent(r.url()).includes('venue/status'), { timeout: 30000 }).then(async (r) => { const j = await r.json(); const u = new URL(r.url()); const a = u.pathname.endsWith('together') ? j.answers[u.searchParams.getAll('ask').findIndex((x)=>x.startsWith('/api/v1/venue/status'))].body : j; return { test: a.test, venue: { ...a.venue, id: a.venue?.id }, walletReads: !!a.walletReads }; }).catch((e) => String(e));
+const onReq = (r) => { if (r.url().includes('/api/')) urls.push(new URL(r.url()).pathname + decodeURIComponent(new URL(r.url()).search).replace(/owner=[^&]*/g,'owner=x')); };
+page.on('request', onReq);
+const bodies = [];
+page.on('response', async (r) => { if (!/venue(\/|%2F)status/.test(r.url())) return; try { const j = await r.json(); const u = new URL(r.url()); const a = u.pathname.endsWith('together') ? j.answers[u.searchParams.getAll('ask').findIndex((x)=>x.startsWith('/api/v1/venue/status'))].body : j; bodies.push({ test: a.test, proof: a.venue?.proofLevel, practice: a.venue?.practice, walletReads: !!a.walletReads }); } catch (e) { bodies.push(String(e)); } });
 await page.reload();
-const status = await resp;
-await page.waitForTimeout(8000);
-return { status, urls: [...new Set(urls)].filter((u) => /venue|together/.test(u)).map((u) => u.slice(0, 300)).slice(0, 12), tw: { reads: S?.reads } };
+await page.waitForTimeout(9000);
+page.off('request', onReq);
+return { bodies, venue: [...new Set(urls)].filter((u) => /venue|together/.test(u)).map((u) => u.slice(0, 260)).slice(0, 10), tw: globalThis.tw?.reads ?? 'gone' };
