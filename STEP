@@ -1,4 +1,4 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin; await pg.bringToFront();
-await pg.goto(base+'/my/pay'); await t.draws(90); await s(12000); await t.draws(30); print((await pg.locator('main').last().innerText()).slice(0,900));
-await pg.getByRole('textbox',{name:'Pay to'}).evaluate((el)=>{ const dt = new DataTransfer(); dt.setData('text/plain','Pay to: Test Cottage\nAccount: 00000001\nBank code: 10-00-00\nTotal: USD 5.00\nDue date: 2027-02-20\nReference: INV-1'); el.focus(); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt, bubbles:true, cancelable:true})); });
-await t.draws(90); await s(6000); await t.draws(30); print('AFTER', (await pg.locator('main').last().innerText()).slice(0,1400)); print((await kit.pressable(pg)).slice(-700));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; print(pg.url());
+await t.snap('invoice-unavailable');
+const seen=[]; pg.on('response', r=>{ const u=r.url(); if(/bankPay|bank\./i.test(u)) seen.push(u.replace(/\?.*/,'').split('/').pop()+' '+r.status()); });
+await pg.getByRole('button',{name:'Check again'}).click(); await t.draws(90); await s(8000); await t.draws(30); print((await pg.locator('main').last().innerText()).slice(0,200)); print(seen.slice(0,10).join('; '));
