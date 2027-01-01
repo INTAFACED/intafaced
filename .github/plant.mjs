@@ -13,9 +13,32 @@ const PLANTS = {
   price: [[RULE, "intent.type === 'limit' && intent.price === row.limitPrice", 'true']],
   key: [[COND, 'if (since !== null && !(stop && staysInFreeze(stop, since)))', 'if (since !== null && !stop)']],
   door: [[COND, 'return !!row && !!since && isItsSale(row, action) && staysInFreeze(row, since);', 'return true;']],
-  unsaid: [['src/quant/live-run/ports.ts', "if (this.down) throw new AccountFreezeUnavailable('TEST: identity down');", 'if (this.down) return false;']],
-  database: [['drizzle/20270101090000_stop_terms_since.sql', 'NEW.terms_at := NEW.updated_at;', 'NEW.terms_at := COALESCE(OLD.terms_at, OLD.updated_at);']],
-  twice: [[RULE, "row.side === 'buy' && row.kind === 'bracket'", "row.side === 'buy'"], [RULE, "row.side === 'sell' && (", "(row.side === 'sell' || row.kind === 'stop_market') && ("]],
+  unsaid: [
+    [
+      COND,
+      'const since = await this.deps.freeze.since(row.userId);',
+      'const since = await this.deps.freeze.since(row.userId).catch(() => null);',
+    ],
+  ],
+  moment: [
+    [
+      'src/quant/live-run/ports.ts',
+      "if (frozen && since === null) throw new AccountFreezeUnavailable('identity named no moment for the freeze');",
+      '',
+    ],
+  ],
+  page: [['src/venue/freeze-left.ts', 'setAt !== null && now.getTime() - setAt.getTime() > SET_BEFORE_MS', 'setAt !== null']],
+  database: [
+    [
+      'drizzle/20270101090000_stop_terms_since.sql',
+      'NEW.terms_at := NEW.updated_at;',
+      'NEW.terms_at := COALESCE(OLD.terms_at, OLD.updated_at);',
+    ],
+  ],
+  twice: [
+    [RULE, "row.side === 'buy' && row.kind === 'bracket'", "row.side === 'buy'"],
+    [RULE, "row.side === 'sell' && (", "(row.side === 'sell' || row.kind === 'stop_market') && ("],
+  ],
 };
 for (const [file, from, to] of PLANTS[process.argv[2]]) {
   const text = readFileSync(SRC + file, 'utf8');
