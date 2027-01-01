@@ -32,6 +32,7 @@ export const FULL_ALLOWLIST_PATHS = new Set([
   '/api/v1/venue/positions',
   '/api/v1/venue/orders/open',
   '/api/v1/venue/orders/history',
+  '/api/v1/venue/orders/over-time',
   '/api/v1/venue/fills',
   '/api/v1/venue/funding-payments',
   '/api/v1/venue/account-summary',

@@ -50,6 +50,7 @@ export default {
   proof: [
     'apps/customer/src/next/ui/rooms/shop/shop.test.tsx',
     'crates/svc-bank/tests/till_db.rs',
+    'crates/svc-bank/tests/till_days_db.rs',
     'packages/pretend-rails/src/tills.test.mjs',
   ],
 } satisfies Feature;

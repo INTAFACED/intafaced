@@ -117,7 +117,9 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
         assert_eq!(text(&sold[0], "receipt"), first);
         assert_ne!(sold[0].get("arrivedMs"), Some(&Json::Null));
         let words = sold[0].compact();
-        assert!(!words.contains("243") && !words.contains("USD"), "{words}");
+        // The bare digits can stand in a random code. The amount itself can't, in cents or in dollars.
+        let dollars = ["\"243\"", "2.43", "USD"];
+        assert!(!dollars.iter().any(|d| words.contains(d)), "{words}");
     }
     assert_eq!(has(&k, OTHER), "40");
     // Nobody else reads them, not even who paid.
