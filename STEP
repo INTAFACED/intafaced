@@ -1,8 +1,3 @@
-const say = async (what) => print('## ' + what + '\n' + (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 2600));
-print(await t.short('SOL', 300, { stop: false }));
-print(await t.long('BTC', 500));
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3000);
-await say('home');
-const words = (await page.locator('body').innerText()).match(/auto-(sell|close)/gi); print('auto words on home', words);
-await t.ask('am i safe'); await page.waitForTimeout(2500); await t.snap('safe'); await say('safe');
-await page.getByRole('button', { name: /Set .*(stop|auto)/i }).first().click({ timeout: 8000 }); await page.waitForTimeout(2000); await t.snap('set'); await say('set');
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(2000);
+await t.ask('buy btc $100'); await page.waitForTimeout(2500); await t.snap('buy');
+print((await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 2500));
