@@ -11,7 +11,7 @@ const pay = async () => { await p.goto('https://app.local-test.invalid/money'); 
 const make = async (amt, note, snap) => {
   await pay();
   await p.getByRole('button', { name: /^Send by link/ }).first().evaluate(e => e.click()); await p.waitForTimeout(3000);
-  await p.getByLabel(/They get/).first().fill(amt);
+  await p.getByLabel(/In the link/).first().fill(amt);
   await p.getByLabel('For', { exact: true }).first().fill(note); await p.waitForTimeout(3000);
   await p.getByRole('button', { name: /^Review/ }).first().evaluate(e => e.click()); await p.waitForTimeout(6000);
   if (snap) await t.snap('p-link-review');
