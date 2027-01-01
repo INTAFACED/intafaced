@@ -14,7 +14,8 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-await run(()=>press(/^ETH and SOL, risk/)); await t.snap('b5'); await run(()=>press('Set it up'),()=>btns(8)); await t.snap('b6');
-await run(async()=>{await page.keyboard.press('Escape'); return ''},()=>at('/trade/futures',300),()=>press('Add a note, ETH long'),()=>btns(8)); await t.snap('b7');
-await run(()=>press(/^Write why/),async()=>{await page.keyboard.type('Bounced off the low'); return diff(400)},()=>btns(8)); await t.snap('b8');
-await run(()=>at('/trade/futures',300),()=>press('History'),()=>press('Closed trades'),()=>press('Picture'),()=>btns(12)); await t.snap('b9');
+await run(()=>at('/trade/futures',300),()=>press('BTC ▲ Long 1×'),()=>press('Share this trade')); await t.snap('c1');
+await run(()=>press('Copy link'),()=>press(/^Look at it/)); await t.snap('c2'); print(page.url());
+await run(()=>at('/replay',1500),()=>btns(18)); await page.waitForTimeout(4000); await t.snap('c3');
+await run(()=>at('/trade/futures',300),()=>press('Wait for a price'),()=>btns(8)); await t.snap('c4');
+await run(()=>at('/trade/futures',300),()=>press('Add a box'),()=>btns(60)); await t.snap('c5');
