@@ -1,1 +1,1 @@
-print(1)
+print((await sq(page, 600)));
