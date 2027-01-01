@@ -253,8 +253,10 @@ export function deviceOf(agent) {
   return `${on}, ${in_ ?? 'unknown browser'}`;
 }
 
+/** The app's own files in a copied recording are links to one and the same build, so they take no room of their own and aren't counted. */
 const sizeOf = (dir) =>
   names(dir).reduce((sum, name) => {
+    if (name === 'builds') return sum;
     const stat = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
     return sum + (stat?.isDirectory() ? sizeOf(path.join(dir, name)) : (stat?.size ?? 0));
   }, 0);

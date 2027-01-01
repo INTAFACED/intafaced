@@ -211,6 +211,14 @@ test('a full disk and a flood are answered with "no room", and what is there sta
   const small = tellDoor({ root, limits: { voice: 10, free: 0 } });
   assert.equal(await call(small, `${TELL_PATH}/part?id=${ID}&name=voice-1`, voice, 'audio/webm'), 413);
   assert.equal(inboxIn(root).length, 2);
+  // Each copied recording links the whole app. Many of them are one app on the disk.
+  const build = path.join(root, 'inbox', inboxIn(root)[0], 'recording', 'builds', 'deadbeef');
+  fs.mkdirSync(build, { recursive: true });
+  fs.writeFileSync(path.join(build, 'app.js'), Buffer.alloc(300_000));
+  const room = () => tellDoor({ root, limits: { inbox: 200_000, free: 0 } });
+  assert.equal(await call(room(), `${TELL_PATH}/part?id=${ID}&name=voice-1`, voice, 'audio/webm'), 204);
+  fs.writeFileSync(path.join(build, '..', '..', 'tape'), Buffer.alloc(300_000));
+  assert.equal(await call(room(), `${TELL_PATH}/part?id=${ID}&name=voice-1`, voice, 'audio/webm'), 507);
 });
 
 test('a question goes back to that person alone, and their answer names it', async (t) => {
@@ -398,6 +406,7 @@ test('the button comes before the app on every page of a person, and never in th
   const at = html.indexOf(TELL_SCRIPT_PATH);
   assert.ok(at > 0 && at < html.indexOf('/assets/app.js'), html.slice(0, 300));
   assert.match((await b.ask('GET', TELL_SCRIPT_PATH)).text, /beta-tell/);
+  assert.ok(!(await b.ask('GET', '/walk-away')).text.includes(TELL_SCRIPT_PATH), 'its policy lets no button of ours work');
   const walk = await b.ask('GET', '/desk', { as: null, cookie: jwt(undefined, 'walk.access') });
   assert.equal(walk.status, 200);
   assert.ok(!walk.text.includes(TELL_SCRIPT_PATH));

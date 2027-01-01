@@ -1733,7 +1733,9 @@ export function frontApp({
             !tried && rewindActiveFor(who, { tried, tour, html: text }) && text.includes('data-money-mode="test"')
               ? withRewindProbe(text, true)
               : text;
-          const body = Buffer.from(withWatch(withProbe, tour && Boolean(who), Boolean(who) && who !== SERVICE_VIEWER) ?? withProbe, 'utf8');
+          // /walk-away keeps its own strict policy, which lets a page reach the exchange and nothing else: the button could neither be drawn nor send there.
+          const tells = Boolean(who) && who !== SERVICE_VIEWER && !pathname.startsWith('/walk-away');
+          const body = Buffer.from(withWatch(withProbe, tour && Boolean(who), tells) ?? withProbe, 'utf8');
           if (req.method !== 'HEAD') out['content-length'] = String(body.length);
           res.writeHead(200, out);
           res.end(req.method === 'HEAD' ? undefined : body);
