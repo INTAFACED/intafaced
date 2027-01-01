@@ -1,4 +1,10 @@
 t = await open('phone');
-await t.page.keyboard.press('Escape'); await t.draws?.(10);
-await t.snap('n-ph-home');
-return await t.page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.children.length===0||/^Long/.test(e.innerText||'')).filter(e=>/\$\d/.test(e.textContent||'')&&e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).textOverflow==='ellipsis').map(e=>e.textContent+' '+e.clientWidth+'/'+e.scrollWidth).join('; '));
+const ask = async (q) => { await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(400); await t.ask(q); await t.draws?.(6);
+  return await t.page.evaluate(()=>{ const i=[...document.querySelectorAll('input,textarea')].find(i=>i.offsetParent!==null&&i.value); let e=i; if(!e) return '(no field)';
+    while(e.parentElement && e.parentElement!==document.body && (e.innerText||'').trim().length<25) e=e.parentElement; return (e.innerText||'').replace(/\n+/g,' | ').slice(0,550); }); };
+const run = async (list, tag) => { const out=[]; let n=0; for (const q of list) { const a = await ask(q); n++; await t.snap(`n-${tag}-${n}`); out.push(`${n}. ${q} => ${a}`); } return out.join('\n'); };
+await ask('can i pay my rent');
+await t.page.getByRole('button',{name:/^Move \$/}).last().click(); await t.draws?.(10);
+await t.snap('n-ph-review');
+let x=(await t.page.locator('body').innerText()).replace(/\n+/g,' | ');
+return x.slice(-900);
