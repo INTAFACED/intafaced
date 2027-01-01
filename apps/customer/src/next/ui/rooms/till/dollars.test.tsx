@@ -103,7 +103,7 @@ it('reviews nothing for a supplier before the invoice is named, and then exactly
   expect(opened).toMatchObject([{ k: 'surepay', draft: { do: 'pay', to: beans, amount: '120', note: 'INV-204', supplier: true } }]);
 });
 // Catches: a shop that learns of its limit for 24 hours only when its first big supplier isn't paid, and one that reads of it at every small bill.
-it('says what the limit lets go before a supplier bill meets it, and leads to where it is changed', () => {
+it('says what the limit lets go before a supplier bill meets it, and leads to the limit itself', () => {
   const words = 'Your limit lets $150 go now, and $850 more from 14:05.',
     more = { from: new Date().setHours(14, 5, 0, 0), amount: '850' },
     at = (left: string): Partial<PayNow> => ({ today: { left, more }, keeps: { left, words } });

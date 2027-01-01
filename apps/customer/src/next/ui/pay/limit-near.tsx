@@ -1,4 +1,4 @@
-/** A shop reads what its limit for 24 hours lets go before it has counted on more, with the way to change it. It stands in the supplier's form, on the phone and on the Mac. */
+/** A shop reads what its limit for 24 hours lets go before it has counted on more, with the way to the limit itself. It stands in the supplier's form, on the phone and on the Mac. */
 import { useContext, type JSX } from 'react';
 import { cmp, mul } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
@@ -18,7 +18,7 @@ export function LimitNear({ amount, said, note }: { amount: Dec | null; said: st
       {words === said ? null : <p className={note}>{words}</p>}
       {leave ? (
         <button type="button" onClick={() => leave({ room: 'more', part: 'limits' })}>
-          {speech.say('Change your limit')}
+          {speech.say('Daily limit')}
         </button>
       ) : null}
     </div>
