@@ -1,5 +1,9 @@
-await page.locator('[data-goes="money"]:visible').first().click();
+await page.getByRole('button', { name: /Add \$100 or more/ }).click();
+await page.waitForTimeout(12000);
+const a = await page.locator('body').innerText();
+const add = a.split('\n').filter((l)=>/wallet|\$\d|arriv|sent|added/i.test(l)).slice(0,30);
+await page.getByRole('button', { name: 'Pay somebody' }).click();
 await page.waitForTimeout(3000);
-await t.snap('money-room');
-const labels = (await page.getByRole('button').allInnerTexts()).map((x)=>x.replace(/\n/g,' ')).filter(Boolean);
-return {labels: labels.slice(0,80)};
+await t.snap('pay-somebody');
+const d = (await page.getByRole('dialog').allInnerTexts()).join('|').slice(0,1500);
+return {add, d};
