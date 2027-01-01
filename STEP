@@ -1,4 +1,3 @@
-const b = page.getByRole('button',{name:'Close', exact:true}).filter({visible:true}).first();
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(7000);
-await t.snap('u-btc-closed');
-return { txt: (await page.locator('body').innerText()).match(/Write why you took it|[^\n]*closed[^\n]*/gi), can: String(await kit.pressable(page)).slice(-700), url: page.url() };
+await page.getByRole('button',{name:/^BTC Long/}).click(); await page.waitForTimeout(3000);
+await t.snap('t-btc-page');
+return { url: page.url(), close: await page.getByRole('button',{name:/Close/}).filter({visible:true}).evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')||e.innerText)) };
