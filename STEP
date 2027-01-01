@@ -1,4 +1,2 @@
-// A Spanish reader on a phone (browser in Spanish), by the leader's link
-const { chromium } = {}; const s = (globalThis.S = await kit.openTester({ size: 'phone', shotName: (x) => `es-${x}.webp` })); const p = s.page, who = (globalThis.Swho = kit.freshTester()); await p.addInitScript(() => { Object.defineProperty(navigator, 'language', { get: () => 'es-ES' }); Object.defineProperty(navigator, 'languages', { get: () => ['es-ES', 'es'] }); });
-const go2 = async (n, x = false) => { const b = p.getByRole('button', { name: n, exact: x }).filter({ visible: true }).last(); await b.tap({ timeout: 8000 }); await kit.wait(1200); }; globalThis.go2 = go2;
-await at2(p, '/join/7mj-yTq7AlgjsYLs', 2500); print('LINK', await sq(p, 900)); await s.snap('link'); print(await kit.pressable(p));
+const s = S, p = s.page, who = Swho; await go2('Crea una cuenta para unirte'); print('REG', p.url().replace(kit.PUBLIC, ''), await sq(p, 400)); const box = (i) => p.locator('input').filter({ visible: true }).nth(i);
+await box(0).fill(who.email); print(await kit.pressable(p)); await p.getByRole('button').filter({ hasText: /c[oó]digo/i }).filter({ visible: true }).last().tap(); await kit.wait(1500); await box(0).fill(await s.mailedCode(who.email, 'signup-code')); await kit.wait(2500); print('ABOUT', await sq(p, 900)); print(await kit.pressable(p)); await s.snap('about');
