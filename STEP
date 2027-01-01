@@ -1,11 +1,11 @@
-const insets = () => t.js(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);height:100lvh'; document.body.append(d); const c = getComputedStyle(d); const r = [c.padding, innerHeight, visualViewport.height, d.offsetHeight, document.documentElement.clientHeight].join(' | '); d.remove(); return r; });
-await t.tap('Close this page'); await kit.wait(800); await t.tap('Home'); await kit.wait(1200);
-print('usual', await insets());
-for (const size of ['large', 'most']) {
-  await t.letters(size); await kit.wait(2500); print(size, await insets(), t.snap(`28-${size}`));
-  await t.js(() => location.reload() ?? 1).catch(() => {}); await kit.wait(7000); t.device.again(); print(size, 'reloaded', await insets(), t.snap(`29-${size}-again`));
-}
-await t.letters('usual'); await kit.wait(1500);
-await t.turn('sideways').catch(() => {}); await kit.wait(2500); print('sideways', await insets());
-print(JSON.stringify(await t.js(() => [...document.querySelectorAll('.ph, .ph > *, .ph > * > *')].slice(0, 25).map((e) => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return [e.className?.toString().slice(0, 30) || e.tagName, Math.round(r.left), Math.round(r.width), c.paddingLeft]; }))));
+const where = async (n) => { await kit.wait(3000); print(n, t.snap('3' + n)); };
+await t.turn('sideways').catch(() => {});
+await where('1-side-home');
+await t.js(() => location.assign('/money') ?? 1); await kit.wait(3000); await where('2-side-money');
+await t.js(() => location.assign('/trade') ?? 1); await kit.wait(3000); await where('3-side-markets');
+await t.js(() => location.assign('/coin/BTC') ?? 1); await kit.wait(3000); await where('4-side-coin');
+print((await t.names()).slice(0, 500));
+await t.turn('upright').catch(() => {}); await kit.wait(2500);
+await t.tap('Long'); await kit.wait(2000); await t.turn('sideways').catch(() => {}); await where('5-side-long');
+await t.type('Risk', '100').catch((e) => print(e.message)); await where('6-side-keys'); print(JSON.stringify(await t.state()), await t.names());
 await t.turn('upright').catch(() => {});
