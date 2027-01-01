@@ -2060,7 +2060,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   return (
     <>
       <div className="sh-body">
-        {top('Tell me at a price')}
+        {top('Set price alert')}
         {m && bells && !door ? <Chips of={KINDS} on={kind} set={choose} /> : null}
         <label className={`f-amount${bad ? ' wrong' : ''}`}>
           <span>When it reaches</span>

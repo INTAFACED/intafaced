@@ -3509,8 +3509,8 @@ Target set at # → 55,500
 Target · Active → 0.17
 Target, from now → 55,500 | +$887.31 | 10.4%
 Target, not set yet → +$258.12
-Tells you → 3,400.0 | 8.7%
-Tells you: ETH → 3,400.0 | 8.7%
+Price alert → 3,400.0 | 8.7%
+Alert · ETH → 3,400.0 | 8.7%
 That is # away. → 10.9%
 That is worth less than the smallest order, #. Close all of it at the  → $10
 The exchange closes it by force at → 167.86
@@ -7174,7 +7174,7 @@ glass home › LChainlink## → 0 0 0 0 0 3 0
 glass home › Money → 0 0 0 0 0 0 28
 glass home › Moving most → 0 0 0 0 0 3 0
 glass home › Open the desk Desk → 0 0 0 0 0 0 28
-glass home › Tells you: ETH## → 0 0 0 0 0 3 0
+glass home › Alert · ETH## → 0 0 0 0 0 3 0
 glass home › typed 1.2 → 0 0 0 0 0 32 0
 glass home › typed 60 → 0 0 0 0 0 32 0
 glass if protect → 0 0 1 0 0 0 0
@@ -7596,7 +7596,7 @@ const SPAN = /^ *(~|\d+ min|# ?[dhmw]|(Day|Week|Month|Year)( ?#[A-Z])?|# months?
 const DAYS = /^ *(\w+day|Yesterday|Today)\b.*(,|\d|#)/;
 /** What the walk presses on Home after its rounds, in this order. */
 const HOME_STOPS: readonly (readonly [view: string, stops: readonly RegExp[]])[] = [
-  ['glass home', [/^Tells you: ETH/, /^A?Aave\b/, /^Moving most$/, /^L?Chainlink\b/]],
+  ['glass home', [/^Alert · ETH/, /^A?Aave\b/, /^Moving most$/, /^L?Chainlink\b/]],
 ];
 /** What such a page can be sorted or cut by is its own. */
 const LISTS = / (markets|activity|trades|history|best|month|year|lately)\b/;
@@ -8041,7 +8041,7 @@ it('calls a button the same whatever digits its figures have, and gets to the li
     for (const text of texts) one.appendChild(document.createElement('span')).textContent = text;
     return calledAs(one);
   };
-  expect(called('Tells you: ETH', '3,400', '8.7%')).toBe(called('Tells you: ETH', '3,400.0', '8.7%'));
+  expect(called('Alert · ETH', '3,400', '8.7%')).toBe(called('Alert · ETH', '3,400.0', '8.7%'));
   expect(called('SOL you own, stop loss', '133.7', '−$109.83', '11.6%')).toBe(called('SOL you own, stop loss', '133.70', '−$9.8', '1%'));
   expect(called('Buy', '5', '2,911.6', '6.9%')).toBe(called('Buy', '0.83', '2,911', '16%'));
   expect(called('AAVE', '$190K', 'traded', '3')).toBe(called('AAVE', '$913', 'traded', '12'));

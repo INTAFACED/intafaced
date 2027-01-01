@@ -276,7 +276,7 @@ export function soon(plug: Plug): Soon[] {
         face: <Sign of="bell" />,
         name: isOpen(a)
           ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}`
-          : `Tells you: ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
+          : `Alert · ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
         page: coinOf(plug, a.market),
         ...(a.on ? {} : { at: a.price }),
         brings: null,
