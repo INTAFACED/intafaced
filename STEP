@@ -1,6 +1,4 @@
-const b = globalThis.__friend; await b.bringToFront();
-await b.getByRole('button', { name: 'Your account' }).click({ force: true }); await b.waitForTimeout(5000);
-const x = await b.locator('body').innerText(); const m = x.match(/(trader_[a-z0-9]+)/); print('handle', m?.[1]); globalThis.__fname = m?.[1];
-const row = b.getByText('Others can find me by it'); print(await row.count());
-await b.getByRole('switch').first().click({ force: true }).catch(async () => { await row.click({ force: true }); }); await b.waitForTimeout(3000);
-print(await b.getByRole('switch').first().getAttribute('aria-checked').catch(() => '?'));
+await page.bringToFront(); await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(9000);
+print(page.url()); const x = await page.locator('body').innerText(); print(x.split('Which trade needs attention?').pop().slice(0, 500));
+print(await page.getByRole('textbox').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.closest('label')?.innerText || e.placeholder)));
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 30)).filter(Boolean)).slice(0, 700));
