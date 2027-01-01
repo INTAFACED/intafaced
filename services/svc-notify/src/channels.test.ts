@@ -6,7 +6,7 @@ import { MemoryNotifyStore } from './store.js';
 import { MemoryDeliveryStore, MemoryTargetStore, type UpsertTargetInput } from './channel-store.js';
 import { NotifyService, type NotifyServiceOptions } from './notify-service.js';
 import { NotificationDispatcher } from './dispatch.js';
-import { ChannelRegistry } from './channels/registry.js';
+import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
 import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
 import { ChannelDeliveryError, type NotificationChannel, type OutboundMessage, type DeliveryReceipt } from './channels/channel.js';
 import { TargetRateLimiter } from './target-rate-limit.js';
