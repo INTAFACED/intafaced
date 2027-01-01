@@ -1,10 +1,3 @@
-const out={}; const txt=async()=>(await page.locator('body').innerText());
-await page.goto(new URL('/trade/futures?layout=pro',page.url()).href); await page.waitForTimeout(6000);
-await page.getByText('Stop Entry',{exact:true}).first().click(); await page.waitForTimeout(800);
-out.inputs=await page.locator('input:visible').evaluateAll(b=>b.map(x=>[x.id,x.ariaLabel,x.placeholder,x.closest('label')?.innerText].join('/')));
-const ins=page.locator('input:visible'); const n=await ins.count();
-const fill=async(re,v)=>{for(let i=0;i<n;i++){const e=ins.nth(i); const l=await e.evaluate(x=>(x.ariaLabel||'')+' '+(x.labels?.[0]?.innerText||'')+' '+(x.closest('label')?.innerText||'')); if(re.test(l)){await e.fill(String(v)); return l}}};
-out.a=await fill(/trigger|stop price|entry price|price rises/i,50000); out.b=await fill(/size/i,500); out.c=await fill(/stop loss/i,47000);
-await page.waitForTimeout(800); const r=page.locator('button:visible',{hasText:/^Review/}).first(); out.r=await r.innerText(); await r.click().catch(e=>out.e=String(e).slice(0,200)); await page.waitForTimeout(2000); await t.snap('stop-entry'); const a=await txt(); out.end=a.slice(-1500);
-const d=page.locator('[role=dialog]:visible').last(); out.dlg=await d.innerText({timeout:2000}).catch(()=>null);
+const p=await home('phone'); const q=p.page; const out={}; const txt=async()=>(await q.locator('body').innerText());
+for (const r of ['/home','/money','/money/activity','/lab','/follow','/uc/account','/trade/futures']) { await q.goto(new URL(r,page.url()).href); await q.waitForTimeout(4500); await p.snap('p'+r.replace(/\//g,'-')); out[r]=(await txt()).slice(0,1500); }
 return out;
