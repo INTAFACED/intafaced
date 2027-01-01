@@ -346,7 +346,7 @@ export default {
   'This takes the place of the allowance they have.': 'Esto sustituye la asignación que ya tienen.',
   'To whom': 'A quién',
   'Your main key gives and ends them. “Stop everything” below ends all of them from your everyday wallet too.':
-    'Tu clave principal las da y las termina. “Parar todo”, abajo, las termina todas también desde tu billetera diaria.',
+    'Tu clave principal las da y las termina. “Detener todo”, abajo, las termina todas también desde tu billetera diaria.',
   Allowances: 'Asignaciones',
   'Hold to set this end': 'Mantén pulsado para fijar este final',
   'Hold to stop everything': 'Mantén pulsado para parar todo',
@@ -354,7 +354,6 @@ export default {
   'How long it withdraws': 'Hasta cuándo retira',
   'It withdraws until you switch it off.': 'Retira hasta que la desactives.',
   'Set this end': 'Fijar este final',
-  'Stop everything': 'Parar todo',
   'Use it without an end': 'Usarla sin final',
   'Your allowance': 'Tu asignación',
   'You have no part in this account now': 'Ya no tienes parte en esta cuenta',
