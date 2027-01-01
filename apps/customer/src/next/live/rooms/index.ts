@@ -74,7 +74,7 @@ export interface RoomOf<E = unknown> extends MoreRoom {
   engine(deps: RoomDeps): Promise<E>;
   /** What goes on there now, for Home: "$42.10 left today." Null: nothing. A room that says it brings its engine to every signed-in Home, so keep that file small. */
   goes?(engine: E): Live<string | null>;
-  /** Single things of theirs in it that Search finds by name, once its engine is here. */
+  /** Single things of theirs in it that Search finds by name. Its engine comes with the first search, so keep that file small. */
   holds?(engine: E): Live<readonly Held[]>;
 }
 /** Gives a room its own engine's type, and the list none of them. */
@@ -251,6 +251,12 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
         return list.find((room) => room.name === name)!.goes!(engine);
       }),
     ),
+    held = perKey((name) =>
+      lazyLive<readonly Held[]>(async () => {
+        const engine = await part(name);
+        return list.find((room) => room.name === name)!.holds!(engine);
+      }),
+    ),
     late = reached(Date.now() + WAITS_MS);
   return {
     rooms: live<readonly MoreRoom[]>(
@@ -279,15 +285,16 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
     holds: live<readonly Held[]>(
       (get) => get(deps.userId) ?? '',
       (get) => {
-        const now = get(deps.userId) === null ? LOADING : open(get);
-        if (!has(now)) return now;
-        const all = now.value.flatMap((room) => {
-          // Search fetches no engine for it: Home has, for what goes on.
-          const engine = engines.get(room.name)?.here();
-          const said = engine && room.holds ? get(room.holds(engine)) : null;
-          return said && 'value' in said ? said.value : [];
-        });
-        return { value: all, at: now.at };
+        if (get(deps.userId) === null) return { value: [], at: 0 };
+        // What is still on its way is missing until it is here: Search waits for nothing.
+        return map(open(get), (all) =>
+          all
+            .filter((room) => room.holds)
+            .flatMap((room) => {
+              const said = get(held(room.name));
+              return 'value' in said ? said.value : [];
+            }),
+        );
       },
     ),
     part,

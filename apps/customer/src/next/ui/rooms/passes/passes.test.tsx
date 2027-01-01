@@ -69,6 +69,7 @@ const form =
       engine={engine}
       id={id}
       to={to}
+      bring={() => undefined}
       hold={({ off, go, words }) => (
         <button type="button" className="holds" disabled={off} onClick={go}>
           {words}

@@ -348,7 +348,7 @@ export class Command {
       ...(plug.waits ? [plug.waits] : []),
       ...(plug.copy ? [plug.copy.now] : []),
       ...(plug.nextDoor ? [plug.nextDoor] : []),
-      ...(plug.more ? [plug.more.rooms] : []),
+      ...(plug.more ? [plug.more.rooms, ...(plug.more.holds ? [plug.more.holds] : [])] : []),
       ...(plug.also ? [plug.also] : []),
       plug.markets,
       plug.positions,

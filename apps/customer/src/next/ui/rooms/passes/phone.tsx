@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import type { PassesPart } from '../../../plug/rooms/passes.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { Hold } from '../../glass/hold.tsx';
+import { useOpens } from '../../phone/opens.ts';
 import { Pane } from '../../phone/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { TestMoney } from '../test-money.tsx';
@@ -27,7 +28,8 @@ const Head = ({ children }: { children: string }): JSX.Element => (
   </div>
 );
 function Mine({ engine, at, to }: ScreenProps<PassesPart>): JSX.Element {
-  const [kind, shop, said] = at.split('/'),
+  const open = useOpens(),
+    [kind, shop, said] = at.split('/'),
     all = useLive(engine.all),
     isNew = 'value' in all && !all.value.length;
   useAhead(engine);
@@ -43,6 +45,7 @@ function Mine({ engine, at, to }: ScreenProps<PassesPart>): JSX.Element {
               id={shop}
               said={said}
               to={to}
+              bring={(page) => open(page, -1)}
               hold={({ off, go, words }) => (
                 <Hold off={off} go={go} thumb>
                   {words}

@@ -1,6 +1,7 @@
 /** Shop passes on the laptop: the shops, a form or one pass, and beside it every pass they have. */
-import type { JSX } from 'react';
+import { useContext, type JSX } from 'react';
 import type { PassesPart } from '../../../plug/rooms/passes.ts';
+import { HouseIs } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
@@ -26,6 +27,7 @@ export function Passes(props: ScreenProps<PassesPart>): JSX.Element {
 }
 function Mine({ engine, at, to }: ScreenProps<PassesPart>): JSX.Element {
   const [kind, shop, said] = at.split('/');
+  const { open } = useContext(HouseIs);
   useAhead(engine);
   return (
     <div className="ps">
@@ -39,6 +41,7 @@ function Mine({ engine, at, to }: ScreenProps<PassesPart>): JSX.Element {
               id={shop}
               said={said}
               to={to}
+              bring={(page) => open('home', 0, page.k, page)}
               hold={({ off, go, words }) => (
                 <Hold off={off} go={go}>
                   {words}

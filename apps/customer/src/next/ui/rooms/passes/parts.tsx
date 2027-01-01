@@ -2,16 +2,19 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { saysOf, type SpendState } from '@intafaced/money-contract/ways';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
+import { usd } from '../../../base/cents.ts';
 import { cmp, isZero, min, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Pass, PassesPart, PassShop } from '../../../plug/rooms/passes.ts';
 import { cash, Sign, usePlug } from '../../columns/kit.tsx';
+import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { afterSays, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { localAmount } from '../pay/local-amount.ts';
 import { useOwnWallet } from '../pay/pay-from.tsx';
+import { Bring } from '../pay/bring.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import { Barcode, inFours } from './barcode.tsx';
@@ -130,6 +133,8 @@ interface FormProps {
   readonly engine: PassesPart;
   readonly to: (at: string) => void;
   readonly hold: HoldOf;
+  /** Money that comes over from trading or Spending first: its review, over this form. */
+  readonly bring: (page: Page) => void;
 }
 export function Buy({ id, ...rest }: FormProps & { id: string; said?: string | undefined }): JSX.Element {
   const asked = useShops(rest.engine),
@@ -158,7 +163,7 @@ export function Buy({ id, ...rest }: FormProps & { id: string; said?: string | u
 const choiceSays = ({ toPay, stays }: Choice): string =>
   toPay ? `${cash(toPay)} still to pay at the till` : stays ? `${cash(stays)} stays on the pass` : 'The whole price';
 /** `said`: the price, where somebody typed it with the shop's name in Pay. */
-function Form({ engine, shop, said = '', to, hold }: FormProps & { shop: PassShop; said?: string | undefined }): JSX.Element {
+function Form({ engine, shop, said = '', to, hold, bring }: FormProps & { shop: PassShop; said?: string | undefined }): JSX.Element {
   const [typed, type] = useState(said),
     [picked, pick] = useState<Dec | null>(null),
     // One number for this form. A second press, or one after a lost answer, is the same pass again.
@@ -171,6 +176,7 @@ function Form({ engine, shop, said = '', to, hold }: FormProps & { shop: PassSho
     // What was picked for another price counts only while this one has it, too.
     of = choices.find((one) => one.face === picked) ?? choices[0] ?? null,
     no = frozen ? FROZEN : of ? wallet.no(of.face) : null,
+    lacks = of && wallet.has && cmp(of.face, wallet.has) > 0 ? sub(of.face, wallet.has) : null,
     ready = !!price && !!of && !busy && frozen === false && no === null;
   const buy = (): void =>
     void run('buy', async () => {
@@ -253,6 +259,7 @@ function Form({ engine, shop, said = '', to, hold }: FormProps & { shop: PassSho
           {bad}
         </p>
       ) : null}
+      {lacks && !frozen ? <Bring goes={bring} needs={lacks} /> : null}
       {hold({ off: !ready, go: buy, words: busy ? 'Paying…' : of ? `Hold to pay ${cash(of.face)}` : 'Hold to pay' })}
     </>
   );
@@ -307,21 +314,27 @@ function Ready({ engine, pass, lost, again }: { engine: PassesPart; pass: Pass; 
   const [atTill, show] = useState(false),
     [changes, change] = useState(false),
     [seen, see] = useState(!isZero(pass.left)),
+    [every, set] = useState<number | null>(3_000),
     asked = useAsked(
       useCallback(
         () =>
           engine.code(pass.id).then(
-            (is) => ({ is }),
+            (is) => {
+              set(null);
+              return { is };
+            },
             (why: unknown) => ({ no: why instanceof Error ? why.message : '' }),
           ),
         [engine, pass.id],
       ),
-      null,
+      // A moment after it is paid another server may not have heard of that yet.
+      every,
     ),
     { busy, bad, run } = useOne(),
     code = asked.is && 'is' in asked.is ? asked.is.is : (engine.kept(pass.id)?.code ?? null),
     // What they bought it for, or all of it where the price was more.
-    paid = min(pass.price, pass.face),
+    { price: bill } = pass,
+    paid = min(bill, pass.face),
     save = (used: Dec): void =>
       void run('used', async () => {
         await engine.used(pass, used);
@@ -360,8 +373,8 @@ function Ready({ engine, pass, lost, again }: { engine: PassesPart; pass: Pass; 
         </button>
       ) : null}
       {lost ? <p className="rk-note">No connection. The code stays here while this page is open.</p> : null}
-      {cmp(pass.price, pass.face) > 0 && isZero(pass.used) ? (
-        <p className="rk-note">{`${cash(sub(pass.price, pass.face))} of the ${cash(pass.price)} is still to pay at the till.`}</p>
+      {cmp(bill, pass.face) > 0 && isZero(pass.used) ? (
+        <p className="rk-note">{`${cash(sub(bill, pass.face))} of the ${cash(bill)} is still to pay at the till.`}</p>
       ) : null}
       {changes ? (
         <Change pass={pass} off={!!busy} save={save} back={() => change(false)} />
@@ -405,7 +418,7 @@ function Change({ pass, off, save, back }: { pass: Pass; off: boolean; save(used
           inputMode="decimal"
           autoComplete="off"
           maxLength={12}
-          placeholder={cash(pass.left).slice(1)}
+          placeholder={usd(pass.left, { bare: true })}
           value={typed}
           onChange={(e) => type(e.target.value)}
         />

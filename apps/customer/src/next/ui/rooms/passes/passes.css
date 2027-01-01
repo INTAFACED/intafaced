@@ -170,7 +170,7 @@ dialog.ps-till {
   & footer {
     display: grid;
     justify-items: center;
-    gap: 4px;
+    gap: 8px;
     padding: 0 16px;
     text-align: center;
     & strong {

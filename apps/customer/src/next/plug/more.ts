@@ -32,7 +32,7 @@ export interface More {
   readonly rooms: Live<readonly MoreRoom[]>;
   /** Where something goes on for this person, and what: "$42.10 left today." Loading only until it is known where, so that no row comes in between later. */
   readonly goes: Live<readonly { readonly room: MoreRoom; readonly now: string }[]>;
-  /** What Search finds of theirs in those rooms. Only of a room whose engine is here already. */
+  /** What Search finds of theirs in those rooms. Whoever watches it fetches the rooms that hold something. */
   readonly holds?: Live<readonly Held[]>;
   /** The engine of a room, fetched for whoever opens it. What it is, only that room knows. */
   part(name: string): Promise<unknown>;

@@ -116,6 +116,7 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
     return codes;
   };
   userId.watch(() => void ours());
+  const seen = new Map<string, Pass['state']>();
   const note = (pass: Pass): Pass => {
     const has = ours().get(pass.id);
     if (has) codes.set(pass.id, { ...has, pass });
@@ -125,7 +126,12 @@ export function createPasses(deps: SpendDeps & Pick<RoomDeps, 'read' | 'again'>)
     mine(async () => {
       const asks = await ask(),
         found = sure(await asks(PASSES_LIST)).passes.find((one) => one.id === id);
-      if (found) return note(found);
+      if (found) {
+        // The list beside it says the same at once, and not at its next turn.
+        if (seen.get(id) !== found.state) reread();
+        seen.set(id, found.state);
+        return note(found);
+      }
       // Offered, and not signed or not heard of yet.
       const spend = await asks(SPEND_READ, { id });
       if (!spend.ok && spend.code === 'personal_pay.not_found') return null;
