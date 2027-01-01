@@ -147,7 +147,7 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   await expect(row).toHaveCount(1, wait);
   await expect(row).toContainText('Buy ' + size);
   await row.click();
-  await expect(page.getByRole('textbox', { name: /^At\b/ })).toHaveValue(/^54,?000(?:\.0+)?$/);
+  await expect(page.getByRole('textbox', { name: /^Limit price/ })).toHaveValue(/^54,?000(?:\.0+)?$/);
   await button(page, /^Cancel this order/).click();
   await button(page, /^Hold to cancel the order/i).click({ delay: 1200 });
   await expect.poll(orders, wait).toEqual([]);
