@@ -1,8 +1,5 @@
-await page.waitForTimeout(45000);
+await page.mouse.move(2000, 10);
+await page.waitForTimeout(60000);
 const txt = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.setViewportSize({ width: 5120, height: 1440 });
-await page.waitForTimeout(8000);
-const txt2 = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await t.snap('signedin-5120');
-const i = txt2.indexOf('Scanner');
-return 'late3440 after 1min=' + (txt.match(/candles are late/gi)||[]).length + ' late5120=' + (txt2.match(/candles are late/gi)||[]).length + '\n' + txt2.slice(i, i+700);
+await t.snap('signedin-5120b');
+return 'late=' + (txt.match(/candles are late/gi)||[]).length + ' loading=' + (txt.match(/Loading candles/gi)||[]).length + ' breadth=' + JSON.stringify(txt.match(/.{60}(breadth|ahead|advanc|declin|rising|falling).{60}/gi));
