@@ -8,6 +8,7 @@ import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { BankOrder, TillShop } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, usePlug } from '../../columns/kit.tsx';
+import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
@@ -310,7 +311,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           >
             {coming ? 'View transfer' : move ? `Move ${cash(move.leaves)} from Trading` : move === null ? 'Add money' : 'Checking Trading…'}
           </button>
-          {!coming && move && !isZero(move.fee) ? <p className="rk-note">Includes a {cash(move.fee)} fee.</p> : null}
+          {!coming && move && !isZero(move.fee) ? <p className="rk-note">Includes a {sumIn('USDC', move.fee)} fee.</p> : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })
