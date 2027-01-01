@@ -2,21 +2,21 @@
 
 One person, one account, one day. Every row uses the money, the trades and the words of the rows before it, so a change in one place shows in five. This is what we are building towards, not what is there.
 
-|                         | What they get                                                                                | What makes it great                                                                         |
-| ----------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| **Open**                | What they have, what needs them, what comes next                                             | It already knows their trades. The first line is the one thing that matters now             |
-| **Find**                | The few markets worth a look, out of hundreds                                                | They say what they want to see in their own words, and it opens as charts beside their work |
-| **Study**               | Many charts, the book, their own levels, on one desk or in one hand                          | They never lose a setup, a drawing or a half-written order                                  |
-| **Size**                | "Risk $100 with a stop at 48,000" becomes an order                                           | They see what they can lose before what they can win                                        |
-| **Enter**               | At market, at a limit, on a breakout, in steps, spread over time                             | It goes out once, exactly as read, with its stop                                            |
-| **Protect**             | Stop, trailing stop, several targets, held at the exchange wherever it can be                | What covers the trade and what doesn't is never in doubt                                    |
-| **Manage**              | Ten trades at once: half, close, reverse, close all                                          | One key or one thumb, and it can only do what it says                                       |
-| **Walk away**           | "Can I leave?" answered with the night played through. The phone speaks only when it matters | Silence can be trusted, because we say when we couldn't look                                |
-| **Come back**           | What happened while they were gone, to the cent                                              | The same answer on laptop and phone                                                         |
-| **Get paid by it**      | "Pay myself": the win covers the rent, and this much is left                                 | Spending never endangers an open trade                                                      |
-| **Live on it**          | Pay a friend by name, a shop by card, a bill by itself; get paid by a link                   | "You can spend" is always true                                                              |
-| **Learn**               | What they earn by, and what costs them                                                       | Their own numbers, no lecture                                                               |
-| **Tomorrow, elsewhere** | Their desk, lists, keys and words, with new prices                                           | It follows the person. An unsent order or a yes never does                                  |
+| | What they get | What makes it great |
+|---|---|---|
+| **Open** | What they have, what needs them, what comes next | It already knows their trades. The first line is the one thing that matters now |
+| **Find** | The few markets worth a look, out of hundreds | They say what they want to see in their own words, and it opens as charts beside their work |
+| **Study** | Many charts, the book, their own levels, on one desk or in one hand | They never lose a setup, a drawing or a half-written order |
+| **Size** | "Risk $100 with a stop at 48,000" becomes an order | They see what they can lose before what they can win |
+| **Enter** | At market, at a limit, on a breakout, in steps, spread over time | It goes out once, exactly as read, with its stop |
+| **Protect** | Stop, trailing stop, several targets, held at the exchange wherever it can be | What covers the trade and what doesn't is never in doubt |
+| **Manage** | Ten trades at once: half, close, reverse, close all | One key or one thumb, and it can only do what it says |
+| **Walk away** | "Can I leave?" answered with the night played through. The phone speaks only when it matters | Silence can be trusted, because we say when we couldn't look |
+| **Come back** | What happened while they were gone, to the cent | The same answer on laptop and phone |
+| **Get paid by it** | "Pay myself": the win covers the rent, and this much is left | Spending never endangers an open trade |
+| **Live on it** | Pay a friend by name, a shop by card, a bill by itself; get paid by a link | "You can spend" is always true |
+| **Learn** | What they earn by, and what costs them | Their own numbers, no lecture |
+| **Tomorrow, elsewhere** | Their desk, lists, keys and words, with new prices | It follows the person. An unsent order or a yes never does |
 
 **Judge your work against this,** not against the ticket. Would somebody who trades for a living move over for it? Is the next step under their hand? Does it still hold on the other device, a minute later, with the connection gone?
 
