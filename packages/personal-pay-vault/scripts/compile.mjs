@@ -6,7 +6,10 @@ import prettier from 'prettier';
 /** Compiles the contracts into `src/artifact.ts`. With `--check` it only says whether that file is up to date. */
 const solc = createRequire(import.meta.url)('solc');
 const path = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
-const CONTRACTS = [['LinkVault', 'LINK_VAULT']];
+const CONTRACTS = [
+  ['LinkVault', 'LINK_VAULT'],
+  ['PayOnce', 'PAY_ONCE'],
+];
 
 const input = {
   language: 'Solidity',
