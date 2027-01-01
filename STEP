@@ -1,4 +1,7 @@
-await page.getByRole('button', { name: 'To an address', exact: true }).click(); await page.waitForTimeout(2000);
-print(await page.locator('input:visible').evaluateAll(a => a.map(e => [e.getAttribute('aria-label') || e.labels?.[0]?.innerText, e.placeholder, e.value])));
-const s = await kit.squash(page.locator('body')); print(s.slice(s.indexOf('Pay Ask Split')));
-print((await kit.pressable(page)).slice(-400));
+await page.getByRole('textbox', { name: 'To', exact: true }).fill('0x1111111111111111111111111111111111111111');
+await page.getByRole('textbox', { name: 'Amount $' }).fill('150');
+await page.getByRole('button', { name: 'Your wallet', exact: true }).click();
+await page.waitForTimeout(4000);
+let s = await kit.squash(page.locator('body')); print(s.slice(s.indexOf('Withdraw People'), s.indexOf('Pay yourself')));
+const btns = await page.getByRole('button').evaluateAll(a => a.map(e => e.innerText + (e.disabled ? ' (off)' : '')).filter(x => /Choose|Review|Send|Pay|Add|Look/i.test(x)));
+print(btns);
