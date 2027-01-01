@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["wait","4"]);
+await globalThis.nc.do(print, ["say","5","I pressed Review and nothing happened. No spinner, nothing. Only the numbers keep changing. Is it loading on this bad signal? I press it again."]);
