@@ -237,7 +237,7 @@ describe('what is free in this market', () => {
   });
 });
 
-// Catches: an order that goes out with its stop a hair before the liquidation, so that the first fee or fill puts the liquidation in front (project-state#6129).
+// Catches: an order that goes out with its stop a hair before the liquidation, so that the first fee or fill puts the liquidation in front.
 it('turns down a stop at the liquidation, offers the size that clears it, and warns of one that is only close', () => {
   const sized = (amount: string, stop: string, unit: 'base' | 'quote' = 'base') =>
     judgeOpen(open('long', '1', { size: { in: unit, amount }, stop }), facts(20));

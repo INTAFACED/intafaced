@@ -106,7 +106,7 @@ it('fails closed on stale, unread, missing or fired stops and honestly classifie
 });
 
 const at = (side: 'long' | 'short', liquidation: string) => ({ side, liquidation, mark: side === 'long' ? '60000' : '40000' });
-// Catches: a stop a hair before the liquidation shown as protection: with the liquidation at 54,019 a stop at 54,020 went through (project-state#6129).
+// Catches: a stop a hair before the liquidation shown as protection: with the liquidation at 54,019 a stop at 54,020 went through.
 it('takes no stop for protection that stands at the liquidation, and gives the words and the price that repair it', () => {
   const [long, short] = [at('long', '50000'), at('short', '50000')];
   expect(['49990', '50001', '50050', '50051', '50310', '50311'].map((stop) => endSays(long, stop))).toEqual([
