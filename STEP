@@ -1,13 +1,23 @@
-const mm = (globalThis.mm = await kit.metamask()); const p = mm.t.page, a = mm.t;
-mm.home = async () => (await p.locator('.wallet-shut:visible').first().innerText({ timeout: 3000 }).catch(() => 'no line')).replace(/\s+/g, ' ');
-await kit.signUp(a, kit.freshTester()); await kit.wait(1500);
-await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1200);
-await p.getByRole('button', { name: /^Your wallet/ }).last().click();
-const card = p.getByRole('dialog', { name: 'Your wallet' });
-await card.getByRole('button', { name: /^MetaMask/ }).click(); await mm.yes(); await kit.wait(1500); await a.go('/home'); await kit.wait(1500);
-const press = async () => { await p.getByRole('button', { name: 'Allow trading' }).first().click(); await kit.wait(1000); };
-const shut = async () => { if (await kit.vis(card)) { await card.getByRole('button', { name: 'Close' }).click(); await kit.wait(600); } };
-const sizes = async (n) => { await p.bringToFront(); for (const [w, h] of [[1440, 900], [1024, 800], [1710, 980]]) { await p.setViewportSize({ width: w, height: h }); await kit.wait(400); await a.snap(`${n}-${w}`); } await p.setViewportSize({ width: 1440, height: 900 }); };
-await press(); await mm.no(); await kit.wait(1500); await shut(); print('no to network:', await mm.home()); await sizes('no-network');
-await a.go('/trade/futures'); await kit.wait(1500); await a.snap('no-network-desk'); await a.go('/home'); await kit.wait(800);
-await press(); await mm.yes(); await mm.yes(); print('asked:', String(await mm.no()).slice(0, 30)); await kit.wait(1500); await shut(); print('no to signature:', await mm.home()); await sizes('no-signature');
+await t.long('BTC', 1000);
+const h = await t.holdBack('fills', { fail: 503 });
+const t0 = Date.now();
+page.on('response', async (r) => {
+  const a = new URL(r.url());
+  const names = a.pathname.endsWith('/together') ? a.searchParams.getAll('ask') : [a.pathname];
+  if (!names.some((n) => /fee-tier|markets(\?|$)/.test(n))) return;
+  let n = '';
+  try { const j = await r.json(); n = JSON.stringify((j.answers ?? [j]).map((x, i) => /fee-tier/.test(names[i]) ? JSON.stringify(x).slice(0, 300) : x === null ? null : 'ok')); } catch {}
+  print((Date.now() - t0) + ' ms ' + r.status() + ' ' + names.filter((x) => /fee-tier|markets/.test(x)).map((x) => x.split('?')[0]).join(',') + ' ' + n.slice(0, 500));
+});
+await page.goto(new URL('/', page.url()).href);
+let last = '';
+const look = async () => {
+  const text = await page.evaluate(() => document.body.innerText);
+  const hit = text.split('\n').filter((l) => /a market I know|stop loss stays|can’t tell|You can go|couldn’t read|haven’t seen|leave it alone|Not yet|Before you leave/i.test(l)).join(' | ');
+  if (hit !== last) { last = hit; print((Date.now() - t0) + ' ms LINE: ' + hit); }
+};
+for (let i = 0; i < 100; i++) { await look(); await page.waitForTimeout(200); }
+await t.both('/', 'fills-before');
+if (h) print(await h.letGo());
+for (let i = 0; i < 125; i++) { await look(); await page.waitForTimeout(200); }
+await t.both('/', 'fills-after');
