@@ -1,7 +1,5 @@
 const p = await open('phone');
-await p.page.getByRole('textbox', { name: 'Take profit, a price' }).click();
-await p.page.waitForTimeout(800);
-await p.page.getByRole('button', { name: /^3%/ }).first().click();
+await p.page.getByRole('button', { name: /^5%/ }).first().click();
 await p.page.waitForTimeout(1500);
 await p.snap('p07-tp');
-return await kit.pressable(p.page).then(x=>String(x).slice(-900))
+return await kit.pressable(p.page).then(x=>String(x).slice(-800))
