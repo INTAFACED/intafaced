@@ -2,6 +2,7 @@
 import type { NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
 import { LOST } from '../../../../features/protocol/embedded-wallet/nothing-sent';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
+import { goesThroughUs } from './hands-in';
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
@@ -33,6 +34,18 @@ export function nodeFor(address: string, chainId: number): Node | null {
     const answer = await read(method as Parameters<NodeRead>[0], params, chainId);
     return answer ?? (open ? await open(method, params) : answer);
   };
+}
+
+/**
+ * The same for whoever only looks and signs, and has nothing sent by the wallet itself: one that they brought is read through our service too, where its money
+ * lies on a network that it doesn't reach.
+ */
+export function looksFor(address: string, chainId: number): Node | null {
+  const isByUs = goesThroughUs((one) => one.read(), address, chainId);
+  if (isByUs === 'loading') return null;
+  if (!isByUs) return nodeFor(address, chainId);
+  const { read } = createEmbeddedWalletApi(api.read());
+  return (method, params) => read(method as Parameters<NodeRead>[0], params, chainId);
 }
 
 /** It was sent, so nobody says that nothing left, and it is over. */
@@ -88,12 +101,12 @@ export const became: Became = async (call, owner, asked) => {
 };
 
 export const landed: Landed = async (owner, chainId, hash) => {
-  const [node, place] = [nodeFor(owner, chainId), await later()];
+  const [node, place] = [looksFor(owner, chainId), await later()];
   return node && place ? place.fateByHash(asksOf(node), hash) : { is: 'waits', hash, words: null };
 };
 
 export const stays: Stays = async (owner, chainId, hash) => {
-  const [node, place] = [nodeFor(owner, chainId), await later()];
+  const [node, place] = [looksFor(owner, chainId), await later()];
   return !!node && !!place && place.staysIn(asksOf(node), hash);
 };
 

@@ -23,7 +23,7 @@ export const isOn = (job: AssistantJob, now: number): boolean => job.state === '
 export const mayTrade = (run: AssistantRunState): boolean => run !== 'not_started' && run !== 'closed' && run !== 'never';
 
 /** The four steps of a job, in their order. The number is how many of them are behind it. */
-export const STEPS = ['Idea', 'First test', 'Closed days', 'Trades'] as const;
+export const STEPS = ['Idea', 'First test', 'Hidden days', 'Trades'] as const;
 export const behind = (test: { readonly first: boolean; readonly last: boolean }, run: AssistantRunState): number =>
   run !== 'not_started' && run !== 'never' ? 4 : test.last ? 3 : test.first ? 2 : 1;
 
@@ -57,7 +57,7 @@ export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: Lab
     without =
       cut === 0
         ? ''
-        : ` Counted here, but not in the average above: the ${cut === 1 ? 'trade that was' : 'two trades that were'} still open at the end.`;
+        : ` This includes ${cut === 1 ? 'the trade' : 'the two trades'} still open at the end, which the average above leaves out.`;
   return last
     ? `Its test. ${start} ${made(last)} on the last ${dayWords(closed)}, and ${made(first)} on the first ${dayWords(open)}.${without}`
     : `Its test. ${start} ${made(first)} on the first ${dayWords(open)}.${without}`;
@@ -161,15 +161,15 @@ export function firstOf(
 
 /** What was open when it stopped, as far as anybody saw it. A closed job never says by itself that nothing is open. */
 export const EXPOSED: Record<'closed' | 'closing' | 'unknown', string> = {
-  closed: 'Nothing was open any more.',
-  closing: 'Its trade was still being closed.',
-  unknown: 'Whether a trade is still open can’t be read right now.',
+  closed: 'No open position.',
+  closing: 'Its position was still closing.',
+  unknown: 'Open positions can’t be read right now.',
 };
 /** "$50 at a time, at most $100 open": what a run may do, each with its name. */
 export const allowsOf = (idea: TestIdea, limits: Limits): readonly (readonly [string, string])[] => [
-  ['Gets', short(idea.money)],
-  ['Each trade', short(idea.order)],
-  ['Open at once', `${short(limits.maxOpen)}, up to ${limits.maxLeverage}×`],
-  ['Stops after losing', `${short(limits.dailyLoss)} in a day or ${short(limits.totalLoss)} in all`],
-  ['Orders', `${limits.ordersPerMinute} a minute at most`],
+  ['Allocation', short(idea.money)],
+  ['Order size', short(idea.order)],
+  ['Max open', `${short(limits.maxOpen)}, up to ${limits.maxLeverage}×`],
+  ['Loss limit', `${short(limits.dailyLoss)} per day, ${short(limits.totalLoss)} total`],
+  ['Order rate', `Max ${limits.ordersPerMinute} per minute`],
 ];

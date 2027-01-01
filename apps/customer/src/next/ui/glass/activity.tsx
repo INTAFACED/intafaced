@@ -164,11 +164,8 @@ function Begin(): JSX.Element {
   return (
     <Pane className="a-begin" label="How a day begins">
       <div>
-        <h2>Every trade will stand on the day it ends</h2>
-        <p>
-          The glass of a day takes the colour of what it made. Its blocks are the trades, each as large as what it brought. Press a day and
-          you see everything that led to it.
-        </p>
+        <h2>No closed trades yet</h2>
+        <p>Each day shows its realized PnL and one block per closed trade, sized by PnL. Select a day for its details.</p>
       </div>
       <div className="a-three">
         {three.map((a) => (

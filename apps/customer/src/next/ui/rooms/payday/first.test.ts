@@ -55,6 +55,20 @@ it('doesn’t call Spending empty beside a copied account, nor a bill short of m
   const none = moneyOf(plan({}), known({ now: '5', atShop: null, stillComing: '0', bills: null, parts: [] }), { is: 'loading' });
   expect(leftOver(none, []).words).toBe('Nothing yet');
 });
+it('doesn’t say “to spend” while they have stopped payments, and does again once a part can go', () => {
+  const at = (today: string) =>
+      moneyOf(
+        { ...plan({}), paydayTo: 'wallet' },
+        known({ now: '50', today, stopped: true, atShop: null, stillComing: '0', bills: null, parts: [] }),
+        {
+          is: 'loading',
+        },
+      ),
+    stops = 'You stopped payments, so nothing goes out.';
+  for (const bills of [[], [bill('waiting', '5')], undefined]) expect(said(leftOver(at('0'), bills))).toBe(stops);
+  expect(leftOver(at('0'), []).sum).toBe('50');
+  expect(said(leftOver(at('20'), []))).toBe('to spend');
+});
 it('counts neither a paid nor a cancelled bill, and says while one is being checked', () => {
   expect(promised([bill('paid', '5'), bill('cancelled', '6'), bill('cancelling', '7')]).sum).toBe('0');
   expect(said(leftOver(lies('700'), [bill('checking', '5')]))).toContain('while Rent is being checked');

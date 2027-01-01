@@ -77,7 +77,7 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
     stops(
       'market',
       'next.margin_shared',
-      `Your ${coin} ${position.side} shares the margin of your whole account, so all your free money holds it already.`,
+      `Your ${coin} ${position.side} uses cross margin. Your whole available balance already backs it.`,
     );
     return { problems, order: null, preview: figures() };
   }

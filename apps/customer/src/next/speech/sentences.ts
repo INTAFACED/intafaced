@@ -1146,6 +1146,10 @@ export const REFUSED = {
     'No podemos ver la red ahora. Probá de nuevo en un momento. Por más que aprietes, sale una sola vez.',
   ],
   'personal_pay.no_wallet': ['You need a wallet first. Nothing left.', 'Primero necesitás una billetera. No salió nada.'],
+  'personal_pay.not_your_wallet': [
+    'This wallet isn’t connected to your account here. Nothing was sent.',
+    'Esta billetera no está conectada a tu cuenta. No se envió nada.',
+  ],
   'personal_pay.nobody': [
     'Nobody can be found by that name. They switch it on in their account, or you send them a link.',
     'No encontramos a nadie con ese nombre. Lo activa en su cuenta, o le mandás un enlace.',
