@@ -310,6 +310,9 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
         .split(';')[0]
         .toLowerCase();
     if (!/^[0-9a-f]{16}$/.test(id) || !kind || !TYPES[type] || !type.startsWith(GOES[kind])) return answer(res, 400);
+    // Somebody else has signed in since, in the middle of it.
+    const me = url.searchParams.get('me');
+    if (me && me !== meOf(viewer)) return (req.resume(), answer(res, 403));
     const n = /^\d{1,3}$/.test(url.searchParams.get('n') ?? '') ? Number(url.searchParams.get('n')) : null;
     if ((kind === 'video') !== (n !== null) || n >= most.pieces) return answer(res, 400);
     const limit = kind === 'video' ? most.piece : limitOf(kind, most);

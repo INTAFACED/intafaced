@@ -594,6 +594,11 @@ test('a recording of the screen comes in pieces, is whole, and reads with a pict
   await work({ root: b.dir, tell: () => true, hears, films: { ...films, hasSound: () => false } });
   const silent = inboxIn(b.dir).find((name) => name !== folder);
   assert.match(readIn(b.dir, silent), /1 piece\(s\) of it never arrived\.[\s\S]*It has no sound\.[\s\S]*the screen changes/);
+  const bobs = await b.ask('POST', `${TELL_PATH}/part?id=${ID}&name=video-1&n=0&me=0123456789ab`, {
+    body: Buffer.from('x'),
+    type: 'video/webm',
+  });
+  assert.equal(bobs.status, 403, 'a piece of somebody who is no longer signed in');
   for (const bad of ['', '&n=-1', '&n=400', '&n=1/../2'])
     assert.equal(
       (await b.ask('POST', `${TELL_PATH}/part?id=${ID}&name=video-1${bad}`, { body: Buffer.from('x'), type: 'video/webm' })).status,

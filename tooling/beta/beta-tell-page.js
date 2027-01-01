@@ -512,7 +512,13 @@ canvas{flex:1;min-width:0;height:26px}
   let now = null;
   let film = null; // the recording of the screen that is running
   let drafts = []; // what was written and not sent, for the next bubble
-  let me = kept('beta-tell-me');
+  /**
+   * Who is signed in, as the beta's door says it to this page. Null: nobody has said yet. Two people may use one browser, so what is stored here is shown
+   * and sent only for exactly this person, and each time a bubble opens the door is asked again.
+   */
+  let me = null;
+  /** What was begun here since the door was last asked. It belongs to whom the next answer names. */
+  const nameless = new Set();
   let letters = [];
   const save = (item) => {
     const { id, bubble: of, me: whose, state, at, typed, parts, answers, page, errors: went, filming = false } = item;
@@ -553,7 +559,7 @@ canvas{flex:1;min-width:0;height:26px}
     now = {
       id: fresh(),
       bubble: bubble.id,
-      me,
+      me: bubble.sure ? me : null,
       state: 'draft',
       at: 0,
       typed: '',
@@ -563,6 +569,7 @@ canvas{flex:1;min-width:0;height:26px}
       page: null,
       errors: [],
     };
+    if (!now.me) nameless.add(now);
     void hold(now);
   };
   /** The first letter, word or picture: from here on it is a message, and this is the moment it is about. */
@@ -822,6 +829,12 @@ canvas{flex:1;min-width:0;height:26px}
       release();
       ears?.end();
       await writes;
+      // It is no longer theirs to see here. It goes out, as it is, once its own person is back.
+      if (why === 'somebody else') {
+        busy();
+        await save(item);
+        return item.free?.();
+      }
       item.filming = false;
       await save(item);
       item.note =
@@ -831,7 +844,7 @@ canvas{flex:1;min-width:0;height:26px}
             ? 'The recording stopped. What you showed is here. Enter sends it.'
             : 'Add a line if you like. Enter sends it.';
       if (bubble) close();
-      open(null, { item, id: of });
+      open(null, { back: { item, id: of } });
     };
     const mine = (film = { item, stop, flush: () => recorder.state === 'recording' && recorder.requestData() });
     picture_.onended = () => void stop('by hand');
@@ -948,20 +961,41 @@ canvas{flex:1;min-width:0;height:26px}
     host.style.setProperty('--f', `${/^(?:times|serif|"times)/i.test(family) || !family ? '' : `${family},`}system-ui,sans-serif`);
     all.classList.toggle('flat', !phone && Boolean(document.querySelector('.summit')?.getClientRects().length));
   };
-  /** `back`: a recording that has just ended, in the bubble it was begun in. */
-  function open(shot, back = null) {
+  /** `wants`: the question of ours they want to see once more. `back`: a recording that has just ended, in the bubble it was begun in. */
+  function open(shot, { wants = null, back = null } = {}) {
     settle();
-    // What was not sent comes back, whatever they were asked meanwhile: under its own question while that one waits, or as a message of its own.
-    const asks = back ? null : (letters.find((l) => !l.seen) ?? null),
-      old = back ? back.item : asks ? drafts.find((one) => one.answers === asks.id) : drafts[0],
+    bubble = { id: back?.id ?? fresh(), letter: null, from: document.activeElement, shot, wants, sure: false };
+    if (back) now = back.item;
+    else fill();
+    show();
+    void bringBack(bubble);
+  }
+  /**
+   * What was not sent comes back, whatever they were asked meanwhile: under its own question while that one waits, or as a message of its own. First the
+   * door says who is here now. Without its answer, or once they have begun to write, it waits for the next bubble.
+   */
+  async function bringBack(of) {
+    if (!(await news())) return;
+    await lookBack();
+    if (bubble !== of || now.at || now.asking) return;
+    const asks = letters.find((l) => (of.wants ? l.id === of.wants : !l.seen)) ?? null,
+      old = asks ? drafts.find((one) => one.answers === asks.id) : drafts[0],
       letter = asks ?? letters.find((l) => l.id === old?.answers) ?? null;
-    bubble = { id: back?.id ?? fresh(), letter, from: document.activeElement };
+    bubble.letter = letter;
+    now.answers = letter?.id ?? null;
     if (old) {
+      now.free?.();
+      bubble.shot = null;
       old.answers = letter?.id ?? null;
       drafts = drafts.filter((one) => one !== old);
       now = Object.assign(old, { bubble: bubble.id, urls: old.urls ?? {} });
       void redraw(old);
-    } else fill();
+    }
+    if (old || letter || letters.some((l) => l.asks)) show();
+  }
+  /** Draws the bubble as it is now, with the cursor in it. */
+  function show() {
+    const { letter } = bubble;
     busy();
     letterhead();
     const waits = !letter && letters.some((l) => l.asks && l.seen);
@@ -985,7 +1019,6 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     field.value = now.typed;
     sheet.hidden = false;
     line.hidden = true;
-    bubble.shot = old ? null : shot;
     mark();
     say(now.note ?? '');
     pictures();
@@ -1021,7 +1054,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     if (own(item) || item.talking) {
       drafts.unshift(item);
       void save(item);
-      told('Not sent yet. It’s kept for next time.', 2_600);
+      told(me ? 'Not sent yet. It’s kept for next time.' : 'Not sent yet. It’s kept while this page is open.', 2_600);
     } else void away(item);
   }
   async function away(item) {
@@ -1042,33 +1075,68 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       else done(true);
     });
   const unsent = async () => {
+    if (!me) return [];
     const all_ = new Map((await store.all()).map((one) => [one.id, one]));
     for (const one of jotted()) {
       const had = all_.get(one.id);
       if (!had) all_.set(one.id, one);
       else if (had.state === 'draft') had.typed = one.typed;
     }
-    return [...all_.values()].filter((one) => one.state === 'draft' && (!one.me || !me || one.me === me));
+    return [...all_.values()].filter((one) => one.state === 'draft' && one.me === me);
   };
   /** What was written and not sent, by this page before it was reloaded or by another one. */
   const cutShort = new Set();
   async function lookBack() {
+    const whose = me;
     for (const { id } of await unsent()) {
       if (id === now?.id || id === film?.item.id || drafts.some((had) => had.id === id)) continue;
       const mine = { id };
       if (!(await hold(mine))) continue;
       // Another page may have sent it until now.
       const one = (await unsent()).find((still) => still.id === id);
+      if (me !== whose || drafts.some((had) => had.id === id)) return mine.free?.();
       if (one?.filming && whole(one).some((p) => p.name.startsWith('video-'))) {
         // The page went away under a recording. It isn't going on, and what there is goes out as it is.
+        cutShort.add(id);
         await save(Object.assign(one, { parts: whole(one), state: 'ready', filming: false }));
         mine.free?.();
-        cutShort.add(id);
       } else if (one && own(one)) drafts.push(Object.assign(one, { urls: {}, free: mine.free }));
       else {
         if (one) await store.drop(id);
         mine.free?.();
       }
+    }
+  }
+  /** Out of this page's hands, and only in the store: it is somebody else's, or another page goes on with it. */
+  async function putAway(item) {
+    await Promise.all([item.shot, item.talking]);
+    await save(item);
+    item.free?.();
+    item.free = null;
+  }
+  /** What these hold is this person's. */
+  async function named(items) {
+    for (const item of items) {
+      if (!nameless.delete(item)) continue;
+      item.me = me;
+      if (item.typed && item.state === 'draft') jot(item);
+      if (item.at) await save(item);
+    }
+  }
+  /** Somebody else is signed in. Nothing of the one before stays in sight, and it is theirs when they sign in again. */
+  async function change(who, begun) {
+    me = who;
+    letters = [];
+    if (film && !begun.includes(film.item)) void film.stop('somebody else');
+    // A bubble that was opened since is already of the one who is here now.
+    if (bubble && !begun.includes(now)) close();
+    const theirs = drafts.filter((item) => !begun.includes(item));
+    drafts = drafts.filter((item) => begun.includes(item));
+    if (theirs.length) told('');
+    mark();
+    for (const item of theirs) {
+      for (const url of Object.values(item.urls ?? {})) URL.revokeObjectURL(url);
+      await putAway(item);
     }
   }
   /** They go to another page of the app: it has what wasn't sent here. */
@@ -1087,7 +1155,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
   function told(words, ms = 4_000) {
     clearTimeout(quiet);
     line.textContent = words;
-    line.hidden = !sheet.hidden;
+    line.hidden = !words || !sheet.hidden;
     level();
     quiet = setTimeout(() => (line.hidden = true), ms);
   }
@@ -1243,7 +1311,12 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     });
   };
   const piece = async (item, part, n, blob) => {
-    const r = await post(`/part?id=${item.id}&name=${part.name}&n=${n}`, blob, { 'content-type': part.type }, 60_000 + blob.size / 10);
+    const r = await post(
+      `/part?id=${item.id}&name=${part.name}&n=${n}&me=${item.me ?? ''}`,
+      blob,
+      { 'content-type': part.type },
+      60_000 + blob.size / 10,
+    );
     if (!r.ok) throw Object.assign(new Error('piece'), { status: r.status });
   };
   const LATER = `Not sent yet. It’s kept on this ${here} and goes out by itself.`;
@@ -1281,12 +1354,19 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
             continue;
           }
           part.size = blob.size;
-          const up = await post(`/part?id=${item.id}&name=${name}`, blob, { 'content-type': part.type }, 60_000 + blob.size / 10);
+          const up = await post(
+            `/part?id=${item.id}&name=${name}&me=${item.me ?? ''}`,
+            blob,
+            { 'content-type': part.type },
+            60_000 + blob.size / 10,
+          );
           if (up.status === 413) item.parts = item.parts.filter((p) => p !== part);
           else if (!up.ok) return up.status === 507 ? 'full' : false;
         }
         continue;
       }
+      // Somebody else is signed in by now.
+      if (r.status === 403) void news();
       if (r.status === 507) return 'full';
       if (r.status === 400 || r.status === 413) return 'refused';
       return false;
@@ -1298,11 +1378,18 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
   async function out(watched = false) {
     clearTimeout(again);
     let last = null;
+    if ((!me || nameless.size) && !(await news()) && !me) {
+      again = setTimeout(out, Math.min(60_000, 4_000 * 2 ** tries++));
+      if (watched) for (const item of nameless) going(item, 'Not sent yet. Keep this page open, and it goes out by itself.');
+      return;
+    }
     const one = async () => {
-      const ready = (await store.all()).filter((item) => item.state === 'ready' && (!item.me || !me || item.me === me));
+      const whose = me,
+        ready = (await store.all()).filter((item) => item.state === 'ready' && item.me === me);
       let went = 0,
         why = '';
       for (const item of ready) {
+        if (me !== whose) break;
         const got = await deliver(item).catch(() => false);
         last = item;
         if (got === true) {
@@ -1339,20 +1426,35 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
       if (got.went) void news();
     }
   }
-  async function news() {
-    if (document.hidden) return;
+  async function askDoor() {
+    if (document.hidden) return false;
+    const begun = [...nameless],
+      shown = bubble;
+    let said = null;
     try {
-      const r = await fetch(AT, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' });
-      if (!r.ok) return;
-      const said = await r.json();
-      if (me !== said.me) {
-        me = said.me;
-        kept('beta-tell-me', me);
-      }
-      letters = said.letters.map((l) => ({ ...l, seen: l.seen || letters.some((had) => had.id === l.id && had.seen) }));
-      mark();
+      const r = await fetch(AT, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+      said = r.ok ? await r.json() : null;
     } catch {}
+    const first = !me,
+      other = said?.me && said.me !== me;
+    if (other && !first) await change(said.me, begun);
+    else if (other) me = said.me;
+    // No line, no answer: nobody else can have signed in without one either.
+    if (!me) return false;
+    if (shown) shown.sure = true;
+    await named(begun);
+    if (!said?.me) return false;
+    if (other) {
+      await lookBack();
+      void out();
+    }
+    letters = said.letters.map((l) => ({ ...l, seen: l.seen || letters.some((had) => had.id === l.id && had.seen) }));
+    mark();
+    return true;
   }
+  let asked = Promise.resolve();
+  /** True: the door has said who is here now, and what we have asked them. Each call gets an answer that is younger than itself. */
+  const news = () => (asked = asked.then(askDoor).catch(() => false));
 
   // ---------------------------------------------------------------- what is pressed
   let shotNow = null;
@@ -1377,8 +1479,7 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
     asked: () => {
       const letter = letters.find((l) => l.asks && l.seen);
       close();
-      if (letter) letter.seen = false;
-      open(null);
+      open(null, { wants: letter?.id });
     },
   };
   /** The app hears nothing of what happens in here: a letter typed here must never be a key of the desk, and its open lists stay open. */
@@ -1529,15 +1630,12 @@ ${waits ? '<button type="button" class="to" data-do="asked">We asked you somethi
         return;
       }
       if (mic?.dead()) void mic.stop('cut');
-      void lookBack();
-      void out();
       void news();
+      void out();
     });
     addEventListener('pagehide', () => (mic?.flush(), film?.flush()));
     addEventListener('online', () => ((tries = 0), void out(true)));
     // What waits in this browser shows without a line.
-    await lookBack();
-    await news();
     void out();
     setInterval(news, 60_000);
   };
