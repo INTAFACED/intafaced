@@ -1,8 +1,2 @@
-const code = /code: (\d{6})/.exec(kit.phone().filter((x) => /verify/.test(x.kind)).at(-1).body)[1];
-const box = page.getByLabel('6-digit verification code');
-await box.waitFor({ timeout: 25000 });
-await box.fill(code);
-await page.getByRole('button', { name: 'Confirm this device' }).click();
-await page.waitForTimeout(3000);
-print((await page.locator('.y-form').first().innerText()).slice(0, 900));
-print(await t.snap('on-laptop'));
+print(await t.long('BTC', 1000, { leverage: 1, stop: false }));
+print(await t.book());
