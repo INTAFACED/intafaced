@@ -1,5 +1,12 @@
-let ph = await home('phone'); await ph.page.waitForTimeout(5000);
-const c = ph.page.getByRole('combobox',{name:/Search or say/}); await c.last().click(); await ph.page.waitForTimeout(3000); await ph.snap('r2-search');
-print((await ph.page.locator('[role=listbox]:visible,[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\s+/g,' ').slice(0,600));
-await t.go('/money'); await t.page.waitForTimeout(5000);
-print(JSON.stringify(await t.page.evaluate(()=>Object.keys(localStorage).filter(k=>/money|bill|user|migrat/i.test(k)).map(k=>[k, localStorage[k].slice(0,120)]))));
+const user='cd3e3502-6826-4d72-a38a-6ed3587dec07';
+await t.page.evaluate((u)=>{ localStorage.setItem('intafaced.next.'+u+':walk.upcoming-bills', JSON.stringify([{id:'rent',name:'Rent',amount:'4800',dueAt:Date.now()+3*864e5,dueDays:3}])); localStorage.removeItem('intafaced.next.migrated.money-safe.v1.'+u); }, user);
+t = await home(); await t.page.waitForTimeout(9000);
+print('migrated', await t.page.evaluate((u)=>localStorage.getItem('intafaced.next.migrated.money-safe.v1.'+u), user));
+await t.go('/money'); await t.page.waitForTimeout(5000); await t.snap('b1-money');
+print((await t.page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{120}Rent.{200}/g));
+t = await home(); await t.page.waitForTimeout(4000);
+const c = t.page.getByRole('combobox').first(); print('combo', await t.page.getByRole('combobox').count());
+await c.click(); await c.fill('long SOL $18000 stop 145'); await t.page.waitForTimeout(3000); await t.snap('b2-home-typed');
+print((await t.page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
+await c.press('Enter'); await t.page.waitForTimeout(6000); await t.snap('b3-home-review');
+print('REVIEW', (await t.page.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\s+/g,' ').slice(0,1200));
