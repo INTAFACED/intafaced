@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useSpeech } from '../../speech/speech.ts';
 import type { Plug } from '../../plug.ts';
+import { useScreen } from './screen-on.ts';
 
 /** The same short rise and fade as a fill on the desk, with no audio file to fetch. */
 function ring(audio: AudioContext): void {
@@ -17,38 +18,6 @@ function ring(audio: AudioContext): void {
   note.connect(volume).connect(audio.destination);
   note.start(now);
   note.stop(now + 0.24);
-}
-
-/** A hidden page loses the wake lock. A late grant still belongs to the visit that requested it. */
-function useScreen(active: boolean): void {
-  useEffect(() => {
-    if (!active || !navigator.wakeLock) return;
-    let lock: WakeLockSentinel | undefined,
-      turn = 0;
-    const release = () => {
-      turn++;
-      void lock?.release().catch(() => {});
-      lock = undefined;
-    };
-    const take = async () => {
-      release();
-      if (document.hidden) return;
-      const mine = turn;
-      try {
-        const got = await navigator.wakeLock.request('screen');
-        if (mine !== turn) await got.release();
-        else lock = got;
-      } catch {
-        // The device may be saving power.
-      }
-    };
-    void take();
-    document.addEventListener('visibilitychange', take);
-    return () => {
-      document.removeEventListener('visibilitychange', take);
-      release();
-    };
-  }, [active]);
 }
 
 export function useTillSound(active: boolean, plug: Pick<Plug, 'kept'>) {

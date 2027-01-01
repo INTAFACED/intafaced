@@ -18,11 +18,22 @@ export interface MoreRoom {
   /** It runs, and there is nothing in it for this person yet: no list offers it, and its own address still opens it. */
   readonly closed?: true;
 }
+/** One thing of theirs inside a room, by the name they would look for. */
+export interface Held {
+  readonly id: string;
+  readonly title: string;
+  readonly called: readonly string[];
+  readonly tells: string;
+  /** Where it stands, after `/my/`: "passes/<its number>". */
+  readonly part: string;
+}
 export interface More {
   /** Those that run now, as the front door says it. Whoever watches it fetches the list, and no room. */
   readonly rooms: Live<readonly MoreRoom[]>;
   /** Where something goes on for this person, and what: "$42.10 left today." Loading only until it is known where, so that no row comes in between later. */
   readonly goes: Live<readonly { readonly room: MoreRoom; readonly now: string }[]>;
+  /** What Search finds of theirs in those rooms. Whoever watches it fetches the rooms that hold something. */
+  readonly holds: Live<readonly Held[]>;
   /** The engine of a room, fetched for whoever opens it. What it is, only that room knows. */
   part(name: string): Promise<unknown>;
 }

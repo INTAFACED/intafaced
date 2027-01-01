@@ -1,9 +1,9 @@
 /** Pay on the laptop: the line and the people in it, what is between them and others, and the card for the shops. */
-import { useCallback, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { useCallback, useContext, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import type { Dec } from '../../../plug.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import type { Page } from '../../columns/trail.ts';
-import { useKnown, useOpen, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, useOpen, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
@@ -19,12 +19,16 @@ import { useShopsPaid } from './shops-paid.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
+import { PASSES } from './passes-in.ts';
 import './pay.css';
 
 export function Pay(props: ScreenProps<PayPart>): JSX.Element {
   const { owner } = props.engine.card,
-    user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  return user ? <Yours key={user} {...props} /> : <Outside door={props.door} />;
+    user = useSyncExternalStore(owner.watch, owner.read, owner.read),
+    { leave } = useContext(HouseIs),
+    /** What is paid with a pass lies in the room of passes. */ to = (where: string): void =>
+      where.startsWith(PASSES) && leave ? leave({ room: 'more', part: where }) : props.to(where);
+  return user ? <Yours key={user} {...props} to={to} /> : <Outside door={props.door} />;
 }
 function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
@@ -58,6 +62,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         scan(code);
         to('shop');
       },
+      pass: (where) => to(where),
       invoice(text) {
         end();
         hand(text);
