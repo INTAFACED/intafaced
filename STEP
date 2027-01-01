@@ -1,4 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Protected money: daily limit/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('l-protect-setup');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1800)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600)+'\nINPUTS '+JSON.stringify(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.closest('label')?.innerText,e.value])));
+const ph = await home('phone');
+await ph.go('/money'); await ph.page.waitForTimeout(3000);
+await ph.page.getByRole('button',{name:/Protected money|Protect your money/}).first().click(); await ph.page.waitForTimeout(6000);
+await ph.snap('phone-protect-setup');
+return ph.page.url()+'\n'+(await ph.page.locator('body').innerText()).slice(0,1500)+'\nBUTTONS '+(await ph.page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600)+'\nINPUTS '+JSON.stringify(await ph.page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.closest('label')?.innerText,e.value])));
