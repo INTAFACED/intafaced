@@ -4805,7 +4805,7 @@ ui/columns/below.tsx
   =at → stop | trigger
   =brings → brings
   =list → value ×2
-  =sum → add#0:a | add#1:v
+  =sum → add#0:a | noBetter#0:v
   =unread → stop ×3 | stop.trigger
   =x → brings
   a=<Row → at
@@ -5038,7 +5038,7 @@ ui/columns/home.tsx
   .price → did.price | did
   .width → max·1 | max#1:b
   =at → trigger | price | startsAt.price | toFixed·1 ×2 | most | sum
-  =broughtWords → many·32 | v ×2
+  =broughtWords → many·32 | v ×3
   =carried → add#1:carry.amount | add#1:carry
   =cents → add#0:cents
   =coinAhead → change
@@ -9349,8 +9349,7 @@ ui/glass/stage-told.ts
   =linesOf → funding | fees
   =loose → most
   =lose → change ×2
-  =loseInAll → nearest#0:change
-  =loseInCents → round·2·half-up | round#0:v
+  =loseInAll → noBetter#0:change
   =lying → value | amount
   =made → v | digits | abs#0:v
   =mark → mark
@@ -9395,6 +9394,7 @@ ui/glass/stage-told.ts
   =w → round·12·half-up | round#0:move
   =waiting → figure
   =way → abs#0:move | pct·2 | v
+  =x → v
   =yours → amount ×2 | many·5
   If your buy of # → many·5 | size
   You can use # in trading → free
@@ -9411,7 +9411,7 @@ ui/glass/stage-told.ts
   comes() pct#0 → top.below
   comes() says#1 → many·5 | pct·0
   comes() usd#0 → value
-  couldLose() gain#1 → neg#0:most | change
+  couldLose() gain#1 → neg#0:most | noBetter#0:change
   couldLose() map#0 → neg#0:most
   days() usd#0 → cents | abs#0:v
   dealIn() say#0 → plain#0:words
@@ -9461,7 +9461,7 @@ ui/glass/stage-told.ts
   versus() says#1 → pct·1 ×2
   whatNeeds() five#1 → short
   whatNeeds() five#2 → short ×2
-  whatNext() broughtWords#0 → brings
+  whatNext() broughtWords#1 → brings
   whatOpen() gain#0 → leverage
   whatWould() cmp#0 → amount
   whatWould() filter#0 → value
