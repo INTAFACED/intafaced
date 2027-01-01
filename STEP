@@ -1,36 +1,18 @@
-const { execSync } = await import('node:child_process');
-const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }); } catch (e) { return String(e.stdout || e.message); } };
-let auth = '';
-const own = { all: 0, bad: [] };
-page.on('request', (r) => { auth = r.headers().authorization ?? auth; });
-const PARTS = /\/api\/(people-pay|savings|onchain|get-paid|money)\b/;
-page.on('response', (r) => { if (PARTS.test(r.url())) { own.all++; if (r.status() >= 400) own.bad.push(r.status() + ' ' + new URL(r.url()).pathname); } });
-page.on('requestfailed', (r) => { if (PARTS.test(r.url())) own.bad.push('failed ' + new URL(r.url()).pathname + ' ' + r.failure()?.errorText); });
-await t.go('/money'); await t.draws(30);
-const tab = await page.context().newPage();
-await tab.goto(new URL('/robots.txt', page.url()).href).catch(() => undefined);
-const asks = tab.evaluate(async (authorization) => {
-  const urls = ['/api/people-pay/v1/overview', '/api/savings/v1/overview', '/api/onchain/v1/wallets', '/api/get-paid/v1/moved'];
-  const out = {}; const began = performance.now(); const waits = [];
-  while (performance.now() - began < 42_000) {
-    for (const u of urls) waits.push((async () => { const s = performance.now(); let got; try { const r = await fetch(u, { headers: { authorization } }); await r.text(); got = r.status; } catch { got = 'threw'; }
-      const o = (out[u] ??= { n: 0, answers: {}, slowestMs: 0, over1s: 0 }); const ms = performance.now() - s; o.n++; o.answers[got] = (o.answers[got] ?? 0) + 1; o.slowestMs = Math.max(o.slowestMs, Math.round(ms)); if (ms > 1000) o.over1s++; })());
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  await Promise.all(waits); return out;
-}, auth);
-const ports = { money: 4062, 'people-pay': 4038, savings: 4067, 'get-paid': 4064, onchain: 4039 };
-const pid = (p) => sh(`ss -ltnpH 'sport = :${p}' | grep -oE 'pid=[0-9]+' | cut -d= -f2`).trim();
-const turns = [];
-for (const [name, port] of Object.entries(ports)) {
-  const old = pid(port); const s = Date.now(); process.kill(Number(old), 'SIGTERM');
-  if (name === 'savings') await t.go('/').catch(() => undefined);
-  if (name === 'get-paid') await t.go('/money').catch(() => undefined);
-  let now = ''; while (Date.now() - s < 25_000 && (!(now = pid(port)) || now === old)) await new Promise((r) => setTimeout(r, 100));
-  turns.push(name + ': new process after ' + (Date.now() - s) + ' ms');
+await kit.price('ETH',3000)
+await t.go('/trade/futures?symbol=ETH-PERP')
+await t.long('ETH',600,{stop:false})
+const held=await t.book()
+print(held)
+const phone=await home('phone')
+for (const [name,screen] of [['laptop',t],['phone',phone]]) {
+ await screen.go('/home#take=i1~ETH-PERP~long~3000~2700~3300')
+ const words='You can’t copy this trade while your ETH position is open.'
+ const visible=await screen.page.getByText(words,{exact:true}).filter({visible:true}).first().waitFor({timeout:12000}).then(()=>true,()=>false)
+ await screen.snap('held')
+ if(!visible) {print((await screen.page.locator('body').innerText()).slice(-540));throw new Error(name+' missing held-position refusal')}
+ print([name,words])
 }
-print(turns.join('\n'));
-print(await asks);
-print('the page itself', own);
-await tab.close();
-await t.snap('after-switches');
+if (held!==await t.book()) throw new Error('Position or open orders changed')
+await t.go('/trade/futures?symbol=ETH-PERP')
+await t.close('ETH')
+print(await t.book())
