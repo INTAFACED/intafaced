@@ -1,4 +1,4 @@
-t = open('phone');
+t = await open('phone');
 const A='0x52908400098527886E0F7030069857D2E4169EE7';
 const mk = (p) => ({ txt: async (sel='body', n=900) => (await p.locator(sel).first().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,n),
  paste: async (sel, text) => { await p.locator(sel).first().evaluate((el, x) => { el.focus(); const d = new DataTransfer(); d.setData('text/plain', x); const e = new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}); if (el.dispatchEvent(e)) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,x); el.dispatchEvent(new InputEvent('input',{bubbles:true})); } }, text, {timeout:6000}).catch(e=>print('PASTE', String(e).slice(0,160))); await p.waitForTimeout(1500); } });
