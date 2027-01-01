@@ -1,1 +1,0 @@
-print(await t.book()); t = await home("laptop"); await t.page.goto("/trade/futures"); await t.settle(); await kit.wait(4000); await t.snap("m-desk"); print((await kit.squash(t.page.locator("body"))).match(/Open orders.{0,10}/)?.[0]);
