@@ -1,3 +1,1 @@
-await t.go('/money'); await kit.wait(4000); print(await t.js(() => location.href), (await t.text()).slice(0, 300)); print(t.device.native ? 'native' : '', Object.keys(t).join(' '), Object.keys(t.device).join(' ')); print(await t.snap('a-money'));
-await t.go('/manual'); await kit.wait(2500); print(await t.js(() => { const p = [...document.querySelectorAll('p')].filter((e) => e.textContent.length > 120)[0]; if (!p) return 'no p'; const r = p.getBoundingClientRect(); return JSON.stringify([p.textContent.slice(0, 60), getComputedStyle(p).fontSize, getComputedStyle(p).textSizeAdjust, r.width, r.height, p.textContent.length, getComputedStyle(p).lineHeight]); }));
-print(await t.snap('a-manual'));
+await t.go('/login'); await kit.wait(2500); print(JSON.stringify(await t.names()).slice(0, 900)); print((await t.text()).slice(0, 300)); print(await t.snap('a-login'));
