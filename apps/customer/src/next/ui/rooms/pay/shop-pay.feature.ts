@@ -7,7 +7,6 @@ export default {
     'Price, rate and rounding stand there before the hold. One bill is paid once.',
     'Each payment ends as paid, not paid or money back. Told to pay another way, they get it back.',
     'Two payments without an answer stop new ones, and Pay says so before a scan.',
-    'Somebody with too little in Spending still reads the whole bill and what is missing, and comes back to it after moving it over.',
     'Every screen says SIMULATED MONEY, NOT A REAL PAYMENT. A real shop’s code is refused before a hold.',
   ],
   reads: ['spendable'],
