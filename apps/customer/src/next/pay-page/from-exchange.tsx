@@ -27,7 +27,7 @@ function Copy({ of, words, className }: { of: string; words: string; className: 
             say('Copied');
             setTimeout(() => say(null), 1_800);
           },
-          () => say('Copy it by hand'),
+          () => say('Copy it manually'),
         )
       }
     >
@@ -45,7 +45,7 @@ function Address({ wallet, amount, page }: { wallet: string; amount: string; pag
     <div className="gp-address">
       <div>
         {rows ? (
-          <svg role="img" aria-label="The address, to scan with a phone" shapeRendering="crispEdges" viewBox={`-2 -2 ${size} ${size}`}>
+          <svg role="img" aria-label="Address as a QR code" shapeRendering="crispEdges" viewBox={`-2 -2 ${size} ${size}`}>
             <path d={rows.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('')} />
           </svg>
         ) : null}
@@ -58,7 +58,7 @@ function Address({ wallet, amount, page }: { wallet: string; amount: string; pag
               </Fragment>
             ))}
           </code>
-          <Copy of={wallet} words="Copy the address" className="press" />
+          <Copy of={wallet} words="Copy address" className="press" />
         </div>
       </div>
       <dl>
@@ -85,13 +85,13 @@ function Pretend({ p, amount }: { p: PayPage; amount: string }): JSX.Element {
     after = compare(parseAmount(amount), parseAmount(fee)) > 0 ? less(amount, fee) : null;
   return (
     <div className="gp-ask">
-      <p>No exchange at hand? A made-up one sends it.</p>
+      <p>No exchange account? Send it from a made-up one.</p>
       <button type="button" className="press" disabled={doing !== null} onClick={() => void p.pretend(amount)}>
         Send {sum(amount)}
       </button>
       {after === null ? null : (
         <button type="button" className="press" disabled={doing !== null} onClick={() => void p.pretend(after)}>
-          Send {sum(after)}, its fee taken off
+          Send {sum(after)}, minus its fee
         </button>
       )}
     </div>
@@ -111,13 +111,13 @@ export function Fund({ p, page, bought, address }: { p: PayPage; page: Sold; bou
     more = compare(parseAmount(all), parseAmount(first)) > 0;
   return (
     <>
-      <h2>{came ? `${sum(address.misses)} is missing` : `Send ${sum(all)}`}</h2>
+      <h2>{came ? `${sum(address.misses)} still needed` : `Send ${sum(all)}`}</h2>
       {isMine ? (
         <>
           <p>
             {came
-              ? `${sum(has)} has arrived, and it takes ${sum(first)}. Send the rest to the same address.`
-              : 'From any exchange or wallet, to an address made for you.'}
+              ? `Received ${sum(has)} of ${sum(first)}. Send the rest to the same address.`
+              : 'From any exchange or wallet, to your personal address.'}
           </p>
           {came ? (
             <div className="gp-came" aria-hidden>
@@ -127,28 +127,28 @@ export function Fund({ p, page, bought, address }: { p: PayPage; page: Sold; bou
           <Address wallet={address.wallet} amount={came ? address.misses : all} page={page} />
           <p className="note">
             <b>
-              Only {page.network.coin}, and only on {page.network.name}. Anything else is lost.
+              Send only {page.network.coin} on {page.network.name}. Anything else is lost.
             </b>{' '}
-            If your exchange takes its fee out of what you send, add the fee.
+            If your exchange deducts its fee from the amount, add the fee.
           </p>
           {more ? (
             <p className="note">
-              {sum(first)} is enough to begin. The rest waits here for its {bought.every === 'week' ? 'weeks' : 'months'}, and is yours
-              again if you stop.
+              {sum(first)} is enough to start. The rest covers the next {bought.every === 'week' ? 'weeks' : 'months'} and is yours again if
+              you cancel.
             </p>
           ) : null}
           {address.until === null ? null : (
             <p className="note">
-              You can close this page. It goes by itself when the money comes, until {when(address.until, bought.every)}.
+              You can close this page. The payment completes automatically if the money arrives by {when(address.until, bought.every)}.
             </p>
           )}
           {page.practice ? <Pretend p={p} amount={came ? address.misses : all} /> : null}
         </>
       ) : (
-        <p>This was begun in another browser. Send the money from there: only the browser that made the address shows it.</p>
+        <p>This purchase was started in another browser. Open it there: only that browser shows the address.</p>
       )}
       <button type="button" className="press quiet" disabled={doing !== null} onClick={() => void p.stop()}>
-        {doing ?? (came ? 'Don’t buy it, and get the money back' : 'Don’t buy it')}
+        {doing ?? (came ? 'Cancel and get the money back' : 'Cancel purchase')}
       </button>
       {no === null ? null : (
         <p className="warn" role="alert">
@@ -171,11 +171,11 @@ export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bo
     return (
       <div className="gp-top calm">
         <p>
-          For the next payment, <b>{sum(address.misses)}</b> has to be at your address by {when(next.at, bought.every)}.
+          Next payment: add <b>{sum(address.misses)}</b> to your address by {when(next.at, bought.every)}.
         </p>
         {isHere ? (
           <button type="button" className="press quiet" onClick={() => show(true)}>
-            Show the address
+            Show address
           </button>
         ) : null}
       </div>
@@ -183,10 +183,10 @@ export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bo
   return (
     <div className="gp-top">
       <p>
-        <b>{next === null ? `${sum(address.misses)} is missing.` : `Send ${sum(address.misses)} by ${when(next.at, bought.every)}.`}</b>{' '}
+        <b>{next === null ? `${sum(address.misses)} still needed.` : `Send ${sum(address.misses)} by ${when(next.at, bought.every)}.`}</b>{' '}
         {isHere
-          ? `Only ${page.network.coin}, and only on ${page.network.name}. Anything else is lost.`
-          : `${page.network.coin} on ${page.network.name}, from the browser where you began.`}
+          ? `Send only ${page.network.coin} on ${page.network.name}. Anything else is lost.`
+          : `${page.network.coin} on ${page.network.name}, from the browser where you started.`}
       </p>
       {isHere ? <Address wallet={address.wallet} amount={address.misses} page={page} /> : null}
       {page.practice && isHere ? <Pretend p={p} amount={address.misses} /> : null}
@@ -211,21 +211,21 @@ export function Left({ p, page, bought, address }: { p: PayPage; page: Sold; bou
             void p.sendOn({ to: where, amount: address.rest });
           }}
         >
-          {over ? <h2>{sum(address.rest)} is yours</h2> : null}
+          {over ? <h2>{sum(address.rest)} available</h2> : null}
           <p>
             {over ? (
-              'Nothing was bought with it.'
+              'It wasn’t used for a purchase.'
             ) : (
               <>
-                <b>{sum(address.rest)} is yours</b> and for nothing that you signed.
+                <b>{sum(address.rest)} available</b>, not needed for any authorized payment.
               </>
             )}{' '}
-            {can ? 'Send it wherever you like.' : 'The browser that made the address can send it on.'}
+            {can ? 'Withdraw it to any address.' : 'Withdraw it from the browser that made the address.'}
           </p>
           {can ? (
             <>
               <input
-                aria-label="Where it goes"
+                aria-label="Withdrawal address"
                 placeholder={`Your address for ${page.network.coin} on ${page.network.name}`}
                 value={to}
                 spellCheck={false}
@@ -234,11 +234,11 @@ export function Left({ p, page, bought, address }: { p: PayPage; page: Sold; bou
               />
               {/^0x[\da-f]{40}$/i.test(where) ? (
                 <p className="note">
-                  It goes to <b>{short(where)}</b>, and nobody can bring it back from there.
+                  Goes to <b>{short(where)}</b>. This can’t be undone.
                 </p>
               ) : null}
               <button type="submit" className={where === '' ? 'press quiet' : 'press'} disabled={doing !== null || where === ''}>
-                {doing ?? `Send me ${sum(address.rest)}`}
+                {doing ?? `Withdraw ${sum(address.rest)}`}
               </button>
             </>
           ) : null}

@@ -60,13 +60,13 @@ it('a line with two prices in it makes no link before one of them is pressed', a
   const { host, make, button, type, press, send, close } = draw();
   type('2 a week coaching 50');
   expect(host.textContent).toContain('Which is the price?');
-  expect(button('Make the link')).toBeUndefined();
+  expect(button('Create link')).toBeUndefined();
   await send();
   expect(make).not.toHaveBeenCalled();
   await press('$50 a week');
   const said = host.querySelector('.gr-said')!.textContent;
   expect(said).toContain('2 a week coaching');
-  expect(said).toContain('$50 a week from each, until they stop');
+  expect(said).toContain('$50 a week per member, until canceled');
   await send();
   expect(make).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ title: '2 a week coaching', amount: '50', kind: 'member', every: 'week' }),
@@ -76,10 +76,10 @@ it('a line with two prices in it makes no link before one of them is pressed', a
 it('another letter, and what was pressed no longer holds', async () => {
   const { host, button, type, press, close } = draw();
   type('2 a week coaching 50');
-  await press('$50 once');
-  expect(button('Make the link')!.disabled).toBe(false);
+  await press('$50 one-time');
+  expect(button('Create link')!.disabled).toBe(false);
   type('2 a week coaching 500');
-  expect(button('Make the link')).toBeUndefined();
+  expect(button('Create link')).toBeUndefined();
   expect(host.textContent).toContain('Which is the price?');
   close();
 });
@@ -89,7 +89,7 @@ it('free days that are written into the line are really given, and said before t
   const { host, make, type, send, close } = draw();
   type('Trading group 50 a month, 7 days free');
   expect(host.querySelector('.gr-said b')!.textContent).toBe('Trading group');
-  expect(host.querySelector('.gr-said small')!.textContent).toBe('The first 7 days free, then $50 a month from each, until they stop');
+  expect(host.querySelector('.gr-said small')!.textContent).toBe('7 days free, then $50 a month per member, until canceled');
   await send();
   expect(make).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ title: 'Trading group', amount: '50', kind: 'member', every: 'month', freeDays: 7 }),
