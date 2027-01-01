@@ -60,7 +60,7 @@ export function reachOf(ways: Told['ways'], canPush = false, about: Told['about'
     others = pushWay?.others ?? 0,
     device = ` On ${placesOf(pushWay?.here !== false, others)} you hear of ${listed(told)}, also with the app closed.`,
     chat =
-      ' Telegram sends your alerts, order fills, low margin, trades in danger, unpaid bills and requests on your own protected money.';
+      ' Telegram sends your alerts, order fills, low margin, trades in danger, failed bill payments and requests on your own protected money.';
   if (on.length)
     return `It shows in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${push ? device : ''}${telegram ? chat : ''}`;
   const why = out.some((w) => w.state !== 'off')
@@ -106,8 +106,8 @@ function Telegram({
       ? answer.words
       : (step ??
         (linked
-          ? 'Your alerts, orders that fill and a trade in danger. The bot answers /positions and /pnl, and never trades.'
-          : 'Your alerts, orders that fill and a trade in danger, in a private chat with our bot. It can’t trade or move money.'));
+          ? 'Your alerts, order fills and trades in danger. The bot answers /positions and /pnl, and never trades.'
+          : 'Your alerts, order fills and trades in danger, in a private chat with our bot. It can’t trade or move money.'));
   return (
     <section>
       <h3>On Telegram</h3>

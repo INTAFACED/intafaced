@@ -10,7 +10,7 @@ it('names each reason a password or its code is turned down, at the door and in 
     ['auth.reset_proof_invalid', /newest email/, /newest email/],
     ['auth.password_policy', /at least 12 characters, up to 72 bytes/, /at least 12 characters, up to 72 bytes/],
     ['auth.password_breached', /data breach\. Choose another/, /data breach\. Choose another/],
-    ['auth.password_unchanged', /already your password/, /the password you have already/],
+    ['auth.password_unchanged', /already your password/, /already your password/],
     ['identity.security_locked', /locked/, /locked/],
   ];
   for (const [code, atTheDoor, inTheAccount] of reasons) {

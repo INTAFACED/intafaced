@@ -59,7 +59,7 @@ export async function linkTelegram(api: ApiClient, look: () => boolean): Promise
 
 export async function unlinkTelegram(api: ApiClient): Promise<Answer> {
   const answer = await api.call(NOTIFY_TELEGRAM_UNLINK, undefined);
-  return answer.ok ? done('Nothing more comes on Telegram.') : failed(answer);
+  return answer.ok ? done('Telegram notifications off.') : failed(answer);
 }
 
 /** A push service can answer "gone" for the first seconds of a good new address, so the same address is asked again for this long. */

@@ -127,9 +127,9 @@ describe('what a freeze leaves', () => {
       ['spend o1', '$2.47 to Warung Ibu Sari'],
       ['spend s1', '$2.47 to Warung Ibu Sari'],
     ]);
-    expect(runs[0]!.more).toMatch(/may have left already.*only goes with a new yes/);
+    expect(runs[0]!.more).toMatch(/may already be sent.*needs your approval again/);
     expect(runs[1]!.more).toMatch(/has left your wallet.*comes back to your wallet by itself, from /);
-    expect(runs[2]!.more).toMatch(/can’t see right now/);
+    expect(runs[2]!.more).toMatch(/can’t tell right now/);
     // Before the press nothing of it is promised: a freeze hasn't dropped anything yet.
     expect(leftOf({ underWay }, false).runs[0]!.more).toBe('You signed it. It may already be sent.');
     expect(leftOf({ underWay: { is: 'unknown', why: '' } }, true).unread).toEqual(['your payments from your wallet']);
@@ -512,16 +512,16 @@ describe('what a freeze leaves', () => {
     expect(of({ everyday: null }).runs[0]!.more).toContain('Anyone with your main key can withdraw');
     for (const key of ['wallet', 'wallet, closed'] as const) {
       const owned = of({ everyday: null, key }).runs[0]!.more;
-      expect(owned).toContain('The wallet that owns it gives nothing away either, if we made it for you');
+      expect(owned).toContain('If we made the wallet that owns it, that wallet is frozen too');
       expect(owned).not.toContain('main key');
     }
-    // Catches: "gives nothing away" about a wallet whose keeper obeys its passkey and not us.
+    // Catches: "frozen too" about a wallet whose keeper obeys its passkey and not us.
     for (const wallets of [opens('passkey'), undefined])
       for (const more of [{}, { everyday: null, key: 'wallet' }] as const) {
         const { runs, decide } = leftOf({ kept: known([one(more)]), wallets }, true);
         const { more: said } = [...runs, ...decide].find(({ id }) => id === 'kept 0xacc')!;
-        expect(said).toMatch(/hoever has the passkey or the key of/);
-        expect(said).not.toContain('gives nothing away');
+        expect(said).toMatch(/nyone with the passkey or key of/);
+        expect(said).not.toContain('frozen too');
       }
     const own = (frozen: boolean) =>
       leftOf({ wallets: opens('passkey') }, frozen).runs.map(({ id, more: said }) => [id, said.split('. ')[1]]);

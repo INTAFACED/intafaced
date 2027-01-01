@@ -222,7 +222,7 @@ describe('a change to the account', () => {
     expect(ask.good).toEqual(['authenticator']);
     expect(own.sent).toEqual([]);
     const said = await own.prove(ask, { with: 'authenticator', code: '111111' });
-    expect(said).toEqual({ result: 'done', words: `The wait has begun. The lock ends ${lockEnds(Date.parse(until))}.` });
+    expect(said).toEqual({ result: 'done', words: `The waiting period has started. The lock ends ${lockEnds(Date.parse(until))}.` });
     const [begun, , sent] = own.sent,
       { clientRequestId } = sent!.input;
     expect(begun!.input).toMatchObject({
