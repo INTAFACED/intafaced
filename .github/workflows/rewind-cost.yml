@@ -1,24 +1,59 @@
 name: Rewind cost
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'tooling/beta/beta-rewind-cost.mjs'
-      - '.github/workflows/rewind-cost.yml'
 permissions:
   contents: read
 jobs:
-  measure:
-    name: Rewind cost in Chromium
+  try:
+    name: ${{ matrix.what }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        what:
+          [
+            add 0,
+            add 200,
+            add 8200,
+            launch 8200,
+            told clean,
+            told harmless,
+            told harmless main,
+            told wrong,
+            told wrong main,
+          ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - run: pnpm install --frozen-lockfile --ignore-scripts --filter .
-      - run: node tooling/beta/beta-rewind-cost.mjs
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/node-modules
+      - env:
+          WHAT: ${{ matrix.what }}
+        run: |
+          node_modules/.bin/turbo run build --filter=@intafaced/customer^... --output-logs=errors-only | tail -4
+          N=apps/customer/src/next
+          case "$WHAT" in
+            *' main') git show origin/main:$N/laws-told.test.tsx > $N/laws-told.test.tsx ;;
+          esac
+          case "$WHAT" in
+            'told harmless'*)
+              sed -i 's/<Fact name="Free to use after">/<Fact name="Paid back">–<\/Fact><Fact name="Left to use after">/' $N/ui/phone/forms.tsx ;;
+            'told wrong'*)
+              sed -i 's/<Fact name="Free to use after">{v ? gets(v.after.free)/<Fact name="Bonus">$0.00<\/Fact><Fact name="Free to use after">{v ? gets(v.before.free)/' $N/ui/phone/forms.tsx
+              sed -i '/<Fact name="Free to use">/,/<\/Fact>/c <Fact name="Free to use">–</Fact>' $N/ui/phone/forms.tsx ;;
+            add*|launch*)
+              node -e 'const fs=require("fs"),c=require("crypto");const f=process.argv[1],n=+process.argv[2];if(n){const w=c.createHash("shake256",{outputLength:Math.ceil(n*3/4)}).update("x").digest("base64");fs.appendFileSync(f,`\n(globalThis as Record<string, unknown>).planted = "${w}";\n`)}' $N/ui/desk/index.tsx ${WHAT#* } ;;
+          esac
+          git diff -U0 | cut -c1-200 | head -40
+          case "$WHAT" in
+            told*) cd apps/customer; node_modules/.bin/vitest run src/next/laws-told.test.tsx | grep -vE '^$' | cut -c1-260 | tail -70 ;;
+            add*) node apps/customer/deployment/first-files.mjs --against HEAD ;;
+            launch*)
+              cd apps/customer; node_modules/.bin/vite build --logLevel error
+              echo BUILDING; node --test deployment/first-files.node-test.mjs || true
+              sed -i "s/PHASE = 'building'/PHASE = 'launch'/" ../../tooling/ci/phase.mjs
+              echo LAUNCH; node --test deployment/first-files.node-test.mjs ;;
+          esac
