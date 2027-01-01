@@ -355,8 +355,8 @@ const who: Live<Who> = derive((get): Known<Who> => {
         ...now,
         value: {
           ...now.value,
-          blocked: wallets.length > 0 ? 'Say which wallet you trade with.' : 'You have no wallet yet.',
-          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Make your wallet', wallet: true, start: () => take(connect) },
+          blocked: wallets.length > 0 ? 'Choose a wallet for trading.' : 'You have no wallet yet.',
+          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Create a wallet', wallet: true, start: () => take(connect) },
         },
       };
     }

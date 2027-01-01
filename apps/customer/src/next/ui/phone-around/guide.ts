@@ -58,7 +58,7 @@ const FOUR = [
   ['GOLD', 'Gold', 'Metal'],
   ['CL', 'US Oil', 'Energy'],
 ] as const;
-const hello = `<section class="pa-hello">${MARK}<h1>Welcome to INTAFACED</h1><p>Trade crypto, US stocks, gold and oil.</p><div class="four">${FOUR.map(
+const hello = `<section class="pa-hello">${MARK}<h1>Welcome to INTAFACED</h1><p>Trade futures on crypto, US stocks, gold and oil.</p><div class="four">${FOUR.map(
   ([id, name, kind]) =>
     `<div class="pa-row" data-id="${id}">${face(id)}<div><b>${name}</b><small>${id}</small></div><span></span><div class="end"><small>${kind}</small></div></div>`,
 ).join(

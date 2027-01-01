@@ -157,7 +157,7 @@ function Card({ person }: { person: Mine }): JSX.Element {
         )}
         <div className="wl-in">
           <h1 id={title}>
-            {now.key ? 'Its key' : it && !it.made && !it.used && !('no' in it.make) ? 'A wallet of your own' : 'Your wallet'}
+            {now.key ? 'Its key' : it && !it.made && !it.used && !('no' in it.make) ? 'Set up your wallet' : 'Your wallet'}
           </h1>
           {now.key ? (
             <Key of={now.key} words={now.said?.words ?? ''} kept={() => (now.key?.forget(), set(QUIET))} />
@@ -205,8 +205,8 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
           {!canMake
             ? 'No wallet is open. Choose the one you trade with.'
             : make.opens === 'passkey'
-              ? 'Your money lies in a wallet that only you can open. We can’t, and there are no secret words to lose.'
-              : 'What you trade with lies in a wallet of your own.'}
+              ? 'Create a passkey to open your wallet. We can’t open it for you. No recovery words to save.'
+              : 'Create a wallet for trading.'}
         </p>
       )}
       {address && (inUse?.ours ?? true) && made ? (
@@ -229,12 +229,10 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
             aria-disabled={busy || undefined}
             onClick={() => (busy ? undefined : void give({ do: 'make a wallet' }, 'make'))}
           >
-            {now.waits === 'make' ? (make.opens === 'passkey' ? 'Follow your browser…' : 'Making it…') : 'Make my wallet'}
+            {now.waits === 'make' ? (make.opens === 'passkey' ? 'Confirm in your browser…' : 'Creating wallet…') : 'Create wallet'}
           </button>
           <p className="wl-small">
-            {make.opens === 'passkey'
-              ? 'Your fingerprint, your face or this device’s code opens it.'
-              : 'It opens by itself wherever you sign in.'}
+            {make.opens === 'passkey' ? 'Confirm with your fingerprint, face or device PIN.' : 'This wallet opens when you sign in.'}
           </p>
         </>
       ) : null}
@@ -243,7 +241,7 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
           {now.said.words}
         </p>
       ) : null}
-      <h2>{inUse || made ? 'Trade from another one' : canMake ? 'Or use the one you have' : 'In this browser'}</h2>
+      <h2>{inUse || made ? 'Switch wallets' : canMake ? 'Connect an existing wallet' : 'In this browser'}</h2>
       {others.length > 0 ? (
         <ul>
           {others.map((one) => (
@@ -251,8 +249,8 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
               key={one.id}
               face={one.picture ? <img src={one.picture} alt="" /> : <Mark of="wallet" />}
               name={one.name}
-              {...(one.ours ? { more: 'the one we made with you' } : {})}
-              end={now.waits === one.id ? 'Say yes there…' : 'Use it'}
+              {...(one.ours ? { more: 'INTAFACED wallet' } : {})}
+              end={now.waits === one.id ? 'Confirm in wallet…' : 'Connect'}
               press={() => pick(one.id)}
               off={busy && (now.waits === one.id || now.waits === 'make')}
             />
@@ -264,7 +262,9 @@ function Said({ it, now, give, shut }: { it: Wallets; now: Now; give: Give; shut
           {phone ? PHONE : 'open this page in the browser where it is installed'}.
         </p>
       )}
-      {address && others.length > 0 ? <p className="wl-small wl-foot">Every room then shows what lies in that one.</p> : null}
+      {address && others.length > 0 ? (
+        <p className="wl-small wl-foot">Switching wallets changes the balances and positions you see.</p>
+      ) : null}
     </>
   );
 }
@@ -288,10 +288,10 @@ function Address({
     <div className="wl-one">
       <span>
         <b>{name}</b>
-        <small>{open ? 'you trade from it' : asked ? '' : 'not open in this tab'}</small>
+        <small>{open ? 'Trading wallet' : asked ? '' : 'Disconnected in this tab'}</small>
         {press && !asked ? (
           <button type="button" className="press" onClick={press}>
-            Open it
+            Open wallet
           </button>
         ) : null}
         <button
@@ -300,7 +300,7 @@ function Address({
           onClick={() =>
             void navigator.clipboard.writeText(of).then(
               () => say('Copied'),
-              () => say('Copy it by hand'),
+              () => say('Select and copy the address'),
             )
           }
         >
@@ -333,17 +333,13 @@ function Ours({
     void give(order, waiting).then((answer) => {
       if (answer.result === 'done') shut();
     });
-  if (opens === 'sign-in')
-    return (
-      <p className="wl-small">It opens by itself wherever you sign in, so there is nothing to keep safe. What it holds isn’t real money.</p>
-    );
+  if (opens === 'sign-in') return <p className="wl-small">This wallet opens when you sign in. It holds simulated funds.</p>;
   return (
     <>
       {second !== null ? (
         <>
           <p className="wl-small">
-            You made it on {day(since)}, and only the passkey from then opens it. If that passkey isn’t on this device, trade from a new
-            wallet that needs none.
+            This wallet requires the passkey you created on {day(since)}. If you don’t have it here, you can create a separate wallet.
           </p>
           <button
             type="button"
@@ -353,7 +349,7 @@ function Ours({
             aria-disabled={busy || undefined}
             onClick={() => (busy ? undefined : then({ do: 'make a wallet', second: true }, 'second'))}
           >
-            {waits === 'second' ? 'Making it…' : 'Make one without a passkey'}
+            {waits === 'second' ? 'Creating wallet…' : 'Create wallet without a passkey'}
           </button>
           <button
             type="button"
@@ -361,14 +357,14 @@ function Ours({
             aria-disabled={busy || undefined}
             onClick={() => (busy ? undefined : then({ do: 'connect a wallet', id: second }, 'first'))}
           >
-            I have its passkey here
+            Use existing passkey
           </button>
-          <p className="wl-small">It opens by itself wherever you sign in. The one above stays yours, and stays on this card.</p>
+          <p className="wl-small">This wallet opens when you sign in. Your original wallet stays on this list.</p>
         </>
       ) : (
         <p className="wl-small">
-          Your passkey opens it, and nothing else does{keptBy ? `. ${keptBy} keeps it locked, and we never have its key` : ''}. On a new
-          device, take the passkey saved with your Apple or Google account, or point your phone at the code your browser shows.
+          Use your passkey to open this wallet.{keptBy ? ` ${keptBy} protects it. We never have its key.` : ''} On another device, use your
+          saved Apple or Google passkey or scan the browser’s QR code with your phone.
         </p>
       )}
       <Left of={made.left} />
@@ -381,7 +377,7 @@ function Ours({
                 face={<Mark of="finger" />}
                 name="Add a passkey"
                 more="this device, or a security key"
-                end={waits === 'passkey' ? 'Follow your browser…' : 'Add'}
+                end={waits === 'passkey' ? 'Confirm in your browser…' : 'Add'}
                 press={() => void give({ do: 'back up the wallet', with: 'second passkey' }, 'passkey')}
                 off={busy}
               />
@@ -391,7 +387,7 @@ function Ours({
                 face={<Mark of="key" />}
                 name="Write down its key"
                 more="shown once"
-                end={waits === 'key' ? 'Follow your browser…' : 'Show it'}
+                end={waits === 'key' ? 'Confirm in your browser…' : 'Show it'}
                 press={() => void give({ do: 'back up the wallet', with: 'key' }, 'key')}
                 off={busy}
               />
@@ -399,9 +395,7 @@ function Ours({
           </ul>
         </>
       ) : second !== null ? null : (
-        <p className="wl-small wl-heed">
-          There is no second way in yet. Keep this passkey: without it nobody can open your wallet, not even us.
-        </p>
+        <p className="wl-small wl-heed">This passkey is your only way in. Keep it safe. If you lose it, we can’t recover your wallet.</p>
       )}
     </>
   );

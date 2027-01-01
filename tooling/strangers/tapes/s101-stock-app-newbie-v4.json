@@ -68,7 +68,7 @@
       "step": 6,
       "stage": "signIn",
       "action": "click_text",
-      "text": "Try an idea",
+      "text": "Position size",
       "index": 0,
       "screenChanged": true,
       "alertsAfter": []

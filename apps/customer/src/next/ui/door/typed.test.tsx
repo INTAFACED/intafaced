@@ -26,7 +26,7 @@ const about = (email: string): Door => ({
     { code: 'ID', name: 'Indonesia' },
   ],
   here: 'ID',
-  password: 'Take 12 characters or more.',
+  password: 'Use at least 12 characters.',
   minAge: null,
   invite: null,
 });

@@ -1,2 +1,4 @@
-/** What a visitor is asked first. The frame that stands before the app is here (`frame/rooms.ts`) says it with the same words. */
+export const MARKETS = 'Trade futures on crypto, US stocks, gold and oil.';
+export const CALCULATOR = 'Position size';
+/** The frame and Home ask the same question. */
 export const MOVE = 'What could a 5% move cost you?';

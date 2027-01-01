@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { PUBLIC_ACCOUNT } from '../first-words.ts';
 import { alsoNow } from '../also.ts';
 import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
 import { dayOf } from '../day.ts';
@@ -1029,7 +1030,7 @@ function nothingYet(s: Seen, text: string): Row | null {
   if (s.plug.waits?.look(text, s.here)?.act) return null;
   return {
     id: 'question',
-    title: 'You have no trades here yet. Borrow a public account on Home, or sign in.',
+    title: `You have no trades here yet. ${PUBLIC_ACCOUNT} on Home, or sign in.`,
     note: '',
     word: null,
     thing: { is: 'step' },

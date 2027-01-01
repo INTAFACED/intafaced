@@ -1,3 +1,4 @@
+import { CALCULATOR } from './words.ts';
 import { Percent } from './percent.tsx';
 import { Candles } from '../glass/candles.tsx';
 import { PhoneCandles } from '../phone/candles.tsx';
@@ -154,7 +155,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
   return (
     <div className="ft-risk">
       <div className="ft-row">
-        <h2>Try an idea</h2>
+        <h2>{CALCULATOR}</h2>
         <Choose coin={coin} change={select} />
         <Sides side={side} change={flip} />
       </div>
@@ -220,7 +221,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
         </small>
         <button type="button" className="ft-query" disabled={!good} onClick={() => showLine(plug, query)}>
           <span>{good ? typed : own === null ? 'Reading your balance…' : 'Enter an amount'}</span>
-          <b>See it ↗</b>
+          <b>View order ↗</b>
         </button>
       </div>
     </div>

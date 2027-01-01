@@ -14,7 +14,7 @@ import { asksFor, holds, types, type Held } from './held';
 const AHEAD = 'around-ahead',
   HERE = 'intafaced.next.around.at';
 
-const HELLO = `<img src="/brand/mark-small.svg" alt="" draggable="false"><h1>Welcome to INTAFACED</h1><p>One trading desk for crypto, US stocks, gold and oil.</p><button type="button" class="ar-button"><span>Get started</span></button><button type="button" class="ar-quiet">Skip</button>`;
+const HELLO = `<img src="/brand/mark-small.svg" alt="" draggable="false"><h1>Welcome to INTAFACED</h1><p>Trade futures on crypto, US stocks, gold and oil.</p><button type="button" class="ar-button"><span>Watch the tour</span></button><button type="button" class="ar-quiet">Skip</button>`;
 
 /** The window's own size, as `index.tsx` has it. */
 export const largest = (): number =>

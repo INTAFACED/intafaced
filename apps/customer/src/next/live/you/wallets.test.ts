@@ -102,9 +102,14 @@ it('makes one, opens it, and says when the answer was lost instead of that nothi
   expect(at.opened).toBe(1);
   at.made = { status: 'refused', provider: PROVIDER, failure: { ok: false, reason: 'uncertain', message: '' } };
   const lost = await order({ do: 'make a wallet' });
-  expect(lost).toMatchObject({ result: 'refused', words: expect.stringContaining('may have been made') });
+  expect(lost).toMatchObject({ result: 'refused', words: expect.stringContaining('may have been created') });
   at.made = { status: 'no_passkey', provider: PROVIDER, failure: 'passkey' };
-  expect(await order({ do: 'make a wallet' })).toMatchObject({ words: expect.stringContaining('no wallet yet') });
+  expect(await order({ do: 'make a wallet' })).toMatchObject({ words: expect.stringContaining('No wallet was created') });
+  at.made = { status: 'no_passkey', provider: PROVIDER, failure: 'in_doubt' };
+  expect(await order({ do: 'make a wallet' })).toMatchObject({
+    result: 'refused',
+    words: 'Passkey setup unconfirmed. No wallet was created. Try again.',
+  });
   expect(at.opened).toBe(1);
 });
 
@@ -119,7 +124,7 @@ it('makes a second wallet only where one is offered, connects it and opens it', 
   at.second = { ok: false, reason: 'uncertain', message: '' };
   expect(await order({ do: 'make a wallet', second: true })).toMatchObject({
     result: 'refused',
-    words: expect.stringContaining('may have been made'),
+    words: expect.stringContaining('may have been created'),
   });
   expect(at.openedSecond).toBe(1);
 });

@@ -34,7 +34,7 @@ async function signUp(page, person) {
   await page.locator('select[name="country"]').selectOption('DE');
   await page.getByRole('radio', { name: 'No', exact: true }).check({ force: true });
   await page.getByLabel('Choose a password', { exact: true }).fill(person.password);
-  await page.getByRole('button', { name: 'Open my account', exact: true }).click();
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await page.waitForURL((url) => !/register|login/.test(url.pathname), wait);
 }
 

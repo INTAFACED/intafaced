@@ -93,7 +93,7 @@ function Name({
               ? 'Freezing the account signed out every device. Sign in to continue.'
               : link
                 ? 'Sign in to open your payment link.'
-                : 'Sign in with a code instead of a password.'}
+                : 'We’ll email you a sign-in code.'}
       </Head>
       <NameField
         value={name}
@@ -181,8 +181,8 @@ function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; li
           : link
             ? 'Create an account to open your payment link.'
             : brings
-              ? 'Trade the copy here. The original account stays read-only.'
-              : 'Enter your email to get a verification code.'}
+              ? 'Trade on a copy. Your Hyperliquid account stays read-only.'
+              : 'We’ll send a code to this email.'}
       </Head>
       <NameField
         label="Email"
@@ -201,16 +201,16 @@ function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; li
       <ol className="dr-path">
         <li>
           <Icon of="mail" />
-          <b>Verify email</b> Enter the code we send you.
+          <b>Verify email</b> Enter the 6-digit code.
         </li>
         <li>
           <Icon of="person" />
           <b>About you</b>
-          <span>Enter your full name, date of birth, nationality, country and US person status. Choose a password.</span>
+          <span>If asked, enter your personal details and choose a password.</span>
         </li>
         <li>
           <Icon of="wallet" />
-          <b>Your wallet</b> We can’t open your wallet.
+          <b>Your wallet</b> Use a new wallet or connect your own.
         </li>
       </ol>
       <footer>
@@ -250,7 +250,7 @@ function Code({
             If <b>{at.sentTo}</b> has an account, we sent a code to the registered email.
           </>
         )}{' '}
-        The code expires at {hour(at.until)}.
+        Expires at {hour(at.until)}.
       </Head>
       <Digits
         label="6-digit code"
@@ -265,12 +265,12 @@ function Code({
       />
       <Refusal no={no} />
       <Main busy={busy} off={code.length < 6}>
-        {busy ? 'Checking…' : fresh ? 'Go on' : 'Sign in'}
+        {busy ? 'Checking…' : fresh ? 'Verify email' : 'Sign in'}
       </Main>
       <footer>
         <Again from={at.againAt} waits={waits === 'send it again'} give={() => void give({ do: 'send it again' })} />
         <button type="button" className="dr-text" onClick={() => void enter({ do: 'step back' })}>
-          Another address
+          {fresh ? 'Change email' : 'Back to sign in'}
         </button>
       </footer>
     </form>
@@ -498,9 +498,7 @@ export function Step({
     default:
       return (
         <form className="dr-soon" onSubmit={submit(() => void enter({ do: 'step back' }))}>
-          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>
-            {(at.at === 'outside' && at.said) || 'One moment. If you are known here already, there is nothing to type.'}
-          </Head>
+          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>{(at.at === 'outside' && at.said) || 'Checking sign-in…'}</Head>
           <button type="submit" className="press quiet">
             {part === 'new' ? 'Use your email' : 'Sign in another way'}
           </button>

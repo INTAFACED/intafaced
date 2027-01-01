@@ -64,7 +64,7 @@ import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { CAN } from './can';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
-import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
+import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
 import { disableOtherDevices, disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
@@ -90,10 +90,10 @@ const RECOVERS: ReadonlySet<string> = new Set(['identity.step_up.totp_replace', 
 /** The service knows the person, and refuses the password they chose. */
 const NOT_GOOD: ReadonlySet<string> = new Set(['auth.password_policy', 'auth.password_breached', 'auth.password_unchanged']);
 const PASSWORD = {
-  tooShort: 'Take 12 characters or more.',
-  tooLong: 'That is too long. 72 letters are the most.',
-  repeated: 'That is one letter again and again. Take something harder.',
-  mismatch: 'The two are not the same.',
+  tooShort: SIGN_IN_COPY.minimum,
+  tooLong: 'Password too long. Use up to 72 bytes. Some characters count as several bytes.',
+  repeated: 'Use more than one distinct character.',
+  mismatch: 'Passwords don’t match.',
 } as const;
 
 export interface OrdersDeps {

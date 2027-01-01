@@ -325,16 +325,14 @@ function namesOtherAddress(input, token, own) {
   });
 }
 
-const OWN_FIRST = 'the email you signed in to the beta with (its code is filled in for you)';
+const OWN_FIRST = 'your beta login email. The app fills in the code automatically.';
+const mailboxHelp = (token) =>
+  `For ${token}.1@${TEST_DOMAIN} or another alias, check ${MAILBOX_URL} for codes and links. Other addresses won’t work.`;
 const REFUSAL_COPY = {
-  'sign-up': (token) =>
-    `On the beta, sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  code: (token) =>
-    `On the beta, sign in or sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  'sign-in': (token) =>
-    `On the beta, sign in with ${OWN_FIRST}, your handle, or the address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes arrive in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
-  other: (token) =>
-    `On the beta, use ${OWN_FIRST} or the address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes and links arrive in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
+  'sign-up': (token) => `Sign up with ${OWN_FIRST} ${mailboxHelp(token)}`,
+  code: (token) => `Sign in or sign up with ${OWN_FIRST} ${mailboxHelp(token)}`,
+  'sign-in': (token) => `Sign in with your handle or your beta login email. ${mailboxHelp(token)}`,
+  other: (token) => `Use your beta login email. ${mailboxHelp(token)}`,
 };
 
 function addressRefusal(calls, text, token, own = null) {
