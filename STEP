@@ -1,3 +1,4 @@
-const b = page.getByRole('button',{name:/Move \$47\.57 to wallet/}); await b.dblclick(); const t0=Date.now(); let was='';
-for(let i=0;i<32;i++){ await page.waitForTimeout(900); const s=(await say(page,20000)); const m=(s.match(/(No, don’t ask again|Add money) \/ (.{0,260}?) \/ What trading costs/)||[])[2]||''; if(m!==was){print(((Date.now()-t0)/1000).toFixed(0)+'s', m); was=m;} if(/Arrived|In your wallet now|arrived/.test(m)) break; }
-await t.snap('pressed'); const s=await say(page,20000); print('SPEND', s.match(/You can spend.{0,170}/)?.[0]); print('TRANSFERS', s.match(/Recent transfers.{0,330}/)?.[0]);
+globalThis.ph = await home('phone'); await ph.page.goto(new URL(page.url()).origin+'/money'); await ph.page.waitForTimeout(5000); const s=await say(ph.page,20000); print('PHONE', s.match(/You can spend.{0,160}/)?.[0]); print('ready again?', /is ready/.test(s)); await ph.snap('after');
+await page.reload(); await page.waitForTimeout(5000); print('laptop ready again?', /is ready/.test(await say(page,20000)));
+await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await page.waitForTimeout(1800); print('SHEET', await sh(900)); await t.snap('sheet-after'); await S.getByRole('button',{name:'Close'}).click();
+await kit.clock('2027-01-15T00:03:00Z'); await page.goto(new URL(page.url()).origin+'/money'); await page.waitForTimeout(14000); print('next Friday ready?', /is ready/.test(await say(page,20000)));
