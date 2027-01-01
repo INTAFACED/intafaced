@@ -1,9 +1,6 @@
 const x = F.H;
-await x.page.getByRole('button', { name: 'Claim account' }).last().click(); await x.page.waitForTimeout(6000);
-const pre = (await sheet(x, 'People you help\n')).slice(0, 900);
-const h = x.page.getByRole('button', { name: /^Hold/ }); if (await h.count()) await hold(x, /^Hold/);
-await x.page.waitForTimeout(18000);
-await x.snap('heir-claimed');
-await P.page.goto(APP + '/uc/account?kept=protect'); await P.page.waitForTimeout(8000);
-await P.snap('owner-heir-claim');
-return { pre, heir: (await sheet(x, 'People you help\n')).slice(0, 600), owner: (await sheet(P)).slice(0, 500), at: new Date().toISOString() };
+await auth(x);
+await x.page.goto(hlink); await x.page.waitForTimeout(10000);
+await x.snap('heir-can-take');
+const btns = (await x.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-6).map((s) => s.replace(/\n/g, ' ').slice(0, 60));
+return { heir: (await sheet(x, 'People you help\n')).slice(0, 900), btns };
