@@ -102,7 +102,11 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
       await expect(protectedSale).toHaveCount(1, wait);
       await expect(protectedSale).toContainText(dollars(toUnits(fee.locked)));
       await expect(protectedSale).toContainText(size);
-      await expect(money.getByRole('button', { name: /^Can leave now/ })).toContainText(dollars(wholeCents(toUnits(account.withdrawable))));
+      // This exchange never says whether there is a loan, so nobody can tell what the trades can spare. Then the amount is called what it is.
+      await expect(money.getByRole('button', { name: /^Exchange limit/ })).toContainText(
+        dollars(wholeCents(toUnits(account.withdrawable))),
+        wait,
+      );
     } else {
       await expect(line).toHaveCount(0);
       await expect(listed).toHaveCount(0);
