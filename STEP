@@ -1,7 +1,5 @@
 t = await open('phone'); const pg=t.page;
-await pg.keyboard.press('Escape'); await pg.waitForTimeout(500);
-await pg.reload(); await pg.waitForTimeout(5000);
-await t.go('/markets'); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:'Close this page'}).click(); await pg.waitForTimeout(1500);
 await pg.getByText('Ethereum').first().click(); await pg.waitForTimeout(2500);
 await t.snap('p-eth');
 return (await kit.pressable(pg)).slice(0,900);
