@@ -10,10 +10,11 @@ fi
 A=$(cat "$here/address"); S=(-i "$key" -p "$port" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$here/known_hosts" -o ConnectTimeout=8 -o ServerAliveInterval=20 -o BatchMode=yes "$user@$A")
 up=; for i in $(seq 40); do ssh "${S[@]}" true 2>/dev/null && { up=1; break; }; sleep 5; done; [ -n "$up" ] || { step "no answer over SSH"; exit 1; }
 step "server answers"
-tar -C "$here" -cf - setup.sh disk.sh app.sh app-check.sh walk.sh steady.sh cpu.sh | ssh "${S[@]}" 'mkdir -p ~/s && tar -C ~/s -xf -'
+tar -C "$here" -cf - setup.sh disk.sh app.sh app-check.sh walk.sh steady.sh cpu.sh speed.mjs | ssh "${S[@]}" 'mkdir -p ~/s && tar -C ~/s -xf -'
 step "setup";          ssh "${S[@]}" 'bash ~/s/setup.sh' 2>&1 | tail -5 | tee -a "$log"
 step "saving and database"; ssh "${S[@]}" 'bash ~/s/disk.sh' | tee -a "$log"
 [ -n "${NO_GEEKBENCH:-}" ] || { step "processor speed"; ssh "${S[@]}" 'bash ~/s/cpu.sh' | tee -a "$log" || step "processor test gave no score"; }
+step "our own speed number"; ssh "${S[@]}" '~/stack-bin/node/bin/node ~/s/speed.mjs' | tee -a "$log"
 step "the app";        ssh "${S[@]}" 'bash ~/s/app.sh && bash ~/s/app-check.sh' | tee -a "$log"
 step "a test visitor trades"; ssh "${S[@]}" 'bash ~/s/walk.sh' | grep -E '✓|✘|passed|failed|walk ended' | tee -a "$log"
 step "first steady line"; ssh "${S[@]}" 'bash ~/s/steady.sh' | tee -a "$log"

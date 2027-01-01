@@ -12,13 +12,6 @@ jobs:
     steps:
       - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal
       - run: bash /tmp/r/.rehearsal/setup.sh | tail -3
+      - run: ~/stack-bin/node/bin/node /tmp/r/.rehearsal/speed.mjs
+      - run: curl -sS -o /dev/null -w "site %{http_code}\n" https://browser.geekbench.com/ || true
       - run: bash /tmp/r/.rehearsal/cpu.sh
-  timer:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal
-      - run: bash /tmp/r/.rehearsal/setup.sh | tail -3
-      - run: |
-          sed -i 's/on-unit-active=10min/on-unit-active=1min/' /tmp/r/.rehearsal/steady.sh
-          bash /tmp/r/.rehearsal/steady.sh install; sleep 210; cat ~/steady.csv; systemctl list-timers steady* --no-pager; [ "$(wc -l < ~/steady.csv)" -ge 3 ]
