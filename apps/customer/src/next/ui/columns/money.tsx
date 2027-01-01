@@ -1,4 +1,5 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
+import { TestMoney } from '../rooms/test-money.tsx';
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
@@ -568,6 +569,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
           />
         ))}
         <Part name="The sum" />
+        {m.bankDelivery?.currency === 'IDR' ? <TestMoney /> : null}
         {moveAmounts(m).map(([name, value]) => (
           <Fact key={name} name={name}>
             {value ?? 'Not known'}

@@ -1,5 +1,7 @@
 /** Read a merchant's sticker locally. Never visit a URL, trust a display name
  * as a verified payee, or infer acceptance from a network's identifier. */
+const QRIS = 'ID.CO.QRIS.WWW';
+const TIP = ['55', '56', '57'];
 const schemes = [
   ['QRIS', 'ID', '360', 'IDR', /^ID\.CO\.QRIS\.WWW$|^ID\.CO\.QRIS$|^ID\.CO\.QRIS\.NSICCS$/],
   ['Pix', 'BR', '986', 'BRL', /^BR\.GOV\.BCB\.PIX$/],
@@ -69,7 +71,8 @@ function upi(text: string) {
 function account(data: string) {
   const template = fields(data);
   const gui = template?.get('00')?.toUpperCase();
-  if (!template || !gui || !template.has('01') || !data.startsWith('00')) return null;
+  // The national QRIS account has its number in 02, and no 01.
+  if (!template || !gui || !data.startsWith('00') || !(template.has('01') || (gui === QRIS && template.has('02')))) return null;
   const identifiers: string[] = [];
   for (const [tag, value] of template) {
     if (tag === '00') continue;
@@ -77,6 +80,14 @@ function account(data: string) {
     identifiers.push(value);
   }
   return { gui, identifiers };
+}
+
+/** A till may ask for a tip (01), or add a service charge of so much (02, in 56) or so many percent (03, in 57). */
+function tipReads(top: Map<string, string>): boolean {
+  const [way, fixed, percent] = [top.get('55'), top.get('56'), top.get('57')];
+  if (way === '02') return percent === undefined && /^(?!0+(?:\.0+)?$)\d{1,13}(?:\.\d{1,2})?$/.test(fixed ?? '');
+  if (way === '03') return fixed === undefined && /^(?!0+(?:\.0+)?$)\d{1,2}(?:\.\d{1,2})?$/.test(percent ?? '');
+  return (way === undefined || way === '01') && fixed === undefined && percent === undefined;
 }
 
 export function readShop(text: string): ScannedShop | null {
@@ -90,10 +101,10 @@ export function readShop(text: string): ScannedShop | null {
   )
     return null;
   const top = fields(text);
-  if (!top || top.get('63') !== text.slice(-4) || (top.has('01') && top.get('01') !== '11')) return null;
+  if (!top || top.get('63') !== text.slice(-4) || !['11', '12', undefined].includes(top.get('01'))) return null;
   const accounts: { tag: string; gui: string; identifiers: string[] }[] = [];
   for (const [tag, data] of top) {
-    if (['00', '01', '52', '53', '54', '58', '59', '60', '61', '63'].includes(tag)) continue;
+    if (['00', '01', '52', '53', '54', '58', '59', '60', '61', '62', '63'].includes(tag) || TIP.includes(tag)) continue;
     if (tag < '26' || tag > '51') return null;
     const parsed = account(data);
     if (!parsed) return null;
@@ -103,19 +114,24 @@ export function readShop(text: string): ScannedShop | null {
   if (!primary) return null;
   const scheme = schemes.find(([, country, iso, , match]) => country === top.get('58') && iso === top.get('53') && match.test(primary.gui));
   if (!scheme || (scheme[0] === 'Pix' && primary.identifiers.length !== 1)) return null;
-  // A QRIS sticker can pair a national identifier with one domestic acquirer.
-  const second = accounts.find((a) => a !== primary);
+  // A till writes a new code for every bill, with its number and its price. Of the others only what stands on a sticker is read.
   if (
-    second &&
-    (accounts.length !== 2 ||
-      primary.tag !== '51' ||
-      scheme[0] !== 'QRIS' ||
-      !/^ID\.[A-Z0-9.]+$/.test(second.gui) ||
-      schemes[0][4].test(second.gui))
+    (TIP.some((tag) => top.has(tag)) && !(scheme[0] === 'QRIS' && tipReads(top))) ||
+    (top.has('62') && (scheme[0] !== 'QRIS' || !fields(top.get('62') ?? ''))) ||
+    (top.get('01') === '12' && !(scheme[0] === 'QRIS' && top.has('54')))
   )
     return null;
-  const recipient = second
-    ? [primary, second].map((a) => a.gui + ' ' + a.identifiers.join(' / ')).join(' · ')
+  // A QRIS sticker names the shop once for the whole country, in 51, and next to it every firm that may collect for it. All of them are kept.
+  const others = accounts.filter((a) => a !== primary);
+  if (
+    others.length &&
+    (primary.tag !== '51' ||
+      scheme[0] !== 'QRIS' ||
+      others.some((a) => a.tag > '45' || !/^ID\.[A-Z0-9.]+$/.test(a.gui) || schemes[0][4].test(a.gui)))
+  )
+    return null;
+  const recipient = others.length
+    ? [primary, ...others].map((a) => a.gui + ' ' + a.identifiers.join(' / ')).join(' · ')
     : primary.identifiers.join(' / ');
   return shop({ scheme: scheme[0], currency: scheme[3], recipient }, [top.get('59'), top.get('54')]);
 }

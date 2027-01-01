@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { bankBook } from './bank-book.mjs';
+import { isSilent } from './shops.mjs';
 
 const env = process.env;
 if (!['dev', 'test'].includes(env.APP_ENV) || env.RAIL_BANK !== 'stand-in' || env.LOCAL_STACK_PUBLIC_ORIGIN)
@@ -50,8 +51,8 @@ async function handle(req, res) {
   }
   const result = book.request(q);
   if (!result) return send(res, 400, {});
-  if (q.op === 'submit' && q.ref === drop) {
-    drop = null;
+  if (q.op === 'submit' && (q.ref === drop || isSilent(q.token))) {
+    if (q.ref === drop) drop = null;
     res.destroy();
     return;
   }

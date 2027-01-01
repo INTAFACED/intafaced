@@ -24,6 +24,8 @@ export interface Begins {
   people(asked: PayAsked): void;
   address(to: string, amount?: string): void;
   bill(id: string): void;
+  /** The code at an Indonesian till, as it was scanned. */
+  shop(code: string | null): void;
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
   bring(page: Page): void;
 }
@@ -156,8 +158,11 @@ export function Line({
     /** A bill that came whole needs no second press: opening it pays nothing. */
     type = (next: string): void => {
       const is = meantBy(next, engine);
-      put(is.is === 'bill' ? '' : next);
+      // So does a shop's code: its price and who it pays are read next.
+      const shop = is.is === 'shop' && is.code?.scheme === 'QRIS';
+      put(is.is === 'bill' || shop ? '' : next);
       if (is.is === 'bill') begins.bill(is.id);
+      if (shop) begins.shop(next.trim());
     },
     [camera, look] = useState(false),
     sale = useSale(),
@@ -402,6 +407,11 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
       {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
           Pay now or on the due date.
+        </Go>
+      ) : null}
+      {home?.directory.length && !home.unavailable ? (
+        <Go press={() => begins.shop(null)} face={mark('wallet')} title="Pay a shop in Indonesia">
+          Scan its QRIS code. You pay in dollars, the shop gets rupiah.
         </Go>
       ) : null}
       {hasTill && leave ? (

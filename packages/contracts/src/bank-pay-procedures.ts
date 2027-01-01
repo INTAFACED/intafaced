@@ -24,6 +24,8 @@ const order = price.extend({
   invoiceDueDay: z.iso.date().optional(),
   repeatedFrom: id.optional(),
   billLabel: z.string().optional(),
+  // The name of a shop that was paid at its till.
+  shop: z.string().optional(),
   leftMs: z.string().optional(),
   arrivedMs: z.string().optional(),
   reference: z.string().optional(),
@@ -90,6 +92,42 @@ export const BANK_PAY_SAVE = defineProcedure({
   ],
 });
 const dollars = z.string().regex(/^\d+(?:\.\d+)?$/);
+/** What a shop shows at its till. It is sent as it was scanned: who is paid and how much is read from it by the partner that pays. */
+const shopCode = z.string().regex(/^[\x20-\x7e]{20,512}$/);
+const sampleCode =
+  '00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004Ubud63042934';
+export const BANK_PAY_SHOP = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.shop',
+  path: 'bankPay.shop',
+  input: z.object({ code: shopCode }),
+  output: z.object({
+    // Null: nobody here can pay this shop.
+    shop: z
+      .object({
+        payee: id,
+        name: z.string(),
+        city: z.string(),
+        tail: z.string().length(4),
+        minor: unit.nullable(),
+        // One bill, which can be paid once. `taken`: somebody has. `paid`: this person's own payment of it.
+        once: z.boolean(),
+        taken: z.boolean(),
+        paid: id.nullable(),
+      })
+      .nullable(),
+  }),
+  samples: [
+    { verdict: 'accept', input: { code: sampleCode } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+export const BANK_PAY_SHOP_CODES = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.shopCodes',
+  path: 'bankPay.shopCodes',
+  output: z.array(z.object({ name: z.string(), about: z.string(), minor: unit.nullable(), code: shopCode })),
+});
 export const BANK_PAY_QUOTE = defineProcedure({
   ...read,
   name: 'bank.bankPay.quote',
@@ -129,6 +167,7 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     invoiceDueDay: z.iso.date().optional(),
     previousPayment: id.optional(),
     previousInvoice: z.union([id, z.literal('first')]).optional(),
+    shopCode: shopCode.optional(),
     billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),
     id,
