@@ -1,8 +1,6 @@
-print(await t.long('BTC', 1000));
-await page.goto(new URL('/trade/futures', page.url()).href);
-const form = page.getByRole('form', { name: /^Order for / });
-await form.getByText('Limit', { exact: true }).first().click({ timeout: 20000 });
-await form.getByLabel('Reduce only').check({ timeout: 20000 });
-await form.getByLabel('Post only').check();
+const form = page.locator('form.orderForm').first();
+await form.getByRole('button', { name: /^limit$/i }).or(page.getByRole('tab', { name: /^limit$/i })).or(page.locator('.ticket').getByText(/^limit$/i)).first().click({ timeout: 15000 });
+await form.getByText('Reduce only', { exact: true }).click({ timeout: 15000 });
+await form.getByText('Post only', { exact: true }).click({ timeout: 15000 });
 await t.snap('desk-ticket');
 print(await form.innerText());
