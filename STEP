@@ -1,0 +1,18 @@
+await t.both('/money');
+const phone = await home('phone');
+print('long', await phone.long('BTC', 1000, { stop: false }));
+await phone.go('/money'); await phone.page.waitForTimeout(2500);
+print('phone card', await phone.page.locator('.m-referral').count());
+await phone.page.getByRole('button', { name: 'No, don’t ask again' }).click(); await phone.page.waitForTimeout(1500);
+print('phone after no', await phone.page.locator('.m-referral').count());
+await t.go('/money'); await page.waitForTimeout(8000);
+print('laptop card after the phone’s no', await page.locator('.m-referral').count());
+print('close', await phone.close('BTC'));
+await phone.page.reload(); await phone.page.waitForTimeout(5000);
+print('phone after reload', await phone.page.locator('.m-referral').count());
+await page.reload(); await page.waitForTimeout(6000);
+print('laptop after reload', await page.locator('.m-referral').count());
+const got = [];
+page.on('response', async (r) => { if (/together|fills/.test(r.url())) { try { for (const m of (await r.text()).matchAll(/\{"fillId"[^{}]*\}/g)) got.push(m[0]); } catch {} } });
+await page.goto('about:blank'); await page.goto(kit.PUBLIC + '/activity'); await page.waitForTimeout(6000);
+for (const g of [...new Set(got)]) { const f = JSON.parse(g); print(f.symbol, f.side, f.price, f.amount, f.role, 'venue', f.venueFee, 'ours', f.builderFee); }
