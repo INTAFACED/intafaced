@@ -1,10 +1,5 @@
-globalThis.breakIt = false;
-await globalThis.cdp.send('Fetch.disable').catch(()=>{});
-await page.waitForTimeout(12000);
-await t.go('/money'); await page.waitForTimeout(4000);
-const grab = async () => { const s = await page.locator('body').innerText(); return (s.match(/You can spend[^\n]*\n[^\n]*\n\n[^\n]*|(Everything you have|What you had at[^\n]*)\n[^\n]*\n|Your wallet\nOnly you have the key\n[^\n]*|Savings\n[^\n]*/gi)||[]).join(' | ').replace(/\n+/g,' '); };
-const a = await grab();
-await t.snap('61-savings-back');
-await page.getByRole('button', { name: 'Pay somebody' }).click(); await page.waitForTimeout(3000);
-await t.snap('62-pay');
-return [a, await kit.pressable(page).then(s=>s.slice(-900))];
+await page.getByRole('textbox', { name: /They get/ }).fill('150');
+await page.getByRole('textbox', { name: /^To$/ }).fill(globalThis.who.handle);
+await page.waitForTimeout(5000);
+await t.snap('63-pay-150');
+return [await kit.pressable(page).then(s=>s.slice(-700)), (await page.locator('body').innerText()).slice(-900)];
