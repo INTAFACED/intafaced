@@ -43,7 +43,8 @@
     min-width: 150px;
   }
   & .m-lies {
-    min-width: 236px;
+    /* In the narrowest of these windows a little less, or they stick out of the box. */
+    min-width: min(236px, 31%);
     flex-basis: 280px;
   }
 }
