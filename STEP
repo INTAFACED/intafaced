@@ -1,5 +1,5 @@
-print(String(await t.long('OP', 40000, { leverage: 5, stop: 0.058, send: false })).slice(0,500));
-const p = t.page; await p.keyboard.press('Escape'); await p.waitForTimeout(2500);
-print((await p.locator('.spreadField').allInnerTexts()).join('|') || 'nothing'); await t.snap('l4-ticket-large');
-const ph = await home('phone'); await ph.page.waitForTimeout(3000);
-await ph.page.goto('https://app.local-test.invalid/trade/futures?symbol=OP-PERP'); await ph.page.waitForTimeout(6000); await ph.snap('l5-phone-op'); print((await ph.page.locator('button:visible').allInnerTexts()).slice(-14).join(' | '));
+const p = t.page; await p.locator('.spreadField input').first().click(); await p.waitForTimeout(3000);
+print('DESK', (await p.locator('.spreadField').allInnerTexts()).join('|') || 'nothing'); await t.snap('l4-ticket-large');
+const ph = await home('phone'); await ph.page.goto('https://app.local-test.invalid/trade/futures?symbol=OP-PERP'); await ph.page.waitForTimeout(6000);
+await ph.page.locator('button:visible',{hasText:/^Long$/}).last().click(); await ph.page.waitForTimeout(3000); await ph.snap('l5-phone-form'); print((await ph.page.locator('body').innerText()).slice(-700));
+print(await ph.page.evaluate(()=>[...document.querySelectorAll('input')].filter(i=>i.checkVisibility()).map(i=>i.getAttribute('aria-label')+'/'+i.placeholder+'/'+i.className).join(' ; ')));
