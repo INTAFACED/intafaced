@@ -2,13 +2,14 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
-import { keepsSays } from '../../../base/spend-day.ts';
+import { useSpendNow } from '../../../base/spend-now.ts';
 import { letThemGo, STOPPED } from '../../../base/stopped.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { ENGLISH, useSpeech, type Speech } from '../../../speech/speech.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { hadWords } from '../../columns/state.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
@@ -35,17 +36,20 @@ const NOTHING_YET = '\u00a0';
 /** The first figure of the room: what they can pay with now. What their limit for 24 hours keeps is named under it, and never counted in it. */
 export function Can(): JSX.Element {
   const plug = usePlug(),
-    all = useKnown(plug.spend?.now),
-    day = useKnown(plug.pay?.now)?.today,
-    frozen = useFreeze(plug);
-  if (!all) return <CanSend />;
-  const { now, today } = all,
-    limit = frozen === false ? keepsSays(all, day, canUse) : null;
+    now = useSpendNow(plug);
+  if (!now || now.is === 'unknown') return <CanSend />;
+  const limit = now.is === 'now' ? now.says(canUse) : null;
   return (
     <div className="py-can" aria-live="polite">
-      <h2>{limit === null ? 'You can spend' : 'You can spend now'}</h2>
-      <Sum>{frozen === null ? NOTHING_YET : canUse(frozen ? '0' : (today ?? now))}</Sum>
-      <p className="rk-note">{frozen === null ? NOTHING_YET : [frozen ? FROZEN : limit, splitSays(all)].filter(Boolean).join(' ')}</p>
+      <h2>
+        {now.is === 'late'
+          ? hadWords(now.at, 'You could spend')
+          : limit === null || (now.is === 'now' && now.held === 'frozen')
+            ? 'You can spend'
+            : 'You can spend now'}
+      </h2>
+      <Sum>{now.is === 'reading' ? NOTHING_YET : canUse(now.is === 'late' ? now.of.now : now.sum)}</Sum>
+      <p className="rk-note">{now.is === 'reading' ? NOTHING_YET : [limit, splitSays(now.of)].filter(Boolean).join(' ')}</p>
     </div>
   );
 }

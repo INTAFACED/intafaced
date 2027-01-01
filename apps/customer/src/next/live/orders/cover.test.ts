@@ -182,7 +182,7 @@ describe('an order that adds to a position with a stop', () => {
       'an exchange that would close it first',
       {},
       (x: Exchange) => void (x.state.ends = '48500'),
-      'The exchange would close this trade near 48,500, before your stop is reached.',
+      'The exchange would close this trade near 48,500, before your stop can fill.',
     ],
   ])('says why it can not go along, and sends the order as it was written: %s', async (_, over, change, why) => {
     const x = exchange();

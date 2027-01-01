@@ -22,6 +22,7 @@ import {
 import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Preview, Problem } from '../../plug';
 import { apartWords, downTo, getsCents, paysCents, sellsAll, unsoldStep } from '../moves/coin-figures';
+import { oursOn } from '../our-fee';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
 import { blank, CLOSED, feeUnread, onlyCancels, onlyCancelsWhy, OWN_RULE, PASSED, type Found, type Judged } from './rules';
@@ -257,7 +258,7 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
   const rate = rests ? market.makerFeeBps : market.takerFeeBps;
   const [venueBps, ownBps] = [
     rate.known ? dec(rate.value) : null,
-    side === 'buy' ? ZERO : (dec(sellsAtAgreed(f) ? ourWayOut(f) : status.builder?.feeBps) ?? ZERO),
+    side === 'buy' ? ZERO : (dec(sellsAtAgreed(f) ? ourWayOut(f, 'sale') : oursOn(status, 'sale')) ?? ZERO),
   ];
   const gross = mul(many, fills, side === 'buy' ? 'ceil' : 'floor');
   const fees = venueBps === null ? null : { venue: shareOf(side === 'buy' ? many : gross, venueBps), own: shareOf(gross, ownBps) };
