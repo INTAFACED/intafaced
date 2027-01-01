@@ -57,7 +57,9 @@ export default {
     });
     await part('The same coin on the phone', async () => {
       await visit(ph, '/home');
-      await ph.ask('coins up today');
+      const answer = await ph.ask('coins up more than 5%');
+      const less = (answer.match(/\+[\d.]+%/g) ?? []).filter((one) => units(one.slice(1, -1)) <= units('5'));
+      if (less.length) fail(`it also names what rose ${less.join(' ')}`);
       await proof(ph);
       await ph.page
         .getByRole('button', { name: /^Open / })
