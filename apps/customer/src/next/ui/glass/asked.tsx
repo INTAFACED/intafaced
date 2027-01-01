@@ -3,7 +3,7 @@
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { ownSpreads, ownTwaps } from '../../base/spread.ts';
+import { useScheduledOrders } from '../../base/use-scheduled-orders.ts';
 import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
@@ -179,8 +179,7 @@ export function useAskedTime(plug: Plug, text: string): object {
     comes = asksNext(t),
     open = asksOpen(t),
     schedules = comes || open || /\borders?\b/i.test(t),
-    local = useLive<unknown>(schedules ? (ownSpreads(plug) ?? NEVER) : NEVER),
-    timed = useLive<unknown>(schedules ? (ownTwaps(plug) ?? NEVER) : NEVER),
+    scheduled = useScheduledOrders(schedules ? plug : undefined),
     // An answer about what can hurt them that stays open hears at once that its sources can't be read any more.
     risk = asksRisk(t) || asksSafe(t) || asksToWalk(t) || EXPOSED.test(t) || comes,
     last = lastNamed(plug, t) !== null,
@@ -243,8 +242,7 @@ export function useAskedTime(plug: Plug, text: string): object {
   const all = [
     here,
     time,
-    timed,
-    local,
+    scheduled,
     trade,
     goes,
     stops,

@@ -283,8 +283,8 @@ export default {
   'A [limit order](order-types) that waits for its price has a lower rate than one that fills at once.':
     'Una [orden limit](order-types) que espera su precio tiene una tasa más baja que una que se ejecuta al momento.',
   'It holds two parts:': 'Tiene dos partes:',
-  'the exchange’s fee and ours. The app shows them as one figure.':
-    'la comisión del exchange y la nuestra. La app las muestra como una sola cifra.',
+  'the exchange’s fee and ours. A review shows them as one figure, the page Fees shows each.':
+    'la comisión del exchange y la nuestra. Una revisión las muestra como una sola cifra, la página Comisiones muestra cada una.',
   'A referral lowers the exchange’s part.': 'Un referido baja la parte del exchange.',
   'Once you have money to trade with, Money asks whether we may be named as yours. Your wallet signs the yes, and it can’t be changed later.':
     'Cuando tienes dinero para operar, Dinero pregunta si podemos figurar como tu referido. Tu billetera firma el sí, y no se puede cambiar después.',
@@ -302,8 +302,9 @@ export default {
   'Your rates': 'Tus tasas',
   'On a laptop, open Money and look at **What trading costs you**: one column for orders that fill at once, one for orders that wait.':
     'En un portátil, abre Dinero y mira **Lo que te cuesta operar**: una columna para las órdenes que se ejecutan al momento, otra para las que esperan.',
-  'In general': 'En general',
-  'Type `fees` in Search on Home.': 'Escribe `fees` en Buscar, en Inicio.',
+  'Every fee': 'Todas las comisiones',
+  'Type `fees` in Search: trading, your own wallet, trading groups and moving money, on one page.':
+    'Escribe `fees` en Buscar: operar, tu propia billetera, grupos de trading y mover dinero, en una página.',
   'Type `what did i pay in fees`. On the Desk, **History** has the fee of every fill, and **Funding** every payment.':
     'Escribe `what did i pay in fees`. En la Mesa, **Historial** tiene la comisión de cada ejecución, y **Funding** cada pago.',
   'There is a cost that isn’t a fee.': 'Hay un costo que no es una comisión.',

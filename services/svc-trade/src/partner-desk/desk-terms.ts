@@ -5,6 +5,7 @@ import {
   PARTNER_DESK_GROUP_BY_CODE,
   PARTNER_DESK_GROUP_OF_ACCOUNT,
   PARTNER_DESK_JOIN_FROM_APP,
+  PARTNER_DESK_LEADERS_PART,
   PARTNER_DESK_LEAVE_FROM_APP,
   PARTNER_DESK_PLACED_ELSEWHERE,
   PARTNER_DESK_TERMS_OF_ACCOUNT,
@@ -71,6 +72,8 @@ export interface DeskGroups {
   ofAccount(account: string): Promise<GroupInApp | null>;
   join(ask: { account: string; code: string; version: number; agreedMaxTenthsBp: number }): Promise<GroupInApp | null>;
   leave(ask: { account: string; code: string }): Promise<GroupInApp | null>;
+  /** The part of our fee that a leader gets where nothing else was agreed, out of 100,000. Null: it isn't set. */
+  leadersPart(): Promise<number | null>;
 }
 
 const codeIn = (detail: string): string | null => {
@@ -151,6 +154,21 @@ export function createPartnerDeskClient(options: {
           errorOf,
           fetcher: within(REPORT_MS),
         });
+      } catch (error) {
+        throw named(error);
+      }
+    },
+    async leadersPart() {
+      try {
+        return (
+          await callHttpRecord(PARTNER_DESK_LEADERS_PART, {
+            baseUrl: options.baseUrl,
+            input: {},
+            sign,
+            errorOf,
+            fetcher: within(REPORT_MS),
+          })
+        ).usual;
       } catch (error) {
         throw named(error);
       }

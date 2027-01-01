@@ -44,16 +44,29 @@ type Props = ScreenProps<ShopPart> & {
   ) => string;
   /** What a cashier's own link says behind its #. */ readonly hands?: string;
   /** What the owner alone has to see first, over every page of the shop. */ readonly first?: ReactNode;
+  /** What they sold and the shop's book doesn't have, beside the till and the book. Theirs alone too. */ readonly besides?: ReactNode;
 };
 /** What this browser knows of them before the shop has answered: a shop of their own, a shift in somebody's, or nothing. */
 type Before = '' | 'own' | 'works';
-export function ShopRoom({ engine, at, to, door, pane, plug, simple, first, link, hands }: Props): JSX.Element {
+export function ShopRoom({ engine, at, to, door, pane, plug, simple, first, besides, link, hands }: Props): JSX.Element {
   const { owner } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read),
     { say, usd } = useShopMoney(),
     Pane = pane;
   return user ? (
-    <Mine key={user} plug={plug} engine={engine} at={at} to={to} pane={pane} simple={simple} first={first} link={link} hands={hands} />
+    <Mine
+      key={user}
+      plug={plug}
+      engine={engine}
+      at={at}
+      to={to}
+      pane={pane}
+      simple={simple}
+      first={first}
+      besides={besides}
+      link={link}
+      hands={hands}
+    />
   ) : (
     <Pane className="till-box" label={say('Your shop')}>
       <div className="till">
@@ -89,9 +102,10 @@ function Mine({
   plug,
   simple,
   first,
+  besides,
   link: linkOf,
   hands,
-}: Inside & Pick<Props, 'pane' | 'plug' | 'simple' | 'first' | 'link' | 'hands'>): JSX.Element {
+}: Inside & Pick<Props, 'pane' | 'plug' | 'simple' | 'first' | 'besides' | 'link' | 'hands'>): JSX.Element {
   const { say, usd } = useShopMoney(),
     opened = at.startsWith(WORK) ? at.slice(WORK.length) : null,
     split = splitIn(at),
@@ -228,6 +242,7 @@ function Mine({
           <Today day={day} sure={sure} to={to} />
         </Pane>
       ) : null}
+      {besides && day?.shop && !day.me && (at === '' || at === BOOK) ? <Pane className="till-box">{besides}</Pane> : null}
     </>
   );
 }

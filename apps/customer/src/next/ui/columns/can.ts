@@ -18,6 +18,13 @@ export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.rea
 /** Out of trading into the wallet is a withdrawal, on every screen and in every word. Everything else between two places is a move. */
 export const isOut = (d: { readonly from: Where; readonly to: Where | string }): boolean => d.from === 'trading' && d.to === 'wallet';
 
+/** Whether what leaves trading can go straight to an address as well: then whoever takes it out is asked where it goes. */
+export const outToAddress = (plug: Plug, from: Where): boolean =>
+  from === 'trading' && waysOf(plug).some((w) => w.from === 'trading' && w.to === 'somebody' && !w.off?.closed);
+/** The coin in the wallet that its network takes its fees in. It can lie there without anybody having bought it, so a page says what it is for. */
+export const isFeeCoin = (plug: Plug, asset: string): boolean =>
+  waysOf(plug).some((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === asset && w.fee === null && !w.weSend);
+
 /**
  * Whether a press under the total leads somewhere for this person. An empty wallet sends nothing, and out of trading money goes to somebody
  * only once the person is verified: then the press isn't there. While the ways are still being read all of them stand, so that nothing jumps for who has money.
@@ -88,6 +95,14 @@ export const payFrom = (plug: Plug, asset: string, wish: Where = 'wallet'): Wher
   const all = payers(plug, asset);
   return all.includes(wish) ? wish : (all[0] ?? 'wallet');
 };
+/** Whether nobody knows how many dollars can go from there to an address: then a form says so, and never that there are none. */
+export const sendUnread = (plug: Plug, from: Where): boolean =>
+  !known(plug.money?.ways.read()) ||
+  waysOf(plug).some((w) => w.from === from && w.to === 'somebody' && w.asset === 'USDC' && w.most === null) ||
+  isUnread(plug, from, 'USDC');
+/** Why nothing of trading can go to an address now. A withdrawal that began there never takes the money from somewhere else instead. */
+export const shutOut = (plug: Plug): string | undefined =>
+  waysOf(plug).find((w) => w.from === 'trading' && w.to === 'somebody' && w.asset === 'USDC')?.off?.words;
 /**
  * What comes first where money can't go to somebody because the wallet holds too little of it. `move`: out of trading, to the last digit, with
  * what that costs on top. It is offered only where it is all that is missing, and never while money is on its way there already: then `words`

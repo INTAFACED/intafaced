@@ -63,7 +63,13 @@ it.each([false, true])('still asks about a payment that fell due once the accoun
 });
 
 // Catches: "Pay now", yes, and the line is gone without a word about what came of it.
-it('keeps what came of the answer once the bill is gone from the list', async () => {
+// Also: "Going back to Spending" to somebody whose dollars live in their own wallet, where nobody finds them in Spending.
+it.each([
+  ['Pay now', undefined, 'Being paid'],
+  ['Take it back', 'wallet', 'Going back to your wallet'],
+  ['Take it back', 'spending', 'Going back to Spending'],
+  ['Take it back', undefined, 'Going back to Spending'],
+] as const)('keeps what came of "%s" once the bill is gone from the list, dollars in: %s', async (answer, dollarsIn, came) => {
   const bill: DueBill = {
       id: 'b',
       name: 'Water',
@@ -76,7 +82,7 @@ it('keeps what came of the answer once the bill is gone from the list', async ()
     of = (bills: readonly DueBill[]) => ({
       is: 'known' as const,
       at: 0,
-      value: { weekly: true, rule: null, moves: [], bills: [...bills] },
+      value: { weekly: true, rule: null, moves: [], bills: [...bills], dollarsIn },
     });
   let now = of([{ ...bill, pause: '5' }]);
   const plug = partial<Plug>({
@@ -101,9 +107,9 @@ it('keeps what came of the answer once the bill is gone from the list', async ()
     ),
   );
   const press = (words: string) => act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
-  await press('Pay now');
+  await press(answer);
   await press('Yes');
   expect(document.body.textContent).toContain('Decided');
-  expect(document.body.textContent).toContain('Being paid');
+  expect(document.body.textContent).toContain(came);
   expect(document.body.textContent).not.toContain('You decide');
 });

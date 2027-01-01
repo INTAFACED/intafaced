@@ -10,7 +10,7 @@ import { InDollars } from '../shop/money.tsx';
 import { isShopPage, ShopRoom } from '../shop/shop.tsx';
 import { WORK } from '../shop/staff.tsx';
 import { TakenBack } from './sale.tsx';
-import { useToday } from './today.tsx';
+import { Today, useEarlier, useToday } from './today.tsx';
 
 type Pane = Parameters<typeof ShopRoom>[0]['pane'];
 type Room = ScreenProps<TillPart> & { simple: (opens: boolean) => ReactNode; pane: Pane };
@@ -46,13 +46,15 @@ function useEnds({ engine: { sales }, at, plug }: Room): (staff: string | null) 
 function Opened({ shop, ...props }: Room & { shop: NonNullable<TillPart['shop']> }): JSX.Element {
   const { engine, to } = props,
     { sales } = engine,
-    end = useEnds(props);
+    end = useEnds(props),
+    earlier = useEarlier(engine);
   return (
     <ShopRoom
       {...props}
       engine={shop}
       link={(code, staff) => sales.urlOf({ code }) + end(staff)}
       hands={end(null)}
+      besides={earlier ? <Today day={earlier} to={to} /> : undefined}
       first={
         <>
           <TakenBack sales={sales} />
