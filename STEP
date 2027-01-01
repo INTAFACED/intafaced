@@ -1,12 +1,15 @@
 const { a } = mm; const p = a.page;
-mm.chain = () => p.evaluate(() => new Promise((r) => { addEventListener('eip6963:announceProvider', (e) => e.detail.info.rdns === 'io.metamask' && e.detail.provider.request({ method: 'eth_chainId' }).then(r)); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(r, 4000, 'none'); }));
-mm.form = async () => { const x = (await p.getByRole('form', { name: /^Order for / }).innerText()).replace(/\s+/g, ' '); const i = x.indexOf('Allow'); return i < 0 ? x.slice(0, 500) : x.slice(Math.max(0, i - 120), i + 420); };
-const allow = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^Allow trading/ });
-await allow.click(); await kit.wait(3000);
-print('form while asked:', await mm.form()); await a.snap('b8-8-allow-asked');
-let n = await mm.ask(); print('MM 1:', await mm.ids(n), '::', await mm.words(n)); await n.screenshot({ path: kit.here.out + '/b8-9-mm-network.png' });
-const no = n.locator('[data-testid="confirmation-cancel-button"], [data-testid="cancel-btn"], [data-testid="confirm-footer-cancel-button"]').first();
-await no.click(); await kit.wait(2500);
-print('after no, network', await mm.chain());
-print('dialog:', (await p.getByRole('dialog').count()) ? await mm.says() : 'none'); print('form:', await mm.form());
-await a.snap('b8-10-after-no');
+const x = p.getByRole('dialog').getByRole('button', { name: 'Close' }); if (await kit.vis(x)) await x.click();
+const allow = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
+await allow.click(); await kit.wait(2000);
+// Answer yes to whatever MetaMask asks, and say what each question was.
+mm.yes = async (most = 5, tag = 'yes') => { for (let i = 1; i <= most; i++) {
+  const n = await mm.ask(); const ids = await mm.ids(n);
+  const ok = n.locator('[data-testid="confirm-footer-button"]:visible, [data-testid="confirm-btn"]:visible, [data-testid="confirmation-submit-button"]:visible').first();
+  if (!(await kit.vis(ok))) { print('MM asks nothing more:', ids.slice(0, 120)); return i - 1; }
+  print(`MM ${tag} ${i}:`, (await mm.words(n)).slice(0, 420)); await n.screenshot({ path: `${kit.here.out}/b8-${tag}-${i}.png` });
+  await ok.click({ timeout: 8000 }).catch((e) => print('confirm', kit.why(e))); await kit.wait(2500);
+  print('   then, network', await mm.chain(), '| form:', (await mm.form()).slice(0, 260));
+} };
+await mm.yes(5, 'allow');
+await a.snap('b8-11-after-yes');
