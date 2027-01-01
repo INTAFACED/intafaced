@@ -1,11 +1,27 @@
-const venue = await import(process.cwd() + '/apps/customer/tests/real-app/venue.mjs');
-const line = async () => { const b = await kit.venueBook(user); return (b.positions.map((x) => `${x.side} ${x.size}`).join() || 'flat') + ' | ' + (b.orders.map((o) => `${o.trigger?.role} ${o.remaining} ${o.status} ${o.trigger?.state}`).join('; ') || 'no orders'); };
-await t.snap('15-control-receipt');
-print('receipt now:', (await page.getByRole('dialog').allInnerTexts()).join(' | '));
-print('before the fall', await line());
-const m = await venue.testVenue('/test/set-mark', { symbol: 'ETH-PERP', price: '2690' }); print('mark moved', m.status);
-for (const ms of [1500, 3000, 4000]) { await kit.wait(ms); print('after the fall', await line()); }
-const f = await venue.venueRecord(user, '/fills', { since: new Date(Date.now() - 900000).toISOString() });
-print('fills', f.value.map((x) => `${x.side} ${x.amount} at ${x.price}`));
-await t.snap('16-control-after-stop');
-print('mark back', (await venue.testVenue('/test/set-mark', { symbol: 'ETH-PERP', price: '3000' })).status);
+const at = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
+const [front, venue, stack] = [await at('next-front.mjs'), await at('venue.mjs'), await at('stack.mjs')];
+await globalThis.look.a.ctx.close();
+const who = kit.freshTester(); const a = await kit.openTester({ shotName: (x) => 'third-' + x + '.webp' });
+const ph = (globalThis.ph = { who });
+await kit.signUp(a, who); for (let i = 0; i < 80 && !a.madeWallet(); i++) await kit.wait(250);
+ph.user = a.madeWallet().address.toLowerCase();
+await venue.testDeposit(ph.user, 'USDC', '1000', '31337:0x' + Date.now().toString(16).padStart(64, '0') + ':0');
+ph.book = async () => { const b = await kit.venueBook(ph.user); return (b.positions.map((x) => `${x.side} ${x.size}`).join() || 'flat') + ' | ' + (b.orders.map((o) => `${o.trigger?.role ?? o.type} ${o.remaining} at ${o.trigger?.price ?? o.price}`).join('; ') || 'no orders'); };
+const p = a.page; p.setDefaultTimeout(8000);
+await p.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP'); await a.settle();
+const form = p.getByRole('form', { name: 'Order for ETH-PERP', exact: true }); const ask = form.getByRole('button', { name: /^(Allow|Agree to the fee)/ }).first();
+await ask.waitFor({ timeout: 20000 });
+for (let i = 0, clear = 0; i < 40 && clear < 4; i++) { const on = await kit.vis(ask); if (on) await ask.click({ timeout: 1500 }).catch(() => {}); clear = on || (await kit.vis(form.getByText(/^(Waiting for|Allowing|Agreeing to) /).first())) ? 0 : clear + 1; await kit.wait(300); }
+await a.ask('set ETH leverage to 5x isolated'); await p.keyboard.press('Enter');
+await p.locator('dialog.review .confirmFoot').getByRole('button', { name: /^(Confirm|Set) / }).click(); await kit.wait(2000);
+await front.windowsAway(p); await front.fillTicket(p, { market: 'ETH-PERP', side: 'long', size: '0.25', stop: '2700' });
+const act = front.theTrade(p); const r = await front.review(act); if (!r.sends) return 'refused ' + r.words;
+await front.send(act); print((await front.answer(act)).result, await ph.book());
+await p.goto('https://app.local-test.invalid/uc/account'); await a.settle();
+await p.getByRole('button', { name: /^Somebody got in/ }).click();
+await p.getByRole('region', { name: 'Unauthorized account access' }).getByLabel(/^Your password/).fill(who.password);
+const started = p.waitForResponse((x) => x.url().includes('account.compromised.start'), { timeout: 15000 });
+await p.getByRole('button', { name: /^Hold to freeze account/ }).click({ delay: 1500 }); print('freeze', (await started).status());
+await kit.wait(800); await a.ctx.close();
+await stack.restartService('trade', { LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_CLOSE_WHILE_FROZEN: 'off', LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' });
+print('feature off now;', await ph.book());
