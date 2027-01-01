@@ -3,16 +3,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t0 = Date.now(); const s = () => Math.round((Date.now() - t0) / 1000);
 const putOff = async (one, name) => { const later = one.page.getByRole('button', { name: 'Later', exact: true }).filter({ visible: true }); await sleep(3000); for (let i = 0; i < 5 && (await later.count()); i++) { print(`+${s()}s ${name} Later on: ${await line(one.page)}`); if (one.size === 'phone') await later.first().tap(); else await later.first().click(); await sleep(1200); } print(`+${s()}s ${name}: ${await line(one.page)}`); };
 const watch = (one, name) => { let on = true; const w = (async () => { let was = null; while (on) { const now = (await line(one.page)).replace(/, costing.*/, ''); if (now !== was) print(`+${s()}s ${name}: ${now}`); was = now; await sleep(200); } })(); return async () => { on = false; await w; }; };
-await t.long('ETH', 7000, { stop: false, leverage: 10 });
-await t.go('/home');
-const ph = await home('phone');
-await putOff(t, 'laptop');
-let end = watch(t, 'laptop');
-await ph.long('BTC', 100, { stop: false }); print(`+${s()}s BTC bought on the phone`);
-await sleep(22000); await end();
-print(await t.snap('1-after-btc'));
-await ph.go('/home'); await putOff(ph, 'phone');
-end = watch(ph, 'phone');
-await t.long('BTC', 100, { stop: false }); print(`+${s()}s BTC bought on the laptop`);
-await sleep(22000); await end();
-print(await ph.snap('2-after-btc'));
+await t.go('/home'); await ph0();
+async function ph0() {
+  const ph = await home('phone');
+  for (const [one, other, name, from] of [[t, ph, 'laptop', 'phone'], [ph, t, 'phone', 'laptop']]) {
+    await one.go('/home'); await putOff(one, name);
+    const end = watch(one, name);
+    const h = await one.holdBack('orders/open', { fail: 503 });
+    await other.long('BTC', 100, { stop: false }); print(`+${s()}s BTC bought on the ${from}`);
+    await sleep(6000); await h.letGo(); print(`+${s()}s open orders answer again`);
+    await sleep(14000); await end();
+    print(await one.snap(`held-${name}`));
+  }
+}
