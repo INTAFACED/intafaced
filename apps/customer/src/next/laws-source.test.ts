@@ -2377,9 +2377,12 @@ live/money/tax-file.ts
   =halves → funding
   =left → sub#0:left | sub#1:share
   =many → took | many
+  =older → fee
   =parts → fee | took
   =plus → add#0:sum | add#1:value
   =rated → rate
+  =unknownFee → took.fee | took | fee
+  =unknownNet → net | funding
   =worth → rate
   Amount → many
   Coins you sold, before fees → gain
@@ -2388,7 +2391,7 @@ live/money/tax-file.ts
   Ended → closed ×2 | funding ×2 | fees ×2
   Entry → entry
   Exit → exit
-  Fees → add#0:fee | add#1:fees | fees
+  Fees → took.fee | took | fee | fees ×2
   Funding → funding ×2
   Futures, before funding and fees → closed
   Net result → sub#0:app | sub#1:listed
@@ -15062,7 +15065,7 @@ live/money/spared.ts → 1 | 5
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
 live/money/statements.ts → 16 | 7
-live/money/tax-file.ts → 1 | 5
+live/money/tax-file.ts → 1 | 7
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 133 | 40
 live/money/unlisted.ts → 13 | 1
