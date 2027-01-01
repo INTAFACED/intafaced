@@ -749,7 +749,12 @@ export class VenueEntryExits {
       }
       if (!outcome.accepted) {
         if (practice && retryPracticePart(row, outcome.refusal)) continue;
-        refused = refusedPart(row, intent, outcome.refusal.detail, passes(outcome.refusal.code) && nextMiss(refused, sentAt));
+        refused = refusedPart(
+          row,
+          intent,
+          outcome.refusal.detail,
+          passes(outcome.refusal.code) && nextMiss(refused, sentAt, outcome.refusal),
+        );
         continue;
       }
       const done = await this.done(actor, intent, outcome.order);
@@ -925,7 +930,7 @@ export class VenueEntryExits {
       } else if (venue.venue.practice && retryPracticePart(row, outcome.refusal)) return 'done';
       else {
         refusal = outcome.refusal.detail;
-        missed = passes(outcome.refusal.code) && nextMiss(refused, this.deps.now());
+        missed = passes(outcome.refusal.code) && nextMiss(refused, this.deps.now(), outcome.refusal);
       }
     } catch (err) {
       if (venue.venue.practice && err instanceof VenueRefusalError && retryPracticePart(row, err.refusal)) return 'done';
@@ -933,7 +938,12 @@ export class VenueEntryExits {
       if (said === null) throw err;
       if (err instanceof VenueRefusalError && passesUnsent(err.refusal.code)) {
         const at = this.deps.now();
-        const missed = { times: (unsent?.times ?? 0) + 1, since: unsent?.since ?? at, last: at };
+        const missed = {
+          times: (unsent?.times ?? 0) + 1,
+          since: unsent?.since ?? at,
+          last: at,
+          retryAfterSeconds: err.refusal.retryAfterSeconds,
+        };
         if (tryAgain(missed, at) === 'over') return fail(said);
         this.heldUp.set(row.id, missed);
         return waits(missed);
@@ -1011,10 +1021,11 @@ function retryPracticePart(row: EntryExit, refusal: VenueRefusalError['refusal']
 }
 
 /** One more in the run of tries that were refused for now. It counts from the first one that was sent, by our own clock. */
-const nextMiss = (before: RefusedPart | null, at: Date): Missed => ({
+const nextMiss = (before: RefusedPart | null, at: Date, no?: VenueRefusalError['refusal']): Missed => ({
   times: (before?.missed?.times ?? 0) + 1,
   since: before?.missed?.since ?? at,
   last: at,
+  retryAfterSeconds: no?.retryAfterSeconds,
 });
 
 function refusedPart(row: EntryExit, intent: PlaceUserOrderIntent, detail: string, missed: Missed | false): RefusedPart {
