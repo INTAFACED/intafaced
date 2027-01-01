@@ -1,6 +1,6 @@
 //! The shop's own book, in rupiah and nothing else: what came, what went back, and the days its owner has closed. A day closes only when the partner's
-//! statement explains every rupiah of it.
-use super::{Bank, Deps, Json, Refusal, invalid, pg, refuse, text, with};
+//! statement explains every rupiah of it, and after the cash was counted. Cash stands beside what came, and is never added into it.
+use super::{Bank, Deps, Json, Refusal, cash, invalid, pg, refuse, text, with};
 use crate::{door::Ctx, spaces::space::in_tx};
 
 /// Being paid is free for a shop. The owner of INTAFACED decided it.
@@ -20,6 +20,7 @@ fn summary(
     closed: Option<i64>,
     sales: i64,
     [gross, back, guests]: [i64; 3],
+    cash: Option<Json>,
 ) -> Json {
     let fee = FEE * sales;
     Json::obj([
@@ -31,6 +32,8 @@ fn summary(
         ("back", number(back)),
         ("guests", number(guests)),
         ("net", number(gross - fee - back - guests)),
+        // Null: no drawer was open.
+        ("cash", cash.unwrap_or(Json::Null)),
     ])
 }
 const OPEN: &str = "
@@ -57,6 +60,12 @@ UNION ALL
 SELECT CASE WHEN f.new_guest THEN 'guest' ELSE 'back' END,f.made_ms,f.gave_ms,f.ref::text,t.receipt,f.minor,t.what,NULL,f.day FROM bank.shop_refunds f
   JOIN bank.till_sales t ON t.user_id=f.user_id AND t.id=f.sale WHERE f.user_id=$1 AND f.gave_ms IS NOT NULL
   AND CASE WHEN $2::int4 IS NULL THEN f.gave_ms>=$3 AND f.gave_ms<$4 ELSE f.day=$2 END
+UNION ALL
+SELECT CASE WHEN c.kind='sale' THEN 'cash' WHEN c.kind='back' THEN 'cash back' WHEN c.delta<0 THEN 'missing' ELSE 'over' END,c.at_ms,c.at_ms,c.id::text,
+  CASE WHEN c.kind='back' THEN c.sale::text END,abs(c.delta),COALESCE(t.what,''),w.name,g.day FROM bank.till_cash c
+  JOIN bank.till_drawers g ON g.user_id=c.user_id AND g.no=c.drawer LEFT JOIN bank.till_sales t ON t.user_id=c.user_id AND t.id=c.sale
+  LEFT JOIN bank.till_staff w ON w.id=c.staff WHERE c.user_id=$1 AND c.kind<>'open' AND c.delta<>0
+  AND CASE WHEN $2::int4 IS NULL THEN c.at_ms>=$3 AND c.at_ms<$4 ELSE g.day=$2 END
 ORDER BY 3,4 LIMIT $5";
 
 impl Bank {
@@ -76,12 +85,15 @@ impl Bank {
                 .map_err(|e| pg(&e))?;
             Ok((open, closed))
         })?;
+        let mut drawers = cash::drawers(d, owner, DAYS_SHOWN)?;
+        let now = drawers.remove(&None);
         let day = |r: &postgres::Row| {
             summary(
                 Some(r.get(0)),
                 Some(r.get(1)),
                 r.get(2),
                 [3, 4, 5].map(|at| r.get(at)),
+                drawers.get(&Some(r.get(0))).cloned(),
             )
         };
         let gap = |g: &super::days::Gap| {
@@ -94,7 +106,13 @@ impl Bank {
         Ok(Json::obj([
             (
                 "open",
-                summary(None, None, open.get(0), [1, 2, 3].map(|at| open.get(at))),
+                summary(
+                    None,
+                    None,
+                    open.get(0),
+                    [1, 2, 3].map(|at| open.get(at)),
+                    now,
+                ),
             ),
             (
                 "gaps",
@@ -139,7 +157,8 @@ impl Bank {
         let gave = ids(
             "SELECT id::text FROM bank.shop_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL",
         )?;
-        if sold.is_empty() && gave.is_empty() {
+        let cash = in_tx(d.store(), |tx| cash::is_open(tx, owner))?;
+        if sold.is_empty() && gave.is_empty() && !cash {
             return Err(refuse(
                 "bank.till_day_open",
                 "Nothing has come in since you last closed.",
@@ -172,7 +191,7 @@ impl Bank {
             let (sales, gross, backs, back): (i64, i64, i64, i64) =
                 (sums.get(0), sums.get(1), sums.get(2), sums.get(3));
             let guests: i64 = sums.get(4);
-            if sales == 0 && backs == 0 {
+            if sales == 0 && backs == 0 && !cash::is_open(tx, owner)? {
                 return Ok(());
             }
             let no: i32 = tx
@@ -190,7 +209,7 @@ impl Bank {
                 )
                 .map_err(|e| pg(&e))?;
             }
-            Ok(())
+            cash::close(tx, owner, id, ctx, no, now)
         })?;
         self.till_days(d, owner)
     }
@@ -217,16 +236,22 @@ impl Bank {
         }
         let line = |r: &postgres::Row| {
             let (kind, minor): (&str, i64) = (r.get(0), r.get(5));
-            let back = kind != "sale";
+            let back = !matches!(kind, "sale" | "cash" | "over");
             Json::obj([
                 ("back", Json::Bool(back)),
                 ("guest", Json::Bool(kind == "guest")),
+                (
+                    "cash",
+                    Json::Bool(!matches!(kind, "sale" | "back" | "guest")),
+                ),
+                // No sale and no refund: a count found so much less or more than the book said.
+                ("off", Json::Bool(matches!(kind, "missing" | "over"))),
                 ("madeMs", number(r.get(1))),
                 ("bankMs", number(r.get(2))),
                 ("receipt", Json::str(r.get::<_, String>(3))),
                 ("of", or_null(r.get::<_, Option<String>>(4))),
                 ("minor", number(minor)),
-                ("fee", number(if back { 0 } else { FEE })),
+                ("fee", number(if kind == "sale" { FEE } else { 0 })),
                 ("what", Json::str(r.get::<_, String>(6))),
                 ("by", or_null(r.get::<_, Option<String>>(7))),
                 ("day", or_null(r.get::<_, Option<i32>>(8))),
