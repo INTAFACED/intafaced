@@ -1,0 +1,63 @@
+# Times builds of the customer app against each other on GitHub's machines (project-state#5771). Never merged: it runs only on this branch,
+# reads only public code and the public TEST recording, and holds no secret.
+name: Speed bench
+on:
+  push:
+    branches: ['bench/speed-5771']
+    paths: ['apps/customer/speed/bench/plan.json']
+permissions:
+  contents: read
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      builds: ${{ steps.p.outputs.builds }}
+      machines: ${{ steps.p.outputs.machines }}
+      what: ${{ steps.p.outputs.what }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: apps/customer/speed/bench }
+      - id: p
+        run: |
+          f=apps/customer/speed/bench/plan.json
+          { echo "builds=$(jq -c '[.builds|to_entries[]|{name:.key,ref:.value}]' $f)"; echo "machines=$(jq -c .machines $f)"; echo "what=$(jq -c .what $f)"; } >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        build: ${{ fromJson(needs.plan.outputs.builds) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, ref: '${{ matrix.build.ref }}' }
+      - uses: ./.github/actions/node-modules
+      - run: node_modules/.bin/turbo run build --filter=@intafaced/customer
+      - run: |
+          mkdir -p dists && cp -r apps/customer/dist "dists/$NAME"
+          cd apps/customer && LOCAL_STACK_FAST_FRONT=1 node_modules/.bin/vite build --outDir "../../dists/$NAME-named" --emptyOutDir
+        env: { NAME: '${{ matrix.build.name }}' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'dist-${{ matrix.build.name }}', path: dists, retention-days: 3 }
+  measure:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJson(needs.plan.outputs.machines) }}
+        what: ${{ fromJson(needs.plan.outputs.what) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/node-modules
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with: { pattern: dist-*, path: dists, merge-multiple: true }
+      - run: node apps/customer/speed/bench/run.mjs ${{ matrix.what }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'out-${{ matrix.what }}-${{ matrix.machine }}', path: out, retention-days: 7 }

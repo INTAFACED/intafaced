@@ -1,0 +1,1 @@
+{ "builds": { "main": "7fd9c22743548b6be00fbd3c78733aae40bc1cdb", "again": "7fd9c22743548b6be00fbd3c78733aae40bc1cdb" }, "rounds": 4, "machines": [1, 2, 3], "what": ["presses", "live", "visit", "open", "profile"] }
