@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Review Enter'}).click(); await page.waitForTimeout(5000);
-await t.snap('p-b-review');
-return (await page.locator('body').innerText()).slice(-1600) + '\n---\n' + (await kit.pressable(page)).toString().slice(-400);
+await page.getByRole('button',{name:'Back'}).last().click(); await page.waitForTimeout(1000);
+await page.getByRole('textbox',{name:/Amount \$|They get \$/}).first().fill('500'); await page.waitForTimeout(8000);
+await t.snap('p-b500-form');
+const txt = await page.locator('body').innerText();
+return (txt.match(/0x3333[\s\S]{0,700}/)?.[0] ?? txt.slice(-900));
