@@ -1,9 +1,11 @@
-const box=page.getByRole('region',{name:'Wallet card limits'})
-const inputs=page.locator('.cd-tells input')
-if(await inputs.count()===2){await inputs.nth(0).fill('10');await inputs.nth(1).fill('35')}
-const records=[]
-page.on('response',r=>{if(r.url().includes('people-pay/v1/card'))records.push([r.request().method(),r.status()])})
-await page.getByRole('button',{name:'Create wallet card'}).click({timeout:4000})
-await kit.wait(5000)
-await t.snap('issued')
-return [records,(await page.locator('body').innerText()).slice(-700)]
+const {payOnceAddress,walletCardAddress,DEPLOYER}=await import(process.cwd()+'/packages/personal-pay-vault/dist/index.js')
+const {GATE_URL}=await import(process.cwd()+'/tooling/scripts/local-test-facts.mjs')
+const rpc=async(method,params)=>(await (await fetch(GATE_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json()).result
+const token='0x000000000000000000000000000000000000d011',pay=payOnceAddress(token),card=walletCardAddress(pay)
+const blocks=await Promise.all(['latest','finalized'].map(async key=>(await rpc('eth_getBlockByNumber',[key,false]))?.number))
+await kit.wait(2400)
+await t.snap('made')
+const s=await kit.another('phone','shop')
+await s.go('/my/till')
+await kit.wait(1800)
+return [blocks,(await page.locator('body').innerText()).slice(-320),(await s.page.locator('body').innerText()).slice(-560)]
