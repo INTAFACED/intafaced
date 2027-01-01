@@ -1,10 +1,8 @@
-await page.locator('button:visible',{hasText:/Review · stop entry/i}).click();
-await page.waitForTimeout(1500);
-await t.snap('se-review');
-const before=(await page.locator('body').innerText());
-const confirm=page.getByRole('button',{name:/confirm/i}).first();
-await confirm.dblclick();
-await page.waitForTimeout(4000);
-await t.snap('se-sent');
-const book=await kit.venueBook(t.user??user).catch(e=>'book err '+e.message);
-return JSON.stringify(book).slice(0,1500);
+await page.getByRole('button',{name:/^done/i}).click().catch(()=>{});
+await page.getByRole('button',{name:'Close'}).last().click({timeout:3000}).catch(()=>{});
+await page.getByRole('tab',{name:/Open orders/}).click();
+await page.waitForTimeout(800);
+await t.snap('se-orders');
+const row=await page.locator('tr:visible,[role=row]:visible').filter({hasText:'BTC'}).first().innerText();
+const btns=await page.locator('tr:visible,[role=row]:visible').filter({hasText:'BTC'}).first().getByRole('button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.innerText));
+return row+'\n'+JSON.stringify(btns);
