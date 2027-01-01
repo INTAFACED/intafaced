@@ -41,6 +41,7 @@ import {
 import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
+import { oursOn, wayOf, type OurWay } from '../our-fee';
 import { asideAt, asideBefore, bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
@@ -556,7 +557,14 @@ function judgeAmount(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrd
 }
 
 /** Also used just before sending, with the reviewed entry estimate and latest fees. */
-export function riskAt({ market, status }: Facts, side: 'buy' | 'sell', entry: string, stop: string | null, risk: string) {
+export function riskAt(
+  { market, status }: Facts,
+  side: 'buy' | 'sell',
+  entry: string,
+  stop: string | null,
+  risk: string,
+  way: OurWay = 'trade',
+) {
   const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const higher = maker === null || taker === null ? null : (dec(maker) ?? ZERO) > (dec(taker) ?? ZERO) ? maker : taker;
@@ -569,7 +577,7 @@ export function riskAt({ market, status }: Facts, side: 'buy' | 'sell', entry: s
         mark: market.mark.known ? market.mark.value : null,
         lot: market.lotSize,
         minNotional: market.minOrderNotional ?? null,
-        fees: { venueInBps: higher, venueOutBps: taker, builderBps: status.builder?.feeBps ?? null },
+        fees: { venueInBps: higher, venueOutBps: taker, builderBps: oursOn(status, way) },
       })
     : null;
   return { sized, higher };
@@ -638,7 +646,9 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   else price = canonical(draft.price!);
 
   const mark = market.mark.known ? market.mark.value : null;
-  const builderBps = status.builder?.feeBps ?? null;
+  /** An entry carries one fee of ours, and the stop and the target that go out with it carry the same. */
+  const way = wayOf(draft);
+  const builderBps = oursOn(status, way);
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const stop = draft.stop === 'none' ? null : draft.stop;
   const buffered = draft.size.in === 'risk' ? draft.size.atReach : undefined;
@@ -674,7 +684,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   } else if (price !== null && draft.size.in === 'risk') {
     const forBook = buffered === false && draft.kind === 'market' && draft.when === undefined ? depth : null;
     const top = side === 'buy' ? forBook?.asks[0] : forBook?.bids[0];
-    const at = (entry: string) => riskAt(f, side, entry, buffered ? reach : stop, draft.size.amount);
+    const at = (entry: string) => riskAt(f, side, entry, buffered ? reach : stop, draft.size.amount, way);
     const { sized, higher } = at(top?.price ?? price);
     if (lossUnit && stop && !reach) stops('stop', 'next.stop_range_unread', 'We can’t check how far past your stop the order could fill.');
     else if (sized === null) stops('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');

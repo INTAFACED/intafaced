@@ -2,6 +2,7 @@
 import { breakevenAt, fillChainFrom, fundingMatchesTrade, fundingUnclear } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
 import { settledOf } from '../fill-result';
+import { oursOn } from '../our-fee';
 import { perObject } from '../store';
 import { dollarFee, feeForNext, groupRows } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
@@ -290,17 +291,20 @@ export const stillOf = (one: SoFar | null | undefined, position: VenuePosition):
   one && compare(dec(one.size)!, dec(position.size)!) === 0 && compare(dec(one.entry)!, dec(position.entryPrice)!) === 0 ? one : null;
 
 /** Our fee on a way out, in hundredths of a percent: never more than they agreed to, because our door sends it at that and asks for nothing first. */
-export function ourWayOut({ status, feeAgreed }: { status: Pick<VenueUp, 'builder'>; feeAgreed?: Facts['feeAgreed'] }): string | null {
-  const [asked, agreed] = [status.builder?.feeBps ?? null, dec(feeAgreed ?? null)];
+export function ourWayOut(
+  { status, feeAgreed }: { status: Pick<VenueUp, 'builder'>; feeAgreed?: Facts['feeAgreed'] },
+  way: 'trade' | 'sale' = 'trade',
+): string | null {
+  const [asked, agreed] = [oursOn(status, way), dec(feeAgreed ?? null)];
   return asked !== null && agreed !== null && compare(agreed, dec(asked) ?? ZERO) < 0 ? feeAgreed! : asked;
 }
 /** What leaving at the market costs, ours included, in hundredths of a percent. Null: the exchange's fee isn't known. */
-export function wayOutBps({
-  market,
-  ...own
-}: { market: Pick<Facts['market'], 'takerFeeBps'> } & Parameters<typeof ourWayOut>[0]): ReturnType<typeof add> | null {
+export function wayOutBps(
+  { market, ...own }: { market: Pick<Facts['market'], 'takerFeeBps'> } & Parameters<typeof ourWayOut>[0],
+  way: 'trade' | 'sale' = 'trade',
+): ReturnType<typeof add> | null {
   const taker = market.takerFeeBps.known ? dec(market.takerFeeBps.value) : null;
-  const ours = dec(ourWayOut(own) ?? '0');
+  const ours = dec(ourWayOut(own, way) ?? '0');
   return taker === null || ours === null ? null : add(taker, ours);
 }
 
