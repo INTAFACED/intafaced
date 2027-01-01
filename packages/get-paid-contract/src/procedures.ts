@@ -57,6 +57,8 @@ const NETWORK = { 'get_paid.network_unseen': 'SERVICE_UNAVAILABLE' } as const;
 const MAKE = { 'get_paid.id_used': 'CONFLICT', 'get_paid.amount_zero': 'BAD_REQUEST', 'get_paid.too_many': 'TOO_MANY_REQUESTS' } as const;
 const SIGNATURE = { 'get_paid.signature_wrong': 'BAD_REQUEST', 'get_paid.signatures_missing': 'BAD_REQUEST' } as const;
 const OVER = { 'get_paid.over': 'CONFLICT' } as const;
+/** Their own wallet sends it, and has none of the network's coins for the fee. */
+const FEE = { 'get_paid.no_fee': 'CONFLICT' } as const;
 /** Two founders open real money, and nobody else. */
 const REAL = { 'get_paid.real_money_shut': 'FORBIDDEN' } as const;
 const BUY = {
@@ -345,6 +347,8 @@ export const BACKS_CREATE = defineProcedure({
     ...NOT_FOUND,
     ...NETWORK,
     ...OVER,
+    ...REAL,
+    ...FEE,
     'get_paid.more_than_came': 'CONFLICT',
     'get_paid.back_cents': 'BAD_REQUEST',
     'get_paid.not_enough': 'CONFLICT',
@@ -368,6 +372,30 @@ export const BACK_SIGN = defineProcedure({
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
+});
+/** Right before the seller's wallet sends a refund that it signed: one more look, and what it hands to the token. Null: it is there already. */
+export const BACK_SEND = defineProcedure({
+  ...base,
+  name: 'get_paid.backs.send',
+  method: 'POST',
+  path: '/v1/backs/:id/send',
+  params: byId,
+  access: signedIn,
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...NOT_FOUND,
+    ...NETWORK,
+    ...OVER,
+    ...REAL,
+    ...FREEZE,
+    ...FEE,
+    'get_paid.not_enough': 'CONFLICT',
+    'get_paid.wallet_cannot': 'CONFLICT',
+  },
+  input: nothing,
+  output: z.object({ back: backSchema, send: toSendSchema.nullable() }),
+  samples: nothingSamples,
 });
 export const GROUPS_CREATE = defineProcedure({
   ...base,
@@ -890,7 +918,7 @@ function buyerAccount() {
   return z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not an account');
 }
 
-/** Reserves the till's one sale for a wallet card. A repeat reads the same reservation. */
+/** Reserves the till's one sale for a wallet card. A repeat reads the same reservation. `card`: one of those beside the everyday one. */
 export const WALLET_CARD_BUY = defineProcedure({
   ...base,
   name: 'get_paid.cards.buy',
@@ -899,10 +927,22 @@ export const WALLET_CARD_BUY = defineProcedure({
   params: byCode,
   access: signedIn,
   refusals: { ...WHO, ...NAMES, ...BUY, ...FREEZE, ...OVER },
-  input: z.object({ amount: amountSchema, partner: addressSchema, version: z.string().regex(/^[1-9]\d{0,18}$/) }).strict(),
+  input: z
+    .object({
+      amount: amountSchema,
+      partner: addressSchema,
+      version: z.string().regex(/^[1-9]\d{0,18}$/),
+      card: z
+        .string()
+        .regex(/^0x[0-9a-f]{64}$/)
+        .optional(),
+    })
+    .strict(),
   output: walletCardSaleSchema,
   samples: [
     { verdict: 'accept', input: { amount: '1.23', partner: WALLET, version: '1' } },
+    { verdict: 'accept', input: { amount: '1.23', partner: WALLET, version: '1', card: `0x${'1a'.repeat(32)}` } },
     { verdict: 'refuse', input: { amount: '1.23', partner: WALLET, version: '0' } },
+    { verdict: 'refuse', input: { amount: '1.23', partner: WALLET, version: '1', card: 'mine' } },
   ],
 });

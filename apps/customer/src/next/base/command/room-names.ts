@@ -70,7 +70,10 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     ['place:kept', 'place:my-savings', 'place:money'],
   ],
   [/\b(?:fifo|lifo|hifo|lot method|cost basis|capital gains?|irs|8949|accountant|tax loss)\b/, ['place:taxes', 'do:file', 'place:money']],
-  [/\b(?:statements?|download my data|gdpr|export (?:all|my) (?:data|trades))\b/, ['do:file', 'place:activity', 'place:taxes']],
+  [
+    /\b(?:statements?|download my data|gdpr|export (?:all|my) (?:data|trades))\b/,
+    ['do:file', 'place:months', 'place:activity', 'place:taxes'],
+  ],
   // ---- trading
   [
     /\b(?:copy (?:a )?trad(?:er|ers|ing)|social trading|mirror (?:a )?trad(?:er|ing)|leader ?board|top traders|whales?|smart money)\b/,

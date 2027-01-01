@@ -21,7 +21,7 @@ import { parseAgentAccountValues } from './agent-account.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryAllowanceStore } from './own-agent-allowance-store.js';
 import { InMemoryPlanStore, SqlPlanStore, type PlanRecord } from './own-agent-plan-store.js';
-import { OwnAgentPlans, planOrderId } from './own-agent-plans.js';
+import { OwnAgentPlans, planOrderId, type OwnAgentPlansDeps } from './own-agent-plans.js';
 import type { OwnAgentPolicy, OwnAgentPolicyAnswer } from './own-agent-policy-client.js';
 import { InMemoryRebalanceStore, OwnAgentRebalance } from './own-agent-rebalance.js';
 import { fillResults, ownAgentResults } from './own-agent-results.js';
@@ -67,6 +67,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
   let runs = 0;
   let subA: UserVenueAccount;
   let plans: OwnAgentPlans;
+  let deps: OwnAgentPlansDeps;
+  let submissions: number;
   let store: InMemoryPlanStore;
   let allowances: InMemoryAllowanceStore;
   let actions: InMemoryPreparedActionStore;
@@ -99,6 +101,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
 
   beforeEach(async () => {
     runs += 1;
+    submissions = 0;
     submitFault = 'none';
     paused = () => false;
     stops = [];
@@ -128,6 +131,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
             const v = Reflect.get(target, prop, receiver);
             if (prop === 'submit')
               return async (...args: Parameters<UserVenue['submit']>) => {
+                submissions += 1;
                 const fault = submitFault;
                 submitFault = 'none';
                 const answer = await target.submit(...args);
@@ -173,7 +177,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     for (let i = 0; v.next && i < 3; i += 1)
       v = await trading.submit(person, AGENT, v.allowanceId, v.next.actionKey, await sign(v.next.prepared));
     expect(v.status).toBe('active');
-    plans = new OwnAgentPlans({
+    deps = {
       door: tradingDoor,
       store,
       events: store,
@@ -203,7 +207,8 @@ describe('what a trading agent does by itself (TEST venue)', () => {
       venue,
       gates: { liveTier: async () => 'basic', freeze: new MemoryFreezeRead() },
       now: () => clock,
-    });
+    };
+    plans = new OwnAgentPlans(deps);
   });
 
   async function running(rules: OwnAgentRules) {
@@ -285,6 +290,52 @@ describe('what a trading agent does by itself (TEST venue)', () => {
     await plans.tick();
     expect(await fills()).toHaveLength(2);
   });
+
+  // Catches: a late error moving a settled daily buy back to a minute from now, so another order leaves today.
+  it('keeps the next date when a second worker finds the lost buy before the first one times out', async () => {
+    const db = await createTradeDatabase();
+    try {
+      const saved = () => new SqlPlanStore(db.sql);
+      const restart = () => new OwnAgentPlans({ ...deps, store: saved() });
+      const read = async () => (await saved().find(USER, AGENT))!;
+      plans = restart();
+      await running(DCA);
+      const before = submissions;
+      const day = 86_400_000;
+      const start = clock.getTime();
+      const advance = (ms: number) => vi.setSystemTime(later(ms));
+      submitFault = 'lost_after_send';
+      await plans.tick();
+      const first = await read();
+      expect(first.state).toMatchObject({ n: 0, pending: { size: '0.0003' } });
+      expect(first.nextAt).toEqual(new Date(start + 60_000));
+      expect(submissions - before).toBe(1);
+      advance(2 * day);
+      paused = () => true;
+      await restart().tick();
+      expect(await read()).toMatchObject({ state: first.state, lastCode: 'agents.agent.paused' });
+      paused = () => false;
+      advance(60_000);
+      const lookup = vi.spyOn(tradingDoor, 'orderByKey').mockImplementationOnce(async () => {
+        await restart().tick();
+        throw new VenueRefusalError({ venueId: sim.venue.id, code: 'venue_down', detail: 'TEST late timeout' });
+      });
+      await restart().tick();
+      expect(lookup).toHaveBeenCalledTimes(2);
+      advance(60_000);
+      await restart().tick();
+      expect(submissions - before).toBe(1);
+      expect((await fills()).map((f) => f.amount)).toEqual([a('0.0003')]);
+      expect(await read()).toMatchObject({ state: { n: 1, pending: null }, nextAt: new Date(start + 3 * day), lastCode: null });
+      advance(day - 120_000);
+      await restart().tick();
+      expect(submissions - before).toBe(2);
+      expect(await fills()).toHaveLength(2);
+      expect((await read()).nextAt).toEqual(new Date(start + 4 * day));
+    } finally {
+      await db.drop();
+    }
+  }, 180_000);
 
   // Catches: the engine sending past the signed allowance, or a refused order still using it up.
   it('it never spends past its allowance: the order over it is refused, shown with what was asked and left, and costs nothing', async () => {

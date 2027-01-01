@@ -67,6 +67,10 @@ it.each([
   ['short ladder eth $3,000 5 orders 105 to 110 stop 115', { market: 'ETH-PERP', side: 'short', count: 5, stop: '115' }],
   // Nobody has to know a word for it.
   ['buy eth $3000 in 3 steps from 95 to 90 stop 85', { market: 'ETH-PERP', side: 'long', count: 3, from: '95', to: '90', stop: '85' }],
+  [
+    'buy eth $3000 in 3 tranches between 95 and 90 stop 85',
+    { market: 'ETH-PERP', side: 'long', count: 3, from: '95', to: '90', stop: '85' },
+  ],
   ['short eth $3000 from 105 to 110 in five orders stop 115', { market: 'ETH-PERP', side: 'short', count: 5, from: '105', to: '110' }],
   // More of what is open is more of that side.
   ['scale into sol $3000 3 orders from 105 to 110 stop 115', { market: 'SOL-PERP', side: 'short', count: 3 }],
@@ -80,6 +84,10 @@ it.each([
   ['scale into eth $3000 3 orders', /from|between|which prices/i],
   ['scale into eth $3000 3 orders from 90 to 95', /stop/i],
   ['buy ladder btc $3000 from 90 to 95 40 orders no stop', /2 to 10/i],
+  // The 3 was a second size.
+  ['buy eth $3000 in 3 steps', /from which price/i],
+  ['buy eth in three tranches', /how much/i],
+  ['short eth $3000 in 3 steps stop 115', /from which price/i],
 ])('“%s” asks for the one thing that is missing', (line, asks) => {
   expect(read(line)).toMatch(asks);
 });

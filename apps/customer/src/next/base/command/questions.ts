@@ -14,6 +14,7 @@ import { allAtStops, atStops, type AtStops } from '../at-stops.ts';
 import { atRate, rateIn, tradeAt } from '../aside.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
+import { dueIn } from '../afford.ts';
 import { coverOf, shareCovered, unsureSays, type Cover } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
@@ -68,7 +69,12 @@ export interface QuestionFacts {
   /** A list those sums need couldn't be read, and nothing else is on its way. */
   pastUnread?: boolean;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
-  cover?: { short: Dec; through: string | null } | null;
+  cover?: {
+    short: Dec;
+    through: string | null;
+    /** The one that is due first. */
+    next?: { readonly name: string; readonly amount: Dec; readonly days: number };
+  } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
   safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer' | 'explicitTarget' | 'target'> | null;
   /** What can still leave for safe money although a forced close comes nearer. Worked out only when the answer is about that. */
@@ -585,7 +591,9 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'unknown':
       return q.currency
         ? reply(say('I can only read these amounts in dollars', 'Diese Beträge kann ich nur in US-Dollar anzeigen'), 'cant tell')
-        : reply(say('I don’t understand that question', 'Diese Frage verstehe ich nicht'), 'cant tell');
+        : q.advice
+          ? reply('Nobody can tell you that', 'cant tell', 'We give no advice on what to buy or sell')
+          : reply(say('I don’t understand that question', 'Diese Frage verstehe ich nicht'), 'cant tell');
     case 'safety':
     case 'sleep':
       return safety(q, f, unknown);
@@ -605,7 +613,12 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'stops': {
       if (!ps) return unknown;
       if (!ps.length) return none();
-      const missing = ps.find((p) => p.guardsRead === 'known' && coverOf(p).is !== 'whole');
+      const [missing, ...others] = ps.filter((p) => p.guardsRead === 'known' && coverOf(p).is !== 'whole');
+      const names = [...new Set(others.map((p) => coin(p.market)))];
+      /** "Which trades have no stop" is asked of all of them. */
+      const also = names.length
+        ? say(`. Also not fully covered: ${names.join(', ')}`, `. Auch nicht ganz gedeckt: ${names.join(', ')}`)
+        : '';
       if (!missing)
         return ps.every((p) => p.guardsRead === 'known')
           ? besideThem(
@@ -624,19 +637,20 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       const fired = is.is === 'fired';
       if (is.is === 'unsure')
         return reply(
-          say(`Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`, unsureDe(is, name)),
+          say(`Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`, unsureDe(is, name)) + also,
           'no',
           '',
           null,
           missing.market,
         );
       return reply(
-        fired
+        (fired
           ? say(
               `The ${guard} on ${name} fired but the trade is still open`,
               `Der ${stopDe} für ${name} wurde ausgelöst, der Trade ist noch offen`,
             )
-          : say(`Your ${name} trade has no ${guard} covering the full trade`, `Bei ${name} fehlt ein ${stopDe} für die ganze Position`),
+          : say(`Your ${name} trade has no ${guard} covering the full trade`, `Bei ${name} fehlt ein ${stopDe} für die ganze Position`)) +
+          also,
         'no',
         '',
         null,
@@ -778,6 +792,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           ),
           'cant tell',
         );
+      const next = c.next && !de ? `Next: ${c.next.name}, ${cents(c.next.amount, de, 'ceil')}, ${dueIn(c.next.days)}` : '';
       if (sign(c.short) > 0)
         return reply(
           say(
@@ -785,6 +800,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
             `Für deine eingetragenen Rechnungen fehlen ${cents(c.short, de, 'ceil')}`,
           ),
           'no',
+          next,
         );
       const date = c.through;
       if (!date) return unknown;
@@ -794,6 +810,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           `Dein Geld außerhalb des Handels deckt die eingetragenen Rechnungen bis ${date}`,
         ),
         'yes',
+        next,
       );
     }
   }

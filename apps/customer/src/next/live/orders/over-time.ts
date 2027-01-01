@@ -1,6 +1,6 @@
 import type { VenueOrderOverTime } from '@intafaced/contracts/trade-venue-door';
 import type { Known, OverTime } from '../../plug';
-import { workingTwap } from '../../base/spread';
+import { twapsIn, workingTwap } from '../../base/spread';
 import { orNone, own, whose } from '../account';
 import { venueStatus } from '../services';
 import { live, map, perObject } from '../store';
@@ -40,9 +40,9 @@ export const overTime = live<readonly OverTime[]>(whose, (get) =>
 export const piecesIn = (now: Known<readonly OverTime[]>): Pieces =>
   now.is === 'known' ? now.value : now.is === 'loading' ? undefined : now.is === 'old' && now.value.length > 0 ? now.value : null;
 // A fresh answer is still independent of the position read. A stale one cannot tell a review what remains.
-const separate = perObject((rows: readonly OverTime[]) => rows.map((one) => ({ ...one, separate: true as const })));
+const separate = perObject((now: Known<readonly OverTime[]>) => twapsIn(now).current.map((one) => ({ ...one, separate: true as const })));
 export const forReview = (now: Known<readonly OverTime[]>): Pieces =>
-  now.is === 'known' ? separate(now.value) : now.is === 'loading' ? undefined : null;
+  now.is === 'known' ? separate(now) : now.is === 'loading' ? undefined : null;
 /** A close never waits longer than this to hear of them. */
 const HEARD_MS = 1_000;
 /** As it is now, for a review: asked for where no screen shows it. */

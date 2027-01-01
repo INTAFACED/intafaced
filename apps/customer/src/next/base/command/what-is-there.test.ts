@@ -155,6 +155,14 @@ it.each([
   ['buy btc with half my balance stop 2%', 'buy btc 50% of my balance stop 2%'],
   ['eth funding rate', 'eth funding'],
   ['what is sol trading at?', 'sol price'],
+  ['my trades today', 'how did my trades go today'],
+  ['which trade has no stop', 'where are my stops'],
+  ['bills', 'what bills are due'],
+  ['can i still pay my rent if all my stops hit', 'can i pay my rent'],
+  ['how much funding do i pay on eth', 'eth funding'],
+  ['put $500 in savings', 'savings'],
+  ['eth on the 1h', 'eth 1h'],
+  ['show me btc on the daily', 'btc 1d'],
 ])('“%s” is “%s”', (typed, means) => expect(tradersWords(typed)).toBe(means));
 it.each([
   'i lost my phone',
@@ -162,6 +170,10 @@ it.each([
   'i lost $200 yesterday',
   'i lost $50, don’t stop me from trading',
   'is my eth up today',
+  'alert eth on the 1h',
+  'pnl on the daily',
+  'move 500 to anna',
+  'done for today',
   'move btc to isolated storage',
   'spread',
 ])('“%s” stays as it was typed', (typed) => expect(tradersWords(typed)).toBe(typed === 'spread' ? 'order book' : typed));

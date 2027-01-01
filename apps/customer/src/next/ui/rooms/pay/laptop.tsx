@@ -15,6 +15,7 @@ import { bringing, Flowing, type Flow } from './flowing.tsx';
 import { GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
 import { usePrepared } from './prepared.ts';
+import { useShopsPaid } from './shops-paid.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
@@ -29,6 +30,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
     open = useOpen(),
     between = useOpenOnes(),
+    shops = useShopsPaid(engine),
     due = useDue(between.all ? between.open : null),
     people = useKnown(usePlug().pay?.people),
     [said, say] = useState({ n: 0, text: '' }),
@@ -80,7 +82,8 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     if (page.k === 'surepay' || page.k === 'paid') set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: page }));
   });
   /** Nobody paid yet, and nobody paid them: the line in the middle of the room, and beside it what else it can do. */
-  const fresh = !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length;
+  const fresh =
+    !!pay && !!people && !people.length && !!between.all && !between.open.length && !between.all.done.length && !shops.all?.length;
   const card = useHasCard(),
     ways = (
       <Pane label="Payment options">
@@ -100,7 +103,12 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
       <div className="py-left">
         <Pane className="py-main" label="Pay">
           {kind === 'invoice' && id ? (
-            <Invoice key={id} engine={engine} id={id} back={() => to('')} />
+            <>
+              <div hidden={!!flow?.bill}>
+                <Invoice key={id} engine={engine} id={id} back={() => to('')} bring={bringToShop} />
+              </div>
+              {flow?.bill ? <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} /> : null}
+            </>
           ) : kind === 'shop' ? (
             <>
               <div hidden={!!flow?.bill}>
@@ -167,7 +175,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         {fresh && card ? ways : null}
       </div>
       {fresh ? null : pay ? (
-        <Lately all={between.all} />
+        <Lately
+          all={between.all}
+          shops={shops}
+          to={(where) => {
+            end();
+            to(where);
+          }}
+        />
       ) : (
         <Pane className="py-off">
           <p className="rk-note">Recent payments unavailable.</p>
@@ -179,7 +194,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             <AtShop engine={engine} />
           </Pane>
         ) : null}
-        {pay && people && !people.length ? (
+        {fresh ? (
           <Pane label="Receive money">
             <Title>Receive money</Title>
             <MyCode says="Share your name or QR code." go={(page) => open('me', page)} />

@@ -144,14 +144,19 @@ impl Bank {
         })
         .map(|row| row.is_some())
     }
-    /// Somebody new reads a shop's code and the price of its bill before their first dollars are here, and pays it from their own wallet. Nothing of that
+    /// Somebody new reads a shop's code or a bill and its price before their first dollars are here, and pays it from their own wallet. Nothing of that
     /// touches Spending.
     fn needs_no_spending(d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<bool, Refusal> {
         match ctx.call.path {
             "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" | "bankPay.shopOffers" => Ok(true),
             "bankPay.schedule" => Ok(text(&ctx.input, "from") == "wallet"),
+            "bankPay.orders" | "bankPay.home" | "bankPay.save" | "bankPay.quote" | "bankPay.cancel"
+                if d.w.spends.is_some() =>
+            {
+                Ok(true)
+            }
             // Of one they paid from their own wallet.
-            "bankPay.orders" | "bankPay.home" | "bankPay.shopElsewhere" | "bankPay.cancel" => with(d.store(), |c| {
+            "bankPay.shopElsewhere" => with(d.store(), |c| {
                 c.query_opt(
                     "SELECT 1 FROM bank.shop_payments WHERE user_id=$1 AND offer IS NOT NULL LIMIT 1",
                     &[&user],
@@ -184,6 +189,8 @@ impl Bank {
     fn home(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         let directory = d.transfer_bank.and_then(|bank| bank.directory().ok());
         let online = directory.is_some();
+        // Nothing of theirs ever came to Spending, so only their own wallet can pay.
+        let only_wallet = d.t.custody.bank_for(user).is_none() && d.t.custody.is_new(user);
         let saved = with(d.store(), |c| {
             c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 AND NOT shop ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
         })?;
@@ -228,7 +235,11 @@ impl Bank {
             ("invoices", invoices),
             ("orders", orders::list(d, user)?),
             ("receiving", incoming::view(d, user)?),
-            ("monthlyBills", Json::Bool(online && d.monthly_bills)),
+            (
+                "monthlyBills",
+                Json::Bool(online && d.monthly_bills && !only_wallet),
+            ),
+            ("onlyWallet", Json::Bool(only_wallet)),
         ]))
     }
     fn price(
@@ -491,15 +502,8 @@ impl Bank {
         if !invoice_day.is_empty() && (reference.is_empty() || !invoice_day_valid(invoice_day)) {
             return Err(invalid());
         }
-        if reference.is_empty() != previous.is_empty()
-            || (!reference.is_empty()
-                && ((source != "new" && !named)
-                    || times != 1
-                    || reference.len() > 48
-                    || !reference.starts_with(|c: char| c.is_ascii_alphanumeric())
-                    || !reference.bytes().all(|b| {
-                        b.is_ascii_uppercase() || b.is_ascii_digit() || b"-_./".contains(&b)
-                    })))
+        if !invoice_reads(reference, previous)
+            || (!reference.is_empty() && ((source != "new" && !named) || times != 1))
         {
             return Err(invalid());
         }
@@ -619,14 +623,7 @@ impl Bank {
                         }
                     }
                     if !reference.is_empty() {
-                        // The unique predecessor also handles two devices confirming different invoices at once.
-                        let recorded=tx.execute("INSERT INTO bank.received_invoices(plan,user_id,name,reference,previous,invoice_due_day)
-                          SELECT $1::text::uuid,$2,t.name,$4,$5,NULLIF($6::text,'')::date FROM bank.test_payees t WHERE t.user_id=$2 AND t.id=$3::text::uuid
-                          AND ($5='first' OR EXISTS (SELECT 1 FROM bank.received_invoices i WHERE i.user_id=$2 AND i.name=t.name AND i.plan::text=$5))
-                          ON CONFLICT DO NOTHING",&[&id,&user,&payee,&reference,&previous,&invoice_day]).map_err(|e|pg(&e))?;
-                        if recorded != 1 {
-                            return Err(invalid());
-                        }
+                        note_invoice(tx, (id, user, payee), (reference, previous, invoice_day))?;
                     }
                     // The caller owns the first attempt. Give it the same window as
                     // any later attempt before the timer may claim this payment.
@@ -635,43 +632,10 @@ impl Bank {
                         let due = occurrence_start(Instant(first), cadence, n)
                             .ok_or_else(invalid)?
                             .0;
-                        // An interval has no safe bucket boundary. Serialize every date
-                        // for this recipient and amount, then compare actual due times.
-                        let scope = format!(
-                            "dated-recipient:{user}:{}:{minor}",
-                            payee.to_ascii_lowercase()
-                        );
-                        tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
-                            .map_err(|e| pg(&e))?;
-                        // Match the phone's order. A nearby payment still counts
-                        // when its confirmed successor falls outside the minute.
-                        // One bill's code can't be paid twice, so two of them for the same amount are two bills.
-                        let prior = if at_shop == Some(true) {
-                            None
-                        } else {
-                            tx.query_opt("WITH RECURSIVE nearby AS (
-                            SELECT o.id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
-                            WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
-                            AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
-                            AND o.stage NOT IN ('cancelled','returned','stopped')
-                            ORDER BY o.due_ms DESC,o.id LIMIT 1
-                        ), chain(id) AS (
-                            SELECT id FROM nearby UNION
-                            SELECT r.id FROM bank.bank_orders r JOIN chain c ON r.repeated_from=c.id
-                            WHERE r.stage NOT IN ('cancelled','returned','stopped')
-                        )
-                        SELECT c.id::text FROM chain c WHERE NOT EXISTS (
-                            SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=c.id
-                            AND r.stage NOT IN ('cancelled','returned','stopped'))", &[&user,&payee,&minor,&due]).map_err(|e|pg(&e))?
-                            .map(|row|row.get::<_,String>(0))
-                        };
                         let confirmed = if n == 0 { v("previousPayment") } else { "" };
-                        if prior.as_deref().unwrap_or_default() != confirmed {
-                            return Err(refuse(
-                                "bank.partner_move_conflict",
-                                "Check the existing payment first.",
-                            ));
-                        }
+                        // One bill's code can't be paid twice, so two of them for the same amount are two bills.
+                        let once = at_shop == Some(true);
+                        let prior = same_again(tx, (user, payee, minor, due), confirmed, once)?;
                         let order_id = if n == 0 {
                             id.to_ascii_lowercase()
                         } else {
@@ -726,6 +690,79 @@ impl Bank {
             _ => both,
         }
     }
+}
+/// An invoice has its number and names the one before it, or neither.
+fn invoice_reads(reference: &str, previous: &str) -> bool {
+    reference.is_empty() == previous.is_empty()
+        && (reference.is_empty()
+            || (reference.len() <= 48
+                && reference.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && reference
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b"-_./".contains(&b))))
+}
+/// One invoice is paid once. The unique predecessor also handles two devices confirming different invoices at once.
+fn note_invoice(
+    tx: &mut postgres::Transaction<'_>,
+    (id, user, payee): (&str, &str, &str),
+    (reference, previous, day): (&str, &str, &str),
+) -> Result<(), Refusal> {
+    let recorded = tx.execute("INSERT INTO bank.received_invoices(plan,user_id,name,reference,previous,invoice_due_day)
+        SELECT $1::text::uuid,$2,t.name,$4,$5,NULLIF($6::text,'')::date FROM bank.test_payees t WHERE t.user_id=$2 AND t.id=$3::text::uuid
+        AND ($5='first' OR EXISTS (SELECT 1 FROM bank.received_invoices i WHERE i.user_id=$2 AND i.name=t.name AND i.plan::text=$5))
+        ON CONFLICT DO NOTHING",&[&id,&user,&payee,&reference,&previous,&day]).map_err(|e|pg(&e))?;
+    if recorded != 1 {
+        return Err(invalid());
+    }
+    Ok(())
+}
+/// The same amount to the same account within a minute: the payment before it, which the person has to have confirmed (`confirmed`). Two at once wait here
+/// for each other. An interval has no safe bucket boundary, so every date for this recipient and amount is held, and the actual times are compared.
+/// `once`: it can't be paid twice by itself.
+fn same_again(
+    tx: &mut postgres::Transaction<'_>,
+    (user, payee, minor, due): (&str, &str, i64, i64),
+    confirmed: &str,
+    once: bool,
+) -> Result<Option<String>, Refusal> {
+    let scope = format!(
+        "dated-recipient:{user}:{}:{minor}",
+        payee.to_ascii_lowercase()
+    );
+    tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
+        .map_err(|e| pg(&e))?;
+    // Match the phone's order. A nearby payment still counts
+    // when its confirmed successor falls outside the minute.
+    let prior = if once {
+        None
+    } else {
+        tx.query_opt(
+            "WITH RECURSIVE nearby AS (
+            SELECT o.id FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan
+            WHERE p.user_id=$1 AND p.payee=$2::text::uuid AND p.minor=$3
+            AND o.due_ms BETWEEN $4::bigint - 60000 AND $4::bigint + 60000
+            AND o.stage NOT IN ('cancelled','returned','stopped')
+            ORDER BY o.due_ms DESC,o.id LIMIT 1
+        ), chain(id) AS (
+            SELECT id FROM nearby UNION
+            SELECT r.id FROM bank.bank_orders r JOIN chain c ON r.repeated_from=c.id
+            WHERE r.stage NOT IN ('cancelled','returned','stopped')
+        )
+        SELECT c.id::text FROM chain c WHERE NOT EXISTS (
+            SELECT 1 FROM bank.bank_orders r WHERE r.repeated_from=c.id
+            AND r.stage NOT IN ('cancelled','returned','stopped'))",
+            &[&user, &payee, &minor, &due],
+        )
+        .map_err(|e| pg(&e))?
+        .map(|row| row.get::<_, String>(0))
+    };
+    if prior.as_deref().unwrap_or_default() != confirmed {
+        return Err(refuse(
+            "bank.partner_move_conflict",
+            "Check the existing payment first.",
+        ));
+    }
+    Ok(prior)
 }
 // Validate the calendar day without assigning it the timezone of the transfer.
 fn invoice_day_valid(day: &str) -> bool {

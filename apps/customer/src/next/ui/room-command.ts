@@ -90,6 +90,13 @@ export function createRoomCommand({
       'year file csv export statement',
       { k: 'taxes' },
     ],
+    [
+      'months',
+      'Month by month',
+      ['monthly', 'months', 'statement', 'statements', 'monthly statement', 'bank statement'],
+      'came in went out opening balance file csv export',
+      { k: 'months' },
+    ],
     ['add', 'Add money', ['deposit'], 'receive fund', { k: 'add' }],
     ['people', 'Send money', ['transfer', 'pay', 'send to somebody'], '', { k: 'people' }],
     ['withdraw', 'Withdraw to your wallet', ['cash out'], 'take', { k: 'shift', from: 'trading', to: 'wallet' }],

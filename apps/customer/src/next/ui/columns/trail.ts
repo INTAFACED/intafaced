@@ -59,6 +59,8 @@ export type Page =
   | { k: 'money' }
   /** Each calendar year as a tax form asks for it, with its file. */
   | { k: 'taxes' }
+  /** Each month from what it began with to what it ended with. */
+  | { k: 'months' }
   | { k: 'place'; where: Where }
   | { k: 'next' }
   | { k: 'closed'; selection: Selection }
@@ -176,6 +178,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   money: 'money',
   worth: 'money',
   taxes: 'money',
+  months: 'money',
   place: 'money',
   move: 'money',
   add: 'money',

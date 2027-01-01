@@ -1,15 +1,19 @@
 import { bankAmount as local } from '../../../base/bank-amount.ts';
 import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useFrozen } from '../../../base/frozen.ts';
-import { cmp } from '../../../base/dec.ts';
+import { cmp, sub } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
 import { useContext, useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { Chips, Letter, Sum, afterSays, fromMinor, useAsked, useOne } from '../family.tsx';
+import { useBring } from '../../pay/acts.ts';
+import { FROZEN } from '../../pay/words.ts';
+import type { Page } from '../../columns/trail.ts';
+import { Chips, Letter, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
 import {
   canStartInvoice,
+  clean,
   recentPayment,
   checkInvoice,
   checkoutIn,
@@ -22,6 +26,7 @@ import {
   roomFor,
   type InvoiceFields,
 } from './received-invoice.ts';
+import { PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import './invoice.css';
 
 const labels: InvoiceFields = {
@@ -35,7 +40,13 @@ const labels: InvoiceFields = {
 const dateOf = (ms: string) => weekdayLong(Number(ms)) + ' ' + dayDate(Number(ms)) + ', ' + clockTime(Number(ms));
 const fullDate = (day: string) => dayHeading(day) + (yearOf(day) === yearOf(Date.now()) ? ' ' + yearOf(day) : '');
 type Checked = Awaited<ReturnType<typeof checkInvoice>>;
-type Props = { engine: PayPart; id: string; back: () => void; activity?: () => void };
+type Props = {
+  engine: PayPart;
+  id: string;
+  back: () => void;
+  activity?: () => void;
+  /** Money that has to come to the wallet first. */ bring?: (page: Page) => void;
+};
 function Refusal({ words }: { words: string }) {
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -89,9 +100,11 @@ function Receipt({
           <p>Before you pay it now, check that it wasn’t paid another way.</p>
         </>
       ) : (
-        <p>From Spending · ${fromMinor(order.debit)}</p>
+        <p>
+          {order.fromWallet ? 'From your wallet' : 'From Spending'} · ${fromMinor(order.debit)}
+        </p>
       )}
-      {order.stage === 'waiting' && order.missing ? <Missing cents={order.missing} due={order.dueMs} /> : null}
+      {order.stage === 'waiting' && order.missing && !order.fromWallet ? <Missing cents={order.missing} due={order.dueMs} /> : null}
       {order.stage === 'waiting' || order.stage === 'reserved' ? (
         <button
           type="button"
@@ -126,7 +139,7 @@ function Receipt({
 function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
   const { preview, destination, terms, due } = checked;
   const debit = fromMinor(terms.debit);
-  const delayed = preview.leavesMs && Number(preview.leavesMs) > (when === 'now' ? Number(preview.atMs) : due);
+  const delayed = preview.leavesMs && Number(preview.leavesMs) > (when === 'now' || due === null ? Number(preview.atMs) : due);
   const room = roomFor(checked, when),
     later = roomFor(checked, 'due');
   if (cmp(debit, room.left) > 0)
@@ -155,15 +168,23 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
 export const useSpending = (): string | null | undefined =>
   useKnown(usePlug().spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount;
 /** What the line of the Pay room was given. Gone as soon as the page has it, so nobody else who signs in here sees it. */
-let handed = '';
-export const hand = (text: string): void => {
+let handed = '',
+  handedBy: string | null = null;
+/** `by`: whose it is, where they go to another page with it and come back. Nobody else gets it then. */
+export const hand = (text: string, by: string | null = null): void => {
   handed = text;
+  handedBy = by;
 };
 /** Pay a bill received from elsewhere. The file and the unedited text stay on this device. */
-export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
+export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Element {
   const bank = engine.bank;
-  const spending = useSpending();
-  const [source, setSource] = useState(() => (id === 'new' ? handed : '')),
+  const spending = useSpending(),
+    plug = usePlug(),
+    frozen = useFrozen(plug),
+    me = useKnown(plug.person?.wallets)?.used?.toLowerCase() ?? null,
+    own = useOwnWallet('bill'),
+    [chosen, from] = useState<From | null>(null);
+  const [source, setSource] = useState(() => (id === 'new' && (handedBy === null || handedBy === me) ? handed : '')),
     [fields, edit] = useState(() => readInvoice(source));
   useEffect(() => hand(''), []);
   const [checked, review] = useState<Checked | null>(null),
@@ -174,20 +195,47 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   const [notice, note] = useState(''),
     serial = useRef(0),
     action = useOne();
+  // One from the wallet is over in seconds, and whoever pays is looking at it.
+  const [every, often] = useState(8000);
   const latest = useAsked(
     useCallback(() => bank.home(), [bank]),
-    pending || id !== 'new' ? 8000 : null,
+    pending || id !== 'new' ? every : null,
   );
   const home = latest.is;
   const [repeat, allowRepeat] = useState('');
-  const similar = checked && home ? recentPayment(home.orders, checked.terms, when === 'now' ? Date.now() : checked.due) : undefined;
+  const similar =
+    checked && home
+      ? recentPayment(
+          home.orders.filter((o) => o.plan !== checked.terms.id),
+          checked.terms,
+          when === 'now' ? Date.now() : (checked.due ?? Date.now()),
+        )
+      : undefined;
   const repeatKey = similar && checked ? [checked.terms.id, when, similar.id].join('/') : '';
   const needsRepeat = !!similar && repeat !== repeatKey;
   const ready = !latest.lost && canStartInvoice(home);
   const reading = ready && home ? inspect(fields, home) : null;
+  // The wallet was asked for this one already and said no, or its answer got lost: pressed again it is the same payment.
+  const again = reading?.existing?.fromWallet && reading.existing.plan === checked?.terms.id;
+  const costs = checked ? fromMinor(checked.terms.debit) : null,
+    partner = checked?.preview.leavesMs ? undefined : checked?.preview.wallet,
+    ownNo = costs ? (frozen ? FROZEN : own.no(costs)) : null,
+    // The wallet, as long as it can pay this. Spending where only that can. What they chose themselves stays.
+    isOwn =
+      when === 'now' &&
+      !!checked &&
+      (!!home?.onlyWallet || (!!partner && (chosen ?? (ownNo === null || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+    ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
+    lacks = isOwn && partner && !frozen && costs && own.has && cmp(costs, own.has) > 0 ? sub(costs, own.has) : null,
+    step = useBring(lacks, (page) => {
+      hand(source, me);
+      bring?.(page);
+    });
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
   // A message about a bill that didn’t go out opens the one month it is about.
   const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
+  const isGoing = !!receipt?.fromWallet && ['waiting', 'submitting', 'on_way', 'cancelling'].includes(receipt.stage);
+  useEffect(() => often(isGoing ? 2000 : 8000), [isGoing]);
   const busy = action.busy !== null;
   function paste(text: string) {
     serial.current++;
@@ -219,11 +267,21 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   }
   const send = () =>
     void action.run('send', async () => {
-      if (!checked || needsRepeat || pending || !home || !reading || reading.existing || (checked.changed && !confirmed)) return;
+      if (
+        !checked ||
+        needsRepeat ||
+        pending ||
+        !home ||
+        !reading ||
+        (reading.existing && !(again && isOwn)) ||
+        (checked.changed && !confirmed)
+      )
+        return;
+      if (isOwn) return payOwn();
       if (when === 'now' && checked.preview.missing) return;
       if (cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
         throw new Error('This is above the amount available today.');
-      if (when === 'due' && checked.due <= Date.now()) throw new Error('The due day has arrived. Choose Pay now to continue.');
+      if (when === 'due' && (checked.due ?? 0) <= Date.now()) throw new Error('The due day has arrived. Choose Pay now to continue.');
       const plan = {
         ...checked.terms,
         ...(similar ? { previousPayment: similar.id } : {}),
@@ -255,6 +313,31 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
         await latest.again();
       }
     });
+  const payOwn = async (): Promise<void> => {
+    if (!checked || !partner || ownStops) return;
+    const { name, country, account } = checked.destination,
+      plan = { ...checked.terms, ...(similar ? { previousPayment: similar.id } : {}), firstMs: 'now' };
+    try {
+      await bank.fromWallet(plan, { shop: name, ours: '0', partner, bill: { country, tail: clean(account).slice(-4) } });
+      // The receipt is read before this page turns to it.
+      await latest.again();
+      save(plan);
+    } catch (error) {
+      // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
+      if (!(error instanceof Error && error.name === 'BankRefusal')) save(plan);
+      // That one was called off, so the bill is read afresh and the next press is a new payment. Where nobody heard of it, it is the same one again.
+      else
+        try {
+          const now = await bank.home();
+          if (now) review(await checkInvoice(bank, inspect(fields, now)));
+        } catch {
+          allowRepeat('');
+        }
+      throw error;
+    } finally {
+      await latest.again();
+    }
+  };
   const check = () =>
     void action.run('check', async () => {
       if (!reading) return;
@@ -262,7 +345,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
       const result = await checkInvoice(bank, reading);
       if (mine !== serial.current) return;
       review(result);
-      if (!checked || result.due <= Date.now()) choose('now');
+      if (!checked || (result.due ?? 0) <= Date.now()) choose('now');
       confirm(false);
     });
   const showReceipt = (order: BankOrder, book: BankHome) => (
@@ -436,11 +519,26 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
               <p>
                 {local(checked.terms.currency, checked.terms.minor)} for invoice {checked.terms.reference}
               </p>
-              <p>Due {fullDate(fields.due)}</p>
+              {checked.due ? <p>Due {fullDate(fields.due)}</p> : null}
               <Sum>{'$' + fromMinor(checked.terms.debit)}</Sum>
+              {partner && when === 'now' && !home.onlyWallet ? (
+                <PayFrom
+                  is={isOwn ? 'wallet' : 'spending'}
+                  set={(next) => {
+                    action.hush();
+                    from(next);
+                  }}
+                  off={busy || !!again}
+                  has={[own.has, spending]}
+                />
+              ) : null}
               <p className="rk-note">
-                {spending === undefined ? 'From Spending' : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}. No
-                fee.
+                {isOwn
+                  ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
+                  : spending === undefined
+                    ? 'From Spending'
+                    : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}
+                . No fee.
               </p>
               {checked.terms.currency !== 'USD' ? (
                 <>
@@ -453,22 +551,33 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
                   </details>
                 </>
               ) : null}
-              <Chips<'now' | 'due'>
-                label="When to pay"
-                on={when}
-                set={(next) => {
-                  if (!busy) choose(next);
-                }}
-                of={
-                  checked.due > Date.now()
-                    ? [
-                        ['now', 'Pay now'],
-                        ['due', 'Set aside until due day'],
-                      ]
-                    : [['now', 'Pay now']]
-                }
-              />
-              {warning || action.busy === 'check' ? null : <Timing checked={checked} when={when} />}
+              {(checked.due ?? 0) > Date.now() && !home.onlyWallet ? (
+                <Chips<'now' | 'due'>
+                  label="When to pay"
+                  on={when}
+                  set={(next) => {
+                    if (!busy) choose(next);
+                  }}
+                  of={[
+                    ['now', 'Pay now'],
+                    ['due', 'Set aside until due day'],
+                  ]}
+                />
+              ) : null}
+              {warning || action.busy === 'check' ? null : ownStops ? (
+                <p className="rk-warn" role="status">
+                  {ownStops}
+                </p>
+              ) : isOwn ? (
+                <strong>Leaves now</strong>
+              ) : (
+                <Timing checked={checked} when={when} />
+              )}
+              {step && !warning ? (
+                <button type="button" className="press" disabled={busy} onClick={() => void step.start()}>
+                  {step.words}
+                </button>
+              ) : null}
               {similar ? (
                 <label className="rk-warn">
                   <input type="checkbox" checked={!needsRepeat} onChange={(e) => allowRepeat(e.target.checked ? repeatKey : '')} />
@@ -476,7 +585,8 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
                   Send another?
                 </label>
               ) : null}
-              {warning ? (
+              {isOwn ? warning : null}
+              {warning && !isOwn ? (
                 <>
                   {warning}
                   <button type="button" className="press" disabled={busy} onClick={check}>
@@ -489,9 +599,11 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
                   off={
                     busy ||
                     needsRepeat ||
-                    (when === 'now' && !!checked.preview.missing) ||
                     Boolean(changed && !confirmed) ||
-                    cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0
+                    (isOwn
+                      ? ownStops !== null
+                      : (when === 'now' && !!checked.preview.missing) ||
+                        cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
                   }
                   go={send}
                 >

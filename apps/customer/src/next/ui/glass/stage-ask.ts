@@ -456,7 +456,7 @@ function formsIn(plug: Plug, words: string): readonly Opens[] {
     /^(?:buy|sell|long|short)$/.test(deed) &&
     line?.problems.some(
       ({ words }) =>
-        /^(?:Two leverages:|A line with “)/.test(words) ||
+        /^(?:Two (?:leverages|sides):|A line with “)/.test(words) ||
         // "Ape into eth" names one coin, though APE is one too.
         (words.startsWith('Two markets:') && !!second) ||
         (words.startsWith('Two sizes:') && !TO_PRICE.test(rest)),

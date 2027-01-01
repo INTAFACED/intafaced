@@ -23,7 +23,8 @@ export function useBankDesk() {
       const engine = (await more.part('pay')) as PayPart;
       const home = await engine.bank.home();
       if (!home) throw new Error('Checking the bank.');
-      const open = home.directory.length > 0 && !!home.invoices;
+      // A bill with a day to come goes from Spending, so not where there is none.
+      const open = home.directory.length > 0 && !!home.invoices && !home.onlyWallet;
       return home.unavailable || open || home.orders.length ? { bank: engine.bank, home, open } : null;
     }, [more]),
     15000,

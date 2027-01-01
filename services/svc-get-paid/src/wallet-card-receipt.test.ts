@@ -1,4 +1,4 @@
-import { WALLET_CARD_SLOT, payOnceAddress, walletCardAddress, walletCardId } from '@intafaced/personal-pay-vault';
+import { WALLET_CARD_SLOT, moreCardsAddress, payOnceAddress, walletCardAddress, walletCardId } from '@intafaced/personal-pay-vault';
 import { keccak256, padHex, toHex, type Address, type Hex, type Log } from 'viem';
 import { expect, it } from 'vitest';
 import { walletCardReceipt } from './wallet-card-receipt.js';
@@ -32,6 +32,8 @@ const receipt = (
 
 it('only a full transfer by our contract to this shop completes the card receipt', () => {
   expect(walletCardReceipt(token, t, receipt())).toBe(true);
+  // A card for one purchase, or one that somebody else holds: our other contract, whatever number it has.
+  expect(walletCardReceipt(token, t, receipt({ policy: moreCardsAddress(pay) }))).toBe(true);
   for (const other of [
     { amount: t.units - 1n },
     { recipient: address(7) },

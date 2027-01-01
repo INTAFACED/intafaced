@@ -174,30 +174,29 @@ export function openingRefusal(
   order: Opening,
 ): LimitRefusal | null {
   const refuse = (limit: LimitCode, message: string): LimitRefusal => ({ limit, message });
-  if (!allowsMarket(limits, order.symbol)) return refuse('market', `${order.symbol} isn't one of the markets you allowed for it`);
+  if (!allowsMarket(limits, order.symbol)) return refuse('market', `${order.symbol} isn’t one of the markets you allowed`);
   if (compare(order.notional, limits.maxOrder) > 0)
     return refuse(
       'order',
-      `an order of ${dollars(order.notional, 'up')} is more than the ${dollars(limits.maxOrder, 'down')} you allowed for one`,
+      `order value ${dollars(order.notional, 'up')}, above your ${dollars(limits.maxOrder, 'down')} maximum per order`,
     );
   if (reserved.lastMinute >= limits.ordersPerMinute)
-    return refuse('pace', `${reserved.lastMinute} orders in the last minute, and you allowed ${limits.ordersPerMinute}`);
+    return refuse('pace', `${reserved.lastMinute} orders in the last minute, your limit is ${limits.ordersPerMinute}`);
   const { ownMoney } = order;
   if (ownMoney) {
     const { takes, free } = ownMoney;
-    if (free === 'unsaid') return refuse('margin', `the exchange doesn’t say right now what it would lend in ${order.symbol}`);
-    if (free === 'not_copied')
-      return refuse('margin', `${order.symbol} isn’t copied: the exchange could close a trade there by force before its stop`);
+    if (free === 'unsaid') return refuse('margin', `max leverage for ${order.symbol} can’t be read right now`);
+    if (free === 'not_copied') return refuse('margin', `${order.symbol} isn’t copied: liquidation could come before the stop loss`);
     if (compare(takes, free) > 0)
       return refuse(
         'open',
-        `it would take ${dollars(takes, 'up')}, and ${dollars(free, 'down')} of the copy’s own money is free for ${order.symbol}. A copy never borrows any`,
+        `it needs ${dollars(takes, 'up')}, and the copy has ${dollars(free, 'down')} available for ${order.symbol}. Copies trade without leverage`,
       );
   }
   const open = [...run.open, ...reserved.ofRun];
   const notional = add(totalOf(open, 'notional'), order.notional);
   if (compare(notional, limits.maxOpen) > 0)
-    return refuse('open', `${dollars(notional, 'up')} would be open, and you allowed ${dollars(limits.maxOpen, 'down')}`);
+    return refuse('open', `open positions would reach ${dollars(notional, 'up')}, above your ${dollars(limits.maxOpen, 'down')} limit`);
   const here = add(
     totalOf(
       open.filter(({ symbol }) => symbol === order.symbol),
@@ -208,27 +207,27 @@ export function openingRefusal(
   if (order.mostInMarket !== undefined && compare(here, order.mostInMarket) > 0)
     return refuse(
       'open',
-      `${dollars(here, 'up')} would be open in ${order.symbol}, and you allowed ${dollars(order.mostInMarket, 'down')} in one market`,
+      `${order.symbol} would reach ${dollars(here, 'up')}, above your ${dollars(order.mostInMarket, 'down')} limit per market`,
     );
-  if (compare(run.equity, ZERO) <= 0) return refuse('leverage', 'its account holds no money');
+  if (compare(run.equity, ZERO) <= 0) return refuse('leverage', 'its account is empty');
   const leverage = div(notional, run.equity, 'ceil');
   if (compare(leverage, limits.maxLeverage) > 0)
     return refuse(
       'leverage',
-      `leverage would be ${formatAmount(shown(leverage, 'up'))}x, and you allowed ${formatAmount(shown(limits.maxLeverage, 'down'))}x`,
+      `leverage would reach ${formatAmount(shown(leverage, 'up'))}×, above your ${formatAmount(shown(limits.maxLeverage, 'down'))}× limit`,
     );
   const { alone } = order;
   if (alone && !isStopFirst(alone))
     return refuse(
       'margin',
-      `in ${order.symbol} only the money set aside for a trade stands behind it, and the exchange would close it by force ${alone.forcedAt === null ? 'at a price nobody can say' : `at ${priceOf(alone.forcedAt)}`}, too close to its stop at ${priceOf(alone.stop)}: use a closer stop, or less leverage there`,
+      `${order.symbol} trades on isolated margin, with liquidation ${alone.forcedAt === null ? 'at an unknown price' : `at ${priceOf(alone.forcedAt)}`}, too close to the stop loss at ${priceOf(alone.stop)}: use a closer stop loss or less leverage`,
     );
   if (!sharedHolds(run.equity, [...open, order]))
     return refuse(
       'margin',
       order.setAside === undefined
-        ? 'the exchange could close this position before its stop does: use less leverage or a closer stop'
-        : `it would set aside ${dollars(order.setAside, 'up')} of the money behind your other positions, and the exchange could close one of them before its stop does`,
+        ? 'liquidation could come before the stop loss: use less leverage or a closer stop loss'
+        : `it would use ${dollars(order.setAside, 'up')} of the margin behind your other positions, and one of them could be liquidated before its stop loss`,
     );
   for (const [code, limit, result, word] of [
     ['daily_loss', limits.dailyLoss, run.day, 'today'],
@@ -239,17 +238,17 @@ export function openingRefusal(
     if (compare(order.lossAtStop, room(limit, used)) > 0)
       return refuse(
         code,
-        `this trade can lose ${dollars(order.lossAtStop, 'up')}, and ${dollars(room(limit, used), 'down')} is left of the ${dollars(limit, 'down')} you let it lose ${word}`,
+        `this trade risks ${dollars(order.lossAtStop, 'up')}, and ${dollars(room(limit, used), 'down')} is left of its ${dollars(limit, 'down')} loss limit ${word}`,
       );
   }
   if (person.limit === null) return null;
-  if (person.reached) return refuse('person_day_over', `you reached your own limit of ${dollars(person.limit, 'down')} for today`);
+  if (person.reached) return refuse('person_day_over', `you reached your daily loss limit of ${dollars(person.limit, 'down')}`);
   // What was gained elsewhere gives this run no more room than the person's own limit.
   const used = add(add(most(lost(person.day), lost(run.day)), person.lossAtStops), reserved.ofPerson);
   if (compare(order.lossAtStop, room(person.limit, used)) > 0)
     return refuse(
       'person_daily_loss',
-      `this trade can lose ${dollars(order.lossAtStop, 'up')}, and ${dollars(room(person.limit, used), 'down')} is left of the ${dollars(person.limit, 'down')} you may lose today with everything you trade`,
+      `this trade risks ${dollars(order.lossAtStop, 'up')}, and ${dollars(room(person.limit, used), 'down')} is left of your ${dollars(person.limit, 'down')} daily loss limit`,
     );
   return null;
 }
