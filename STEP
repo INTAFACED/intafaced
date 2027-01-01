@@ -1,6 +1,10 @@
-await page.goto(kit.PUBLIC + '/activity'); await kit.settlePage(page); await kit.wait(2000);
-await t.snap('activity');
-const all = page.getByText('Paid Grocer One'); print('lines', await all.count());
-for (let i = 0; i < await all.count(); i++) if (await all.nth(i).isVisible()) { await all.nth(i).click(); break; }
-await kit.wait(2500); await t.snap('activity-open');
-print('opens', await page.getByRole('button', { name: 'Open the pass' }).count(), (await kit.squash(page.locator('.a-story'))).slice(0, 500));
+const p = await home('phone');
+await p.page.goto(kit.PUBLIC + '/my/passes'); await kit.settlePage(p.page); await kit.wait(1500); await p.snap('room');
+print('phone room:', (await kit.squash(p.page.locator('main.rm'))).slice(0, 300));
+await p.page.locator('.py-hit', { hasText: 'left' }).first().tap(); await kit.wait(2500); await p.snap('pass');
+await p.page.getByRole('button', { name: 'Show at the till', exact: true }).last().tap(); await kit.wait(700); await p.snap('till');
+print('bars', await p.page.evaluate(() => { const s = document.querySelector('dialog.ps-till svg'); const b = s.getBoundingClientRect(); return [s.style.width, b.width, b.height, b.x, b.y, innerWidth, innerHeight]; }));
+await p.page.context().setOffline(true); await kit.wait(17000);
+await p.page.getByRole('button', { name: 'Close', exact: true }).last().tap(); await kit.wait(700); await p.snap('offline');
+print('offline:', await kit.squash(p.page.locator('main.rm')));
+await p.page.context().setOffline(false);
