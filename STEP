@@ -1,6 +1,3 @@
-const h = await t.holdBack('sign', { fail: 503 }); globalThis.__held = h;
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
-let x = await page.locator('body').innerText(); print(x.slice(x.indexOf('You can send'), x.indexOf('Pending payments')));
-const b = page.getByRole('button', { name: /^Hold to/ }).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(10000);
-x = await page.locator('body').innerText(); print('AFTER', x.slice(x.indexOf('You can send'), x.indexOf('Recent payments')).slice(0, 700));
+const h = globalThis.__held; print(Object.keys(h), h.times?.(), JSON.stringify(h.asked ? [...h.asked()].slice(-15) : null));
+await page.waitForTimeout(15000);
+const x = await page.locator('body').innerText(); print('AFTER', x.slice(x.indexOf('You can send'), x.indexOf('Recent payments')).slice(0, 500));
