@@ -43,8 +43,8 @@ async function book(page, source) {
 test('J-charts-desk-14 #2 and #9 the first book, depth curve and trade filter follow the same ETH fills', async ({ page }) => {
   test.setTimeout(240000);
   page.setDefaultTimeout(30000);
-  // Keep room for the depth curve under all five levels, then open the Trades tab.
-  await page.setViewportSize({ width: 1440, height: 1280 });
+  // Keep room for the depth curve under all five levels, and beside the book's name for the Trades tab, which a narrower box folds into its menu.
+  await page.setViewportSize({ width: 1720, height: 1524 });
   const { privateKey } = await wallet(symbol);
   const seller = 'tape-' + randomBytes(6).toString('hex');
   const trader = otherTraderKey(seller).address.toLowerCase();

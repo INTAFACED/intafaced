@@ -123,6 +123,12 @@ async function toSomebody(page, owner) {
   if (await back.isVisible()) await back.click();
   await send.click();
   const to = page.getByRole('textbox', { name: 'To', exact: true });
+  // Whoever has paid somebody before chooses between them and a new address first.
+  const fresh = page
+    .getByRole('region', { name: 'Move, send, add', exact: true })
+    .getByRole('button', { name: 'New address', exact: true });
+  await expect(to.or(fresh).first()).toBeVisible();
+  if (await fresh.isVisible()) await fresh.click();
   await to.fill(friend);
   await expect(to).toBeHidden();
   const amount = page.getByRole('textbox', { name: /^Amount/ });

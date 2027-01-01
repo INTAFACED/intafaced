@@ -9,6 +9,7 @@ import { feeShareBudgetFund, feeShareOwe, feeSharePayOut } from './fee-share-owe
 import { chargeCollect, chargeEarn } from './charge.js';
 import { academyPurchase, academyPurchaseRefund } from './academy-purchase.js';
 import { partnerFeeEarn, partnerFeeSettle } from './partner-fee.js';
+import { partnerShareEarn, partnerShareReturn } from './partner-share.js';
 import { merchantFeeEarn } from './merchant-fee.js';
 import { feeGiveBackOwe, feeGiveBackPayOut } from './fee-giveback.js';
 import { houseFees, rewardsEngine } from '../accounts.js';
@@ -82,6 +83,7 @@ export * from './fee-share-owed.js';
 export * from './charge.js';
 export * from './academy-purchase.js';
 export * from './partner-fee.js';
+export * from './partner-share.js';
 export * from './merchant-fee.js';
 export * from './fee-giveback.js';
 
@@ -102,6 +104,8 @@ export const recipes = {
   academyPurchaseRefund,
   partnerFeeEarn,
   partnerFeeSettle,
+  partnerShareEarn,
+  partnerShareReturn,
   merchantFeeEarn,
   feeGiveBackOwe,
   feeGiveBackPayOut,

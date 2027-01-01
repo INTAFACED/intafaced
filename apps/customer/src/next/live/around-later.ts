@@ -65,6 +65,20 @@ export function daily(
       pause: (id, paused) => change((now) => now.alerts.pause(id, paused)),
       remove: (id) => change((now) => now.alerts.remove(id)),
       ways: live((one) => one.daily.alerts.ways),
+      listens() {
+        let gone = false;
+        let stop: (() => void) | undefined;
+        void around.get().then(
+          (now) => {
+            if (!gone) stop = now.daily.alerts.listens?.();
+          },
+          () => undefined,
+        );
+        return () => {
+          gone = true;
+          stop?.();
+        };
+      },
       turn: (way, on) => change((now) => now.alerts.turn(way, on)),
     },
     inbox: {

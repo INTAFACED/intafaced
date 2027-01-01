@@ -44,6 +44,7 @@ test.each([
       fees: '0',
     }),
     plug = partial<Plug>({
+      who: fixed({ as: 'person', name: null, blocked: null }),
       worth: () => worth,
       change: () => change,
       account: fixed(partial<Account>({ everything: '1000' })),

@@ -1842,6 +1842,40 @@ fn returned_is_taken_back_at_the_partner_once_its_hold_goes_and_the_ledger_posts
     assert!(holds.holds.is_empty());
 }
 
+/// The partner says "paid" again for a payment it already took back: nothing is credited and it still reads returned,
+/// also for somebody whose money is no longer kept at the partner.
+#[test]
+fn a_returned_payment_said_to_be_paid_again_credits_nothing_and_stays_returned() {
+    let Some(b) = bank() else { return };
+    let door = at_partner(&b);
+    fund(&door, "fund-ada-50p", "50");
+    let (quote, request) = opened(&door, ADA);
+    let id = s(&request, "requestId");
+    let pay = s(&quote, "payAmount");
+    paid(&door, &id, &pay, "EUR", None).body();
+    returned(&door, &id).body();
+    for _ in 0..2 {
+        assert_eq!(
+            s(&paid(&door, &id, &pay, "EUR", None).body(), "status"),
+            "returned"
+        );
+        assert_eq!(partner_balance(&door), amt("50"));
+    }
+    {
+        let p = door.partner().partner.as_ref().unwrap();
+        let mut st = p.lock();
+        let mut sw = st.board.get(ADA);
+        sw.custody = "on".to_owned();
+        st.board.set(ADA, sw);
+    }
+    assert_eq!(
+        paid(&door, &id, &pay, "EUR", None).cause(),
+        "bank.no_partner_bank"
+    );
+    assert_eq!(partner_balance(&door), amt("50"));
+    assert_eq!(s(&request_of(&door, ADA, &id).ok(), "status"), "returned");
+}
+
 #[test]
 fn a_crash_after_the_partner_took_it_back_and_before_the_row_said_so_catches_up_taken_back_once() {
     let Some(b) = bank() else { return };

@@ -358,11 +358,41 @@ describe('what orders ask for is never more than the exchange holds', () => {
     expect(setAside(held('100', '0', [small], '150'))).toBe('150');
     expect(str(freed([large], all)!)).toBe('4000');
   });
+  // Catches: $13,256.55 set aside where the exchange holds $39,741.47, for an exit of 4,000 after all but 919 of them were closed.
+  it('an exit sent for more than twice what is open now holds margin too', () => {
+    const trade = {
+      symbol: BTC,
+      side: 'short',
+      size: '919.03',
+      markPrice: '142.78',
+      margin: '13121.91034',
+      marginMode: 'cross',
+      leverageBps: 100_000,
+    };
+    const exit = { ...rests('4', '4000'), remaining: '919.03', price: '136', locked: '0', reduceOnly: true };
+    const all = (heldMore: string | null, orders = [exit]): Held => {
+      const now = held('97448', '57288', orders, '13121.91034');
+      const summary = { ...now.summary!, heldAt: [{ symbol: BTC, heldMore, side: 'buy' as const }] };
+      return { ...now, summary, positions: [trade as VenuePosition] };
+    };
+    // 54,400 for all it was sent with, less the position twice, less 1,387.735 that only a new order needs
+    expect(setAside(all('1387.73494'))).toBe('39890.35472');
+    expect(setAside(all(null))).toBeNull();
+    expect(setAside(all('0', [{ ...exit, amount: '1838' }]))).toBe('13121.91034');
+  });
   it('with something free the account shows the rest', () => {
     const all = held('3000', '1400', [small, rests('3', '40')]);
     expect([asideShown(all), setAside(all)]).toEqual(['1600', '1800']);
     expect(asideShown(held('3000', '1200', [small, rests('3', '40')]))).toBe('1800');
     expect(asideShown(held('3000', '0', [], '3500'))).toBe('3500');
+  });
+  it('and where it doesn’t say what an order may use, what may leave is not held', () => {
+    const sums = held('3000', '1400', [
+      { ...small, symbol: 'xyz:GOLD-PERP' },
+      { ...rests('3', '40'), symbol: 'xyz:GOLD-PERP' },
+    ]);
+    const unsaid = (more: object): Held => ({ ...sums, summary: { ...sums.summary!, free: null, withdrawable: '1400', ...more } });
+    expect([asideShown(unsaid({})), asideShown(unsaid({ part: 'xyz' }))]).toEqual(['1600', '1800']);
   });
 });
 
