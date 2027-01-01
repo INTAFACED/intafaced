@@ -1,5 +1,6 @@
 const p = await open('phone'); const pg = p.page;
-await pg.getByRole('button',{name:'Set price alert'}).click(); await pg.waitForTimeout(2500);
-const more = pg.getByRole('button',{name:/Indicator, funding, more/}); const n = await more.count(); if (n) { await more.first().click(); await pg.waitForTimeout(3000); }
-await p.snap('m-pp-alertform');
-return { n, press: String(await kit.pressable(pg)).slice(-900), t: (await pg.locator('body').innerText()).slice(-700) }
+await pg.getByRole('button',{name:'Goes above'}).click(); await pg.getByRole('textbox',{name:'The number'}).fill('30'); await pg.waitForTimeout(2000);
+await p.snap('m-pp-alertform-above');
+await pg.getByRole('button',{name:'Set the alert'}).click(); await pg.waitForTimeout(4000);
+await p.snap('m-pp-alert-set');
+return (await pg.locator('body').innerText()).slice(-500)
