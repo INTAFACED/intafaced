@@ -24,6 +24,7 @@ import {
   type Elsewhere,
   type Kept,
   type Most,
+  type Numbered,
   type Said,
   type Seen,
   type When,
@@ -239,17 +240,15 @@ export class MemoryMoney {
   }
   private day(userId: string) {
     const said = this.said.get(userId) ?? NOTHING_SAID;
-    const numbers = new Map(
-      this.of(userId).map((one) => {
-        const name = `${one.wallet} ${one.terms.nonce}`;
-        const back = this.announced.get(name);
-        const isSure = back !== undefined && this.came(back.came)?.isSure === true;
-        return [
-          name,
-          joined([numberOf(one, this.ms), { ...NO_WAY, back: isSure ? { ...back, diesAt: Number(back.diesAt) * 1000 } : null }]),
-        ] as const;
-      }),
-    );
+    const numbers = new Map<string, Numbered>();
+    for (const one of this.of(userId)) {
+      const name = `${one.wallet} ${one.terms.nonce}`;
+      const back = this.announced.get(name);
+      const isSure = back !== undefined && this.came(back.came)?.isSure === true;
+      const its = { ...NO_WAY, back: isSure ? { ...back, diesAt: Number(back.diesAt) * 1000 } : null };
+      // Whatever else stands under that number stays beside it.
+      numbers.set(name, joined([numbers.get(name) ?? NO_WAY, numberOf(one, this.ms), its]));
+    }
     return { said, numbers, counted: countedOf([...numbers.values()], this.beside(userId), this.ms), limit: dayNow(said, this.when) };
   }
   private allows(userId: string, wallet: string, nonces: readonly string[]) {
