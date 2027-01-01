@@ -24,6 +24,7 @@ import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } fro
 import {
   asksLeverage,
   asksNoPast,
+  asksAdvice,
   asksPastWithdrawal,
   asksTaxes,
   asksToLeave,
@@ -444,6 +445,9 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
   if (row?.acts?.[0]?.id === 'closed') return null;
+  // Home and the phone have room for the figures beside "nobody knows".
+  const figures = row?.id === 'question' && asksAdvice(inOurWords(text)) ? toldOf(plug, inOurWords(text).trim()) : null;
+  if (figures) return figures;
   if (row?.id === 'question')
     return {
       ...NOTHING,
