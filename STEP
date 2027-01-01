@@ -15,8 +15,10 @@ const go2 = async (act, name) => { const r = await F.review(act); if (name) awai
 const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); return b.positions.map((p) => `${p.side} ${p.size} ${p.symbol} @${p.entryPrice} ${p.marginMode} ${p.leverageBps / 10000}x upnl ${p.unrealisedPnl}`).join('; ') + ' || ' + b.orders.map((o) => `${o.side} ${o.remaining}/${o.amount} ${o.symbol} ${o.type} ${o.trigger?.role ?? ''}${o.trigger?.price ?? ''} px ${o.price}${o.reduceOnly ? ' RO' : ''}${o.waitsForEntry ? ' waits' : ''}`).join('; ') + ' || free ' + Number(await kit.venueMoney(w.user ?? user)) / 1e18; };
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
-await off(); const f = form('ETH');
-await err('place stop entry', async () => { await f.getByRole('textbox', { name: 'Trigger price' }).fill('3020'); await f.getByRole('textbox', { name: 'Size' }).fill('400'); await f.getByRole('textbox', { name: 'Stop loss price' }).fill('2950'); await P.waitForTimeout(1200); await t.snap('se'); print(await sq(f)); return go2(F.theTrade(P), 'se-rev'); });
+await off();
+await err('closeall', async () => { await key('Shift+F', 1800); const r = await top(); await F.send({ page: P }); const a = await F.answer({ page: P }); await t.snap('closeall2'); return r + ' ==> ' + JSON.stringify(a); });
+print(await exs()); await off();
+await err('isolated', async () => { const p = await F.marginPanel(P); await t.snap('marginpanel'); const x = await sq(p); await p.getByRole('button', { name: /Isolated/ }).or(p.getByText('Isolated', { exact: true })).first().click(); await p.getByRole('textbox', { name: 'Leverage' }).fill('10'); await P.keyboard.press('Enter'); await P.waitForTimeout(800); return x; });
+await err('iso long', () => t.long('ETH', 1000, { stop: 2900 }));
 print(await exs()); await off(); print(await led());
-await err('hurried: passed', async () => { await f.getByRole('textbox', { name: 'Trigger price' }).fill('2990'); await f.getByRole('textbox', { name: 'Size' }).fill('400'); await P.waitForTimeout(1200); return sq(f.locator('.orderAction')); });
-await err('fire', async () => { await kit.price('ETH', 3021); await P.waitForTimeout(6000); return exs(); }); print(await led()); await t.snap('se-fired');
+await err('Shift+M', async () => { await key('Shift+M', 1500); await t.snap('margin'); return (await top()) + JSON.stringify(await P.locator('dialog:visible').last().locator('input,select,button').evaluateAll(a=>a.map(x=>[x.tagName,x.ariaLabel||x.labels?.[0]?.innerText||x.innerText,x.value]))); });
