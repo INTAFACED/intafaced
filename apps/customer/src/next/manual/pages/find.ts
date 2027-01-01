@@ -17,7 +17,7 @@ export default {
     'open interest',
     'watchlist',
   ],
-  about: ['Search', 'Scanner and saved scans', 'Volume profile', 'Watchlist', 'Markets and a coin’s page'],
+  about: ['Search', 'Scanner and saved scans', 'Chart', 'Watchlist', 'Markets and a coin’s page'],
   opens:
     'Search takes you to any market, answer or action from a few words. The Scanner on the Desk compares all markets in one list, and keeps the conditions you look for.',
   parts: [

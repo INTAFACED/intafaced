@@ -134,12 +134,12 @@ interface Source {
   readonly stop: () => void;
   used: number;
   asks: boolean;
-  /** Nothing older came: it may begin there, or nobody answered. Asked again after a minute. */
+  /** Nothing older came: it may begin there, or nobody answered. Asked again after ten seconds. */
   begins: number;
 }
 const RESTS = 300,
   UNUSED = 30_000,
-  AGAIN = 60_000;
+  AGAIN = 10_000;
 /** The finer candles beside a chart. They are asked for only once the view stands still, and let go when nothing needs them any more. */
 export class FineCandles {
   private readonly open = new Map<Fine, Source>();
