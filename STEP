@@ -1,2 +1,2 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-await t.go('/money'); await t.draws(60); await s(8000); await t.draws(30); await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await t.draws(90); await s(8000); await t.draws(30); print(page.url()); await t.snap('payday'); const x = await page.locator('body').innerText(); const i = x.search(/Pay yourself|This week|Comes in|wins/); print(x.slice(-1500)); print((await kit.pressable(page)).slice(-900));
+await page.getByRole('button',{name:'Choose my Friday'}).click(); await t.draws(90); await s(5000); await t.draws(30); const x = await page.locator('body').innerText(); const i = x.lastIndexOf('Pay yourself'); print(x.slice(i-200, i+900)); print((await kit.pressable(page)).slice(-800));
