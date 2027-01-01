@@ -13,7 +13,4 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-const d = await kit.openTester({ size: 'laptop', shotName: (x) => `desk-${x}.webp` }); globalThis.esd = d; const p = d.page;
-await p.goto('https://desks.local-test.invalid/'); await p.waitForTimeout(3000);
-print({ t: (await p.evaluate(() => document.body.innerText)).slice(0, 1800), b: await p.evaluate(() => [...document.querySelectorAll('button,input,a')].filter((e) => e.checkVisibility()).map((e) => (e.getAttribute('aria-label') ?? e.placeholder ?? '') + '|' + e.textContent.trim()).slice(0, 40)) });
-await d.snap('open');
+const p = esp.page; await esp.snap('now'); print({ url: p.url(), t: (await p.evaluate(() => document.body.innerText)).slice(0, 700), lang: await p.evaluate(() => document.documentElement.lang + ' ' + localStorage.getItem('if.speech')) });
