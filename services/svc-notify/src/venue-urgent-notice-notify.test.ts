@@ -279,6 +279,44 @@ it('says on the phone that nobody can see their trades, and what stands without 
   ]);
 });
 
+// Catches: a loan's warning on somebody else's phone, the second step that takes the place of the first without a sound, and a message that hides what helps.
+it('tells the owner of a loan alone how near it is, at each step under a name of its own', async () => {
+  const { push, targets, store, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
+  await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
+  const at = '2027-01-01T00:00:00.000Z';
+  const near = { noticeKey: 'urgent:loan:0', userId: ALICE, coin: 'BTC', price: '15,909', distancePct: '9.9', raisedAt: at };
+  await bus.publish('venueLoanNear', near);
+  await bus.publish('venueLoanNear', near);
+  await bus.publish('venueLoanNear', { ...near, noticeKey: 'urgent:loan:0:3', distancePct: '1.1', worse: 3, coin: null, price: null });
+  await bus.publish('venueLoanNear', { ...near, noticeKey: 'urgent:loan:1', distancePct: '0' });
+  await bus.publish('venueUnwatched', { noticeKey: 'urgent:blind:1', userId: ALICE, since: at, minutes: 15, loan: true, raisedAt: at });
+  expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
+    [
+      'one-line:loan:near',
+      'Your loan is near liquidation',
+      'BTC is 9.9% from $15,909. Below that, it can be sold to repay your loan. Repaying lowers that price.',
+    ],
+    [
+      'one-line:loan:near:3',
+      'Your loan is now even nearer to liquidation',
+      'Your collateral is 1.1% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
+    ],
+    [
+      'one-line:loan:near',
+      'Your loan is near liquidation',
+      'Your collateral is at its liquidation price and can be sold now to repay your loan.',
+    ],
+    [
+      'unwatched:29979360',
+      'We can’t check your loan',
+      'We couldn’t read your loan or the price of its collateral for 15 minutes, so we can’t warn you before a liquidation.',
+    ],
+  ]);
+  expect(new Set(push.sent.map((m) => `${m.address} ${m.href}`))).toEqual(new Set(['https://push.example.invalid/alice /my/borrow']));
+  expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);
+});
+
 // Catches: one of the two on somebody else's phone, where it says that the other person has a trade, and one that tells its reader to trade.
 it('tells a nearer forced close and an account that can’t be read to their owner alone, and suggests no trade', async () => {
   const { push, targets, store, bus } = await setup();

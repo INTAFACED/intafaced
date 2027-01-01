@@ -24,6 +24,7 @@ import {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueLoanNear,
   venueOrderStays,
   strategyPermissionEnds,
   strategyRunEnded,
@@ -57,6 +58,9 @@ const inDollars = (amount: string): string => {
 };
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
+
+/** Where the loan stands and is paid back (`visitAt` in the app). */
+const LOAN_PAGE = '/my/borrow';
 
 function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   if (payload.danger === 'forced_close') return `notify.trade.urgent.forced_close.title${payload.worse ? '_nearer' : ''}`;
@@ -690,6 +694,7 @@ export async function subscribeNotificationEvents(
           venueExitFailed,
           venueUrgentNotice,
           venueUnwatched,
+          venueLoanNear,
           venueOrderStays,
           strategyRunEnded,
           strategyPermissionEnds,
@@ -862,15 +867,40 @@ export async function subscribeNotificationEvents(
   );
 
   pendingAttachments.push(
+    attach(bus, 'venueLoanNear', venueLoanNear.subject, 'notify-venue-loan-near', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.loan',
+          titleKey: `notify.trade.urgent.loan.title${payload.worse ? '_nearer' : ''}`,
+          bodyKey: `notify.trade.urgent.loan.body${payload.distancePct === '0' ? '_at' : payload.coin && payload.price ? '' : '_coins'}`,
+          params: {
+            distancePct: payload.distancePct,
+            ...(payload.coin && payload.price ? { coin: payload.coin, price: payload.price } : {}),
+            ...(payload.worse ? { worse: payload.worse } : {}),
+          },
+          href: LOAN_PAGE,
+          severity: 'critical',
+          sourceSubject: venueLoanNear.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
     attach(bus, 'venueUnwatched', venueUnwatched.subject, 'notify-venue-unwatched', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
           kind: 'trade.urgent.unwatched',
-          titleKey: 'notify.trade.urgent.unwatched.title',
-          bodyKey: 'notify.trade.urgent.unwatched.body',
+          titleKey: `notify.trade.urgent.unwatched.title${payload.loan ? '_loan' : ''}`,
+          bodyKey: `notify.trade.urgent.unwatched.body${payload.loan ? '_loan' : ''}`,
           params: { minutes: payload.minutes, since: payload.since },
-          href: '/trade/futures',
+          href: payload.loan ? LOAN_PAGE : '/trade/futures',
           severity: 'action',
           sourceSubject: venueUnwatched.subject,
           sourceIdempotencyKey: payload.noticeKey,

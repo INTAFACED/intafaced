@@ -5,6 +5,7 @@
  */
 import { useCallback, useReducer, useRef } from 'react';
 import { isDraft, isMoneyMove, isOpen, urgencyOf } from '../../base/one-line.ts';
+import type { Visit } from '../../base/house.ts';
 import { canOfferFix, coverOf, currentPosition } from '../../base/cover.ts';
 import { still } from '../../base/still.ts';
 import { stopAction } from '../../base/stop-words.ts';
@@ -160,6 +161,8 @@ export function pageForLine(plug: Plug, line: Line): Page | null {
         return { k: 'exit', id: idOf(plug, press.market), market: press.market, what: 'stop', ...(press.at ? { at: press.at } : {}) };
       case 'walk':
         return { k: 'next' };
+      // A room of the house and no page of this one: `roomForLine`.
+      case 'borrow':
       case 'day-limit':
       case 'dismiss':
         return null;
@@ -167,6 +170,10 @@ export function pageForLine(plug: Plug, line: Line): Page | null {
   }
   return null;
 }
+
+/** The room of the house that a press leads to, where it is one. */
+export const roomForLine = ({ press }: Line): Visit | null =>
+  isOpen(press) && press.open === 'borrow' ? { room: 'more', part: 'borrow' } : null;
 
 export function pendingNote(money: boolean, asked = false): string {
   if (!money) return 'No position needs attention.';

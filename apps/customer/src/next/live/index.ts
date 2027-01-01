@@ -20,7 +20,7 @@ import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
-import { mul } from '../base/dec';
+import { mul, sign as signOf } from '../base/dec';
 import { NO_SLIPS, slipsIn, type OwnSlips } from '../base/slippage';
 import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
 import { askedNext, createAccess, mayCancelAway, partsOf, type Allow, type Offered } from './access';
@@ -76,6 +76,7 @@ import { createLasts, type Counted } from './lasts';
 import {
   createHeldBack,
   createLines,
+  createLoanLine,
   createSoldLine,
   createStopSold,
   EMPTY_NOTICE_MEMORY,
@@ -1249,6 +1250,11 @@ const heldBack = createHeldBack({
   },
   whose: riskScope.read,
 });
+const loanNear = createLoanLine({
+  owes: (get) => signOf(dollarsAt(get)?.owed ?? '0') > 0,
+  loan: account.loan,
+  whose: account.whose,
+});
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   whose: account.whose,
@@ -1274,7 +1280,7 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
-  extraLines: [safeMoney.line, createSoldLine(soldFrom), heldBack.line],
+  extraLines: [loanNear, safeMoney.line, createSoldLine(soldFrom), heldBack.line],
 });
 
 /** Whether it had something to say, for the place that is kept for it at the next visit. */

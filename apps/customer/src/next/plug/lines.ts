@@ -68,6 +68,8 @@ export type Open =
   | { readonly open: 'desk'; readonly market: MarketId; readonly focus?: 'size' | 'risk' | 'stop' }
   /** Open the stop editor for an open position. */
   | { readonly open: 'stop'; readonly market: MarketId; readonly at?: Dec }
+  /** Open Borrow, where a loan is paid back. */
+  | { readonly open: 'borrow' }
   /** Open the walk-away / leaving check. */
   | { readonly open: 'walk'; readonly market?: MarketId }
   /** Open the person's own daily loss limit rule, pre-filled with a sensible figure. `from`: today has lost more than that already, so it counts from the next day. */

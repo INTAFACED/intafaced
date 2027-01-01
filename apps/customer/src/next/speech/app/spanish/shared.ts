@@ -2963,8 +2963,8 @@ export default {
   'order fills': 'ejecuciones de órdenes',
   'Order fills': 'Ejecuciones de órdenes',
   'Your alerts, and orders awaiting your approval': 'Tus alertas y las órdenes que esperan tu aprobación',
-  'Also with the app closed, you are warned of a trade near liquidation, one whose stop loss covers only part of it or sits beyond liquidation, and one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning. You also hear of requests on your own protected money.':
-    'También con la app cerrada te avisamos de una operación cerca de la liquidación, de una cuyo stop loss cubre solo una parte o queda más allá de la liquidación, y de una sin stop loss que un mal día podría liquidar. Otras operaciones sin stop loss no generan aviso. También te avisamos de solicitudes sobre tu propio dinero protegido.',
+  'Also with the app closed, you are warned of a trade or a loan near liquidation, a trade whose stop loss covers only part of it or sits beyond liquidation, and one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning. You also hear of requests on your own protected money.':
+    'También con la app cerrada te avisamos de una operación o un préstamo cerca de la liquidación, de una operación cuyo stop loss cubre solo una parte o queda más allá de la liquidación, y de una sin stop loss que un mal día podría liquidar. Otras operaciones sin stop loss no generan aviso. También te avisamos de solicitudes sobre tu propio dinero protegido.',
   'It shows in What happened, and reaches you {listed} too. Nothing comes {listed2}.{device}{chat}':
     'Aparece en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.{device}{chat}',
   'It shows in What happened, and reaches you {listed} too. Nothing comes {listed2}.{chat}':

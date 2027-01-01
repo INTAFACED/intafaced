@@ -178,7 +178,14 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     event: 'venueUnwatched',
     durable: 'notify-venue-unwatched',
     subject: 'intafaced.trade.venue_unwatched.triggered',
-    effect: 'Urgent notice (push) that an account with an open trade can’t be read, once until it can again',
+    effect: 'Urgent notice (push) that an account with an open trade or a loan can’t be read, once until it can again',
+  },
+  {
+    event: 'venueLoanNear',
+    durable: 'notify-venue-loan-near',
+    subject: 'intafaced.trade.venue_loan_near.triggered',
+    effect:
+      'Urgent notice (push) that the coins behind a loan are near liquidation, once under 10%, 5% and 2% each until they are well away again',
   },
   {
     event: 'venueOrderStays',

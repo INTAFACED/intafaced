@@ -37,7 +37,7 @@ const PUSHED: Readonly<Record<string, string>> = {
 };
 /** When a trade speaks here, and when it doesn't. The service decides it: `evaluateForcedClose` and `evaluateUnprotected` in svc-trade's `urgent-notice-math.ts`. */
 const DANGERS =
-  'Also with the app closed, you are warned of a trade near liquidation, one whose stop loss covers only part of it or sits beyond liquidation, and one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning. You also hear of requests on your own protected money.';
+  'Also with the app closed, you are warned of a trade or a loan near liquidation, a trade whose stop loss covers only part of it or sits beyond liquidation, and one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning. You also hear of requests on your own protected money.';
 const listed = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const placesOf = (here: boolean, others: number): string =>
   here

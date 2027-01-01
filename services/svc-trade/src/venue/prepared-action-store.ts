@@ -130,7 +130,12 @@ export interface PreparedActionStore {
   ownerSignedAccountsAll(venueId: string): Promise<(OwnerSignedAccount & { readonly userId: string })[]>;
 
   /** The accounts an order was signed for since `since`, whoever signed it, each with the time of the last one. */
-  orderedSince(venueId: string, since: Date): Promise<(OwnerSignedAccount & { readonly at: Date })[]>;
+  /** Who signed one of these since, an order where nothing else is asked for. */
+  orderedSince(
+    venueId: string,
+    since: Date,
+    kinds?: readonly VenueIntent['kind'][],
+  ): Promise<(OwnerSignedAccount & { readonly at: Date })[]>;
 
   placedOrder(userId: string, venueClientOrderId: string): Promise<StoredVenueAction | null>;
 
@@ -185,7 +190,8 @@ interface SignedAccountFields {
 export type PlacingKind = 'place_order' | 'place_orders' | 'replace_order';
 
 const ORDER_KINDS = ['place_order', 'place_orders', 'replace_order', 'amend_order'] as const satisfies readonly VenueIntent['kind'][];
-const isOrderKind = (kind: VenueIntent['kind']): boolean => ORDER_KINDS.some((k) => k === kind);
+/** What can bring somebody near a liquidation: an order, and a loan. */
+export const RISK_KINDS = [...ORDER_KINDS, 'borrow', 'repay'] as const satisfies readonly VenueIntent['kind'][];
 
 const accountFieldsOf = (row: StoredVenueAction): SignedAccountFields => ({
   userId: row.userId,
@@ -713,11 +719,11 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return everyonesSignedAccounts([...this.rows.values()].map(accountFieldsOf), venueId);
   }
 
-  async orderedSince(venueId: string, since: Date) {
+  async orderedSince(venueId: string, since: Date, kinds: readonly VenueIntent['kind'][] = ORDER_KINDS) {
     const last = new Map<string, OwnerSignedAccount & { readonly at: Date }>();
     for (const [id, { prepared }] of this.rows) {
       const at = this.signedAt.get(id);
-      if (at === undefined || at < since || prepared.venueId !== venueId || !isOrderKind(prepared.intent.kind)) continue;
+      if (at === undefined || at < since || prepared.venueId !== venueId || !kinds.includes(prepared.intent.kind)) continue;
       const account = { owner: prepared.account.owner.toLowerCase(), subAccount: prepared.account.subAccount ?? null };
       const key = `${account.owner}|${account.subAccount ?? ''}`;
       const before = last.get(key);
@@ -1300,12 +1306,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return everyonesSignedAccounts(await this.signedAccountFields(venueId, null), venueId);
   }
 
-  async orderedSince(venueId: string, since: Date) {
+  async orderedSince(venueId: string, since: Date, kinds: readonly VenueIntent['kind'][] = ORDER_KINDS) {
     return orderedAccountRow.array().parse(
       await this.sql`
       SELECT lower(prepared #>> '{account,owner}') AS owner, prepared #>> '{account,subAccount}' AS sub_account, max(signed_at) AS at
       FROM trade.user_venue_actions
-      WHERE venue_id = ${venueId} AND signed_at >= ${since} AND kind = ANY(${[...ORDER_KINDS]})
+      WHERE venue_id = ${venueId} AND signed_at >= ${since} AND kind = ANY(${[...kinds]})
       GROUP BY 1, 2`,
     );
   }

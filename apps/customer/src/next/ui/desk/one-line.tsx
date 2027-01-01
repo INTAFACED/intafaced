@@ -194,6 +194,9 @@ export function runDeskLinePress(
       case 'walk':
         shell.popup('risk');
         return;
+      case 'borrow':
+        shell.go('more', undefined, 'borrow');
+        return;
       case 'day-limit':
         shell.popup('search', limitAsked(press));
         return;

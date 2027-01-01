@@ -86,6 +86,14 @@ export default {
     'Después de este préstamo: se alcanzó el umbral de liquidación. El exchange puede vender tu garantía para devolver el préstamo.',
   'After this loan: liquidation price unknown: the coin’s price can’t be read right now.':
     'Después de este préstamo: precio de liquidación desconocido: ahora no se puede leer el precio de la moneda.',
+  'We can’t read how close your loan is to liquidation right now.':
+    'Ahora no podemos leer qué tan cerca está tu préstamo de la liquidación.',
+  '{coin} is {way} from ${price}. Below that, the exchange can sell it to repay your loan of {cash}.':
+    '{coin} está a {way} de ${price}. Por debajo, el exchange puede venderlo para devolver tu préstamo de {cash}.',
+  'Your collateral is {way} from liquidation. Below that, the exchange can sell it to repay your loan of {cash}.':
+    'Tu garantía está a {way} de la liquidación. Por debajo, el exchange puede venderla para devolver tu préstamo de {cash}.',
+  'Your collateral is at its liquidation price. The exchange can sell it now to repay your loan of {cash}.':
+    'Tu garantía está en su precio de liquidación. El exchange puede venderla ahora para devolver tu préstamo de {cash}.',
   'This bill can’t be paid from your wallet right now.': 'Ahora esta factura no se puede pagar desde tu billetera.',
   'One bill from your wallet can be {cash} at most.': 'Una factura desde tu billetera puede ser de {cash} como máximo.',
   'It hasn’t left your wallet yet. After about 10 minutes it ends by itself.':

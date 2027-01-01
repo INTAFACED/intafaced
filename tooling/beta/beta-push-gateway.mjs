@@ -50,6 +50,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.urgent.part_stop',
   'trade.urgent.late_stop',
   'trade.urgent.unwatched',
+  'trade.urgent.loan',
   'trade.urgent.order_stays',
   'trade.exit_failed.stop_loss',
   'trade.exit_failed.take_profit',
@@ -257,7 +258,10 @@ export function buildWirePayload({ title, body, quiet, calm, tag, at, moment, da
     ...(isMoment(moment?.at) && typeof moment.text === 'string' && moment.text && full.body.includes(moment.text)
       ? { moment: { text: moment.text, at: moment.at } }
       : {}),
-    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9})$/.test(tag) ? { tag } : {}),
+    ...(typeof tag === 'string' &&
+    /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9}|one-line:loan:near(?::[23])?)$/.test(tag)
+      ? { tag }
+      : {}),
   };
 }
 
