@@ -1,2 +1,11 @@
-await page.goto(kit.PUBLIC + '/trade/futures'); await kit.wait(6000);
-print(await page.evaluate(() => [...document.querySelectorAll('.box')].map((b) => [b.dataset.box, b.querySelector('.head')?.innerText?.slice(0, 20), [...b.querySelectorAll('.head button')].map((x) => x.ariaLabel || x.title || x.innerText).slice(0, 8)])));
+await page.getByRole('button', { name: 'Order box' }).click(); await kit.wait(500);
+const [pop] = await Promise.all([page.context().waitForEvent('page', { timeout: 8000 }), page.getByText(/own window|separate window/i).first().click()]);
+await kit.wait(1500); print(await pop.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.ariaLabel || b.innerText).slice(0, 30)));
+const note = pop.getByRole('button', { name: /note/i }).first(); await note.click(); await kit.wait(1200);
+print('popup', await pop.evaluate(() => [...document.querySelectorAll('dialog')].map((d) => [d.ariaLabel, d.open, d.matches(':modal'), d.matches(':popover-open')])), await pop.evaluate(() => document.activeElement.tagName + ' ' + !!document.activeElement.closest('dialog')));
+await pop.screenshot({ path: kit.here.out + '/popup-note.png' });
+print('main', await page.evaluate(() => { const b = document.querySelector('[aria-label="Find a market"]'); b.focus(); return [document.activeElement === b, document.querySelector('.workArea').hasAttribute('data-shut')]; }));
+await page.keyboard.press('Tab'); print('tab in main', await page.evaluate(() => document.activeElement.ariaLabel || document.activeElement.innerText));
+for (let i = 0; i < 8; i++) await pop.keyboard.press('Tab'); print('tabs in popup', await pop.evaluate(() => document.activeElement.tagName + ' ' + (!!document.activeElement.closest('dialog') || document.activeElement === document.body)));
+await pop.keyboard.press('Escape'); await kit.wait(400); print('esc', await pop.evaluate(() => document.querySelectorAll('dialog[open]').length));
+await page.keyboard.press('Control+k'); await kit.wait(500); print('search in main', await page.evaluate(() => [...document.querySelectorAll('dialog')].map((d) => [d.ariaLabel, d.open, d.matches(':popover-open')])));
