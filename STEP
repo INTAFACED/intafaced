@@ -1,0 +1,22 @@
+// An open trade without a stop, then Money for a while: both figures are read in the same moment, on the laptop and on the phone.
+await t.long('BTC', 1000, { stop: false });
+const figures = () =>
+  page.evaluate(() => {
+    const text = document.body.innerText.replace(/\s+/g, ' ');
+    return {
+      line: /From Trading (\$[\d,.]*\d)/.exec(text)?.[1] ?? null,
+      card: text.match(/Can (?:move|leave) now:? ?\$[\d,.]*\d/gi),
+      near: /.{60}From Trading.{80}/.exec(text)?.[0] ?? null,
+    };
+  });
+await t.both('/money');
+await open('/money');
+await page.waitForFunction(() => /From Trading \$/.test(document.body.innerText), null, { timeout: 60000 });
+const seen = [];
+for (let i = 0; i < 80; i += 1) {
+  const now = await figures();
+  const last = seen.at(-1);
+  if (!last || last.line !== now.line || JSON.stringify(last.card) !== JSON.stringify(now.card)) seen.push({ at: i * 500, ...now });
+  await page.waitForTimeout(500);
+}
+print(JSON.stringify(seen, null, 1));
