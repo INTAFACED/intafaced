@@ -1,4 +1,12 @@
-await page.goto(kit.PUBLIC + '/my/passes/shop/grocer-one/23.47'); await kit.settlePage(page); await kit.wait(2500);
-print('empty wallet:', await kit.squash(page.locator('main.rm .pane').first())); await t.snap('a-empty');
-const b = page.getByRole('button', { name: /^Review \$?[\d.,]+ transfer/ }).first(); print('bring', await b.count());
-if (await b.count()) { await b.click(); await kit.wait(2000); print('then', page.url().replace(/^https:\/\/[^/]+/, ''), (await kit.squash(page.locator('main'))).slice(0, 900)); await t.snap('a-bring'); }
+const holdOn = async (h) => { await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await page.mouse.move(b.x + b.width/2, b.y + b.height/2); await page.mouse.down(); await kit.wait(1600); await page.mouse.up(); };
+await holdOn(page.getByRole('button', { name: /^Hold to withdraw/ }).first());
+const t0 = Date.now(), main = page.locator('main.rm .pane').first();
+await main.getByText(/\$25\.00 now/).first().waitFor({ timeout: 40000 }).catch((e) => print('not yet', kit.why(e)));
+print('there after', Date.now() - t0, await kit.squash(main)); await t.snap('a-brought');
+const shut = page.getByRole('button', { name: /^(Close|Done)$/ }); print('close buttons', await shut.count());
+if (await shut.count()) { await shut.first().click(); await kit.wait(800); }
+await t.snap('a-funded'); print('funded:', await kit.squash(page.locator('.py-sums')));
+await holdOn(page.locator('main.rm .hold-it').last());
+const t1 = Date.now();
+await page.getByText('Show at the till').first().waitFor({ timeout: 60000 }).catch((e) => print('no code', kit.why(e)));
+print('code after', Date.now() - t1); print('at once:', await kit.squash(page.locator('main.rm'))); await t.snap('a-pass');
