@@ -1,7 +1,22 @@
-await page.reload(); await page.waitForTimeout(6000);
-await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('58-money-reloaded');
-await page.getByRole('button', { name: /^Savings/ }).first().click();
-await page.waitForTimeout(5000);
-await t.snap('59-savings-reloaded');
-return [(await page.locator('body').innerText()).slice(-1200), await kit.pressable(page).then(s=>s.slice(-300))];
+globalThis.log = []; globalThis.yesSent = false; globalThis.breakIt = true;
+const cdp = globalThis.cdp;
+cdp.removeAllListeners('Fetch.requestPaused');
+cdp.on('Fetch.requestPaused', async (e) => {
+  try {
+    const m = e.request.method, path = new URL(e.request.url).pathname;
+    globalThis.log.push(m + ' ' + path.replace(/\/[0-9a-f-]{20,}/, '/:id') + ' ' + e.responseStatusCode);
+    if (!globalThis.breakIt) return await cdp.send('Fetch.continueRequest', { requestId: e.requestId });
+    if (m === 'POST' && path.endsWith('/sign')) { globalThis.yesSent = true; return await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }); }
+    if (m === 'GET' && path.endsWith('/overview') && globalThis.yesSent) return await cdp.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 503, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: Buffer.from('{"code":"unavailable"}').toString('base64') });
+    await cdp.send('Fetch.continueRequest', { requestId: e.requestId });
+  } catch (err) { globalThis.log.push('err ' + err.message.slice(0,100)); }
+});
+await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*api/savings/*', requestStage: 'Response' }] });
+await page.getByRole('textbox', { name: /Keep in wallet/ }).fill('100');
+await page.getByRole('button', { name: 'Turn on savings' }).click();
+await page.waitForTimeout(3000);
+await t.go('/money'); await page.waitForTimeout(1000);
+const grab = async () => { const s = await page.locator('body').innerText(); return (s.match(/You can spend[^\n]*\n[^\n]*\n\n[^\n]*|(Everything you have|What you had at[^\n]*)\n[^\n]*\n[^\n]*|Your wallet\nOnly you have the key\n[^\n]*|Savings\n[^\n]*|You have now[^\n]*\n[^\n]*|couldn.t be read[^\n]*|Not read/gi)||[]).join(' | ').replace(/\n+/g,' '); };
+const out = [];
+for (const [i, wait] of [2000, 8000, 20000, 30000].entries()) { await page.waitForTimeout(wait); out.push(await grab()); await t.snap('60-lost-' + i); }
+return [globalThis.log.filter(x=>x.startsWith('POST')), out];
