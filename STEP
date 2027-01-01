@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","10","Long Bitcoin, you earn when it rises, good. How much to buy... I'll start small. And there already is a stop loss written at the bottom, 48,062. Is that already on, or do I have to set it? Worth and Loss, I don't know what Loss means here."]);
+await globalThis.nc.do(print, ["press","$100"]);
