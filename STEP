@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Now the stop loss line says Est. loss -$81.48, and -$100.00 is 'Loss at worst entry'. One screen ago it was the other way round: 'Stop loss at 48,016, estimated -$100.00'. I said risk $100, so whatever, at most $100 roughly. Hold to long BTC - I'll hold it."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
