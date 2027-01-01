@@ -70,7 +70,7 @@ it('gives a loan a line of its own, and takes it away once it is paid back', () 
     [
       { asset: 'USDC', where: 'trading', value: '200', cents: '200', ...(borrowed && { borrowed: { amount: borrowed, cents: borrowed } }) },
     ] as Holding[];
-  const held = cell<Known<readonly Holding[]>>({ is: 'known', value: dollars('100.25'), at: 1 });
+  const held = cell<readonly Holding[]>({ is: 'known', value: dollars('100.25'), at: 1 });
   const plug = { holdings: held } as Partial<Plug> as Plug;
   let shown: ReturnType<typeof useHomeDollars> = [];
   function Probe() {
