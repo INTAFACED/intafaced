@@ -1,12 +1,14 @@
 const { w } = mm;
-await w.getByTestId('passkey-maybe-later-button').click();
-await kit.wait(2500);
+for (const box of await w.locator('input[type=checkbox]').all()) if (await box.isChecked()) await box.click({ force: true });
+print('boxes', await Promise.all((await w.locator('input[type=checkbox]').all()).map((b) => b.isChecked())));
+await w.getByTestId('metametrics-i-agree').click();
+await kit.wait(3000);
 print(await mm.ids(w));
-// "Remind me later": the recovery words stay hidden.
-for (let i = 0; i < 6; i++) {
-  const next = w.locator('[data-testid="recovery-phrase-remind-later"]:visible, [data-testid="skip-srp-backup-checkbox"]:visible, [data-testid="metametrics-data-collection-checkbox"]:visible').first();
-  if (!(await kit.vis(next))) break;
-  await next.click(); await kit.wait(1500);
-  print(await mm.ids(w));
-  if (!/recovery|review/.test(w.url())) break;
-}
+const done = w.locator('[data-testid="onboarding-complete-done"], [data-testid="manage-default-settings"]').first();
+if (await kit.vis(w.getByTestId('onboarding-complete-done'))) { await w.getByTestId('onboarding-complete-done').click(); await kit.wait(4000); }
+print(mm.ctx.pages().map((p) => p.url().slice(0, 100)));
+if (!w.isClosed()) { print(await mm.ids(w)); }
+const h = await mm.ctx.newPage(); await h.goto(mm.home); await kit.wait(5000);
+print(await mm.ids(h)); print((await h.locator('#app-content').innerText()).replace(/\s+/g, ' ').slice(0, 600));
+await h.screenshot({ path: kit.here.out + '/mm-home.png' });
+mm.h = h; h.setDefaultTimeout(15000);
