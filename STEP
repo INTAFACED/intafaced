@@ -1,2 +1,2 @@
-for (let i=0;i<11;i++){ if (await page.getByRole('button',{name:'Copy trader'}).count()) break; await page.waitForTimeout(5000); }
-print((await page.locator('.fo-hero').innerText()).slice(0,500)); print(await page.locator('.fo-hero button').allInnerTexts());
+await page.waitForTimeout(25000);
+print('BUTTONS ' + JSON.stringify(await page.locator('.fo-hero button').allInnerTexts())); print((await page.locator('.fo-hero').innerText()).slice(0,700));
