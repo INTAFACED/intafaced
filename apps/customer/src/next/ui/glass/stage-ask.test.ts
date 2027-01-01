@@ -279,6 +279,21 @@ const sol = partial<Market>({
     } as SayDeps),
   });
 
+// Catches: three buys from 140 to 137 opening on the phone as one purchase at the price there is now, because no stop was said (#22200).
+it('never makes one purchase of several orders over a range of prices', () => {
+  const coin = { ...solana, own: 'SOL' },
+    mine: Plug = { ...here([]), quotes: live({}), daily: partial<MarketsPart>({ assets: live([coin]), asset: () => live(coin) }) };
+  expect(formsOf(mine, 'buy sol $600')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy', amount: '600' });
+  for (const line of [
+    'buy sol $600 in 3 steps from 59 to 57',
+    'Buy $600 of SOL in three orders between 57 and 59',
+    'buy sol 600 in 3 steps from 59 to 57',
+    'buy sol in 3 steps from 59 to 57',
+    'long sol $600 in 3 steps from 59 to 57',
+  ])
+    expect(formsOf(mine, line), line).toEqual([]);
+});
+
 // Catches: a fallback form still filling a dollar amount after the command asked for clarification. Forms can open independently of the reader.
 it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () => {
   const mine = { ...here([]), money: partial<Money>(nothing) };
