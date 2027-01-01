@@ -7,7 +7,7 @@ it('brings the step that is missing with its no, and reviews the same order once
   const x = exchange();
   x.state.stopsAllowed = false;
   const start = vi.fn(async () => void (x.state.stopsAllowed = true));
-  const tab = x.tab({ offer: (what) => ({ words: what, start }) });
+  const tab = x.tab({ offer: (what) => ({ words: what, start }), makesRoom: (what) => ` The tablet makes room for ${what}.` });
   const draft: Draft = {
     do: 'open',
     market: 'BTC-PERP',
@@ -19,7 +19,11 @@ it('brings the step that is missing with its no, and reviews the same order once
     target: 'none',
   };
   const no = await tab.review(draft);
-  expect(no).toMatchObject({ refused: 'next.stops_not_allowed', next: { words: 'stops' } });
+  expect(no).toMatchObject({
+    refused: 'next.stops_not_allowed',
+    words: expect.stringMatching(/ The tablet makes room for stops\.$/),
+    next: { words: 'stops' },
+  });
   if ('refused' in no) await no.next?.start();
   expect(await tab.review(draft)).toMatchObject({ draft });
 });

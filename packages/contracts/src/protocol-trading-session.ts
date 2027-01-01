@@ -61,6 +61,8 @@ export const tradingSessionStatusSchema = z.object({
   current: tradingSessionViewSchema.nullable(),
   /** Absent: nobody looked, because this wallet isn't connected yet. */
   elsewhere: z.array(tradingSessionElsewhereSchema).optional(),
+  /** Programs that are not ours and that this account allowed to trade. Each takes one of the places. */
+  others: z.array(z.object({ agentAddress: z.string(), name: z.string(), validUntil: z.string().nullable() })).optional(),
   next: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).optional(),
   places: z.object({ limit: z.number().int().nullable(), heldBy: z.array(z.string()), full: z.boolean() }).optional(),
   /** How long a new session lasts, and whether this browser may keep its key between visits. Only the beta says true. */

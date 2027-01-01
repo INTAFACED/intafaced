@@ -75,7 +75,9 @@ export const TRADING_FIRST: Refusal = {
 /** Said with the step that allows trading here, when every place is taken. `name`: as the list of their devices calls it. Null: it isn't read yet. */
 export const roomWords = (name: string | null, used: number | null): string =>
   ` Every place for a device is taken. ${name ?? 'The one you used longest ago'}${used === null ? '' : `, last used ${when(used)},`} has to be allowed again after this.`;
-export const withRoom = (one: Refusal, room: string): Refusal => (room ? { ...one, words: one.words + room } : one);
+/** Every place is taken by something that runs, so nothing makes room by itself. */
+export const NO_ROOM =
+  ' The exchange has no place left for it, and none of the others is a browser of yours. End one you no longer need first.';
 
 /** Our fee as the exchange takes it, in percent of what an order is worth: "0.05%". Null: we take none, or it can't be read. */
 export function feeShare(up: Pick<VenueUp, 'builder'> | null): string | null {

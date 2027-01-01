@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { unsignedAmountSchema as decimalSchema, signedAmountSchema as signedDecimalSchema } from './wire-amount.js';
 import { marketAnalyticsSchema } from './trade-market-analytics.js';
 import { accountRead, venueWithdrawalNetworkSchema } from './protocol-venue-account.js';
+import { tradingSessionReplacedSchema } from './protocol-trading-session.js';
 
 export const venueUpcomingMaintenanceSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('none') }),
@@ -1235,6 +1236,10 @@ export const protectionAgentSchema = z.object({
   otherUses: z.number().int().nonnegative().optional(),
   waitingExits: z.number().int().nonnegative().optional(),
   revokePending: z.boolean().optional(),
+  /** Every place at the exchange is taken, so allowing this ends trading in `replaces`. Null there: nobody trades with the one that goes. */
+  makesRoom: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).nullable().optional(),
+  /** Every place is taken, and by nothing that can make room. */
+  placesFull: z.boolean().optional(),
 });
 export type ProtectionAgent = z.infer<typeof protectionAgentSchema>;
 

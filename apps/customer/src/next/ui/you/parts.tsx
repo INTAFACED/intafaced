@@ -340,6 +340,7 @@ function traderOf(t: Trader, devices: Devices | null): readonly [name: string, d
     return t.here
       ? ['This device', 'sends the orders you confirm', 'sends your orders']
       : ['This device', 'still allowed, though this browser lost its key', 'lost its key'];
+  if (t.program !== undefined) return [t.program, 'another program, not ours. You allowed it to trade at the exchange', 'not ours'];
   const name = devices?.list.find((d) => d.id === t.device)?.name;
   return t.signedIn === false
     ? [

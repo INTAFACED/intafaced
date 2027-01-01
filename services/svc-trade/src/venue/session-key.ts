@@ -4,6 +4,7 @@ import { SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-
 import type { AsOf, UserVenueAgent, UserVenueDescriptor, VenueRefusal, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import type { LiveSignIns, LiveSignInsRead } from './live-sign-ins.js';
+import { serverAgentKindOf } from './server-agent-approvals.js';
 import {
   SESSION_KEY_END_PREFIX,
   SESSION_KEY_PREFIX,
@@ -64,11 +65,19 @@ export interface SessionElsewhere {
   readonly signedIn: boolean | null;
 }
 
+/** A permission this account gave to a program that is not ours. It takes one of the places, and only its person ends it. */
+export interface SessionOther {
+  readonly agentAddress: string;
+  readonly name: string;
+  readonly validUntil: Date | null;
+}
+
 export interface SessionStatus {
   readonly venueId: string;
   readonly owner: string;
   readonly current: SessionKeyView | null;
   readonly elsewhere: readonly SessionElsewhere[];
+  readonly others: readonly SessionOther[];
   readonly next: { readonly replaces: SessionReplaced | null };
   readonly places: SessionPlaces;
   readonly lastsSeconds: number;
@@ -79,7 +88,7 @@ export interface SessionStatus {
 
 export interface SessionKeysDeps {
   readonly door: UserVenueDoor;
-  readonly store: Pick<PreparedActionStore, 'listByPrefix' | 'recordOutcome' | 'lastOrdersSignedBy'>;
+  readonly store: Pick<PreparedActionStore, 'listByPrefix' | 'recordOutcome' | 'lastOrdersSignedBy' | 'agentApprovals'>;
   readonly now: () => Date;
   readonly liveSignIns: LiveSignInsRead;
   /** How long a new trading key lives where the browser is remembered (the beta, `betaShortcuts`). Null: SESSION_KEY_TTL_MS. */
@@ -91,6 +100,15 @@ interface SlotFacts {
   readonly agents: AsOf<readonly UserVenueAgent[]>;
   readonly limit: number | null;
   readonly live: LiveSignIns | 'unknown';
+  /** The keys our own service signs with. They may stand under a browser's name, and no browser ever takes that place. */
+  readonly ours: ReadonlySet<string>;
+}
+
+/** The browser whose place a permission of our own service takes, by the name it holds at the exchange. */
+export interface PlaceMade {
+  readonly name: string;
+  /** Null: nobody trades with it any more, because it is signed out or its sign-in is not known here. */
+  readonly replaces: SessionReplaced | null;
 }
 
 interface Parsed {
@@ -101,6 +119,12 @@ interface Parsed {
   readonly agentAddress: string;
   readonly validUntil: Date | null;
   readonly agentName: string;
+}
+
+interface HeldBy {
+  readonly name: string;
+  readonly holder: UserVenueAgent;
+  readonly session: Parsed;
 }
 
 interface SessionViewContext {
@@ -150,13 +174,17 @@ function parseSessionRows(
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-function sessionPlaces(venue: Pick<UserVenueDescriptor, 'namedAgentsOnMain'>, agents: AsOf<readonly UserVenueAgent[]>): SessionPlaces {
+function sessionPlaces(
+  venue: Pick<UserVenueDescriptor, 'namedAgentsOnMain'>,
+  agents: AsOf<readonly UserVenueAgent[]>,
+  ours: ReadonlySet<string>,
+): SessionPlaces {
   const declared = venue.namedAgentsOnMain;
   const limit = declared !== undefined && Number.isSafeInteger(declared) && declared >= 0 ? declared : null;
   const live = agents.value.filter(
     (a) => a.name.trim() !== '' && (a.validUntil === null || a.validUntil.getTime() > agents.asOf.getTime()),
   );
-  if (live.some((a) => isSessionName(baseName(a.name)))) return { limit, heldBy: [], full: false };
+  if (live.some((a) => isSessionName(baseName(a.name)) && !ours.has(a.address.toLowerCase()))) return { limit, heldBy: [], full: false };
   const heldBy = live.map((a) => baseName(a.name)).sort();
   return { limit, heldBy, full: limit !== null && heldBy.length >= limit };
 }
@@ -260,12 +288,14 @@ export class SessionKeys {
     if (own?.holder && sameAddress(own.holder.address, own.agentAddress)) return { name: own.agentName, replaces: null };
     const held = SESSION_KEY_NAMES.flatMap((name) => {
       const holder = holderOf(name);
-      return holder ? [{ name, holder, session: all.filter((p) => sameAddress(p.agentAddress, holder.address)).at(-1) ?? null }] : [];
+      return holder && !on.ours.has(holder.address.toLowerCase())
+        ? [{ name, holder, session: all.filter((p) => sameAddress(p.agentAddress, holder.address)).at(-1) ?? null }]
+        : [];
     });
     const left = held.find((h) => h.session !== null && signedOut(h.session));
     if (left) return { name: left.name, replaces: null };
-    if (own && !own.holder) return { name: own.agentName, replaces: null };
     const named = live.filter((a) => baseName(a.name) !== '').length;
+    if (own && !own.holder && (limit === null || named < limit)) return { name: own.agentName, replaces: null };
     const free = SESSION_KEY_NAMES.find((name) => !holderOf(name));
     if (free && (limit === null || named < limit)) return { name: free, replaces: null };
     const notOurs = held.find((h) => h.session === null);
@@ -273,14 +303,24 @@ export class SessionKeys {
     const others = held
       .flatMap((h) => (h.session ? [{ name: h.name, holder: h.holder, session: h.session }] : []))
       .sort((a, b) => all.indexOf(a.session) - all.indexOf(b.session));
-    const first = others[0];
-    if (!first) return { name: free ?? SESSION_KEY_NAME, replaces: null };
+    if (others.length === 0) return { name: free ?? SESSION_KEY_NAME, replaces: null };
+    const { name, replaces } = await this.longestUnused(sid, all, { others, on });
+    return { name, replaces };
+  }
+
+  /** Which of these browsers was used longest ago, counted from its last order or last visit. */
+  private async longestUnused(
+    sid: string,
+    all: readonly Parsed[],
+    { others, on }: { readonly others: readonly HeldBy[]; readonly on: SlotFacts },
+  ): Promise<{ readonly name: string; readonly replaces: SessionReplaced }> {
+    const first = others.reduce((a, b) => (all.indexOf(b.session) < all.indexOf(a.session) ? b : a));
     // Only read where a device has to go: nobody waits for it otherwise.
     const ordered = await this.deps.store.lastOrdersSignedBy(on.userId, {
       signers: others.map((h) => h.session.agentAddress),
       since: first.session.row.prepared.preparedAt,
     });
-    const usedAt = ({ session: p }: (typeof others)[number]) =>
+    const usedAt = ({ session: p }: HeldBy) =>
       Math.max(
         p.row.prepared.preparedAt.getTime(),
         ordered.get(p.agentAddress)?.getTime() ?? 0,
@@ -296,6 +336,57 @@ export class SessionKeys {
       startedIn: p.sid === sid ? 'this_sign_in' : 'another_sign_in',
     };
     return { name: unused.name, replaces };
+  }
+
+  /**
+   * The place a permission of our own service takes when the exchange has none left: of a signed-out browser, or else of the one used longest ago. Null:
+   * none of them may go. This browser, the other permissions of our service and whatever a person gave to somebody else never do.
+   */
+  async placeFor(principal: Principal, owner: string): Promise<PlaceMade | null> {
+    const sid = this.sid(principal);
+    const { venue, all, agents, live, ours } = await this.read(principal, { owner, sid, includeLive: true });
+    const at = agents.asOf.getTime();
+    const held = agents.value.flatMap((holder) => {
+      const name = baseName(holder.name);
+      const isLive = holder.validUntil === null || holder.validUntil.getTime() > at;
+      if (!isLive || !isSessionName(name) || ours.has(holder.address.toLowerCase())) return [];
+      return [{ name, holder, session: all.filter((p) => sameAddress(p.agentAddress, holder.address)).at(-1) ?? null }];
+    });
+    const others = held.flatMap((h) => (h.session && h.session.sid !== sid ? [{ ...h, session: h.session }] : []));
+    const left =
+      others.find((h) => live !== 'unknown' && live.has(sid) && !live.has(h.session.sid)) ?? held.find((h) => h.session === null);
+    if (left) return { name: left.name, replaces: null };
+    if (others.length === 0) return null;
+    const limit = sessionPlaces(venue.venue, agents, ours).limit;
+    return this.longestUnused(sid, all, { others, on: { userId: principal.userId, agents, limit, live, ours } });
+  }
+
+  /** What holds a place and was asked for by nobody here: neither a browser of theirs, nor our service, nor anything else they started with us. */
+  private async othersOf(userId: string, { value, asOf }: AsOf<readonly UserVenueAgent[]>): Promise<readonly SessionOther[]> {
+    const named = value.filter((a) => {
+      const name = baseName(a.name);
+      return name !== '' && !isSessionName(name) && (a.validUntil === null || a.validUntil.getTime() > asOf.getTime());
+    });
+    const found = await Promise.all(
+      named.map(async ({ address, name, validUntil }) => {
+        const agentAddress = address.toLowerCase();
+        const isHere = (await this.deps.store.agentApprovals(userId, agentAddress)).length > 0;
+        return isHere ? [] : [{ agentAddress, name: baseName(name), validUntil }];
+      }),
+    );
+    return found.flat();
+  }
+
+  /** Which of these keys our own service signs with. Only one that no browser of theirs started has to be looked up. */
+  private async oursOf(userId: string, { all, agents }: { readonly all: readonly Parsed[]; readonly agents: readonly UserVenueAgent[] }) {
+    const unknown = agents.filter((a) => isSessionName(baseName(a.name)) && !all.some((p) => sameAddress(p.agentAddress, a.address)));
+    const found = await Promise.all(
+      unknown.map(async ({ address }) => {
+        const given = await this.deps.store.agentApprovals(userId, address.toLowerCase());
+        return given.some((row) => serverAgentKindOf(row.businessKey) !== null) ? [address.toLowerCase()] : [];
+      }),
+    );
+    return new Set(found.flat());
   }
 
   private async read(principal: Principal, ask: { readonly owner: string; readonly sid: string; readonly includeLive: boolean }) {
@@ -317,8 +408,9 @@ export class SessionKeys {
     const needsLive = ask.includeLive && all.some((p) => p.sid !== ask.sid && listed.has(p.agentAddress));
     const pendingLanded = all.filter((p) => p.row.signature && !p.row.lastOutcome?.definite && listed.has(p.agentAddress));
     const unknownLive: LiveSignIns | 'unknown' = 'unknown';
-    const [live] = await Promise.all([
+    const [live, ours] = await Promise.all([
       needsLive ? (livePromise ?? this.deps.liveSignIns(principal.userId)) : Promise.resolve(unknownLive),
+      this.oursOf(principal.userId, { all, agents: agents.value }),
       Promise.all(
         pendingLanded.map(async (p) => {
           const landed: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: agents.asOf };
@@ -329,7 +421,7 @@ export class SessionKeys {
         }),
       ),
     ]);
-    return { venue, account, all, every, ends, agents, listed, live };
+    return { venue, account, all, every, ends, agents, listed, live, ours };
   }
 
   private runningOrLatest(sid: string, ctx: SessionViewContext): SessionKeyView | null {
@@ -343,9 +435,9 @@ export class SessionKeys {
 
   async status(principal: Principal, owner: string): Promise<SessionStatus> {
     const sid = this.sid(principal);
-    const { venue, account, all, ends, agents, listed, live } = await this.read(principal, { owner, sid, includeLive: true });
+    const { venue, account, all, ends, agents, listed, live, ours } = await this.read(principal, { owner, sid, includeLive: true });
     const ctx: SessionViewContext = { all, ends, agents, listed };
-    const places = sessionPlaces(venue.venue, agents);
+    const places = sessionPlaces(venue.venue, agents, ours);
     return {
       venueId: venue.venue.id,
       owner: account.owner,
@@ -361,7 +453,8 @@ export class SessionKeys {
           agentAddress: p.agentAddress,
           signedIn: live === 'unknown' ? null : live.has(p.sid),
         })),
-      next: { replaces: (await this.slot(sid, all, { userId: principal.userId, agents, limit: places.limit, live })).replaces },
+      others: await this.othersOf(principal.userId, agents),
+      next: { replaces: (await this.slot(sid, all, { userId: principal.userId, agents, limit: places.limit, live, ours })).replaces },
       places,
       lastsSeconds: this.ttlMs / 1000,
       keptInBrowser: this.remembered !== null,
@@ -370,7 +463,7 @@ export class SessionKeys {
   }
 
   /** The answer about a wallet that isn't connected yet: no session, and nothing about its account. Starting one asks to connect first. */
-  async unconnected(owner: string): Promise<Omit<SessionStatus, 'places' | 'elsewhere'>> {
+  async unconnected(owner: string): Promise<Omit<SessionStatus, 'places' | 'elsewhere' | 'others'>> {
     const { venue } = await this.deps.door.venue();
     return {
       venueId: venue.id,
@@ -389,7 +482,7 @@ export class SessionKeys {
     if (!ADDRESS_RE.test(address)) {
       throw new UserVenueDoorError('agentAddress must be the session key’s address (0x and 40 hex)', 'trade.venue_request_invalid', 400);
     }
-    const { venue, account, all, every, ends, agents, listed, live } = await this.read(principal, { owner, sid, includeLive: true });
+    const { venue, account, all, every, ends, agents, listed, live, ours } = await this.read(principal, { owner, sid, includeLive: true });
     if (sameAddress(address, account.owner)) {
       throw new UserVenueDoorError('the owner wallet cannot be its own session key', 'trade.venue_request_invalid', 400);
     }
@@ -409,7 +502,7 @@ export class SessionKeys {
         { sessionKey: true },
       );
 
-    const places = sessionPlaces(venue.venue, agents);
+    const places = sessionPlaces(venue.venue, agents, ours);
     if (
       latest &&
       latest.agentAddress === address &&
@@ -444,7 +537,7 @@ export class SessionKeys {
         intent: {
           kind: 'approve_agent',
           agentAddress: address,
-          agentName: (await this.slot(sid, all, { userId: principal.userId, agents, limit: places.limit, live })).name,
+          agentName: (await this.slot(sid, all, { userId: principal.userId, agents, limit: places.limit, live, ours })).name,
           validUntil,
         },
         actionKey: key,
@@ -452,6 +545,29 @@ export class SessionKeys {
       { sessionKey: true },
     );
     return { ...answer, sessionId: `${sid}.${n}` };
+  }
+
+  /** Ends the permission of a program that is not ours. The wallet signs it, and what that program has waiting at the exchange stays there. */
+  async endOther(principal: Principal, owner: string, agentAddress: string): Promise<PreparedAnswer & { sessionId: string }> {
+    this.sid(principal);
+    const venue = await this.deps.door.venue();
+    const account = await this.deps.door.account(owner);
+    const others = await this.othersOf(principal.userId, await venue.agents(account, true));
+    const meant = others.find((one) => sameAddress(one.agentAddress, agentAddress));
+    if (!meant) {
+      throw new UserVenueDoorError('no other program has that permission on the venue', 'trade.venue_session_none', 409);
+    }
+    const answer = await this.deps.door.prepare(
+      principal,
+      {
+        owner: account.owner,
+        signer: { role: 'owner', address: account.owner },
+        intent: { kind: 'revoke_agent', agentAddress: meant.agentAddress },
+        actionKey: `${this.prefix(principal, venue.venue.id, true)}${meant.agentAddress}`,
+      },
+      { sessionKey: true },
+    );
+    return { ...answer, sessionId: meant.agentAddress };
   }
 
   /** Ends this sign-in's key, or with `sessionId` the one another sign-in of the same person started for this wallet. The wallet signs either. */

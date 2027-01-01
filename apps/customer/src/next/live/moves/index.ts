@@ -103,7 +103,7 @@ export function createMoves({
   readonly access: ReturnType<typeof createAccess>;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem: () => boolean;
-  readonly makesRoom?: () => string;
+  readonly makesRoom?: (what: Offered) => string;
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
@@ -223,7 +223,7 @@ export function createMoves({
           : what === 'stops'
             ? ALLOW.stops
             : `${ALLOW.stops} The same step agrees to our fee. ${feeWords(access.status())}`;
-      return { words: turnedDown(what) ?? words, next: offer(what) };
+      return { words: turnedDown(what) ?? words + (makesRoom?.(what) ?? ''), next: offer(what) };
     },
     moved: reloadAllVenueReads,
     glance(symbol) {
