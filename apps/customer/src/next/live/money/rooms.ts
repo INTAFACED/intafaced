@@ -3,6 +3,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { venuePublicFeesSchema, type VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, sub, times, ZERO } from '../../../data/decimal';
 import { begins } from '../../base/begins.ts';
+import { someRead } from '../../base/known.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
@@ -27,7 +28,6 @@ import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { ourWayOut, type SoFar } from '../orders/so-far';
 import { oursOn } from '../our-fee';
-import { answered } from '../services';
 import { handsIn, isHandedIn, isHandedInHome } from '../moves/sending/hands-in';
 import { ownFee } from '../moves/sending/own-fee';
 import { soonOf } from '../moves/sending/pace';
@@ -118,10 +118,7 @@ const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => 
   };
 });
 /** What their picture of now still counts as on its way. */
-const flies = (get: Get): readonly string[] => {
-  const now = get(flying);
-  return 'value' in now ? now.value : [];
-};
+const flies = (get: Get): readonly string[] => [...someRead(get(flying))];
 /** Their lines say so too, for the few seconds until the wallet shows it. Without one of them the same list goes on. */
 const inFlight = (rows: readonly Row[], ids: readonly string[]): readonly Row[] =>
   rows.some((one) => one.state === 'done' && isFlying(one.id, ids))
