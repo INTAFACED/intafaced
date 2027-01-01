@@ -8,7 +8,7 @@ import { test, expect, devices } from './journey.mjs';
 import { mailedLines, nextMailedCode, restartService, signUpInBrowser } from './stack.mjs';
 import { device, recorded } from './embedded-wallet.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
-import { chainRpc, chainUsd, mineBlocks } from './chain-node.mjs';
+import { chainRpc, chainUsd, whileNothingIsMined } from './chain-node.mjs';
 import { fundOnTestChain } from './dex.mjs';
 import { emptyIfThere, expectFront, expectSignedIn, fillTicket, readyToTrade, review, send, theTrade } from './next-front.mjs';
 import { asHyperliquid, START } from './next-venue.mjs';
@@ -273,8 +273,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
   await four.fill(friend.slice(-4));
   await four.blur();
   await expect(hold).toBeEnabled(wait);
-  await chainRpc('evm_setAutomine', [false]);
-  try {
+  await whileNothingIsMined(async () => {
     await hold.click({ delay: 1200 });
     await expect.poll(() => count('pending'), wait).toBe(1);
     expect(await count('latest')).toBe(0);
@@ -302,10 +301,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
     expect(second.maxFeePerGas).toBeGreaterThan(first.maxFeePerGas);
     expect(second.gas * second.maxFeePerGas).toBeLessThanOrEqual(more);
     expect(await count('pending')).toBe(1);
-  } finally {
-    await chainRpc('evm_setAutomine', [true]);
-    await mineBlocks(4);
-  }
+  });
   await expect.poll(() => chainUsd(friend), wait).toBe(4_270_000n);
   await expect(page.getByText(/Arrived/).first()).toBeVisible({ timeout: 60_000 });
   await picture(page, 'raise-4-arrived');
