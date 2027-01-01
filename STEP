@@ -1,2 +1,3 @@
-const r = await t.long('ETH', 500, { send:false }).catch(e=>String(e)); print('laptop', r);
-const both = await t.both('/trade/ETH').catch(e=>String(e)); print(typeof both==='string'?both:Object.keys(both??{}));
+const ph = browser?.contexts?.().flatMap(c=>c.pages()).filter(p=>p.viewportSize()?.width===390) ?? [];
+print(ph.length); const q = ph.at(-1);
+if (q) { print((await q.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,700)); print(await q.getByRole('button').allInnerTexts()); }
