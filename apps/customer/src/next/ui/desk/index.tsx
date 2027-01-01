@@ -1330,6 +1330,7 @@ function WorkspaceApp({
           <Bolder on={!!bolder} />
           <div
             className="summit"
+            data-covered={modal || under ? '' : undefined}
             data-finish={finish.read()}
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >

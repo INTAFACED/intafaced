@@ -290,7 +290,7 @@
     font-size: var(--rk-read);
     color: var(--w2);
   }
-  & > * + * {
+  & > :where(:not(:first-child)) {
     margin-top: 14px;
   }
 }
@@ -345,7 +345,7 @@
     cursor: pointer;
     color: var(--w2);
   }
-  & > * + * {
+  & > :where(:not(:first-child)) {
     margin-top: 6px;
   }
 }

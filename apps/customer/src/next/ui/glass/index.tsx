@@ -168,7 +168,8 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     // On a thin line Home brings only itself along.
     if (!beside().length || (room === 'home' && thinLine())) return;
     return buildNext(cameAt.current, beside, {
-      files: (r) => LATER[r].prefetch(),
+      // The sheet comes along, as on the phone: the first press on a coin opens it, and not first a page that waits for it.
+      files: (r) => Promise.all([LATER[r].prefetch(), Stage.prefetch()]),
       // Then this begins anew, with the next one.
       build: (r) =>
         startTransition(() =>
