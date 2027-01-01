@@ -2,9 +2,9 @@
 import { useCallback, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from 'react';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import { useSomeRead } from '../../../ui/columns/kit.tsx';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import { useSomeRead } from '../../columns/kit.tsx';
 import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Code } from '../till/ticket.tsx';
@@ -522,8 +522,7 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
     back = backOf(false),
     cashBack = backOf(true),
     sum = (of: ShopSale[]): string => add('0', ...of.map((one) => one.minor)),
-    says = (many: number, gone: string): string =>
-      (many === 1 ? '1 sale' : `${many} sales`) + (gone === '0' ? '' : ` · ${rupiah(gone)} given back`);
+    many = (of: ShopSale[]): string => (of.length === 1 ? '1 sale' : `${of.length} sales`);
   return (
     <section className="till-today" aria-label="Today">
       <header>
@@ -532,17 +531,19 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
           <div className="till-two">
             <div>
               <Sum>{rupiah(sub(sum(paid), back))}</Sum>
-              <p>QRIS · {says(paid.length, back)}</p>
+              <p>QRIS · {many(paid)}</p>
+              {back === '0' ? null : <p>{rupiah(back)} given back</p>}
             </div>
             <div>
               <Sum>{rupiah(sub(sum(inCash), cashBack))}</Sum>
-              <p>Cash · {says(inCash.length, cashBack)}</p>
+              <p>Cash · {many(inCash)}</p>
+              {cashBack === '0' ? null : <p>{rupiah(cashBack)} given back</p>}
             </div>
           </div>
         ) : (
           <>
             <Sum>{rupiah(sub(sum(paid), back))}</Sum>
-            <p>{says(paid.length, back)}</p>
+            <p>{many(paid) + (back === '0' ? '' : ` · ${rupiah(back)} given back`)}</p>
           </>
         )}
         {sure ? null : <p role="status">Couldn’t check just now. A new payment can be missing here.</p>}

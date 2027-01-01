@@ -372,6 +372,29 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+/* Each count of the drawer: who and how much at the start, whether it fits at the end, and who had it before under both. */
+.rm .till .till-counts {
+  display: grid;
+  margin-top: 8px;
+  list-style: none;
+  text-align: start;
+  font-size: var(--rk-small);
+  & li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    padding-block: 7px;
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & b {
+    font-weight: 560;
+  }
+  & small {
+    grid-column: 1 / -1;
+    color: var(--w2);
+    font-size: inherit;
+  }
+}
 /* Everybody who works at the till. */
 .rm .till .till-staff {
   display: grid;

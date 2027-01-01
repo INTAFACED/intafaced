@@ -12826,7 +12826,6 @@ ui/rooms/shop/cash.tsx
   1 cash sale# cash sales# → gross
   =change → sub#0:given ×2 | sub#1:minor ×2
   =off → sub#0:amount | sub#1:has
-  =whoHad → minor
   Cash → sub#0:gross | sub#1:back
   Counted differently → off
   EndShift() useState#0 → last
@@ -12844,8 +12843,10 @@ ui/rooms/shop/shop.tsx
   =sound → lost
   =sure → lost
   Back to the bill · → sub#0:minor | sub#1:paid
-  Newest today Today , by you → sub#1:back
+  Cash · → inCash
+  Newest today Today , by you → sub#1:back | paid
   Part of ## Sale → by
+  QRIS · → paid
   onChange=<input → target.value ×3 | target ×3
   onChange=Amount in rupiah → target.value | target
   sell=<Form → sell

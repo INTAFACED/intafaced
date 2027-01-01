@@ -15,7 +15,7 @@ export const Held = ({ all, checked }: { all: string | null | undefined; checked
   all && all !== '0' ? (
     <p>
       {checked ? `${rupiah(all)} of yours is at the payment partner.` : `Your book shows ${rupiah(all)} in sales after refunds.`} Nothing
-      has been paid out to a bank account.
+      has been paid out.
     </p>
   ) : null;
 function Lines({ day }: { day: BookDay }): JSX.Element {

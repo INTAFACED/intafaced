@@ -349,7 +349,7 @@ it('closes the day only when every rupiah is explained, and once after a lost an
   // The closed day stays the big figure until something new comes in.
   expect(host.querySelector('header .rk-sum')?.textContent).toBe('Rp 100,000');
   expect(host.querySelector('header h2')?.textContent).toBe('Day 1, closed');
-  expect(host.textContent).toContain('Rp 100,000 of yours is at the payment partner. Nothing has been paid out to a bank account.');
+  expect(host.textContent).toContain('Rp 100,000 of yours is at the payment partner. Nothing has been paid out.');
   await close();
 });
 // Catches: an owner who can't tell where yesterday's rupiah are, and a cashier who reads what the shop has.

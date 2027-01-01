@@ -18,9 +18,9 @@ export const cashTill = (engine: ShopPart, day: ShopDay, again: CashTill['again'
   day.drawer === undefined ? null : { engine, drawer: day.drawer, staff: day.link ?? undefined, again };
 
 /** The shop's list, with what this browser holds and the shop doesn't have yet. What somebody else took on this phone isn't shown to whoever stands here now. */
-export function withKept(day: ShopDay, kept: readonly CashKept[]): ShopDay {
+export function withKept(day: ShopDay, kept: Iterable<CashKept>): ShopDay {
   const has = new Set(day.sales.map((one) => one.id)),
-    more = kept
+    more = [...kept]
       .filter((one) => !has.has(one.id) && (one.staff ?? null) === (day.link ?? null))
       .map(({ id, minor, what, atMs, split, given, doneMs, why }): ShopSale => ({
         id,
@@ -327,7 +327,11 @@ const offSays = (off: string): string =>
   off === '0' ? 'Right to the rupiah' : off.startsWith('-') ? `${rupiah(off.slice(1))} missing` : `${rupiah(off)} too much`;
 /** Who had the drawer, by what they took and gave back. */
 const whoHad = (hands: DrawerDay['since']): string =>
-  hands.length ? hands.map(({ by, minor }) => `${by ?? 'you'} ${signed(minor)}`).join(', ') : 'nobody sold in cash';
+  hands.length
+    ? hands
+        .map(({ by, minor }) => `${by ?? 'you'} ${minor.startsWith('-') ? `gave back ${rupiah(minor.slice(1))}` : `took ${rupiah(minor)}`}`)
+        .join(', ')
+    : 'nobody sold in cash';
 
 export const signed = (whole: string): string => (whole.startsWith('-') ? '−' + rupiah(whole.slice(1)) : rupiah(whole));
 /** One closed day's cash, beside what came by phone. */
@@ -370,20 +374,18 @@ export function DrawerLines({ drawer, closed }: { drawer: DrawerDay; closed: boo
         </div>
       </dl>
       {drawer.counts.length ? (
-        <ul className="till-new">
+        <ul className="till-counts">
           {drawer.counts.map((one, at) => (
             <li key={`${one.atMs}-${at}`}>
               <span>
-                <b>{offSays(one.off)}</b>
-                <small>
-                  {clockTime(Number(one.atMs))}, {one.by ?? 'you'} counted {rupiah(one.counted)}
-                </small>
-                {one.off === '0' ? null : (
-                  <small>
-                    In the drawer since {clockTime(Number(begins(at)))}: {whoHad(one.hands)}
-                  </small>
-                )}
+                {clockTime(Number(one.atMs))}, {one.by ?? 'you'} counted {rupiah(one.counted)}
               </span>
+              <b>{offSays(one.off)}</b>
+              {one.off === '0' ? null : (
+                <small>
+                  Since {clockTime(Number(begins(at)))}: {whoHad(one.hands)}
+                </small>
+              )}
             </li>
           ))}
         </ul>
@@ -413,7 +415,7 @@ export function CountToClose({
       {off ? (
         <p role="status">
           {offSays(off)}
-          {off === '0' ? '.' : `. In the drawer since ${clockTime(Number(from))}: ${whoHad(drawer.since)}.`}
+          {off === '0' ? '.' : `. Since ${clockTime(Number(from))}: ${whoHad(drawer.since)}.`}
         </p>
       ) : null}
     </div>

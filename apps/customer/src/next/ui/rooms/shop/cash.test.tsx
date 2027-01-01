@@ -169,15 +169,15 @@ it('closes the day with the counted drawer, and says what is missing and who had
   const sums = { no: null, closedMs: null, sales: '1', gross: '97500', fee: '0', back: '0', net: '97500', cash: drawer },
     closeDay = vi.fn<ShopPart['closeDay']>(async () => ({ open: sums, gaps: [], days: [] })),
     { host, write, press, button, close } = await draw('book', { closeDay, book: async () => ({ open: sums, gaps: [], days: [] }) });
-  for (const words of ['Rp 97,500', 'Rp 80,000', 'Should be in the drawerRp 275,000', 'Rp 5,000 missing', 'Made Rp 65,000'])
+  for (const words of ['Rp 97,500', 'Rp 80,000', 'Should be in the drawerRp 275,000', 'Rp 5,000 missing', 'Made took Rp 65,000'])
     expect(host.textContent).toContain(words);
   expect(host.textContent).not.toContain('177,500');
   expect(button('Close the day').disabled).toBe(true);
   await write('275000');
   expect(host.textContent).toContain('Right to the rupiah.');
   await write('274000');
-  expect(host.textContent).toContain('Rp 1,000 missing. In the drawer since');
-  expect(host.textContent).toContain('you −Rp 15,000.');
+  expect(host.textContent).toContain('Rp 1,000 missing. Since');
+  expect(host.textContent).toContain('you gave back Rp 15,000.');
   await press('Close the day');
   expect(closeDay.mock.calls[0]![1]).toEqual({ counted: '274000', last: id(9) });
   await close();
