@@ -94,7 +94,12 @@ async function page(
     said =
       [...box.querySelectorAll('p')]
         .map((x) => x.textContent!)
-        .find((x) => x.startsWith(made.words.slice(0, 20)) || x === made.preview.riskSummary?.market?.title) ?? '';
+        .find(
+          (x) =>
+            x.startsWith(made.words.slice(0, 20)) ||
+            x === made.preview.riskSummary?.market?.title ||
+            x === made.preview.orderSummary?.title,
+        ) ?? '';
   await act(async () => root.unmount());
   box.remove();
   return [said, all.replace(said, '')];

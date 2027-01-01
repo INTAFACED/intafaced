@@ -382,17 +382,20 @@ describe('what trading could add', () => {
     own = long(200, [stop]);
     const one = part(),
       most = said(one)!.most!;
-    expect(one.behind(most)).toEqual({ holds: true, words: 'Every trade still reaches its stop loss.' });
+    expect(one.behind(most)).toEqual({ holds: true, words: 'Est. remaining margin covers each position to its stop loss.' });
     const above = one.behind((Number(most) + 5).toFixed(2))!;
     expect(above.holds).toBe(false);
     expect(above.words).toBe(
-      'That’s $5.00 more than your trades can spare. The exchange could then close your BTC long before its stop loss at 90.',
+      'That’s $5.00 above the estimated transfer limit. The exchange could liquidate your BTC long before its stop loss at 90.',
     );
     own = long(200, []);
-    expect(part().behind('5')).toMatchObject({ holds: true, words: expect.stringMatching(/^Enough stays/) as string });
+    expect(part().behind('5')).toMatchObject({
+      holds: true,
+      words: expect.stringMatching(/^Remaining funds cover potential losses on positions and open orders\.$/) as string,
+    });
     expect(part().behind('150')).toMatchObject({
       holds: false,
-      words: expect.stringMatching(/BTC.*The more leaves, the sooner/) as string,
+      words: expect.stringMatching(/BTC.*A larger transfer increases liquidation risk/) as string,
     });
     own = null;
     expect(part().behind('5')).toBeNull();

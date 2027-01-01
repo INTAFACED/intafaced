@@ -5419,7 +5419,7 @@ ui/desk/Review.tsx
   Checking → room
   Close# → pct·2 | share
   Confirm() cash#0 → less
-  Confirm() dollars#0 → change | words ×3 | no
+  Confirm() dollars#0 → change | words ×3 | no | line
   Confirm() tooLate#1 → stop
   Confirm() valid#0 → stop
   Confirm() → changed | spread ×2 | to | effect ×2
@@ -5478,7 +5478,7 @@ ui/desk/Review.tsx
   at → price | trigger
   at# → price ×2
   className=<b → result
-  className=<span → makes ×3 | limit.makes | limit | amount | result
+  className=<span → earns.amount | makes ×3 | limit.makes | limit | amount | result
   closed → result
   disabled=<button → leverage | size
   ed Checking · Active · Active Checking Unconfirmed uncovered → words ×2
@@ -8233,7 +8233,7 @@ ui/glass/money-lately.tsx
   Coins you sold → sold
   Correction → corrected
   Fees → fees ×2
-  For your taxes → v
+  Tax reports → v
   From $# → next.volume
   Funding → funding ×2
   Futures, from # → next.volume
@@ -8651,7 +8651,7 @@ ui/glass/stage-lists.tsx
   Out at → exit
   Past() cash#0 → toFixed·2
   Price → price
-  What it is made of → cents | each
+  Allocation → cents | each
   What we told you → told
   Why() cash#0 → v
   Worth → usd
@@ -10166,7 +10166,7 @@ ui/phone/sure.tsx
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move
-  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
+  …Your money now after Your money now after → plain#0:value | many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
   …Your wallet now after → many·8 | amount | price | value | fee | gets
 ui/phone/taken.tsx
   .price → entry | target

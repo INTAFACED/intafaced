@@ -142,7 +142,7 @@ export function Soonest({ most, ended = null }: { most: number; ended?: MarketId
     </>
   ) : null;
 }
-export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Element {
+export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
   const all = useKnown(usePlug().money?.moves) ?? [],
     none = useNoMoves();
   return (

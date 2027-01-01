@@ -719,3 +719,45 @@ test('neither question is answered on the desk of an account that is only looked
     }
   });
 });
+
+// Catches: "pay myself" on the desk that lists rooms while a win waits, another amount than its button, or an offer where nothing is left to pay.
+test('"pay myself" finds the newest win that still pays, and opens the review of that amount', async () => {
+  go.mockClear();
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { mode, money, trades, spend, payPlan } = plug,
+    now = Date.now(),
+    ended = (id: string, result: string, ago: number) =>
+      partial<Trade>({ id, market: 'ETH-PERP', side: 'long', result, openedAt: now - 7_200_000, closedAt: now - ago }),
+    bill = { id: 'r', name: 'Rent', amount: '800', dueAt: '2027-01-12T00:00:00.000Z', stage: 'waiting' };
+  const has = (all: readonly Trade[]) =>
+    Object.assign(own, {
+      mode: 'practice',
+      trades: live(all),
+      payPlan: live({ weekly: true, rule: null, moves: [], bills: [bill] }),
+      spend: {
+        trading: live({ most: '9000', fee: '1', to: 'spending' }),
+        now: live({ parts: [{ pocket: 'spending', amount: '0' }] }),
+      },
+      money: {
+        ...money,
+        trades: live(all),
+        moves: live([]),
+        ways: live([{ from: 'trading', to: 'spending', asset: 'USDC', least: '2' }]),
+      },
+    });
+  try {
+    has([ended('loss', '-40', 1000), ended('win', '1085.189', 2000), ended('older', '300', 3000)]);
+    await type('pay myself');
+    await vi.waitFor(() => expect(says()).toContain('$1,084.18. Covers Rent, $800.00, and leaves you $284.18'), { interval: 1 });
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role=option]')].find((b) => b.textContent!.startsWith('Pay myself'))!.click(),
+    );
+    expect(go.mock.calls).toEqual([['money', undefined, 'safe:spending:1085.18']]);
+    has([ended('loss', '-40', 1000)]);
+    await type('pay myself');
+    expect(says()).not.toContain('Covers');
+    expect([...document.querySelectorAll('[role=option]')].some((b) => b.textContent!.startsWith('Pay myself'))).toBe(false);
+  } finally {
+    Object.assign(own, { mode, money, trades, spend, payPlan });
+  }
+});

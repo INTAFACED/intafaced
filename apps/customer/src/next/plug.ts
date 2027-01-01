@@ -847,6 +847,7 @@ export interface Short {
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {
   /** For a review that already itemizes the stop outcomes. Keep any extra terms on the sealed order. */
+  orderSummary?: { terms: string; title: string; rows: readonly (readonly [string, string])[]; notes: readonly string[] };
   riskSummary?: { full: string; brief: string; market?: { terms: string; title: string; leverage: string } };
   problems: readonly Problem[];
   /** What it does to the position that is there now. */
