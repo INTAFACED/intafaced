@@ -1,9 +1,5 @@
-await page.keyboard.press('Escape'); 
-await t.ask('long $1000 SOL trail 3%'); await t.draws(30);
-await page.getByRole('button',{name:/^Review/}).click(); await t.draws(60);
-await page.keyboard.press('Enter'); await t.draws(60);
-const h = page.getByRole('button',{name:/Hold to|Keep holding/}).first();
-const bb = await h.boundingBox();
-await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(5000);
-return [(await kit.squash(page.locator('body'))).slice(0,900), await t.book()]
+await kit.price('SOL', 165); await page.waitForTimeout(5000);
+await kit.price('SOL', 163); await page.waitForTimeout(5000);
+await t.ask('trail sol 2%'); await t.draws(40);
+await t.snap('b9-search-stands');
+return [await t.book(), (await kit.squash(page.locator('body'))).slice(0,600)]
