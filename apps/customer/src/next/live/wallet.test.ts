@@ -218,6 +218,26 @@ it('says that the wallet they chose is closed, opens ours on a press, and opens 
   stop();
 });
 
+// Catches: "Connect it first" where the balance should stand, without a button. Theirs is open, and it was never allowed to trade.
+it('has a way on beside a wallet that was never connected for trading', async () => {
+  const { connect, neverConnected, use } = await import('./wallet');
+  const { walletNow } = await import('./services');
+  const get = ((one: { read(): unknown }) => one.read()) as never;
+  Object.assign(at, { said: HAS_OURS });
+  expect(walletNow.read()).toMatchObject({ status: 'disconnected' });
+  expect(neverConnected(get)).toBeNull();
+  await connect();
+  expect(neverConnected(get)).toMatchObject({
+    words: 'Your INTAFACED wallet isn’t connected for trading yet.',
+    other: { words: 'Use another wallet' },
+  });
+  await use(RABBY as never);
+  const shut = neverConnected(get)!;
+  expect(shut).toMatchObject({ words: 'Rabby isn’t connected for trading yet.', other: { words: 'Use your INTAFACED wallet' } });
+  await shut.other.start();
+  expect([at.held, at.choice]).toEqual([OURS, null]);
+});
+
 // Catches: a second tab that calls an unlocked wallet closed, because they have none of ours and nothing else opened it.
 it('opens the wallet they chose when it lets the page in and there is none of ours', async () => {
   vi.useFakeTimers();

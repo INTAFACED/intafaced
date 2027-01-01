@@ -909,7 +909,6 @@ live/index.ts
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
-  .said → value
   .sale → sale
   .send → sale | size.amount | size
   .signs → here
@@ -5716,6 +5715,8 @@ ui/columns/shut.tsx
   =which → shut.other
   onClick=<button → shut.other
   useShut() → value
+ui/columns/simulated.tsx
+  useSimulated() → value
 ui/columns/spread.tsx
   =current → mul·floor | mul#0:slippage
   Est. slippage → noLess#0:slips | value
@@ -6978,7 +6979,7 @@ ui/desk/index.tsx
   =positions → value
   =prefix → value
   =recompare → before
-  =stop → stop
+  =stop → stops | stop
   =told → whole
   =watch → target ×2
   =windows → closed
@@ -13007,7 +13008,7 @@ live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 13
-live/index.ts → 25 | 23
+live/index.ts → 26 | 24
 live/lab/index.ts → 13 | 2
 live/lab/numbers.ts → 5 | 0
 live/lab/said.ts → 0 | 13

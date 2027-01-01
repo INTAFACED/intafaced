@@ -34,6 +34,7 @@ import {
 } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
+import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
 import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
@@ -518,6 +519,7 @@ function PhoneTaxes(): JSX.Element | null {
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
+    simulated = useSimulated(plug),
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
@@ -678,6 +680,7 @@ export function MoneyRoom(): JSX.Element {
       ) : null}
       <Pane className="places" label="Balances">
         <Title to={{ k: 'worth' }}>Balances</Title>
+        {simulated ? <p className="words">{SIMULATED}</p> : null}
         {places.map((p) => (
           <Line
             key={p.where}

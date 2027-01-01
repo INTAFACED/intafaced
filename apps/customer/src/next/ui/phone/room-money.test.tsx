@@ -3,7 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Holding, Known, Live, Plug } from '../../plug.ts';
+import type { Account, Holding, Known, Live, Plug, Who } from '../../plug.ts';
 import type { Activity, Gap, Money, Place, Stuck, Way } from '../../plug/money.ts';
 import type { Pay, PayNow } from '../../plug/pay.ts';
 import type { Account as KeptAccount } from '../../plug/protected.ts';
@@ -55,6 +55,7 @@ const plugOf = ({ places, mayLeave, everything, holdings = [], gaps = [] }: Has)
     markets: live([]),
     holdings: live(holdings),
     account: live(partial<Account>({ everything })),
+    who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
     trades: live([]),
     orders: live([]),
     positions: live([]),
