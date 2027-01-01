@@ -4,7 +4,7 @@ const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
 await closeAll(); await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(2000);
-await page.getByText('To an address',{exact:true}).last().click(); await page.waitForTimeout(3000);
-await t.snap('l-eth-send'); let x=await page.locator('body').innerText(); let a=x.indexOf('To an address'); print(x.slice(a,a+500));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/dead|ETH|Dollars|Review|0x|Go on/i.test(s)).join('|').slice(0,600));
+await page.getByRole('button',{name:/^Ethereum 0\.00/}).first().click(); await page.waitForTimeout(3000);
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/Send|Sell|Buy|Receive/i.test(s)).join('|').slice(0,500));
+await page.getByRole('button',{name:'Send',exact:true}).first().click().catch(e=>print('no send')); await page.waitForTimeout(3000);
+await t.snap('l-eth-coin-send'); let x=await page.locator('body').innerText(); const a=x.indexOf('Send ETH'); print(a>=0?x.slice(a,a+600):x.slice(x.indexOf('To an address'),x.indexOf('To an address')+600));
