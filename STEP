@@ -1,11 +1,11 @@
 const sq = (s) => s.replace(/\s+/g, ' ');
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-const texts = form.locator('input[type=text]');
-await texts.nth(1).fill('59000'); await texts.nth(1).blur();
-await texts.nth(0).fill('100'); await texts.nth(0).blur();
+const texts = form.locator('input:not([type=checkbox])');
+await texts.nth(1).fill('59000', { timeout: 4000 }); await texts.nth(1).blur();
+await texts.nth(0).fill('100', { timeout: 4000 }); await texts.nth(0).blur();
 await page.waitForTimeout(1500);
 print('desk', sq(await form.innerText()));
 await t.snap('desk-risk');
-const says = async (words) => { const r = await t.ask(words); await page.waitForTimeout(1200); print(words, typeof r === 'string' ? sq(r).slice(0, 700) : JSON.stringify(r)?.slice(0, 700)); };
-await says('long btc risk $100 stop 59000');
+const r = await t.ask('long btc risk $100 stop 59000'); await page.waitForTimeout(1200);
+print('search', typeof r === 'string' ? sq(r).slice(0, 900) : JSON.stringify(r)?.slice(0, 900));
 await t.snap('search-risk');
