@@ -1,7 +1,4 @@
-for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(150);}
-const bk=async()=>{const k=await kit.venueBook(user);return k.positions.map(p=>p.side+' '+p.size+' '+p.symbol).join(', ')+' | '+k.orders.filter(o=>/HYPE/.test(o.symbol)).map(o=>o.trigger?.price).join(',');};
-await page.getByRole('button',{name:/^HYPE 7/}).first().click(); await kit.wait(1200);
-const drag=async(x,y,dy,n)=>{await page.mouse.move(x-3,y);await kit.wait(150);await page.mouse.move(x,y);await kit.wait(300);await page.mouse.down();await kit.wait(150);for(let i=1;i<=15;i++){await page.mouse.move(x,y+dy*i/15);await kit.wait(40);}await kit.wait(250);print(await t.snap(n));await page.mouse.up();await kit.wait(1300);};
-await t.snap('36-before'); // find the stop line by its tooltip
-let y0=null; for(let y=330;y<460;y+=2){await page.mouse.move(450,y);await kit.wait(25);if(await page.getByText('Drag to move it').count()){y0=y;break;}} print('line at',y0);
-if(y0){await drag(450,y0+2,-25,'37-line-drag');print(await t.snap('38-line-dropped'));print(String(await kit.pressable(page)).slice(0,200));print(await bk());}
+for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(200);}
+const tip=()=>page.getByText('Drag to move it').count(); const bk=async()=>{const k=await kit.venueBook(user);return k.positions.map(p=>p.side+' '+p.size+' '+p.symbol).join(', ')+' | HYPE exits '+k.orders.filter(o=>/HYPE/.test(o.symbol)).map(o=>o.trigger?.price).join(',');};
+let hit=null; for(const x of [600,450,805]){for(let y=376;y<=392&&!hit;y+=2){await page.mouse.move(x,y);await kit.wait(70);if(await tip())hit=[x,y];} if(hit)break;} print('tooltip at',hit, await t.snap('36-hover'));
+if(hit){const[x,y]=hit;await page.mouse.move(x,y+1);await kit.wait(200);await page.mouse.down();await kit.wait(200);for(let i=1;i<=20;i++){await page.mouse.move(x,y-i*1.5);await kit.wait(40);}await kit.wait(300);print(await t.snap('37-line-drag'));await page.mouse.up();await kit.wait(1500);print(await t.snap('38-line-dropped'));print(String(await kit.pressable(page)).slice(0,200));print(await bk());}
