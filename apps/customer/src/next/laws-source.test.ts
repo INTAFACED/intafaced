@@ -7615,12 +7615,13 @@ ui/desk/parts/tape-from.ts
 ui/desk/protection.ts
   .full → size
   .less → sub#0:was | sub#1:result ×3 | sub#0:previous | sub#0:makes
-  .status → sub#0:size ×2 | sub#1:size ×2
+  .status → sub#0:size ×2 | sub#1:size ×2 | size | plain#0:trigger
   .trigger → trigger ×4
   .uncovered → size | sub#0:size | sub#1:covers
-  =active → trigger | near
+  =active → near
   =allAt → add#0:trigger ×2 | add#0:covers | size
   =covers → add#0:covers
+  =inTime → trigger
   =lost → mul·half-up | sub#0:stop | sub#1:price | sub#0:price | sub#1:stop
   =near → room ×2
   =sum → add#0:sum | add#1:lost
@@ -10560,7 +10561,7 @@ ui/phone/forms.tsx
   You get about, after fees → arrives.amount | arrives
   You keep → many·8 ×2 | left | have
   You pay at most You get at least → worst ×2
-  Your # until now# Your first target until now Your target un → now
+  Your # ## on our server, stays until now Your first target u → now
   all # → many·8 | size
   all of # can go → all ×2
   answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8

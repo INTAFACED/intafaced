@@ -3,7 +3,7 @@ import { orderEditProblem } from '../../base/order-edit.ts';
 import { moveTitle } from '../../base/command/words.ts';
 import { aboutSize } from '../../base/about-size.ts';
 import { answersTo, answerTo } from '../../base/answer-to.ts';
-import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
+import { coverAll, coversRest, currentPosition, heldByUs } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
@@ -25,7 +25,7 @@ import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, type Cover, heldByUs, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
+import { coverage, type Cover, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import {
   useCallback,
   useEffect,

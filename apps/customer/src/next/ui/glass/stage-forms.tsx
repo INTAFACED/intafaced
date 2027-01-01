@@ -2,7 +2,7 @@
 import { alertSubtext, hasPlace, isOpen, followsName, goesSays } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
-import { openPart } from '../../base/cover.ts';
+import { heldByUs, openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../base/one-line.ts';
@@ -1209,7 +1209,9 @@ function One({
   useShown({
     lines: [
       ...others(all, what),
-      ...(now && changed ? [{ id: 'was', price: now, word: 'until now', kind: 'was' as const }] : []),
+      ...(now && changed
+        ? [{ id: 'was', price: now, word: what === 'stop' && heldByUs(p) ? 'on our server, stays' : 'until now', kind: 'was' as const }]
+        : []),
       ...(price && p
         ? [
             {

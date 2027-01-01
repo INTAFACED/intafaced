@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { followedStop } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import type { ProtectionView, VenueOrder, VenuePosition } from '../../features/trade/venue-api';
-import { coverOf, several, unsureSays } from '../base/cover';
+import { coverOf, heldByUs, several, unsureSays } from '../base/cover';
 import { exitChange, heldIn } from '../base/held';
 import { positionOf } from './account';
 import { standsAt } from './figures';
 import { leavingOf } from './risk/dangers';
-import { coverage, heldByUs, movable } from '../ui/desk/protection';
+import { coverage, movable } from '../ui/desk/protection';
 import { marksOf } from '../ui/desk/chart/marks';
 
 const trade = (more: Partial<VenuePosition> = {}): VenuePosition => ({
@@ -93,6 +93,20 @@ describe('a stop that our server holds', () => {
     expect(several(both)).toBe(0);
     expect(both.guards!.map((g) => [g.trigger, g.rests])).toEqual([['95', 'ours'], ['90', 'exchange']]); // prettier-ignore
     expect(told([atExchange('95.0', '0')], [ours()]).guards!.map((g) => g.rests)).toEqual(['exchange']);
+  });
+
+  // Catches: "95, all of it" where the exchange holds two halves at 90 and 85, and "0 stops" where each holds one half.
+  it('counts the stops that close the trade together, at the exchange alone where those are enough', () => {
+    const split = told([atExchange('90', '1'), atExchange('85', '1')], [ours()]);
+    expect(split.stop).toMatchObject({ trigger: '90', open: '-25' });
+    expect(coverage(split)).toMatchObject({ status: '2 stops', full: false, all: true });
+    expect(coverage(split).unsure).toBeUndefined();
+    const shared = told([atExchange('90', '1')], [ours({ quantity: '1' })]);
+    expect(coverage(shared)).toMatchObject({ status: '2 stops', all: true, unsure: 'server' });
+    expect(coverage(told([], [ours({ quantity: '1' }), ours({ id: 'p2', quantity: '1', triggerPrice: '92' })]))).toMatchObject({
+      status: '2 stops',
+      unsure: 'server',
+    });
   });
 
   it('lets nobody say "no stop" before it was read, and never doubts a stop at the exchange for that', () => {

@@ -27,6 +27,9 @@ export function several(p: Pick<Position, 'guards'> | null | undefined, kind: 's
   );
   return prices.size > 1 ? prices.size : 0;
 }
+/** Our server holds a stop of it. What is set in the app goes to the exchange, so it neither moves that one nor takes its place. */
+export const heldByUs = (p: Pick<Position, 'guards'> | null | undefined): boolean =>
+  !!p?.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && g.rests === 'ours');
 /** At one and the same price the exchange comes first. */
 export const behindEnd = (side: Position['side'], stop: Dec, liquidation: Dec): boolean =>
   cmp(stop, liquidation) * (side === 'long' ? 1 : -1) <= 0;
