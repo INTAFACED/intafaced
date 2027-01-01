@@ -539,6 +539,22 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.no_wallet');
   });
 
+  // Catches: "Allow trading" in a frozen account, which our service refuses, so that the button does nothing.
+  it.each([buying('0.002'), selling('0.5')])('offers no permission in a frozen account, and says why: $do', async (draft) => {
+    const tab = w.tab();
+    w.state.session = 'needed';
+    w.state.missing = ['trading', 'fee'];
+    const ask = draft.do === 'open' ? { from: 'USDC', to: 'BTC', give: '100' } : { from: 'BTC', to: 'USDC', give: '0.5' };
+    for (const frozen of ['asked', 'read'] as const) {
+      w.state.frozen = frozen;
+      const no = await tab.coins.review(draft);
+      expect(no).toMatchObject({ refused: 'next.frozen', words: expect.stringContaining('Your account is frozen') });
+      expect(no).not.toHaveProperty('next');
+    }
+    const { problems } = tab.coins.swap(ask);
+    expect(problems.map(({ words, next }) => [words, next])).toEqual([[expect.stringContaining('Your account is frozen'), undefined]]);
+  });
+
   // Catches: whoever just chose their wallet sees "Review", and the same button asks for "Allow trading" a moment later, or is told
   // to allow what they had allowed already.
   it('offers no review before it is known whether this browser may trade, and a review waits for that', async () => {
