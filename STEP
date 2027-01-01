@@ -1,5 +1,5 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: /^BTC stop loss/ }).first().click();
-await p.page.waitForTimeout(2500);
-await p.snap('p12-exits');
+await p.page.getByRole('button', { name: 'Trailing', exact: true }).click();
+await p.page.waitForTimeout(1500);
+await p.snap('p13-trailing');
 return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,700), await kit.pressable(p.page).then(x=>String(x).slice(-600))]
