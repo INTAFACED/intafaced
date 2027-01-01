@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["open"]);
+await globalThis.nc.do(print, ["say","4","Ok, a group invite. Fees stuff, whatever. I just want to get in. Create an account."]);
