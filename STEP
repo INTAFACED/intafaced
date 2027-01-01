@@ -1,0 +1,6 @@
+globalThis.B='https://app.local-test.invalid';
+globalThis.two = await kit.another('laptop','second'); print(Object.keys(two).join(',').slice(0,200));
+print('out', JSON.stringify(await t.out(500)));
+await two.page.goto(B+'/home'); await two.page.waitForTimeout(3000);
+await two.page.goto(B+'/my/card'); await two.page.waitForTimeout(4000); print('TWO '+(await two.page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,900));
+await page.goto(B+'/my/card'); await page.waitForTimeout(5000); print('ONE '+(await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,1500));
