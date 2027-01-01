@@ -1,3 +1,9 @@
-const b = await kit.another();
-globalThis.B = b;
-return { type: typeof b, keys: b && Object.keys(b), url: b?.page?.url?.() };
+const out = {};
+for (const [k, x] of [['b', globalThis.B], ['a', t]]) {
+  await x.page.goto('https://app.local-test.invalid/money'); await x.page.waitForTimeout(8000);
+  const f = x.page.getByRole('button', { name: /Let others find me/ }).first();
+  if (await f.count()) { await f.evaluate(e => e.click()); await x.page.waitForTimeout(5000); }
+  const txt = await x.page.locator('body').innerText();
+  out[k] = { name: (txt.match(/@trader_[0-9a-f]+/)||[])[0], head: txt.slice(0,250), near: txt.slice(txt.indexOf('Pay somebody')-100, txt.indexOf('Pay somebody')+500), tail: txt.slice(-700) };
+}
+return out;
