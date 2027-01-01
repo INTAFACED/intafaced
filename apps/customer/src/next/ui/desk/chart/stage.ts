@@ -1191,6 +1191,8 @@ export class Stage implements Drawn {
       this.studies(c, from, to);
       this.mineBefore(c, from);
       this.said = [];
+      const stands = this.setup.profile === 'screen' ? this.profiled.read() : null;
+      if (stands) this.priced(c, stands);
       for (const d of this.drawings) if (d.id !== this.pencil?.now.id) this.shape(c, d, false, this.said);
       for (const w of this.said) makeRoom(c, w, 0.8);
     });
@@ -1212,9 +1214,8 @@ export class Stage implements Drawn {
         drawn.add('screen');
         newest = this.profile('screen', start, end);
         if (newest) {
-          const wide = Math.min(300, this.X * 0.26);
+          const wide = this.profileWide;
           drawProfile(c, newest, { y: this.yAt, x: this.X, wide: -wide, line: [this.X - wide, this.X], color: ink.pale });
-          this.priced(c, newest, this.X - wide - 6);
         }
       } else if (how === 'days') {
         const first = Math.floor(start / DAY) * DAY;
@@ -1235,13 +1236,11 @@ export class Stage implements Drawn {
     for (const id of this.profiles.keys()) if (!drawn.has(id)) this.profiles.delete(id);
     this.profiled.set(newest);
   }
-  /** Its three prices, as far as they don't stand on each other. */
-  private priced(c: CanvasRenderingContext2D, p: Profile, right: number): void {
+  /** Its three prices, as far as they don't stand on each other. Over the candles, as the words of the drawings. */
+  private priced(c: CanvasRenderingContext2D, p: Profile): void {
     const at = pricesOf(p),
       taken: number[] = [];
     c.font = face(450);
-    c.textAlign = 'right';
-    c.fillStyle = ink.pale;
     for (const [name, v] of [
       ['POC', at.poc],
       ['VAH', at.high],
@@ -1250,8 +1249,13 @@ export class Stage implements Drawn {
       const y = this.yAt(v);
       if (taken.some((o) => Math.abs(o - y) < 13)) continue;
       taken.push(y);
-      c.fillText(`${name} ${this.words(v)}`, right, y);
+      const text = `${name} ${this.words(v)}`,
+        wide = c.measureText(text).width;
+      this.said.push({ text, x: this.X - this.profileWide - 6 - wide, y, wide, ink: ink.pale });
     }
+  }
+  private get profileWide(): number {
+    return Math.min(300, this.X * 0.26);
   }
   /** Worked out again only when the time or its candles changed. `reach`: how far back its candles have to go, so that all days on the screen share one source. */
   private profile(id: string, from: Time, to: Time, reach = from): Profile | null {
