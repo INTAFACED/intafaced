@@ -1,10 +1,6 @@
-const fs = await import('node:fs'); const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
-for (let i = 0; i < 150 && !fs.existsSync('/tmp/iphone-hand/ready'); i++) await nap(400);
-if (!fs.existsSync('/tmp/iphone-hand/ready')) return print('not ready', fs.readFileSync('/tmp/iphone-hand/hand2.log', 'utf8').slice(-400));
-print('ready', at()); pw.length = 0;
-await P.open(kit.PUBLIC + ':8445/none'); await nap(2500);
-print('sheet?', await P.press('Not Now', { seconds: 1 }).catch(() => 'none'), at());
-await P.press('Secretword', { seconds: 5 }).catch((e) => print(e.message.slice(0, 300))); await nap(900);
-await S('24-none-typing');
-const typed = P.type('Walk-4711-abcd\n').then(() => 'typed', (e) => e.message.slice(0, 200)); print(await Promise.race([typed, nap(20000).then(() => 'typing hangs')]), at()); await nap(1500);
-await S('25-none'); print(pw.join(','), at());
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+await S('26-none-later'); print('control later', at());
+pw.length = 0; await P.open(kit.PUBLIC + ':8445/hidden'); await nap(2000);
+await P.press('Secretword', { seconds: 4 }).catch((e) => print(e.message.slice(0, 200))); await nap(700);
+print(await Promise.race([P.type('Walk-4712-abce\n').then(() => 'typed', (e) => e.message.slice(0, 200)), nap(25000).then(() => 'typing hangs')]), at());
+await nap(3000); await S('27-hidden-again'); print(pw.join(','), at());
