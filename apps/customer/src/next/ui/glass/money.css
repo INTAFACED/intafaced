@@ -2290,6 +2290,10 @@
     & :is(.name, .n) {
       line-height: 12px;
     }
+    /* A row this low is shorter than its letters: cut off a long name at its end, never the tail of a g. */
+    & .name {
+      overflow: clip visible;
+    }
   }
 }
 /* Under the last line, so the button never lies over a figure. */
