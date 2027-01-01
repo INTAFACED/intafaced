@@ -146,6 +146,14 @@ describe('urgent-notice-math (exact screen parity)', () => {
     const noLiq = makePosition({ liquidationPrice: { known: false, none: true } });
     expect(evaluateUnprotected({ position: noLiq, cover: { kind: 'none' }, shared: parseAmount('10000'), worstDay: wd })).toBeNull();
 
+    // Catches: no warning at all for a trade without a stop where the exchange doesn't say at which price it would close it. Nobody claims a price then.
+    const unknown = makePosition({ liquidationPrice: { known: false } });
+    const evaluate = (orders: readonly UserVenueOrder[]) =>
+      evaluateUnprotected({ position: unknown, cover: evaluateStopCover(unknown, orders), shared: parseAmount('10000'), worstDay: wd });
+    expect(evaluate([])).toMatchObject({ danger: 'no_stop', basis: 'unread', cost: null });
+    // It has a stop, and nobody can tell which comes first: that is no "no stop".
+    expect(evaluate([makeStopOrder()])).toBeNull();
+
     // Partial stop and late stop STILL emit even when liquidation is 24% away.
     const partFinding = evaluateUnprotected({
       position: safeBare,
