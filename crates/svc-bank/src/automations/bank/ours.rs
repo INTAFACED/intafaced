@@ -38,12 +38,13 @@ fn beyond(ours: i64, cost: i64, free: i64) -> i64 {
     i64::try_from(part).unwrap_or(0)
 }
 
-/// `cost`: the cents the partner asks for `minor` rupiah. `plan`: a payment that may be written down already, and then its price stands.
+/// `may`: the partner allows it. `cost`: the cents it asks for `minor` rupiah. `plan`: a payment that may be written down already, and then its price stands.
 pub(super) fn of(
     d: &Deps<'_>,
     user: &str,
     (cost, minor, per_dollar): (i64, i64, i64),
     plan: Option<&str>,
+    may: bool,
 ) -> Result<Ours, Refusal> {
     let most = most(cost, minor, per_dollar);
     with(d.store(), |c| {
@@ -57,6 +58,12 @@ pub(super) fn of(
         {
             return Ok(Ours {
                 cents: row.get(0),
+                free: None,
+            });
+        }
+        if !may {
+            return Ok(Ours {
+                cents: 0,
                 free: None,
             });
         }

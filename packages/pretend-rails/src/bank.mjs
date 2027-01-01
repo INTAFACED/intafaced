@@ -56,6 +56,7 @@ async function handle(req, res) {
   if (goesWrong.isSilent() || goesWrong.isNow('deaf', q.op)) return void res.destroy();
   const result = (goesWrong.isDaily() ? daily : book.request)(q);
   if (!result) return send(res, 400, {});
+  if (goesWrong.isQuiet()) delete result.margin;
   if (goesWrong.isNow('lose', q.op)) return void res.destroy();
   if (q.op === 'submit' && (q.ref === drop || isSilent(q.token))) {
     if (q.ref === drop) drop = null;

@@ -132,7 +132,7 @@ describe('an alert on more than one price', () => {
     expect(await messages()).toEqual([
       expect.objectContaining({
         title: 'ETH: RSI 14 below 30',
-        body: `The 1h candle closed with it at ${Number(drawn.toFixed(2))}. The price was 2800.`,
+        body: `The 1h candle closed with it at ${Number(drawn.toFixed(2))}. The price was 2,800.`,
       }),
     ]);
     expect((await store.get(USER, made.id))?.status).toBe('fired');
@@ -188,7 +188,7 @@ describe('an alert on more than one price', () => {
     expect(await messages()).toEqual([
       expect.objectContaining({
         title: 'ETH: funding above 0.01% an hour',
-        body: 'Close the long. It is at 0.02% now. The price is 3000.',
+        body: 'Close the long. It is at 0.02% now. The price is 3,000.',
       }),
     ]);
   });
@@ -320,7 +320,7 @@ describe('an order that waits for a condition', () => {
     expect(await messages()).toEqual([
       expect.objectContaining({
         title: 'It happened: review your ETH order',
-        body: `ETH: RSI 14 below 30 on the 1h close. The price was 2800. You asked: “${BUY.sentence}”. Nothing is sent until you confirm.`,
+        body: `ETH: RSI 14 below 30 on the 1h close. The price was 2,800. You asked: “${BUY.sentence}”. Nothing is sent until you confirm.`,
       }),
     ]);
     expect(await store.get(USER, made.id)).toMatchObject({

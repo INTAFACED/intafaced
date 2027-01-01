@@ -1,4 +1,4 @@
--- What of a payment at a till is ours. It stands in the one total the customer sees and pays: the partner is sent the rest.
+-- What of a payment at a till is ours. It stands in the one total the customer sees and pays: the partner is sent the rest. A partner has to allow it.
 ALTER TABLE bank.shop_payments ADD COLUMN ours bigint NOT NULL DEFAULT 0 CHECK (ours >= 0);
 COMMENT ON COLUMN bank.shop_payments.ours IS 'cents of the plan''s debit, set once when it is written, so a second press asks for the same price';
 CREATE TABLE bank.shop_guests (

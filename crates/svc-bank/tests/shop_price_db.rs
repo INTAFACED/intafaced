@@ -71,6 +71,10 @@ fn a_guest_pays_two_percent_at_most_and_the_partner_is_sent_its_own_price() {
     // Rp 45,000 cost the partner's $2.43. All in it may be $2.478…, and no cent more.
     assert_eq!(price(&k, &shop, "45000"), ("247".into(), "4".into(), None));
     assert_eq!(price(&k, &shop, "5000"), ("27".into(), "0".into(), None));
+    // A partner that doesn't say that we may keep a part: the guest pays what it asks, and nothing of ours.
+    bank.rehearse(&["quiet"]);
+    assert_eq!(price(&k, &shop, "45000"), ("243".into(), "0".into(), None));
+    bank.rehearse(&["over"]);
     let id = uuid();
     let bill = Pay {
         id: &id,

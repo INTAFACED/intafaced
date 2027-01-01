@@ -57,6 +57,7 @@ fn a_day_closes_once_and_only_when_every_rupiah_is_explained() {
         sums(now.get("open").unwrap()),
         ["97500", "0", "7500", "90000"]
     );
+    assert_eq!(text(&now, "held"), "90000");
     assert_eq!(now.get("gaps"), Some(&Json::Array(Vec::new())));
 
     // The statement has one figure otherwise.
@@ -112,6 +113,9 @@ fn a_day_closes_once_and_only_when_every_rupiah_is_explained() {
     let days = list(&book(&k), "days");
     assert_eq!(days.len(), 2);
     assert_eq!(sums(&days[1]), ["97500", "0", "7500", "90000"]);
+
+    // All that came went back again, so nothing lies at the partner.
+    assert_eq!(text(&book(&k), "held"), "0");
 
     // The file of the first day, and the same lines by their time.
     let lines = |fields: &[(&str, &str)]| match ask(&k, OTHER, "bankPay.tillBook", fields).ok() {

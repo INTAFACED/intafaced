@@ -31,7 +31,9 @@ test('a bill has one code for one payment, and its shop is told of rupiah alone'
   assert.equal(book.request({ ...bill, minor: '46000' }), null);
   assert.equal(book.request({ ...bill, owner: other }), null);
   const shop = book.request({ op: 'shop', code });
-  assert.deepEqual([shop.name, shop.minor, shop.once, shop.taken], ['Simulated Kopi Ubud', '45000', true, false]);
+  assert.deepEqual([shop.name, shop.minor, shop.once, shop.taken], ['Kopi Ubud', '45000', true, false]);
+  // The code itself says that it isn't real: a cashier, or another app, reads it without us.
+  assert.match(code, /5919Simulated Kopi Ubud/);
   assert.deepEqual(received(book), []);
   assert.equal(pay(book, code, 'first').state, 'arrived');
   assert.equal(pay(book, code, 'second').state, 'stopped');
@@ -49,9 +51,9 @@ test('a shop takes nothing before it has joined, and keeps its number under a ne
   assert.deepEqual(book.request({ op: 'claim', owner, name: 'Warung Baru', city: 'Denpasar' }), { number });
   // A code that is out there still says what it said.
   const before = book.request({ op: 'shop', code });
-  assert.deepEqual([before.name, before.city], ['Simulated Kopi Ubud', 'Ubud']);
+  assert.deepEqual([before.name, before.city], ['Kopi Ubud', 'Ubud']);
   const after = book.request({ op: 'shop', code: book.request({ ...bill, bill: 'B00000000000002' }).code });
-  assert.deepEqual([after.name, after.city, after.tail], ['Simulated Warung Baru', 'Denpasar', before.tail]);
+  assert.deepEqual([after.name, after.city, after.tail], ['Warung Baru', 'Denpasar', before.tail]);
   assert.notEqual(joins(book, other).number, number);
   for (const wrong of [
     { name: '' },
