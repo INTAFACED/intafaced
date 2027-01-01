@@ -1,6 +1,6 @@
 # One command of a builder, on a free machine, while the builder's own is full. It comes with the difference between the builder's files and a
 # commit that is here already, runs on exactly those files and hands back its words and its exit code. It is nobody's check: it reads the
-# repository, writes nothing into it, gets no secret, and no pull request hears of it.
+# repository, writes nothing into it, gets no secret (everyone may read this repository, so it doesn't even sign in), and no pull request hears of it.
 name: Trip
 run-name: Trip ${{ inputs.id }}
 on:
@@ -29,13 +29,9 @@ jobs:
     steps:
       - name: The files
         id: files
-        env:
-          TOKEN: ${{ github.token }}
         run: |
           jq -j .inputs.load "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/trip.json"
           base="$(jq -r .base "$RUNNER_TEMP/trip.json")"; [[ "$base" =~ ^[0-9a-f]{40}$ ]]
-          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          export GIT_CONFIG_VALUE_0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.$GITHUB_SERVER_URL/.extraheader"
           git init --quiet . && git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           bring() { GIT_HTTP_LOW_SPEED_LIMIT=1000000 GIT_HTTP_LOW_SPEED_TIME=5 git fetch --quiet --no-tags --depth=1 origin "$@" || git fetch --quiet --no-tags --depth=1 origin "$@"; }
           bring "$base" "$GITHUB_SHA"
@@ -48,7 +44,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-main-packages-${{ runner.os }}-none
+          key: turbo-main-packages-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-packages-${{ runner.os }}-
       - if: steps.files.outputs.services == 'true'
         uses: ./.github/actions/test-infra
