@@ -1,0 +1,4 @@
+await t.go('/money');
+await page.getByRole('button', { name: /^Solana/ }).first().click(); await page.waitForTimeout(3000);
+await t.snap('sol-buy-l');
+return (await page.locator('body').innerText()).slice(0,1500) + '\nINPUTS: ' + await page.locator('input:visible').evaluateAll(a=>a.map(i=>i.getAttribute('aria-label')||i.placeholder||i.name).join(' | ')) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<40&&x).join(' | ').slice(0,900) + '\n' + new URL(page.url()).pathname;
