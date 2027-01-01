@@ -1,6 +1,11 @@
-print('shop got:', JSON.stringify(await toShop()));
-const till = await page.locator('button', { hasText: /^Receipt|…/ }).evaluateAll((a) => a.map((e) => e.ariaLabel ?? e.innerText)).catch(() => []);
-print('till:', JSON.stringify(till), (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 420));
-print('phone:', (await labels()).match(/Receipt [0-9a-f-]+/)?.[0]);
-print('passkeys of this wallet:', sql(`select count(*) from information_schema.tables where table_schema='protocol' and table_name like '%passkey%'`), sql(`select table_name from information_schema.tables where table_schema='protocol' and (table_name like '%passkey%' or table_name like '%wallet%')`).split('\n').join(' '));
-await t.snap('till-paid-2'); await S('16-paid');
+const https = await import('node:https'), fs = await import('node:fs');
+const dir = process.env.RUNNER_TEMP + '/door/'; globalThis.heard = [];
+const html = `<!doctype html><meta name=viewport content="width=device-width"><body style="font:28px system-ui;padding:40px 20px"><button id=mk style="font-size:28px">Make</button> <button id=us style="font-size:28px">Use</button><p id=st></p><script>
+const tell=(w)=>{st.textContent=w;fetch('/said',{method:'POST',body:w})};let id;const r=()=>crypto.getRandomValues(new Uint8Array(32));tell('open');
+mk.onclick=async()=>{tell('asked');try{const c=await navigator.credentials.create({publicKey:{rp:{name:'INTAFACED wallet'},user:{id:r(),name:'wallet',displayName:'Your wallet'},challenge:r(),pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection:{residentKey:'required',userVerification:'required'},attestation:'none'}});id=c.rawId;tell('made '+c.response.getPublicKeyAlgorithm())}catch(e){tell('no '+e)}};
+us.onclick=async()=>{tell('asked again');try{const c=await navigator.credentials.get({publicKey:{challenge:r(),allowCredentials:[{type:'public-key',id}],userVerification:'required'}});tell('used, signature of '+c.response.signature.byteLength+' bytes')}catch(e){tell('no '+e)}}</script>`;
+const srv = https.createServer({ key: fs.readFileSync(dir + 'key.pem'), cert: fs.readFileSync(dir + 'cert.pem') }, async (q, a) => { if (q.method === 'POST') { let b = ''; for await (const c of q) b += c; heard.push(b); return a.end(); } a.writeHead(200, { 'content-type': 'text/html' }).end(html); });
+await new Promise((d) => srv.listen(8443, '0.0.0.0', d));
+await P.open(kit.PUBLIC + ':8443/'); for (let i = 0; i < 20 && !heard.includes('open'); i++) await nap(400);
+await nap(500); await P.press('Make', { seconds: 4 }); await nap(3000);
+await S('17-make'); print(heard.join(' | ')); print('safari', (await labels()).slice(0, 500)); print('springboard', (await labels('com.apple.springboard')).slice(0, 500));
