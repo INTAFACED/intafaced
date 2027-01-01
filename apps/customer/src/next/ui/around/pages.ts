@@ -215,8 +215,8 @@ export const PAGES: readonly Page[] = [
       'Pasting a public address in Search shows five positions with entry prices, stop losses and take profits on the charts. A risk check flags the position without a stop loss.',
     film: of(
       'trades',
-      'cf6fdc8ed2ef42e6c1eb8f3b972328ba2d21fd543777d1caa313fd46bf6ce71d',
-      '1485c65d11a46f041240441b4f2734adb29aa08d855276c9f104134933eb9615',
+      'a5f4ccd82250a6ba4d14ec89bfa81d4dc55d5a226a49e1b528bf22a5241cef20',
+      '2eafb17c65c5b5511e4e49ac4609d0ff82e0572e08220d31937349f134268168',
       tradesFirst,
       tradesLast,
     ),
