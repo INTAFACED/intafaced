@@ -1,5 +1,7 @@
-const ph = await open('phone');
-const p = ph.page;
-await p.goto(new URL(p.url()).origin + '/trade/futures', { waitUntil: 'load' }); await p.waitForTimeout(9000);
-await ph.snap('desk-address');
-return p.url() + ' ' + JSON.stringify(p.viewportSize()) + ' proDesk=' + /Pro desk/.test(await p.locator('body').innerText());
+await page.setViewportSize({ width: 3440, height: 1440 });
+await page.goto(new URL(page.url()).origin + '/trade/futures', { waitUntil: 'load' }); await page.waitForTimeout(9000);
+await page.getByRole('button', { name: /^Indicators/ }).filter({ visible: true }).first().click({ timeout: 8000 });
+await page.waitForTimeout(1500);
+await t.snap('indicators-menu');
+const items = (await page.locator('[role="dialog"], [role="menu"], [role="listbox"], .pop, .popover').filter({ visible: true }).allInnerTexts()).join(' / ').replace(/\n+/g, ' | ').slice(0, 900);
+return items;
