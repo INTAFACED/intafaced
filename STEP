@@ -1,6 +1,5 @@
-await t.tap('Close this page'); await new Promise(r=>setTimeout(r,1000));
-print(await t.run('location.href+" | secure "+isSecureContext+" | "+typeof PublicKeyCredential'));
-print(await t.run('(async()=>JSON.stringify(window.PublicKeyCredential? await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable():null))()'));
+const w=(n)=>new Promise(r=>setTimeout(r,n));
+print(await t.phone.run('location.href+" | secure "+isSecureContext+" | "+typeof PublicKeyCredential'));
 await t.picture('pk-1');
-await t.tap('Add a passkey'); await new Promise(r=>setTimeout(r,6000));
-await t.picture('pk-2'); print((await t.run('document.body.innerText')).slice(-900));
+await t.tap('Add a passkey'); await w(6000);
+await t.picture('pk-2'); print(await t.phone.native.says()); print((await t.phone.run('document.body.innerText')).slice(0,1500));
