@@ -1106,6 +1106,7 @@ const spend = later(() =>
       plan: payPlan,
       have: money.have,
       ways: liveMoney.ways,
+      moves: liveMoney.moves,
       withdrawable: tradingWithdrawable,
       around: risk.around,
       worstDay: liveWorstDay,

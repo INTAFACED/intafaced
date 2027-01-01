@@ -63,6 +63,8 @@ export interface QuestionFacts {
   withdrawable?: Dec | null;
   /** Activity for the requested period, only when every source answered. Negative means paid. */
   sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind' | 'missingFees' | 'pending'> | null;
+  /** A list those sums need couldn't be read, and nothing else is on its way. */
+  pastUnread?: boolean;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: { short: Dec; through: string | null } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
@@ -719,6 +721,11 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'fees':
     case 'funding':
     case 'result': {
+      if (f.pastUnread)
+        return reply(
+          say('Your past trades can’t be read right now', 'Deine bisherigen Trades können gerade nicht gelesen werden'),
+          'cant tell',
+        );
       if (intent !== 'funding' && f.sums?.missingFees) return unknown;
       // Funding that was taken and isn't told yet is no reason to say that nothing was paid.
       if (intent === 'funding' && f.sums?.pending && !sign(f.sums.funding)) return unknown;
