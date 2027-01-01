@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Unfreeze account',exact:true}).click(); await page.waitForTimeout(4000);
-await page.getByRole('region',{name:'Unfreeze account'}).getByRole('button',{name:'Unfreeze account'}).click(); await page.waitForTimeout(10000);
-await t.snap('l-unfreeze-after');
-return (await page.locator('body').ariaSnapshot()).split('region "Unfreeze account"')[1]?.slice(0,700);
+await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(15000);
+await t.snap('l-unfrozen3');
+let a = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+return a.slice(0,900).replace(/[\w.+-]+@[\w.-]+/g,'[mail]');
