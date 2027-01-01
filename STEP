@@ -1,7 +1,7 @@
-await F.getByRole('button', { name: 'Start again' }).click().catch(() => {}); await F.getByRole('button', { name: 'Market', exact: true }).click();
+await F.getByRole('button', { name: 'Start again' }).click().catch(() => {}); await F.getByRole('button', { name: 'market', exact: true }).click();
 await unit('loss'); await t.page.waitForTimeout(400);
 const box = F.getByRole('textbox').first(); await box.fill('50'); await t.page.waitForTimeout(600); print('loss 50:', await vals(), flat(await F.innerText()).slice(0, 420));
-const pick = F.getByRole('button', { name: /chart/i }); print('chart button', await pick.allInnerTexts());
+print('loss form buttons', (await F.getByRole('button').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') || e.innerText))).join(' / ').slice(0, 500)); const more = F.getByRole('button', { name: /stop|details|more/i }).first(); print('opens', await more.innerText().catch(String)); await more.click({ timeout: 3000 }).catch((e) => print(String(e).slice(0, 90))); await t.page.waitForTimeout(400); const pick = F.getByRole('button', { name: /on chart/i }); print('chart button', await pick.allInnerTexts());
 const b = await t.page.locator('canvas').first().boundingBox();
 for (const fy of [0.72, 0.8]) { await pick.first().click().catch((e) => print(String(e).slice(0, 100))); await t.page.waitForTimeout(300); await t.page.mouse.click(b.x + b.width * 0.5, b.y + b.height * fy); await t.page.waitForTimeout(900); print('click', fy, await vals(), flat(await F.innerText()).slice(0, 520)); }
 await t.snap('risk-click');
