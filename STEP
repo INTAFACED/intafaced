@@ -1,2 +1,2 @@
-await t.snap('04-reading-later')
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(300,2500)
+await t.snap('05-reading-more')
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(300,1500)
