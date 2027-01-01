@@ -1,6 +1,24 @@
 t = await home('phone');
-await t.go('/trade').catch((e) => print('go', String(e).slice(0, 200)));
-await t.page?.waitForTimeout?.(1500);
-await t.snap('start');
-print(Object.keys(t).join(' '));
-print(await (t.page ?? page).evaluate(() => location.pathname + ' | ' + document.body.innerText.slice(0, 800)));
+const p = t.page ?? page;
+const url = new URL(p.url());
+for (const coin of ['OP', 'SOL']) {
+  await p.goto(url.origin + '/coin/' + coin);
+  await p.getByRole('button', { name: 'Long', exact: true }).first().tap();
+  const sheet = p.getByRole('dialog', { name: /^Long / }).last();
+  await sheet.waitFor();
+  const say = async (w) => {
+    await p.waitForTimeout(3500);
+    print(coin, w, '=>', JSON.stringify(await sheet.locator('.spreadField').allInnerTexts()));
+  };
+  await sheet.getByRole('button', { name: 'Worth', exact: true }).tap();
+  await sheet.getByRole('button', { name: '5×', exact: true }).tap().catch(() => print('no 5x'));
+  for (const n of ['400', '40000', '39000']) {
+    await sheet.getByRole('textbox', { name: 'Worth' }).fill(n);
+    await say('Worth ' + n);
+    if (n === '40000') { await sheet.locator('.spreadField').scrollIntoViewIfNeeded(); await t.snap(coin + '-worth-40000'); }
+  }
+  await sheet.getByRole('button', { name: /^(Loss|Can lose)$/ }).tap();
+  const box = sheet.getByRole('textbox').first();
+  await box.fill(coin === 'OP' ? '1500' : '100');
+  await say('Loss');
+}
