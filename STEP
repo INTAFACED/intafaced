@@ -1,7 +1,6 @@
-await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(2000);
-await t.snap('p-savings-review');
-const hold = page.getByRole('button',{name:/^Hold/}).last();
-if (await hold.count()) { const h = await hold.boundingBox(); await page.mouse.move(h.x+h.width/2,h.y+h.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
-await page.waitForTimeout(20000);
-await t.snap('p-savings-on');
-return (await page.locator('body').innerText()).slice(0,1200) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,900);
+await page.getByRole('button',{name:/Everything lent out/}).click(); await page.waitForTimeout(6000);
+await t.go('/money'); await page.waitForTimeout(8000);
+await t.snap('p-money-savings-held');
+const txt = await page.locator('body').innerText();
+const els = await page.getByText(/held in|in savings|with your ideas|for orders|Can leave|Can move/).allInnerTexts();
+return JSON.stringify(els) + '\n' + txt.slice(0,900);
