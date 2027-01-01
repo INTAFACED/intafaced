@@ -1,1 +1,1 @@
-print(await page.url())
+print(1)
