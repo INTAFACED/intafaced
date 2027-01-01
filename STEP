@@ -1,6 +1,4 @@
 const { execSync } = await import('node:child_process');
 const T='/home/runner/work/_temp';
 const sh = (c, n=5000) => { try { return execSync(c, { encoding: 'utf8', timeout: 8000, stdio: ['ignore','pipe','pipe'] }).slice(0,n); } catch (e) { return 'x '+String(e.stderr||e.message).slice(0,300); } };
-print(sh(`grep '"method":"POST"' ${T}/stack-state/logs/identity.log | sed 's/.*"time":\\([0-9]*\\).*"url":"\\([^"?]*\\).*/\\1 \\2/' | awk '{print strftime("%H:%M:%S", $1/1000), $2}' | uniq -f1 -c | tail -45`));
-print(sh(`grep -v "incoming request\\|request completed" ${T}/stack-state/logs/identity.log | cut -c1-300 | tail -12`));
-print('first savings answers', sh(`grep -c account-pause ${T}/stack-state/logs/identity.log`));
+print(sh(`grep '"url"' ${T}/stack-state/logs/identity.log | sed 's/.*"time":\\([0-9]*\\).*"method":"\\([A-Z]*\\)","url":"\\([^"?]*\\).*/\\1 \\2 \\3/' | awk '{t=$1/1000; if (t>=1798818080 && t<=1798818105) print strftime("%H:%M:%S", t), $2, $3}' | uniq -f1 -c | head -80`));
