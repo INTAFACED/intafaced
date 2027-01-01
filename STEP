@@ -1,10 +1,5 @@
-await page.waitForTimeout(45000);
-await t.snap('a-savings-dep');
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Get paid/ }).first().click(); await page.waitForTimeout(3000);
+await t.snap('a-getpaid');
 const a = await page.locator('body').innerText();
-await page.getByRole('button', { name: 'Turn off and withdraw all' }).click(); await page.waitForTimeout(3000);
-await t.snap('a-savings-off');
-const hs = await page.getByRole('button', { name: /^Hold|Withdraw/ }).allInnerTexts();
-await page.waitForTimeout(45000);
-await t.snap('a-savings-back');
-const b = await page.locator('body').innerText();
-return { dep: a.slice(a.indexOf('Savings balance')), hs, back: b.slice(b.indexOf('Savings balance')) };
+return { url: page.url().replace(/#.*/,''), s: a.slice(0,1500), inputs: await page.locator('input:visible').evaluateAll(x => x.map(e => [e.placeholder, e.getAttribute('aria-label')])), btns: (await page.getByRole('button').allInnerTexts()).slice(0,40) };
