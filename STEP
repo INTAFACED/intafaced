@@ -1,5 +1,8 @@
-const main = async () => (await page.locator('body').innerText()).split('Which trade needs attention?').pop().split('Actividad').pop();
-await page.getByRole('button', { name: 'Pagar a un proveedor' }).click(); await page.waitForTimeout(4000);
-print(page.url(), (await main()).slice(0, 900));
-print(await page.getByRole('textbox').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.placeholder || e.closest('label')?.innerText || '') + ' =' + e.value)));
-print(JSON.stringify(await kit.pressable(page)).slice(0, 600));
+const main = async () => (await page.locator('body').innerText()).split('Volver a la caja').pop();
+await page.getByRole('button', { name: 'Enlace' }).click(); await page.waitForTimeout(1500);
+await page.getByRole('textbox', { name: /Recibe/ }).fill('1.200'); await page.waitForTimeout(500);
+const f = page.getByRole('textbox', { name: /Factura/ }); if (await f.count()) await f.fill('Factura 12');
+await page.waitForTimeout(3000);
+print('FORM', (await main()).slice(0, 800));
+print(JSON.stringify(await kit.pressable(page)).slice(300, 900));
+await t.snap('es-short');
