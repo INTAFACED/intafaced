@@ -1,5 +1,6 @@
-const fs = await import('node:fs'); const path = await import('node:path');
-const mail = fs.readFileSync(path.join(kit.here.state, 'email-outbox.log'), 'utf8').split('\n').slice(-3); print(mail.map((l) => l.replace(/code=\d+/, 'code=…').slice(0, 200)));
-const P = globalThis.ph.page, T = globalThis.ph;
-const see = async (name, n = 600) => { await P.waitForTimeout(1500); await T.snap(name); print(`--- ${name} ${P.url()}`); print((await kit.squash(P.locator('body'))).slice(0, n)); print(await kit.pressable(P).then((x) => String(x).slice(0, 1500))); };
-await P.locator('button:visible', { hasText: /^Skip$/ }).last().click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 500))); await see('2-after');
+const P = globalThis.ph.page, T = globalThis.ph, who = globalThis.whoP;
+const see = async (name, n = 500, k = 700) => { await P.waitForTimeout(1500); await T.snap(name); print(`--- ${name} ${P.url()}`); print((await kit.squash(P.locator('body'))).slice(0, n)); print(await kit.pressable(P).then((x) => String(x).slice(0, k))); };
+const box = (n) => P.getByLabel(n, { exact: true }).filter({ visible: true }).first();
+const tap = (n) => P.getByRole('button', { name: n }).filter({ visible: true }).last().tap();
+await tap(/^Bitcoin BTC/); await see('3-btc');
+await tap(/^(Buy|Long)/); await see('4-buy', 900);
