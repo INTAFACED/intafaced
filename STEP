@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","7","Trade Bitcoin? The chat says SOL. There's no Solana button. I'll tap it and hope I can switch to SOL there."]);
+await globalThis.nc.do(print, ["press","Trade","Bitcoin"]);
