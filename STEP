@@ -1,10 +1,8 @@
-const B = (name) => page.getByRole('button', { name, disabled: false }).filter({ visible: true }).last();
-await page.goto(`${kit.PUBLIC}/coin/BTC`); await kit.settlePage(page);
-await page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Buy', exact: true }).click();
-await page.getByRole('textbox', { name: /^You pay/ }).fill('3000');
-await B(/^Review\b/).click();
-await B(/^Hold to buy/).click({ delay: 1300 });
-await page.getByRole('heading', { name: /^Bought\b/ }).waitFor({ timeout: 30000 });
-await page.goto(`${kit.PUBLIC}/borrow`); await kit.settlePage(page);
-print(page.url(), await kit.squash(page.locator('body')).then((x) => x.slice(0, 900)));
-print(await t.snap('borrow'));
+await page.goto(`${kit.PUBLIC}/money/borrow`); await kit.settlePage(page);
+const pane = page.getByRole('region', { name: 'Borrow', exact: true });
+if (!(await kit.vis(pane))) { print(page.url(), await t.ask('borrow')); print(await t.snap('ask')); return; }
+await pane.getByRole('textbox').first().fill('400');
+print(await kit.squash(pane));
+await pane.getByRole('button', { name: /^Borrow/, disabled: false }).first().click();
+await kit.wait(6000);
+print(await kit.squash(pane)); print(await t.snap('borrowed'));
