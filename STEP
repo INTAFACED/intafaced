@@ -1,6 +1,6 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
 await lap.snap('g-gp-after-hide');
-await q.getByRole('button',{name:/^E Example group/}).click(); await q.waitForTimeout(3000);
+await q.getByRole('button').filter({hasText:'Example group'}).first().click(); await q.waitForTimeout(3000);
 await q.getByRole('button',{name:'Add made-up people'}).click(); await q.waitForTimeout(30000);
 await lap.snap('g-members');
 const x=(await q.locator('body').innerText());
