@@ -86,7 +86,7 @@ const WRITES = new Map([
 ]);
 const WRITERS = new Set([...WRITES.keys(), 'money', 'exact', 'exactly', 'listed', 'signed', 'short', 'compact', 'dollars', 'num']);
 /** What reckons with figures and gives one back of the same kind. */
-const RECKONS = new Set(['neg', 'abs', 'round', 'add', 'sub', 'min', 'max', 'cut', 'plain', 'toStep', 'noBetter', 'noLess', 'mul', 'div']);
+const RECKONS = new Set('neg abs round add sub min max cut plain toStep mul div noBetter noLess nearest hundredths percentOf'.split(' '));
 /** What a figure is by its name. A name that stands for several kinds isn't here. */
 const KIND = new Map(
   Object.entries({
@@ -4548,14 +4548,14 @@ ui/columns/cents.ts
   =costs → noLess#0:of
   =digits → add#0:closed | add#1:funding | add#2:fees
   =digitsOf → cut#0:x | cut#1:n ×3 | cut#0:whole
-  =each → round·2·half-up | round#0:x
+  =each → nearest#0:x
   =exact → x | plus
   =gets → noBetter#0:of
   =left → sub#0:whole
   =listed → x ×2 | plus ×2
   =makes → noBetter#0:of
   =rest → sub#0:whole
-  =rounded → round·2·half-up | round#0:x
+  =rounded → nearest#0:x
   =small → abs#0:x
   =sums → sum
   =target → add#0:left
@@ -5671,7 +5671,7 @@ ui/desk/boxes/desks.ts
   =as → made
   =before → before
   =clamp → min#0:high | max#0:low | max#1:x
-  =other → before
+  =other → nearest#0:width | nearest#1:before
   =rail → min·292 | min#1:rail
   =small → min#0:min·1 ×2
   =touched → made
@@ -7279,7 +7279,7 @@ ui/first/history.tsx
   …Peak → dollars·0 ×3 | hi | lo
 ui/first/parts.ts
   .remainder → sub#0:v
-  =change → round·2·half-up | add#0:trades | add#1:coins | add#2:byIdeas
+  =change → add#0:trades | add#1:coins | add#2:byIdeas
   =extra → sub#0:sum | sub#0:extra
   =parts → round·2·floor | round#0:v
   centsOf() → round·2·half-up
@@ -9287,16 +9287,16 @@ ui/lab/words.ts
   , # to → from
   =apartWords → apart
   =at → add#0:at | add#1:adds
-  =before → round·2·half-up | round#0:gross
+  =before → nearest#0:gross
   =cents → adds
-  =costsOf → sub#0:gross | sub#1:net
+  =costsOf → nearest#0:gross | nearest#0:net
   =dollars → money· | of
   =exact → of
   =h → max·1
   =inCents → round·2·half-up | round#0:of
   =pct → money· | of
   =rows → adds
-  =s → round·2·half-up ×3 | round#0:of | round#0:net | round#0:held
+  =s → nearest#0:of | nearest#0:net | nearest#0:held
   =small → abs#0:x
   =whole → round·0·half-up | round#0:of
   =withUnit → value ×3
