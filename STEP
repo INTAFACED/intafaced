@@ -1,7 +1,7 @@
-const o = await t.out(500);
-await t.go('/money'); await t.draws?.(2);
-await page.waitForTimeout(6000);
-await t.snap('money-wallet');
+await page.waitForTimeout(25000);
+await t.both('/money');
 const tx = await page.locator('body').innerText();
-const btns = await page.locator('button:visible, a:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean));
-return {o, wallet: tx.slice(tx.indexOf('From outside'), tx.indexOf('Recent transfers')+200), btns: [...new Set(btns)].join(' | ')};
+const money = tx.replace(/\n+/g,' · ');
+await t.go('/'); await page.waitForTimeout(3000); await t.both('/');
+const home = (await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(0,1800);
+return {wallet: money.slice(money.indexOf('Your wallet'), money.indexOf('Your wallet')+250), top: money.slice(0,700), month: money.slice(money.indexOf('Month by month'), money.indexOf('Tax reports')), home};
