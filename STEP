@@ -3,10 +3,6 @@ const eth=async(side)=>{await closeAll(); await t.go('/money'); await page.waitF
 const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);}; page.on('request',on);
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
-await closeAll(); await t.go('/money'); await page.waitForTimeout(6000);
-await t.snap('l-from-wallet-before');
-const b=page.getByRole('button',{name:'Take everything away'});
-if(!(await b.count())){await page.getByRole('button',{name:/What it allows/}).first().click().catch(()=>{}); await page.waitForTimeout(3000);}
-await t.snap('l-allows'); await page.getByRole('button',{name:'Take everything away'}).first().click(); await page.waitForTimeout(3000);
-await t.snap('l-take-review'); let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('What it allows'), x.indexOf('What it allows')+1500)); 
-print((await page.getByRole('button',{name:/Hold|Take|Confirm/}).allInnerTexts()).join('|'));
+await page.waitForTimeout(45000);
+let x=await page.locator('body').innerText(); let a=x.lastIndexOf('On our own network:'); print(x.slice(a,a+1300));
+await t.snap('l-take-done'); print('sent', sent.join(' '));
