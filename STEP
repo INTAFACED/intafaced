@@ -1,14 +1,7 @@
-await t.native.pick('Germany');
-await kit.wait(1000);
-print(JSON.stringify(await t.js(() => document.querySelector('[name=nationality]').value)));
-await t.tap('Country of residence', { box: true });
-await kit.wait(1200);
-await t.native.pick('Germany');
-await kit.wait(1000);
-await t.tap('No');
-await t.tap('Choose a password', { box: true });
-await kit.wait(2000);
-print(t.snap('10-password'), JSON.stringify(await t.state()), (await t.native.says(3000)).slice(-500));
-await t.keys(t.who.password);
-await kit.wait(1000);
-print(t.snap('11-typed'), (await t.see('Choose a password', { box: true })).value === t.who.password);
+const open = (await t.native.find('Albania')).length;
+print('open', open, t.snap('dbg2'));
+if (!open) { await t.tap('Nationality', { box: true }); await kit.wait(1500); }
+const src = await t.native.source();
+print(src.length, 'depth', Math.max(...[...src.matchAll(/\n( *)</g)].map((m) => m[1].length)));
+const i = src.indexOf('Albania'); print(i, i > 0 ? src.slice(Math.max(0, i - 1500), i + 300) : src.slice(-1500));
+print(t.snap('dbg3'));
