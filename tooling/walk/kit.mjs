@@ -10,7 +10,9 @@ import { everyday } from './steps.mjs';
 export const ZONE = 'local-test.invalid';
 export const HOST = `app.${ZONE}`;
 /** The name a page beside the app has here. */
-export const nameHere = (text) => text.replaceAll('.intafaced.com', `.${ZONE}`);
+/** Where the pretend web shop stands. */
+export const WEB_SHOP = 'http://127.0.0.1:8099';
+export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
 export const LONG = 60_000;
 export const SIZES = {
@@ -36,6 +38,26 @@ export const room = async (name) => {
   const stands = await page();
   return stands.port ?? fail(stands.why);
 };
+
+let shopping = null;
+/**
+ * A real WordPress with WooCommerce and our plugin beside the app, with three things to buy for dollars. Its owner signs in at `/wp-admin` with
+ * `owner` and `password`. The plugin still has to be connected, as a seller does it. Takes about half a minute, and ends with the machine.
+ */
+export const webShop = () =>
+  (shopping ??= (async () => {
+    // Ubuntu lets its MySQL write only into the machine's own folder.
+    execFileSync('sudo', ['sh', '-c', 'apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld || true'], { stdio: 'ignore' });
+    const shop = await import(path.resolve('services/svc-get-paid/woocommerce/test/shop.mjs'));
+    const stands = await shop.startShop({ port: Number(new URL(WEB_SHOP).port), app: { host: HOST, door: here.door } });
+    for (const [name, price] of [
+      ['Coffee beans, 250 g', '19.90'],
+      ['Ceramic cup', '24.00'],
+      ['Gift card', '50.00'],
+    ])
+      await shop.addProduct(stands, { name, price });
+    return { url: stands.url, password: 'test-only-password', order: (id) => shop.readOrder(stands, id), log: stands.log };
+  })());
 
 const LEFT_OUT = '(left out)';
 const HEADERS = String.raw`(?:proxy-)?authorization|(?:set-)?cookie|x-[\w-]*(?:key|token|secret|auth|session)[\w-]*`;

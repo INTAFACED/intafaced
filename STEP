@@ -1,7 +1,0 @@
-const T = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(6000); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-const a = await T(page); const pick = (s) => (s.match(/.{40}(146\.9\d*|147\.9\d*).{10}/g)||[]);
-t = await home('phone'); const p = t.page || page;
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(6000); await p.getByRole('button',{name:'Close this page'}).click({timeout:1500}).catch(()=>{}); await t.snap('ph-money-way');
-const b = await T(p);
-return { laptop: pick(a), phone: pick(b), phoneTop: b.slice(0,900) };
