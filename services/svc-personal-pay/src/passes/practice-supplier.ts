@@ -84,6 +84,16 @@ export class PracticeSupplier implements Supplier {
       return { isNew: true, made: makes };
     });
     if (shop?.silent === 'always' || (shop?.silent === 'once' && isNew)) throw new Error('the answer got lost');
+    return this.word(at, id, made);
+  }
+  async found({ id: payment, at, terms, agreed }: Order): Promise<Made | null> {
+    const id = spendId(at, terms);
+    const [was] = await this.sql<Row[]>`SELECT made FROM practice_supplier WHERE id = ${id}`;
+    if (!was) return null;
+    if (this.sold({ id: payment, terms, agreed })?.silent === 'always') throw new Error('the answer got lost');
+    return this.word(at, id, was.made);
+  }
+  private async word(at: Order['at'], id: Hex, made: boolean): Promise<Made> {
     const { domain, types, primaryType, message } = made ? paidTypedData(at, id) : notPaidTypedData(at, id);
     const signature = await this.account.signTypedData({ domain, types, primaryType, message });
     return made ? { made, code: this.codeOf(id), signature } : { made, signature };
