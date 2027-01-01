@@ -1,7 +1,13 @@
-for (const p of [page, two]) {
-  await p.getByPlaceholder('0', {exact:true}).first().fill('20'); await p.waitForTimeout(1500);
-  const b = p.locator('button').filter({hasText:/Review|Pay \$|Pay @|Look/}).last();
-  print('press: '+await b.innerText()); await b.click(); await p.waitForTimeout(3000);
-  print(await p.locator('button').evaluateAll(a=>a.filter(b=>b.offsetParent&&b.innerText.trim()).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | ').slice(0,500)));
-}
-await t.snap('review');
+const signs = [];
+await page.context().route(/people-pay\/v1\/payments\/[^/]+\/sign/, async (r)=>{ signs.push(r.request().frame().page()===page?'one':'two'); await new Promise(x=>setTimeout(x,15000)); await r.continue(); });
+const hold = async (p)=>{ const b = p.getByRole('button',{name:/Hold to pay/}); const box = await b.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); };
+await page.bringToFront(); await hold(page); await hold(two);
+await page.waitForTimeout(6000); await page.mouse.up(); await two.mouse.up();
+const says = async (p)=>(await p.locator('body').innerText()).replace(/\n+/g,' · ').match(/.{0,260}(under way|One moment|Sending|Hold to pay).{0,260}/)?.[0];
+print('one: '+await says(page)); print('two: '+await says(two)); print('signed by: '+signs.join(','));
+await two.screenshot({path: undefined}).catch(()=>0);
+await two.waitForTimeout(16000);
+print('one later: '+(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(80,700));
+print('two later: '+(await two.locator('body').innerText()).replace(/\n+/g,' · ').slice(80,700));
+await page.context().unrouteAll();
+await t.snap('one-later');
