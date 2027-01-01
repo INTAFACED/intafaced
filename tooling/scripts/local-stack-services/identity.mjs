@@ -109,6 +109,8 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_PAY_ADMISSION_SECRET: secrets.payAdmission,
     // What the rooms that send for a person hold (`moneyRooms` in tooling/beta/beta-rooms-list.mjs) also says whether that person froze their account.
     IDENTITY_FREEZE_READ_SECRET: secrets.moneyRooms,
+    // And to payments between people alone, what an account they have to do with is called now.
+    IDENTITY_OPEN_ACCOUNT_READ_SECRET: secrets.moneyRooms,
     IDENTITY_EDGE_AUTHORITY_SECRET: secrets.edgeAuthority,
     IDENTITY_WS_AUTHORITY_SECRET: secrets.wsAuthority,
     IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '600',

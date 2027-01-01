@@ -13,7 +13,7 @@ import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { later } from '../later';
 import { all, derive, has, kept, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
-import { paidElsewhere } from './copied';
+import { mayHaveOthers, paidElsewhere } from './copied';
 import { ordersTraded } from './orders-wallet';
 import { between } from '../pay/whose-payment';
 import {
@@ -477,6 +477,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     landings: coming ?? NONE,
     left: went ?? NONE,
     departed: sent ?? NONE,
+    ...(sent && mayHaveOthers(get) ? { others: true as const } : {}),
     apart: beside ?? NONE,
     passed: rows,
     costs: paidThere(passed.map((one) => one.costs)),

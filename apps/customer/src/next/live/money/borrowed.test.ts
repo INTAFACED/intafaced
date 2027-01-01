@@ -170,7 +170,7 @@ describe('what Activity and the past say of it', () => {
   it('names each step as what it is, and none as money that came in or went out', () => {
     expect(['b', 'i', 's', 'r'].map((id) => words(id)?.words)).toEqual([
       'USDC borrowed',
-      'Interest on what you borrowed',
+      'Borrow interest',
       'BTC sold to pay back your loan',
       'USDC paid back',
     ]);

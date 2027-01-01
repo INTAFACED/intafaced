@@ -327,7 +327,7 @@ export function leftIn(limit: bigint | null, all: readonly Counted[], now: numbe
     frees.push({ from: new Date(from).toISOString(), amount: toAmount(then - most) });
     most = then;
   }
-  return { limited: true, left: toAmount(left), frees };
+  return { limited: true, left: toAmount(left), limit: toAmount(limit), frees };
 }
 export const wardOf = (said: Said, counted: readonly Counted[], when: When): Ward => {
   const { now, most } = when;

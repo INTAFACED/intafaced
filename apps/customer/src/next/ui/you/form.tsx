@@ -118,7 +118,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
       setDone({ words: a.named ? say('Others see you as {name} now.', { name: a.named }) : a.words, once: a.once ?? [], sure: true });
     } else if (a.result === 'unanswered')
       setDone({
-        words: speech.heard(a.words, 'No answer came, so it may have happened. The list here is read again and shows how it stands.'),
+        words: speech.heard(a.words, 'No response, so it may have gone through. This list reloads and shows the current state.'),
         once: [],
         sure: false,
       });
@@ -346,14 +346,14 @@ const WITH: Readonly<Record<Proof, string>> = {
   password: 'my password',
   'new authenticator': 'the new authenticator',
   'new password': 'another password',
-  'mailed code': 'a code by mail',
+  'mailed code': 'an email code',
   'texted code': 'a code by text',
   wallet: 'my wallet',
 };
 const FIELD: Partial<Record<Proof, Field>> = {
-  'mailed code': { id: 'proof', label: 'The code from the mail' },
+  'mailed code': { id: 'proof', label: 'Email code' },
   password: { id: 'proof', label: 'Your password', kind: 'password now' },
-  'new password': { id: 'proof', label: 'Another new one', kind: 'password new', hint: '12 characters or more' },
+  'new password': { id: 'proof', label: 'A different password', kind: 'password new', hint: '12 characters or more' },
   'recovery code': { id: 'proof', label: 'One of your recovery codes' },
 };
 function Prove({
@@ -418,7 +418,7 @@ function Prove({
           <Typed key={how} f={FIELD[how] ?? { id: 'proof', label: 'The code' }} wrong={!!wrong} />
         )
       ) : null}
-      {ask.also ? <Typed f={{ id: 'also', label: 'The old one shows', hint: 'or a recovery code' }} wrong={false} /> : null}
+      {ask.also ? <Typed f={{ id: 'also', label: 'Code from the old one', hint: 'or a recovery code' }} wrong={false} /> : null}
       {wrong ? <Wrongly of={wrong} /> : null}
       {deed.grave ? (
         <Hold red off={busy} go={send} thumb={phone}>
@@ -482,7 +482,7 @@ function Setup({ of, phone }: { of: Secret; phone: boolean }): JSX.Element | nul
           viewBox={`-3 -3 ${n + 6} ${n + 6}`}
           shapeRendering="crispEdges"
           role="img"
-          aria-label="A square code to scan with your authenticator"
+          aria-label="QR code to scan with your authenticator"
         >
           <path d={code.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ''))).join('')} />
         </svg>
@@ -532,7 +532,7 @@ function Once({ of, words, kept }: { of: readonly Secret[]; words: string; kept(
   return (
     <div className="y-form">
       <p className="y-lead" role="status">
-        {words} Keep these codes: without your phone, one of them lets you in.
+        {words} Keep these codes. If you lose your phone, one of them signs you in.
       </p>
       <ol className="y-codes">
         {all.map((c) => (
@@ -552,7 +552,7 @@ function Once({ of, words, kept }: { of: readonly Secret[]; words: string; kept(
         </button>
         <small role="status">{said}</small>
       </span>
-      <p className="y-say">They are shown only now, and each works once.</p>
+      <p className="y-say">Shown only once. Each code works once.</p>
       <Press
         press={() => {
           for (const s of of) s.forget();

@@ -71,8 +71,6 @@ export default {
   'It didn’t reach us. Your words are still here: press Enter again.': 'No nos llegó. Tus palabras siguen aquí: pulsa Enter otra vez.',
   'We keep what you press and see here for seven days, so that we can look at a moment you call weird. Never a password or a code.':
     'Guardamos siete días lo que pulsas y ves aquí, para poder mirar un momento que llames raro. Nunca una contraseña ni un código.',
-  'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.':
-    'Tu cuenta está congelada, así que no se puede permitir trading en este navegador. Puedes abrirla otra vez en tu cuenta.',
   'The page behind this link isn’t part of the app.': 'La página detrás de este enlace no es parte de la app.',
   'Every review says its fee before you send.': 'Cada revisión dice su comisión antes de que envíes.',
   'This order isn’t open any more.': 'Esta orden ya no está abierta.',
@@ -123,8 +121,6 @@ export default {
   'Your safe money is {short} short, with {leaving} already on its way':
     'A tu dinero a salvo le faltan {short}, con {leaving} ya en camino',
   'Your safe money is {short} short': 'A tu dinero a salvo le faltan {short}',
-  '{shown} is there in all. Your limit for 24 hours is used up': 'Hay {shown} en total. Tu límite de 24 horas está agotado',
-  '{shown} is there in all. Your limit for 24 hours keeps the rest': 'Hay {shown} en total. Tu límite de 24 horas retiene el resto',
   '{shown} was there in all. Your limit for 24 hours was used up.': 'Había {shown} en total. Tu límite de 24 horas estaba agotado.',
   '{shown} was there in all. Your limit for 24 hours kept the rest.': 'Había {shown} en total. Tu límite de 24 horas retuvo el resto.',
   'Spread orders': 'Órdenes repartidas',
@@ -723,8 +719,7 @@ export default {
   'Withdrawal fee couldn’t be read.': 'No se pudo leer la comisión de retiro.',
   'Move {moveStr} of your {winStr} profit from trading to your {dest}?':
     '¿Mover {moveStr} de tu ganancia de {winStr} de trading a tu {dest}?',
-  'Your wallet and Spending balances are still loading or couldn’t be read.':
-    'Los saldos de tu billetera y de Spending todavía se están cargando o no se pudieron leer.',
+  'Your balances are still loading or couldn’t be read.': 'Tus saldos todavía se están cargando o no se pudieron leer.',
   'Balances outside trading couldn’t be read.': 'No se pudieron leer los saldos fuera de trading.',
   'Balances outside trading couldn’t be read right now.': 'Ahora no se pudieron leer los saldos fuera de trading.',
   'What can leave {name} couldn’t be read.': 'No se pudo leer lo que puede salir de {name}.',
@@ -849,8 +844,6 @@ export default {
   'It is on its way to your wallet.': 'Va en camino a tu billetera.',
   'It isn’t ready yet. This page says so once it is.': 'Aún no está listo. Esta página lo dice cuando lo esté.',
   'It can’t be collected any more: somebody has it, or it went back.': 'Ya no se puede cobrar: alguien lo tiene, o volvió.',
-  'Your limit lets nothing more go now. It lets {next}.': 'Tu límite no deja salir nada más ahora. Deja {next}.',
-  'Your limit lets {dollars} go now, and {next}.': 'Tu límite deja salir {dollars} ahora, y {next}.',
   'You stopped payments from your wallet. Nothing was sent. “What can leave” turns them on again.':
     'Detuviste los pagos desde tu billetera. No se envió nada. «Lo que puede salir» los activa de nuevo.',
   'What has to be signed isn’t what you reviewed. Nothing was signed.': 'Lo que hay que firmar no es lo que revisaste. No se firmó nada.',
@@ -1354,9 +1347,6 @@ export default {
   'Choose on the card how your wallet opens, then press again.': 'Elige en la tarjeta cómo se abre tu billetera, y luego pulsa otra vez.',
   'Close it first.': 'Ciérrala primero.',
   'Close them first.': 'Ciérralas primero.',
-  'An order still waits': 'Una orden todavía espera',
-  'You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.':
-    'No tienes llave de acceso ni app de autenticación. Sin una no puedes abrirla tú otra vez: tiene que hacerlo soporte.',
   'Every change to signing in is locked on this account. Write to us to unlock it.':
     'Todos los cambios de inicio de sesión están bloqueados en esta cuenta. Escríbenos para desbloquearla.',
 };
