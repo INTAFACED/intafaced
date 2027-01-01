@@ -1,3 +1,4 @@
-R.print = print; await t.draws(30);
-print(await t.long('BTC', 60, { limit: 59500, stop: 58000 }).catch((e) => 'limit: ' + String(e.message).slice(0, 200))); await R.away();
-await R.desk('BTC'); await page.waitForTimeout(2000); await t.snap('chart-before'); print(await t.book());
+R.print = print;
+t = await home('phone'); page = t.page ?? page;
+await t.go('/money'); await t.settle(); await t.snap('phone-money');
+print(await kit.pressable(page));
