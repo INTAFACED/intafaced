@@ -27,10 +27,11 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
-const form = L.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await form.getByRole('button', { name: /^Allow stops/ }).click(); await kit.wait(5000);
-print('TICKET ' + flat(await form.innerText())); await L.snap('a8-key'); print('before ' + await hist('BTC'));
-print((await form.getByRole('button').allInnerTexts()).map(flat).join(' | '));
-const key = form.getByRole('button', { name: /^(Buy|Long|Place|Send).*(0\.01|BTC)/ }).last();
-if (await kit.vis(key)) { await key.dblclick(); await kit.wait(6000); await L.snap('a8-after'); print('after ' + await hist('BTC') + ' ' + await held('BTC')); print(flat(await form.innerText())); }
+const P2 = P.page;
+await sent(F.cancel(L.page, '59000')).catch((e) => print(kit.why(e))); print(await held('BTC'));
+print(await P.long('BTC', 1200, { stop: 58000 })); 
+await T.visit(P, '/coin/BTC'); await P2.getByRole('button', { name: /^Move stop loss/ }).tap(); await kit.wait(900); await P.snap('a9-sheet'); print('SHEET ' + flat(await P2.getByRole('dialog').last().innerText()));
+const s = P2.getByRole('dialog').last(); const tabs = (await s.getByRole('button').allInnerTexts()).map(flat).join(' | '); print(tabs);
+const fol = s.getByRole('button', { name: /^(Trailing|Trails|Follows)/ }).first();
+if (await kit.vis(fol)) { await fol.tap(); await kit.wait(500); await s.getByRole('textbox').first().fill('4'); await kit.wait(700); await P.snap('a9-trail'); print('TRAIL ' + flat(await s.innerText())); await s.getByRole('button', { name: /^Review/ }).tap(); await kit.wait(1500); print('REVIEW ' + flat(await P2.getByRole('dialog').last().innerText())); await T.holds(P); await kit.wait(4000); }
+print(await held('BTC')); await everywhere('BTC', 'a9-phone-trail');
