@@ -1,5 +1,6 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(6000);
-print(await t.long('BTC', 1000, { stop: '46300' }).then(() => 'ok').catch((e) => 'long: ' + e.message.slice(0, 250)));
-t = await home('phone'); page = t.page;
-await page.getByRole('button', { name: /BTC/ }).filter({ hasText: 'Long' }).first().tap(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Make the chart large' }).last().tap(); await page.waitForTimeout(1800); print(await t.snap('large'));
+t = await home('phone'); page = t.page; page.setDefaultTimeout(5000);
+await page.getByRole('button', { name: /BTC/ }).filter({ hasText: 'Long' }).first().tap(); await page.waitForTimeout(1200);
+await page.getByRole('button', { name: 'Make the chart large' }).last().tap(); await page.waitForTimeout(1500);
+const t0 = Date.now(); await page.mouse.move(356, 678); await page.mouse.down(); await page.mouse.move(356, 738, { steps: 5 }); await page.waitForTimeout(300); print(await t.snap('pull-first')); print('ms', Date.now() - t0);
+for (let i = 0; i < 60; i++) await page.mouse.move(356 + (i % 2), 738); await page.waitForTimeout(300); print(await t.snap('pull-trembled')); print('ms', Date.now() - t0);
+await page.mouse.up(); await page.waitForTimeout(1200); print(await t.snap('pull-review'));
