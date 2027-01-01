@@ -1,4 +1,7 @@
 const out={}; const txt=async()=>(await page.locator('body').innerText());
-out.long=await t.long('BTC',500,{stop:46000,target:55000,leverage:3}).catch(e=>String(e).slice(0,600));
-await page.waitForTimeout(3000); await t.snap('position'); const a=await txt(); out.after=a.slice(a.indexOf('Positions'),a.indexOf('Positions')+900);
+const box=page.locator('button',{hasText:/^Review/}).first();
+await page.keyboard.press('Escape'); 
+await page.getByRole('button',{name:'46,000',exact:false}).first().click().catch(async()=>{await page.getByText('46,000 / 55,000').first().click().catch(e=>out.e=String(e).slice(0,200))});
+await page.waitForTimeout(1500); await t.snap('exit'); let a=await txt(); out.exit=a.slice(-1800);
+out.btn=(await page.locator('button:visible').evaluateAll(b=>b.slice(-45).map(x=>(x.innerText||x.ariaLabel||'').trim()).filter(Boolean))).join(' | ');
 return out;
