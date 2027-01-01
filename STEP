@@ -1,0 +1,28 @@
+// #22460, phone: dollars just arrived, the payments service last answered before that, then the connection drops.
+await t.out(800);
+t = await home('phone');
+const pg = t.page;
+let heldBack = 0;
+await pg.route(/people-pay\/v1\/overview/, async (route) => {
+  const r = await route.fetch().catch(() => null);
+  if (!r) return route.abort();
+  const body = await r.text();
+  // Its answer with the new money comes too late: the connection is gone by then.
+  if (JSON.parse(body).free !== '0') { heldBack++; return; }
+  await route.fulfill({ response: r, body });
+});
+await pg.goto(new URL('/my/pay', pg.url()).href);
+const say = async () => (await pg.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').match(/You (can|could) spend.{0,150}?(?=Scan |Pay someone|maya|$)?.{0,90}/)?.[0];
+let off = 0, last = '';
+const t0 = Date.now();
+while (Date.now() - t0 < 100_000) {
+  const now = await say();
+  if (now !== last) print((off ? 'offline ' + ((Date.now() - off) / 1000).toFixed(1) : 'online ' + ((Date.now() - t0) / 1000).toFixed(1)) + ' s: ' + now);
+  last = now;
+  if (!off && /^You can spend \$799/.test(now ?? '')) { await pg.context().setOffline(true); off = Date.now(); await t.snap('phone-0s'); }
+  if (off && Date.now() - off > 22_000 && !globalThis.shotphone) { globalThis.shotphone = true; await t.snap('phone-22s'); }
+  if (off && Date.now() - off > 75_000) break;
+  await pg.waitForTimeout(400);
+}
+await t.snap('phone-end');
+print('held back: ' + heldBack);
