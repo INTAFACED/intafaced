@@ -1,9 +1,9 @@
 const p = await open('phone'), pg = p.page;
-await pg.getByRole('button',{name:/^ETH and SOL, risk 1% stop 2%/}).click(); await pg.waitForTimeout(4000);
-await p.snap('zg-ph-morning-filled');
-const filled = (await pg.locator('body').innerText()).split('Your morning').pop().slice(0,600);
-await pg.getByRole('button',{name:'Set it up'}).click(); await pg.waitForTimeout(6000);
-await p.snap('zh-ph-morning-set');
-const after = (await pg.locator('body').innerText()).split('Your morning').pop().slice(0,600);
 await pg.getByRole('button',{name:'Close this page'}).last().click(); await pg.waitForTimeout(2500);
-return { filled, after, ph: await pg.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder') };
+await pg.getByRole('button',{name:/What if I.d done it differently/}).first().click(); await pg.waitForTimeout(7000);
+await p.snap('zi-ph-replay');
+const txt = (await pg.locator('body').innerText()).slice(0,500);
+await kit.clock('2027-01-02T09:05:00Z');
+await pg.goto('https://app.local-test.invalid/home'); await pg.waitForTimeout(8000); await p.snap('zj-ph-home-after');
+const again = await pg.getByRole('button',{name:/What if I.d done it differently/}).count();
+return { url: pg.url(), txt, again };
