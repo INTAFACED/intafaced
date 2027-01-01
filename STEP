@@ -1,11 +1,15 @@
 const ph = await open('phone'); const p = ph.page
-await p.waitForTimeout(1500)
-const x = p.getByRole('button',{name:'Close this page'}); if (await x.isVisible().catch(()=>false)) { await x.click(); await p.waitForTimeout(1500) }
-const search = async (words) => { await p.getByRole('combobox',{name:'Search or say what to do'}).click(); await p.waitForTimeout(500); await p.keyboard.press('Control+a'); await p.keyboard.type(words); await p.waitForTimeout(2000) }
-await search('alert eth 1800')
-await ph.snap('p6-alert')
+await p.waitForTimeout(1000)
+await p.getByRole('textbox').first().fill('21'); await p.waitForTimeout(1500)
+await ph.snap('p8-written')
+const close = async () => { for (let i=0;i<3;i++) { const x = p.getByRole('button',{name:'Close this page'}).last(); if (await x.isVisible().catch(()=>false)) { await x.click().catch(()=>{}); await p.waitForTimeout(1200) } } }
+await close()
+await p.getByRole('button',{name:'Markets',exact:true}).click(); await p.waitForTimeout(2500)
+await ph.snap('p9-markets')
+await p.getByRole('button',{name:'Home',exact:true}).click(); await p.waitForTimeout(1500)
+await p.reload(); await p.waitForTimeout(9000)
+const search = async (words) => { await p.getByRole('combobox',{name:'Search or say what to do'}).click(); await p.waitForTimeout(500); await p.keyboard.type(words); await p.waitForTimeout(2000) }
 await search('eth'); await p.keyboard.press('Enter'); await p.waitForTimeout(3000)
 await p.getByRole('button',{name:'Long',exact:true}).click(); await p.waitForTimeout(2500)
-await ph.snap('p7-long')
-const boxes = await p.getByRole('textbox').evaluateAll(a=>a.map(x=>(x.getAttribute('aria-label')||x.closest('label')?.innerText||x.placeholder||'').replace(/\n/g,' ')+'='+x.value))
-return boxes
+await ph.snap('p10-back-after-reload')
+return { worth: await p.getByRole('textbox').first().inputValue(), head: (await p.locator('body').innerText()).match(/Unsent[^\n]*/g) }
