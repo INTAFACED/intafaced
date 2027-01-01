@@ -1,4 +1,4 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
-await page.getByRole('textbox', { name: 'Percent of new wins' }).fill('30'); await page.getByRole('button', { name: 'Set my Friday' }).click(); await page.waitForTimeout(6000); await t.snap('pd4');
+await page.getByRole('button', { name: 'Confirm', exact: true }).click(); await page.waitForTimeout(8000); await t.snap('pd5');
 const a = (await T(page)); const i = a.lastIndexOf('What your wins can pay for');
-return { a: a.slice(i-100, i+900), press: (await kit.pressable(page)).slice(-700) };
+return { a: a.slice(i, i+900), press: (await kit.pressable(page)).slice(-700) };
