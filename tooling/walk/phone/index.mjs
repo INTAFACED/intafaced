@@ -12,6 +12,7 @@ export async function phoneOf(kind, { say }) {
   const device = await maker({ say, zone: ZONE, door: here.door, spki: here.spki });
   const js = (f, ...args) => device.run(typeof f === 'string' ? f : `(${f})(${args.map((a) => JSON.stringify(a)).join(', ')})`);
   let known = null;
+  let opened = false;
   /** Where the page's own corner lies on the glass. It changes with the keyboard, the bars and the way the phone is held. */
   async function corner(view) {
     const like = [view.w, view.h, view.top, view.left, view.height, view.scale].join();
@@ -117,8 +118,14 @@ export async function phoneOf(kind, { say }) {
       return path.basename(device.picture(path.join(here.out, `${kind}-${name}`)));
     },
     async go(where) {
-      device.again();
-      device.open(where.startsWith('http') ? where : PUBLIC + where);
+      const to = where.startsWith('http') ? where : PUBLIC + where;
+      const inTab = opened && (await js((url) => location.assign(url) ?? true, to).catch(() => false));
+      if (!inTab) {
+        // A link from a message or a mail: it opens a tab of its own. What comes after goes on in that tab, as by its address line.
+        device.again();
+        device.open(to);
+        opened = true;
+      }
       await wait(1500);
       for (const end = performance.now() + 60_000; ; await wait(300)) {
         const ready = await js(
