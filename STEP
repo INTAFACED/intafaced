@@ -1,6 +1,8 @@
 t = await home('phone'); const p = t.page;
-await t.go('/'); await p.waitForTimeout(1500);
-await p.getByRole('button', { name: /^Upcoming/ }).scrollIntoViewIfNeeded(); await p.waitForTimeout(500); await t.snap('37-upcoming');
-await p.getByRole('button', { name: /^Alert · BTC funding above/ }).click(); await p.waitForTimeout(2000);
-const row = p.getByRole('button', { name: /^Funding goes above/ }); await row.scrollIntoViewIfNeeded(); await row.click(); await p.waitForTimeout(2000); await t.snap('38-alert-manage');
-return [(await kit.pressable(p)).slice(0,1200)];
+const x = p.getByRole('button', { name: 'Take this alert away' });
+if (await x.count() === 0) return (await kit.pressable(p)).slice(0,1500);
+const n = await x.count();
+await x.nth(n>=3?1:0).click(); await p.waitForTimeout(3000); await t.snap('39-alert-removed');
+const txt = await p.locator('body').innerText();
+const ph = await kit.phone();
+return [n, await x.count(), txt.slice(txt.indexOf('Your alerts'), txt.indexOf('Your alerts')+200), ph.slice(1).map(x=>[x.kind,x.title,x.body.slice(75),x.quiet&&x.quiet.body,x.href].join(' | '))];
