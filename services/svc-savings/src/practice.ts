@@ -1,6 +1,6 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { messageOf } from '@intafaced/feature-kit';
-import { PRACTICE_POOL_ABI, practicePoolPlace } from '@intafaced/savings-pool';
+import { PRACTICE_POOL_ABI, PRACTICE_PRICE_ABI, practicePoolPlace, PRICE_PLACE } from '@intafaced/savings-pool';
 import { encodeFunctionData, maxUint256, parseAbi, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import type { PersonRow } from './db.js';
@@ -18,6 +18,9 @@ const MONTHS = 12n;
 const WORTH_PAYING = 1_000n;
 const LOOKED_AT_MS = 15 * 60_000;
 const GAS = 3_000_000n;
+/** What a dollar trades at there, in hundred-millionths, as long as nobody says something else. Said anew before it is too old. */
+const ONE = 100_000_000n;
+const PRICE_SAID_EVERY_S = 12n * 3_600n;
 /** Unknown to the network for so long, it isn't on its way any more. */
 const FORGOTTEN_MS = 2_000;
 
@@ -35,7 +38,26 @@ export class Practice {
     private readonly borrower: PrivateKeyAccount,
   ) {}
 
+  /** On a practice network nothing trades, so somebody has to say it. */
+  private async sayPrice(): Promise<void> {
+    const { network } = this.app;
+    const at = PRICE_PLACE.address;
+    const say = (price: bigint): Call => ({
+      to: at,
+      data: encodeFunctionData({ abi: PRACTICE_PRICE_ABI, functionName: 'say', args: [price] }),
+    });
+    if (!(await network.isThere(at))) return this.send([network.making(PRICE_PLACE), say(ONE)]);
+    const [[, price, , since], now] = await Promise.all([
+      network.client.readContract({ address: at, abi: PRACTICE_PRICE_ABI, functionName: 'latestRoundData' }),
+      network.newest(),
+    ]);
+    if (now.time - since >= PRICE_SAID_EVERY_S) await this.send([say(since === 0n ? ONE : price)]);
+  }
+
   async tend(): Promise<void> {
+    await this.sayPrice().catch((err: unknown) =>
+      this.app.log.warn({ err: messageOf(err) }, 'what a dollar trades at could not be said on the practice network'),
+    );
     const people = await this.app.sql<(PersonRow & { seen_at: Date; uses: boolean })[]>`
       SELECT p.*, EXISTS (SELECT 1 FROM plans WHERE user_id = p.user_id AND signature IS NOT NULL) AS uses FROM people p ORDER BY seen_at DESC`;
     for (const person of people) {

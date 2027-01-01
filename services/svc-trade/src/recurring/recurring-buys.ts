@@ -37,6 +37,11 @@ const LIVE: readonly RecurringStatus[] = ['active', 'suspended_insufficient_fund
 const KEPT: readonly RecurringStatus[] = [...LIVE, 'paused'];
 const switchOf = (id: string): Switch => ({ sender: 'recurring_buy', id });
 const PERIOD_MS: Record<RecurringFrequency, number> = { hourly: 3_600_000, daily: 86_400_000, weekly: 604_800_000 };
+/** The first date of this rule that is still ahead, counted from one of its dates. */
+function dateAhead(date: Date, frequency: RecurringFrequency, at: Date): Date {
+  const [from, now, period] = [date.getTime(), at.getTime(), PERIOD_MS[frequency]];
+  return new Date(from > now ? from : from + (Math.floor((now - from) / period) + 1) * period);
+}
 export const CARD_FUNDING_OFF = 'Card funding needs the card processor, which is switched off in this build. Nothing was saved.';
 
 export type RecurringErrorCode =
@@ -564,10 +569,8 @@ export class RecurringBuys {
       if (now.status === 'paused') {
         await this.closeCutOff(now, principal.tier);
         const at = this.deps.now();
-        const period = PERIOD_MS[now.frequency];
-        let next = now.nextRunAt?.getTime() ?? at.getTime() + period;
-        if (next <= at.getTime()) next += Math.ceil((at.getTime() - next + 1) / period) * period;
-        await this.deps.store.setNextRun({ ruleId: now.ruleId, from: now.nextRunAt, to: new Date(next), at });
+        const to = dateAhead(now.nextRunAt ?? at, now.frequency, at);
+        await this.deps.store.setNextRun({ ruleId: now.ruleId, from: now.nextRunAt, to, at });
         await this.deps.store.setStatus({ ruleId: now.ruleId, status: 'active', reason: null, at, from: ['paused'] });
       } else if (!LIVE.includes(now.status)) {
         throw new RecurringError('This recurring buy is not paused; nothing was resumed', 'trade.recurring_not_paused');
@@ -671,9 +674,9 @@ export class RecurringBuys {
     const pending = slots.find((s) => s.outcome === 'pending');
     if (pending) return this.runSlot(rule, actor, pending);
     if (rule.nextRunAt === null || rule.nextRunAt.getTime() > at.getTime()) return;
-    const next = new Date(rule.nextRunAt.getTime() + PERIOD_MS[rule.frequency]);
+    // Dates that passed without money, or while nothing ran here, are bought once together and not one after the other.
     const slot = await this.deps.store.scheduleSlot(
-      { ruleId: rule.ruleId, from: rule.nextRunAt, to: next, at },
+      { ruleId: rule.ruleId, from: rule.nextRunAt, to: dateAhead(rule.nextRunAt, rule.frequency, at), at },
       { ruleId: rule.ruleId, slot: slots.length, amount: rule.amount, outcome: 'pending', at },
     );
     if (!slot) return;

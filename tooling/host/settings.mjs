@@ -163,7 +163,7 @@ export function makeSettings({ as, owner, compose }) {
     ...POSTURE[as],
   };
   const own = {
-    'svc-edge': { IDENTITY_OWNERSHIP_SECRET: pair.edge },
+    'svc-edge': { IDENTITY_OWNERSHIP_SECRET: pair.edge, EDGE_GEO_COUNTRY_HEADER: 'x-caller-country' },
     'svc-ws': { IDENTITY_OWNERSHIP_SECRET: pair.ws },
     'svc-trade': { IDENTITY_ADMISSION_SECRET: pair.trade, TRADE_AGENT_KEY_SEED: secret(), TRADE_VIP_PROOF_KEY: secret() },
     'svc-identity': {
