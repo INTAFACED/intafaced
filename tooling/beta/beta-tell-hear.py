@@ -20,11 +20,13 @@ import onnxruntime
 RATE = 16_000
 LONGEST = 28 * RATE  # the model hears best in pieces no longer than half a minute
 STEP = RATE // 50
+# A file is read as what its name says and as nothing else, so that none can name other files.
+FORMS = {"webm": "matroska", "mkv": "matroska", "mp4": "mov", "mov": "mov", "m4a": "mov", "ogg": "ogg"}
 
 
 def sound(file):
     raw = subprocess.run(
-        ["ffmpeg", "-v", "quiet", "-err_detect", "ignore_err", "-protocol_whitelist", "file", "-i", f"file:{file}", "-vn", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"],
+        ["ffmpeg", "-v", "quiet", "-err_detect", "ignore_err", "-protocol_whitelist", "file", "-f", FORMS[file.rsplit(".", 1)[-1]], "-i", f"file:{file}", "-vn", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"],
         stdin=subprocess.DEVNULL, capture_output=True, timeout=300,
     ).stdout
     return np.frombuffer(raw[: len(raw) // 2 * 2], dtype="<i2").astype(np.float32) / 32768

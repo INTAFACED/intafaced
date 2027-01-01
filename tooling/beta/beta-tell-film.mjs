@@ -9,7 +9,7 @@ import path from 'node:path';
 /** The machine's own, not one that waits in a queue: this process is at the lowest priority already. */
 const tool = (name) => (fs.existsSync(`/usr/bin/${name}`) ? `/usr/bin/${name}` : name);
 /** What somebody uploads may name other files or addresses. Only the file itself is read. */
-const only = (file) => ['-protocol_whitelist', 'file', '-i', `file:${file}`];
+const only = (file) => ['-protocol_whitelist', 'file', '-f', /\.(?:webm|mkv)$/.test(file) ? 'matroska' : 'mov', '-i', `file:${file}`];
 const run = (name, args, more = {}) => {
   const r = spawnSync(tool(name), ['-v', 'error', ...args], {
     timeout: 15 * 60_000,
