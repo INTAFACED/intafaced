@@ -1,13 +1,3 @@
-const { friend, hold, more, buys } = globalThis.all;
-await page.goto('/my/card'); await kit.wait(4000);
-const m = more(t);
-await hold(t, /Hold to pay \$50/); await kit.wait(7000);
-await m.getByRole('button', { name: /Kitchen/ }).click(); await kit.wait(1500);
-print('open', await kit.squash(m)); print(await t.snap('v2-shared-open'));
-await friend.page.goto('/my/card'); await kit.wait(4000);
-await more(friend).getByRole('button', { name: /Kitchen/ }).click(); await kit.wait(1500);
-print('friend', await kit.squash(more(friend))); print(await friend.snap('v2-lent-open'));
-for (const where of ['/notifications', '/uc/notifications', '/notices']) { await page.goto(where); await kit.wait(3500); const s = await kit.squash(page.locator('body')); if (/waits for your yes/.test(s)) { print(where, s.slice(0, 700)); print(await t.snap('v2-notice')); break; } else print(where, page.url(), s.slice(0, 160)); }
-const phone = await home('phone'); await phone.page.goto('/my/card'); await kit.wait(4000);
-await more(phone).getByRole('button', { name: /Kitchen/ }).click(); await kit.wait(1200);
-await more(phone).getByText('Left today without asking').scrollIntoViewIfNeeded(); print(await phone.snap('v2-shared-open'));
+await page.goto('/notifications'); await kit.wait(3500);
+const s = await kit.squash(page.locator('body')); const i = s.indexOf('waits for your yes'); print(s.slice(Math.max(0, i - 120), i + 260));
+const row = page.getByText(/waits for your yes/).first(); await row.scrollIntoViewIfNeeded(); await kit.wait(500); print(await t.snap('v2-notice')); await row.click(); await kit.wait(3500); print(page.url());
