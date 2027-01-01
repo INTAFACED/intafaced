@@ -1,1 +1,4 @@
-await globalThis.nc.do(print, ["press","Details"]);
+const p = globalThis.nc.t.page;
+const stop = p.getByRole('textbox', { name: 'Stop loss, a price' }).last(); await stop.tap(); const was = await stop.inputValue();
+let now = was, n = 0; for (; n < 240 && now === was; n++) { await kit.wait(500); now = await stop.inputValue(); }
+await p.keyboard.type('47000'); print('offered', was, '| moved to', now, 'after', n / 2, 's | typed 47000, reads', await stop.inputValue());
