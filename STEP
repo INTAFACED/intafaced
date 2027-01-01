@@ -1,6 +1,6 @@
-t = await open('phone'); const ph=t.page; const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname); }; ph.on('request',on);
-const top=async()=>(await ph.locator('[role=dialog], dialog[open]').last().innerText().catch(()=>'(none)')).replace(/\n+/g,' | ').slice(-350);
-await ph.getByRole('button',{name:'Cancel it'}).click(); await ph.waitForTimeout(2000); print('review: '+await top()); await t.snap('cancel-review'); print('posts '+JSON.stringify(posts));
-const btn=ph.locator('[role=dialog] button:visible, dialog[open] button:visible').last(); print('last button '+await btn.innerText());
-await btn.click({delay: /hold/i.test(await btn.innerText())?2500:0}); await ph.waitForTimeout(4000); print('after: '+await top()); print('posts '+JSON.stringify(posts)); await t.snap('cancel-done');
-ph.off('request',on);
+t = await open('phone'); const ph=t.page;
+const top=async()=>(await ph.locator('[role=dialog], dialog[open]').last().innerText().catch(()=>'(none)')).replace(/\n+/g,' | ').slice(0,450);
+const x=ph.getByRole('button',{name:'Close this page'}); if(await x.count()) await x.first().click().catch(()=>{});
+await ph.waitForTimeout(600);
+await ph.getByRole('button',{name:'Money',exact:true}).click(); await ph.waitForTimeout(1500); await t.snap('money');
+print('btns '+(await ph.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' / ').slice(0,700));
