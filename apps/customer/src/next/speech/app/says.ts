@@ -211,7 +211,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
                     ? whole(by[i]!)
                     : null
                   : gap(by[i]!, name);
-          if (it !== null) filled.set(name, it);
+          // "Close {part}everything": the space before the next word is in the gap.
+          if (it !== null) filled.set(name, /^\s*/.exec(by[i]!)![0] + it.trim() + /\s*$/.exec(by[i]!)![0]);
           return it !== null;
         })
       )
