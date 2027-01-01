@@ -1,0 +1,14 @@
+const mm = (globalThis.mm = await kit.metamask()); const p = mm.t.page; const a = mm.t;
+await mm.lock(); print('MetaMask is locked');
+await kit.signUp(a, kit.freshTester()); await kit.wait(3500);
+print('1 somebody new:', (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/(Your money|Everything you have).{0,60}/)?.[0]); await a.snap('1-first-money');
+await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
+const card = p.getByRole('dialog', { name: 'Your wallet' });
+mm.open = async () => { if (!(await kit.vis(card))) { await p.getByRole('button', { name: /^Your wallet/ }).last().click(); await card.waitFor(); await kit.wait(600); } };
+mm.pick = () => card.getByRole('button', { name: /^MetaMask/ }).click();
+// Pressed, closed, pressed again, while it is locked.
+await mm.open(); await mm.pick(); await kit.wait(1200); await card.getByRole('button', { name: 'Close' }).click(); await kit.wait(400); await mm.open(); await mm.pick(); await kit.wait(1500);
+print('2 pressed twice:', (await card.innerText()).replace(/\s+/g, ' ').slice(-190)); await a.snap('2-pressed-twice');
+print('MetaMask:', await mm.asks()); await mm.unlock(); print('3 MetaMask asks:', (await mm.yes())?.slice(0, 200)); await kit.wait(2500);
+print('4 card:', (await card.count()) && (await kit.vis(card)) ? (await card.innerText()).replace(/\s+/g, ' ') : 'closed by itself'); await a.snap('4-connected');
+await a.go('/home'); await kit.wait(2500); print('5 home:', (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/(What could be read|Everything you have).{0,120}/)?.[0]); await a.snap('5-home');
