@@ -1,7 +1,8 @@
-await mm.t.go('/money');
-await mm.t.page.waitForTimeout(5000);
-const b = await mm.asks();
-if (b) await mm.no();
-await mm.t.page.waitForTimeout(2000);
-await mm.t.snap('m04-money-metamask');
-return [String(JSON.stringify(b)).slice(0,300), (await mm.t.page.locator('body').innerText()).slice(0,1200), await kit.pressable(mm.t.page).then(x=>String(x).slice(0,900))]
+await mm.t.page.waitForTimeout(15000);
+const money = (await mm.t.page.locator('body').innerText()).slice(0,600);
+await mm.t.snap('m05-money-later');
+await mm.t.page.getByRole('button', { name: /Open the desk|^Desk$/ }).first().click(); await mm.t.page.waitForTimeout(6000);
+const a = await mm.asks(); if (a) await mm.no();
+await mm.t.snap('m06-desk');
+const desk = (await mm.t.page.locator('body').innerText()).slice(0,500);
+return [money, String(JSON.stringify(a)).slice(0,300), desk, await kit.pressable(mm.t.page).then(x=>String(x).slice(0,700))]
