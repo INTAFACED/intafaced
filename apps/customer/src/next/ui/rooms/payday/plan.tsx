@@ -390,7 +390,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             box={friday}
             mark={<Sign of="clock" />}
             name={rule ? 'Change my Friday' : 'Choose my Friday'}
-            under={rule ? <Friday rule={rule} /> : 'A part of your wins moves to Spending every Friday, once you say yes.'}
+            under={rule ? <Friday rule={rule} /> : 'Each Friday, confirm the transfer from your gains to Spending.'}
           >
             <p>
               Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
@@ -703,7 +703,7 @@ function Ready({
   return (
     <div className="pd-check pd-ready">
       <Row name="This week’s payday" when={<Sign of="in" />} amount={amount} brief={!review}>
-        {review || sent ? null : <p>Including fees. It moves from trading to Spending once you say yes.</p>}
+        {review || sent ? null : <p>Includes fees. Confirm to move funds from trading to Spending.</p>}
         {usable && selected !== null && cmp(selected, amount) < 0 && !sent ? (
           <p>
             Review <Money n={selected} /> now. The other <Money n={sub(amount, selected)} /> stays in trading. This closes the week.
