@@ -1,7 +1,1 @@
-const p = globalThis.nc.t.page;
-print(JSON.stringify(await p.evaluate(() => {
-  const sheet = document.querySelector('.stage.sheet'), c = sheet?.querySelector(':scope>canvas.ghost');
-  const gls = [...document.querySelectorAll('canvas')].map((x) => { let gl = null; try { gl = x.getContext('webgl2') ?? x.getContext('webgl'); } catch {} return gl ? { w: x.width, h: x.height, lost: gl.isContextLost(), cls: x.className } : null; }).filter(Boolean);
-  let px = null; if (c) { const g = c.getContext('2d'); const d = g.getImageData(0, 0, c.width, c.height).data; let a = 0; for (let i = 3; i < d.length; i += 4) a += d[i]; px = { w: c.width, h: c.height, meanAlpha: a / (d.length / 4), lost: g.isContextLost?.() }; }
-  return { cls: sheet?.className, style: sheet?.getAttribute('style'), px, gls, bg: sheet && getComputedStyle(sheet).backdropFilter };
-})));
+await globalThis.nc.do(print, ["press","Allow","trading"]);
