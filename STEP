@@ -1,0 +1,5 @@
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
+print((await page.locator('body').innerText()).slice(0,2500));
+await page.goto('https://app.local-test.invalid/coin/ETH'); await page.waitForTimeout(6000);
+await t.snap('coin');
+print(await page.locator('button:visible, [role=radio]:visible, [role=tab]:visible').allInnerTexts());
