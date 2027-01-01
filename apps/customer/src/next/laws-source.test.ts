@@ -3935,6 +3935,30 @@ live/rooms/borrow/index.ts
   =openNow → value.open | value
   =owed → owed
   does() → done
+live/rooms/get-paid/index.ts
+  .amount → amount ×2
+  .done → done ×6
+  .network → value ×3
+  .read → done
+  .says → done.says | done
+  .toSign → done | max·1 | max#1:months
+  .value → value
+  =backFor → done
+  =buy → done | amount
+  =came → done
+  =giveBack → done
+  =kept → amount
+  =leader → value.trading | value
+  =mine → value.buys | value
+  =readOf → done
+  =renew → done
+  =stop → done
+  =withWallet → done
+live/rooms/index.ts
+  .now → value
+  =all → value | goes
+  =says → goes
+  =value → needs | value
 live/say/coming.ts
   .watch → add#0:own ×3
 live/say/numbers-spoken.ts
@@ -10837,6 +10861,55 @@ ui/rooms/borrow/words.ts
   falls below $#, → round·ceil | round#0:price | round#1:digits | step
   isn’t enough for #, the least there is. → least
   takes() → max#0:needs | min#0:free | min#1:round·8·ceil | mul#0:needs | round#0:mul·ceil
+ui/rooms/get-paid/buying.tsx
+  # refunded# → amount
+  =mine → buys
+  =months → min#0:picked | min#1:months
+  Hold to pay # → amount
+  Pay # now → amount
+  Payments → next.amount
+  call=<ChatWindow → done
+  one-time . Includes # on #.# the group → each ×2
+  trading=<Trades → trading
+  …one-time , to → amount
+  …one-time . Includes # on #.# the group → amount
+ui/rooms/get-paid/kit.tsx
+  .run → done
+  =gone → left
+  of=<Letter → from
+  …# · refunded## · # refunded## · sent without a purchase# → from
+  …confirming → amount
+ui/rooms/get-paid/offer.tsx
+  # Nobody is charged meanwh → says
+  Change() useState#0 → amount
+  None since yesterday. → got
+  call=<ChatWindow → done
+  onChange=New price → target.value | target
+  onChange=One per line: name and paid-until date → target.value | target
+  onClick=<button → amount
+  …# per member# One-time payment → amount
+ui/rooms/get-paid/receipt.tsx
+  =gone → left
+  =left → left
+  From → from | amount
+  onChange=Refund amount → target.value | target
+  onClick=<button → amount
+ui/rooms/get-paid/room.tsx
+  1 payment# payments# → amount
+  =make → done
+  =purchase → buys
+  Create a link people can pay with. Sell something else → trading
+  Scheduled, next 31 days → amount
+  key=<button → amount
+  onChange=Product and price → target.value | target
+  past due Access ends unless they pay. Nothing for you to do. → amount
+  trading=<TradingPage → trading
+  …Get paid → says
+  …No name yet → amount
+  …one-time → amount ×3
+ui/rooms/get-paid/says.ts
+  .amount → add#0:amount | add#1:amount
+  You keep #. → sub#0:left | sub#1:amount
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -11199,6 +11272,8 @@ live/risk/own.ts → 27 | 1
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
+live/rooms/get-paid/index.ts → 11 | 11
+live/rooms/index.ts → 10 | 5
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
 live/say/numbers-spoken.ts → 2 | 0
@@ -11485,6 +11560,13 @@ ui/replay/own-trades.ts → 2 | 1
 ui/replay/receipt.ts → 1 | 0
 ui/replay/replay-plug.ts → 1 | 4
 ui/room-command.ts → 7 | 0
+ui/rooms/get-paid/buying.tsx → 1 | 4
+ui/rooms/get-paid/kit.tsx → 0 | 1
+ui/rooms/get-paid/offer.tsx → 1 | 4
+ui/rooms/get-paid/receipt.tsx → 1 | 2
+ui/rooms/get-paid/room.tsx → 3 | 6
+ui/rooms/get-paid/says.ts → 0 | 2
+ui/rooms/get-paid/trading.tsx → 0 | 5
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1

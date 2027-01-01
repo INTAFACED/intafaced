@@ -207,7 +207,7 @@ it('whoever had their free days here hears it before anything is signed, and pay
   const how = { months: 1, opened: 7 };
   expect(await part.buy({ ...page, freeDays: 7 }, how)).toMatchObject({
     refused: 'next.free_used',
-    words: expect.stringContaining('the first $50 goes now'),
+    words: expect.stringContaining('the first $50 is charged now'),
   });
   expect(signed).toHaveLength(0);
   expect(await part.buy(page, how)).toMatchObject({ done: { state: 'on' } });

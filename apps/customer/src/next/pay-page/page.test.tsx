@@ -98,7 +98,7 @@ async function open(address: string, says: { page: Page | null | 404; purchase?:
   document.body.append(at);
   root = createRoot(at);
   await act(async () => root?.render(<PayPage />));
-  await sees(() => expect(at.textContent).not.toMatch(/Opening/));
+  await sees(() => expect(at.textContent).not.toMatch(/Loading/));
   return at;
 }
 /** It ends a test that waits for something that never comes, on a busy machine too. */
@@ -127,19 +127,14 @@ afterEach(async () => {
 });
 
 test.each([
-  ['a wrong link', '/pay/abcdefghijkx', 404 as const, 'This link leads nowhere'],
-  ['no code at all', '/pay/x', 404 as const, 'This link leads nowhere'],
-  ['one that has ended', `/pay/${CODE}`, page({ shut: 'ended' }), 'This has ended'],
-  ['one that takes nobody new', `/pay/${CODE}`, page({ shut: 'closed' }), 'Nobody new is taken right now'],
-  ['an invoice that is paid', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'paid' }), 'This is paid'],
-  [
-    'one that is too late',
-    `/pay/${CODE}`,
-    page({ kind: 'invoice', every: null, group: null, shut: 'overdue' }),
-    'The time to pay this has passed',
-  ],
-  ['a service that sends nothing', `/pay/${CODE}`, page({ shut: 'service' }), 'Payments can’t go out right now'],
-  ['a service that is off', `/pay/${CODE}`, null, 'We can’t open this right now'],
+  ['a wrong link', '/pay/abcdefghijkx', 404 as const, 'Link not found'],
+  ['no code at all', '/pay/x', 404 as const, 'Link not found'],
+  ['one that has ended', `/pay/${CODE}`, page({ shut: 'ended' }), 'This link has ended'],
+  ['one that takes nobody new', `/pay/${CODE}`, page({ shut: 'closed' }), 'Closed to new members'],
+  ['an invoice that is paid', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'paid' }), 'Already paid'],
+  ['one that is too late', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'overdue' }), 'Payment link expired'],
+  ['a service that sends nothing', `/pay/${CODE}`, page({ shut: 'service' }), 'Payments are paused right now'],
+  ['a service that is off', `/pay/${CODE}`, null, 'This page can’t be loaded right now'],
 ])('%s says so, offers nothing to pay, and says which money this is', async (_, address, says, title) => {
   const at = await open(address, { page: says });
   expect([...at.querySelectorAll('h1, h2')].map((h) => h.textContent)).toContain(title);
@@ -158,35 +153,35 @@ test('whoever thinks of joining reads what its seller lost trading, before the p
     madeUp: false,
   };
   const at = await open(`/pay/${CODE}`, { page: page({ leader: { ...leader, trading } }) });
-  expect(at.textContent).toContain('Lost $1,204.11 trading, after every fee');
+  expect(at.textContent).toContain('Lost $1,204.11 trading, after all fees');
   // Where the whole record is, the front door says. While it doesn't, no link leads nowhere.
-  expect(at.textContent).not.toContain('See every trade');
+  expect(at.textContent).not.toContain('See all trades');
 });
 test('before anybody signs it says how long the first one lasts, and the most a signature allows', async () => {
   const at = await open(`/pay/${CODE}`, { page: page() });
   expect(at.querySelector('.gp-price')?.textContent).toBe('$50a minute, the first lasts 3 minutes');
-  expect(at.querySelector('.gp-steps')?.textContent).toContain('At most $150 over 3 payments can be taken by it');
+  expect(at.querySelector('.gp-steps')?.textContent).toContain('At most $150 over 3 payments, and nothing else. No charge yet.');
   expect(at.textContent).toContain('Test money. No real dollars move.');
 });
 
 test('the private link opens the purchase in a browser that never saw it, with Stop, and leaves the address at once', async () => {
   const at = await open(`/pay/${CODE}?a=1#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
-  await sees(() => expect(button(at, 'Stop')).toBeDefined());
+  await sees(() => expect(button(at, 'Cancel membership')).toBeDefined());
   expect(location.pathname + location.search + location.hash).toBe(`/pay/${CODE}?a=1`);
   expect(boughtHere(CODE)).toEqual({ id: ID, key: KEY, kept: true });
   expect(asked.filter((a) => a.path.includes('/buys/')).every((a) => a.key === KEY)).toBe(true);
   await act(async () => root?.unmount());
   const again = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
-  await sees(() => expect(button(again, 'Stop')).toBeDefined());
+  await sees(() => expect(button(again, 'Cancel membership')).toBeDefined());
 });
 
 test('a link with something else behind the # opens the page of the seller', async () => {
   const at = await open(`/pay/${CODE}#mine=${ID}.short`, { page: page() });
-  expect([boughtHere(CODE), button(at, 'Stop')]).toEqual([null, undefined]);
+  expect([boughtHere(CODE), button(at, 'Cancel membership')]).toEqual([null, undefined]);
 });
 
 test('money that the network could still take back isn’t green yet', async () => {
-  const is = (at: HTMLElement) => [...at.querySelectorAll('.gp-steps li')].find((l) => l.textContent?.startsWith('$50 goes to'));
+  const is = (at: HTMLElement) => [...at.querySelectorAll('.gp-steps li')].find((l) => l.textContent?.startsWith('$50 to'));
   const link = `/pay/${CODE}#mine=${ID}.${KEY}`;
   const at = await open(link, { page: page(), purchase: purchase() });
   await sees(() => expect(is(at)?.getAttribute('data-is')).toBe('soon'));
@@ -202,7 +197,7 @@ test('after a stop it shows what was paid, what is taken back in one line, and n
     purchase: purchase({ state: 'ends', can: [], payments: [payment(), more(2, 'stopping'), more(3, 'stopping'), more(4, 'to_sign')] }),
   });
   await sees(() => expect(at.querySelectorAll('.gp-pays li')).toHaveLength(2));
-  expect(at.querySelector('.gp-pays')?.textContent).toContain('2 moreBeing taken back$100');
+  expect(at.querySelector('.gp-pays')?.textContent).toContain('2 more paymentsCanceling$100');
   expect(at.querySelectorAll('.gp-steps li')).toHaveLength(3);
 });
 
@@ -217,20 +212,20 @@ test('right after paying it asks once to keep the private link, and the link is 
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: copied }, configurable: true });
   rememberBought(CODE, { id: ID, key: KEY });
   const at = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
-  await sees(() => expect(at.textContent).toContain('Keep this link to see or stop it.'));
-  await press(at, 'Copy your private link');
+  await sees(() => expect(at.textContent).toContain('Save this link to manage or cancel your membership.'));
+  await press(at, 'Copy private link');
   expect(copied).toHaveBeenCalledWith(privateLink(CODE, { id: ID, key: KEY }));
-  expect(at.textContent).not.toContain('Keep this link');
+  expect(at.textContent).not.toContain('Save this link');
   await act(async () => root?.unmount());
   const again = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
-  await sees(() => expect(button(again, 'Stop')).toBeDefined());
-  expect(again.textContent).not.toContain('Keep this link');
+  await sees(() => expect(button(again, 'Cancel membership')).toBeDefined());
+  expect(again.textContent).not.toContain('Save this link');
 });
 
 // Catches: the key of a purchase in an address or in what is sent, from where it gets into logs and lists.
 test('a new link ends the old one, and no key ever stands in an address or in what is sent', async () => {
   const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
-  await press(at, 'Make a new one');
+  await press(at, 'Create new link');
   await sees(() => expect(boughtHere(CODE)?.key).not.toBe(KEY));
   const now = boughtHere(CODE);
   expect(now?.next).toBeUndefined();
@@ -245,7 +240,7 @@ test('when the answer to that is lost, whichever of the two keys holds opens it'
   rememberBought(CODE, { id: ID, key: KEY, next });
   const at = await open(`/pay/${CODE}`, { page: page() });
   await sees(() => expect(boughtHere(CODE)).toEqual({ id: ID, key: next }));
-  expect(button(at, 'Stop')).toBeUndefined();
+  expect(button(at, 'Cancel membership')).toBeUndefined();
 });
 
 /** Three months for this wallet, ready to be signed. */
@@ -305,15 +300,15 @@ test('pressed again after a lost answer it finds what was signed, and signs noth
   document.body.append(at);
   root = createRoot(at);
   await act(async () => root?.render(<PayPage />));
-  await press(at, 'Use a wallet made here, with $600 in it');
-  const pays = () => button(at, 'Sign and join');
+  await press(at, 'Use a new wallet with $600');
+  const pays = () => button(at, 'Authorize and join');
   for (const times of [1, 2]) {
     await sees(() => expect(pays()?.disabled).toBe(false));
     await act(async () => pays()?.click());
     await sees(() => expect(calls.filter((c) => c.path.endsWith('/buys'))).toHaveLength(times));
   }
   // To its end: the button goes as soon as it says that it works, and what the press still does would use up the place of the next test.
-  await sees(() => expect(at.textContent).toContain('You’re in'));
+  await sees(() => expect(at.textContent).toContain('Membership active'));
   const [made, again] = calls.filter((c) => c.path.endsWith('/buys'));
   expect(again?.body.id).toBe(made?.body.id);
   expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);
@@ -355,28 +350,28 @@ test.each([
   root = createRoot(at);
   await act(async () => root?.render(<PayPage />));
   expect(location.pathname + location.search).toBe(`/pay/${CODE}?a=1`);
-  await sees(() => expect(at.textContent).toContain('@maya has brought you along.'));
-  expect(at.textContent).not.toContain('Free at first');
-  expect(at.textContent).toContain('On the day until which you have paid, and nothing before it.');
-  expect(at.textContent).not.toContain('The moment you are in');
+  await sees(() => expect(at.textContent).toContain('@maya invited you.'));
+  expect(at.textContent).not.toContain('Free trial');
+  expect(at.textContent).toContain('On your paid-until date, and nothing before it.');
+  expect(at.textContent).not.toContain('Charged when you’ve joined');
   expect(calls).toHaveLength(0);
-  await press(at, 'Use a wallet made here, with $600 in it');
+  await press(at, 'Use a new wallet with $600');
   if (used) {
     await sees(() => expect(at.textContent).toContain('Ask them for it. Nothing was charged.'));
-    expect(button(at, 'Sign and join')).toBeUndefined();
-    await press(at, 'Join as somebody new');
-    await sees(() => expect(at.textContent).toContain('Nobody new is taken right now'));
+    expect(button(at, 'Authorize and join')).toBeUndefined();
+    await press(at, 'Join as a new member');
+    await sees(() => expect(at.textContent).toContain('Closed to new members'));
     expect(inviteFor(CODE)).toBeUndefined();
     return;
   }
-  await sees(() => expect(at.textContent).toMatch(/You have paid until .+\. The first \$50 leaves your wallet on that day/));
+  await sees(() => expect(at.textContent).toMatch(/You’re paid until .+\. The first \$50 is charged that day/));
   expect(calls.filter((c) => c.path.endsWith('/buys')).map((c) => c.body.invite)).toEqual(['place_of-sam']);
   expect(calls.some((c) => c.path.endsWith('/sign'))).toBe(false);
-  await press(at, 'Sign and join');
+  await press(at, 'Authorize and join');
   await sees(() => expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]));
   await sees(() => expect(inviteFor(CODE)).toBeUndefined());
   // Signed, and still no word of money that leaves today.
-  expect(at.textContent).not.toContain('The moment you are in');
+  expect(at.textContent).not.toContain('Charged when you’ve joined');
 });
 
 // Catches: somebody who reads "7 days free", had them before, and is charged at once by the same press.
@@ -403,13 +398,13 @@ test('whoever had their free days here reads that the first payment goes now, be
   document.body.append(at);
   root = createRoot(at);
   await act(async () => root?.render(<PayPage />));
-  await sees(() => expect(at.textContent).toContain('Free at first7 days'));
-  await press(at, 'Use a wallet made here, with $600 in it');
-  await sees(() => expect(button(at, 'Sign and join')).toBeDefined());
-  await press(at, 'Sign and join');
-  await sees(() => expect(at.textContent).toContain('You had your free days here already, so the first $50 goes now.'));
-  expect([signed, at.textContent?.includes('Free at first')]).toEqual([0, false]);
-  await press(at, 'Sign and join');
+  await sees(() => expect(at.textContent).toContain('Free trial7 days'));
+  await press(at, 'Use a new wallet with $600');
+  await sees(() => expect(button(at, 'Authorize and join')).toBeDefined());
+  await press(at, 'Authorize and join');
+  await sees(() => expect(at.textContent).toContain('You’ve already used your free trial, so the first $50 is charged now.'));
+  expect([signed, at.textContent?.includes('Free trial')]).toEqual([0, false]);
+  await press(at, 'Authorize and join');
   await sees(() => expect(signed).toBe(1));
 });
 
@@ -457,12 +452,12 @@ test.each([
   document.body.append(at);
   root = createRoot(at);
   await act(async () => root?.render(<PayPage />));
-  const does = cheaper ? 'Sign the lower price' : 'Sign the next ones';
+  const does = cheaper ? 'Authorize lower price' : 'Renew';
   await sees(() => expect(button(at, does)).toBeDefined());
   await press(at, does);
   if (done) await sees(() => expect(button(at, does)).toBeUndefined());
   else if (cheaper) await sees(() => expect(sent).toEqual([[ID.replace(/.$/, '1')]]));
-  else await sees(() => expect(at.textContent).toContain('The price has just changed. Look at it again. Nothing was signed.'));
+  else await sees(() => expect(at.textContent).toContain('The price just changed. Review it again. Nothing was signed.'));
   expect(sent).toHaveLength(cheaper && !done ? 1 : 0);
 });
 
@@ -488,24 +483,24 @@ test('the wallet made here opens by itself once, and a no is asked again only by
 const once = { kind: 'once', every: null, seat: null, paidUntil: null } as const;
 // Catches: "Paid" for money that isn't certain yet, and "on its way" for money that went somewhere else.
 test.each([
-  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Arrived', 'Paid'],
-  ['certain', purchase({ ...once, payments: [payment({ state: 'paid', final: true })] }), 'Paid', 'On its way'],
+  ['in a block and not certain', purchase({ ...once, payments: [payment()] }), 'Payment confirming', 'Paid'],
+  ['certain', purchase({ ...once, payments: [payment({ state: 'paid', final: true })] }), 'Paid', 'Sending'],
   [
     'spent on something else first',
     purchase({ ...once, state: 'going', payments: [payment({ state: 'held', why: 'money', transaction: null })] }),
-    'Not paid yet',
-    'on its way',
+    'Insufficient funds',
+    'Sending',
   ],
   [
     'kept back by a freeze',
     purchase({ ...once, state: 'paused', payments: [payment({ state: 'held', why: 'paused', transaction: null })] }),
     'Paused',
-    'on its way',
+    'Sending',
   ],
   [
     'signed for later, while nobody has agreed to it yet',
     purchase({ ...once, state: 'paused', payments: [payment({ state: 'planned', why: 'paused', transaction: null })] }),
-    'Still being checked',
+    'Check in progress',
     'frozen',
   ],
 ])('one payment that is %s says so', async (_, bought, title, never) => {
@@ -524,10 +519,10 @@ test('the next payment is only said to go by itself once somebody has agreed to 
     }),
     says = { page: page(), purchase: later },
     at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, says);
-  await sees(() => expect(at.querySelector('.gp-pays')?.textContent).toContain('Still being checked. Nothing leaves before that'));
-  expect(at.textContent).not.toContain('Goes by itself');
+  await sees(() => expect(at.querySelector('.gp-pays')?.textContent).toContain('Check in progress. Nothing is charged before it’s done'));
+  expect(at.textContent).not.toContain('Charged automatically');
   says.purchase = purchase({ next, payments: [payment({ state: 'planned', why: null, transaction: null })] });
-  await sees(() => expect(at.querySelector('.gp-pays')?.textContent).toContain('Goes by itself'));
+  await sees(() => expect(at.querySelector('.gp-pays')?.textContent).toContain('Charged automatically'));
 });
 // Catches: somebody who signed, waited, and finds the form again without a word of what became of it.
 test('a purchase that waited and got a no later says why, and can be made again', async () => {
@@ -543,8 +538,8 @@ test('a purchase that waited and got a no later says why, and can be made again'
 test('a sale at a till names the shop, who that is, and until when', async () => {
   const at = await open(`/pay/${CODE}`, { page: page({ kind: 'sale', every: null, group: null, shop: 'Corner Café', dueAt: AT }) });
   await sees(() => expect(at.querySelector('.gp-who b')?.textContent).toBe('Corner Café'));
-  expect(at.querySelector('.gp-who small')?.textContent).toMatch(/^@\w+ gets paid here/);
-  expect(at.textContent).toContain('Can be paid until');
+  expect(at.querySelector('.gp-who small')?.textContent).toMatch(/^@\w+, seller since/);
+  expect(at.textContent).toContain('Pay by');
 });
 
 // Catches: a code that lets somebody in, left in the address, asked with twice, or told as if it had worked when nobody said yes.
@@ -560,7 +555,7 @@ test('whoever said yes in Discord comes back once, and is led to the group and t
 });
 test('whoever said no in Discord is told that nothing has changed', async () => {
   const at = await open('/pay/discord?error=access_denied&state=word', { page: null });
-  expect(at.textContent).toContain('Discord sent nobody back with a yes, so nothing has changed.');
+  expect(at.textContent).toContain('Discord access wasn’t granted, so nothing has changed.');
   expect(asked).toEqual([]);
 });
 // Catches: what a leader brings from Discord, dropped by the app, which keeps only the path when it opens.
@@ -602,7 +597,7 @@ test('the address is shown only where it was made, and one that came by a link s
   rememberBought(CODE, { id: ID, key: KEY });
   const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: waits(address, { has: '42', misses: '8' }) });
   await sees(() => expect(at.textContent).toContain(address.toLowerCase()));
-  expect(at.textContent).toContain('$8 is missing');
+  expect(at.textContent).toContain('$8 still needed');
   // What an exchange asks for next to it, and the sum is what is missing, not the price.
   expect(at.querySelector('.gp-address dl')?.textContent).toContain('Amount8 USDC');
   await act(async () => root?.unmount());
@@ -612,7 +607,7 @@ test('the address is shown only where it was made, and one that came by a link s
   localStorage.clear();
   localStorage.setItem('if.getpaid.addresses', '[]');
   const there = await open(new URL(link).pathname + new URL(link).hash, { page: oneTime(), purchase: waits(address) });
-  await sees(() => expect(there.textContent).toContain('begun in another browser'));
+  await sees(() => expect(there.textContent).toContain('started in another browser'));
   expect(there.textContent).not.toContain(address.toLowerCase());
   expect(location.hash).toBe('');
   // What is bought next by this link gets an address that nobody else has the key of.
@@ -662,15 +657,15 @@ test('what is left goes where they say, and nothing else is signed', async () =>
       return new Response(JSON.stringify(path.includes('/pages/') ? oneTime() : over));
     }),
   );
-  const input = () => at.querySelector<HTMLInputElement>('input[aria-label="Where it goes"]');
+  const input = () => at.querySelector<HTMLInputElement>('input[aria-label="Withdrawal address"]');
   await sees(() => expect(input()).not.toBeNull());
   const send = async () => {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input(), mine);
       input()?.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await sees(() => expect(button(at, 'Send me $8.50')?.disabled).toBe(false));
-    await act(async () => button(at, 'Send me $8.50')?.click());
+    await sees(() => expect(button(at, 'Withdraw $8.50')?.disabled).toBe(false));
+    await act(async () => button(at, 'Withdraw $8.50')?.click());
   };
   await send();
   await sees(() => expect(at.textContent).toContain('pays somebody else'));
@@ -696,7 +691,7 @@ test('in free days nothing has arrived yet, and the address stands there with th
   const at = await open(`/pay/${CODE}`, { page: page({ every: 'month', freeDays: 7 }), purchase: free });
   await sees(() => expect(at.textContent).toContain('Send $50 by 7 Jan'));
   expect(at.textContent).toContain(address.toLowerCase());
-  expect(at.textContent).not.toContain('has arrived');
+  expect(at.textContent).not.toContain('Received');
 });
 
 // Catches: whoever began from an exchange once can pay by this link in no other way any more.
@@ -705,12 +700,12 @@ test('after one from an exchange that came to nothing, they choose anew how they
   rememberBought(CODE, { id: ID, key: KEY });
   const over = { ...waits(address, { has: '20', misses: '0', until: null, rest: '20' }), state: 'over' as const, can: [] };
   const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: over });
-  const chooses = () => sees(() => expect(at.textContent).toContain('Bought it on another device?'));
+  const chooses = () => sees(() => expect(at.textContent).toContain('Bought this on another device?'));
   await chooses();
   await press(at, 'Pay from an exchange');
-  await sees(() => expect(button(at, 'Show me the address')).toBeDefined());
+  await sees(() => expect(button(at, 'Show address')).toBeDefined());
   await act(async () => at.querySelector<HTMLButtonElement>('.gp-payer')?.click());
   await chooses();
   expect(button(at, 'Pay with your INTAFACED account')).toBeDefined();
-  expect(button(at, 'Send me $20')).toBeDefined();
+  expect(button(at, 'Withdraw $20')).toBeDefined();
 });
