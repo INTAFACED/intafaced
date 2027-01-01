@@ -3803,9 +3803,9 @@ live/protected/index.ts
   =every → value
   =flying → from
   =follows → value
-  =goesOut → out
   =going → out
   =had → from
+  =handIn → out
   =heard → value
   =is → value
   =isAt → from
@@ -3833,6 +3833,7 @@ live/protected/index.ts
   =waitedAlready → from
   =waits → value
   byKey() → done ×2
+  byWallet() → out
   ey has nothing to pay the network with. # → round·4·ceil
   refresh() again#4 → value
   refresh() standsKey#1 → value
@@ -3846,7 +3847,11 @@ live/protected/later.ts
   .fuel → fuel
   =runs → here
 live/protected/stop-all.ts
-  =valueOf → value
+  =here → here
+  =isClaimed → next.by
+  =onlySigns → value
+  =read → value
+  =watched → here
 live/protected/view.ts
   .aDay → amount ×2
   .amount → decimals
@@ -13410,10 +13415,13 @@ ui/you/closing.tsx
   =press → to
   ing comes first.# things come first.# Then it can be closed. → amount
 ui/you/form.tsx
+  =actsHere → ready
   =heard → ask ×2
   =leaves → leaves
+  =needsActs → ready
   =read → value
   =value → value
+  =why → ready
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
@@ -13629,6 +13637,7 @@ ui/you/left.ts
   It was due on #. It isn’t paid while you → due
   Not paid on #: your account was frozen → due
   Set for #. It isn’t paid while you → due
+  Something waits for your protected money . → next.by
   at # can still fill → price
   at # closes only a part, and → at
   at # ended with the freeze. → price
@@ -13868,7 +13877,7 @@ live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
 live/protected/index.ts → 66 | 14
 live/protected/later.ts → 0 | 1
-live/protected/stop-all.ts → 0 | 1
+live/protected/stop-all.ts → 7 | 9
 live/protected/view.ts → 1 | 1
 live/protected/words.ts → 4 | 18
 live/reading/choose.ts → 1 | 0

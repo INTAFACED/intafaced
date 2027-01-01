@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { sleep } from '@intafaced/contracts/sleep';
 import type { Known } from '../../plug';
 import type { Account, Offer, ProtectedOrder, ProtectedOutcome, ProtectedReviewed } from '../../plug/protected';
 import { stopsToo } from './stop-all';
@@ -119,8 +118,7 @@ describe('what a freeze stops on the network', () => {
     expect(await one.run()).toContain('it isn’t through yet');
     expect(send).toHaveBeenCalledTimes(1);
     refuse();
-    await sleep(0);
-    expect(await one.run()).toBe('Your protected money is stopped on the network too.');
+    await vi.waitFor(async () => expect(await one.run()).toBe('Your protected money is stopped on the network too.'));
     expect(send).toHaveBeenCalledTimes(2);
   });
 
