@@ -77,6 +77,10 @@ async function each<T>(all: readonly T[], most: number, does: (one: T) => Promis
   };
   await Promise.all(Array.from({ length: most }, worker));
 }
+/**
+ * After a try that broke off the bank keeps its place in the day until it has looked, for a minute at most, and says so: "try again in a minute".
+ */
+const PATIENT_MS = 90_000;
 /** Whoever has so much unclear puts the phone away for today. */
 const PATIENCE = 4;
 const HOUR = 3_600_000;
@@ -538,25 +542,28 @@ class Town {
     // Whose account is shut gets no answer to some of this. It stays unclear until they open it again, and both can be true.
     if (who.isShut(Date.now(), Date.now())) return;
     for (const one of who.funds)
-      if (one.took === null) await until(`${one.key} is unclear`, async () => (await story.funds(who, 0n, one), one.took !== null), 8_000);
+      if (one.took === null)
+        await until(`${one.key} is unclear`, async () => (await story.funds(who, 0n, one), one.took !== null), PATIENT_MS);
     for (const one of who.spends)
       if (one.took === null)
         await until(
           `${one.key} is unclear`,
           async () => (await story.spends(who, 0n, one), one.took !== null || one.cents > A_DAY / 4n),
-          8_000,
+          PATIENT_MS,
         );
     for (const one of who.pays)
-      if (one.took === null) await until(`${one.key} is unclear`, async () => (await story.pays(who, 0n, one), one.took !== null), 15_000);
+      if (one.took === null)
+        await until(`${one.key} is unclear`, async () => (await story.pays(who, 0n, one), one.took !== null), PATIENT_MS);
     for (const one of who.sends)
       if (one.took === null)
         await until(
           `${one.key} is unclear`,
           async () => (await story.passes(who, one.to, { cents: one.cents, again: one }), one.took !== null),
-          8_000,
+          PATIENT_MS,
         );
     for (const card of who.cards) {
-      if (card.took === null) await until(`${card.id} is unclear`, async () => (await story.issues(who, card), card.took !== null), 8_000);
+      if (card.took === null)
+        await until(`${card.id} is unclear`, async () => (await story.issues(who, card), card.took !== null), PATIENT_MS);
       if (card.took === true && !card.status.isSure) await story.sets(card, card.status.now);
     }
     for (const bill of who.bills) if (bill.stage === null) await story.tellsBill(bill, bill.wantsOff ? 'cancel' : 'reserve');

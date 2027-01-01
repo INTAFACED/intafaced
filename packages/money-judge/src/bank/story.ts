@@ -226,11 +226,13 @@ export class Story implements Listens {
     if (said === true || (said === false && isFirst && one.took === null)) one.took = said;
   }
   /** The same of money that came or went, and since when it is known. */
-  static moves(one: Moved, said: Answer | null, isFirst: boolean): void {
+  private moves(one: Moved, said: Answer | null, isFirst: boolean): void {
     const before = one.took;
     // Turned away before, and asked again without an answer: it can have gone through this time.
     if (said === null && before === false) one.took = null;
-    Story.settles(one, Story.took(said), isFirst);
+    // Whoever has too little left by the evening, when nothing is under way any more, hears that for good. If it did go, their balance says so tonight.
+    const isTooLate = this.calm && !isFirst && said?.code === 'bank.partner_insufficient_funds';
+    Story.settles(one, Story.took(said), isFirst || isTooLate);
     // One that was turned away first and taken after a night left on the day it was taken.
     if (one.took === true && before !== true) one.known = Date.now();
     else if (one.took !== null) one.known ??= Date.now();
@@ -290,7 +292,7 @@ export class Story implements Listens {
     const one: Moved = again ?? { key: `fund-${randomUUID()}`, cents, took: null, asked: Date.now(), known: null };
     if (again === undefined) who.funds.push(one);
     const said = await this.app(who, 'testPartner.fund', { fundId: one.key, assetId: USD, amount: dollars(one.cents) });
-    Story.moves(one, said, again === undefined);
+    this.moves(one, said, again === undefined);
   }
   async spends(who: Somebody, cents: bigint, again?: Moved): Promise<void> {
     const one: Moved = again ?? { key: `spend-${randomUUID()}`, cents, took: null, asked: Date.now(), known: null };
@@ -307,7 +309,7 @@ export class Story implements Listens {
     if (Story.took(said) === true && again === undefined && who.isShut(from, Date.now()))
       this.wrong('3 shut', `${who.name} sent ${dollars(cents)} while the account was shut`, one.key);
     this.hasRoom(who, said, { cents: one.cents, one, isBill: false });
-    Story.moves(one, said, again === undefined);
+    this.moves(one, said, again === undefined);
   }
 
   // ---- from one person at the bank to another
@@ -334,7 +336,7 @@ export class Story implements Listens {
     if (Story.took(said) === true && again === undefined && who.isShut(from, Date.now()))
       this.wrong('3 shut', `${who.name} sent ${one.to.name} ${dollars(one.cents)} while the account was shut`, one.key);
     this.hasRoom(who, said, { cents: one.cents, one, isBill: false });
-    Story.moves(one, said, again === undefined);
+    this.moves(one, said, again === undefined);
   }
 
   // ---- by bank transfer to somebody outside
