@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Allow","trading"]);
+await globalThis.nc.do(print, ["say","8","No MetaMask popup, it just moved on without saying the browser is allowed now. Numbers keep jiggling: 497.36 on top, 497.34 reserved below. Stop loss still at 47,530. Hold to long BTC, ok."]);
