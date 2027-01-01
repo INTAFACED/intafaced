@@ -1,6 +1,7 @@
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import { z } from 'zod';
 import {
+  bookSchema,
   addressSchema,
   amountSchema,
   backSchema,
@@ -30,6 +31,7 @@ import {
   signaturesSchema,
   signatureSchema,
   titleSchema,
+  toSendSchema,
   wordsSchema,
 } from './schemas.js';
 
@@ -53,7 +55,10 @@ const NETWORK = { 'get_paid.network_unseen': 'SERVICE_UNAVAILABLE' } as const;
 const MAKE = { 'get_paid.id_used': 'CONFLICT', 'get_paid.amount_zero': 'BAD_REQUEST', 'get_paid.too_many': 'TOO_MANY_REQUESTS' } as const;
 const SIGNATURE = { 'get_paid.signature_wrong': 'BAD_REQUEST', 'get_paid.signatures_missing': 'BAD_REQUEST' } as const;
 const OVER = { 'get_paid.over': 'CONFLICT' } as const;
+/** Two founders open real money, and nobody else. */
+const REAL = { 'get_paid.real_money_shut': 'FORBIDDEN' } as const;
 const BUY = {
+  ...REAL,
   ...INPUT,
   ...NOT_FOUND,
   ...NETWORK,
@@ -68,6 +73,7 @@ const BUY = {
   'get_paid.no_exchange': 'CONFLICT',
 } as const;
 const SIGN = {
+  ...REAL,
   ...INPUT,
   ...NOT_FOUND,
   ...NETWORK,
@@ -223,6 +229,22 @@ export const OFFER_CHANGE = defineProcedure({
     { verdict: 'refuse', input: { amount: '40', state: 'closed' } },
   ],
 });
+/** The seller's wallet says itself what it asks for (`offerData`). Once: what is signed for stays as it is. */
+export const OFFER_SIGN = defineProcedure({
+  ...base,
+  name: 'get_paid.offers.sign',
+  method: 'POST',
+  path: '/v1/offers/:id/signed',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER, 'get_paid.signature_wrong': 'BAD_REQUEST' },
+  input: z.object({ signature: signatureSchema }).strict(),
+  output: offerSchema,
+  samples: [
+    { verdict: 'accept', input: { signature: SIGNED } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
 /** One thing they sell, by the code of its link, with every payment of it. */
 export const SALE_READ = defineProcedure({
   ...base,
@@ -233,6 +255,17 @@ export const SALE_READ = defineProcedure({
   access: signedIn,
   refusals: { ...WHO, ...NOT_FOUND },
   output: saleSchema,
+});
+/** Every payment that came and every refund that went between two moments, in Unix seconds; the second one isn't in it any more. */
+export const BOOK_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.book.read',
+  method: 'GET',
+  path: '/v1/book/:from/:to',
+  params: z.object({ from: z.string(), to: z.string() }),
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT },
+  output: bookSchema,
 });
 /** What their newest transactions were, sold and bought, however long ago. */
 export const MOVED_READ = defineProcedure({
@@ -655,6 +688,30 @@ export const CARD_BACK = defineProcedure({
   ],
 });
 
+/** Right before a wallet sends what it signed: one more look at whether it is still to be paid, and what it hands to the token. Null: it is there. */
+export const OPEN_BUY_SEND = defineProcedure({
+  ...base,
+  name: 'get_paid.open.buys.send',
+  method: 'POST',
+  path: '/v1/open/buys/:id/send',
+  params: byId,
+  access: open,
+  refusals: {
+    ...KEY,
+    ...INPUT,
+    ...NOT_FOUND,
+    ...NETWORK,
+    ...OVER,
+    ...REAL,
+    'get_paid.not_enough': 'CONFLICT',
+    /** The token refuses it from this wallet, and it would only cost the fee. */
+    'get_paid.wallet_cannot': 'CONFLICT',
+  },
+  input: nothing,
+  output: z.object({ purchase: purchaseSchema, send: toSendSchema.nullable() }),
+  samples: nothingSamples,
+});
+
 // Only on a practice network, where nothing is worth anything.
 
 const PRACTICE = { 'get_paid.practice_only': 'NOT_FOUND' } as const;
@@ -672,6 +729,40 @@ export const PRACTICE_DOLLARS = defineProcedure({
   samples: [
     { verdict: 'accept', input: { wallet: WALLET } },
     { verdict: 'refuse', input: {} },
+  ],
+});
+/** What a wallet that a page made asks the practice network, as any wallet asks its own. It takes nothing but payments of these dollars. */
+export const PRACTICE_NETWORK = defineProcedure({
+  ...base,
+  name: 'get_paid.practice.network',
+  method: 'POST',
+  path: '/v1/open/practice/network',
+  access: open,
+  refusals: { ...INPUT, ...PRACTICE, ...NETWORK, 'get_paid.too_many': 'TOO_MANY_REQUESTS' },
+  input: z
+    .object({
+      method: z.enum([
+        'eth_blockNumber',
+        'eth_call',
+        'eth_chainId',
+        'eth_estimateGas',
+        'eth_gasPrice',
+        'eth_getBalance',
+        'eth_getBlockByNumber',
+        'eth_getCode',
+        'eth_getTransactionCount',
+        'eth_getTransactionReceipt',
+        'eth_maxPriorityFeePerGas',
+        'eth_sendRawTransaction',
+      ]),
+      /** As JSON, like the answer: each question has another shape. */
+      params: z.string().max(8_000).default('[]'),
+    })
+    .strict(),
+  output: z.object({ result: z.string() }),
+  samples: [
+    { verdict: 'accept', input: { method: 'eth_chainId' } },
+    { verdict: 'refuse', input: { method: 'anvil_setBalance', params: '["0x1"]' } },
   ],
 });
 /** Made-up people who buy this offer: one pays, one runs short, one leaves. Their wallets and accounts are practice's own. */

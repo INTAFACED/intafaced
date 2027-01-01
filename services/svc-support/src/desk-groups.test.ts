@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
-import type { AccountStateSource } from './account-state.js';
 import { MemoryGroupBook } from './desk-groups.js';
 import { MemoryStaffBook, type StaffRole } from './desk-staff.js';
 import { createSupportRouter } from './router.js';
@@ -28,10 +27,10 @@ async function ctx(userId: string): Promise<Context> {
   return { principal: await verifyAccessToken(token, authConfig), service: null, region: 'DE', requestId: 'req-groups' };
 }
 
-async function desk(allGroupsRoles: StaffRole[] = [], accounts?: AccountStateSource) {
+async function desk(allGroupsRoles: StaffRole[] = []) {
   const groups = new MemoryGroupBook();
   const staff = new MemoryStaffBook();
-  const support = new SupportService(undefined, accounts, undefined, staff, null, undefined, groups, allGroupsRoles);
+  const support = new SupportService(undefined, staff, undefined, groups, allGroupsRoles);
   const router = createSupportRouter(support, undefined, support);
   const as = async (userId: string) => router.createCaller(await ctx(userId));
   const lead = await as(LEAD);
@@ -42,8 +41,8 @@ async function desk(allGroupsRoles: StaffRole[] = [], accounts?: AccountStateSou
   return { support, groups, staff, as, lead, ticket };
 }
 
-async function twoGroups(accounts?: AccountStateSource) {
-  const d = await desk([], accounts);
+async function twoGroups() {
+  const d = await desk();
   const one = await d.lead.groupsSave({ name: 'Trading', idempotencyKey: 'group-trading-1' });
   const two = await d.lead.groupsSave({ name: 'Payments', idempotencyKey: 'group-payments-1' });
   await d.lead.groupsAddMember({ groupId: one.id, userId: AGENT_A });
@@ -66,17 +65,12 @@ describe('desk groups and visibility (SP-desk-04)', () => {
     await expect(open.support.assertDeskVisible(AGENT_A, alone.id)).resolves.toBeUndefined();
   });
 
-  // Catches: an agent acting as a lead (appointing staff, handing out requests, sharing a view, editing groups, setting somebody else's availability); the recorded answers replay only a few of these doors.
+  // Catches: an agent acting as a lead (appointing staff, editing groups); the recorded answers replay only a few of these doors.
   it('an agent does none of the things only a lead may do', async () => {
     const d = await twoGroups();
     const lead = (await d.staff.list()).filter((s) => s.role === 'lead');
-    const MINE = { field: 'category', op: 'eq', value: 'trading' };
     const acts = [
       () => d.support.appointStaff({ actorId: AGENT_A, userId: AGENT_A, role: 'lead', idempotencyKey: 'agent-appoints-1' }),
-      () => d.support.assignTo({ operatorId: AGENT_A, assigneeId: AGENT_A, ticketId: d.inOne.id, idempotencyKey: 'agent-assigns-1' }),
-      () => d.support.setStaffAvailability({ actorId: AGENT_A, userId: AGENT_B, availability: 'offline', reason: 'TEST' }),
-      () =>
-        d.support.saveDeskView({ actorId: AGENT_A, name: 'TEST shared', expectedRevision: 0, shared: true, filter: MINE, reason: 'TEST' }),
       () => d.support.addGroupMember({ actorId: AGENT_A, groupId: d.two.id, userId: AGENT_A }),
     ];
     for (const act of acts) await expect(act()).rejects.toMatchObject({ code: 'support.not_lead' });
@@ -87,32 +81,5 @@ describe('desk groups and visibility (SP-desk-04)', () => {
     const d = await twoGroups();
     await expect((await d.as(AGENT_B)).get({ ticketId: d.inTwo.id })).resolves.toMatchObject({ id: d.inTwo.id });
     await expect((await d.as(AGENT_A)).get({ ticketId: d.inTwo.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  });
-
-  // Catches: a desk agent reading how a customer's account stands from a request that isn't theirs, or a look nobody wrote down; only an old walk of the console held it.
-  it("an agent reads how a customer's account stands only on a request they may open, and each look is written down once", async () => {
-    const asked: string[] = [];
-    const d = await twoGroups({
-      stateOf: async (userId) => {
-        asked.push(userId);
-        return { userId, status: 'active', kycTier: 'none' };
-      },
-    });
-    const ticketId = d.inTwo.id;
-    const looks = async () => (await (await d.as(AGENT_B)).events({ ticketId, limit: 50 })).filter((e) => e.kind === 'grounding_read');
-    await expect((await d.as(AGENT_A)).accountState({ ticketId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    const { token } = await issueAccessToken(
-      { userId: CUSTOMER, sessionId: SESSION, scopes: ['support:read'], tier: 'none', mfa: true },
-      authConfig,
-    );
-    const customer = createSupportRouter(d.support, undefined, d.support).createCaller({
-      ...(await ctx(CUSTOMER)),
-      principal: await verifyAccessToken(token, authConfig),
-    });
-    await expect(customer.accountState({ ticketId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    expect([asked, await looks()]).toEqual([[], []]);
-    await expect((await d.as(AGENT_B)).accountState({ ticketId })).resolves.toMatchObject({ status: 'read', state: { userId: CUSTOMER } });
-    expect(asked).toEqual([CUSTOMER]);
-    expect(await looks()).toMatchObject([{ actorId: AGENT_B, actorRole: 'operator', note: 'account_state:active' }]);
   });
 });

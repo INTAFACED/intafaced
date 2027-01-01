@@ -33,6 +33,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_KEY_FILE: blankable(z.string().optional()),
     /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
     GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
+    /** `buyer`: whoever pays once without an account sends it from their own wallet, and no key of ours is in it. Blank: we send it. Months always need us. */
+    GET_PAID_SENDS: blankable(z.enum(['us', 'buyer']).default('us')),
     GET_PAID_POLL_MS: blankable(z.coerce.number().int().min(20).max(60_000).default(1_000)),
     /** After this long without a trace, what we sent goes out again. The token takes it once. */
     GET_PAID_RETRY_SECONDS: blankable(z.coerce.number().int().min(1).max(3_600).default(20)),
@@ -45,6 +47,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_DISCORD_BACK: url,
     /** Practice only: the program that plays the chats and the made-up people. */
     GET_PAID_TOWN_URL: url,
+    /** The web shops that may be sent messages: their addresses like `https://shop.example`, with commas between them. Blank: none is, and each asks for itself. */
+    GET_PAID_HOOK_ORIGINS: blankable(z.string().optional()),
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
     PROTOCOL_URL: url,

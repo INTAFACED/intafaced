@@ -57,7 +57,7 @@ const schema = serviceEnvSchema
       REFRESH_RECOVERY_SECONDS: z
         .unknown()
         .optional()
-        .transform((raw, ctx): number | undefined => {
+        .transform((raw, ctx): number => {
           try {
             return parseRefreshRecoverySeconds(raw);
           } catch (err) {

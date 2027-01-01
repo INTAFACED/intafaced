@@ -18,7 +18,9 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
 import { Promises } from './promises.js';
+import { moneyGate } from './real-money.js';
 import { registerRoutes } from './routes.js';
+import { ShopDoor } from './shop-door.js';
 import { Trading } from './trading.js';
 import { Watch, type StopPoint } from './watch.js';
 
@@ -81,6 +83,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
             settings: env,
             log: server.log,
           }),
+    gate: moneyGate({ sql, log: server.log }, settings.network.chainId),
     trading: recordUrl === null ? null : new Trading({ sql, log: server.log, settings: env }, recordUrl),
     network,
     directory: new Directory(settings),
@@ -98,6 +101,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   const app: App = Object.assign(parts, { people: new People(parts) });
   const example = new Example(app);
   const doorman = new Doorman(app);
+  const shops = new ShopDoor(app);
   registerRoutes(server, app, { example, arrive: (...one) => doorman.arrive(...one) });
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
@@ -119,10 +123,11 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
       watch.start();
       doorman.start();
       example.start();
+      shops.start();
       app.trading?.start();
     },
     close: async () => {
-      await Promise.all([watch.stop(), doorman.stop(), example.stop(), app.trading?.stop()]);
+      await Promise.all([watch.stop(), doorman.stop(), example.stop(), shops.stop(), app.trading?.stop()]);
       await app.promises?.stop();
       // Whoever is still being answered gets it. Their line stays open afterwards, and would be waited for until it has rested for more than a minute.
       const rests = setInterval(() => server.server.closeIdleConnections(), 50);
