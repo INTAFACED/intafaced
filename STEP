@@ -1,8 +1,4 @@
 const o = globalThis.buyer, p = o.page;
-await p.getByRole('button', { name: 'Open Telegram' }).click(); await kit.wait(5000); await o.snap('chat-1');
-print((await p.locator('.gp-chat').innerText()).slice(0, 700)); print(await kit.pressable(p));
-const join = p.locator('.gp-chat').getByRole('button', { name: /join/i }).first(); if (await join.count()) { await join.click(); await kit.wait(9000); }
-await o.snap('chat-2'); print('--\n' + (await p.locator('.gp-chat').innerText()).slice(0, 900));
-await p.locator('.gp-chat').getByRole('button', { name: 'Back' }).click(); await kit.wait(5000); await o.snap('member');
-print('--\n' + (await p.locator('body').innerText()).slice(0, 700));
-await kit.wait(2000); await t.snap('gp-6'); print('--leader\n' + (await page.locator('body').innerText()).slice(0, 1200));
+await p.getByRole('button', { name: 'Cancel membership' }).click(); await kit.wait(2500); print(await kit.pressable(p)); await o.snap('cancel-1');
+const yes = p.getByRole('button', { name: /cancel/i }).last(); const b = await yes.boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await kit.wait(2500); await p.mouse.up(); await kit.wait(6000);
+print((await p.locator('body').innerText()).slice(0, 700)); await o.snap('cancel-2');
