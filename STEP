@@ -1,4 +1,4 @@
 const out={};
-await page.waitForTimeout(500);
-await page.locator('button:visible',{hasText:/^Review/}).first().click({timeout:5000}).catch(e=>out.e=String(e).slice(0,300)); await page.waitForTimeout(2500); await t.snap('stop-entry');
-const a=(await page.locator('body').innerText()); const i=a.lastIndexOf('Buy / Long'); out.t=a.slice(i<0?-2500:i,i<0?undefined:i+1500); out.end=a.slice(-900); return out;
+await page.getByRole('button',{name:'Allow stops'}).first().click({timeout:5000}).catch(e=>out.e0=String(e).slice(0,200)); await page.waitForTimeout(4000); out.allow=(await page.locator('body').innerText()).slice(-500);
+await page.locator('button:visible',{hasText:/^(Review|Allow|Confirm)/}).first().click({timeout:5000}).catch(e=>out.e=String(e).slice(0,300)); await page.waitForTimeout(3000); await t.snap('stop-entry');
+const a=(await page.locator('body').innerText()); const i=a.lastIndexOf('Buy / Long'); out.t=a.slice(i<0?-3500:i,i<0?undefined:i+1700); return out;
