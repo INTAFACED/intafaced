@@ -1,8 +1,21 @@
-await t.ask('alerts');
+await t.ask('add alerts');
 await page.waitForTimeout(1000);
-print(await page.locator('[role=option]:visible').evaluateAll((all) => all.map((e) => e.ariaLabel || e.textContent)));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('button', { name: /^Ethereum \+/ }).first().click();
-await page.waitForTimeout(2500);
-await t.snap('eth');
-print(page.url(), (await kit.pressable(page)).slice(0,1500));
+await page.locator('[role=option]:visible').filter({ hasText: /^Add Alerts/ }).first().click();
+await page.waitForTimeout(800);
+const doit = page.getByRole('button', { name: /^Do it/ }); if (await doit.count()) await doit.last().click().catch(() => {});
+await page.waitForTimeout(1500);
+print('box', await page.locator('.alertsBox').count());
+const ask = async (fill) => {
+  await page.getByRole('button', { name: 'New alert' }).first().click();
+  const f = page.locator('form.cond').first();
+  await fill(f);
+  await page.waitForTimeout(800);
+  print('form:', (await f.locator('.cond-says').innerText()).replace(/\s+/g, ' '));
+  await t.snap('form-' + Date.now());
+  await f.getByRole('button', { name: 'Set the alert' }).click();
+  await page.waitForTimeout(2000);
+};
+await ask(async (f) => { await f.getByLabel('Alert metric').selectOption('move'); await f.getByLabel('The number').fill('2'); });
+await ask(async (f) => { await f.getByLabel('Alert metric').selectOption('rsi').catch((e) => print(kit.why(e))); await f.getByRole('button', { name: 'Goes above' }).click().catch(() => {}); await f.getByLabel('The number').fill('70'); await f.getByText('As soon as it happens').click(); });
+print((await page.locator('.alertsBox').innerText()).replace(/\s+/g, ' ').slice(0, 800));
+await t.snap('box');
