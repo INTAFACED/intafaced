@@ -1,3 +1,4 @@
-await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(5000);
-await t.snap('l-home');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500)];
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(3000);
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const i = a.indexOf('Sign-ins and changes');
+return [a.slice(i, i+500), a.match(/[^|]*(counts? as yours|from [^|]*yours|mute)[^|]*/gi)];
