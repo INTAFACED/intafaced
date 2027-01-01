@@ -1,7 +1,10 @@
 t = await open('phone');
 const p = t.page;
+const cdp = await t.ctx.newCDPSession(p);
+await cdp.send('WebAuthn.enable');
+const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } }).catch(e => ({ authenticatorId: 'ERR ' + e.message }));
 await p.getByRole('button', { name: 'Create main key' }).click();
 await p.waitForTimeout(8000);
 await t.snap('mainkey');
 const txt = (await p.locator('body').innerText());
-return { tail: txt.slice(txt.indexOf('Month by month')), names: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean) };
+return { authenticatorId, tail: txt.slice(txt.indexOf('Tax reports')), names: (await p.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean) };
