@@ -1,0 +1,4 @@
+const out={}; await page.setViewportSize({width:1710,height:980});
+const txt=async()=>(await page.locator('body').innerText());
+await page.waitForTimeout(3000); await t.snap('desk'); out.url=page.url(); out.desk=(await txt()).slice(0,4500);
+return out;
