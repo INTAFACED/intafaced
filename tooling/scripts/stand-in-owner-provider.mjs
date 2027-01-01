@@ -26,6 +26,7 @@ import {
   sign as signWith,
   verify,
 } from 'node:crypto';
+import { createServer } from 'node:http';
 
 const sha256 = (data) => createHash('sha256').update(data).digest();
 const HOUR_MS = 3_600_000;
@@ -35,7 +36,10 @@ const id = () => `${randomBytes(4).toString('hex')}-${randomBytes(4).toString('h
 
 // ---------------------------------------------------------------- sealed for one reader
 
-const mac = (key, ...parts) => createHmac('sha256', key).update(Buffer.concat(parts.map((x) => Buffer.from(x)))).digest();
+const mac = (key, ...parts) =>
+  createHmac('sha256', key)
+    .update(Buffer.concat(parts.map((x) => Buffer.from(x))))
+    .digest();
 const KEM = Buffer.concat([Buffer.from('KEM'), Buffer.from([0, 0x10])]);
 const SUITE = Buffer.concat([Buffer.from('HPKE'), Buffer.from([0, 0x10, 0, 1, 0, 2])]);
 const extract = (salt, suite, label, from) => mac(salt, 'HPKE-v1', suite, label, from);
@@ -51,12 +55,17 @@ function seal(to, plain) {
   const from = own.generateKeys();
   const [key, iv] = keysOf(own.computeSecret(to), from, to);
   const cipher = createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.concat([from, to]));
-  return { encappedPublic: from.toString('hex'), ciphertext: Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]).toString('hex') };
+  return {
+    encappedPublic: from.toString('hex'),
+    ciphertext: Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]).toString('hex'),
+  };
 }
 function unseal(own, { encappedPublic, ciphertext }) {
   const [from, to, all] = [Buffer.from(encappedPublic, 'hex'), own.getPublicKey(), Buffer.from(ciphertext, 'hex')];
   const [key, iv] = keysOf(own.computeSecret(from), from, to);
-  const open = createDecipheriv('aes-256-gcm', key, iv).setAAD(Buffer.concat([from, to])).setAuthTag(all.subarray(-16));
+  const open = createDecipheriv('aes-256-gcm', key, iv)
+    .setAAD(Buffer.concat([from, to]))
+    .setAuthTag(all.subarray(-16));
   return Buffer.concat([open.update(all.subarray(0, -16)), open.final()]);
 }
 
@@ -107,7 +116,15 @@ export function standInOwnerProvider({ viem, accounts, now = Date.now, origins =
 
   function add({ passkeys, name = '', privateKey = `0x${randomBytes(32).toString('hex')}` }) {
     const organizationId = `${randomBytes(4).toString('hex')}-stand-in`;
-    const person = { name, organizationId, userId: id(), walletId: `${randomBytes(4).toString('hex')}-wallet`, email: '', passkeys, privateKey };
+    const person = {
+      name,
+      organizationId,
+      userId: id(),
+      walletId: `${randomBytes(4).toString('hex')}-wallet`,
+      email: '',
+      passkeys,
+      privateKey,
+    };
     people.set(organizationId, Object.assign(person, { account: accounts.privateKeyToAccount(privateKey) }));
     return person;
   }
@@ -129,7 +146,11 @@ export function standInOwnerProvider({ viem, accounts, now = Date.now, origins =
       client.challenge === challenge &&
       (origins === null || origins.includes(client.origin)) &&
       (authenticator[32] & 0x05) === 0x05 &&
-      isOf(one.key, Buffer.concat([authenticator, sha256(Buffer.from(stamp.clientDataJson, 'base64url'))]), Buffer.from(stamp.signature, 'base64url'))
+      isOf(
+        one.key,
+        Buffer.concat([authenticator, sha256(Buffer.from(stamp.clientDataJson, 'base64url'))]),
+        Buffer.from(stamp.signature, 'base64url'),
+      )
     );
   }
   /** The page's own key, which a mailed code showed to be this person's. */
@@ -189,7 +210,10 @@ export function standInOwnerProvider({ viem, accounts, now = Date.now, origins =
       if (type !== 'ACTIVITY_TYPE_EXPORT_WALLET_ACCOUNT' || p.address !== person.account.address) return null;
       const sealed = seal(Buffer.from(p.targetPublicKey, 'hex'), Buffer.from(person.privateKey.slice(2), 'hex'));
       return {
-        exportWalletAccountResult: { address: p.address, exportBundle: givesKeys.says({ ...sealed, organizationId: person.organizationId }) },
+        exportWalletAccountResult: {
+          address: p.address,
+          exportBundle: givesKeys.says({ ...sealed, organizationId: person.organizationId }),
+        },
       };
     },
     async create_authenticators(person, type, p) {
@@ -347,7 +371,60 @@ export function standInOwnerProvider({ viem, accounts, now = Date.now, origins =
   };
 }
 
-const cbor = (major, n) => Buffer.from(n < 24 ? [(major << 5) | n] : n < 256 ? [(major << 5) | 24, n] : [(major << 5) | 25, n >> 8, n & 255]);
+/** The organisation and the key with which a test stack's own service asks it. Worked out from these words, so it is nobody's key and worth nothing. */
+export function standInService() {
+  const own = createECDH('prime256v1');
+  own.setPrivateKey(sha256('the stand-in for the provider of wallets, on a test stack'));
+  return {
+    organizationId: 'aaaa0000-0000-4000-8000-00000000aaaa',
+    publicKey: own.getPublicKey('hex', 'compressed'),
+    privateKey: own.getPrivateKey('hex').padStart(64, '0'),
+  };
+}
+
+const KINDS = 'content-type, x-stamp, x-stamp-webauthn, x-stamp-attested';
+/** The same on this machine's own address, for a whole stack: its service asks there, and a walk leads the page there too. */
+export async function standInHost(provider, port = 0) {
+  const server = createServer((req, res) => {
+    const say = (status, body) => {
+      res.writeHead(status, {
+        'content-type': 'application/json',
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': KINDS,
+        'access-control-allow-methods': 'POST',
+      });
+      res.end(body === undefined ? '' : JSON.stringify(body));
+    };
+    const parts = [];
+    req.on('data', (part) => parts.push(part));
+    req.on('end', () => {
+      if (req.method === 'OPTIONS') return say(204);
+      const path = /^\/public\/v1\/((?:submit|query)\/[a-z_]+)$/.exec(req.url ?? '')?.[1];
+      if (!path || req.method !== 'POST') return say(404, { code: 5, message: 'not found' });
+      const [body, stamp] = [Buffer.concat(parts).toString('utf8'), req.headers['x-stamp']];
+      const answer = stamp
+        ? provider.ask(path, stamp, body)
+        : provider.submit(
+            path.slice('submit/'.length),
+            req.headers['x-stamp-webauthn'] ?? null,
+            body,
+            req.headers['x-stamp-attested'] ?? null,
+          );
+      return answer.then(
+        ({ status, body: says }) => say(status, says),
+        () => say(500, { code: 13, message: 'internal error' }),
+      );
+    });
+  });
+  await new Promise((up, no) => server.once('error', no).listen(port, '127.0.0.1', up));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    close: () => new Promise((shut) => (server.close(shut), server.closeAllConnections())),
+  };
+}
+
+const cbor = (major, n) =>
+  Buffer.from(n < 24 ? [(major << 5) | n] : n < 256 ? [(major << 5) | 24, n] : [(major << 5) | 25, n >> 8, n & 255]);
 const cborOf = (major, bytes) => Buffer.concat([cbor(major, bytes.length), bytes]);
 
 /** A passkey without a device, for a test without a browser. `assert` has the shape of the page's own `assertWalletPasskey`, `made` that of its making. */
@@ -371,7 +448,15 @@ export function standInPasskey({ origin = 'https://app.example', synced = false 
       const cose = Buffer.concat([Buffer.from([0xa5, 1, 2, 3, 0x26, 0x20, 1, 0x21]), X, Buffer.from([0x22]), Y]);
       const authData = Buffer.concat([site, Buffer.from([flags | 0x40]), Buffer.alloc(20), Buffer.from([0, id.length]), id, cose]);
       const text = (word) => cborOf(3, Buffer.from(word));
-      const attestation = Buffer.concat([cbor(5, 3), text('fmt'), text('none'), text('attStmt'), cbor(5, 0), text('authData'), cborOf(2, authData)]);
+      const attestation = Buffer.concat([
+        cbor(5, 3),
+        text('fmt'),
+        text('none'),
+        text('attStmt'),
+        cbor(5, 0),
+        text('authData'),
+        cborOf(2, authData),
+      ]);
       return {
         credentialId,
         publicKey: spkiKey,

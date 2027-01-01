@@ -786,9 +786,19 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     // The first minutes
     const { picking } = p;
     if (picking)
-      one('wallet', 'My wallet', 'make create first connect choose another metamask rabby ledger back up seed key safe address', {
-        to: 'go',
-        run: () => picking.set(true),
+      one(
+        'wallet',
+        'My wallet',
+        'make create first connect choose another metamask rabby ledger back up seed key safe address lost phone recover export',
+        {
+          to: 'go',
+          run: () => picking.set(true),
+        },
+      );
+    if (p.wallets && val(p.wallets.read())?.made?.back)
+      o('stop new passkey', 'Stop the new passkey for my wallet', 'cancel recovery stolen hacked security not me', {
+        do: 'get back into the wallet',
+        step: 'stop',
       });
     if (who?.invitedBy?.until) o('invite', 'Say who invited me', 'invite referral friend', { do: 'accept the invite' });
     // Who I am

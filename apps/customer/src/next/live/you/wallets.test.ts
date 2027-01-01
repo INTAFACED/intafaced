@@ -40,7 +40,7 @@ vi.mock('../wallet', () => ({
   use: async () => at.used,
   useOurs: async (second = false) => void (second ? (at.openedSecond += 1) : (at.opened += 1)),
 }));
-const { createWallets } = await import('./wallets');
+const { createWallets, outlives } = await import('./wallets');
 
 const PROVIDER = { id: 'turnkey', displayName: 'TEST keeper', test: false, capabilities: { export: true, recovery: true } } as const;
 const WALLET = {
@@ -185,4 +185,19 @@ it('says which wallet they said no in', async () => {
   });
   expect(await order({ do: 'connect a wallet', id: 'TEST-gone' })).toMatchObject({ result: 'refused' });
   expect(order({ do: 'sign out' })).toBeNull();
+});
+
+// Catches: a page that says a wallet outlives the phone when it doesn't, and one that calls a passkey copied when nobody said so.
+it('says what opens it once this device is lost, and "unknown" where nobody can tell', () => {
+  const of = (ways: object, more: object = {}) =>
+    outlives({ provider: PROVIDER, wallet: WALLET, ways: { passkeys: [], mail: false, key: false, ...ways }, ...more } as never);
+  const [bound, copied, silent] = [false, true, null].map((synced) => ({ credentialId: `p${synced}`, synced }));
+  expect(of({ passkeys: [bound] })).toBe('nothing');
+  expect(of({ passkeys: [silent] })).toBe('unknown');
+  expect(of({ passkeys: [] })).toBe('unknown');
+  expect(of({ passkeys: [copied] })).toBe('copied passkey');
+  expect(of({ passkeys: [bound, bound] })).toBe('second passkey');
+  expect(of({ passkeys: [bound], mail: true })).toBe('mail');
+  expect(of({ passkeys: [bound], key: true })).toBe('key');
+  expect(of({}, { provider: { ...PROVIDER, noPasskey: true } })).toBe('sign-in');
 });

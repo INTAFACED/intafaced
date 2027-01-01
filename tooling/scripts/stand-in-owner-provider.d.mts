@@ -45,6 +45,11 @@ export function standInOwnerProvider(deps: {
   service?: { readonly publicKey: string; readonly organizationId: string } | null;
 }): StandInOwnerProvider;
 
+/** The organisation and the key of a test stack's own service. */
+export function standInService(): { organizationId: string; publicKey: string; privateKey: string };
+/** The same at `url`, on this machine alone. */
+export function standInHost(provider: StandInOwnerProvider, port?: number): Promise<{ url: string; close(): Promise<void> }>;
+
 export interface StandInPasskey {
   readonly credentialId: string;
   readonly publicKey: string;
