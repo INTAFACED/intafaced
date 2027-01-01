@@ -2,8 +2,13 @@ const charts = async () => page.evaluate(() => [...document.querySelectorAll('[d
 const size = page.getByRole('form', { name: /^Order for / }).first().getByRole('textbox',{name:'Size'});
 const where = ()=>page.evaluate(()=>document.activeElement.tagName+' '+(document.activeElement.labels?.[0]?.innerText||document.activeElement.ariaLabel||''));
 const said = () => page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | '));
-const lines = async () => page.evaluate(async()=>{ const a=await (await fetch('/api/trade/trpc/facts.hourlyRsi?input=%7B%7D')).json(); const b=await (await fetch('/api/trade/trpc/facts.dayLines?input='+encodeURIComponent(JSON.stringify({every:'1h'})))).json(); const m=a.result.data.markets, l=b.result.data.lines; return ['BTC','ETH','SOL','LINK','ADA','XRP'].map(s=>s+' '+(m[s+'-PERP']?.rsi)+' read '+l[s+'-PERP']?.readAt.slice(11,19)+' v '+l[s+'-PERP']?.volume.slice(-3).join('/')).join('\n')+'\nrsi known '+Object.keys(m).length; });
-await page.getByRole('button',{name:'Close',exact:true}).last().click({timeout:1500}).catch(()=>{});
-let last='', l=''; const end=Date.now()+8*60e3; let hit=false;
-while (Date.now()<end) { const s=await said(); if (s!==last) { print(new Date().toISOString(), s.slice(0,260)); last=s; if (/New match|ADA/i.test(s)) { hit=true; await t.snap('e-new-match'); break; } } const n=(await lines()).split('\n').filter(x=>/^(BTC|ADA)/.test(x)).join(' ; '); if (n!==l) { print('   ', new Date().toISOString().slice(11,19), n); l=n; } await kit.wait(2000); }
-print(hit?'HIT':'no', await charts(), '| size', await size.inputValue(), '|', await t.book(), '| phone', JSON.stringify(kit.phone()));
+await page.getByRole('button',{name:'Dismiss',exact:true}).last().click(); await kit.wait(1500);
+print('with the notice:', await charts(), '| size', await size.inputValue(), '| focus', await where(), '|', await t.book());
+await page.keyboard.press('Control+k'); const box = page.getByRole('combobox').filter({visible:true}).last(); await box.pressSequentially('btc leaders charts and notify'); await kit.wait(2500); print('asked again:', (await kit.squash(page.locator('.found, .inkbody').filter({visible:true}).last())).slice(0,260)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await kit.wait(800);
+await size.focus(); await page.keyboard.press('Alt+z'); await kit.wait(1500);
+print('undone after the notice:', await charts(), '| size', await size.inputValue()); await t.snap('f-undone-late');
+await t.go('/home'); await t.settle(); await t.go('/trade/futures'); await t.settle(); await kit.wait(2500);
+print('Home and back:', await charts(), '| size', await size.inputValue(), '|', await t.book()); await t.snap('g-back');
+await page.reload(); await t.settle(); await kit.wait(4000);
+print('after a reload:', await charts(), '| size', await size.inputValue(), '|', await t.book()); await t.snap('h-reload');
+print('phone', JSON.stringify(kit.phone()));
