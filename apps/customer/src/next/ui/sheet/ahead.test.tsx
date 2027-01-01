@@ -90,6 +90,7 @@ function home(Page: ComponentType) {
     return { equity: null, change, openProfit: change, free: null, positions: [] };
   });
   const plug = partial<Plug>({
+    who: told({ is: 'known', value: { as: 'person', name: null, blocked: null }, at: NOW }).live as Plug['who'],
     account: account.live,
     positions: positions.live,
     orders: orders.live,

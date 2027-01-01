@@ -18,6 +18,18 @@ export interface CircleContracts {
   readonly messageTransmitter: string;
   readonly tokenMessenger: string;
   readonly chains: readonly CircleChain[];
+  /** The way in: from which network, in which coin, and through which two contracts. */
+  readonly deposit: {
+    readonly chainId: number;
+    readonly network: string;
+    readonly token: string;
+    /** External: Circle's CctpExtension, on Arbitrum alone. */
+    readonly extension: string;
+    /** External: Circle's CctpForwarder on HyperEVM, which pays into the trading account. */
+    readonly forwarder: string;
+    /** External: what Circle takes now, in millionths of a dollar. */
+    readonly feesUrl: string;
+  };
 }
 
 /**
@@ -78,5 +90,13 @@ export const HL_TESTNET: HlTestnet = {
         logRange: 200,
       },
     ],
+    deposit: {
+      chainId: 421_614,
+      network: 'Arbitrum Sepolia',
+      token: '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d',
+      extension: '0x8e4e3d0e95c1bec4f3ec7f69aa48473e0ab6eb8d',
+      forwarder: '0x02e39ecb8368b41bf68ff99ff351ac9864e5e2a2',
+      feesUrl: 'https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/3/19?forward=true&hyperCoreDeposit=true',
+    },
   },
 };

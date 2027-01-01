@@ -1,5 +1,5 @@
 /** What others have to type to pay this person. It stands where money between people does: whoever doesn't know their own name can tell it to nobody. */
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { Me } from '../../plug/person.ts';
 import type { Page } from '../columns/trail.ts';
@@ -13,18 +13,28 @@ export const CHOOSE_SHOP = { k: 'account', act: { do: 'change handle', id: 'shop
 export const isGiven = (me: Pick<Me, 'handle' | 'handleChanges'>): boolean => me.handleChanges !== 0 && GIVEN.test(me.handle);
 /** Nothing while it isn't read. */
 export function MyName({ className, go }: { className: string; go(to: Page): void }): JSX.Element | null {
-  const me = useKnown(usePlug().person?.me);
+  const { person } = usePlug(),
+    me = useKnown(person?.me),
+    [asks, ask] = useState(false);
   if (!me) return null;
-  const press: readonly [string, Page] | null = !me.findable
-    ? ['Change that', { k: 'account' }]
+  /** It is off until they say so. Where it can't be switched here, their account says why. */
+  const letThem = (): void => {
+    ask(true);
+    void person!.do({ do: 'be findable', on: true }).then((a) => {
+      ask(false);
+      if (a.result !== 'done') go({ k: 'account' });
+    });
+  };
+  const press: readonly [string, () => void] | null = !me.findable
+    ? ['Let others find me', letThem]
     : isGiven(me)
-      ? ['Choose a name', CHOOSE]
+      ? ['Choose a name', () => go(CHOOSE)]
       : null;
   return (
     <p className={`${className} pay-me`}>
-      {me.findable ? `You are @${me.handle}` : 'Nobody finds you by your name now'}
+      {me.findable ? `You are @${me.handle}` : `Others can’t find @${me.handle} yet`}
       {press ? (
-        <button type="button" onClick={() => go(press[1])}>
+        <button type="button" aria-disabled={asks || undefined} onClick={() => (asks ? undefined : press[1]())}>
           {press[0]}
         </button>
       ) : null}

@@ -28,6 +28,8 @@ export const paths = {
   line: 'M2 18l7-9 4 4 9-9',
   north: 'M5 19 19 5M5 5h14v14',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4',
+  sound: 'M3 9v6h4l5 4V5L7 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
+  silent: 'M3 9v6h4l5 4V5L7 9zM16 9.5l5 5M21 9.5l-5 5',
   history: 'M3 12a9 9 0 1 1 3 7M3 5v7h6M12 7v5l3 2',
   edit: 'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',
   move: 'M3 8h17l-5-5M21 16H4l5 5',

@@ -1003,11 +1003,12 @@ fn an_operator_reversal_returns_every_own_account_to_where_it_was() {
 }
 
 fn recorded_bodies() -> Vec<(Option<Caller>, Json)> {
-    const FILES: [&str; 4] = [
+    const FILES: [&str; 5] = [
         include_str!("fixtures/post-recipe.golden.jsonl"),
         include_str!("fixtures/recipes/campaigns.jsonl"),
         include_str!("fixtures/recipes/trade.jsonl"),
         include_str!("fixtures/recipes/pay.jsonl"),
+        include_str!("fixtures/recipes/bank.jsonl"),
     ];
     let mut out = Vec::new();
     for file in FILES {
