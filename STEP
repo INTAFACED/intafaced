@@ -1,6 +1,18 @@
-await page.getByRole('button', { name: /^Set it/ }).click();
-await page.waitForTimeout(4000);
-await t.snap('alert-set');
-const body = await page.locator('body').innerText();
-print(body.split('\n').filter(l=>/tell|Tell|Not now|alert|ring|open|PC|Mac|device/i.test(l)).join('\n'));
-print(JSON.stringify(kit.phone()).slice(-600));
+const said = async (pg) => (await pg.locator('body').innerText()).split('\n').filter(l=>/shall we|Yes, tell me|Not now|This is how|tell you|Set\. |while the app|too\?|Tell me here|on this/i.test(l)).join(' | ');
+const setAlert = async (price) => {
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  await t.ask('alert me when BTC is above ' + price);
+  await page.waitForTimeout(800);
+  await page.getByRole('button', { name: /^Go on/ }).click();
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: /^Set it/ }).click();
+  await page.waitForTimeout(3500);
+  print(price, '=>', await said(page));
+};
+await page.getByRole('button', { name: 'Not now' }).click();
+await page.waitForTimeout(1000); print('after not now =>', await said(page));
+await setAlert(210000); await t.snap('second-alert');
+const nn = page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.first().click();
+await page.waitForTimeout(800);
+await setAlert(220000); await t.snap('third-alert');
