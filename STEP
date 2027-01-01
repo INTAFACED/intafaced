@@ -1,7 +1,12 @@
-print(await t.close('BTC'));
-await kit.price('BTC', 48000); await page.waitForTimeout(4000); await kit.price('BTC', 60000); await page.waitForTimeout(4000);
-await t.back().catch((e) => print('back', String(e).slice(0, 100)));
-print(await t.long('BTC', 30000, { stop: false, leverage: 20 }));
-await t.go('/'); await page.reload(); await page.waitForTimeout(14000);
 const line = async (p) => (await p.locator('.one-line-pane, [class*="one-line"]').allInnerTexts())[0]?.replace(/\n+/g, ' / ') ?? '(silent)';
-print('60000 |', await line(page)); await t.snap('a-60000');
+const later = async () => { await page.getByRole('button', { name: 'Later' }).first().click(); await page.waitForTimeout(2500); return line(page); };
+const go = async (px) => { await kit.price('BTC', px); await page.waitForTimeout(7000); const said = await line(page); print(px, '|', said); return said; };
+print('Later |', await later());
+if ((await line(page)).includes('daily limit')) print('Later on the day |', await later());
+await go(57000); let said = await line(page); if (said.includes('daily limit')) print('Later on the day |', await later());
+await go(55000); await t.snap('b-55000');
+print('Later |', await later());
+await go(54000); 
+await go(52000); await t.snap('c-52000');
+const ph = await home('phone'); await ph.page.waitForTimeout(9000); print('phone |', await line(ph.page)); await ph.snap('phone-52000');
+print('Later |', await later()); await go(51500);
