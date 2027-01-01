@@ -1,5 +1,2 @@
-await t.type('When it reaches $', '50000').catch((e) => print(e.message));
-await kit.wait(800);
-print(t.snap('12-alert-keys'), JSON.stringify(await t.state()));
-await t.tap('Save alert'); await kit.wait(2500);
-print(t.snap('13-alert-saved'), await t.names()); print((await t.text()).slice(-500));
+await t.tap('Yes, tell me'); await kit.wait(3000);
+print(t.snap('14-tell'), (await t.native.says(1200)), '||', await t.names()); print((await t.text()).slice(-500));
