@@ -32,6 +32,7 @@ export default {
     'apps/customer/src/next/base/spread.ts#ownTwaps',
     'apps/customer/src/next/base/spread.ts#twapWords',
     'apps/customer/src/next/base/spread.ts#twapLeft',
+    'apps/customer/src/next/base/spread-orders.ts#scheduledOrders',
     'apps/customer/src/next/ui/columns/home.tsx#soon',
     'apps/customer/src/next/ui/glass/stage-told.ts#ordersIn',
     'apps/customer/src/next/live/orders/still-trades.ts#effects',

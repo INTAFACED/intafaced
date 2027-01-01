@@ -185,3 +185,26 @@ test.each(['my orders', 'what do i have open'])('%s follows in-app spreads indep
   expect(document.body.textContent).toContain('Spread orders couldn’t be read');
   expect(soon(plug)[0]?.name).toContain('Spread orders couldn’t be read');
 });
+
+// Catches: a full Search answer crowding out the only order that can still fill after a close.
+test('both answers keep a place per schedule and count only the lists that have reconnected', () => {
+  const orders = cell<readonly Spread[]>();
+  const row = partial<Spread>({ id: RUNS.id, symbol: RUNS.market, status: 'active', side: 'buy', totalQty: '1', filled: '0.25' });
+  const many = Array.from({ length: 9 }, (_, i) => ({ ...RUNS, id: String(i) }));
+  const plug = { ...account(known(many)), holdings: cell(known([])), spreads: { orders, change: async () => true } };
+  for (const text of ['my orders', 'what do i have open']) {
+    const answer = () => asked(plug, text, false)!;
+    orders.set({ is: 'old', at: AT, value: [row] });
+    expect(soon(plug).some((x) => x.name.includes('Last read · Buy BTC spread'))).toBe(true);
+    expect(answer().title).toContain('9 orders');
+    expect(answer().foot).toContain('Spread orders are being checked');
+    orders.set(UNREAD);
+    expect(answer().foot).toContain('Spread orders couldn’t be read');
+    orders.set(known([{ ...row, filled: '0.5' }]));
+    expect(answer().title).toContain('10 orders');
+    expect(answer().lines).toHaveLength(6);
+    expect(answer().lines.map((x) => x.words)).toContain('5 more TWAP orders');
+    expect(answer().lines.at(-1)?.text).toContain('0.5 left');
+    expect(soon(plug)).toHaveLength(10);
+  }
+});

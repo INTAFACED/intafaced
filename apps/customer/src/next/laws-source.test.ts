@@ -2943,6 +2943,7 @@ live/orders/engine.ts
   .preview → difference
   .price → price ×3
   .quantity → size
+  .rows → spread
   .sent → sent
   .size → size ×5
   .sum → sum
@@ -3260,7 +3261,6 @@ live/orders/names.ts
 live/orders/over-time.ts
   .filled → filled
   .size → amount
-  =forReview → value
   =piecesIn → value ×2
 live/orders/plan.ts
   # of → size ×2
@@ -14468,7 +14468,7 @@ ui/columns/doors.tsx → 1 | 1
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
 ui/columns/home-dollars.ts → 3 | 0
-ui/columns/home.tsx → 30 | 7
+ui/columns/home.tsx → 27 | 6
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
