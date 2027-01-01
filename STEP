@@ -1,8 +1,5 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: '+ Add take profit' }).click();
-await p.page.waitForTimeout(1500);
-await p.snap('p08-two');
-await p.page.getByRole('button', { name: 'Review', exact: true }).click();
-await p.page.waitForTimeout(2500);
-await p.snap('p09-review');
-return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,900), await kit.pressable(p.page).then(x=>String(x).slice(-300))]
+await p.page.getByRole('button', { name: 'Allow trading' }).click();
+await p.page.waitForTimeout(5000);
+await p.snap('p10-after-allow');
+return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,300), await kit.pressable(p.page).then(x=>String(x).slice(-300))]
