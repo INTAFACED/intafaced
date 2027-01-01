@@ -1,9 +1,13 @@
-const p = await home('phone'); const pg=p.page;
-await pg.keyboard.press('Escape').catch(()=>{}); await pg.goto(new URL('/home',pg.url()).href); await pg.waitForTimeout(6000);
-await pg.getByRole('button',{name:'No action pending'}).click(); await pg.waitForTimeout(3000);
-await p.snap('leave-full');
-const a=await pg.locator('[role=dialog]').last().innerText();
-await t.go('/home').catch(()=>{}); await page.waitForTimeout(3000);
-await t.snap('home-desk-tg');
-const b=(await page.locator('body').innerText()).split('\n').filter(l=>/leave|pending|hang|target|take profit|stop loss|may go/i.test(l)).slice(0,20).join(' / ');
-return a.slice(0,1200)+'\n--DESK HOME\n'+page.url()+' '+b;
+await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:/Positions/}).click(); await page.waitForTimeout(600);
+const row=page.locator('tr:visible,[role=row]:visible').filter({hasText:'ETH'}).first();
+await row.getByRole('button',{name:/Half/}).click(); await page.waitForTimeout(2000);
+await t.snap('half-desk-review');
+const a=await page.locator('body').innerText();
+const al=page.getByRole('button',{name:/Allow (trading|stops)/}); if(await al.count()){ await al.first().click(); await page.waitForTimeout(3000); }
+await page.locator('button:visible',{hasText:/confirm/i}).first().click(); await page.waitForTimeout(8000);
+await t.snap('half-desk-receipt');
+const b=await page.locator('body').innerText();
+const book=await kit.venueBook(user);
+const pick=x=>x.slice(x.indexOf('Review ·'), x.indexOf('Review ·')+900);
+return pick(a)+'\n---\n'+b.slice(b.indexOf('Receipt'),b.indexOf('Receipt')+700)+'\n'+JSON.stringify(book.positions.map(p=>[p.symbol,p.size]))+JSON.stringify(book.orders.filter(o=>o.status==='open'&&o.symbol==='ETH-PERP').map(o=>[o.side,o.amount,o.trigger?.price,o.trigger?.role]));
