@@ -29,6 +29,33 @@ it('goes on with the wallet that was chosen since, and a late yes of the one bef
   expect(connection.getState()).toMatchObject({ status: 'connected', connected: ours.one, address: TWO, problem: null });
 });
 
+// Catches: a locked MetaMask that is pressed twice. It answers the second question with "already asked", the page called it closed, and its person's yes
+// to the first one changed nothing (seen with MetaMask 13.61.1).
+it('asks a wallet once while it waits for its person, and takes their yes however often they pressed', async () => {
+  let yes: (accounts: string[]) => void = () => {};
+  let open = 0;
+  const locked = wallet('io.metamask', ({ method }) => {
+    if (method !== 'eth_requestAccounts') return '0x1';
+    if (open++) throw Object.assign(new Error('already pending'), { code: -32002 });
+    return new Promise((done) => (yes = done));
+  });
+  const connection = createWalletConnection(undefined, { discovery: false });
+  const pressed = [connection.connect(locked.one), connection.connect(locked.one)];
+  await Promise.resolve();
+  expect(connection.getState()).toMatchObject({ status: 'connecting', problem: null });
+  yes([ONE]);
+  await Promise.all(pressed);
+  expect(connection.getState()).toMatchObject({ status: 'connected', address: ONE, problem: null });
+  expect(methods(locked.request).filter((one) => one === 'eth_requestAccounts')).toHaveLength(1);
+  // Once it has answered, a later press is a new question.
+  open = 0;
+  connection.disconnect();
+  const again = connection.connect(locked.one);
+  yes([TWO]);
+  await again;
+  expect(connection.getState()).toMatchObject({ status: 'connected', address: TWO });
+});
+
 /** A wallet that stands on another network. `knows`: the one it is asked for is on its list. `adds`: what it says to a network it doesn't know. */
 function elsewhere({
   knows,

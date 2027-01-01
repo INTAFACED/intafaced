@@ -86,11 +86,34 @@ const WORDS_FIELDS: ReadonlySet<string> = new Set(['change', 'detail', 'part', '
 
 type Message = Parameters<PasswordResetMail['send']>[0];
 
+/** The mails that stand between somebody and the app, for whoever reads it in Spanish. Every other mail is English. */
+const SPANISH: Readonly<Record<string, readonly [subject: string, first: string]>> = {
+  'signup-code': ['Tu código de registro de INTAFACED', 'Escribe este código en INTAFACED para verificar tu correo.'],
+  'login-code': ['Tu código de acceso a INTAFACED', 'Escribe este código en INTAFACED para iniciar sesión.'],
+};
+const utc = (value: string): string => value.replace('T', ' ').replace(/(\.000)?Z$/, ' UTC');
+function inSpanish(message: Message, [subject, first]: readonly [string, string]): { subject: string; text: string } {
+  const fields = new Map(mailFields(message)),
+    stamp = fields.get('anti_phishing');
+  return {
+    subject,
+    text: `${[
+      first,
+      `Caduca: ${utc(fields.get('expires') ?? '')}`,
+      `Código de verificación: ${message.code}`,
+      ...(stamp ? [`Tu código antiphishing: ${stamp}`] : []),
+      'No compartas nunca este código.',
+    ].join('\n')}\n\nSi no pediste este código, ignora este correo.\n`,
+  };
+}
+
 export function gatewayMailContent(
   message: Message,
   links: { readonly app: URL; readonly console: URL | undefined },
 ): { subject: string; text: string } {
   const purpose = message.purpose ?? 'password-reset';
+  const spanish = message.lang === 'es' ? SPANISH[purpose] : undefined;
+  if (spanish) return inSpanish(message, spanish);
   const subject =
     (purpose === 'factor-changed' && CHANGED_SUBJECTS[message.detail ?? '']) ||
     SUBJECTS[purpose] ||
@@ -108,7 +131,7 @@ export function gatewayMailContent(
       if (!base) throw new MailTransportRefused('IDENTITY_MAIL_CONSOLE_LINK_BASE', 'must be set to send a staff invite');
       return `${labels[name]}: ${new URL(value, base.href.endsWith('/') ? base : `${base.href}/`).href}`;
     }
-    if (verification && name === 'expires') return `Expires: ${value.replace('T', ' ').replace(/(\.000)?Z$/, ' UTC')}`;
+    if (verification && name === 'expires') return `Expires: ${utc(value)}`;
     if (verification && name === 'code') return `Verification code: ${value}`;
     const shown = WORDS_FIELDS.has(name) ? value.replace(/_/g, ' ') : value;
     return `${labels[name] ?? name.replace(/_/g, ' ')}: ${shown}`;

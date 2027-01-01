@@ -1,11 +1,9 @@
 /** The whole app in Spanish. Only whoever chose it loads this file, before the first page is drawn. */
 import { readInk } from '../../../base/ink.ts';
-import { NAMES } from '../../../live/markets/words.ts';
 import { Fragment, speakThrough } from '../jsx.ts';
-import { propsSaid, saidBy, type Said } from '../says.ts';
-import { ALL } from './all.ts';
+import { propsSaid } from '../says.ts';
+import { said } from './said.ts';
 
-const said: Said = saidBy(ALL, Object.values(NAMES));
 /** Beside a candle these are four prices, and on a button something to press. */
 const CANDLE: Readonly<Record<string, string>> = { Open: 'Apertura', High: 'Máximo', Low: 'Mínimo', Close: 'Cierre' };
 

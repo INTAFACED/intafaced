@@ -151,8 +151,8 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
   ],
   margin: ['How a trade gets more margin', 'Open the margin of the trade and say how much goes in, read the review, then hold the button.'],
   target: [
-    'How you set a target',
-    'Choose the price at which your trade ends by itself with what it made. It stands at the exchange, also when this page is closed.',
+    'How you set take profit',
+    'Set the trigger price. The exchange keeps the take profit active when you close the app. The fill price can differ.',
   ],
   withdraw: [
     'How you withdraw',
@@ -175,7 +175,7 @@ function howTo(plug: Plug, t: string): Asked | null {
     return read(
       'How you undo',
       [
-        'Type “undo” in this line. A stop loss, a target, an order that waits, an alert and a withdrawal that hasn’t left go back. What was bought, sold or sent can’t.',
+        'Type “undo” here. It reverses a stop loss, a take profit, an open order, an alert or a withdrawal that hasn’t left. Fills and sent money can’t be undone.',
       ],
       null,
     );
@@ -1799,7 +1799,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       : `${cmp(move, '0') < 0 ? 'falls' : 'rises'} ${pct(abs(move), cmp(abs(move), '0.1') < 0 ? 1 : 0, false)}`,
     LOOK = 'Nothing happens to your money. This is only a look, before fees.';
   const ends = (e: string | null): string =>
-    e === 'stop' ? ', ends at its stop' : e === 'target' ? ', ends at its target' : e === 'liquidation' ? ', closed by force' : '';
+    e === 'stop' ? ', hits its stop loss' : e === 'target' ? ', hits its take profit' : e === 'liquidation' ? ', would be liquidated' : '';
   /** Who the exchange closes, or that nobody can rule it out, and what is gone if it keeps the rest of their margin as well. */
   const out = (names: string, unsure: boolean, worst?: number | Dec | null): Line[] => [
     ...(names || unsure ? [says('Closed by force', forced(names ? [names] : [], unsure))] : []),
@@ -1833,7 +1833,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ...(sign(parts.byIdeas) ? [gain('Ideas and copies', parts.byIdeas)] : []),
         ...(['stop', 'target'] as const).flatMap((e) => {
           const all = [of(e), ...ownAt(x.own, e), ...(e === 'stop' ? ideasAtStop(x.stopped) : [])].filter(Boolean);
-          return all.length ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', all.join(', '))] : [];
+          return all.length ? [says(e === 'stop' ? 'Hit their stop loss' : 'Hit their take profit', all.join(', '))] : [];
         }),
         ...(onTheWay(plug, x) ? [says('Fill on the way', onTheWay(plug, x))] : []),
         ...(notCounted(plug, x) ? [says('Waiting order, not counted', notCounted(plug, x))] : []),

@@ -21,10 +21,11 @@ import { startsAt, stopFor } from '../../../base/their-stop';
 import { ONE_TARGET } from '../../../base/targets';
 import { useTargets } from '../../../base/use-targets';
 import { NO_TRAILS, trailIn, trailStart, trailTo } from '../../../base/trail';
+import { partOf } from '../../../base/part-of';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
-import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
+import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, units, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
-import { useDrafts, useEmptied, type Seat, type Typed } from '../drafts';
+import { useDrafts, useEmptied, type CloseIn, type Seat, type Typed } from '../drafts';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft =>
@@ -171,6 +172,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const until = Date.parse(expiry);
   const [protected0, protectTo] = useState<boolean | null>(was?.protect ?? null),
     [opening, keepOpening] = useState(was?.opening),
+    [closeIn, closeTo] = useState<CloseIn>(was?.closeIn ?? 'percent'),
     reduce = !!opening;
   // Several orders across a price band, in the place of the one limit price. What was typed for it goes when it does.
   const [laddered, ladders] = useState(was?.laddered ?? false),
@@ -202,10 +204,15 @@ export function usePlan(m: Market, seat: Seat = '') {
   };
   const reduceTo = (on: boolean) => {
     if (on && !reduce && pos) {
+      // What somebody typed stays, and in its unit. A share of the free money, or a loss, says nothing of a close: of those stay the coins they came to.
+      const typed = size && valid(sizeValue) ? size : null,
+        kept = typed && (unit === 'base' || unit === 'quote') ? { in: unit, size: typed } : null,
+        coins = typed && !kept ? preview?.size : null;
       keepOpening({ kind, limit, size, unit: pickedUnit, laddered, from: from0, to: to0, count });
       ladderTo(false);
       unitTo('quote');
-      sizeTo('50');
+      closeTo(kept?.in ?? (coins ? 'base' : 'percent'));
+      sizeTo(kept?.size ?? coins ?? '50');
     } else if (!on && opening) {
       kinds(opening.kind);
       limitTo(opening.limit);
@@ -321,8 +328,9 @@ export function usePlan(m: Market, seat: Seat = '') {
       testMoney && p.mode === 'practice' && p.replayAt === undefined && m.kind === 'perp' && !reduce && val(who)?.as !== 'visitor',
     offer = unit === 'quote' && !usual.waits ? first : null,
     sizeText = size ?? (chooseSize ? '' : (offer ?? ''));
-  const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
-  const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
+  const sizeIn = reduce ? closeIn : unit,
+    sizeStep = sizeIn === 'base' ? m.sizeStep : '1';
+  const sizeValue = readSize(sizeText, sizeStep === '1' && sizeIn !== 'base' ? '0.01' : sizeStep) ?? '';
   // The same quote budget as a bare percentage in Search. Freeze the amount, not a moving share of buying power.
   function orderValue(share: Dec) {
     unitTo('quote');
@@ -343,7 +351,8 @@ export function usePlan(m: Market, seat: Seat = '') {
         else orderValue(div(pct, '100', 'floor'));
         return;
       }
-      if (!reduce) unitTo('percent');
+      if (reduce) closeTo('percent');
+      else unitTo('percent');
       sizeTo(raw.slice(0, -1));
     } else sizeTo(raw);
   }
@@ -493,6 +502,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   useEffect(() => turn(), [pos?.side]);
   const setPct = (s: Dec) => {
     if (reduce) {
+      closeTo('percent');
       sizeTo(times(s, '100'));
       return;
     }
@@ -575,6 +585,13 @@ export function usePlan(m: Market, seat: Seat = '') {
     const step = m.priceStep(v);
     return cmp(toStep(v, step, 'half-up'), v) !== 0 ? label + ' · Use steps of ' + step : null;
   }
+  /** What this close takes of the trade. Dollars count at the price of the order, and at the market at the mark. */
+  const part =
+    !selected || !valid(sizeValue) || !ref || !valid(ref)
+      ? null
+      : closeIn === 'percent'
+        ? { share: div(sizeValue, '100', 'half-up') }
+        : partOf(selected.size, sizeValue, closeIn === 'base' ? '1' : kind === 'limit' ? ref : (quote?.mark ?? ref), m.sizeStep);
   const invalid =
     reduce && !pos
       ? 'Position closed · Reset size'
@@ -582,52 +599,56 @@ export function usePlan(m: Market, seat: Seat = '') {
         ? sizeText.startsWith('=')
           ? 'Check the calculation'
           : 'Enter a size above zero'
-        : (selected || unit === 'percent') && cmp(sizeValue, '100') > 0
+        : (selected ? closeIn : unit) === 'percent' && cmp(sizeValue, '100') > 0
           ? 'Choose 0 to 100%'
           : !ref || !valid(ref)
             ? ladder
               ? 'Enter both prices'
               : 'Enter a valid price'
-            : !selected && when != null && !valid(when)
-              ? 'Enter a trigger price'
-              : !selected && trail && !trailAt
-                ? 'Enter how far behind the price'
-                : !selected && protect && !trail && !valid(stopValue)
-                  ? byLoss && stop === null
-                    ? NO_RANGE
-                    : 'Enter a stop price'
-                  : !selected && targets.fields.some((one) => !valid(one.at))
-                    ? 'Enter a price for each target'
-                    : !selected && targets.fields.some((one) => !valid(one.percent))
-                      ? 'Enter how much each target closes'
-                      : !selected && !targets.draft && targetValue && !valid(targetValue)
-                        ? 'Enter a target price'
-                        : timed && !(until > Date.now())
-                          ? 'Choose a future expiry'
-                          : !selected && unit === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
-                            ? 'Size · Use steps of ' + m.sizeStep
-                            : ((ladder
-                                ? (stepProblem('From', from) ?? stepProblem('To', to))
-                                : kind === 'limit'
-                                  ? stepProblem('Limit', ref)
-                                  : null) ??
-                              (!selected
-                                ? (stepProblem('Trigger', when) ??
-                                  (protect && !trail ? stepProblem('Stop', stopValue) : null) ??
-                                  (targets.draft
-                                    ? targets.fields.reduce<string | null>(
-                                        (was, one, i) => was ?? stepProblem(`Take profit ${i + 1}`, one.at),
-                                        null,
-                                      )
-                                    : !spread && targetEnabled
-                                      ? stepProblem('Take profit', targetValue)
-                                      : null))
-                                : null));
+            : part && 'not' in part
+              ? part.not === 'over'
+                ? `Your position is only ${selected && units(selected.size)} ${m.base}`
+                : `Size · At least ${m.sizeStep} ${m.base}`
+              : !selected && when != null && !valid(when)
+                ? 'Enter a trigger price'
+                : !selected && trail && !trailAt
+                  ? 'Enter how far behind the price'
+                  : !selected && protect && !trail && !valid(stopValue)
+                    ? byLoss && stop === null
+                      ? NO_RANGE
+                      : 'Enter a stop price'
+                    : !selected && targets.fields.some((one) => !valid(one.at))
+                      ? 'Enter a price for each target'
+                      : !selected && targets.fields.some((one) => !valid(one.percent))
+                        ? 'Enter how much each target closes'
+                        : !selected && !targets.draft && targetValue && !valid(targetValue)
+                          ? 'Enter a target price'
+                          : timed && !(until > Date.now())
+                            ? 'Choose a future expiry'
+                            : sizeIn === 'base' && cmp(toStep(sizeValue, m.sizeStep, 'floor'), sizeValue) !== 0
+                              ? 'Size · Use steps of ' + m.sizeStep
+                              : ((ladder
+                                  ? (stepProblem('From', from) ?? stepProblem('To', to))
+                                  : kind === 'limit'
+                                    ? stepProblem('Limit', ref)
+                                    : null) ??
+                                (!selected
+                                  ? (stepProblem('Trigger', when) ??
+                                    (protect && !trail ? stepProblem('Stop', stopValue) : null) ??
+                                    (targets.draft
+                                      ? targets.fields.reduce<string | null>(
+                                          (was, one, i) => was ?? stepProblem(`Take profit ${i + 1}`, one.at),
+                                          null,
+                                        )
+                                      : !spread && targetEnabled
+                                        ? stepProblem('Take profit', targetValue)
+                                        : null))
+                                  : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
   // It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useFeed(byLoss && !selected ? p.book(m.id) : NOT_YET);
   const requested: Size = byLoss
-    ? { in: 'risk', amount: sizeValue, atReach: false }
+    ? { in: 'risk', amount: sizeValue }
     : unit === 'percent'
       ? { in: 'free', amount: invalid ? '0' : div(sizeValue, '100', 'floor') }
       : { in: unit, amount: sizeValue };
@@ -662,11 +683,7 @@ export function usePlan(m: Market, seat: Seat = '') {
           ...(protected0 === false ? { cover: 'no' } : {}),
         }
       : opens(size);
-  const draft: Draft | null = invalid
-    ? null
-    : selected
-      ? { ...order, do: 'close', share: div(sizeValue, '100', 'half-up') }
-      : asks(requested);
+  const draft: Draft | null = invalid ? null : part && 'share' in part ? { ...order, do: 'close', share: part.share } : asks(requested);
   const hold = val(holds)?.find((h) => h.market === m.id);
   // What a hand put here is there again when the desk comes back to this market. What the ticket only proposes isn't: that is worked out anew.
   const theirTarget = !!pos && coverage(pos, 'target').full,
@@ -682,7 +699,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       laddered ||
       !!spread;
   const typedNow: TicketDraft = {
-    ...(opening && { opening }),
+    ...(opening && { opening, closeIn }),
     ...(spread ? { spread } : {}),
     side,
     sided,
@@ -899,6 +916,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     expires,
     selected,
     reduceTo,
+    closeIn,
+    closeTo,
     setPct,
     draft,
     preview,

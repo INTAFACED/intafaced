@@ -133,7 +133,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     let reads = 0;
     // Another kind of thing is read once for its stop, and once more after all stops.
     const buys: Other = {
-      kind: 'recurring_buy',
+      kind: 'order_in_parts',
       on: async () => {
         reads += 1;
         if (begins === 'after the last stop' && reads === 2) await begin();
@@ -348,7 +348,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     let isBusy = true;
     const others: Other[] = [
       {
-        kind: 'recurring_buy',
+        kind: 'order_in_parts',
         on: async () => [...buys].map((id) => ({ id, isOnItsWay: false })),
         stop: async (_principal, id) => {
           if (id === 'b' && isBusy) throw new Error('TEST: a buy is running');
@@ -368,8 +368,8 @@ describe('everything that trades for a person by itself, stopped at once', () =>
       isOff: false,
       runs: [{ trades: false }],
       others: [
-        { kind: 'recurring_buy', id: 'a', trades: false },
-        { kind: 'recurring_buy', id: 'b', trades: true },
+        { kind: 'order_in_parts', id: 'a', trades: false },
+        { kind: 'order_in_parts', id: 'b', trades: true },
       ],
       unread: ['assistant'],
     });
@@ -386,7 +386,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     const buys = new Set(['a']);
     const others: Other[] = [
       {
-        kind: 'recurring_buy',
+        kind: 'order_in_parts',
         on: async () => [...buys].map((id) => ({ id, isOnItsWay: false })),
         stop: async (_who, id) => buys.delete(id),
       },
@@ -588,7 +588,6 @@ describe('everything that trades for a person by itself, stopped at once', () =>
     const working = stillWorking({
       uses: [],
       waitingFor: async () => 0,
-      recurring: { listForUser: nothing },
       liveRuns: w.first.live,
       plans: { runningFor: nothing },
     });

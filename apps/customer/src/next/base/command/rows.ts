@@ -2220,7 +2220,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
           { danger: true },
         );
       if (p.target)
-        act('drop target', 'Take the target away', { to: 'review', draft: { do: 'protect', market: id, stop: 'keep', target: 'none' } });
+        act('drop target', 'Remove take profit', { to: 'review', draft: { do: 'protect', market: id, stop: 'keep', target: 'none' } });
       act('close', 'Close all of it', { to: 'review', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, { danger: true });
       act('flip', 'Turn it around', { to: 'review', draft: { do: 'flip', market: id } }, { danger: true });
       break;

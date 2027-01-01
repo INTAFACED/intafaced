@@ -10,6 +10,7 @@ import type { Dec, Draft, MarketId, Side, Trail } from '../../plug';
 import { useDeskEvents, useFeed, usePlug, val, type DeskEventState } from './core';
 
 /** What a hand put into the ticket of one market. No price that was only proposed, no answer of a review and nothing that could send it. */
+export type CloseIn = 'percent' | 'base' | 'quote';
 export interface Typed {
   readonly side: Side;
   /** Somebody chose that side, and not the ticket. */
@@ -30,6 +31,8 @@ export interface Typed {
   readonly expiry: string;
   readonly protect: boolean | null;
   readonly reduce: boolean;
+  /** What the size of a close counts. Left out: percent of the trade. */
+  readonly closeIn?: CloseIn;
   readonly spread?: import('../../plug').SpreadTerms;
   readonly laddered: boolean;
   readonly from: Dec | null;

@@ -18,7 +18,8 @@ import { asksSix, isTheirs, isSwapped, scannedWith } from '../../../get-paid/who
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
-import { Code, Ticket } from './ticket.tsx';
+import { HeldOut } from './tap.tsx';
+import { Ticket } from './ticket.tsx';
 
 type SaleProps = Pick<TillPart, 'sales'> & { code: string };
 const cents = (amount: string) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(plain(amount)) && cmp(amount, '0') > 0;
@@ -264,7 +265,7 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
       ) : unread ? (
         <>
           <Unread at={status.at}> {say('It may have been paid since: don’t take it a second time.')}</Unread>
-          {!line && !offer.paid && !expired && offer.state === 'open' ? <Code url={sales.urlOf(offer)} /> : null}
+          {!line && !offer.paid && !expired && offer.state === 'open' ? <HeldOut url={sales.urlOf(offer)} /> : null}
         </>
       ) : offer.paid ? (
         <p role="status">{say('Confirming payment…')}</p>
@@ -274,7 +275,7 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
         <>
           <h2 role="status">{say('Waiting for payment')}</h2>
           <p>USDC · {say('Expires at {time}', { time: clock(offer.dueAt) })}</p>
-          <Code url={sales.urlOf(offer)} />
+          <HeldOut url={sales.urlOf(offer)} />
           <PaysTo of={offer} wallet={sales.wallet} />
         </>
       )}
@@ -407,7 +408,7 @@ function Pay({
           {confirmed === confirmation ? say('Confirmed. Hold again to pay.') : say('Your wallet card needs a second confirmation.')}
         </p>
       ) : null}
-      {compares ? <Six className="till-six" value={six} type={type} /> : null}
+      {compares ? <Six value={six} type={type} /> : null}
       <Hold
         off={off}
         go={() =>

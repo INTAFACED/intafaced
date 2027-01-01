@@ -54,13 +54,13 @@ describe('an entry that waits for a breakout', () => {
     const x = exchange();
     const tab = x.tab();
     const made = await reviewed(tab, buyAbove());
-    expect(made.words).toContain('Once the price rises to 52,000: buy 0.1 BTC at market, at no more than 52,260.');
-    expect(made.words).toContain('goes by itself, also with this page closed');
-    expect(made.words).toContain('We set the stop loss the moment it fills.');
+    expect(made.words).toContain('Buy 0.1 BTC at market, at no more than 52,260, once the mark price rises to 52,000.');
+    expect(made.words).toContain('The exchange holds the order, also with this page closed.');
+    expect(made.words).toContain('INTAFACED places the stop loss once it fills.');
     const out = await sent(tab, made);
     expect(out).toMatchObject({ result: 'accepted', filled: '0', protected: false });
     expect(out.result === 'accepted' && out.parts?.map((one) => one.words).join(' ')).toContain(
-      'The stop loss at 51,000 is set the moment it fills.',
+      'INTAFACED places the stop loss at 51,000 once it fills.',
     );
     expect([x.held(BTC), waits(x)]).toEqual(['0', ['buy 0.1 opens at 52000']]);
     x.priceTo(BTC, '52010');
@@ -94,7 +94,7 @@ describe('an entry that waits for a breakout', () => {
     const x = exchange();
     const tab = x.tab();
     const made = await reviewed(tab, buyAbove({ kind: 'limit', price: '52100' }));
-    expect(made.words).toContain('buy 0.1 BTC at 52,100 or better');
+    expect(made.words).toContain('Buy 0.1 BTC at 52,100 or better');
     expect(made.words).not.toContain('at once');
     await sent(tab, made);
     expect(waits(x)).toEqual(['buy 0.1 opens at 52000 limit 52100']);
@@ -118,7 +118,7 @@ describe('an entry that waits for a breakout', () => {
   it('is refused where nobody would set its stop, and asks for that first', async () => {
     const x = exchange();
     x.state.stopsAllowed = false;
-    expect(await refusal(x.tab(), buyAbove())).toContain('Allow INTAFACED to set your stop the moment it does.');
+    expect(await refusal(x.tab(), buyAbove())).toContain('Allow INTAFACED to place the stop loss once it does.');
     expect(await refusal(x.tab(), buyAbove({ stop: 'none' }))).toBe('taken');
     const other = exchange();
     other.state.breakouts = false;
@@ -194,7 +194,7 @@ describe('an entry that waits for a breakout', () => {
     const id = x.resting(BTC)[0]!.venueClientOrderId!;
     const made = await reviewed(tab, { do: 'change order', orderId: id, price: '52300' });
     expect(made.words).toContain('from 52,100 to 52,300');
-    expect(made.words).toContain('Its stop at 51,000 comes along.');
+    expect(made.words).toContain('Its stop loss at 51,000 stays with it.');
     await sent(tab, made);
     expect(waits(x)).toEqual(['buy 0.1 opens at 52300 limit 52300', 'sell 0.1 closes at 51000']);
     x.priceTo(BTC, '52290');
@@ -226,7 +226,7 @@ describe('an entry that waits for a breakout', () => {
     await press(tab, buyAbove());
     const id = x.resting(BTC)[0]!.venueClientOrderId!;
     const made = await reviewed(tab, { do: 'cancel', market: BTC, orders: [id] });
-    expect(made.words).toBe('Cancel your order: buy 0.1 BTC once the price rises to 52,000. Its stop loss at 51,000 goes with it.');
+    expect(made.words).toBe('Cancel your order: buy 0.1 BTC once the price rises to 52,000. Its stop loss at 51,000 is cancelled too.');
     await sent(tab, made);
     x.priceTo(BTC, '53000');
     expect([x.held(BTC), waits(x), x.state.owed]).toEqual(['0', [], []]);

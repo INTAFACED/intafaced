@@ -42,6 +42,10 @@ export const SENTENCES = {
     'This isn’t a till sale.': 'Esta venta no es de la caja.',
     'Scan in Pay': 'Escanear con Pay',
     'Press Scan in Pay, or open the link.': 'Tocá Escanear en Pay, o abrí el enlace.',
+    'Hold their phone to the back of this one, or let them scan.': 'Acercá su teléfono a la parte de atrás de este, o que escanee.',
+    'Their phone has the bill.': 'Su teléfono ya tiene la cuenta.',
+    'NFC is off on this phone. Let them scan, or switch it on in its settings.':
+      'El NFC de este teléfono está apagado. Que escanee, o prendelo en los ajustes.',
     'Open the link to pay.': 'Abrí el enlace para pagar.',
     'Copy link': 'Copiar enlace',
     Copied: 'Copiado',
@@ -187,9 +191,9 @@ export const SENTENCES = {
     'Don’t pay here': 'No pagues acá',
     'This page names another address than the seller gave. Nothing was charged. Ask the seller, in person or by phone, for a new link.':
       'Esta página muestra otra dirección que la que dio quien vende. No se cobró nada. Pedile un enlace nuevo, en persona o por teléfono.',
-    'Last 6 characters of the seller’s address': 'Últimos 6 caracteres de la dirección de quien vende',
-    'This is a large sum. Ask the seller to read them to you, in person or by phone.':
-      'Es una suma grande. Pedile a quien vende que te los lea, en persona o por teléfono.',
+    'Last 6 characters': 'Últimos 6 caracteres',
+    'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
+      'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
     'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.':
       'No son los últimos 6 caracteres de la dirección a la que va este pago. No pagues hasta que quien vende te los haya leído.',
     Received: 'Recibido',
@@ -281,6 +285,10 @@ export const SENTENCES = {
     'Payment in progress': 'Pago en curso',
     'Someone is paying this now. If their payment fails, you can pay here.':
       'Alguien está pagando esto ahora. Si su pago falla, podés pagar acá.',
+    'Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from {time}.':
+      'Alguien lo aprobó y todavía no lo envió. Si no llega nada, podés pagar acá a partir de las {time}.',
+    'Was that you? Open the wallet you approved it with, and send it from there.':
+      '¿Fuiste vos? Abrí la billetera con la que lo aprobaste y envialo desde ahí.',
     'Payment link expired': 'El enlace de pago venció',
     'Ask the sender for a new one.': 'Pedile uno nuevo a quien te lo mandó.',
     'Payments are paused right now': 'Los pagos están en pausa ahora',
@@ -769,6 +777,10 @@ export const REFUSED = {
   ],
   'get_paid.address_wrong': ['Nobody would get it there. Look at the address again.', 'Ahí no lo recibiría nadie. Revisá la dirección.'],
   'get_paid.amount_zero': ['How much?', '¿Cuánto?'],
+  'get_paid.back_cents': [
+    'A sale goes back in whole cents. Nothing was sent.',
+    'Una venta se devuelve en centavos enteros. No se envió nada.',
+  ],
   'get_paid.chat_unseen': [
     'The chat doesn’t answer right now. Try again in a moment.',
     'El chat no responde ahora. Probá de nuevo en un momento.',
