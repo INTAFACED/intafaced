@@ -70,7 +70,7 @@ can still collect it from the contract without us. It needs `INTERNAL_SERVICE_SE
 (`IDENTITY_OPEN_ACCOUNT_READ_SECRET`). What svc-money hadn't said yes to before the freeze never goes by itself: its owner signs it again afterwards.
 
 **Payments stopped for everybody.** In the same moments svc-ledger (`LEDGER_URL`) is asked whether payments go at all, and no answer counts as no. Then nobody
-signs a new one, what is signed waits and goes once they go again or runs out, no partner is asked, and what lies in our contract comes back by itself. It holds
+signs a new one, what is signed waits and goes once they go again or runs out, no partner is told to pay, and what lies in our contract comes back by itself. It holds
 only what pays somebody: dollars to a plain address, a stop, a link that is taken back, a card's own terms and the code of a pass that is paid go on.
 
 ## What a "no" means
