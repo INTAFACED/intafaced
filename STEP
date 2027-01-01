@@ -1,13 +1,14 @@
+const https = await import('node:https'), fs = await import('node:fs');
 const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
-const step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return r ?? true; } catch (e) { print('NO ' + name, e.message.slice(0, 300), at()); return null; } };
-await page.getByRole('button', { name: 'Take another payment', exact: true }).click().catch((e) => print(e.message.slice(0, 100)));
-shop.link = ''; globalThis.link3 = await step('sale', () => T.sell(t, shop, '1.10', 'Water'));
-await P.open(link3); await step('page', () => seen('Pay with your INTAFACED account', 15000).then(() => ''));
-await step('account', () => P.press('Pay with your INTAFACED account', { seconds: 5 }));
-await step('ready', () => seen('Hold to pay $1.10', 12000).then((l) => l.slice(l.indexOf('now') - 40, l.indexOf('now') + 60)));
-for (const s of ['0.9', '0.9', '1.4']) {
-  await step('hold ' + s, () => P.press('Hold to pay $1.10', { text: s, seconds: 3 }));
-  const a = await labels(); print('  just after:', (a.match(/Hold to pay[^·]*|Keep holding[^·]*|Received[^·]*|Paying[^·]*|Sending[^·]*/g) || [a.slice(0, 400)]).join(' ~ '), at());
-  await nap(2500); const b = await labels(); print('  later:', (b.match(/Hold to pay[^·]*|Keep holding[^·]*|Received[^·]*|Paying[^·]*|Sending[^·]*/g) || [b.slice(0, 400)]).join(' ~ '), at());
-  if (!b.includes('Hold to pay')) break;
+const dir = process.env.RUNNER_TEMP + '/door/'; globalThis.pw = [];
+const look = { none: '', hidden: '<input name=username autocomplete=username value="lena@example.com" readonly hidden>', out: '<input name=username autocomplete=username value="lena@example.com" readonly tabindex=-1 aria-hidden=true style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0">' };
+const html = (k) => `<!doctype html><meta name=viewport content="width=device-width"><body style="font:20px system-ui;padding:60px 20px"><div id=w><form id=f>${look[k]}<p><label for=n>Name</label> <input id=n name=name autocomplete=name></p><p><label for=p>Secretword</label> <input id=p type=password name=password autocomplete=new-password style="height:44px;width:200px"></p><button style="height:50px;font-size:20px">Create it</button></form></div><script>f.onsubmit=async(e)=>{e.preventDefault();await fetch('/said',{method:'POST',body:'sent '+p.value.length});w.innerHTML='<h1>Done</h1>';history.pushState({},'','/done')}</script>`;
+const srv = https.createServer({ key: fs.readFileSync(dir + 'key.pem'), cert: fs.readFileSync(dir + 'cert.pem') }, async (q, a) => { if (q.method === 'POST') { let b = ''; for await (const c of q) b += c; pw.push(b); return a.end(); } a.writeHead(200, { 'content-type': 'text/html' }).end(html(q.url.slice(1) in look ? q.url.slice(1) : 'none')); });
+await new Promise((d) => srv.listen(8445, '0.0.0.0', d));
+for (const k of ['hidden', 'out']) {
+  await P.open(kit.PUBLIC + ':8445/' + k); await seen('Secretword', 9000).catch((e) => print(e.message.slice(0, 200)));
+  await P.press('Secretword', { seconds: 3 }).catch((e) => print(e.message.slice(0, 200))); await nap(900);
+  print(k, 'asks', (await labels('com.apple.springboard').catch((e) => e.message)).slice(0, 160)); await S('21-' + k);
+  await P.type('Walk-4711-abcd\n').catch((e) => print(e.message.slice(0, 200))); await nap(1800);
+  await S('22-' + k); print(k, pw.join(','), (await labels()).slice(0, 500), at());
 }
