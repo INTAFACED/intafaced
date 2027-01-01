@@ -4831,6 +4831,16 @@ describe('protected money', () => {
     expect(value(moneyWith().people)).toEqual([]);
   });
 
+  // Catches: "Went out −$56.70" beside payments of $50.14, because $6.56 had gone to their own main key for its fees (the beta, 2 Jan 2027).
+  it('never counts what their own main key got for its fees as money that went out', async () => {
+    const at = Date.now() - day / 4;
+    const fee = moved({ hash: '0xfee', id: 'wallet:0xfee:0', with: '0xKEY', amount: '6.56', at });
+    listsOf(fee, moved({ hash: '0xshop', id: 'wallet:0xshop:0', with: SHOP, amount: '50.14', at }));
+    await joins(says(kept({}, '0')));
+    const { change } = await load('./then');
+    expect(change('1W', 'everything').read()).toMatchObject({ value: { withdrawals: '-50.14', apart: '-6.56' } });
+  });
+
   // Catches: the total that falls for the minute between the wallet's answer and the account's, and "Sent to 0x5afe…" about their own money.
   it('follows what this browser sends in from the wallet until it lies there', async () => {
     account('0xann', 'ann', '1000');
