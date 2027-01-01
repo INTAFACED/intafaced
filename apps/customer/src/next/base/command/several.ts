@@ -13,6 +13,7 @@ const LEAD =
     /\s*[,;]\s*(?:(?:and|und|&|\+)\s+)?|\s+(?:and|und|&|\+|vs\.?|versus|against|with|mit)\s+/i,
   /** To compare needs no word between the names. */ COMPARES =
     /^\W*(?:(?:please|pls|bitte|can you|could you)[\s,]+)*(?:compare|vergleiche?)\s/i,
+  SETS = /\b(?:compare|vergleiche?|vs|versus|against|with|mit)\b/i,
   THE = /^(?:the|den|die|das)\s+/i,
   /** Theirs, or all of it: no name of a market. */ OWN = /^(?:i|me|my|all|everything|mein\w*|alle\w*)$/;
 const tight = (x: string): string => plain(x).replaceAll(' ', '');
@@ -39,7 +40,14 @@ export function several(s: Seen, names: Shelf, text: string): { markets: readonl
   const rest = text.trim().replace(TAIL, '').replace(LEAD, ''),
     parts = rest.split(BETWEEN).map((x) => x.replace(THE, '').trim()),
     said = COMPARES.test(text) ? parts.flatMap((x) => (meant(s, names, x) ? [x] : x.split(/\s+/))) : parts;
-  if (said.length < 2 || said.length > 4 || said.some((x) => !tight(x)) || names.calls.has(tight(rest)) || soundsLikeATrade(rest))
+  // Two set against each other have an answer of their own: which did better.
+  if (
+    said.length < (SETS.test(text) ? 3 : 2) ||
+    said.length > 4 ||
+    said.some((x) => !tight(x)) ||
+    names.calls.has(tight(rest)) ||
+    soundsLikeATrade(rest)
+  )
     return null;
   const found = said.map((x) => meant(s, names, x)),
     markets = [...new Set(found.filter((m) => m !== null))],

@@ -122,7 +122,17 @@ it('one market, the same one twice, a trade and a question keep their own answer
   const beside = vi.fn(),
     say = vi.fn(() => ({ draft: null, parts: [], problems: [], next: [] })),
     { c } = desk(beside, { say });
-  for (const line of ['gold', 'show me btc', 'btc and bitcoin', 'blorf', 'show my trades', 'how is btc and eth', 'btc funding and gold']) {
+  for (const line of [
+    'gold',
+    'show me btc',
+    'btc and bitcoin',
+    'blorf',
+    'show my trades',
+    'how is btc and eth',
+    'btc funding and gold',
+    'compare btc eth',
+    'btc vs eth',
+  ]) {
     c.type(line);
     expect(
       c.read().rows.filter((r) => r.named),
