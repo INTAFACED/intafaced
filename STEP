@@ -1,5 +1,6 @@
 const body=async(p)=>(await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const ctl=async(p)=>(await p.getByRole('button').or(p.getByRole('link')).or(p.getByRole('textbox')).or(p.getByRole('switch')).evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.getAttribute('placeholder')||'').replace(/\n/g,' ').slice(0,60)))).join(' ; ');
-await pp.goto(new URL('/my/card/wallet', page.url()).href); await pp.waitForTimeout(5000);
-print('CARD', (await body(pp)).slice(0,900)); print(await ctl(pp)); await pp.screenshot({path: kit.here.out+'/card-room.png', fullPage:true});
-print('SHOP', (await body(sp)).slice(300,1100)); print(await ctl(sp)); await sp.screenshot({path: kit.here.out+'/card-shop.png'});
+// merchant: 2nd sale over 10, 3rd small
+await pp.getByRole('button',{name:'Freeze',exact:true}).click(); let t0=Date.now(); let last='';
+for(let i=0;i<30;i++){const s=(await body(pp)).slice(0,260); if(s!==last){print(((Date.now()-t0)/1000).toFixed(1)+'s',s);last=s;} if(/Unfreeze/.test(s))break; await pp.waitForTimeout(700);}
+await pp.screenshot({path: kit.here.out+'/card-frozen.png'});
+await sp.getByRole('button',{name:'Take another payment'}).click(); await sp.waitForTimeout(1500); print('SHOP',(await body(sp)).slice(40,700)); print(await pl(sp));
