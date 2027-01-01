@@ -1,4 +1,5 @@
-globalThis.two = kit.freshTester(); globalThis.b = await kit.openTester({ size: 'phone', shotName: (x) => `buyer-${x}.webp` });
-await kit.signUp(b, two); const got = await kit.getFunded(b); print('BUYER', JSON.stringify(got).slice(0, 200));
-print((await words(b.page)).slice(0, 400));
-await openSpending(b, 'buyer', '100');
+const bp = b.page; await openSpending(b, 'buyer', '100');
+const got = await page.evaluate(async () => { let text = ''; navigator.clipboard.writeText = async (x) => { text = x; }; [...document.querySelectorAll('button')].find((x) => x.textContent === 'Copy code').click(); await new Promise((r) => setTimeout(r, 300)); return text; });
+globalThis.shopCode = got; print('CODE', got);
+await bp.goto(new URL('/my/pay', page.url()).href); await until(bp, /Pay to|Pay a shop/); await kit.wait(1500); print('PAY', (await words(bp)).slice(0, 300));
+const to = bp.getByLabel('Pay to').first(); await to.waitFor({ timeout: 15000 }); await to.fill(got); await kit.wait(1500); print('READ', (await words(bp)).slice(0, 700)); print(await kit.pressable(bp)); await b.snap('1-scanned');
