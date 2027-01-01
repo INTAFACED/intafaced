@@ -1,6 +1,8 @@
+print(await t.out(500));
 await t.go('/money');
-await page.waitForTimeout(3000);
+await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/^Savings/}).filter({visible:true}).first().click();
+await page.waitForTimeout(4000);
 print(page.url());
-print(await page.locator('body').innerText().then(x=>x.slice(0,3000)));
-print(await page.getByRole('button').filter({visible:true}).evaluateAll(b=>b.map(x=>x.textContent.slice(0,50)).join(' | ')));
-await t.snap('money');
+const b=await page.locator('body').innerText(); const i=b.indexOf('Keep in wallet'); print(b.slice(Math.max(0,i-1200),i+700));
+await t.snap('savings');
