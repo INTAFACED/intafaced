@@ -1,5 +1,6 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod book;
 mod days;
 mod incoming;
 mod monthly;
@@ -124,6 +125,28 @@ impl Bank {
             .map(|_| ())
     }
 
+    /// Every plan, order and invoice names a saved payee, and every arrival a receiving account.
+    fn stored(d: &Deps<'_>, user: &str) -> Result<bool, Refusal> {
+        with(d.store(), |c| {
+            c.query_opt(
+                "SELECT 1 FROM bank.test_payees WHERE user_id=$1 UNION ALL SELECT 1 FROM bank.receiving_accounts WHERE user_id=$1 LIMIT 1",
+                &[&user],
+            )
+            .map_err(|e| pg(&e))
+        })
+        .map(|row| row.is_some())
+    }
+    /// Somebody without Spending has no bank payments. That is an answer, not a bank that is away.
+    fn nothing() -> Json {
+        let none = || Json::Array(Vec::new());
+        Json::obj([
+            ("directory", none()),
+            ("payees", none()),
+            ("invoices", none()),
+            ("orders", none()),
+            ("receiving", Json::Null),
+        ])
+    }
     fn home(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         let directory = d.transfer_bank.and_then(|bank| bank.directory().ok());
         let online = directory.is_some();
@@ -252,6 +275,12 @@ impl Bank {
         // A shop gets rupiah from the partner, so it needs no Spending of its own.
         let is_till = ctx.call.path.starts_with("bankPay.till");
         if !is_till && d.t.custody.bank_for(user).is_none() {
+            if ctx.call.path == "bankPay.home"
+                && d.t.custody.surely_none_for(user)
+                && !Self::stored(d, user)?
+            {
+                return Ok(Self::nothing());
+            }
             return Err(unavailable());
         }
         let v = |k| text(&ctx.input, k);
@@ -281,6 +310,7 @@ impl Bank {
                 }
                 bank()?.till(d, &at, ctx)
             }
+            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, user, &p.sid)?, ctx),
             "bankPay.tillHire" => {
                 may_pay(d, user)?;
                 Self::till_hire(d, user, ctx)
@@ -299,6 +329,17 @@ impl Bank {
                 }
                 may_pay(d, user)?;
                 bank()?.refund(d, user, ctx)
+            }
+            // The book and its days are the owner's alone.
+            book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook") => {
+                if staff::at(d, user, &p.sid)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                match book {
+                    "bankPay.tillClose" => bank()?.till_close(d, user, ctx),
+                    "bankPay.tillDays" => bank()?.till_days(d, user),
+                    _ => Self::till_book(d, user, ctx),
+                }
             }
             "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, user, &p.sid)?),
             "bankPay.schedule" => {
