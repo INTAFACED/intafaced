@@ -1,16 +1,1 @@
-for (const one of [b, bp]) {
-  await one.page.unroute('**/api/v1/**');
-  await one.page.addInitScript(() => {
-    const real = window.fetch;
-    window.fetch = async (...a) => {
-      const r = await real(...a); const url = String(a[0]?.url ?? a[0]);
-      if (!/protection-agent|together/.test(url)) return r;
-      const j = await r.clone().json().catch(() => null); if (!j) return r;
-      let hit = false;
-      const edit = (o) => { if (o && typeof o === 'object') { if ('approved' in o && 'placesFull' in o) { o.placesFull = true; o.makesRoom = null; hit = true; } Object.values(o).forEach(edit); } };
-      edit(j);
-      return hit ? new Response(JSON.stringify(j), { status: r.status, headers: { 'content-type': 'application/json' } }) : r;
-    };
-  });
-}
-for (const [one, name, at] of [[b, 'home', '/home'], [bp, 'phone', '/home'], [b, 'desk', '/trade/futures']]) await see(one, name, at).catch((e) => print(name + ' ERR ' + String(e).slice(0, 300)));
+print('alive'); print(b.page.url() + ' ' + bp.page.url()); 
