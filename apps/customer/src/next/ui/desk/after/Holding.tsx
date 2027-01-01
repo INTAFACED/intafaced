@@ -2,9 +2,10 @@
 import { useId, useMemo, useRef, type ReactNode } from 'react';
 import type { Market, Position } from '../../../plug';
 import type { Activity } from '../../../plug/money';
-import { cmp, neg } from '../../../base/dec';
+import { cmp, isZero, neg } from '../../../base/dec';
 import { boxOf, roomOf } from '../../../base/size';
 import { cash, Pair, pct, tone, useFeed, useNow, usePlug, usePosition, useQuote, val } from '../core';
+import { PENDING } from '../../columns/cents.ts';
 import { nothing } from './memory';
 
 const WEEK = 7 * 86_400_000,
@@ -26,7 +27,7 @@ function useWeek(market: string) {
   const p = usePlug(),
     from = useMemo(() => Math.floor(Date.now() / HOUR) * HOUR - WEEK, []);
   return val(useFeed<Activity | null>(useMemo(() => p.money?.activity({ from, market, what: 'funding' }) ?? nothing, [p, from, market])))
-    ?.sums?.funding;
+    ?.sums;
 }
 /** In the market's head. */
 export function NextFunding({ m }: { m: Market }) {
@@ -104,9 +105,10 @@ export function HoldingCost({ r }: { r: Position }) {
           </Pair>
         </>
       )}
-      {week != null && (
+      {week && (
         <Pair name="Funding, past 7 days">
-          <span className={tone(week)}>{cash(week, true)}</span>
+          {week.pending && isZero(week.funding) ? null : <span className={tone(week.funding)}>{cash(week.funding, true)}</span>}
+          {week.pending ? <small className="muted"> {PENDING}</small> : null}
         </Pair>
       )}
     </>

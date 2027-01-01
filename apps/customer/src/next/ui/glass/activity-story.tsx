@@ -6,7 +6,7 @@ import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import { AGAIN, useAgain } from '../columns/again.ts';
-import { NOT_PUBLISHED, booked, listed } from '../columns/cents.ts';
+import { NOT_PUBLISHED, PENDING, booked, listed } from '../columns/cents.ts';
 import { paidOn } from '../columns/happened.ts';
 import { Did, summed, useMove, Why } from '../columns/state.tsx';
 import {
@@ -225,7 +225,10 @@ function Steps({
     activity = useKnown(plug.money?.activity({ what: 'all', market, from, to: to + 1 })),
     complete = activity && !activity.more && !activity.gaps.length && !activity.coming,
     all = activity?.lines ?? [],
-    funding = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to);
+    paid = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to),
+    funding = paid.filter((l) => !l.pending),
+    waits = paid.length > funding.length,
+    came = own ? own.funding : complete ? summed(funding) : null;
   // A reversal belongs to both trades. Only the trade itself knows how much of its size, result and fee belongs here.
   const rest = plug.deal
     ? (own?.steps ?? []).flatMap((o) => {
@@ -291,13 +294,13 @@ function Steps({
         />
       ) : null}
       {between.length ? before.slice(3).map(line) : null}
-      {funding.length || (own && (own.funding === null || !isZero(own.funding))) ? (
+      {paid.length || (own && (own.funding === null || !isZero(own.funding))) ? (
         <Fact
           n="Funding"
-          more={complete && funding.length > 1 ? `${funding.length} times` : undefined}
+          more={waits && came !== null && !isZero(came) ? PENDING : complete && funding.length > 1 ? `${funding.length} times` : undefined}
           v={
             <>
-              <Did of={own ? own.funding : complete ? summed(funding) : null} />
+              {waits && (came === null || isZero(came)) ? <span className="dim">{PENDING}</span> : <Did of={came} />}
               <em />
             </>
           }
