@@ -1,5 +1,6 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{}); await page.keyboard.press('Escape');
-await page.keyboard.press('Control+k'); await page.keyboard.type('stop payments'); await page.waitForTimeout(2000); await t.snap('q-stop-payments'); o.said=(await b()).split('Your account')[0].slice(0,700);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('what-can-leave');
+o.url=page.url().replace(/https?:\/\/[^/]+/,''); let H=await b(); o.page=H.slice(0,1500);
+o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,30);
 return JSON.stringify(o,null,1)
