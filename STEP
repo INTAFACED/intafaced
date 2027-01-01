@@ -1,4 +1,1 @@
-const b = (await A.page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
-const btns = await A.page.getByRole('button').filter({ visible: true }).allInnerTexts();
-await A.snap('friend-sheet');
-return { s: b.split('A friend asks you\n').slice(-1)[0].slice(0, 900), btns: btns.slice(-5).map((x) => x.slice(0, 50)) };
+return 'alive';
