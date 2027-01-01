@@ -2,6 +2,7 @@
  * The hand of the money room: move, send, add, and the review that follows. It stands beside the picture all the time, and what is typed here is
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
+import { TestMoney } from '../rooms/test-money.tsx';
 import { noBetter } from '../../base/cents.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { carried } from '../../base/carried.ts';
@@ -1295,6 +1296,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
   const o = outcomeOf(m);
   return (
     <div className="m-form review">
+      {m.bankDelivery?.currency === 'IDR' ? <TestMoney /> : null}
       <h3>{o.lead}</h3>
       <strong className="m-sum">{o.figure}</strong>
       <p className="m-lead">{o.under}</p>

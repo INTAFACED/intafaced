@@ -100,7 +100,7 @@ fn has(k: &Kit, user: &str) -> String {
 fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
-    let code = code_of(&k, "TEST Kopi Satu");
+    let code = code_of(&k, "Simulated Kopi Satu");
     let shop = scan(&k, HOLDER, &code);
     assert_eq!(text(&shop, "minor"), "45000");
     assert_eq!(shop.get("paid"), Some(&Json::Null));
@@ -135,7 +135,7 @@ fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
 
     let receipt = pay(&k, HOLDER, &shop, &bill).ok();
     assert_eq!(text(&receipt, "stage"), "arrived");
-    assert_eq!(text(&receipt, "shop"), "TEST Kopi Satu");
+    assert_eq!(text(&receipt, "shop"), "Simulated Kopi Satu");
     assert_eq!(has(&k, HOLDER), "37.18");
     // The second press, and a worker that looks again.
     assert_eq!(text(&pay(&k, HOLDER, &shop, &bill).ok(), "id"), id);
@@ -173,7 +173,7 @@ fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
 fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
-    let code = code_of(&k, "TEST Toko Tiga");
+    let code = code_of(&k, "Simulated Toko Tiga");
     let shop = scan(&k, HOLDER, &code);
     let id = uuid();
     let bill = Pay {
@@ -203,7 +203,7 @@ fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
     );
     assert_eq!(has(&k, HOLDER), "38.12");
 
-    let closed = code_of(&k, "TEST Toko Empat");
+    let closed = code_of(&k, "Simulated Toko Empat");
     let shop = scan(&k, HOLDER, &closed);
     let refused = uuid();
     let bill = Pay {
@@ -228,7 +228,7 @@ fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
 fn a_frozen_account_pays_no_shop_and_what_waited_never_leaves_later() {
     let bank = PretendBank::start();
     let Some(mut k) = open(&bank) else { return };
-    let code = code_of(&k, "TEST Warung Dua");
+    let code = code_of(&k, "Simulated Warung Dua");
     let shop = scan(&k, HOLDER, &code);
     assert_eq!(shop.get("minor"), Some(&Json::Null));
     let id = uuid();

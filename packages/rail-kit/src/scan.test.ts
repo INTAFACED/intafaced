@@ -40,13 +40,28 @@ it('reads a bill that an Indonesian till made, and refuses one without its price
   expect(readShop(sign(pix))).not.toBeNull();
   for (const extra of [field('01', '12'), bill]) expect(readShop(sign(pix + extra))).toBeNull();
 });
+it('reads a QRIS code whose till asks for a tip or adds service, and refuses one that says it in two ways', () => {
+  const [asks, adds, percent] = [field('55', '01'), field('55', '02') + field('56', '2000'), field('55', '03') + field('57', '5.5')];
+  for (const tip of [asks, adds, percent])
+    for (const kind of ['11', '12'])
+      expect(readShop(sign(field('01', kind) + id + field('54', '45000') + tip))).toMatchObject({ scheme: 'QRIS', amount: '45000' });
+  for (const bad of [
+    field('55', '02'),
+    field('55', '03') + field('57', '0'),
+    field('56', '2000'),
+    asks + field('56', '2000'),
+    adds + field('57', '5'),
+  ])
+    expect(readShop(sign(id + bad))).toBeNull();
+  expect(readShop(sign(field('26', account('br.gov.bcb.pix')) + '53039865802BR' + asks))).toBeNull();
+});
 it('refuses corrupt, conflicting and ambiguous quotes', () => {
   expect(readShop(sign(id).replace('360', '361'))).toBeNull();
   for (const bad of [
     id + field('54', '3.001'),
     id + field('54', '0'),
     id + '5802ID',
-    id + field('55', '01'),
+    id + field('55', '04'),
     id.replace('360', '986'),
     id + '5910x',
     field('27', account('SG.PAYNOW')) + id,

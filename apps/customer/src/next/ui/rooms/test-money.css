@@ -1,6 +1,5 @@
 /* The one mark that is meant to be loud: a screen held out to a cashier says it before any amount does. */
-.rm p.test-money,
-.gp-page p.test-money {
+p.test-money.test-money.test-money {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

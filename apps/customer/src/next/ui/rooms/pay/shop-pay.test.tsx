@@ -1,0 +1,98 @@
+// @vitest-environment happy-dom
+import { act, type ComponentProps } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { still } from '../../../base/still.ts';
+import type { Plug } from '../../../plug.ts';
+import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts';
+import type { PayPart } from '../../../plug/rooms/pay.ts';
+import { HouseIs } from '../../columns/kit.tsx';
+import { ShopPay, scan } from './shop-pay.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(some: Partial<T>): T => some as T;
+const MARK = 'SIMULATED MONEY NOT A REAL PAYMENT';
+const shop: TillShop = { payee: 'p', name: 'Simulated Kopi Satu', tail: '0001', minor: '45000', once: true, taken: false, paid: null };
+const order = (stage: BankOrder['stage']): BankOrder => ({
+  ...{ id: 'o', plan: 'sent', payee: 'p', shop: shop.name, minor: '45000', currency: 'IDR', debit: '282', fee: '0' },
+  ...{ cadence: 'once', times: '1', number: '1', dueMs: '1798776000000', stage },
+});
+const plug = partial<Plug>({
+  account: still({ is: 'loading' }),
+  positions: still({ is: 'loading' }),
+  person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
+});
+async function draw(bank: Partial<BankPart>, id?: string) {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    to = vi.fn<(where: string) => void>();
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug })}>
+        <ShopPay
+          engine={partial<PayPart>({ bank: partial<BankPart>(bank), scan: () => null })}
+          id={id}
+          to={to}
+          hold={({ off, go, words }) => (
+            <button type="button" className="holds" disabled={off} onClick={go}>
+              {words}
+            </button>
+          )}
+        />
+      </HouseIs.Provider>,
+    ),
+  );
+  await act(async () => undefined);
+  return {
+    text: () => host.textContent ?? '',
+    holds: () => host.querySelector<HTMLButtonElement>('.holds'),
+    to,
+    end: () => act(() => root.unmount()),
+  };
+}
+const quote: BankPart['quote'] = async (payee, minor) => ({
+  ...{ payee, minor, currency: 'IDR', debit: '282', fee: '0' },
+  preview: { atMs: '1', perDollar: '16000', dayLeft: '5000', nowLeft: '1000' },
+});
+
+it('says the price, the rate and the rounding before the hold, and looks a lost answer up instead of paying again', async () => {
+  scan('the code');
+  const schedule = vi.fn<BankPart['schedule']>().mockRejectedValue(new Error('No answer.')),
+    page = await draw({ shop: async () => shop, quote, schedule });
+  for (const words of [MARK, 'Rp 45,000', 'You pay$2.82', '$1 = Rp 16,000', 'Up to the next cent', 'FeeNone', 'Hold to pay $2.82'])
+    expect(page.text()).toContain(words);
+  await act(async () => page.holds()!.click());
+  expect(schedule).toHaveBeenCalledTimes(1);
+  const sent = schedule.mock.calls[0]![0];
+  expect(sent).toMatchObject({ minor: '45000', debit: '282', currency: 'IDR', firstMs: 'now', shopCode: 'the code' });
+  expect(page.to).toHaveBeenCalledWith(`shop/${sent.id}`);
+  page.end();
+});
+it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () => {
+  for (const [is, words] of [
+    [null, 'Only simulated shops can be paid so far. Nothing left your account.'],
+    [{ ...shop, taken: true }, 'This bill has already been paid. Nothing left your account.'],
+  ] as const) {
+    scan('another code');
+    const page = await draw({ shop: async () => is, quote });
+    expect(page.text()).toContain(MARK);
+    expect(page.text()).toContain(words);
+    expect(page.holds()).toBeNull();
+    page.end();
+  }
+});
+it('tells both sides what came, and offers no second payment while nobody knows', async () => {
+  for (const [stage, words, received] of [
+    ['arrived', 'Paid', true],
+    ['submitting', 'Don’t pay again', false],
+    ['review', 'Don’t pay again', false],
+    ['stopped', '$2.82 is back in your Spending', false],
+  ] as const) {
+    const page = await draw({ orders: async () => [order(stage)] }, 'sent');
+    expect(page.text()).toContain(MARK);
+    expect(page.text()).toContain(words);
+    expect(page.text().includes('Rp 45,000 received')).toBe(received);
+    expect(page.holds()).toBeNull();
+    page.end();
+  }
+});

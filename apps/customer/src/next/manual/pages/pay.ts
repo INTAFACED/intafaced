@@ -14,6 +14,8 @@ export default {
     'request money',
     'ask for money',
     'split a bill',
+    'pay a shop',
+    'QRIS',
     'payment link',
     'invoice',
     'subscription',
@@ -40,6 +42,19 @@ export default {
       title: 'Somebody who isn’t here yet',
       has: [
         'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it, and after a week it comes back by itself.',
+      ],
+    },
+    {
+      title: 'A shop in Indonesia',
+      has: [
+        {
+          steps: [
+            'Open Pay and scan the QRIS code at the till, or press **Pay a shop in Indonesia**.',
+            'Read the price in rupiah, what it costs you in dollars, and the rate. Dollars are rounded up to the next cent.',
+            'Hold the button. The dollars leave Spending and the shop gets rupiah.',
+          ],
+        },
+        'Only simulated shops can be paid so far, with simulated money. Every screen of such a payment says so. If the shop can’t be paid, your dollars come back. If no answer comes, the app looks the payment up and never pays twice.',
       ],
     },
     {

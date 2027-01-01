@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { bankBook } from './bank-book.mjs';
-import { readShopCode, sampleCodes } from './shops.mjs';
+import { checksum, readShopCode, sampleCodes } from './shops.mjs';
 
 const open = () => bankBook(new DatabaseSync(':memory:'), () => 1_800_000_000_000);
 const codeOf = (token) => sampleCodes().find((one) => readShopCode(one.code).token === token).code;
@@ -34,6 +34,15 @@ test('a sticker is paid as often as somebody buys, and a closed shop never', () 
   const closed = codeOf('shop_closed');
   assert.equal(pay(book, closed, 'c').state, 'stopped');
   assert.equal(book.request({ op: 'shop', code: closed }).taken, false);
+});
+test('a till that asks for a tip gets its bill, and one that adds a charge is never paid too little', () => {
+  const plain = codeOf('shop_one');
+  const signed = (tip) => {
+    const text = plain.slice(0, -8).replace('5802ID', tip + '5802ID') + '6304';
+    return text + checksum(text);
+  };
+  assert.equal(readShopCode(signed('550201')).minor, '45000');
+  for (const charge of ['550202' + '56042000', '550203' + '57015', '56042000', '550204']) assert.equal(readShopCode(signed(charge)), null);
 });
 test('nobody who passes a code on can change the shop or the amount', () => {
   const book = open();

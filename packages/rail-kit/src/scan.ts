@@ -1,6 +1,7 @@
 /** Read a merchant's sticker locally. Never visit a URL, trust a display name
  * as a verified payee, or infer acceptance from a network's identifier. */
 const QRIS = 'ID.CO.QRIS.WWW';
+const TIP = ['55', '56', '57'];
 const schemes = [
   ['QRIS', 'ID', '360', 'IDR', /^ID\.CO\.QRIS\.WWW$|^ID\.CO\.QRIS$|^ID\.CO\.QRIS\.NSICCS$/],
   ['Pix', 'BR', '986', 'BRL', /^BR\.GOV\.BCB\.PIX$/],
@@ -81,6 +82,14 @@ function account(data: string) {
   return { gui, identifiers };
 }
 
+/** A till may ask for a tip (01), or add a service charge of so much (02, in 56) or so many percent (03, in 57). */
+function tipReads(top: Map<string, string>): boolean {
+  const [way, fixed, percent] = [top.get('55'), top.get('56'), top.get('57')];
+  if (way === '02') return percent === undefined && /^(?!0+(?:\.0+)?$)\d{1,13}(?:\.\d{1,2})?$/.test(fixed ?? '');
+  if (way === '03') return fixed === undefined && /^(?!0+(?:\.0+)?$)\d{1,2}(?:\.\d{1,2})?$/.test(percent ?? '');
+  return (way === undefined || way === '01') && fixed === undefined && percent === undefined;
+}
+
 export function readShop(text: string): ScannedShop | null {
   if (text.length > 2048 || /\p{C}/u.test(text)) return null;
   if (/^upi:\/\/pay\?[^#]+$/i.test(text)) return upi(text);
@@ -95,7 +104,7 @@ export function readShop(text: string): ScannedShop | null {
   if (!top || top.get('63') !== text.slice(-4) || !['11', '12', undefined].includes(top.get('01'))) return null;
   const accounts: { tag: string; gui: string; identifiers: string[] }[] = [];
   for (const [tag, data] of top) {
-    if (['00', '01', '52', '53', '54', '58', '59', '60', '61', '62', '63'].includes(tag)) continue;
+    if (['00', '01', '52', '53', '54', '58', '59', '60', '61', '62', '63'].includes(tag) || TIP.includes(tag)) continue;
     if (tag < '26' || tag > '51') return null;
     const parsed = account(data);
     if (!parsed) return null;
@@ -107,6 +116,7 @@ export function readShop(text: string): ScannedShop | null {
   if (!scheme || (scheme[0] === 'Pix' && primary.identifiers.length !== 1)) return null;
   // A till writes a new code for every bill, with its number and its price. Of the others only what stands on a sticker is read.
   if (
+    (TIP.some((tag) => top.has(tag)) && !(scheme[0] === 'QRIS' && tipReads(top))) ||
     (top.has('62') && (scheme[0] !== 'QRIS' || !fields(top.get('62') ?? ''))) ||
     (top.get('01') === '12' && !(scheme[0] === 'QRIS' && top.has('54')))
   )

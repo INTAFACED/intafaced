@@ -52,7 +52,7 @@ export function ShopPay({ engine, id, to, hold }: Props): JSX.Element {
 
 const Top = ({ title, press, words }: { title: string; press(): void; words: string }): JSX.Element => (
   <header>
-    <Letter of={title.replace(/^TEST /, '')} />
+    <Letter of={title.replace(/^Simulated /, '')} />
     <h2>{title}</h2>
     <button type="button" className="m-copy" onClick={press}>
       {words}
@@ -85,7 +85,7 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
           {codes.map((one) => (
             <div key={one.name}>
               <button type="button" className="py-hit" onClick={() => read(one.code)}>
-                <Letter of={one.name.replace(/^TEST /, '')} />
+                <Letter of={one.name.replace(/^Simulated /, '')} />
                 <span>
                   <b>{one.minor ? `${one.name} · ${rupiah(one.minor)}` : one.name}</b>
                   <small>{one.about}</small>
@@ -145,7 +145,7 @@ function Bill({ engine, code, to, hold, back }: BillProps): JSX.Element {
         <p role="status">
           {shop
             ? 'This bill has already been paid. Nothing left your account.'
-            : `${says?.name ? `The code says ${says.name}. ` : ''}Only made-up test shops can be paid so far. Nothing left your account.`}
+            : `${says?.name ? `The code says ${says.name}. ` : ''}Only simulated shops can be paid so far. Nothing left your account.`}
         </p>
       </>
     );
@@ -164,12 +164,12 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
       minor ? 10_000 : null,
     ),
     price = asked.is?.minor === minor && asked.is.currency === 'IDR' ? asked.is : null,
-    limits = price?.preview,
+    preview = price?.preview,
     costs = price ? fromMinor(price.debit) : null,
     has = useSpending(),
-    short = !!limits?.missing,
-    over = !!limits && !!costs && (cmp(costs, limits.nowLeft) > 0 || !!limits.leavesMs),
-    ready = !!price && !!limits && !busy && frozen === false && asked.lost === null && !short && !over;
+    short = !!preview?.missing,
+    over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
+    ready = !!price && !!preview && !busy && frozen === false && asked.lost === null && !short && !over;
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !price) return;
@@ -208,7 +208,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
           />
         </label>
       )}
-      {typed && !minor ? <p className="rk-note">Enter whole rupiah, like 45,000.</p> : null}
+      {typed && !minor ? <p className="rk-note">Enter whole rupiah.</p> : null}
       {minor ? (
         <dl className="py-sums">
           <div>
@@ -219,7 +219,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
           </div>
           <div>
             <dt>Rate</dt>
-            <dd>{limits ? `$1 = ${rupiah(limits.perDollar)}` : '…'}</dd>
+            <dd>{preview ? `$1 = ${rupiah(preview.perDollar)}` : '…'}</dd>
           </div>
           <div>
             <dt>Rounding</dt>
@@ -237,12 +237,12 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
       ) : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
-      {short ? <p className="rk-warn">Spending is {cash(fromMinor(limits.missing!))} short.</p> : null}
+      {short ? <p className="rk-warn">Spending is {cash(fromMinor(preview.missing!))} short.</p> : null}
       {!short && over ? (
         <p className="rk-warn">
-          {limits.leavesMs
+          {preview.leavesMs
             ? 'That’s more than can go to a new shop today.'
-            : `Only ${cash(limits.nowLeft)} more can leave Spending right now.`}
+            : `Only ${cash(preview.nowLeft)} more can leave Spending right now.`}
         </p>
       ) : null}
       {bad ? (

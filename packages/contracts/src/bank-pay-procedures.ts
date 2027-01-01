@@ -94,7 +94,8 @@ export const BANK_PAY_SAVE = defineProcedure({
 const dollars = z.string().regex(/^\d+(?:\.\d+)?$/);
 /** What a shop shows at its till. It is sent as it was scanned: who is paid and how much is read from it by the partner that pays. */
 const shopCode = z.string().regex(/^[\x20-\x7e]{20,512}$/);
-const sampleCode = '00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5915TEST Warung Dua6004UBUD6304A947';
+const sampleCode =
+  '00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004UBUD63047A7E';
 export const BANK_PAY_SHOP = defineProcedure({
   ...write,
   name: 'bank.bankPay.shop',
