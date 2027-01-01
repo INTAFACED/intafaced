@@ -1,6 +1,6 @@
-const m = await open('phone');
-await m.page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).first().click().catch(()=>{}); await m.page.waitForTimeout(1000);
-await m.page.goto('https://app.local-test.invalid/money'); await m.page.waitForTimeout(6000);
-print('MONEY', (await m.page.locator('body').innerText()).slice(0, 900));
-print(JSON.stringify(await kit.pressable(m.page)).slice(0, 900));
-await m.snap('money-name');
+const m = await open('phone'); const p = m.page;
+await p.getByRole('button', { name: 'Ask', exact: true }).click(); await p.waitForTimeout(3500);
+print((await p.getByRole('dialog').last().innerText().catch(async () => await p.locator('body').innerText())).slice(0, 700));
+const c = p.getByRole('button', { name: /Choose a name|Take another name|Change/ });
+print('name buttons', await c.count(), await c.allInnerTexts());
+await m.snap('ask-sheet');
