@@ -79,7 +79,7 @@ export interface AbroadPart {
   pay(id: string, said: AbroadSaid & { readonly shop: string }, price: AbroadPrice): Promise<void>;
   /** Null: there is no such payment. */
   look(id: string): Promise<AbroadPaid | null>;
-  /** The last ones that went out, the newest first. */
+  /** All that went out, the newest first. */
   lately(): Promise<readonly (AbroadPaid & { readonly id: string })[]>;
   codes(): Promise<readonly AbroadCode[]>;
 }
