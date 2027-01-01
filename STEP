@@ -1,3 +1,3 @@
-const s = String(await kit.pressable(page)); const i = s.indexOf('Scanner'); 
-const j = s.indexOf('"1h"', i);
-return { around: s.slice(s.lastIndexOf('Performance'), s.lastIndexOf('Performance')+100), scan: s.match(/button "[^"]*(scan|Scan|rule|Filter|Volume floor|\$1M)[^"]*"/g) }
+await page.mouse.click(783,658); await page.waitForTimeout(1500);
+await t.snap('m-scan-rules');
+const s = String(await kit.pressable(page)); const i=s.search(/RSI/); return { around: s.slice(Math.max(0,i-600), i+500) }
