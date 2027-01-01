@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: /^Take profit/ }).click();
-await page.waitForTimeout(1500);
-await t.snap('tp0');
-return { s: (await kit.squash(page.locator('[role=dialog]').last())).slice(0,900), p: (await kit.pressable(page)).slice(0,2500) };
+await page.getByRole('button', { name: '+ Add take profit' }).click();
+await page.waitForTimeout(800);
+const add = page.getByRole('button', { name: '+ Add take profit' });
+if (await add.count()) { await add.click(); await page.waitForTimeout(800); }
+const boxes = page.getByRole('textbox');
+return { n: await boxes.count(), names: await boxes.evaluateAll(e => e.map(x => x.getAttribute('aria-label') || x.labels?.[0]?.innerText || x.placeholder + '=' + x.value)), vals: await boxes.evaluateAll(e=>e.map(x=>x.value)), p: (await kit.pressable(page)).slice(0,2500) };
