@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: /^0xec31/ }).first().click(); await page.waitForTimeout(1500);
-const bs = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>!/^0x/.test(x)); print(bs.join(' | '));
-const go = page.getByRole('button', { name: /start copying|copy trader|follow them|copy/i }).last(); print('button', await go.innerText(), await go.isEnabled());
-await go.scrollIntoViewIfNeeded(); await t.snap('ec31-start');
+await page.getByRole('button', { name: 'Copy trader', exact: true }).last().click(); await page.waitForTimeout(2000);
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 200));
+const dlg = page.getByRole('dialog').last(); const where = (await dlg.count()) ? dlg : page.locator('body');
+print((await where.innerText()).replace(/\s+/g, ' ').slice(-1600));
+print((await where.getByRole('button').allInnerTexts()).join(' | ').slice(0, 500));
+await t.snap('copy-form');
