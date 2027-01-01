@@ -1,3 +1,9 @@
-const S = kit.wait; X.log = [];
-await page.goto('https://app.local-test.invalid/my/limits'); await S(3500); print((await X.text(page, 6000)).slice(0, 1800)); await t.snap('limits2');
-const b = await X.text(Q.page, 20000); print('PHONE ' + b.slice(-200)); await Q.snap('p-back2');
+const S = kit.wait; const v = Q.page; X.log = [];
+await page.getByRole('button', { name: 'Let payments go again', exact: true }).click(); await S(1500);
+await page.goto('https://app.local-test.invalid/uc/account'); await S(2500);
+await page.getByRole('button', { name: /^Freeze everything/ }).first().click(); await S(1000); await page.locator('input[type=password]:visible').last().fill(t.who.password); await S(400);
+await v.getByRole('button', { name: /^A day out of it/ }).last().click().catch(() => print('no limit row')); await S(800);
+await v.getByLabel('How much a day').last().fill('800'); await S(400); await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(3000);
+await X.hold(v, /^Hold to set it/); await S(6000); print('waits: ' + await v.getByRole('button', { name: 'Stop it', exact: true }).count());
+await X.hold(page, /Hold to freeze/); await S(4000); print('FROZEN ' + (await X.text(page, 400))); await t.snap('frozen');
+await S(3000); print('PHONE ' + v.url() + ' ' + (await X.text(v, 20000)).slice(0, 500)); await Q.snap('p-frozen');
