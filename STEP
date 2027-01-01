@@ -1,3 +1,2 @@
-const { execFileSync } = await import('node:child_process'), fs = await import('node:fs');
-print(execFileSync('tail', ['-c', '900', '/tmp/iphone-hand/hand.log']).toString()); print(fs.existsSync('/tmp/iphone-hand/wish.json') ? 'wish not taken' : 'taken', pw.join(','));
-await Promise.race([S('23-now'), nap(15000)]);
+const { execFileSync } = await import('node:child_process');
+print(execFileSync('sh', ['-c', 'ps aux | grep -i "xcodebuild\\|Hand-Runner\\|HandUITests" | grep -v grep | cut -c1-170; uptime']).toString());
