@@ -1,3 +1,7 @@
-const inputs = await page.locator('input, textarea').evaluateAll(els => els.map(e => [e.getAttribute('aria-label'), e.placeholder, e.name, e.value, e.closest('label')?.innerText]));
-print(inputs);
-const all = await kit.pressable(page); print(String(all).slice(String(all).indexOf('tab "Pay"')-50));
+await page.getByPlaceholder('0x…').fill('0x1111111111111111111111111111111111111111');
+const amt = page.locator('input[placeholder="0"]').first();
+await amt.fill('60');
+await page.getByPlaceholder('Dinner on Friday').fill('cleaner');
+await page.waitForTimeout(1500);
+await t.snap('toaddress-filled');
+const all = String(await kit.pressable(page)); print(all.slice(all.indexOf('tab "People"')));
