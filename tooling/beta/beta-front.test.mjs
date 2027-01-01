@@ -1348,6 +1348,10 @@ test('while the beta updates, or after it was refused, a page load gets the hold
       const page = await h.ask('/money', { method: 'GET', headers: { accept: 'text/html', ...accessCookie('alice@gmail.com') } });
       assert.equal(page.status, 503, state);
       assert.ok(page.text.includes(title), state);
+      if (state === 'updating') {
+        const call = await h.ask('/api/identity/trpc/auth.refresh', { body: {}, headers: accessCookie('alice@gmail.com') });
+        assert.deepEqual([call.status, JSON.parse(call.text).sent], [503, false], 'a page that is open is told that nothing went out');
+      }
       assert.equal(h.seen.length, 0, state);
     } finally {
       h.close();
