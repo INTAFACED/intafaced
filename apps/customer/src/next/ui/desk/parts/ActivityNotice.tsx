@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { still } from '../../../base/known';
+import { useUnseen } from '../../../base/use-live';
 import type { Live } from '../../../plug';
 import type { Alerts } from '../../../plug/markets.ts';
 import { base, price, useFeed, usePlug, useShell } from '../core';
@@ -41,8 +42,8 @@ export function ActivityNotice() {
   const volume = sound.on ? sound.volume : 0;
   useAlertSoundOpens(volume > 0);
   // A hidden page rests. As long as an alert could ring here, it goes on reading those.
-  const alerts = useFeed<Pick<Alerts, 'list'>>(p.daily?.alerts ?? NOALERTS),
-    scans = useFeed(p.scanAlerts ?? NOSCANS),
+  const alerts = useUnseen<Pick<Alerts, 'list'>>(p.daily?.alerts ?? NOALERTS),
+    scans = useUnseen(p.scanAlerts ?? NOSCANS),
     waits =
       p.mode !== 'watching' &&
       volume > 0 &&

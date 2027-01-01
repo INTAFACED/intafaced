@@ -23,7 +23,7 @@ export default {
     'The number it judges is the chart’s number for the same candle.',
     'One ring is heard once, in one tab.',
   ],
-  note: 'All but a price are a `watch`; funding, liquidation and whale are older, refused on an exchange.',
+  note: 'All but a price are a `watch`; funding, liquidation and whale are older, refused here.',
   reads: ['price', 'setup'],
   changes: ['alert', 'message'],
   rooms: ['alerts'],
