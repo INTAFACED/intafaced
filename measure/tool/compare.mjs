@@ -2060,13 +2060,21 @@ function exact({
     if (v.fillUnverified) inc(counts, 'unknownFilled');
     else {
       check('standingSize', v.amount, v.filled + ord.sz);
-      if (ord.timestamp > oldestFill)
-        check(
-          'orderFilled',
-          v.filled,
-          o.allFills.filter((f) => String(f.oid) === ord.oid).reduce((n, f) => n + dec(f.sz), 0n),
-        );
-      else if (v.filled !== 0n) inc(counts, 'orderFilledNoSecondSource');
+      if (ord.timestamp > oldestFill) {
+        // The list of orders and the list of trades are two messages of one save. A trade in between is in the later one alone, so what the order says is
+        // all of its trades up to one of those, and nothing else: each trade from before the save has to be in it.
+        const own = o.allFills.filter((f) => String(f.oid) === ord.oid).sort((x, y) => x.time - y.time || x.tid - y.tid);
+        const sum = own.filter((f) => f.time < record.wsStartedAtMs).reduce((n, f) => n + dec(f.sz), 0n);
+        let all = sum,
+          met = sum === v.filled;
+        for (const f of own)
+          if (f.time >= record.wsStartedAtMs) {
+            all += dec(f.sz);
+            met ||= all === v.filled;
+          }
+        if (met && all !== v.filled) inc(counts, 'orderFilledBetween');
+        check('orderFilled', v.filled, met ? v.filled : all);
+      } else if (v.filled !== 0n) inc(counts, 'orderFilledNoSecondSource');
     }
     check('orderSide', v.side, ord.side);
     check('heldExit', !!v.waitsForEntry, ord.isWaitingChild);
