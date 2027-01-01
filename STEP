@@ -1,6 +1,7 @@
-globalThis.breakIt = false;
-await cdp.send('Fetch.disable').catch(e=>globalThis.log.push(e.message)); 
-await page.getByRole('button', { name: 'Savings' }).first().click();
-await page.waitForTimeout(8000);
-await t.snap('57-savings-read-again');
-return [(await page.locator('body').innerText()).slice(-900)];
+await page.reload(); await page.waitForTimeout(6000);
+await t.go('/money'); await page.waitForTimeout(4000);
+await t.snap('58-money-reloaded');
+await page.getByRole('button', { name: /^Savings/ }).first().click();
+await page.waitForTimeout(5000);
+await t.snap('59-savings-reloaded');
+return [(await page.locator('body').innerText()).slice(-1200), await kit.pressable(page).then(s=>s.slice(-300))];
