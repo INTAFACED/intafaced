@@ -388,6 +388,12 @@ it('fills the wallet from Trading for a sale, and offers no card that draws on a
   ]);
   expect(host.textContent).toContain('on its way from Trading');
   expect(button('Move $4.50 from Trading')).toBeUndefined();
+  // It hasn't left as long as they haven't signed it.
+  await turn([
+    { id: 'm', asset: 'USDC', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'needs you', arrives: '3.5' } as Partial<Move>,
+  ]);
+  expect(host.textContent).toContain('Your transfer from Trading waits for you.');
+  expect(host.textContent).not.toContain('on its way');
   // It landed, and the wallet stands there as it was read before.
   await turn([]);
   expect(bring).toHaveBeenLastCalledWith(null);

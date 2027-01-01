@@ -153,6 +153,7 @@ export const SENTENCES = {
     '{now}, {missing} short': '{now}, faltan {missing}',
     'Your money is on its way from Trading. You can pay as soon as it’s here.':
       'Tu dinero viene en camino desde Trading. Podés pagar apenas llegue.',
+    'Your transfer from Trading waits for you.': 'Tu transferencia desde Trading te espera.',
     'View transfer': 'Ver transferencia',
     'Checking your wallet…': 'Comprobando tu billetera…',
     'Checking Trading…': 'Comprobando Trading…',
