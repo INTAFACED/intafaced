@@ -1,7 +1,13 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
+const inp=await q.evaluate(()=>[...document.querySelectorAll('input')].map(e=>e.type+'|'+(e.getAttribute('aria-label')||'')+'|'+e.placeholder));
+await q.getByRole('textbox').filter({hasText:''}).last().waitFor({timeout:1000}).catch(()=>{});
+const four=q.locator('input[type=text], input:not([type])').last(); await four.fill('1111'); 
+await q.getByRole('checkbox').first().check(); await q.waitForTimeout(3000);
+await lap.snap('g-review2');
 const b=q.getByRole('button',{name:'Hold to send $15.00'}); const box=await b.boundingBox();
+if (await b.isDisabled()) return ['still off', inp];
 await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2000); await q.mouse.up();
 const t0=Date.now(); const out=[];
-const read=async()=>{ const x=(await q.locator('body').innerText()); const pick=(re,n)=>{const m=x.match(re); return m?m[0].replace(/\n+/g,' '):'-';}; return ((Date.now()-t0)/1000).toFixed(1)+'s | '+pick(/Everything you have\n+\$[\d,.]+/)+' | '+pick(/Month by month[\s\S]{0,330}?Tax reports/); };
-for (const s of [1.5,6,12,25,45]) { await q.waitForTimeout(Math.max(0,s*1000-(Date.now()-t0))); out.push(await read()); if(s===1.5) await lap.snap('g-month1'); if(s===45) await lap.snap('g-month45'); }
-return out.join('\n');
+const read=async()=>{ const x=(await q.locator('body').innerText()); const pick=(re)=>{const m=x.match(re); return m?m[0].replace(/\n+/g,' '):'-';}; return ((Date.now()-t0)/1000).toFixed(1)+'s | '+pick(/Everything you have\n+\$[\d,.]+/)+' | '+pick(/Month by month[\s\S]{0,360}?Tax reports/); };
+for (const s of [1,5,11,25,45]) { await q.waitForTimeout(Math.max(0,s*1000-(Date.now()-t0))); out.push(await read()); if(s===1) await lap.snap('g-month1'); if(s===5) await lap.snap('g-month5'); if(s===45) await lap.snap('g-month45'); }
+return [inp.join('; '), ...out].join('\n');
