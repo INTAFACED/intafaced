@@ -172,6 +172,18 @@ test('a sum that came from closed parts says that no trade ended in full', () =>
   expect(box.textContent).not.toContain('yet');
 });
 
+// Catches: "No trade has ended in full yet" over two trades that a copy closed (#22497).
+test('what a copy closed is said to be the copy’s, and the count beside own trades says whose it is', () => {
+  const copied = { ...day(0, '-28.1'), closed: '-24.39', ideas: '-24.39', fees: '-3.71', lost: 0 },
+    lead = () => box.querySelector('.lead-in')?.textContent;
+  read([copied]);
+  expect(lead()).toContain('−$28.10');
+  expect(lead()).toContain('Closed by your ideas and copies');
+  expect(lead()).not.toContain('No trade');
+  read([{ ...copied, closed: '-19.39', won: 1 }], [partial<Trade>({ id: 'own', closedAt: noon(0), result: '5' })]);
+  expect(lead()).toContain('Your own trades1 won0 lost');
+});
+
 // Catches: <Activity> re-show or sort change shrinking MarketsList back to 14 rows and clamping saved scroll position.
 test('phone MarketsList expands 14 -> 40 on first mount and never shrinks back to 14 on Activity re-show or sort change', () => {
   const frames: FrameRequestCallback[] = [];
