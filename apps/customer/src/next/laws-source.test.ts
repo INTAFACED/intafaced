@@ -13422,6 +13422,7 @@ ui/rooms/pay/invoice.tsx
   .savings → savings
   =changed → changed
   =lacks → sub#0:costs | sub#1:has
+  =me → used
   =partner → preview.wallet
   =ready → lost
   =similar → due
