@@ -1,6 +1,15 @@
-await page.goto(new URL('/activity', page.url()).href);
-await page.waitForTimeout(4000);
-const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-print(page.url(), text.slice(0, 1500));
-await t.snap('activity');
-const hits = text.match(/[^.]*The price (is|was)[^“]{0,30}/g); print('hits', hits);
+const dig = async (p, name) => {
+  const text = (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+  print(name, p.url(), JSON.stringify(text.match(/.{0,70}The price (is|was).{0,25}/g)));
+};
+await t.ask('what happened while I was away');
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+await dig(page, 'search'); await t.snap('away');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.go('/activity').catch((e) => print(kit.why(e))); await page.waitForTimeout(3000);
+await dig(page, 'activity'); await t.snap('act');
+await page.getByRole('button', { name: /^Your account/ }).first().click().catch((e) => print(kit.why(e))); await page.waitForTimeout(2000);
+await dig(page, 'you'); await t.snap('you');
+print((await kit.pressable(page)).slice(0, 900));
+const r = await page.evaluate(async () => { const all = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /notify/.test(n)); return [...new Set(all.map((n) => n.split('?')[0]))]; });
+print(r);
