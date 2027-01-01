@@ -9167,7 +9167,6 @@ ui/glass/home.tsx
   =amount → add#0:open
   =at → result
   =beside → max#0:BESIDE | max#1:asideHigh
-  =fit → max·3
   =gone → size
   =happened → plain#0:words
   =k → borrowed.cents | borrowed
