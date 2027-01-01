@@ -1,2 +1,3 @@
 const show = (a) => JSON.stringify(a.map((x) => [x.kind, x.title, (x.quiet?.body ?? x.body).replace(/^TEST.*?sent\. /, ''), x.tag]));
-print('so far: ' + show(kit.phone()));
+await page.waitForTimeout(500); print('SOL row: ' + await page.evaluate(() => [...document.querySelectorAll('tr,[role=row],.row')].map((e) => e.innerText.replace(/\n+/g, ' ')).filter((x) => /SOL/.test(x) && /Long/.test(x)).join(' || ').slice(0, 300)));
+print('so far: ' + show(kit.phone().slice(2)));
