@@ -1,1 +1,1 @@
-const p=W.page; await at2(p,'/uc/account',2000); await press(p,/^Add a passkey/,false); await kit.wait(1500); print('F',await side(p,700)); print(await p.locator('.y-form button').allInnerTexts());
+const p=W.page; await p.getByRole('textbox', { name: 'Call it' }).fill('My laptop'); await press(p, 'Make my passkey'); await kit.wait(3000); print('1', await side(p)); const b=await p.locator('.y-form button').allInnerTexts(); print(b); const pw = p.locator('.y-form input[type=password]'); print(await pw.count(), W.who.password?'has':'no'); 
