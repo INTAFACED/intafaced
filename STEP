@@ -1,0 +1,5 @@
+await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(6000);
+print(page.url(), (await page.locator('main, body').last().innerText()).replace(/\s+/g,' ').slice(0,2500));
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(0,1500));
+print((await page.getByRole('textbox').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')||e.placeholder))).join(' | '));
+await t.snap('follow');
