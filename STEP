@@ -1,9 +1,2 @@
-const fs = process.getBuiltinModule('fs'), cp = process.getBuiltinModule('child_process'), path = process.getBuiltinModule('path');
-const pid = Number(cp.execFileSync('pgrep', ['-f', 'crates/svc-bank/dist/svc-bank'], { encoding: 'utf8' }).trim().split('\n').at(-1));
-const env = Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
-print(pid, env.HTTP_PORT, env.HTTP_HOST, env.APP_ENV, env.NODE_ENV, env.LOCAL_STACK_STATE ? 'state' : 'no state', Object.keys(env).filter((k) => /RAIL|PARTNER_WRITES|BANK_TEST/.test(k)).join(' '));
-print(cp.execFileSync('bash', ['-c', "pgrep -af 'serve-test|pretend' | cut -c1-160; ls $0/data | head -40", env.LOCAL_STACK_STATE || '/tmp'], { encoding: 'utf8' }));
-const got = []; const on = async (r) => { if (/bankPay/.test(r.url())) got.push(r.status() + ' ' + r.url().slice(-120) + ' ' + (await r.text().catch(() => '?')).slice(0, 400)); };
-page.on('response', on);
-await page.goto(new URL('/my/till', page.url()).href); await kit.wait(6000); print('TILL', got.join('\n'));
-got.length = 0; await page.goto(new URL('/my/pay/shop', page.url()).href); await kit.wait(6000); print('SHOP', got.join('\n')); page.off('response', on);
+const fs2 = process.getBuiltinModule('fs'), cp2 = process.getBuiltinModule('child_process'), st = '/home/runner/work/_temp/stack-state';
+print(cp2.execFileSync('bash', ['-c', `ls ${st}/logs | tr '\\n' ' '; tail -c 1500 ${st}/logs/test-transfer-bank*; grep -i "partner\\|bankPay" ${st}/logs/bank*.log | tail -5 | cut -c1-600; ss -ltnp | grep -E "175(09|27)"`], { encoding: 'utf8' }));
