@@ -1,7 +1,11 @@
-t = await home('phone');
-await t.go('/home');
-try { print('SEARCH', await t.ask('what needs me')); await t.snap('phone-search'); } catch(e){print(String(e).slice(0,300))}
-t = await home('laptop');
+t = await home('laptop'); const p=t.page;
+const tx=async(s)=>(await p.locator(s).last().innerText()).replace(/\s+/g,' ').slice(0,1100);
 await t.go('/money');
-print(JSON.stringify(await t.page.getByRole('region').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')))));
-print(JSON.stringify(await t.page.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>x.innerText.replace(/\s+/g,' ').slice(0,40)))));
+const ta=p.getByRole('button',{name:/^Try again$/}); if(await ta.count()) print('TRY', (await ta.first().locator('xpath=ancestor::section[1]').innerText().catch(()=>'?')).slice(0,300));
+await p.getByRole('button',{name:/^Pay somebody/}).first().click(); await p.waitForTimeout(1500); await t.snap('lap-pay-open'); print('PAY',p.url(), await p.getByRole('dialog').count() ? await tx('[role=dialog]') : await p.getByRole('region',{name:'Pay somebody'}).innerText());
+print(JSON.stringify(await p.getByRole('textbox').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>x.getAttribute('aria-label')||x.placeholder))));
+await p.keyboard.press('Escape'); await t.go('/money');
+await p.getByRole('button',{name:/^Savings/}).first().click(); await p.waitForTimeout(2000); await t.snap('lap-save-open'); print('SAVE',p.url(), await p.getByRole('dialog').count() ? await tx('[role=dialog]') : await p.getByRole('region',{name:'Savings'}).innerText());
+print(JSON.stringify(await p.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>x.innerText.replace(/\s+/g,' ').slice(0,40)).slice(-40))));
+await p.keyboard.press('Escape');
+await t.go('/notifications'); await p.waitForTimeout(1500); await t.snap('lap-alerts'); print('ALERTS',p.url(), await tx('main'));
