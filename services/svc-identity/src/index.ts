@@ -190,6 +190,7 @@ import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
 import { accountPause, bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
+import { openAccount, registerOpenAccountRead } from './open-account-read.js';
 import { registerSelfFreezeRead } from './self-freeze-read.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
@@ -1262,6 +1263,13 @@ registerBankFreezes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
   read: (userId) => bankFreezes(sql, userId),
+});
+
+registerOpenAccountRead(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  s2s: doorS2s,
+  read: (userId) => openAccount(sql, userId),
 });
 
 registerSelfFreezeRead(app, {
