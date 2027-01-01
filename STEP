@@ -1,11 +1,13 @@
-print(await t.long('BTC', 1000)); print(await t.close('BTC'));
-const seen = new Set(); page.on('request', r => { const u = new URL(r.url()); if (/api|trpc|venue|ledger|svc/.test(u.href) && r.resourceType()!=='script') seen.add(r.method()+' '+u.pathname.slice(0,110)); });
-const ask = async (w) => { await t.ask(w); const out=[]; for (let i=0;i<8;i++){ const x = await page.evaluate(()=>[...document.querySelectorAll('.inkbody,[role=status]')].map(e=>e.innerText.replace(/\s+/g,' ').slice(0,260)).filter(Boolean)); const s=JSON.stringify(x); if(out.at(-1)!==s) out.push(s); await page.waitForTimeout(700);} return out; };
-const at = new URL(page.url()).origin;
-await page.goto(at + '/desk'); await page.waitForTimeout(2500);
-print('DESK30', await ask('how much did I make in the last 30 days')); await t.snap('desk-30');
-await page.goto(at + '/desk'); await page.waitForTimeout(2000);
-print('DESK7', await ask('how much did I make in the last 7 days'));
-await page.goto(at + '/'); await page.waitForTimeout(2500);
-print('HOME30', await ask('how much did I make in the last 30 days')); await t.snap('home-30');
-print('REQ', [...seen]);
+const at = new URL(page.url()).origin, M='how much did I make in the last 30 days', W='how much did I make in the last 7 days';
+const fresh = async (p) => { await page.goto(at + p); await page.waitForTimeout(2000); };
+await fresh('/desk'); print('DESK30', await t.ask(M)); await t.snap('desk-30b');
+await fresh('/desk'); print('DESK7', await t.ask(W));
+await fresh('/desk'); print('DESKBESTWEEK', await t.ask('what was my best week'));
+await fresh('/'); print('HOME30', await t.ask(M)); await t.snap('home-30b');
+await fresh('/'); print('HOME7', await t.ask(W));
+try { const h = await t.holdBack('venue/account-history', { fail: 503 });
+await fresh('/desk'); print('FAIL DESK30', await t.ask(M)); await t.snap('desk-30-fail');
+print('FAIL DESK7', await t.ask(W));
+await fresh('/'); print('FAIL HOME30', await t.ask(M));
+print('FAIL HOME7', await t.ask(W));
+print(await h.letGo()); } catch (e) { print('ERR', String(e).slice(0,900)); }
