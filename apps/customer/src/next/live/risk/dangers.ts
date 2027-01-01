@@ -26,6 +26,7 @@ import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
 import { owedTo } from '../../base/owed-to';
+import { clearOfEnd } from '../../base/cover';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
 import { stopNoun } from '../../base/stop-words';
@@ -97,13 +98,22 @@ export function shield({ account, equity }: Pick<Around, 'account' | 'equity'>, 
   return wrong ? null : { do: 'protect', market: one.symbol, stop: at, target: 'keep' };
 }
 
-/** What makes a trade safe: the stop it has already, for all of it, where that covers a part and stands at one price. Otherwise a new one is offered. */
+/**
+ * What makes a trade safe: the stop it has already, for all of it, where that covers a part and stands at one price. One that the liquidation comes before moves
+ * only as far as it must, because how much room the trade gets is the person's own plan. Otherwise a new one is offered.
+ */
 function mend(
   around: Pick<Around, 'account' | 'equity' | 'fills'>,
   one: VenuePosition,
   cover: Cover = coverOf(one, around.account, around.fills),
 ): Draft | null {
   const { kind, not, price } = cover;
+  const market = marketOf(around.account, one.symbol);
+  if (not?.worth === 'late' && market && one.markPrice) {
+    const liquidation = one.liquidationPrice.known ? one.liquidationPrice.value : null;
+    const stop = clearOfEnd({ side: one.side, liquidation, mark: one.markPrice }, (near) => priceStepOf(market, near));
+    if (stop !== null) return { do: 'protect', market: one.symbol, stop, target: 'keep' };
+  }
   const stops = exitsOf(one, around.account).filter(({ by }) => by === 'stop');
   return kind === 'part' && not === null && price !== null && stops.every((x) => compare(dec(x.price) ?? ZERO, dec(price) ?? ZERO) === 0)
     ? { do: 'protect', market: one.symbol, stop: price, target: 'keep' }

@@ -3784,6 +3784,7 @@ live/risk/dangers.ts
   .fell → by
   .fix → one
   .lost → change
+  .mark → markPrice
   .size → size
   .words → lost
   : # of → sub#0:size | sub#1:covered
@@ -3794,6 +3795,7 @@ live/risk/dangers.ts
   =covered → covers
   =end → liquidationPrice.value | liquidationPrice
   =exits → worth
+  =liquidation → liquidationPrice.value | liquidationPrice
   =loss → cost
   =mark → markPrice ×3
   =near → add#0:mark
@@ -7339,7 +7341,6 @@ ui/desk/parts/Snapshot.tsx
   className=<span → change24h
   vs # NY# → move
 ui/desk/parts/StopClears.tsx
-  =late → stop.trigger | stop
   to # → stop
 ui/desk/parts/StopKeys.tsx
   .stop → price

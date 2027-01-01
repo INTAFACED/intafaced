@@ -84,6 +84,13 @@ function rungsOf(d: Extract<Held['draft'], { do: 'ladder' }>, { rungs }: Held['p
   return near === 'from' ? marks : marks.reverse();
 }
 
+/** What `endSays` says, short enough for a line's name. */
+const LINE: Record<NonNullable<ReturnType<typeof endSays>>, string> = {
+  'Below liq. price': 'below liq.',
+  'Above liq. price': 'above liq.',
+  'Too close to liq. price': 'at liq.',
+  'Close to liq. price': 'near liq.',
+};
 export function marksOf(m: Mine): Mark[] {
   const out: Mark[] = [];
   const p = m.position;
@@ -117,7 +124,7 @@ export function marksOf(m: Mine): Mark[] {
       const name = !sure
         ? `${word}?`
         : {
-            armed: ends ? `${word} ${ends.toLowerCase().replace(' price', '')}` : word,
+            armed: ends ? `${word} ${LINE[ends]}` : word,
             waiting: `${word} waits`,
             asked: `${word} sent`,
             lost: `${word} lost`,
