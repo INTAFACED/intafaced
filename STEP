@@ -1,0 +1,50 @@
+// TEST: a frozen account on the practice exchange, whose page is told that neither the wallet nor our service signs a close there.
+const me = await kit.another('laptop', 'frozen');
+print(await me.long('ETH', 1000, { limit: 1000, stop: false }).catch((e) => `limit: ${kit.why(e)}`));
+print(await me.long('ETH', 1000, { stop: false }));
+const closed = await me.page.evaluate(
+  (body) => fetch('/api/identity/trpc/auth.login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then((r) => r.json()).then((r) => fetch('/api/identity/trpc/account.compromised.start', { method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${r.result.data.accessToken}` }, body: JSON.stringify({ password: body.password }) }))
+    .then((r) => r.status),
+  { identifier: me.who.email, password: me.who.password });
+print(`freeze answered ${closed}`);
+const quiet = async (route) => {
+  const url = new URL(route.request().url());
+  const answer = await kit.askedFor(route.request());
+  let body = String(answer.body);
+  if (/"ownerSignsCloses":true/.test(body)) body = body.replaceAll('"ownerSignsCloses":true', '"ownerSignsCloses":false').replaceAll('"serviceSignsCloses":true', '"serviceSignsCloses":false');
+  return route.fulfill({ ...answer, body: answer.body.equals?.(Buffer.from(body)) ? answer.body : body });
+};
+const is = (url) => /\/venue\/status|\/together/.test(url.pathname);
+for (const size of ['phone', 'laptop']) for (const lang of size === 'phone' ? ['es'] : ['es', 'en']) {
+  const t = await kit.openTester({ size, shotName: (x) => `${size}-${lang}-${x}.webp` });
+  t.user = me.user;
+  await t.ctx.addInitScript((l) => localStorage.setItem('if.speech', l), lang);
+  await t.page.route(is, quiet);
+  print(`${size} ${lang} in: ${await kit.comeIn(t, me.who)}`);
+  const p = t.page;
+  await p.goto(`${kit.PUBLIC}${size === 'phone' ? '/coin/ETH' : '/trade/futures?symbol=ETH-PERP'}`);
+  await t.settle(); await kit.wait(3000);
+  await t.snap('before');
+  print(`${size} ${lang}: ${await kit.pressable(p)}`);
+  const half = p.getByRole('button', { name: /^(Close half|Cerrar (la )?mitad|Half|Mitad)/i }).filter({ visible: true }).first();
+  if (await kit.vis(half)) {
+    await half.click(); await kit.wait(4000);
+    await t.snap('half');
+    const d = p.getByRole('dialog').last();
+    print(`${size} ${lang} half: ${(await kit.squash((await d.count()) ? d : p.locator('body'))).slice(0, 1500)} || ${await kit.pressable(p)}`);
+  }
+  await p.keyboard.press('Escape'); await kit.wait(500);
+  if (size === 'laptop') {
+    const tab = p.getByRole('tab', { name: /^(Open orders|Órdenes)/ }).or(p.getByRole('button', { name: /^(Open orders|Órdenes abiertas)/ })).filter({ visible: true }).first();
+    if (await kit.vis(tab)) await tab.click();
+    await kit.wait(800);
+    const c = p.getByRole('button', { name: /^(Cancel|Cancelar)/ }).filter({ visible: true }).first();
+    if (await kit.vis(c)) { await c.click(); await kit.wait(3000); }
+    await t.snap('cancel');
+    print(`${size} ${lang} cancel: ${((await kit.squash(p.locator('body'))).match(/.{0,80}(frozen|bloqueada).{0,160}/g) ?? ['no refusal']).join(' | ')}`);
+  }
+  await t.ctx.close();
+}
+print(await me.book());
