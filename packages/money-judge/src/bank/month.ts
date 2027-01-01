@@ -9,7 +9,7 @@ import postgres from 'postgres';
 import { A_DAY, GONE } from './allowance.js';
 import { settles, type BankDay, type BankDayOptions } from './day.js';
 import { amountOf, Look, OURS } from './look.js';
-import { dollars, Somebody, type Card } from './people.js';
+import { dollars, strangers, type Card, type Somebody } from './people.js';
 import { Paydays } from './paydays.js';
 import { Shops } from './shops.js';
 import { DAY_MS, fewest, pause, Story } from './story.js';
@@ -107,17 +107,23 @@ class Town {
   async begins(): Promise<void> {
     const { story, paydays } = this;
     story.calm = true;
-    await each(story.people, this.options.busy, (who) =>
+    // Three at once: what happens when many open a card at the same moment is a scene of its own.
+    await each(story.people, 3, (who) =>
       this.as(`${who.name} begins`, async (dice) => {
         await story.at.remembers(who.id, who.wallet, 0n);
         await story.funds(who, BigInt(dice.whole(150, 2_500)) * 100n);
         await story.issues(who, undefined, BigInt(dice.one([5_000, 20_000, 60_000])));
         await paydays.wants(who);
+      }),
+    );
+    // Only then the bank knows that their money lies here, and not before.
+    await story.keeps();
+    await each(story.people, this.options.busy, (who) =>
+      this.as(`${who.name} looks around`, async () => {
+        await story.findsSpace(who);
         await story.saves(who, 'us');
       }),
     );
-    await story.keeps();
-    await each(story.people, this.options.busy, (who) => story.findsSpace(who));
     await each(this.shops.owners, this.options.busy, async (owner) => {
       if (!(await this.shops.opens(owner))) story.wrong('6 settles', `${owner.name} can't open a shop`);
     });
@@ -583,12 +589,10 @@ export async function playMonth(options: MonthOptions): Promise<Month> {
   const began = performance.now();
   const { seed, days } = options;
   const dice = new TownDice(`town ${seed}`);
-  const somebody = (name: string, i: number): Somebody =>
-    new Somebody(randomUUID(), name, `0x${String(seed).padStart(34, '0')}${i.toString(16).padStart(4, '0')}0a`);
-  const people = [
-    ...Array.from({ length: options.people }, (_, i) => somebody(`p${i + 1}`, i)),
-    ...Array.from({ length: options.shops }, (_, i) => somebody(`s${i + 1}`, options.people + i)),
-  ];
+  const people = strangers(seed, [
+    ...Array.from({ length: options.people }, (_, i) => `p${i + 1}`),
+    ...Array.from({ length: options.shops }, (_, i) => `s${i + 1}`),
+  ]);
   const story = new Story(seed, dice, people);
   story.live = options.live ?? null;
   const look = new Look(story);
