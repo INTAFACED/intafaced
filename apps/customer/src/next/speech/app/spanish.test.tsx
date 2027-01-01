@@ -53,7 +53,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bliquidat/i, /\bliquid/i],
     ],
     time =
-      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
     book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b/i,
     wrong = rows.filter(({ en: whole, es: said }) => {

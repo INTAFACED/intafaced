@@ -19,6 +19,7 @@ import phone from './phone.ts';
 import rest from './rest.ts';
 import screens from './screens.ts';
 import search from './search.ts';
+import sending from './sending.ts';
 import sent from './sent.ts';
 import shared from './shared.ts';
 import wallet from './wallet.ts';
@@ -44,6 +45,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...rest,
   ...screens,
   ...search,
+  ...sending,
   ...sent,
   ...shared,
   ...wallet,
