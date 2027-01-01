@@ -1,6 +1,1 @@
-await t.page.keyboard.press('Escape');
-const b = await t.page.locator('canvas').first().boundingBox();
-const point = async (fy, name) => { await t.page.mouse.move(b.x + b.width * 0.35, b.y + b.height * 0.5); await t.page.mouse.move(b.x + b.width * 0.55, b.y + b.height * fy, { steps: 12 }); await t.page.waitForTimeout(1500); await t.snap(name); print(name, (await t.page.locator('.atPointer').first().innerText().catch(() => 'none')).replace(/\n/g, ' | ')); };
-await point(0.25, 'point-above'); await point(0.72, 'point-below');
-print('popovers', await t.page.locator(':popover-open').count(), 'dialogs', await t.page.getByRole('dialog').count());
-print('hover', await hover()); await point(0.25, 'again-above'); await point(0.72, 'again-below');
+print('alive', t.page.url());
