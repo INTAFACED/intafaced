@@ -1,0 +1,6 @@
+await t.both('/money');
+await t.go('/money');
+await page.waitForTimeout(4000);
+await t.snap('ask');
+print(await page.locator('.m-referral').innerText().catch((e) => 'NO CARD ' + String(e).slice(0, 200)));
+print(await page.locator('.costs').innerText().catch(() => 'no costs'));
