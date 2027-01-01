@@ -51,8 +51,8 @@ describe('SqlSpotConditionalStore on Postgres (trade.user_venue_spot_conditional
   it('hands out what a stop left behind until its person was told, and nothing of one that failed before that was kept', async () => {
     const at = new Date('2026-12-01T00:00:00.000Z');
     const [left, old] = [
-      await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d1', 'sl-left', { status: 'firing' })),
-      await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d2', 'sl-old', { status: 'firing' })),
+      await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000f1', 'sl-left', { status: 'firing' })),
+      await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000f2', 'sl-old', { status: 'firing' })),
     ];
     expect(await store.move(left.id, 'firing', 'failed', at, { failure: 'TEST', unprotected: a('0.600000000000000001') })).toBe(true);
     expect(await store.move(old.id, 'firing', 'failed', at, { failure: 'TEST' })).toBe(true);
@@ -61,6 +61,15 @@ describe('SqlSpotConditionalStore on Postgres (trade.user_venue_spot_conditional
     ]);
     await store.markTold(left.id, at);
     expect(await store.untoldFailures()).toEqual([]);
+    // Once told, or with nothing left behind, an ended stop never changes again.
+    for (const [id, set] of [
+      [left.id, db!.sql`told_at = now()`],
+      [left.id, db!.sql`unprotected = 1`],
+      [old.id, db!.sql`told_at = now()`],
+    ] as const)
+      await expect(db!.sql`UPDATE trade.user_venue_spot_conditionals SET ${set} WHERE id = ${id}`).rejects.toThrow(
+        'only a live order changes',
+      );
   });
 
   it('a claim made on a stop’s old prices does not win once the person changed them', async () => {

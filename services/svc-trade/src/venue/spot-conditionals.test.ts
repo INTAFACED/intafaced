@@ -727,6 +727,44 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect([...told]).toEqual(['open: 1 -USDC at 95']);
     });
 
+    // Catches: the rest of a stop offered in a size that the exchange never takes, again and again and without a word.
+    it('sells the rest in whole steps after a buyer took an uneven part, and is done with what is less than one', async () => {
+      const venue = await door.venue();
+      const markets = venue.markets.bind(venue);
+      const steps = vi.spyOn(venue, 'markets').mockImplementation(async (who) => {
+        const read = await markets(who);
+        return { ...read, value: read.value.map((one) => (one.symbol === SYM ? { ...one, lotSize: a('0.5') } : one)) };
+      });
+      // They hold a little more than the stop covers, so what they hold does not set the size.
+      const row = await stopFor('9.5');
+      await buyers('4.3', '94');
+      await printAt('94');
+      await pass();
+      await buyers('20', '93');
+      for (const ms of [15_000, 30_000, 45_000]) {
+        later(ms);
+        await pass();
+      }
+      steps.mockRestore();
+      expect(await sales()).toEqual([
+        { key: 'first', filled: a('4.2') }, // The print itself took 0.1 of the 4.3.
+        { key: 'try:2', filled: a('5') },
+      ]);
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+    });
+
+    it('ends at once when the exchange turns the order itself away before it is sent', async () => {
+      const row = await stopFor('10');
+      await buyers('20', '94');
+      await printAt('94');
+      vi.spyOn(door, 'marketWorstPrice').mockRejectedValue(
+        new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'TEST: no such size' }),
+      );
+      await pass();
+      expect(row()).toMatchObject({ status: 'failed', failure: 'TEST: no such size' });
+      expect(await sales()).toEqual([]);
+    });
+
     describe('when the exchange says no', () => {
       let noes: string[] = [];
       let code: VenueRefusalCode = 'venue_rejected';
