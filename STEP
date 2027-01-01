@@ -1,1 +1,1 @@
-return Object.keys(mm.t).join(',')+' || '+Object.keys(mm).join(',')+' url '+mm.t.page.url();
+const m=mm.t; await m.snap('k2-login'); return JSON.stringify(await kit.pressable(m.page)).slice(0,900);
