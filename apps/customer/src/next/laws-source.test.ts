@@ -13465,8 +13465,11 @@ ui/rooms/get-paid/offer.tsx
   onClick=<button → amount
   …# per member# One-time payment → amount
 ui/rooms/get-paid/receipt.tsx
+  =canTrade → wallet
   =left → left
+  From wallet → wallet ×2
   From → from | amount
+  Invoice → to
   onChange=Refund amount → target.value | target
   onClick=<button → amount
 ui/rooms/get-paid/room.tsx
