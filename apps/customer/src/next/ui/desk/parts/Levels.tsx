@@ -167,8 +167,8 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
               : 'Price move only · before costs'
             : pos
               ? pos.taken != null
-                ? 'Whole trade, closed there'
-                : 'If closed there'
+                ? 'Whole trade, after fees'
+                : 'From entry, after fees'
               : readOnly
                 ? 'Market'
                 : 'Try exit · net'}
