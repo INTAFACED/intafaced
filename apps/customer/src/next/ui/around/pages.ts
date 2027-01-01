@@ -91,7 +91,7 @@ export const PAGES: readonly Page[] = [
     headline: 'Set up your trading desk',
     line: 'Track crypto, stocks, gold and oil\nside by side.',
     steps: [
-      { title: 'Pick a layout', line: 'Choose from eight layouts.', from: 0, to: 6.2 },
+      { title: 'Pick a layout', line: 'Choose from twelve layouts.', from: 0, to: 6.2 },
       { title: 'Add a widget', line: 'Charts, order book, trades and more.', from: 6.2, to: 11.6 },
       { title: 'Move and resize', line: 'Drag a widget to reposition it.', from: 11.6, to: 17.4 },
       { title: 'Save layout', line: 'Reopen it with a keyboard shortcut.', from: 17.4, to: 23.6 },
@@ -100,8 +100,8 @@ export const PAGES: readonly Page[] = [
       'A four-chart layout opens. Another chart and an order book are added, moved and resized. The layout is saved as Morning. Keyboard shortcuts switch desks and reopen Morning.',
     film: of(
       'desk',
-      '82de85069d03f4914c3cd92d1fd168810180cdee244a13aee4d1acf0e3360d40',
-      '86bee9f3a2a07984cf9dc4519746df4e29fa8c42cc2fef58e71bb4016988229d',
+      '53c40563ff1774774d54e0727502b812b7ff14c21a8b1a21c8d39fae8d87f017',
+      '1ae8c34fcabfd48eef6fad491f6e7ac5c669e422a2e1a88bcaec93a4950b1150',
       deskFirst,
       deskLast,
     ),
@@ -131,8 +131,8 @@ export const PAGES: readonly Page[] = [
       'Search opens ten charts. Pasting a trade idea creates an unsent order. Moving the stop loss halves the size while the estimated loss stays at $100. Search then shows gold, a 3× Bitcoin chart with its order book and the estimated loss on a 4% drop. All six answers remain visible.',
     film: of(
       'search',
-      '02af42f490a14065b5b4be9b4f916c1c4dbd38115277d54467310eed0cc713ff',
-      '676ef0be12289c9139074c40f4dfc14c4a774128ec45ec086e2501a17bed58df',
+      'd8cc2fc7885b1ba3671cd8afc52d42476ff6cc925fc3124527952f32de9edcc5',
+      '088df78c7d71671670e68d482df529f38f1fe31c234e03a58e58fa185671bbc1',
       searchFirst,
       searchLast,
     ),
@@ -209,14 +209,14 @@ export const PAGES: readonly Page[] = [
     line: 'Read-only example. Paste a public address. No key required.',
     steps: [
       { title: 'Paste your address', line: 'Your trades appear on the charts.', from: 0, to: 6.05 },
-      { title: 'What can hurt me?', line: 'SOL has no stop loss. A 10% rise could cost $531.', from: 6.05, to: 10 },
+      { title: 'What can hurt me?', line: 'SOL has no stop loss. A 10% rise could cost $546.', from: 6.05, to: 10 },
     ],
     shows:
       'Pasting a public address in Search shows five positions with entry prices, stop losses and take profits on the charts. A risk check flags the position without a stop loss.',
     film: of(
       'trades',
-      'eb34145f62e49e03f7b59782e041327d50d752f520aaab696a85b7d2b8a53f3d',
-      'c60f1f90f9223a4f2fdd5a784ce5482bc47e10ee8861a077ee58be419ec24084',
+      'cf6fdc8ed2ef42e6c1eb8f3b972328ba2d21fd543777d1caa313fd46bf6ce71d',
+      '1485c65d11a46f041240441b4f2734adb29aa08d855276c9f104134933eb9615',
       tradesFirst,
       tradesLast,
     ),
