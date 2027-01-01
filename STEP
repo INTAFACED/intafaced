@@ -1,2 +1,1 @@
-print(await t.js(() => location.pathname)); await t.tap('Home'); await kit.wait(2000); await t.tap(/^Your account/); await kit.wait(2500); print(t.snap('20-you'), await t.names());
-await t.tap(/^Who may act|^Security|^How you sign in/).catch((e) => print(e.message.slice(0, 200))); await kit.wait(1500); print(t.snap('21-who'), await t.names());
+print(await t.says()); await t.picture("pk-0")
