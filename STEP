@@ -1,2 +1,2 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n));
-const d = page.getByRole('dialog').last(); await d.getByRole('button',{name:'Move $130.49 to wallet'}).click(); await t.draws(90); await s(3000); await t.draws(30); print((await page.getByRole('dialog').last().innerText()).slice(0,900)); print((await kit.pressable(page)).slice(-500));
+await s(45000); await t.draws(90); await s(20000); await t.draws(60); await t.snap('payday-arrived'); const d = page.getByRole('dialog').last(); print((await d.innerText()).slice(0,600)); print((await kit.pressable(page)).slice(-500));
