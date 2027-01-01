@@ -71,10 +71,13 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
 }
 const resting = (p: Position, kind: Guard['kind'] = 'stop') => p.guards?.filter((g) => g.kind === kind && g.state === 'armed') ?? [];
 export { several };
+/** Our server holds it. What is set here goes to the exchange, so it neither moves this one nor takes its place. */
+const held = (g: Guard): boolean => g.rests === 'ours' && g.state === 'armed';
+export const heldByUs = (p: Position): boolean => !!p.guards?.some((g) => g.kind === 'stop' && held(g));
 /** Where a moved stop starts: at the one there is, or at the one the price meets first. Wherever it goes, it stands for the whole position
  * then, and takes the place of every other. Null: none stands, or nobody can say so. */
 export function movable(p: Position): string | null {
-  if (p.guardsRead !== 'known' || p.guards?.some((g) => g.kind === 'stop' && g.state === 'lost')) return null;
+  if (p.guardsRead !== 'known' || p.guards?.some((g) => g.kind === 'stop' && (g.state === 'lost' || held(g)))) return null;
   return coverage(p).trigger ?? (resting(p).length ? (p.stop?.trigger ?? null) : null);
 }
 /** Nothing new from the exchange: the exit as it was last read. The age beside it says that nobody could check it since. */

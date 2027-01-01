@@ -17,7 +17,7 @@ import { pulledTo } from '../../../base/trail.ts';
 import type { Draft, Market, Position } from '../../../plug';
 import { base, cash, makes, price, tone, usePlug, useShell, useStored, val } from '../core';
 import { nudge } from '../look/number';
-import { coverage, lessAtStop, movable } from '../protection';
+import { coverage, heldByUs, lessAtStop, movable } from '../protection';
 import { stopPrice } from './plan';
 import { cap, ENTER } from '../../../base/keys';
 import { defaults, keysOf, shortcut } from '../shortcuts';
@@ -83,7 +83,12 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean, panel:
   function pickUp(el: HTMLElement | null, r: Position, m: Market, to: 'stop' | 'entry', back?: Element | null) {
     const at = movable(r);
     if (!at && !coverage(r).none) {
-      tell('Check ' + base(r.market) + ' exits before moving the stop.', true);
+      tell(
+        heldByUs(r)
+          ? `Our server holds a stop on ${base(r.market)}, and it can’t be moved here. Edit exits sets one at the exchange.`
+          : 'Check ' + base(r.market) + ' exits before moving the stop.',
+        true,
+      );
       return;
     }
     const from = to === 'entry' ? entryOf(r, m) : (at ?? stopPrice(m, r.mark, r.side));

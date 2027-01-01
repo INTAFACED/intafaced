@@ -235,8 +235,9 @@ export interface Exit {
   ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
-  /** They would close all of it, and not every one can be counted on. `limit`: it is a limit order, which a fast move can jump over. `end`: nobody knows whether the liquidation comes first. */
-  unsure?: 'limit' | 'end';
+  /** They would close all of it, and not every one can be counted on. `limit`: it is a limit order, which a fast move can jump over. `end`: nobody knows whether the liquidation comes first.
+   * `server`: our server holds it, and sends it to the exchange once the price comes. */
+  unsure?: 'limit' | 'end' | 'server';
   /** Only beside `covers`: how much of the position none of them closes, in the coin and to the last digit. What a screen says of both comes from `base/cover.ts`. */
   bare?: Dec;
 }
@@ -298,7 +299,7 @@ export interface Position {
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
   guardsRead: 'known' | 'old' | 'unknown';
-  /** `unknown` only because an order just left from here, and the list that knows what it did is on its way: nothing failed, so nobody says it did. */
+  /** `unknown` only because a list is on its way, as after an order that just left from here: nothing failed, so nobody says it did. */
   guardsCome?: true;
   /** The whole trade so far: paid in fees and funding (below zero is received), and `taken` out by closing a part. */
   paid: { fees: Dec; funding: Dec } | null;

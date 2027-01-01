@@ -72,14 +72,16 @@ export function currentStop(p: Position | Held): Cover {
   if (p.stop && read !== 'known') return { is: 'unread' };
   return 'read' in p ? coverIn(p) : coverOf(p);
 }
-/** Only a confirmed partial stop makes the same price a change. An older price may still prefill the input. */
+/** Only a confirmed partial stop, or one that our server holds, makes the same price a change. An older price may still prefill the input. */
 export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec | null) {
   const previous = p?.[what]?.trigger;
   const cover = p && what === 'stop' ? currentStop(p) : null;
   // A coin's target is one of its orders: what is known of its stop says nothing about it.
   const stale = !!previous && (what === 'stop' ? cover?.is === 'unread' : !p?.coin && p?.read !== 'known');
   const part = cover?.is === 'part' ? cover : null;
-  const changed = !!price && (!previous || !!part || cmp(price, previous) !== 0);
+  // The same price at the exchange is another stop than the one our server holds.
+  const isServer = cover?.is === 'unsure' && cover.why === 'server';
+  const changed = !!price && (!previous || !!part || isServer || cmp(price, previous) !== 0);
   const action =
     changed || !previous
       ? 'Review'

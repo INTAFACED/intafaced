@@ -121,10 +121,12 @@ export function marksOf(m: Mine): Mark[] {
           ? { extra: m.share(div(covers, p.size, 'floor')) }
           : g.trail
             ? { extra: `trails ${trailShown(g.trail)}` }
-            : {}),
+            : alike.every((x) => x.rests === 'ours') && g.state === 'armed'
+              ? { extra: 'our server' }
+              : {}),
         ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
         firm: sure && g.state === 'armed', // a moved stop takes the place of every other, whichever of them was pulled
-        drag: sure && (only || g.kind === 'stop' || alike.length === 1) && g.state === 'armed',
+        drag: sure && (only || g.kind === 'stop' || alike.length === 1) && g.state === 'armed' && !alike.some((x) => x.rests === 'ours'),
       });
     }
     for (const kind of ['stop', 'target'] as const) {

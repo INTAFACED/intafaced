@@ -51,7 +51,11 @@ export function coverOf({ size, stop, fired, guardsRead, guards }: Of): Cover {
 }
 /** Why nobody can count on a stop that would close all of it: the end of a sentence. */
 export const unsureSays = ({ why }: Extract<Cover, { is: 'unsure' }>, guard: string): string =>
-  why === 'limit' ? `a fast move can jump over the ${guard}` : `the ${guard} may come after the liquidation`;
+  why === 'server'
+    ? `the ${guard} waits on our server and not at the exchange`
+    : why === 'limit'
+      ? `a fast move can jump over the ${guard}`
+      : `the ${guard} may come after the liquidation`;
 /** "122.39 of 130.34 ANT": what has no stop, out of all of it. `size` writes an amount the way the screen does. */
 export const openPart = ({ bare }: Extract<Cover, { is: 'part' }>, whole: Dec, coin: string, size: (x: Dec) => string): string =>
   `${size(bare)} of ${size(whole)} ${coin}`;

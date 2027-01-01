@@ -3,11 +3,12 @@ import { add, dec, decOrNull, ratio, roundScaled, str, sub, sumOf, times, ZERO, 
 import { closableSize, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
 import { withOwnRates } from '../../features/trade/screen/futures/own-rates';
-import { adds } from '../../features/trade/risk/hurt';
+import { adds, serverStops, type ServerStop } from '../../features/trade/risk/hurt';
 import { cutRange, READ_OF } from '../../features/trade/screen/perps/account-ranges';
 import { askable, venueFigures } from '../../features/home/screen/pay-yourself';
 import type {
   VenueAccountSummary,
+  ProtectionView,
   VenueApi,
   VenueArrival,
   VenueFill,
@@ -23,6 +24,7 @@ import { createVenueAccountApi, type VenueListedWithdrawal } from '../../feature
 import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import type { ApiResult } from '../../shared/api';
 import { atRate, coinRate } from '../base/aside';
+import { forAll } from '../base/cover';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Known, Point, Position, Quote, Range, Time, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { settledOf } from './fill-result';
@@ -427,6 +429,15 @@ export const worth = (range: Range): Live<readonly Point[]> => worthOf(range);
 
 // ---------------------------------------------------------------- positions and orders
 
+/** The stops and targets that our server holds or held. */
+const kept = own(
+  (one) => `next-protections:${one}`,
+  async (from, one, signal) => {
+    const now = await from.protections(one, signal);
+    return now.ok ? { ok: true, data: { value: now.data.protections, asOf: new Date().toISOString() } } : now;
+  },
+);
+
 const KINDS = { stop_loss: 'stop', take_profit: 'target' } as const;
 
 /** The id this front uses for an order: ours when it has one, else the venue's. */
@@ -434,17 +445,18 @@ export const orderId = (one: Pick<VenueOrder, 'venueClientOrderId' | 'venueOrder
   one.venueClientOrderId ?? one.venueOrderId ?? '';
 
 /** The exchange writes an exit on the whole position, whatever its size becomes, with size 0. */
-const closes = (order: VenueOrder, position: VenuePosition) => closableSize((dec(order.remaining) ?? ZERO) > ZERO ? order : null, position);
+const closes = (order: VenueOrder | ServerStop, position: VenuePosition) =>
+  closableSize((dec(order.remaining) ?? ZERO) > ZERO ? order : null, position);
 
-/** Every stop and target that rests at the venue for this position, ours or placed elsewhere, each kind with the one the price meets first in front. */
-function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard[] {
-  const reachedAt = (one: VenueOrder) => (one.trigger && dec(one.trigger.price)) ?? ZERO;
-  const nearest = (role: keyof typeof KINDS) => (a: VenueOrder, b: VenueOrder) => {
+/** Every stop and target that rests at the venue for this position, ours or placed elsewhere, and every stop our server holds, each kind with the one the price meets first in front. */
+function guardsOf(position: VenuePosition, orders: readonly VenueOrder[], ours: readonly ServerStop[]): Guard[] {
+  const reachedAt = (one: VenueOrder | ServerStop) => (one.trigger && dec(one.trigger.price)) ?? ZERO;
+  const nearest = (role: keyof typeof KINDS) => (a: VenueOrder | ServerStop, b: VenueOrder | ServerStop) => {
     const up = (role === 'take_profit') === (position.side === 'long');
     return reachedAt(a) === reachedAt(b) ? 0 : reachedAt(a) < reachedAt(b) === up ? -1 : 1;
   };
   return (['stop_loss', 'take_profit'] as const).flatMap((role) =>
-    [...restingExits(position, orders, role)].sort(nearest(role)).flatMap((one): Guard[] => {
+    [...restingExits(position, orders, role), ...(role === 'stop_loss' ? ours : [])].sort(nearest(role)).flatMap((one): Guard[] => {
       const trail = trailOf(one);
       return one.trigger
         ? [
@@ -453,10 +465,10 @@ function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard
               kind: KINDS[role],
               trigger: one.trigger.price,
               ...(trail ? { trail } : {}),
-              ...(one.type === 'limit' ? { limit: one.price } : {}),
+              ...(one.type === 'limit' && 'price' in one ? { limit: one.price } : {}),
               covers: closes(one, position) ?? '0',
               state: 'armed',
-              rests: 'exchange',
+              rests: 'ours' in one ? 'ours' : 'exchange',
             },
           ]
         : [];
@@ -486,12 +498,15 @@ export function dollarOf(symbol: string, market: Pick<VenueMarket, 'marginAccoun
   const coin = market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
   return coin === 'USDC' ? {} : { dollar: coin };
 }
+const NONE_HELD: Answer<readonly ProtectionView[]> = { value: [], at: 0, late: false };
 export function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
   sum: SoFar | null,
   market: VenueMarket | undefined,
   leaving: Scaled | null,
+  /** What our server holds (`kept`). */
+  held: Answer<readonly ProtectionView[]> = NONE_HELD,
 ): Position {
   const orders = has(open) ? open.value : null;
   const trade: Trade = { sum, bps: leaving };
@@ -514,7 +529,13 @@ export function positionOf(
     ...(one.liquidationPrice.known || one.liquidationPrice.none ? [] : (['liquidation'] as const)),
     ...(paid ? [] : (['paid'] as const)),
   ];
-  const stop = orders ? exitTold(one, orders, 'stop_loss', trade) : null;
+  const resting = orders ? exitTold(one, orders, 'stop_loss', trade) : null;
+  const ours = orders && has(held) ? serverStops(one, held.value, restingExits(one, orders, 'stop_loss')) : [];
+  const stop = orders && ours.length > 0 ? exitTold(one, orders, 'stop_loss', trade, ours) : resting;
+  // Where the exchange's own stops close all of it, nothing that our server holds can change the answer.
+  const whole = !!resting && forAll(resting);
+  const isBehind = has(open) && !resting && mayMiss(one.symbol, open);
+  const isComing = has(open) && !open.late && (isBehind ? comesSoon(one.symbol) : !whole && !has(held) && held.missing === 'loading');
   const fired = orders ? firedOf(one, orders) : null;
   return {
     market: one.symbol,
@@ -536,9 +557,10 @@ export function positionOf(
     stop,
     target: orders ? exitTold(one, orders, 'take_profit', trade) : null,
     ...(fired ? { fired } : {}),
-    guards: orders ? guardsOf(one, orders) : [],
-    guardsRead: !has(open) || (!stop && mayMiss(one.symbol, open)) ? 'unknown' : open.late ? 'old' : 'known',
-    ...(has(open) && !open.late && !stop && mayMiss(one.symbol, open) && comesSoon(one.symbol) ? { guardsCome: true } : {}),
+    guards: orders ? guardsOf(one, orders, ours) : [],
+    guardsRead:
+      !has(open) || isBehind || (!whole && !has(held)) ? 'unknown' : open.late || (!whole && has(held) && held.late) ? 'old' : 'known',
+    ...(isComing ? { guardsCome: true } : {}),
     paid,
     ...(sum?.parted ? { taken: sum.realised } : {}),
     openedAt: sum?.from ?? null,
@@ -572,6 +594,7 @@ export const soFars: Live<ReadonlyMap<string, SoFar>> = (() => {
 export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const held = heldPositions(get);
   const open = openOrders(get);
+  const ours = kept(get);
   const sums = get(soFars);
   const rules = orNull(get(ownListing)) ?? [];
   const worth = get(account);
@@ -585,6 +608,7 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
           'value' in sums ? (sums.value.get(one.symbol) ?? null) : null,
           rules.find((market) => market.symbol === one.symbol),
           leaveBps(get, one.symbol),
+          ours,
         ),
       ),
       // They come to the account's open profit, which is in dollars. Where nobody knows the rate, that has no sum, and the trade keeps its own figure.
@@ -599,13 +623,6 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
 export const mode = own(
   (one) => `risk-mode:${one}`,
   (from, one, signal) => from.accountMode(one, signal),
-);
-const kept = own(
-  (one) => `next-protections:${one}`,
-  async (from, one, signal) => {
-    const now = await from.protections(one, signal);
-    return now.ok ? { ok: true, data: { value: now.data.protections, asOf: new Date().toISOString() } } : now;
-  },
 );
 /** What they set for a market, which a trade there takes that a waiting order opens. The exchange counts this read dear, and it hardly ever changes: after an order it is read again. */
 const SET_MS = 300_000;

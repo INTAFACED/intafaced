@@ -25,7 +25,7 @@ import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
-import { coverage, type Cover, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
+import { coverage, type Cover, heldByUs, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import {
   useCallback,
   useEffect,
@@ -1449,7 +1449,13 @@ function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
   const { status, full, all, trigger, none, unsure } = coverage(pos, kind);
   if (UNREAD.test(status)) return 'Checking';
   if (kind === 'stop' ? Boolean(none) : status === 'No take profit') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
-  if (unsure) return <span className="warn">{trigger ? price(trigger) + ', ' : ''}may not hold</span>;
+  if (unsure)
+    return (
+      <span className="warn">
+        {trigger ? price(trigger) + ', ' : ''}
+        {unsure === 'server' ? 'on our server' : 'may not hold'}
+      </span>
+    );
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
   const part = /^Partial · (\S+)/.exec(status)?.[1];
@@ -2510,10 +2516,17 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           }
         >
           {g.covers} at {price(g.trigger)}
+          {g.rests === 'ours' && g.state === 'armed' && ', on our server'}
           <Trails stop={g} />
         </Pair>
       ))}
+      {heldByUs(r) && <small className="warn">A stop set here goes to the exchange. The one on our server stays as it is.</small>}
       {!active.full && !active.all && !proposed && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
+      {current && active.unsure === 'server' && active.trigger && coverage(current).trigger === active.trigger && (
+        <button className="minor" onClick={() => review({ do: 'protect', market: r.market, stop: active.trigger!, target: 'keep' })}>
+          Set it at the exchange
+        </button>
+      )}
       {rest && coversRest(current, rest) && (
         <button className="minor" onClick={() => review(rest)}>
           Cover all of it
@@ -2524,7 +2537,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           Liquidation at {price((current ?? r).liquidation)} comes before this {stopNoun(r.side)}.
         </p>
       )}
-      {!trail && !stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
+      {!trail && !stop && active.trigger && !heldByUs(r) && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
       {atStop(trial) != null && (
         <Pair
           name={

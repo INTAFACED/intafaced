@@ -595,7 +595,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         return reply(
           say(
             `Your ${name} trade has a ${guard} you can’t count on: ${unsureSays(is, guard)}`,
-            `Auf den ${stopDe} für ${name} ist kein Verlass: ${is.why === 'limit' ? 'Eine schnelle Bewegung kann ihn überspringen' : 'Er kommt vielleicht erst nach der Zwangsschließung'}`,
+            `Auf den ${stopDe} für ${name} ist kein Verlass: ${is.why === 'server' ? 'Er wartet auf unserem Server und nicht an der Börse' : is.why === 'limit' ? 'Eine schnelle Bewegung kann ihn überspringen' : 'Er kommt vielleicht erst nach der Zwangsschließung'}`,
           ),
           'no',
           '',
