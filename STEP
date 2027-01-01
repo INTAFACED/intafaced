@@ -1,8 +1,6 @@
-const sheet = page.locator('aside.manual');
-await sheet.getByRole('button', { name: 'Manual', exact: true }).click();
-await sheet.locator('nav.mn-list a').nth(2).click();
-await page.waitForTimeout(500);
-await sheet.getByText('Let it trail').scrollIntoViewIfNeeded();
-await page.waitForTimeout(300);
-await t.snap('d04-stop-trail');
-print(await page.evaluate(() => { const a=document.querySelector('aside.manual'); const right=a.querySelector('.mn-roll').getBoundingClientRect().right; return [...a.querySelectorAll('code,kbd,b,td,th,table')].filter(e=>e.getBoundingClientRect().right>right-8).map(e=>e.tagName+' '+e.textContent+' '+Math.round(e.getBoundingClientRect().right)+'>'+Math.round(right)); }));
+await page.evaluate(() => { const roll=document.querySelector('aside.manual .mn-roll'); const h=[...roll.querySelectorAll('h2')].find(e=>e.textContent==='Let it trail'); h.scrollIntoView(); });
+await page.waitForTimeout(400);
+await t.snap('d05-stop-trail');
+await page.evaluate(() => { const roll=document.querySelector('aside.manual .mn-roll'); roll.scrollTop = roll.scrollHeight; });
+await page.waitForTimeout(400);
+await t.snap('d06-stop-end');
