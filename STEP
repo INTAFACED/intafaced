@@ -1,9 +1,6 @@
 const p = globalThis.leader.page;
-await p.getByLabel('Name of your group').fill('Night Shift');
-await p.getByLabel(/^Your name or handle/).fill('@nightshift');
-const use = p.getByRole('button', { name: 'use one made here' }).first();
-print('use one', await kit.vis(use));
-await p.getByRole('button', { name: 'Make the link' }).click();
+await p.getByRole('button', { name: 'Sign in' }).last().click();
 await globalThis.leader.settle();
-await globalThis.leader.snap('2');
+await globalThis.leader.snap('3');
+print((await kit.squash(p.locator('body'))).match(/\S*\/join\/\S+/g));
 print(await kit.pressable(p));
