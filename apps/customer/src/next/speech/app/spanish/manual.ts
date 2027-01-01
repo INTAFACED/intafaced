@@ -637,8 +637,8 @@ export default {
   'is your own address. Coins and dollars there can be sent to anybody.':
     'es tu propia dirección. Los dólares y monedas que hay ahí se pueden enviar a cualquiera.',
   'pays your card and your bills.': 'paga tu tarjeta y tus facturas.',
-  'earn until you need them. What can come back at once counts as spendable.':
-    'rinden hasta que los necesitas. Lo que puede volver al momento cuenta como gastable.',
+  'earn until you need them. What can come back at once counts as spendable, and pays what your wallet lacks at a shop.':
+    'rinden hasta que los necesitas. Lo que puede volver al momento cuenta como gastable y paga lo que le falta a tu billetera en un comercio.',
   'A place you have never used may not be shown.': 'Un lugar que nunca usaste puede no aparecer.',
   'An example': 'Un ejemplo',
   'Spending, with $50 set aside for a bill': 'Spending, con $50 apartados para una factura',
@@ -772,6 +772,9 @@ export default {
   'Interest is charged every hour until you repay. The page shows the rate for a year and what that makes a day. The rate can change while the loan stands.':
     'El interés se cobra cada hora hasta que devuelvas el préstamo. La página muestra la tasa de un año y cuánto es al día. La tasa puede cambiar mientras el préstamo sigue.',
   'Pay it back': 'Devuélvelo',
+  'When a shop costs more than you have': 'Cuando un comercio cuesta más de lo que tienes',
+  'Under **Loan at checkout**, say the most you want to owe and press **Turn on**. A shop payment you can’t cover then offers a loan for just what is missing. Your wallet, savings and free dollars in Trading go first. You see what it costs and sign each one.':
+    'En **Loan at checkout**, di cuánto quieres deber como máximo y presiona **Turn on**. Un pago en un comercio que no puedes cubrir te ofrece entonces un préstamo solo por lo que falta. Primero van tu billetera, tus ahorros y los dólares libres en Trading. Ves cuánto cuesta y firmas cada uno.',
   'Under **Repay**, type an amount or press **Repay all**. It is paid from free dollars in Trading. Your coins are released as you repay. There is no date by which you have to.':
     'En **Devolver**, escribe un importe o pulsa **Devolver todo**. Se paga con dólares libres de Trading. Tus monedas se liberan a medida que devuelves. No hay fecha límite.',
   'You can lose your coins.': 'Puedes perder tus monedas.',

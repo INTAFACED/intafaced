@@ -171,6 +171,30 @@ test('the first edit replaces the offered stop, then the cursor is free', () => 
   }
 });
 
+// Catches: an offered stop that follows the market while the finger is in its field, so that 58.70 stood behind it as ".40658.70".
+test('an offered stop that moves stays chosen until something is typed', () => {
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    show = (value: string) =>
+      act(() => root.render(<End name="Stop" on pick={() => {}} text={null} value={value} far="" set={() => {}} mark="60" />)),
+    chosen = () => [price().selectionStart, price().selectionEnd],
+    price = () => box.querySelector('input')!;
+  try {
+    show('59.406');
+    act(() => price().focus());
+    show('59.4');
+    expect([price().value, ...chosen()]).toEqual(['59.4', 0, 4]);
+    // A second touch puts the cursor where it is wanted, and there it stays.
+    price().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    price().setSelectionRange(1, 1);
+    show('59.4');
+    expect(chosen()).toEqual([1, 1]);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
 // Catches: a comma multiplying a coin amount by 1,000 or a typed amount leaving Max selected.
 // A parser alone never sees the available balance, the current price, or the picked share.
 test('the phone resolves ambiguous input in its own field when the keyboard closes', () => {

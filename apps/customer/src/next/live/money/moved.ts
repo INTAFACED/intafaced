@@ -77,6 +77,8 @@ export interface Moved {
   readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
+  /** It went to their own main key, which pays the network's fees with it. Still theirs, and counted in no total, as what is `apart`. */
+  readonly toOwnKey?: true;
   /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
   readonly opens?: string;
   /** The row of the service that knows how far it is. */
@@ -936,8 +938,12 @@ export function movedOf(all: Lists): Moved[] {
     else alone.set(one.hash, [one]);
   }
   for (const rows of alone.values()) {
-    // one coin went and another came in the same transaction: an exchange of one for the other
-    const swap = rows.length > 1 && rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
+    // one coin went and another came in the same transaction: an exchange of one for the other. The same coin both ways isn't: a part out of savings that
+    // paid at once
+    const swap =
+      rows.every((one) => one.sure && !one.failed) &&
+      new Set(rows.map((one) => one.way)).size === 2 &&
+      new Set(rows.map((one) => one.asset)).size > 1;
     for (const one of rows) {
       const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
       const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);
@@ -956,7 +962,7 @@ export function movedOf(all: Lists): Moved[] {
         ...(to === 'trading' ? { creditedAt: null } : {}),
         kind: swap ? 'swap' : door ? 'own' : one.way,
         to,
-        what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
+        what: swap || door || forFees ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
         state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
         words: one.failed
           ? `${one.amount} ${asset} didn’t leave your wallet`
@@ -981,7 +987,7 @@ export function movedOf(all: Lists): Moved[] {
         amount: str(door && !swap && amount < ZERO ? -amount : amount),
         where: (back ? own : null) ?? 'wallet',
         other: door || swap ? null : one.with,
-        ...(forFees ? { name: 'your main key', between: true as const } : {}),
+        ...(forFees ? { name: 'your main key', between: true as const, toOwnKey: true as const } : {}),
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
         legs:
           one.failed || !one.sure

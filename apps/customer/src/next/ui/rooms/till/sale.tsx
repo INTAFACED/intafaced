@@ -12,7 +12,7 @@ import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
+import { isAgain, MAY_BE_UNDONE, thereSays, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { PaysTo, Six } from '../pays-to.tsx';
@@ -68,7 +68,7 @@ function Receipt({
             ? say('Refund on the way')
             : extra
               ? say('{amount} more came', { amount: money(cash(line.amount)) })
-              : say(line.final || byCard ? 'Paid' : 'Received')}
+              : say(thereSays(line.final || byCard))}
       </h2>
       {(at && !returned && !going) || byCard ? (
         <p>{[at && !returned && !going ? clock(at) : null, byCard ? say('by card') : null].filter(Boolean).join(' · ')}</p>

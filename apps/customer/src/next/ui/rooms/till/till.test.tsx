@@ -379,7 +379,8 @@ it('fills the wallet from Trading for a sale, and offers no card that draws on a
     told = new Set<() => void>();
   let moves: Known<readonly Move[]> = { is: 'known', value: [], at: 1 };
   const plug = partial<Plug>({
-      pay: partial<NonNullable<Plug['pay']>>({ now: live(partial<PayNow>({ most: '1', saved: '0' })) }),
+      // Savings could pay a shop abroad beside the wallet. A till takes nothing out of them, so they must not hide the way on.
+      pay: partial<NonNullable<Plug['pay']>>({ now: live(partial<PayNow>({ most: '101', saved: '100', beside: true })) }),
       spend: {
         now: live(partial<SpendNow>({ parts: [{ pocket: 'wallet', amount: '1' }] })),
         trading: live(null),

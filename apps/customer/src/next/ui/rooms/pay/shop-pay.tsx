@@ -15,11 +15,12 @@ import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, brief, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
+import { LoanFor } from '../borrow/to-pay.tsx';
 import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
 import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
 import { Top } from './shop-top.tsx';
@@ -308,9 +309,11 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     own = useOwnWallet(),
     partner = preview?.wallet,
     ownNo = costs ? own.no(costs) : null,
-    // The wallet, as long as it can pay this. Spending where only that can. What they chose themselves stays.
-    from: From = !partner ? 'spending' : (chosen ?? (ownNo === null || !has || short ? 'wallet' : 'spending')),
+    split = costs && ownNo === null ? own.parts(costs) : null,
+    // The wallet, as long as it can pay this. Spending where only that can without savings. What they chose themselves stays.
+    from: From = !partner ? 'spending' : (chosen ?? ((ownNo === null && !split) || !has || short ? 'wallet' : 'spending')),
     isOwn = from === 'wallet',
+    both = isOwn ? split : null,
     // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
     still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
@@ -321,7 +324,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       settling,
       move,
       more: fifty,
-    } = useTopUp(lacks, isOwn ? own.at : (asked.is?.at ?? null), from, () => {
+      less,
+    } = useTopUp(isOwn ? own.brings(lacks) : lacks, isOwn ? own.at : (asked.is?.at ?? null), from, () => {
       if (began.current) bring(null);
       began.current = false;
       void asked.again();
@@ -345,7 +349,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         ...(first ? { back: first.cents } : {}),
       };
       try {
-        if (isOwn && partner) await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner });
+        if (isOwn && partner) await bank.fromWallet(plan, { shop: shop.name, ours: preview.ours ?? '0', partner, savings: both?.savings });
         else await bank.schedule(plan);
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
@@ -447,20 +451,24 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             <dt>Our part</dt>
             <dd>{preview ? (taken(preview.ours) ? `${cash(fromMinor(preview.ours!))} of it, at most 2%` : 'None') : '…'}</dd>
           </div>
-          <div>
-            <dt>{isOwn ? 'From your wallet' : 'From Spending'}</dt>
-            <dd>
-              {isOwn
-                ? costs && !ownNo
-                  ? afterSays(own.has, costs).words
-                  : canUse(own.has)
-                : missing && costs
-                  ? canUse(sub(costs, missing))
-                  : costs
-                    ? afterSays(still ? undefined : has, costs).words
-                    : canUse(has)}
-            </dd>
-          </div>
+          {both ? (
+            <FromBoth of={both} />
+          ) : (
+            <div>
+              <dt>{isOwn ? 'From your wallet' : 'From Spending'}</dt>
+              <dd>
+                {isOwn
+                  ? costs && !ownNo
+                    ? afterSays(own.has, costs).words
+                    : canUse(own.has)
+                  : missing && costs
+                    ? canUse(sub(costs, missing))
+                    : costs
+                      ? afterSays(still ? undefined : has, costs).words
+                      : canUse(has)}
+              </dd>
+            </div>
+          )}
           {first ? (
             <div>
               <dt>Back to you</dt>
@@ -474,6 +482,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       {partner && !onlyOwn ? <PayFrom is={from} set={choose} off={!!busy} has={[own.has, has]} /> : null}
       {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
       {preview ? <Terms {...preview} /> : null}
+      {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
       {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
@@ -536,6 +545,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             </button>
           ) : null}
           {brings ? <MoveCosts fee={brings.fee} more={fifty} isOwn={isOwn} /> : null}
+          {isOwn && less && !own.savingsFirst ? <LoanFor lacks={less} /> : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })
@@ -615,6 +625,12 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
       every,
     ),
     order = asked.is?.order,
+    isPaid = order?.stage === 'arrived' && !order.elsewhere,
+    isOwn = isPaid && !!order.fromWallet,
+    savings = useAsked(
+      useCallback(async () => (isOwn ? bank.savedPart(id) : null), [bank, id, isOwn]),
+      null,
+    ).is,
     { busy, bad, run } = useOne();
   if (!order)
     return (
@@ -630,7 +646,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
   const { state, means } = says(order),
     amount = bankAmount(order.currency, order.minor),
     at = Number(order.arrivedMs ?? order.dueMs),
-    here = order.stage === 'arrived' && !order.elsewhere;
+    here = isPaid;
   return (
     <>
       <Top title={order.shop ?? 'Shop'} press={done} words="Done" />
@@ -645,6 +661,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
         {here ? <span>{`${dayDate(at)}, ${clockTime(at)}`}</span> : null}
       </p>
       <p className="rk-note">{means}</p>
+      {savings ? <p className="rk-note">{`${cash(savings)} of it came from savings.`}</p> : null}
       {order.newGuest && here ? (
         <p className="rk-note">{backSays(order.newGuest, order.fromWallet ? 'your wallet' : 'your Spending')}</p>
       ) : null}

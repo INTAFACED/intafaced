@@ -633,6 +633,41 @@ it('offers no move to a wallet that couldn’t pay with it either', async () => 
   }
 });
 // Catches: "Paid" before the shop has it for good, and dollars that are said to be back before they are.
+it('takes what the wallet lacks out of savings in the same step, says both before the hold, and pays exactly that', async () => {
+  const fromWallet = vi.fn<BankPart['fromWallet']>().mockResolvedValue(undefined),
+    bank = { shop: async () => shop, quote: ownPrice, fromWallet };
+  scan('QRIS wallet and savings');
+  // 0.999999 is free: whole cents of it go, and savings pay the rest.
+  const page = await draw(bank, undefined, wallet('100.999999', { saved: '100', beside: true }));
+  for (const words of [
+    'You pay$2.43',
+    'From your wallet$0.99',
+    'From savings$1.44',
+    'all of it comes back to your wallet',
+    'Hold to pay $2.43',
+  ])
+    expect(page.text()).toContain(words);
+  expect(page.text()).not.toContain('short');
+  await act(async () => page.holds()!.click());
+  expect(fromWallet.mock.calls.map(([, read]) => read.savings)).toEqual(['1.44']);
+  page.end();
+
+  // Enough is free: savings stay where they are.
+  scan('QRIS wallet alone');
+  const free = await draw(bank, undefined, wallet('102.43', { saved: '100', beside: true }));
+  expect(free.text()).not.toContain('From savings');
+  await act(async () => free.holds()!.click());
+  expect(fromWallet.mock.calls[1]![1].savings).toBeUndefined();
+  free.end();
+
+  // Both together haven't got it, by a cent.
+  scan('QRIS too little in both');
+  const less = await draw(bank, undefined, wallet('2.42', { saved: '1.42', beside: true }));
+  expect(less.text()).toContain('Your wallet and savings are $0.01 short.');
+  expect(less.holds()?.disabled ?? true).toBe(true);
+  less.end();
+});
+
 it('says how far a payment out of the wallet is', async () => {
   const at = async (stage: BankOrder['stage'], more: Partial<BankOrder> = {}) => {
     const page = await draw({ orders: async () => [{ ...order(stage), fromWallet: true, ours: '4', ...more }] }, 'sent'),

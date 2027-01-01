@@ -95,7 +95,7 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
     items = useKnown(pay.items);
   const [way, go] = useState<PayWay>(asked.way ?? 'pay'),
     [text, type] = useState(asked.amount ?? ''),
-    [who, choose] = useState<readonly Payee[]>(asked.who ?? []),
+    [picked, choose] = useState<readonly Payee[]>(asked.who ?? []),
     [hunted, hunt] = useState<readonly Hunted[]>(() =>
       (asked.names ?? []).slice(0, MOST_PEOPLE).map((name) => ({ name, is: 'looking' as const, of: [], words: 'Looking…' })),
     ),
@@ -135,11 +135,13 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
   };
   /** Everybody who is chosen, looked up again: a name can be another person's since. */
   const lookAnew = async (): Promise<void> => {
-    const now = await Promise.all(who.map(async (p) => [keyOf(p), await pay.find(p.handle).catch(() => null)] as const));
+    const all = meant ? [meant] : picked;
+    const now = await Promise.all(all.map(async (p) => [keyOf(p), await pay.find(p.handle).catch(() => null)] as const));
     if (!alive.current) return;
     const is = new Map(now.flatMap(([k, p]) => (p && !isRefused(p) ? [[k, p] as const] : [])));
     ask.current.clear();
-    choose((all) => all.map((p) => is.get(keyOf(p)) ?? p));
+    choose(all.map((p) => is.get(keyOf(p)) ?? p));
+    if (meant) seek('');
   };
   const ask = useRef(new Map<string, Promise<Payee | null | Refused>>());
   const find = (handle: string): Promise<Payee | null | Refused> => {
@@ -201,7 +203,7 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
   const typed = isDec(text) && cmp(text, '0') > 0 ? text : null;
   // What is typed in the field: at once among those they know, and once they rest, by the whole handle.
   const q = bare(query),
-    chosen = (p: Payee): boolean => who.some((x) => keyOf(x) === keyOf(p)),
+    chosen = (p: Payee): boolean => picked.some((x) => keyOf(x) === keyOf(p)),
     near = beginsLike(people, q).filter((p) => !chosen(p)),
     exactly = near.some((p) => keyOf(p) === q);
   const lookUp = (): void => {
@@ -240,7 +242,7 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
     if (
       !is ||
       asked.supplier === 'simulated' ||
-      (field !== 'name' && (who.length > 0 || link)) ||
+      (field !== 'name' && (picked.length > 0 || link)) ||
       (field === 'note' && is.is !== 'address')
     )
       return false;
@@ -276,6 +278,11 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
                     : mine === null
                       ? noneAs(q)
                       : say('Already in it.');
+
+  /** A whole handle that is exactly one person's, with nobody else who could be meant: that says who, without a press on their row. */
+  const sole = way !== 'split' && !link && !stays && picked.length === 0 && hits.length === 1 ? hits[0]! : null,
+    meant = sole && keyOf(sole) === q && !sole.other && !sole.was ? sole : null;
+  const who = useMemo((): readonly Payee[] => (meant ? [meant] : picked), [meant, picked]);
 
   const amount = typed && inWholeCents(typed) ? typed : null;
   const shares: Shares | null = useMemo(() => {
@@ -377,7 +384,9 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
     text,
     type,
     amount,
-    who,
+    /** Whoever was pressed. The one that `draft` goes to can also be a whole name that stands in the field (`meant`). */
+    who: picked,
+    meant,
     toggle: (p: Payee) => (chosen(p) ? drop(p) : add(p)),
     chosen,
     add,

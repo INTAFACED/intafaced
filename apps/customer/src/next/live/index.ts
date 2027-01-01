@@ -975,7 +975,11 @@ const safeMoneyRemote = createSafeMoneyRemote({
 const bills = safeMoneyRemote.bills;
 const reviewBills = derive((get) => (get(safeMoneyUser) === null ? get(bills) : billsForReview(get(bills), get(payPlan), Date.now())));
 const safeMoneyStore = safeMoneyRemote.store;
-const allMoney = withMoves(moneyWith(sending.money, kept('tax-as', { method: 'fifo', currency: 'USD' })), sending);
+const undoable = derive((get): readonly string[] => {
+  const now = pay.undoable && get(pay.undoable);
+  return now && 'value' in now ? now.value : [];
+});
+const allMoney = withMoves(moneyWith(sending.money, kept('tax-as', { method: 'fifo', currency: 'USD' })), { ...sending, undoable });
 /** What moves money takes the last picture with it, whatever becomes of it. */
 const liveMoney: typeof allMoney = {
   ...allMoney,
@@ -1307,6 +1311,7 @@ const rooms = later(async () => {
     },
     acting: access.acting,
     mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
+    loanToPay: kept<Dec | null>('loan-to-pay', null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,
     fee: {
