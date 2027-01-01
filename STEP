@@ -1,3 +1,2 @@
-const b = await page.locator('main.desk').innerText(); console.log(b.slice(0,2500));
 await t.ask('card'); await t.snap('ask-card-l');
-console.log((await page.locator('[role=listbox], [role=dialog]').allInnerTexts()).join('\n---\n').slice(0,1500));
+return (await page.locator('body').innerText()).slice(0,2000);
