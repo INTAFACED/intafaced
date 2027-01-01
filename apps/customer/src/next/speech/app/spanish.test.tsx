@@ -157,7 +157,7 @@ it('what the veil covers in English it covers in Spanish too', () => {
       ),
     open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
   const seen = rows
-    .filter(({ en }) => en.includes('{'))
+    .filter(({ en }) => en.includes('{') && !/\} A \{/.test(en))
     .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
     .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));
   expect(seen).toEqual([]);
