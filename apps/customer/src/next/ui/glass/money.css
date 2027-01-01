@@ -712,6 +712,15 @@
     color: var(--w2);
   }
 }
+/* What can't leave is said over the coins. Without room for it in one line it goes on in a second. */
+.money .v-coins .v-group {
+  height: auto;
+  min-height: 26px;
+  line-height: 14px;
+  & .name {
+    white-space: normal;
+  }
+}
 .money .v-held .v-row ~ .v-group {
   margin-top: 7px;
 }
