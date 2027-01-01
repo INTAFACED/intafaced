@@ -479,12 +479,14 @@ export function spendingBook(secrets) {
   return new Map(rows.filter(([who]) => UUID_RE.test(who)).map(([who, free, aside]) => [who, { free: whole(free), aside: whole(aside) }]));
 }
 
-/** Who has a bill that goes from Spending every month. It would find nothing there. */
+/** Who has a bill that goes from Spending every month, by the words svc-bank pays it by (monthly.rs). It would find nothing there. */
 export const monthlyFromSpending = (secrets) =>
   new Set(
-    psqlRead(secrets, 'svc_bank', `SELECT DISTINCT user_id FROM bank.bank_plans WHERE cadence = 'monthly' AND monthly_stopped IS NULL`).map(
-      ([who]) => who,
-    ),
+    psqlRead(
+      secrets,
+      'svc_bank',
+      `SELECT DISTINCT user_id FROM bank.bank_plans WHERE monthly_zone IS NOT NULL AND NOT monthly_stopped`,
+    ).map(([who]) => who),
   );
 
 /** The wallet each person has here: the one we made with them, or else the one they connected last. */
