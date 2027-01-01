@@ -1,7 +1,3 @@
-const name = page.getByPlaceholder('Rent on the 1st'), amt = page.getByPlaceholder('2500');
-await name.fill('Rent'); await amt.fill('9900');
-const days = page.locator('input:visible').filter({has: page.locator('xpath=.')});
-const inputs = page.locator('input:visible'); const n = await inputs.count();
-for (let i=0;i<n;i++) print(i, await inputs.nth(i).getAttribute('placeholder'), await inputs.nth(i).inputValue());
-await t.snap('z-bill-form');
-print((await kit.pressable(page)).match(/button "[^"]*(?:Add|Save|Keep|remind|Note)[^"]*"/gi));
+const form = page.getByPlaceholder('Rent on the 1st').locator('xpath=ancestor::*[.//button][1]');
+print((await form.locator('button').allInnerTexts()).join(' | '));
+print((await kit.squash(form)).slice(0,300));
