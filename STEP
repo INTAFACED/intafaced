@@ -1,5 +1,10 @@
 const p = await open('phone'); const pg = p.page;
-await pg.getByRole('button',{name:'Allow trading'}).click(); await pg.waitForTimeout(7000);
-const a = pg.getByRole('button',{name:/^Allow stops/}); if (await a.count()) { await a.first().click(); await pg.waitForTimeout(6000); }
-await p.snap('m-pp-spread-allowed');
-return String(await kit.pressable(pg)).slice(-300)
+const b = pg.getByRole('button',{name:'Hold to long AVAX'}); const box = await b.boundingBox();
+await pg.mouse.move(box.x+box.width/2, box.y+box.height/2); await pg.mouse.down(); await pg.waitForTimeout(3000); await pg.mouse.up();
+await pg.waitForTimeout(12000); await p.snap('m-pp-spread-started');
+const close = pg.getByRole('button',{name:'Close',exact:true}).filter({visible:true}); if (await close.count()) await close.first().click().catch(()=>{});
+await pg.waitForTimeout(1500);
+const x = pg.getByRole('button',{name:'Your account',exact:true}).filter({visible:true}); await x.first().click(); await pg.waitForTimeout(2500);
+const nb = pg.getByRole('button',{name:/^Notifications/}); if (await nb.count()) { await nb.first().click(); await pg.waitForTimeout(2500); }
+await p.snap('m-pp-notifs');
+return { msgs: kit.phone().slice(n4).map(m=>[m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,80)]) }
