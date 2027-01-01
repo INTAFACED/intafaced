@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Almost 7 seconds holding and waiting, I was worried it went twice. But: BTC long is open, stop loss covers all 0.04077 BTC at 48,154. Good. Hm, 0.04077? The review said 0.0393. It grew again. Loss at the stop still about , so fine. Done."]);
+await globalThis.nc.do(print, ["report"]);
