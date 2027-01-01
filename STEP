@@ -1,0 +1,23 @@
+// Two shops, "Late Opening" and "Opening". Then the same person reads the app in Spanish, on the laptop and on the phone.
+await t.go('/my/get-paid');
+await page.getByRole('button', { name: /^Online shop/ }).click();
+for (const [i, name] of ['Late Opening', 'Opening'].entries()) {
+  if (i) await page.getByRole('button', { name: 'Connect another shop' }).click();
+  await page.getByLabel('Shop name', { exact: true }).fill(name);
+  await page.getByLabel('Shop address', { exact: true }).fill('http://127.0.0.1:8099' + (i ? '/two' : ''));
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.locator('.gr-keys code').nth(2).waitFor();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+}
+const web = page.url(), at = new URL(web).origin;
+for (const size of ['laptop', 'phone']) {
+  const one = size === 'laptop' ? t : await home('phone');
+  await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  for (const [name, where] of [['shop', web], ['money', at + '/money'], ['pay', at + '/my/pay']]) {
+    await one.page.goto(where);
+    await one.settle();
+    await new Promise((go) => setTimeout(go, 2000));
+    if (name === 'shop') print(size, JSON.stringify(await one.page.locator('h2, h3').allInnerTexts()));
+    await one.snap(name);
+  }
+}
