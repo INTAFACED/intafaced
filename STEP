@@ -1,13 +1,22 @@
+const lock = () => {
+  const hears = {}, asks = [];
+  const A = ['0x1111111111111111111111111111111111111111'];
+  let open = true;
+  const provider = {
+    on: (n, f) => void (hears[n] = f), removeListener: () => {},
+    request: async ({ method }) => method === 'eth_requestAccounts' ? (open ? A : new Promise((ok) => asks.push(() => ok(A)))) : method === 'eth_accounts' ? (open ? A : []) : method === 'eth_chainId' ? '0x1' : null,
+  };
+  window.testUnlock = () => { open = true; for (const ok of asks.splice(0)) ok(); hears.accountsChanged?.(A); };
+  const tell = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info: { uuid: '11111111-1111-4111-8111-111111111111', name: 'MetaMask', icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>', rdns: 'io.metamask' }, provider }) }));
+  window.addEventListener('eip6963:requestProvider', tell);
+  tell();
+};
+const choose = (p) => p.evaluate(() => { const u = Object.keys(localStorage).map((k) => /^intafaced\.next\.([0-9a-f-]{36})\./.exec(k)?.[1]).find(Boolean); localStorage.setItem(`intafaced.next.${u}.wallet`, JSON.stringify('io.metamask')); sessionStorage.setItem('if.web3.wallet', 'io.metamask'); });
+
 const T = await open(); const P = T.page;
-const shot = async (n, w, h) => { await P.setViewportSize({ width: w, height: h }); await P.waitForTimeout(1500); await T.snap(n); };
-await P.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(P);
-for (const [w, h] of [[1366, 650], [1536, 730], [1920, 1080]]) await shot(`desk-${w}`, w, h);
-print('smallest letters', await P.evaluate(() => { let least = 99, of = ''; for (const e of document.querySelectorAll('.summit *')) { if (!e.offsetParent || ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue; let z = 1; for (let p = e; p; p = p.parentElement) z *= Number(getComputedStyle(p).zoom) || 1; const s = parseFloat(getComputedStyle(e).fontSize) * (CSS.supports('zoom', '1') && e.currentCSSZoom ? 1 : 1); if (s < least) { least = s; of = `${e.textContent.trim().slice(0, 20)} zoom ${z}`; } } return [least, of]; }));
-// chart: another time frame, and back
-const head = P.locator('.summit'); for (const f of ['5m', '4h', '1D', '1h']) { await P.getByRole('button', { name: f, exact: true }).filter({ visible: true }).first().click().catch((e) => print(f, String(e).slice(0, 80))); await P.waitForTimeout(2500); await T.snap(`chart-${f}`); }
-await P.reload(); await kit.settlePage(P); await P.waitForTimeout(2000); await T.snap('chart-reload');
-await P.setViewportSize({ width: 1536, height: 730 }); await P.getByText('Open orders', { exact: false }).filter({ visible: true }).first().click().catch((e) => print(String(e).slice(0, 100))); await P.waitForTimeout(1500); await T.snap('ranges');
-await P.goto(kit.PUBLIC + '/trade'); await kit.settlePage(P); await P.waitForTimeout(1500); await T.snap('markets');
-await P.goto(kit.PUBLIC + '/money'); await kit.settlePage(P); await P.waitForTimeout(1500); await T.snap('money');
-const ph = await home('phone'); await ph.go('/money'); await ph.page.waitForTimeout(2500); await ph.snap('money');
-print((await kit.squash(ph.page.locator('.places').filter({ visible: true }).first())).slice(0, 200));
+await P.addInitScript(lock); await choose(P); await P.setViewportSize({ width: 1536, height: 730 });
+await P.goto(kit.PUBLIC + '/home'); await P.waitForTimeout(9000); await T.snap('never-home');
+print(await P.locator('.wallet-shut:visible').allInnerTexts());
+await P.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await P.waitForTimeout(7000); await T.snap('never-desk'); print(await P.locator('.wallet-shut:visible').allInnerTexts());
+await P.goto(kit.PUBLIC + '/home'); const line = P.locator('.wallet-shut:visible').first(); await line.waitFor({ timeout: 20000 });
+const b = Date.now(); await line.getByRole('button', { name: /Use your INTAFACED wallet/ }).click(); await line.waitFor({ state: 'detached', timeout: 20000 }).catch(() => print('stays')); print('ours after', Date.now() - b); await P.waitForTimeout(2500); await T.snap('never-ours');
