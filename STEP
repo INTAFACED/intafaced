@@ -1,3 +1,15 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('button',{name:/^How many charts/}).click(); await kit.wait(500);
-print(await kit.pressable(page)); await t.snap('how-many');
+await page.getByRole('button',{name:'5 charts',exact:true}).click(); await t.settle(); await kit.wait(1500);
+const charts = async () => page.evaluate(() => [...document.querySelectorAll('[data-box^="chart"]')].map(e => e.dataset.box + ':' + (e.innerText.match(/\b(BTC|ETH|SOL|LINK|ADA|XRP|DOGE|BNB|AVAX|SUI|LTC)\b/)||[])[0]).join(' '));
+const size = page.getByRole('form', { name: /^Order for / }).first().getByRole('textbox',{name:'Size'});
+if (await size.inputValue() !== '137') { print('size was', await size.inputValue()); await size.fill('137'); }
+await size.focus();
+print('before', await charts(), 'size', await size.inputValue()); await t.snap('1-before');
+await page.keyboard.press('Control+k'); const box = page.getByRole('combobox').filter({visible:true}).last();
+await box.pressSequentially('btc leaders charts and notify'); await kit.wait(2500);
+print(new Date().toISOString(), await kit.squash(page.locator('.found, .inkbody').filter({visible:true}).last())); await t.snap('2-preview');
+print('while previewing', await charts());
+await page.keyboard.press('Enter'); await kit.wait(2500);
+print('after', await charts(), 'size', await size.inputValue());
+print('focus', await page.evaluate(()=>document.activeElement.tagName+' '+(document.activeElement.ariaLabel||document.activeElement.labels?.[0]?.innerText||'')));
+print('said', await kit.squash(page.getByRole('status')), await kit.squash(page.getByRole('alert'))); await t.snap('3-after');
+print('book', await t.book());
