@@ -510,9 +510,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
                     ? x.name
                     : say(i ? 'In your wallet' : draft.from === 'spending' ? 'In Spending' : 'Your trading account')}
                 </span>
-                <b>
-                  {sum(x.before)} → {sum(x.after)}
-                </b>
+                <b>{x.after === null ? sum(x.before) : `${sum(x.before)} → ${sum(x.after)}`}</b>
               </div>
             ) : null,
           )}
