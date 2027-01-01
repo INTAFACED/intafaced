@@ -17,6 +17,7 @@ import {
   REST_AGAIN_MS,
   UrgentNoticeWatch,
   WORST_DAY_ERROR_RETRY_MS,
+  type UnwatchedEvent,
   type UrgentNoticeEvent,
 } from './urgent-notice-watch.js';
 import { requestLane } from './venue-lane.js';
@@ -96,12 +97,14 @@ function makeHarness(state: {
   ordered?: Array<{ owner: string; subAccount: string | null; at: Date }>;
   failCandlesTimes?: number;
   failSummary?: boolean;
+  failPositions?: boolean;
 }) {
   let nowMs = START;
   let candleFailuresLeft = state.failCandlesTimes ?? 0;
   const calls = { positions: 0, openOrders: 0, accountSummary: 0, candles: 0 };
   const candleLanes: Array<string | null> = [];
   const published: UrgentNoticeEvent[] = [];
+  const unwatched: UnwatchedEvent[] = [];
   const store = new InMemoryUrgentNoticeStore();
 
   const venue = partial<UserVenue>({
@@ -111,6 +114,7 @@ function makeHarness(state: {
     }),
     positions: vi.fn(async (a: UserVenueAccount) => {
       calls.positions++;
+      if (state.failPositions) throw new Error('TEST the exchange did not answer');
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
     }),
     markets: async () => ({
@@ -179,10 +183,12 @@ function makeHarness(state: {
       }
       published.push(notice);
     },
+    unwatched: async (notice) => void unwatched.push(notice),
     now: () => new Date(nowMs),
   });
 
   return {
+    unwatched,
     watch,
     calls,
     candleLanes,
@@ -196,6 +202,36 @@ function makeHarness(state: {
     },
   };
 }
+
+describe('an account that nobody can read', () => {
+  // Catches: a log line on our side, and somebody asleep who thinks that we watch.
+  it('is told once after a quarter of an hour, and again only after a look worked and the exchange failed for long once more', async () => {
+    const state = { positions: { [WALLET_A]: [makePosition()] }, orders: { [WALLET_A]: [makeStop()] }, failPositions: false };
+    const h = makeHarness(state);
+    const go = async (minutes: number) => {
+      for (let i = 0; i < minutes; i++) {
+        h.advance(60_000);
+        await h.watch.tick();
+      }
+      return h.unwatched.map((one) => one.minutes);
+    };
+    await h.watch.tick();
+    state.failPositions = true;
+    expect(await go(14)).toEqual([]);
+    expect(await go(60)).toEqual([15]);
+    expect(h.unwatched[0]).toMatchObject({ userId: ALICE, since: new Date(START).toISOString() });
+    state.failPositions = false;
+    await go(5);
+    state.failPositions = true;
+    expect(await go(40)).toHaveLength(1);
+    state.failPositions = false;
+    await go(150);
+    state.failPositions = true;
+    expect(await go(30)).toHaveLength(2);
+    expect(new Set(h.unwatched.map((one) => one.noticeKey)).size).toBe(2);
+    expect(h.published).toEqual([]);
+  });
+});
 
 describe('a forced close that gets nearer', () => {
   const away = (pct: string) => makePosition({ liquidationPrice: { known: true, value: parseAmount(pct) } });

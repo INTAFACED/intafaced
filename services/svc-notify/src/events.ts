@@ -28,6 +28,7 @@ import {
   venueProfitLockReady,
   venueExitFailed,
   venueUrgentNotice,
+  venueUnwatched,
   strategyPermissionEnds,
   strategyRunEnded,
   venueAutoTopUpEnded,
@@ -1155,6 +1156,27 @@ export async function subscribeNotificationEvents(
           sourceSubject: strategyPermissionEnds.subject,
           sourceIdempotencyKey: payload.noticeKey,
           outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueUnwatched', venueUnwatched.subject, 'notify-venue-unwatched', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.unwatched',
+          titleKey: 'notify.trade.urgent.unwatched.title',
+          bodyKey: 'notify.trade.urgent.unwatched.body',
+          params: { minutes: payload.minutes },
+          href: '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueUnwatched.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
         }),
       );
     }),

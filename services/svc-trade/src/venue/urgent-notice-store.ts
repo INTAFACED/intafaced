@@ -28,7 +28,7 @@ export interface UrgentMark {
 
 export interface UrgentMarkTarget extends UrgentAccount {
   readonly symbol: string;
-  readonly danger: UrgentDangerBucket;
+  readonly danger: UrgentDangerBucket | 'unwatched';
 }
 
 export interface UrgentMarkRecord extends UrgentMarkTarget {
@@ -100,7 +100,7 @@ const MarkRow = z.object({
   owner: z.string(),
   sub_account: z.string(),
   symbol: z.string(),
-  danger: z.enum(['forced_close', 'unprotected']),
+  danger: z.enum(['forced_close', 'unprotected', 'unwatched']),
   crossing: z.number().int(),
   armed: z.boolean(),
   step: z.number().int(),

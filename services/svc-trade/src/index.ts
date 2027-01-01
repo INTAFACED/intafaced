@@ -443,6 +443,9 @@ const urgentNoticeWatch = new UrgentNoticeWatch({
   publish: async (notice) => {
     await bus.publish('venueUrgentNotice', notice, { idempotencyKey: notice.alertKey });
   },
+  unwatched: async (notice) => {
+    await bus.publish('venueUnwatched', notice, { idempotencyKey: notice.noticeKey });
+  },
   now: () => new Date(),
   restPerMinute:
     2 *

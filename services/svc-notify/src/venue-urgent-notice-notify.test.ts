@@ -190,6 +190,22 @@ describe('every device that said yes', () => {
   });
 });
 
+it('says on the phone that nobody can see their trades, and what stands without us', async () => {
+  const { push, targets, bus } = await setup();
+  await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/one' });
+  const at = '2027-01-01T00:00:00.000Z';
+  const blind = { noticeKey: 'urgent:blind:0', userId: ALICE, since: at, minutes: 16, raisedAt: at };
+  await bus.publish('venueUnwatched', blind);
+  await bus.publish('venueUnwatched', blind);
+  expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
+    [
+      'unwatched',
+      'We can’t see your open trades',
+      'The exchange hasn’t answered us about your account for 16 minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+    ],
+  ]);
+});
+
 describe('a forced close that got nearer', () => {
   // Catches: the second warning that takes the place of the first on the phone without a sound.
   it('has a name of its own on the phone, and says that it is nearer', async () => {

@@ -72,6 +72,20 @@ export interface UrgentNoticeEvent {
 const urgentAlertKey = (target: UrgentMarkTarget, crossing: number) =>
   `urgent:${target.userId}:${target.venueId}:${target.owner.toLowerCase()}:${target.subAccount ?? '-'}:${target.symbol}:${target.danger}:${crossing}`;
 
+export interface UnwatchedEvent {
+  readonly noticeKey: string;
+  readonly userId: string;
+  readonly since: string;
+  readonly minutes: number;
+  readonly raisedAt: string;
+}
+/** So long an account with an open trade goes unread before its person is told that nobody looks. */
+export const UNWATCHED_MS = 15 * 60_000;
+/** An exchange that comes and goes doesn't say it each time. */
+const UNWATCHED_AGAIN_MS = 2 * 60 * 60_000;
+/** It is of the whole account and of no market. */
+const WHOLE_ACCOUNT = '*';
+
 const LIST_EVERY_MS = 30_000;
 /** Steady-state `positions` recheck interval for accounts holding an open position (weight 2/account). */
 export const ACTIVE_POS_AGAIN_MS = 3 * 60_000;
@@ -109,6 +123,8 @@ export interface UrgentNoticeWatchDeps {
   readonly orderedSince: (venueId: string, since: Date) => Promise<readonly (OwnerSignedAccount & { readonly at: Date })[]>;
   readonly store: UrgentNoticeStore;
   readonly publish: (notice: UrgentNoticeEvent) => Promise<void>;
+  /** Nobody could look at their open trades for a while. */
+  readonly unwatched?: (notice: UnwatchedEvent) => Promise<void>;
   readonly now: () => Date;
   /** Maximum idle (no open position) accounts checked per minute. */
   readonly restPerMinute?: number;
@@ -282,10 +298,37 @@ export class UrgentNoticeWatch {
 
     const pass: PassStats = { read: 0, published: 0, failed: 0 };
     await inWatchLane(() => this.readThrough(activeDue, venue, pass));
+    pass.published += await this.tellUnwatched(activeDue);
     const beforeRest = pass.read;
     await this.readThrough(restDue, venue, pass);
     if (this.rest) this.rest.credit -= pass.read - beforeRest;
     return { accounts: all.length, ...pass };
+  }
+
+  /** After the looks of this pass: whoever has a trade open and was read by none of them for too long. A look that works arms it again. */
+  private async tellUnwatched(due: readonly WatchedAccount[]): Promise<number> {
+    const at = this.deps.now();
+    let published = 0;
+    for (const { account, users, tag } of due) {
+      const last = (await this.readsOf(account.venueId)).get(tag);
+      if (!this.deps.unwatched || !last?.open || at.getTime() - last.positionsReadAt.getTime() < UNWATCHED_MS) continue;
+      for (const userId of users) {
+        const target: UrgentMarkTarget = { ...account, userId, symbol: WHOLE_ACCOUNT, danger: 'unwatched' };
+        const was = (await this.deps.store.marksForAccount(target)).find((one) => one.danger === 'unwatched')?.mark;
+        if (was && (!was.armed || at.getTime() - was.readAt.getTime() < UNWATCHED_AGAIN_MS)) continue;
+        const crossing = was?.crossing ?? 0;
+        await this.deps.unwatched({
+          noticeKey: urgentAlertKey(target, crossing),
+          userId,
+          since: last.positionsReadAt.toISOString(),
+          minutes: Math.floor((at.getTime() - last.positionsReadAt.getTime()) / 60_000),
+          raisedAt: at.toISOString(),
+        });
+        await this.deps.store.setMark(target, { crossing, armed: false, step: 1, readAt: at });
+        published++;
+      }
+    }
+    return published;
   }
 
   private async readThrough(accounts: readonly WatchedAccount[], venue: UserVenue, pass: PassStats): Promise<void> {
