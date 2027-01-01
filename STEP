@@ -1,9 +1,5 @@
 const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable').catch(()=>{});
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}}).catch(()=>{});
-await page.getByRole('button',{name:'Make my passkey'}).click(); await page.waitForTimeout(8000);
-let a = (await page.locator('body').innerText()).slice(-900);
-await page.getByRole('button',{name:/Freeze everything Signs out/}).first().click(); await page.waitForTimeout(5000);
-await t.snap('l-freeze-with-passkey');
-const inputs = await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label')||e.closest('label')?.innerText]));
-const b = await page.locator('body').innerText();
-return a.slice(-300)+'\n== FREEZE\n'+b.slice(b.indexOf('Freeze everything\n'), b.indexOf('Freeze everything\n')+1200)+'\nINPUTS '+JSON.stringify(inputs);
+const h = page.getByRole('button',{name:'Hold to freeze with my passkey'}); const b = await h.boundingBox();
+await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(12000);
+await t.snap('l-frozen');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,2500)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,500);
