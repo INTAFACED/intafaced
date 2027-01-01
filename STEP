@@ -1,0 +1,9 @@
+const { execFileSync: x } = await import('node:child_process');
+const fs = await import('node:fs');
+const sh = (c) => { try { return x('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1<<26, stdio: ['ignore','pipe','pipe'] }).trim(); } catch (e) { return 'ERR ' + (e.stderr||e.message).slice(0,500); } };
+print(sh('nproc; free -g | sed -n 2p; uname -m; ls ~/.cache/ms-playwright; which google-chrome chromium firefox'));
+print(sh('mkdir -p $RUNNER_TEMP/bb && cd $RUNNER_TEMP/bb && curl -sSL -o bombadil https://github.com/antithesishq/bombadil/releases/download/v0.9.0/bombadil-x86_64-linux && sha256sum bombadil && chmod +x bombadil && ./bombadil --version'));
+const ck = await page.context().cookies();
+print(ck.map((c) => `${c.name} ${c.domain}${c.path} exp=${Math.round((c.expires - Date.now()/1000)/60)}min http=${c.httpOnly}`).join('\n'));
+print(await page.evaluate(async () => ({ ls: Object.keys(localStorage), dbs: (await indexedDB.databases()).map((d) => d.name), csp: document.querySelector('meta[http-equiv]')?.content ?? null })));
+const r = await page.goto(page.url()); print(r.headers()['content-security-policy'] ?? 'no csp');
