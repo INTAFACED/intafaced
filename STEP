@@ -1,5 +1,2 @@
-const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
-await page.getByRole('textbox',{name:'Word'}).fill('dayone'); await page.getByRole('button',{name:/^Save/}).click(); await kit.wait(800); await t.snap('word-saved');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Desks',exact:true}).click(); await kit.wait(800); await t.snap('desks'); print('DESKS', await kit.pressable(page)); await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Manage watchlists'}).click(); await kit.wait(800); await t.snap('lists'); print('LISTS', await kit.pressable(page));
+await page.getByRole('textbox',{name:'List name'}).fill('Day one'); await page.getByRole('button',{name:'New list'}).click(); await kit.wait(1500); print('LISTS', await kit.pressable(page)); await t.snap('lists2');
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Desks',exact:true}).click(); await page.getByRole('textbox',{name:'Name for this desk'}).fill('Day one'); await page.getByRole('button',{name:/^Save/}).last().click(); await kit.wait(1000); await t.snap('desk-saved'); print('NOW', await kit.pressable(page));
