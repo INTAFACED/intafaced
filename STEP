@@ -1,9 +1,3 @@
-const holdOn = async (h) => { await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await page.mouse.move(b.x + b.width/2, b.y + b.height/2); await page.mouse.down(); await kit.wait(1600); await page.mouse.up(); };
-await page.goto(kit.PUBLIC + '/my/passes/shop/grocer-one/23.47'); await kit.settlePage(page); await page.getByText("$99.00 now").first().waitFor({ timeout: 30000 }); await t.snap('b-form'); print(await kit.squash(page.locator('.py-sums')));
-await holdOn(page.locator('main.rm .hold-it').last());
-const seen = new Set(), t0 = Date.now();
-while (Date.now() - t0 < 30000) { const s = (await kit.squash(page.locator('main.rm .pane').nth(1))) + ' | ' + ((await page.locator('.ps-code').count()) ? 'CODE' : await kit.squash(page.locator('.py-state'))); if (!seen.has(s)) { seen.add(s); print(Date.now() - t0, s); } if (s.endsWith('CODE') && /left/.test(s)) break; await kit.wait(60); }
-await t.snap('b-pass');
-await page.goto(kit.PUBLIC + '/'); await kit.settlePage(page); await kit.wait(1500);
-await page.keyboard.press('Control+k'); await page.keyboard.type('grocer one'); await kit.wait(2500); print('search:', (await kit.squash(page.getByRole('option'))).slice(0, 250)); await t.snap('b-search');
-await page.keyboard.press('Enter'); await kit.wait(2500); print('enter →', page.url().replace(/^https:\/\/[^/]+/, ''));
+const p = await home('phone'); await p.page.goto(kit.PUBLIC + '/my/passes'); await kit.settlePage(p.page); await kit.wait(1500); await p.page.locator('.py-hit', { hasText: 'left' }).first().tap(); await kit.wait(2000);
+await p.page.getByRole('button', { name: 'I paid $23.47 with it' }).tap(); await kit.wait(1500); await p.page.getByRole('button', { name: 'Update from receipt' }).tap(); await kit.wait(600); await p.snap('b-update'); print('phone:', await kit.squash(p.page.locator('main.rm')));
+await page.reload(); await kit.settlePage(page); await kit.wait(2000); await t.snap('b-left'); print('laptop:', await kit.squash(page.locator('main.rm')));
