@@ -32,7 +32,7 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
   mkdirSync(dir, { recursive: true });
   const bin = await got(dir);
   // The person allows everything once, so that no run ends at a question only a wallet can answer.
-  if (!globalThis.__ready) {
+  if (!globalThis.__ready?.cookies) {
     const t = await kit.another();
     await t.long('SOL', 300, { limit: 100, stop: 90 });
     await t.page.goto(kit.PUBLIC + room);
