@@ -1,4 +1,4 @@
-await t.ask('long 2000 SOL trail 2%');
-await t.draws(30);
-await t.snap('b1-search-trail');
-return await kit.squash(page.locator('body'))
+await page.getByText('long $2,000 SOL trailing stop 2%').first().click();
+await t.draws(60);
+await t.snap('b2-review-trail');
+return [await kit.squash(page.locator('body')).then(s=>s.slice(0,1500)), JSON.stringify(await kit.pressable(page)).slice(0,2000)]
