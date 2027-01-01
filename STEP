@@ -1,1 +1,37 @@
-print('alive', Object.keys(globalThis).includes('ph'))
+const L='es';
+const { createRequire } = await import('node:module'), pathM = await import('node:path');
+const { chromium } = createRequire(pathM.join(process.cwd(), 'package.json'))('@playwright/test');
+const h = kit.here, U = kit.PUBLIC, kept = await ph.keep(), W = kit.within;
+const sec = (x) => new Promise((r) => setTimeout(r, x * 1000));
+const b = await chromium.launch({ args: [`--host-resolver-rules=MAP *.local-test.invalid:443 ${h.door}`, `--ignore-certificate-errors-spki-list=${h.spki}`] });
+const state = structuredClone(kept.state);
+for (const o of state.origins) { o.localStorage = o.localStorage.filter((x) => x.name !== 'if.speech'); o.localStorage.push({ name: 'if.speech', value: L }); }
+try {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, storageState: state });
+  const beat = async (pg, c, n, ms = 5000) => {
+    let live = 0; const gaps = [];
+    for (const end = Date.now() + ms; Date.now() < end; ) { const a = Date.now(); const ok = await W(4000, pg.evaluate(() => 1), 'stuck').then(() => 1, () => 0); gaps.push(Date.now() - a); if (!ok) break; live++; await sec(0.2); }
+    const stuck = Math.max(...gaps) >= 4000;
+    print(`${n}: ${stuck ? 'STUCK' : 'answers'}, longest answer ${Math.max(...gaps)} ms`);
+    if (!stuck) return true;
+    for (let i = 0; i < 6; i++) {
+      const got = new Promise((r) => c.once('Debugger.paused', r));
+      await W(3000, c.send('Debugger.pause'), 'no pause').catch((e) => print(e.message));
+      const e = await W(5000, got, 'never paused').catch((x) => { print(x.message); });
+      if (e) { print('STACK ' + e.callFrames.slice(0, 22).map((f) => `${f.functionName || '(anon)'}@${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(' < '));
+        for (const f of e.callFrames.slice(0, 3)) { const s = f.scopeChain.find((x) => x.type === 'local'); if (s) { const v = (await c.send('Runtime.getProperties', { objectId: s.object.objectId, ownProperties: true })).result; print('  locals ' + v.map((x) => x.name + '=' + JSON.stringify(x.value?.value ?? x.value?.description ?? null)?.slice(0, 120)).join(', ').slice(0, 900)); } } }
+      await W(3000, c.send('Debugger.resume'), 'no resume').catch(() => {}); await sec(0.4);
+    }
+    return false;
+  };
+  const open = async (w, hh) => { const pg = await ctx.newPage(); await pg.setViewportSize({ width: w, height: hh }); const c = await ctx.newCDPSession(pg); await c.send('Debugger.enable'); return [pg, c]; };
+  for (const [name, w, hh] of [['phone', 390, 844], ['wide', 1710, 980]]) {
+    const [pg, c] = await open(w, hh);
+    await W(15000, pg.goto(U + '/home', { waitUntil: 'commit' }), 'no load').catch((e) => print(e.message));
+    if (await beat(pg, c, `${L} ${name} home`, 7000)) {
+      await W(8000, pg.setViewportSize({ width: w === 390 ? 1710 : 390, height: w === 390 ? 980 : 844 }), 'no resize').catch((e) => print(e.message));
+      await beat(pg, c, `${L} ${name} home resized`, 5000);
+    }
+    await W(3000, pg.close(), 'no close').catch(() => {});
+  }
+} catch (e) { print('E ' + e.message.slice(0, 600)); } finally { await W(5000, b.close(), 'x').catch(() => {}); }
