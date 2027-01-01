@@ -27,7 +27,8 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-// one-click on the laptop: how it is switched on
+const fillsN = async () => (await rec('/order-history')).filter(({ order: o }) => o.symbol === 'BTC-PERP').map(({ order: o, ...r }) => `${o.trigger?.role ?? 'ENTRY'} ${o.side} ${o.size ?? o.amount ?? o.remaining}@${o.trigger?.price ?? o.price} ${r.status ?? ''}`);
+await kit.price('BTC', 60000);
 await T.visit(L, '/trade/futures?symbol=BTC-PERP');
-await L.page.getByRole('button', { name: 'Desk settings', exact: true }).click(); await kit.wait(800); await L.snap('a5-settings'); print(await kit.pressable(L.page));
-await L.page.keyboard.press('Escape'); print((await L.ask('one click trading')).slice(0, 500)); await L.snap('a5-search');
+await L.page.getByRole('button', { name: 'Desk settings', exact: true }).click(); await kit.wait(600);
+await L.page.getByRole('button', { name: /^One-click trading/ }).click(); await kit.wait(1000); await L.snap('a6-switch'); print(await kit.pressable(L.page)); print(flat(await L.page.getByRole('dialog').last().innerText().catch(() => '')));
