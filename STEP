@@ -1,6 +1,5 @@
-await page.goto(page.url()); await page.waitForTimeout(6000);
 await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'Savings' }).click(); await page.waitForTimeout(8000);
-await t.snap('savings-off');
-const b = await page.locator('body').innerText(); const i = b.indexOf('Month by month'); print(b.slice(-2200));
-print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.placeholder, e.value, e.getAttribute('aria-label')])));
+await page.getByRole('button', { name: /^Spending Money you pay with/ }).click(); await page.waitForTimeout(5000);
+await t.snap('spending');
+const b = await page.locator('body').innerText(); print(page.url()); print(b.slice(-1800));
+print(String(await kit.pressable(page)).slice(0,300));
