@@ -35,6 +35,8 @@ export interface Row extends Line {
   readonly order?: string;
   /** Of funding: the same as in `Moved`. */
   readonly over?: Moved['over'];
+  /** Of funding that is pending: the markets it is for. Null: nobody can say yet, so it may be for any of them. */
+  readonly owing?: readonly MarketId[] | null;
   readonly put: Scaled;
   readonly apart: Scaled;
   /** What ending a trade or a part of one made, and what a coin made when it was sold. Before fees. */
@@ -171,13 +173,28 @@ export function rowsOf(
     return row;
   });
 }
-/** The same rows with the funding whose amount isn't published yet, at its place among them. It is one line, whichever trades paid it. */
-export function withPending(rows: readonly Row[], from: Time, more: boolean): readonly Row[] {
+const HOUR_MS = 3_600_000;
+/** Whether a full hour from `from` to `to` struck while this was open. What begins at the very hour pays nothing for it, and what ends then does. */
+const heldOver = (from: Time, to: Time, openedAt: Time, closedAt: Time): boolean =>
+  Math.max(from, (Math.floor(openedAt / HOUR_MS) + 1) * HOUR_MS) <= Math.min(to, closedAt);
+type Span = { readonly market: MarketId; readonly openedAt: Time | null; readonly closedAt: Time | null };
+/** The markets that pay for the hours from `from` to `to`: whatever was open then. One whose beginning isn't known counts, because it may have been. */
+export const owingFor = (from: Time, to: Time, spans: readonly Span[]): readonly MarketId[] => [
+  ...new Set(spans.flatMap((one) => (heldOver(from, to, one.openedAt ?? -Infinity, one.closedAt ?? Infinity) ? [one.market] : []))),
+];
+/** A line of this market. Funding that is pending is one line of each market that owes it. */
+const isOf = (one: Row, market: MarketId): boolean =>
+  one.market === market || (one.owing === null ? /-PERP$|:/i.test(market) : !!one.owing?.includes(market));
+/**
+ * The same rows with the funding whose amount isn't published yet, at its place among them. It is one line, whichever trades paid it: the exchange
+ * says the hour, and `owing` who was open then.
+ */
+export function withPending(rows: readonly Row[], from: Time, to: Time, owing: readonly MarketId[] | null): readonly Row[] {
   const line: Row = {
     id: `funding-pending:${from}`,
     at: from,
     what: 'funding',
-    words: `Funding ${more ? 'since' : 'for'} ${clockTime(from)}`,
+    words: `Funding ${to > from ? 'since' : 'for'} ${clockTime(from)}`,
     market: null,
     amount: null,
     state: 'done',
@@ -187,6 +204,7 @@ export function withPending(rows: readonly Row[], from: Time, more: boolean): re
     fee: '0',
     where: 'trading',
     pending: true,
+    owing,
     other: null,
     group: 'funding',
     put: ZERO,
@@ -467,7 +485,7 @@ function searchTextOf(one: Row): string {
   let says = searchTextByRow.get(one);
   if (says === undefined) {
     says =
-      `${one.words}${byForce(one)} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
+      `${one.words}${byForce(one)} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? one.owing?.join(' ') ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
     searchTextByRow.set(one, says);
   }
   return says;
@@ -524,7 +542,7 @@ export function activityOf(
       const inside =
         what === undefined && market === undefined
           ? rows
-          : rows.filter((one) => (what === undefined || one.group === what) && (market === undefined || one.market === market));
+          : rows.filter((one) => (what === undefined || one.group === what) && (market === undefined || isOf(one, market)));
       grouped = byOrder(inside);
       byFilter.set(filterKey, grouped);
     }
@@ -533,7 +551,7 @@ export function activityOf(
     const inside = rows.filter((one) => {
       if (one.at < minFrom || one.at >= maxTo) return false;
       if (what !== undefined && one.group !== what) return false;
-      return market === undefined || one.market === market;
+      return market === undefined || isOf(one, market);
     });
     grouped = byOrder(inside);
   }
@@ -562,6 +580,7 @@ export function activityOf(
         group: _g,
         order: _n,
         over: _v,
+        owing: _q,
         put: _p,
         apart: _a,
         closed: _c,

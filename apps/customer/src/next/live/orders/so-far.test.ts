@@ -5,6 +5,7 @@ import { aheadAt, atExit, atStop, atTarget, sinceAt, stopOf, wholeAhead } from '
 import { exitTold } from '../figures';
 import { walked } from '../trades-of';
 import type { Facts } from './facts';
+import { previewInDollars } from './in-dollars';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
 import { evenAt, nearStep, soFar, stillOf, wayOutBps } from './so-far';
 
@@ -333,6 +334,43 @@ describe('what a review says about a trade that was closed in part', () => {
     expect(judgeClose(close('1'), facts()).preview).toMatchObject({ earns: { amount: '19.169', whole: true }, exits: null, ifStop: null });
   });
 
+  // Catches: a false gain in the review (met on the beta): after "Half" the stop kept twice the size, and its rest "covered" a lower buy that
+  // only fills after that stop has fired.
+  it('a stop larger than the position guards nothing that fills after it fired', () => {
+    const { market } = facts();
+    const at = (side: 'long' | 'short', remaining: string, stopAt: string) => {
+      const position = held(side, '1');
+      return facts({
+        market: {
+          ...market,
+          kind: 'perpetual',
+          marginModes: ['cross'],
+          maxLeverageBps: null,
+          makerFeeBps: known('1.5'),
+          mark: known('100'),
+        } as never,
+        best: { symbol: 'X-PERP', bid: '100', ask: '100.1' } as never,
+        positions: [position] as never,
+        orders: [{ ...stop, side: side === 'long' ? 'sell' : 'buy', remaining, trigger: { ...stop.trigger, price: stopAt } }] as never,
+        soFar: side === 'long' ? soFar(position, FILLS, PAID) : null,
+      });
+    };
+    const add = { do: 'open', market: 'X-PERP', kind: 'limit', size: { in: 'base', amount: '1' }, target: 'none' } as const;
+    const lower = { ...add, side: 'long', price: '90', stop: '85' } as const;
+    const [exact, twice] = ['1', '2'].map((size) => judgeOpen(lower, at('long', size, '95')).preview);
+    expect(twice!.ifStop).not.toBeNull();
+    expect([twice!.ifStop, twice!.restIfStop, twice!.stops]).toEqual([exact!.ifStop, exact!.restIfStop, { covers: '2', of: '2' }]);
+    // 1 from 100 to 95 and 1 from 90 to 85: both lose, and never a gain of the one on the other.
+    expect(Number(twice!.restIfStop)).toBeLessThan(-10);
+    expect(judgeOpen({ ...lower, stop: 'none' }, at('long', '2', '95')).preview.stops).toEqual({ covers: '1', of: '2' });
+    expect(judgeOpen({ ...add, side: 'short', price: '110', stop: 'none' }, at('short', '2', '105')).preview.stops).toEqual({
+      covers: '1',
+      of: '2',
+    });
+    // One that is in before the stop is met is closed by it.
+    expect(judgeOpen({ ...lower, price: '97', stop: 'none' }, at('long', '2', '95')).preview.stops).toEqual({ covers: '2', of: '2' });
+  });
+
   // Catches: an order that adds shown with the figures of the order alone, or the whole position with a part that nothing guards.
   it('an order that adds: that order by itself, and the whole position with it', () => {
     const { market } = facts();
@@ -357,6 +395,8 @@ describe('what a review says about a trade that was closed in part', () => {
     // From the price of now, over the whole of it: 1 from 110 to 105 and 1 from 110 to its own 95, with 0.05775 and 0.05225 to leave.
     const now = exitTold(position, [stop as never], 'stop_loss', { sum: stillOf(f.soFar, position), bps: wayOutBps(f) });
     expect(wholeAhead(both, now)).toBe('-20.11');
+    // the same in a list that counts in another coin, once its review is in dollars: 20.11 × 1.005 and × 0.995, and no figure at no rate
+    expect(['1.005', '0.995', null].map((rate) => wholeAhead(previewInDollars(both, rate), now))).toEqual(['-20.21055', '-20.00945', null]);
     expect([wholeAhead(both, null), wholeAhead({ ...both, effect: 'opens' }, null)]).toEqual([null, atStop(both)]);
     const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
     expect([partly.ifStop, partly.ownIfStop, partly.stops]).toEqual([null, '-5.08525', { covers: '1.4', of: '2' }]);

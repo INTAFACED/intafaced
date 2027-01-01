@@ -625,6 +625,8 @@ say(
     order('o-lim', 'ETH-PERP', 'buy', 'limit', '2911.6', '0.83'),
   ],
 );
+// The exchange works nothing off over time for them.
+say('orders', `next-over-time:${ME}`, []);
 for (const range of ['day', 'week', 'month', 'all']) say('worth', `perps-account-history:${ME}:${range}`, { range, ...history });
 say('trades', [`f:${ME}:origins`, 'ask:fills'], fills);
 say('trades', `next-fills-all:${ME}`, fills);
@@ -6889,7 +6891,7 @@ phone worth: at the end → $0.00
 `;
 const UNREAD_SIGNS = `
 glass stories of trades → 0 0 0 1 3 3 3 1 0 0 0 0 0 3 0 1 0 0 0
-glass if close half → 15 15 6 4 2 4 6 2 6 5 5 7 6 9 9 5 7 5 7
+glass if close half → 15 15 6 4 2 4 6 1 6 5 5 7 6 9 9 5 7 5 7
 glass if close, stop to entry → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if close at a price → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
 glass if protect → 1 1 1 1 0 0 0 0 1 1 1 1 1 0 1 1 1 1 1
@@ -6935,8 +6937,8 @@ desk last → 0 0 0 0 0 0 0 0 0 3 0 0 0 5 0 5 0 0 0
 desk whole → 1 6 9 5 12 12 6 1 3 2 3 2 3 2 7 3 6 2 2
 glass home → 25 25 17 17 20 17 19 15 6 4 5 6 5 60 9 4 7 4 6
 phone home → 5 6 8 5 8 2 2 1 3 4 2 5 4 7 7 3 4 4 4
-glass own home → 14 14 5 3 2 5 6 3 5 4 4 6 5 9 8 4 6 4 6
-phone own home → 2 3 3 0 2 6 7 2 3 4 3 5 4 6 7 3 4 4 4
+glass own home → 14 14 5 3 2 5 6 2 5 4 4 6 5 9 8 4 6 4 6
+phone own home → 2 3 3 0 2 6 7 1 3 4 3 5 4 6 7 3 4 4 4
 phone there BTC 52000 → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 phone there BTC 46900 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 1 1 0 0
 phone there SOL 160 → 0 0 0 0 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
@@ -6959,7 +6961,7 @@ glass place wallet → 1 1 1 0 0 0 0 0 1 1 1 1 2 0 1 0 1 2 2
 phone place wallet → 1 1 1 0 0 0 1 0 1 1 1 1 4 0 1 0 1 4 4
 glass next → 1 1 1 0 0 0 0 0 1 0 0 1 1 0 1 0 1 0 1
 phone next → 1 1 1 0 0 0 0 0 1 0 0 1 1 0 1 0 1 0 1
-glass away → 1 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1
+glass away → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
 glass coin SOL → 1 1 1 2 5 5 7 4 1 0 1 1 1 5 3 0 1 1 1
 phone coin SOL → 1 1 1 1 6 6 7 2 1 0 1 1 2 6 5 0 1 2 2
 glass coin ETH → 1 1 1 0 2 0 2 2 1 1 1 1 1 3 3 1 1 1 1
@@ -7019,7 +7021,7 @@ glass add → 1 1 1 0 0 0 4 2 1 1 1 1 3 0 1 1 1 3 3
 phone add → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 1 0 1 1 1
 glass people → 0 0 0 1 0 0 4 2 1 1 1 1 3 0 1 1 1 3 3
 phone people → 1 1 1 0 0 0 0 0 1 1 1 1 1 0 1 0 1 0 0
-column worth → 1 1 1 0 2 0 4 4 1 1 1 1 8 1 1 2 1 6 6
+column worth → 1 1 1 0 2 0 4 3 1 1 1 1 8 1 1 2 1 6 6
 desk book SOL-PERP → 1 1 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk book ETH-PERP → 1 1 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 desk ticket SOL-PERP → 1 1 2 2 6 6 0 1 0 1 0 1 1 1 0 1 0 0 0
@@ -7033,7 +7035,7 @@ desk shared ETH-PERP → 1 1 1 1 0 0 1 0 1 0 1 1 1 1 0 0 0 1 1
 desk shared BTC-PERP → 1 1 1 0 0 0 1 0 1 0 1 1 1 1 0 0 0 1 1
 desk answer what did i pay in fees → 1 1 1 0 0 0 0 0 1 1 2 1 2 0 2 0 2 2 2
 desk answer am i safe → 2 2 2 0 0 0 0 0 2 0 2 2 2 0 2 1 2 2 2
-desk answer what happened while i was away → 1 1 1 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1
+desk answer what happened while i was away → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
 desk answer how much funding did i pay this week → 1 1 1 0 0 0 0 0 1 1 2 1 2 0 2 0 2 2 2
 desk account → 1 1 1 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1
 desk orders → 1 1 1 0 0 0 0 0 1 3 1 0 1 5 1 5 1 0 1
@@ -7068,7 +7070,7 @@ asked what did i make today → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0
 asked what did i pay in fees this month → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
 asked what did i pay in fees → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0
 asked why am i down → 1 1 1 0 0 0 0 0 0 1 0 0 1 0 1 0 0 2 0
-asked why am i up today → 1 1 1 0 0 0 0 1 0 0 1 0 0 0 0 2 0 0 0
+asked why am i up today → 1 1 1 0 0 0 0 0 0 0 1 0 0 0 0 2 0 0 0
 asked my last trade → 2 2 2 0 0 0 0 0 2 0 0 2 0 0 0 0 2 0 2
 asked my best trade → 2 2 2 0 0 0 0 0 0 2 0 0 2 0 2 0 0 2 0
 asked my worst trade → 2 2 2 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0 0
@@ -7099,7 +7101,7 @@ asked why is sol down → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked what are the fees → 1 0 1 1 0 0 1 0 0 1 0 0 0 0 1 0 0 1 0
 asked how far to liquidation → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0
 asked are my positions protected → 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-asked what happened while i was away → 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0
+asked what happened while i was away → 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 asked which trades have no stop → 0 0 0 0 0 0 1 0 0 0 0 0 0 0 2 0 0 0 0
 asked how is my btc doing → 0 0 2 2 0 0 2 0 0 2 0 0 2 0 2 0 0 2 0
 asked how much btc do i own → 0 0 2 2 2 0 0 2 0 0 2 0 0 0 0 0 0 0 0

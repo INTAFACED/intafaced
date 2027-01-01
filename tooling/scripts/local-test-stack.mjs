@@ -2174,6 +2174,9 @@ function transferPart() {
     'bank',
     'bank-book',
     'incoming',
+    'refunds',
+    'rehearsal',
+    'rupiah',
     'shops',
     'tills',
   ]);

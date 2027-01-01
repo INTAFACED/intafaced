@@ -452,6 +452,26 @@ describe('can I walk away', () => {
     expect(sharedDollars({ missing: 'unread', why: '' }, rows('10000'))).toBeNull();
   });
 
+  // Catches: "You can go" while the exchange goes on buying, and an unread list taken for an empty one.
+  it('is no yes while an order is worked off in pieces, and tells an unread list from an empty one', () => {
+    const buys = {
+      id: '7',
+      market: 'BTC-PERP',
+      side: 'buy',
+      size: '0.5',
+      filled: '0.1',
+      closesOnly: false,
+      ends: NOW,
+      startsAt: null,
+    } as const;
+    const on = (pieces: Parameters<typeof untold>[3]) =>
+      walkOf(ownOf(long([stop(95)]), { sliced: untold(false, null, '0', pieces).sliced }));
+    expect(on([])).toMatchObject({ is: 'go' });
+    expect(on([buys])).toMatchObject({ is: 'not yet', line: expect.stringContaining('still being worked in BTC') });
+    expect(on([{ ...buys, closesOnly: true }])).toMatchObject({ is: 'go' });
+    expect(on(null)).toMatchObject({ is: 'cant tell' });
+  });
+
   it.each<[string, Partial<Own>, RegExp]>([
     ['the newest read of the positions, orders or money failed', { at: null }, /can’t see the account/],
     ['it is older than a minute', { at: NOW - 61_000 }, /can’t see the account/],
@@ -636,6 +656,7 @@ describe('our own reading of it', () => {
     const { ownListing } = await import('../account');
     const { quotes } = await import('../market');
     const { reading } = await import('./own');
+    const { overTime } = await import('../orders/over-time');
     const none = async () => ({ ok: false, reason: 'error', message: 'TEST' }) as const;
     const at = NOW - 1_000;
     const good = (value: unknown) => ({ data: { value }, failure: null, at });
@@ -644,6 +665,7 @@ describe('our own reading of it', () => {
       [owner, { address: ME, unknown: false }],
       [ownListing, { value: [], at }],
       [quotes, { is: 'known', value: {}, at }],
+      [overTime, { is: 'known', value: [], at }],
     ]);
     const put = (key: string, answer: unknown) => says.set(read(`${key}:${ME}`, none, 1e9), answer);
     says.set(read(`p:${ME}:true`, none, 1e9), good([]));
@@ -677,12 +699,14 @@ describe('our own reading of it', () => {
     const { read, owner } = await import('../services');
     const { ownListing } = await import('../account');
     const { reading } = await import('./own');
+    const { overTime } = await import('../orders/over-time');
     const none = async () => ({ ok: false, reason: 'error', message: 'TEST' }) as const;
     const good = (value: unknown) => ({ data: { value }, failure: null, at: NOW });
     const line = ([price, amount]: readonly [string, string]) => ({ price, amount });
     const says = new Map<Store<unknown>, unknown>([
       [owner, { address: ME, unknown: false }],
       [ownListing, { value: [], at: NOW }],
+      [overTime, { is: 'known', value: [], at: NOW }],
     ]);
     const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
     for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs']) put(`${one}:${ME}`, good([]));

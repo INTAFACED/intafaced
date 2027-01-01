@@ -272,6 +272,9 @@ const emptyOf = (get: Get, lists: Listed) =>
     return !!net && has(net.coins) && net.unread.length === 0 && !holdsOn(get, net.chainId);
   });
 
+/** What isn't in the total, because it couldn't be read. What may leave a place is another question than what lies there. */
+const hiddenIn = ({ gaps, stands }: Pick<Have, 'gaps' | 'stands'>) =>
+  gaps.filter((one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id));
 /** Networks of the wallet that aren't in the total, each with its coins that can't be read. `null`: all of it. */
 const darkOf = (get: Get, out: ReadonlySet<string>): string =>
   JSON.stringify(
@@ -308,8 +311,11 @@ const firstInWallet = perObject((moved: readonly Moved[]) =>
     return here.reduce((least, { at }) => Math.min(least, at), Infinity);
   }),
 );
-/** Where the wallet can't be followed back, and what to say about it. */
-function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
+const LACKS = 'Something moved in your wallet that its list of payments doesn’t show, so what you had before then isn’t known.';
+/** What was told before a payment was missing doesn't go on standing beside that. */
+export const overBy = (why: string): { readonly over?: true } => (why === LACKS ? { over: true } : {});
+/** Where the wallet can't be followed back, and what to say about it. `range`: whose first moment may lie a hole later than it should. */
+function reaches(get: Get, lists: Listed, now: Time, range: Range = 'ALL'): PastIn['known'] {
   const seen = answer(get(have));
   if (!has(seen)) return [];
   const known: { from: Time; words: string }[] = [];
@@ -326,6 +332,9 @@ function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
       if (other) known.push({ from: now, words: `What moved of ${other.asset} in your wallet isn’t listed.` });
     } else if (holdsOn(get, one.chainId)) known.push({ from: now, words });
   }
+  const lacks = get(behind);
+  // what moved in that hole would be missing in the sum, which then begins after it, and nobody would be told
+  if (typeof lacks === 'number') known.push({ from: lacks + (range === 'ALL' ? 0 : HOLE[range]), words: LACKS });
   // The last time money went between the wallet and any other place, the silent network may have been the one: a deposit out of it would
   // read as money from outside. Since then nothing did, so since then the rest is known.
   const passed = lastPassed(lists.moved);
@@ -386,12 +395,13 @@ interface Records {
   readonly one: boolean;
 }
 const inWallet = perObject((moved: readonly Moved[]) => {
-  const lines: (Leg & { at: Time })[] = [];
-  for (const { at, legs } of moved) {
-    for (const leg of legs) if (leg.where === 'wallet') lines.push({ ...leg, at });
+  const lines: (Leg & { at: Time; on: string | undefined })[] = [];
+  for (const { at, on, legs } of moved) {
+    for (const leg of legs) if (leg.where === 'wallet') lines.push({ ...leg, at, on });
   }
   return lines;
 });
+const lit = kept(readable);
 const isBehind = createBehind(ONE);
 let turn = { whose: '', count: 0 };
 /** Another person stands here, also one whose past nobody can read: what was remembered of the wallet goes, even when the one before comes back. */
@@ -403,29 +413,33 @@ const turns = derive((get): number => {
 const walletIn = ({ places }: Pick<Have, 'places'>) => places.find((one) => one.where === 'wallet');
 /** The wallet had answered and doesn't now, so what lies there is what it said last. */
 const isOld = (one: Pick<Have, 'places'>): boolean => walletIn(one)?.read === 'old';
-/** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. */
-const behind = derive((get): boolean => {
+/** What is on its way into the wallet can't be read, so it can be missing beside a list that has it already. */
+const isBlind = ({ gaps }: Pick<Have, 'gaps'>): boolean => gaps.some((one) => one.id === 'between');
+/** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. A time: until then a list lacks one for good. */
+const behind = derive((get): boolean | Time => {
   const [lists, seen] = [get(listed), answer(get(have))];
   if (!has(lists) || !has(seen) || seen.value.copied) return false;
-  // a part of the wallet that isn't in the total can't be compared. One that had answered still stands there with what it said (`stands.ts`)
-  const { gaps, stands } = seen.value;
-  const isLeftOut = ({ id, where, amount }: (typeof gaps)[number]) =>
-    where === 'wallet' && amount === null && !id.startsWith('leaves-') && !stands?.without.includes(id);
-  if (gaps.some(isLeftOut)) return false;
+  // A network that isn't in the total is left out on both sides, as in the past itself, and the others are compared all the same. One that had answered
+  // still stands there with what it said (`stands.ts`).
+  const dark = darkOf(get, new Set(hiddenIn(seen.value).map((one) => one.id)));
+  const lines = inWallet(lit({ moved: lists.value.moved, dark }));
   const lies = seen.value.holdings.flatMap(({ where, asset, amount, value }) => {
     const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
-    if (where !== 'wallet' || worth === null) return [];
-    return [{ asset, amount: much, each: isDollar(asset) ? ONE : much > ZERO ? ratio(worth, much) : null }];
+    // a coin whose price isn't here right now still lies there, and one that no list follows needs no comparing
+    if (where !== 'wallet' || (worth === null && !lines.some((one) => one.asset === asset))) return [];
+    return [{ asset, amount: much, each: isDollar(asset) ? ONE : worth !== null && much > ZERO ? ratio(worth, much) : null }];
   });
   // a list that answers for the first time brings its whole past along, and that is no move
   const silent = lists.value.gaps.map((one) => one.words);
   return isBehind(
-    [get(turns), ...silent].join('\n'),
+    [get(turns), dark, ...silent].join('\n'),
     lies,
-    inWallet(lists.value.moved),
+    lines,
     undefined,
     walletIn(seen.value)?.at,
-    isOld(seen.value),
+    isOld(seen.value) || isBlind(seen.value),
+    // each network that answers now is as new as its own answer, however long ago another one last said something
+    new Map(wallet(get).flatMap(({ name, coins }): [string, Time][] => (has(coins) ? [[name, coins.at]] : []))),
   );
 });
 /**
@@ -497,11 +511,8 @@ function groundNow(key: string, firstOnly: boolean) {
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (get(unlisted)) return LOADING;
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
-    const { everything, holdings, stands } = seen.value;
-    // what may leave a place is another question than what lies there
-    const hidden = seen.value.gaps.filter(
-      (one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id),
-    );
+    const { everything, holdings } = seen.value;
+    const hidden = hiddenIn(seen.value);
     const unread = hidden.map((one) => `${one.words}, so it isn’t counted here.`);
     // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them.
     const [gross, owes] = [dec(account.worthNow(now.value)), owedIn(seen.value.places)];
@@ -611,17 +622,18 @@ function groundFor(key: string, firstOnly = false) {
     // the coins and whose turn it is are asked first and always: they remember since when each lies there, and for whom
     const [coins, , is, whose] = [get(coinsBehind), get(turns), get(now), whichOne(get)];
     // the wallet only once there is a past, also while the coins wait: before that nobody was told anything that has to stand
-    const lags = has(is) && !atExchange(of) && get(behind);
+    const lags = has(is) && !atExchange(of) && get(behind) === true;
     const waits = has(is) && (coins || lags);
     if (waits && coins === 'over') return { missing: 'unread', why: OLDER, over: true };
     // the next read may be minutes away, so nobody is told that it is on its way
     const seen = lags ? answer(get(have)) : LOADING;
     const isSilent = has(seen) && isOld(seen.value);
+    const isLate = coins === 'late' || isSilent || (has(seen) && isBlind(seen.value));
     // what was known before something moved is still true of every moment before it
     if (waits && last?.whose !== whose) return isSilent ? { missing: 'unread', why: SILENT } : LOADING;
     if (waits) {
       const was = last!.is;
-      return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(coins === 'late' || isSilent ? { late: true } : {}) };
+      return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(isLate ? { late: true } : {}) };
     }
     last = has(is) ? { whose, is } : null;
     return is;
@@ -696,7 +708,7 @@ export const pastFor = perKey((key) => {
       {
         ...all,
         made: pinned ? pinnedIn(made, pinned, end) : made,
-        known: atExchange(of) ? [] : reaches(get, lists, time),
+        known: atExchange(of) ? [] : reaches(get, lists, time, range),
         price: costs,
         paid,
         ...(paper ? { end } : {}),
@@ -704,11 +716,13 @@ export const pastFor = perKey((key) => {
       },
       way,
     );
-    if ('why' in past) return { missing: 'unread', why: past.why };
+    if ('why' in past) return { missing: 'unread', why: past.why, ...overBy(past.why) };
     const older = of === 'everything' && firstMove(lists.moved) < past.moments[0]!.t - HOLE[range];
     // the first month that is kept begins where the past does: not where a price is missing for a while
     const early = 'unpriced' in past && pinned?.made.size === 0;
-    const left = paper && (partial || on.value.partial || early || anySilent(get, coins, STEPS[range]));
+    // nor is one kept that begins where a payment is missing: its list can still tell of it
+    const lacks = typeof get(behind) === 'number';
+    const left = paper && (partial || on.value.partial || early || lacks || anySilent(get, coins, STEPS[range]));
     return {
       ...on,
       value: {
@@ -819,7 +833,7 @@ const ends = perKey((of) => {
       {
         ...all,
         made: made.filter((one) => one === start || one.at === start.at || one === nearest),
-        known: atExchange(counted) ? [] : reaches(get, lists, time),
+        known: atExchange(counted) ? [] : reaches(get, lists, time, '1D'),
         price: steadyEndsPrice(start.at, inHole, looked, dayAgos),
         paid,
       },
@@ -983,7 +997,7 @@ const changes = perKey((key) =>
     if (!has(now)) return now;
     const why = unread(now.value, range);
     // prices that are still on their way aren't missing
-    if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why };
+    if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why, ...overBy(why) };
     const rows = within(now.value, range);
     return { ...now, value: changeFrom(get, key, [rows[0]!, rows.at(-1)!], now.value.note) };
   }),
@@ -1003,7 +1017,10 @@ export const fees = perKey((range) =>
     const { time, lists, records, of, in: all } = on.value;
     const paid = pricesAt(get, feesUnpriced(lists.moved), STEPS.ALL);
     if (paid === 'loading') return LOADING;
-    const sum = feesBefore({ ...all, made: records, known: atExchange(of) ? [] : reaches(get, lists, time), paid }, range as Range);
+    const sum = feesBefore(
+      { ...all, made: records, known: atExchange(of) ? [] : reaches(get, lists, time, range as Range), paid },
+      range as Range,
+    );
     // a new account's record can begin only after its first trade: then what that trade cost isn't in this sum, and "no fees" would be wrong
     const isAfter = tradesUntil(lists.moved, records[0]?.at ?? time).some(({ at }) => at > dayFrom(time));
     if (sum !== null && !isAfter) return { ...on, value: str(sum) };
@@ -1099,8 +1116,8 @@ const sinces = perKey((key) =>
     const now = answer(get(pastFor(`${range} everything`)));
     if (!has(now)) return now;
     const near = nearestTo(now.value.moments, from);
-    if (!near || Math.abs(near.t - from) > HOLE[range] / 2)
-      return now.value.waiting ? LOADING : { missing: 'unread', why: now.value.stopped ?? 'Some prices of that time are missing.' };
+    const why = now.value.stopped ?? 'Some prices of that time are missing.';
+    if (!near || Math.abs(near.t - from) > HOLE[range] / 2) return now.value.waiting ? LOADING : { missing: 'unread', why, ...overBy(why) };
     return { ...now, value: changeOf(near, now.value.moments.at(-1)!, now.value.note) };
   }),
 );

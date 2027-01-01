@@ -40,7 +40,11 @@ def loudness(heard):
 
 
 def portion(heard):
-    return heard[: PORTION + int(np.argmin(loudness(heard[PORTION:])[1])) * STEP] if len(heard) > PORTION + RATE else heard
+    if len(heard) <= PORTION + RATE:
+        return heard
+    # The very end always looks quiet, because nothing comes after it.
+    smooth = loudness(heard)[1][PORTION // STEP : -25]
+    return heard[: PORTION + int(np.argmin(smooth)) * STEP]
 
 
 def pieces(heard):

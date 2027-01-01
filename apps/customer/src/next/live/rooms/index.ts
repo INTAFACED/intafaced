@@ -14,6 +14,7 @@ import type { CardPart } from '../../plug/rooms/card';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { PayPart } from '../../plug/rooms/pay';
 import type { SavingsPart } from '../../plug/rooms/savings';
+import type { ShopPart } from '../../plug/rooms/shop';
 import type { TillPart } from '../../plug/rooms/till';
 import type { LimitsPart } from '../../plug/rooms/limits';
 import { later, type Later } from '../later';
@@ -77,13 +78,20 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['get-paid'],
     engine: async (deps) => {
-      const [{ createGetPaid }, { saleCards }, { rupiahTill }] = await Promise.all([
-        import('./get-paid'),
-        import('./card/sale.ts'),
-        import('./pay/rupiah-till.ts'),
-      ]);
-      return { owner: deps.userId, rupiah: rupiahTill(deps), sales: { ...createGetPaid(deps), cards: saleCards(deps) } };
+      const [{ createGetPaid }, { saleCards }] = await Promise.all([import('./get-paid'), import('./card/sale.ts')]);
+      return { owner: deps.userId, sales: { ...createGetPaid(deps), cards: saleCards(deps) } };
     },
+  }),
+  roomOf<ShopPart>({
+    name: 'shop',
+    title: ROOM_NAMES.shop,
+    called: ['my shop', 'your shop', 'shop', 'open a shop'],
+    also: 'qris rupiah indonesia merchant cafe warung till cashier sell counter',
+    tells: 'Take QRIS payments and get rupiah.',
+    sign: 'in',
+    under: 'pay',
+    needs: ['bank'],
+    engine: (deps) => import('./shop').then((m) => m.createShop(deps)),
   }),
   roomOf<PayPart>({
     name: 'pay',

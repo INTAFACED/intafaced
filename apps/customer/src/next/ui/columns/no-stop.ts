@@ -1,5 +1,5 @@
 /** What stands to be lost without a stop, for the form that sets one. */
-import { behindEach, worthBehind } from '../../base/aside.ts';
+import { behindEach, inDollars, worthBehind } from '../../base/aside.ts';
 import { max, neg, sign } from '../../base/dec.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { ownBehind } from '../../base/worst-day.ts';
@@ -45,7 +45,8 @@ export function mostLost(account: Account | null | undefined, market: MarketId, 
   const held = open?.find((one) => one.market === market);
   if (held?.marginMode === 'isolated') {
     const own = ownBehind(held);
-    return own && neg(max(own, '0'));
+    const dollars = own && inDollars(held, own, account ?? null);
+    return dollars && neg(max(dollars, '0'));
   }
   const all = [...(open ?? []), { market, marginMode: 'cross', margin: '0', profit: '0' } as const];
   const shared = account ? (behindEach(account, all)[market] ?? null) : null;

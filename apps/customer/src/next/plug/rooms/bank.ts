@@ -50,6 +50,11 @@ export interface BankOrder extends BankPrice,Repeat {
  billLabel?:string|undefined;
  /** The shop that was paid at its till. */
  shop?:string|undefined;
+ /** Cents that came back after it was paid. */
+ backCents?:string|undefined;
+ /** At a till: no answer for so long that they may pay another way. `elsewhere`: they say that they did. */
+ inDoubt?:true|undefined;
+ elsewhere?:true|undefined;
  leftMs?:string|undefined;
  arrivedMs?:string|undefined;
  reference?:string|undefined;
@@ -90,13 +95,17 @@ export interface TillShop {
 export interface BankPart {
  /** Null: nobody here can pay that shop. */
  shop(code:string):Promise<TillShop|null>;
+ /** False: the partner that pays shops doesn't answer, so nobody scans. */
+ shopsOpen():Promise<boolean>;
+ /** No answer came and they paid another way: this payment is called off, or its dollars come back. */
+ shopElsewhere(id:string):Promise<BankOrder>;
  /** Made-up shops to try it with, where there are any. */
  shopCodes():Promise<{name:string;about:string;minor:string|null;code:string}[]>;
 receive():Promise<Receiving>;
  /** No test directory means no bank action should be offered. Null: nobody could say what there is, so it never reads as none. */
  home():Promise<BankHome|null>;
  save(details:Destination&{id:string;name:string}):Promise<{match:'exact'|'different'|'unknown';id:string|null}>;
- quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined}|undefined}>;
+ quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;

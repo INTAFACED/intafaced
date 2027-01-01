@@ -148,6 +148,7 @@ const history = perKey((range) =>
   ),
 );
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
+const HOUR_MS = 3_600_000;
 const fundingKey = (one: string) => `next-funding:${one}`;
 type FundingRead = { value: VenueFundingPayment[]; asOf: string; pendingFrom?: string };
 const readFunding = (from: VenueApi, one: string, signal: AbortSignal): Promise<ApiResult<FundingRead>> =>
@@ -158,15 +159,15 @@ const fundingOf = perKey((address) =>
 );
 /**
  * Funding is taken off the account when the hour strikes, and its rate is published some minutes later. Until then nobody knows the amount: `from` is
- * the first hour of which that is so, and `more` says that another one has struck since. Null: every amount is there. It goes with the same answer
+ * the first hour of which that is so, and `to` the last one that has struck since. Null: every amount is there. It goes with the same answer
  * that brings the payment.
  */
-export function fundingPending(get: Get): { readonly from: Time; readonly more: boolean } | null {
+export function fundingPending(get: Get): { readonly from: Time; readonly to: Time } | null {
   const { address } = get(owner);
   if (address === null) return null;
   const { data, at } = get(fundingOf(address));
   const from = data?.pendingFrom ? Date.parse(data.pendingFrom) : NaN;
-  return Number.isNaN(from) ? null : { from, more: at - from >= 3_600_000 };
+  return Number.isNaN(from) ? null : { from, to: from + Math.max(0, Math.floor((at - from) / HOUR_MS)) * HOUR_MS };
 }
 export const placed = own(
   (one) => `next-placed:${one}`,
@@ -290,6 +291,8 @@ export function withdrawable(get: Get, now: VenueAccountSummary): string | null 
 }
 
 const markIn = (one: Known<Quote>) => ('value' in one ? one.value.mark : null);
+/** What one of a dollar coin trades for here. Null: nobody knows, and then nobody takes it for 1. */
+export const dollarRate = (get: Get, asset: string): string | null => (asset === 'USDC' ? '1' : markIn(get(quote(`${asset}-USDC`))));
 /**
  * The same three figures of every list of markets that has money of its own, and of all of them together, in dollars. Undefined: one balance is behind all of them.
  * A list that lies in another dollar coin counts at what that coin trades for here.
@@ -303,9 +306,11 @@ export function listsOf(get: Get, now: VenueAccountSummary): Account['together']
     ...now.dexEquity.value.map(({ dex, asset, equity, usedMargin }) => {
       const own = [equity, now.freeOn?.find((one) => one.dex === dex)?.free, usedMargin].map((one) => dec(one));
       const nothing = own.every((one) => one === ZERO);
-      const price = asset === 'USDC' || nothing ? '1' : markIn(get(quote(`${asset}-USDC`)));
+      // An empty list has nothing to convert, and the first order into it still has to know the rate.
+      const rate = dollarRate(get, asset);
+      const price = nothing ? '1' : rate;
       const [is, free, used] = own.map((one) => (one === null || dec(price) === null ? null : str(times(one, dec(price)!))));
-      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate: nothing && asset !== 'USDC' ? null : price };
+      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate };
     }),
   ];
   const all = (of: 'equity' | 'free' | 'marginUsed'): string | null => {
@@ -413,7 +418,7 @@ const comesSoon = (market: string): boolean => performance.now() - (sentAfter.ge
 const BPS = dec('10000')!;
 
 /** Only where a trade counts in another coin than USDC. The practice exchange names none, because everything there lies in the one balance. */
-function dollarOf(symbol: string, market: VenueMarket | undefined): Pick<Position, 'dollar'> {
+export function dollarOf(symbol: string, market: Pick<VenueMarket, 'marginAccount'> | undefined): Pick<Position, 'dollar'> {
   if (!market) return symbol.includes(':') ? { dollar: null } : {};
   const coin = market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
   return coin === 'USDC' ? {} : { dollar: coin };

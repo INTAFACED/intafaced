@@ -102,6 +102,10 @@ export default {
           facts: [
             ['A waiting order isn’t a trade.', 'It stands under **Open orders** until it fills, and you can change or cancel it there.'],
             ['A waiting order holds some of your money,', 'so less is free for others.'],
+            [
+              'A TWAP you started in another app runs on here.',
+              'It stands under **Open orders** with its size, what is done and when it ends. A close or a stop loss doesn’t stop it: stop it in that app.',
+            ],
             ['A breakout can turn back.', 'The stop entry has filled by then, so give it a stop loss.'],
             ['**Reduce only** never opens a trade.', 'Choose it when an order is only meant to make one smaller.'],
           ],

@@ -99,7 +99,8 @@ pub fn timers(env: &BankEnv) -> Vec<Timer> {
         timers.push(Timer {
             name: "Test bank transfers",
             slice: Slice::Automations,
-            every: Some(Duration::from_secs(15)),
+            // Somebody stands at a till and waits for it. Everything else keeps its own, slower pace in its row.
+            every: Some(Duration::from_secs(5)),
         });
     }
     if weekly_enabled(env) {

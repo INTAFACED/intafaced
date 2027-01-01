@@ -97,6 +97,7 @@ import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
+import { marginDone } from '../columns/margin.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/ask-review.ts';
 
@@ -399,7 +400,7 @@ function Confirm({
     last && d.do === 'protect' && valid(d.stop)
       ? last.guardsRead === 'old'
         ? lessThanStood(last, v.stood, d.stop, v.ifStop)
-        : lessAtStop(last, d.stop, v.ifStop)
+        : lessAtStop(last, d.stop, v)
       : null;
   const [acknowledged, acknowledge] = useState(false);
   const quoteSource = useMemo<Live<Quote>>(() => (market ? p.quote(market) : NOT_YET), [p, market]);
@@ -1310,7 +1311,11 @@ function Receipt({
         </p>
       )}
       {!filled && !out.parts && !(coinStop && d.do === 'protect' && d.stop === 'none') && (
-        <p>{dollars(d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words)}</p>
+        <p>
+          {out.took
+            ? marginDone(d, val(listed)?.find((one) => one.id === market) ?? null, pos ?? undefined, out)!.words
+            : dollars(d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words)}
+        </p>
       )}
       {partial && (
         <p className="warn">
@@ -2103,6 +2108,7 @@ export function Review({
     if (held === null || !waited.current) return;
     waited.current = false;
     let alive = true;
+    // oxlint-disable-next-line garden/no-unheard-send -- the window says "Unconfirmed" already, and without an answer that stays true
     void p.send(sealed).then(
       (answer) => {
         if (!alive) return;
@@ -2255,7 +2261,7 @@ export function EditMargin({ r }: { r: Position }) {
       </Card>
     );
 
-  const draft: Draft = { do: 'margin', market: r.market, change, amount };
+  const draft: Draft = { do: 'margin', market: r.market, change, amount, ...(max && change === 'take' ? { most: true } : {}) };
   // Ask for the limits immediately. The sample dollar is never a projection or a draft to review.
   const previewDraft = amount ? draft : { ...draft, amount: '1' },
     v = p.preview(previewDraft),
@@ -2416,7 +2422,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     review(exits);
   };
   const trial = canEdit && current && !changedPosition ? p.preview(exits) : null;
-  const wider = trial && current && stopChanged && valid(shownStop) ? lessAtStop(current, shownStop, trial.ifStop) : null;
+  const wider = trial && current && stopChanged && valid(shownStop) ? lessAtStop(current, shownStop, trial) : null;
   if (changedPosition || (positions.is === 'known' && !current))
     return (
       <Card title={base(r.market) + ' · Position changed'}>

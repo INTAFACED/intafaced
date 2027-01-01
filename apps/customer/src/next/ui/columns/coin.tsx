@@ -2,7 +2,7 @@
 import { trailShown } from '../../base/trail.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { waitsWell, walletSays } from '../from-wallet/words.ts';
-import { makes } from './cents.ts';
+import { PENDING, makes } from './cents.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
@@ -200,6 +200,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol),
     inOwn = walletSays(useWalletHas(a.symbol), a.symbol, !!a.own),
     p = positionsWithExits(useLive(plug.positions))?.find((x) => a.markets.includes(x.market)),
+    owes = !!useKnown(p && plug.money?.activity({ what: 'funding', market: p.market }))?.lines.some((l) => l.pending),
     m = useMarket(p?.market ?? a.main),
     own = useMarket(a.main),
     coin = coinsWithStops(useLive(plug.owned ?? NONE))?.find((x) => x.asset === a.symbol),
@@ -319,7 +320,11 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             />
           ) : null}
           {p.paid ? (
-            <Fact name="Fees · Funding" b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>} c="" />
+            <Fact
+              name="Fees · Funding"
+              b={<span className="down">{cash(neg(add(p.paid.fees, p.paid.funding)), true)}</span>}
+              c={owes ? <span className="dim">{PENDING}</span> : ''}
+            />
           ) : null}
           <Part name="Price levels" a="price" b="PnL" c="distance" />
           <Line name="Entry" market={p.market} at={p.entry} />

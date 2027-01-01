@@ -1,3 +1,4 @@
+import { overTime, piecesIn, piecesNow } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -20,6 +21,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import { hrefOf, visitAt } from '../places';
+import { rateOf } from '../base/aside';
 import type { Visit } from '../base/house';
 import { manual } from '../base/manual';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
@@ -27,7 +29,7 @@ import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
 import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
-import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
+import { askedNext, createAccess, mayCancelAway, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
 import { daily } from './around-later';
@@ -179,6 +181,12 @@ const orders = createOrders({
     reloadAfterOrder(market);
   },
   standing,
+  rate(market, coin) {
+    const now = account.account.read(),
+      own = 'value' in now ? now.value : null;
+    // a list that nothing of theirs lies in yet has the coin's own rate, which is where the account has its rates from as well
+    return rateOf(own, { market, dollar: coin }) ?? account.dollarRate((one) => one.read(), coin);
+  },
   whole: account.whole,
   ownRule: () => {
     const now = ownRules.rules.read();
@@ -202,6 +210,7 @@ const orders = createOrders({
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
+  overTime: { shown: () => piecesIn(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
@@ -888,10 +897,7 @@ const ownRules = createRules({
     const answer = address ? await venueApi(api.read()).orderByClientId(address, id) : null;
     return answer?.ok ? answer.data.value : null;
   },
-  watched() {
-    const now = access.now.read();
-    return !('value' in now && now.value.missing.some(({ what }) => what === 'stops'));
-  },
+  watched: () => mayCancelAway(access.now.read()),
   borrowed() {
     const now = ownCopy.now.read();
     return 'value' in now && now.value.at === 'copied';
@@ -1296,6 +1302,7 @@ const rooms = later(async () => {
 
 const plug: Plug = {
   spreads,
+  overTime,
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
     return practice() ? 'practice' : 'test';

@@ -73,6 +73,19 @@ impl PretendBank {
     fn book(&self) -> PathBuf {
         self.dir.join("book.sqlite")
     }
+    /// Calls up something that can go wrong at the partner: see `rehearsal.mjs`.
+    pub fn rehearse(&self, what: &[&str]) {
+        let done = Command::new("node")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../packages/pretend-rails/src/rehearsal.mjs"
+            ))
+            .arg(self.book())
+            .args(what)
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
 }
 impl Drop for PretendBank {
     fn drop(&mut self) {

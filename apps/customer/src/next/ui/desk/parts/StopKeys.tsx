@@ -78,7 +78,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean, panel:
   const check = current ? p.preview(edit(move!)) : null;
   const problem = check?.problems.find((i) => i.weight === 'stops')?.words;
   const after = atStop(check);
-  const more = move && row && check && lessAtStop(row, move.price, check.ifStop);
+  const more = move && row && check && lessAtStop(row, move.price, check);
   /** `el`: its row, which has the keyboard from here on. */
   function pickUp(el: HTMLElement | null, r: Position, m: Market, to: 'stop' | 'entry', back?: Element | null) {
     const at = movable(r);
