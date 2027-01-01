@@ -1,9 +1,5 @@
 const B='https://app.local-test.invalid'; const q=await home('phone'); const P=q.page;
-const say=async(pg,w)=>{const f=pg.getByRole('combobox').filter({visible:true}).first(); await f.click({timeout:8000}); await f.fill(w); await pg.waitForTimeout(1500); return (await pg.getByRole('option').allInnerTexts()).slice(0,4).map(x=>x.replace(/\n/g,' / ').slice(0,80)).join(' | ');};
-await P.goto(B+'/home'); await P.waitForTimeout(3000);
-for(const w of ['safe money','freeze my card','pay a shop','how does a trailing stop work','lost my phone','sell at a counter']){
- try{await page.goto(B+'/home'); await page.waitForTimeout(1500); await page.keyboard.press('Control+k'); print('LAPTOP '+w+' → '+await say(page,w));}catch(e){print('laptop '+w+' '+String(e).slice(0,120));}
- try{await P.goto(B+'/home'); await P.waitForTimeout(1500); print('PHONE '+w+' → '+await say(P,w));}catch(e){print('phone '+w+' '+String(e).slice(0,120));}
+const look=async(pg,w)=>{const f=pg.getByRole('combobox').filter({visible:true}).first(); await f.click({timeout:8000}); await f.fill(w); await pg.waitForTimeout(3500); return (await pg.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ');};
+for(const w of ['safe money','sell at a counter','how does a trailing stop work','lost my phone','pay a shop']){
+ for(const [k,pg,h] of [['laptop',page,t],['phone',P,q]]){ try{await pg.goto(B+'/home'); await pg.waitForTimeout(2500); if(k==='laptop') await pg.keyboard.press('Control+k'); const s=await look(pg,w); const i=s.indexOf('Help'); print(k+' '+w+' → '+s.slice(0,330)+' … Help@'+i+': '+(i<0?'':s.slice(i,i+140))); if(w==='sell at a counter') await h.snap('find-sell');}catch(e){print(k+' '+w+' '+String(e).slice(0,160));}}
 }
-for(const id of ['card','sign-in','sell']){await page.goto(B+'/manual/'+id);await page.locator('article h2').first().waitFor();await t.snap('end-'+id);await P.goto(B+'/manual/'+id);await P.locator('article h2').first().waitFor();await q.snap('end-'+id);}
-await page.goto(B+'/my/safe'); await page.waitForTimeout(3000); await t.snap('end-safe'); print(page.url()); print((await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,500));
