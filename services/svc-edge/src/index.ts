@@ -1,6 +1,7 @@
 import { cardArt } from './card-art.js';
 import Fastify from 'fastify';
 import { API_VERSION_HEADER } from '@intafaced/contracts/api-versions';
+import { neverSent, ShortAway } from '@intafaced/contracts/short-away';
 import { EdgePostureError, assertNoLocalTestFixtures, assertScreeningConfigured, isProductionPosture } from '@intafaced/config';
 import { createAdminApi, httpLedgerOperator } from './admin-api.js';
 import { sendAuthorityUnavailable, sessionLiveCheck } from './session-live.js';
@@ -103,9 +104,8 @@ await registerRateLimit(app, rateLimit);
 const rateLimitState = rateLimitSummary(rateLimit);
 app.log[rateLimitState.level]({ appEnv: env.APP_ENV, ...rateLimit }, rateLimitState.summary);
 
-/** The room's door was shut: nothing of the request left this program. */
-const neverSent = (err: unknown): boolean =>
-  err instanceof Error && err.cause instanceof Error && 'code' in err.cause && err.cause.code === 'ECONNREFUSED';
+/** A room that changes over to a new version is waited for. The app gives up on an answer after 15 seconds, and the room needs some of them. */
+const shortAway = new ShortAway({ heldMs: 8_000 });
 
 const envLookup = (name: string): string | undefined => process.env[name];
 
@@ -441,9 +441,9 @@ await app.register(async (api) => {
             redirect: 'error' as const,
             cache: 'no-store',
             ...(body === undefined ? {} : { body }),
-            signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS),
           };
-          response = await fetch(upstreamUrl, request);
+          const once = () => fetch(upstreamUrl, { ...request, signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS) });
+          response = await (target.upstream.room ? shortAway.ask(resolved.base, once, () => reply.raw.destroyed) : once());
           payload = response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         } catch (err) {
           req.log.error({ err, upstream: target.upstream.prefix }, 'edge: upstream unreachable');

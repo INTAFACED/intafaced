@@ -303,6 +303,12 @@ export async function switchParts(
   }
 }
 
+/** Shuts the beta's door for as long as this process lives: beta-front.mjs takes a file nobody touched for a minute as left by a crash. */
+export function shutDoor(file) {
+  fs.writeFileSync(file, `${new Date().toISOString()}\n`, { mode: 0o600 });
+  setInterval(() => fs.existsSync(file) && fs.utimesSync(file, new Date(), new Date()), 10_000).unref();
+}
+
 const stem = (name) => name.replace(/\.sql$/, '');
 
 /** The schemas whose tables the new version still has to change, read from the same record its migration step keeps. */

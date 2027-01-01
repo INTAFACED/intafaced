@@ -341,6 +341,53 @@ describe('Stage pause/resume lifecycle', () => {
     }
   });
 
+  // Catches: an empty chart until Latest was pressed. The day chart stood partly in the days to come, and a smaller interval began there.
+  it('shows candles after a smaller interval and after a list that begins later, wherever the view stood', () => {
+    const at = Date.UTC(2026, 11, 20);
+    const said = <T>(value: T): Known<T> => ({ is: 'known', value, at });
+    const bars = (every: number, n: number): Candle[] =>
+      Array.from({ length: n }, (_, i) => ({ t: at - (n - 1 - i) * every, o: 100, h: 102, l: 99, c: 101, v: 5 }));
+    const [day, minute] = [makeLive<readonly Candle[]>(said(bars(86_400_000, 300))), makeLive<readonly Candle[]>(said(bars(60_000, 500)))];
+    const plug = partial<Plug>({
+      candles: (_, step) => Object.assign(step === '1d' ? day : minute, { older: async () => false }),
+      quote: () => makeLive(said(partial<Quote>({ mark: '101', last: '101' }))),
+      book: () => makeLive(said({ bids: [], asks: [], spread: '0', mid: '101' })),
+      positions: makeLive(said([])),
+      orders: makeLive(said([])),
+      fills: makeLive(said([])),
+    });
+    const market = partial<Market>({ id: 'ETH-PERP', base: 'ETH', priceStep: () => '0.01', sizeStep: '0.001' });
+    const setup: Setup = { iv: '1d', style: 'candles', scale: 'linear', volume: false, mine: true, studies: [], vs: [] };
+    const ears = partial<Ears>({ hands: partial<Hands>({ held: makeLive(said(null)) }), still: true });
+    class Looked extends Stage {
+      /** The moments at its left side and in its middle. */
+      get left(): number {
+        return this.timeOf(0);
+      }
+      get middle(): number {
+        return this.timeOf(this.X / 2);
+      }
+    }
+    const stage = new Looked(makeHost(), [makeCanvas(), makeCanvas(), makeCanvas()], plug, market, setup, ears);
+    try {
+      stage.frame(10);
+      stage.slide(-5_000);
+      stage.frame(20);
+      expect(stage.middle).toBeGreaterThan(at);
+      expect(stage.left).toBeLessThan(at);
+      stage.change({ ...setup, iv: '1m' });
+      stage.frame(30);
+      expect(stage.left).toBeLessThan(at);
+      stage.slide(-5_000);
+      stage.frame(40);
+      minute.set(said(bars(60_000, 120)));
+      stage.frame(50);
+      expect(stage.left).toBeLessThan(at);
+    } finally {
+      stage.end();
+    }
+  });
+
   // Catches: an empty 15m chart still quotes the hour, including its moving average after a late answer (#20183).
   it('only reads the chosen interval while loading, reversing, and recovering from an empty answer', () => {
     const at = Date.UTC(2026, 11, 20);

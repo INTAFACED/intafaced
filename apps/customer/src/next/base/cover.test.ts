@@ -1,7 +1,10 @@
 /** Catches: "Your ANT short has a stop" over a trade of which 94% has none, so that somebody leaves it alone. */
 import { expect, it } from 'vitest';
 import type { Exit, Guard, Position } from '../plug.ts';
-import { coverAll, coverOf, coversRest, isPart, shareCovered } from './cover.ts';
+import { forcedFirst } from '@intafaced/venue-contracts';
+import { holdShare } from '@intafaced/spendable/night/worst';
+import { behindEnd, clearOfEnd, comesLate, coverAll, coverOf, coversRest, DAY_OF_FEES, endSays, isPart, shareCovered } from './cover.ts';
+import { mul, toAtoms } from './dec.ts';
 import { isWithout } from './fired.ts';
 import { aged, exitChange, heldIn, type Held } from './held.ts';
 
@@ -100,4 +103,52 @@ it('fails closed on stale, unread, missing or fired stops and honestly classifie
   const lateStop = short({ size: '100', stop: exit({ covers: '0' }) });
   expect(coverOf(lateStop)).toEqual({ is: 'late', at: '158.8' });
   expect(isWithout(lateStop)).toBe(false);
+});
+
+const at = (side: 'long' | 'short', liquidation: string) => ({ side, liquidation, mark: side === 'long' ? '60000' : '40000' });
+// Catches: a stop a hair before the liquidation shown as protection: with the liquidation at 54,019 a stop at 54,020 went through.
+it('takes no stop for protection that stands at the liquidation, and gives the words and the price that repair it', () => {
+  const [long, short] = [at('long', '50000'), at('short', '50000')];
+  expect(['49990', '50001', '50050', '50051', '50310', '50311'].map((stop) => endSays(long, stop))).toEqual([
+    'Below liq. price',
+    'Too close to liq. price',
+    'Too close to liq. price',
+    'Close to liq. price',
+    'Close to liq. price',
+    null,
+  ]);
+  expect(['50010', '49999', '49949', '49689'].map((stop) => endSays(short, stop))).toEqual([
+    'Above liq. price',
+    'Too close to liq. price',
+    'Close to liq. price',
+    null,
+  ]);
+  expect([comesLate(long, '50050'), comesLate(long, '50051'), comesLate({ ...long, unread: ['liquidation'] }, '1')]).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  const step = () => '1';
+  for (const one of [long, short]) expect(endSays(one, clearOfEnd(one, step))).toBeNull();
+  expect([clearOfEnd(long, step), clearOfEnd(short, step)]).toEqual(['50375', '49625']);
+  // The price stands nearer to the liquidation than that: no stop is clear of it.
+  expect(clearOfEnd({ ...long, mark: '50200' }, step)).toBeNull();
+});
+// Catches: the Desk calling a stop good that the exchange-side judgement, Home and the notices call late, or the other way round.
+it('judges by the same rule as the exchange side, and by a day of the fees that "Can I walk away?" reckons with', () => {
+  for (const side of ['long', 'short'] as const)
+    for (const end of ['50000', '0.00012345', '3333.33'])
+      for (const bps of [-20, -10, -9, -1, 0, 1, 9, 10, 11, 20]) {
+        const stop = mul(end, String(1 + bps / 10_000), 'half-up');
+        expect([side, end, bps, behindEnd(side, stop, end)]).toEqual([
+          side,
+          end,
+          bps,
+          forcedFirst({ side, end: toAtoms(end) }, toAtoms(stop)),
+        ]);
+      }
+  // On the value 5% above the mark, as `later` counts it there.
+  const day = (holdShare(0n, 1, 24) * 105n) / 100n;
+  expect(day / 10n ** 14n).toBeGreaterThanOrEqual(DAY_OF_FEES - 1n);
+  expect(day / 10n ** 14n).toBeLessThanOrEqual(DAY_OF_FEES);
 });

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { askedList, askedText, readAsked } from './beta-asked.mjs';
+import { signedJwt, testLogin } from './beta-login.test-util.mjs';
 import { ASKED_PATH, askedEvent, frontApp, WATCH_SCRIPT } from './beta-front.mjs';
 
 // Catches: an amount, an address, a name's e-mail or the words that open a wallet kept on the beta's machine (project-state#6018).
@@ -28,9 +29,15 @@ test('what is kept of a request has no amount, address or long secret in it', ()
 
 test('the page sends the words to the front, which keeps them for a signed-in tester alone, without saying who', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-asked-')),
-    front = frontApp({ upstream: 1, dir, statusFile: '/nonexistent/status.json', eventsFile: path.join(dir, 'front-events.log') });
+    front = frontApp({
+      ...testLogin,
+      upstream: 1,
+      dir,
+      statusFile: '/nonexistent/status.json',
+      eventsFile: path.join(dir, 'front-events.log'),
+    });
   const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port))),
-    jwt = `h.${Buffer.from(JSON.stringify({ email: 'alice@gmail.com' })).toString('base64url')}.s`;
+    jwt = signedJwt({ email: 'alice@gmail.com' });
   const send = (body, cookie = `CF_Authorization=${jwt}`) =>
     new Promise((resolve, reject) => {
       const headers = { host: 'beta.intafaced.com', 'content-length': Buffer.byteLength(body), ...(cookie ? { cookie } : {}) };
