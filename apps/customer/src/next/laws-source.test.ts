@@ -9964,7 +9964,6 @@ ui/phone/forms.tsx
   =ways → to | most
   All it costs, fees included → cost
   Arrives → arrives ×2
-  At #. It is being saved and d → price
   At all take profitsAt take profit, ## Take profit → t
   Dollars in your wallet → dollars.before | dollars ×2 | dollars.after
   Est. fill → price
@@ -10030,7 +10029,6 @@ ui/phone/forms.tsx
   size=<SpreadField → size
   sub=#: # fired### has no ## Your # of ## Edit take profits Move  → many·6 | size | leverage
   sub=Close # ## → size
-  to # → price
   to=<Away → price
   value=<input → value ×4
   worth → worth
@@ -10041,6 +10039,7 @@ ui/phone/forms.tsx
   wrong=You sell → plain#0:problem
   …# seconds## minutes# → neg#0:amount | arrives | before | after
   …Details → was
+  …Take it away → price ×2
   …can’t be read, it may have one → past
 ui/phone/home.tsx
   .b → worth
