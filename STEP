@@ -1,10 +1,6 @@
 t = await home('phone');
-const q = t.page;
-await t.ask('reverse btc');
-await q.getByRole('button', { name: 'Review', exact: true }).filter({visible:true}).last().click({timeout:8000});
-const d = q.locator('.sure').filter({visible:true}).last(), allow = q.getByRole('button', { name: 'Allow trading' }).filter({visible:true}).last();
-await d.getByText('Close first').or(allow).first().waitFor({timeout:8000});
-if (await allow.isVisible()) { await allow.click(); await d.getByText('Close first').waitFor({timeout:12000}).catch(()=>{}); }
-print(await d.innerText({timeout:5000}));
-await t.snap('reverse-phone-rows');
-await q.mouse.move(195, 500); await q.mouse.wheel(0, 900); await q.waitForTimeout(600); await t.snap('reverse-phone-foot');
+await t.page.goto(new URL('/', t.page.url()).href); await t.page.waitForTimeout(1500);
+print(await t.ask('buy btc $500 stop 58800'));
+await t.snap('search-phone');
+await t.go('/follow');
+print(await t.page.locator('.fo-way').first().innerText());
