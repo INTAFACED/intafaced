@@ -1,3 +1,2 @@
-await t.snap('01-desk');
 console.log(page.viewportSize(), page.url());
-console.log((await page.locator('body').innerText()).slice(0,2500));
+return (await page.locator('body').innerText()).slice(0,2500);
