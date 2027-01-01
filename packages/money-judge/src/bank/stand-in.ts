@@ -1,10 +1,15 @@
 import { fork, type ChildProcess } from 'node:child_process';
+import { z } from 'zod';
 import { storyClock } from '../power.js';
+
+const READY = z.object({ port: z.number() });
 
 /** One of the test stand-ins as a process of its own. It keeps its book in a file, so it can lose its power at any moment. */
 export class StandIn {
   private child: ChildProcess | null = null;
   private gone = Promise.resolve();
+  /** Where it listens. It takes a free one itself, so nobody else can have taken it meanwhile. */
+  private port = 0;
   constructor(
     private readonly what: {
       readonly name: string;
@@ -13,6 +18,9 @@ export class StandIn {
       readonly said: string[];
     },
   ) {}
+  get url(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
   get on(): boolean {
     return this.child !== null;
   }
@@ -30,7 +38,7 @@ export class StandIn {
       if (this.child === child) this.child = null;
     });
     await new Promise<void>((ready, broken) => {
-      child.once('message', () => ready());
+      child.once('message', (said) => ((this.port = READY.parse(said).port), ready()));
       child.once('exit', (code) => broken(new Error(`the ${name} ended with ${code}: ${said.slice(-3).join('')}`)));
     });
   }
