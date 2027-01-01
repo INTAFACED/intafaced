@@ -415,6 +415,41 @@ it('nobody sees another person’s payments, and nothing counts but what the fro
   expect(await w.balance(oda)).toBe(usd(20));
 });
 
+// Catches: somebody the app offers by name, whom nobody can be paid by because strangers don't find them, and a stranger who finds them that way.
+it('whoever somebody has to do with already can be paid by name, also while strangers don’t find them', async () => {
+  const [ona, per, guy] = [
+    await w.person('ona', { dollars: 20 }),
+    await w.person('per', { dollars: 20 }),
+    await w.person('guy', { dollars: 20 }),
+  ];
+  const hide = (who: typeof ona) => [...w.names.values()].forEach((card) => card.human === who && (card.hidden = true));
+  const look = (who: typeof ona, handle: string) => w.ok(who, call.PEOPLE_LOOKUP, { at: { handle } });
+  const sends = (to: string) => ({ body: { id: randomUUID(), to, amount: '1', note: '' } });
+  await w.send(ona, { to: 'per', amount: '5' });
+  await until('it to arrive', () => w.balance(per), { good: (x) => x === usd(25) });
+  hide(per);
+  hide(ona);
+  expect(await look(ona, 'per')).toMatchObject({ found: true, canBePaid: true, paidBefore: true, changed: null });
+  await w.send(ona, { to: 'per', amount: '1' });
+  // The one who was paid sees who it came from, and pays them back.
+  await until('it to stand in the list', () => w.ok(per, call.OVERVIEW_READ), { good: (o) => o.received.length === 2 });
+  await w.send(per, { to: 'ona', amount: '2' });
+  expect(await look(guy, 'per')).toEqual({ found: false });
+  expect(await w.no(guy, call.SENDS_CREATE, sends('per'))).toBe('404 personal_pay.nobody');
+  // A new name of theirs is said before anything goes, and their old one leads to them.
+  w.rename(per, 'per_two');
+  const now = await look(ona, 'per');
+  expect(now).toMatchObject({ found: true, person: { handle: 'per_two' }, changed: { what: 'renamed', typed: 'per' } });
+  expect(await w.no(ona, call.SENDS_CREATE, sends('per'))).toBe('409 personal_pay.name_changed');
+  await w.send(ona, { to: 'per_two', amount: '1' });
+  // An account that was closed is nobody's any more.
+  w.names.delete('per_two');
+  expect(await look(ona, 'per_two')).toEqual({ found: false });
+  expect(await w.no(ona, call.SENDS_CREATE, sends('per_two'))).toBe('404 personal_pay.nobody');
+  await until('all of it to arrive', () => w.balance(per), { good: (x) => x === usd(25) });
+  expect([await w.balance(ona), await w.balance(guy)]).toEqual([usd(15), usd(20)]);
+});
+
 it('refuses what can’t work before anything is signed', async () => {
   const [rex, sue] = [await w.person('rex', { dollars: 10 }), await w.person('sue')];
   await w.person('tom', { opened: false });
