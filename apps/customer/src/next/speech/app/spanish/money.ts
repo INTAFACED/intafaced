@@ -995,6 +995,7 @@ export default {
   'Pay {name} {cash}': 'Pagar {cash} a {name}',
   'Pay a shop': 'Pagar a una tienda',
   'Pay an invoice': 'Pagar una factura',
+  'Pay it from your wallet.': 'Págala desde tu billetera.',
   'Pay and get paid': 'Pagar y cobrar',
   'Pay another way. If this went through, you get it back.': 'Paga de otra forma. Si esto llegó a salir, lo recuperas.',
   'Pay anywhere.': 'Paga en cualquier lugar.',

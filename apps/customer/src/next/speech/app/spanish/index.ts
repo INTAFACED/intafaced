@@ -1,4 +1,5 @@
 /** The whole app in Spanish. Only whoever chose it loads this file, before the first page is drawn. */
+import { onTyped } from '../../../../shared/typed-names.ts';
 import { readInk } from '../../../base/ink.ts';
 import { Fragment, speakThrough } from '../jsx.ts';
 import { OWN, propsSaid } from '../says.ts';
@@ -30,6 +31,8 @@ function byHand(): void {
     });
   }
 }
+
+onTyped(said.keep);
 
 export function speakSpanish(): void {
   speakThrough((type, props) => propsSaid(type, props, said, Fragment));

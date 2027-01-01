@@ -6,6 +6,10 @@
 /** Stands for an element in the middle of a sentence: "We sent a code to <b>…</b>." */
 const FIRST = 0xe000,
   ELEMENT = /[\ue000-\uefff]/;
+/** Stands for a name that somebody typed, while the sentence around it is looked for. */
+const TYPED = 0xf000,
+  TYPED_MANY = 0x800,
+  IS_TYPED = /[\uf000-\uf7ff]/g;
 const LETTERS = /\p{L}{2}/u;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
@@ -93,6 +97,8 @@ export interface Said {
   press(text: string): string | null;
   /** For what is written past React: what was said already is left alone. */
   late(text: string): string;
+  /** Names that people typed, all there are now: none of them is ever said in another language, by itself or in a sentence. */
+  keep(names: ReadonlySet<string>): void;
   /** What was asked for and stayed English. */
   readonly missed: ReadonlySet<string>;
 }
@@ -128,6 +134,12 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     found = new Map<string, string | null>(),
     missed = new Set<string>(),
     told = new Set<string>();
+  let typed: ReadonlySet<string> = new Set(),
+    /**
+     * The ones that are looked for inside a sentence too, the longest first. A single small word such as "rent" is mostly a word of ours there, and a note
+     * that says "BTC" means the coin.
+     */
+    inside: readonly string[] = [];
   for (const [key, says] of Object.entries(list)) {
     const english = flat(key);
     if (!english.includes('{')) {
@@ -166,6 +178,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   /** What is filled in: a figure and a name stay, a word that is on the list is said, and with any other word the sentence isn't ours. */
   const gap = (text: string, as: string): string | null => {
     const name = as.replace(/\d+$/, '');
+    // "At Late Opening" isn't "At {price}".
+    if ((name === 'price' || name === 'shown') && (typed.has(text) || text.search(IS_TYPED) >= 0)) return null;
+    if (typed.has(text)) return text;
     // An address and somebody's @name hold no word of a sentence.
     if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
     // Somebody's own name, or "the leader" where there is none.
@@ -248,19 +263,35 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     }
     return null;
   };
+  /** "Opening" is a word of ours and Late Opening is a shop: its name is taken out of the sentence first, and put back as it was typed. */
+  const lookAround = (text: string): string | null => {
+    const here = inside.filter((name) => text.includes(name));
+    if (!here.length) return look(text);
+    const names: string[] = [],
+      masked = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${here.map(escaped).join('|')})(?![\\p{L}\\p{N}])`, 'gu'), (name) =>
+        names.length < TYPED_MANY ? String.fromCharCode(TYPED + names.push(name) - 1) : name,
+      );
+    if (!names.length) return look(text);
+    const it = LETTERS.test(masked) ? look(masked) : null;
+    if (it !== null) return it.replace(IS_TYPED, (sign) => names[sign.charCodeAt(0) - TYPED]!);
+    // A note may also be "Bitcoin", and "Buy Bitcoin" is still a sentence of ours. It counts only with every name in it as it was.
+    const plainly = look(text);
+    return plainly !== null && names.every((name) => plainly.includes(name)) ? plainly : null;
+  };
   function whole(text: string): string | null {
     const key = flat(text);
     if (!LETTERS.test(key)) return null;
+    if (typed.has(key)) return key;
     let it = found.get(key);
     if (it === undefined) {
-      it = look(key);
+      it = lookAround(key);
       if (found.size > MOST) {
         found.clear();
         told.clear();
       }
       found.set(key, it);
       if (it !== null) told.add(it);
-      if (it === null && missed.size < MOST) missed.add(key);
+      if (it === null && missed.size < MOST && key.search(IS_TYPED) < 0) missed.add(key);
     }
     return it;
   }
@@ -272,7 +303,16 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   return Object.assign(said, {
     whole,
     missed,
-    press: (text: string) => exact.get(`button: ${text}`) ?? null,
+    keep: (names: ReadonlySet<string>) => {
+      const was = typed;
+      typed = new Set([...names].map(flat).filter((name) => LETTERS.test(name)));
+      inside = [...typed]
+        .filter((name) => /\s/.test(name) || !(plain.has(name) || /^[A-Z\d]{2,10}$/.test(name)))
+        .sort((a, b) => b.length - a.length);
+      const other = [...typed].filter((name) => !was.has(name)).concat([...was].filter((name) => !typed.has(name)));
+      for (const text of found.keys()) if (other.some((name) => text.includes(name))) found.delete(text);
+    },
+    press: (text: string) => (typed.has(flat(text)) ? null : (exact.get(`button: ${text}`) ?? null)),
     late: (text: string) => (told.has(flat(text)) ? text : said(text)),
   });
 }
