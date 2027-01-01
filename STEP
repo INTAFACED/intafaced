@@ -1,4 +1,0 @@
-const s = await page.locator('body').innerText();
-const a = s.indexOf('Fictional trader');
-await t.snap('l-too-fast');
-return { pressed: await page.getByRole('button', { name: 'Match relative size' }).getAttribute('aria-pressed'), part: s.slice(a, a+1500) };
