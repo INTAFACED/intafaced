@@ -1,0 +1,6 @@
+t = await home('phone');
+const buy = await t.long('BTC', 500, { stop: 30000 });
+await t.snap('p-after-buy');
+let lim; try { lim = await t.long('ETH', 100, { limit: 1000, stop: false }); } catch (e) { lim = 'failed: ' + e.message.slice(0,500); }
+await t.snap('p-after-limit-order');
+return { buy: buy.slice(0,500), lim: lim.slice(0,600) };
