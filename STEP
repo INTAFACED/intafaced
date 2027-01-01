@@ -1,5 +1,5 @@
 const p = await open('phone'), pg = p.page;
-await p.snap('i-review');
-await pg.getByRole('button',{name:'Allow trading'}).click(); await pg.waitForTimeout(6000);
-await p.snap('i-review-allowed');
-return { can: String(await kit.pressable(pg)).slice(-300), text: (await pg.locator('body').innerText()).slice(-600) };
+const b = pg.getByRole('button',{name:'Hold to set the stop'});
+await b.hover(); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); await pg.waitForTimeout(6000);
+await p.snap('j-stop-set');
+return { text: (await pg.locator('body').innerText()).slice(-400) };
