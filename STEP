@@ -1,6 +1,90 @@
-t = await home('phone');
-await t.go('/follow').catch((e)=>print('go '+String(e).slice(0,200)));
-await t.snap('follow-room-phone');
-await t.go('/trade/futures').catch((e)=>print('go '+String(e).slice(0,200)));
-await t.ask('reverse btc');
-await t.snap('ask-reverse-phone');
+{
+ const front=await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs')
+ await t.go('/trade/futures?symbol=BTC-PERP')
+ await front.fillTicket(page,{market:'BTC-PERP',side:'long',size:'0.06',stop:'54000',minutes:30})
+ const order=front.theTrade(page)
+ const review=await front.review(order)
+ if(!review.sends||!review.words.includes('0.06'))throw Error('Missing order review')
+ await front.send(order)
+ const answer=await front.answer(order)
+ if(answer.result!=='accepted')throw Error('Spread refused')
+ await front.windowsAway(page)
+}
+await t.go('/home')
+for (const size of ['laptop','phone']){
+ const target=size==='laptop'?t:await home('phone')
+ const pg=target.page
+ for(let i=0;i<2;i++){
+  await pg.reload({waitUntil:'domcontentloaded'})
+  await pg.getByText(/Buy BTC spread/i).filter({visible:true}).first().waitFor({timeout:35000})
+ }
+ await target.snap('after-reload-'+size)
+ const reply=await target.ask('my orders')
+ print({size,answer:reply.slice(0,230)})
+ if(!/buy BTC spread/i.test(reply)||!/left/i.test(reply))throw Error('Current spread missing')
+ await target.snap('after-search-'+size)
+}
+{
+ await t.go('/home')
+ const request=await t.ask('what am I waiting for')
+ print({size:'laptop',waiting:request.slice(0,240)})
+ if(/you have 0 open orders/i.test(request))throw Error('Scheduled buy lost from count')
+}
+await t.go('/home');
+const schedule = /spread\.list/;
+let missed = 0;
+const offline = async route => {
+  missed++;
+  await route.fulfill({status:503,json:{code:'unavailable',message:'TEST offline'}});
+};
+await page.route(schedule, offline);
+try {
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.getByRole('combobox').filter({visible:true}).last().waitFor({timeout:20000});
+  print(['Waiting', (await t.ask('my orders')).slice(0,260)]);
+  await page.waitForTimeout(6500);
+  const box = page.locator('.found, .inkbody').filter({visible:true}).last();
+  print(['While disconnected',missed,(await box.innerText()).slice(0,280)]);
+  await t.snap('unread');
+} finally {
+  await page.unroute(schedule, offline);
+}
+await page.locator('.found, .inkbody').filter({visible:true}).getByText(/Buy BTC spread/i).first().waitFor({timeout:35000});
+print(['Reconnected',(await page.locator('.found, .inkbody').filter({visible:true}).last().innerText()).slice(0,280)]);
+await t.snap('reconnected');
+{
+const front = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
+await t.go('/trade/futures?symbol=BTC-PERP');
+const stop = await front.anotherStop(page,'BTC-PERP','55000');
+const preview = await front.review(stop);
+print(preview.words);
+print((await page.locator('dialog.review').innerText()).split('\n').filter(x=>/spread|separately|left|fill|open now/.test(x)));
+await t.snap('stop-review');
+await front.windowsAway(page);
+}
+{
+const view = await open('phone');
+for (const half of [true,false]) {
+  await view.go('/coin/BTC');
+  const message=await view.close('BTC',{half,send:false});
+  print(message);
+  await view.snap(half?'phone-half':'phone-full');
+}
+}
+{
+const front = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
+await t.go('/trade/futures?symbol=BTC-PERP');
+for (const half of [true,false]) {
+  const message=await t.close('BTC',{half,send:false});
+  print(message);
+  print((await page.locator("dialog.review").innerText()).split("\n").filter(x=>/spread|separately|left|fill|open now/.test(x)));
+  await t.snap(half?'half':'full');
+  await front.windowsAway(page);
+}
+print(await t.close('BTC'));
+await t.go('/home');
+print((await t.ask('my orders')).slice(0,300));
+}
+const book=await kit.venueBook(user)
+if(book.positions.length||book.orders.length)throw Error('Close failed')
+print({closed:true})
