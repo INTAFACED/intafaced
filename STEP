@@ -1,2 +1,3 @@
-await t.go('/my/borrow'); await page.waitForTimeout(2500); await t.snap('07-borrow-can');
-return [(await page.locator('body').innerText()).slice(0,1200), await kit.pressable(page)];
+await page.getByRole('textbox', { name: /Borrow against BTC/ }).fill('390'); await page.waitForTimeout(1500); await t.snap('08-borrow-typed');
+await page.getByRole('button', { name: /^Borrow$/ }).click(); await page.waitForTimeout(2500); await t.snap('09-borrow-review');
+return [(await page.locator('body').innerText()).slice(0,1500), await kit.pressable(page)];
