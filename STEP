@@ -1,10 +1,9 @@
 const r = [];
 const ph = (await open('phone')).page;
-await ph.getByText('Stop everything', { exact: true }).first().click(); await ph.waitForTimeout(3000);
-r.push((await ph.getByRole('button').allInnerTexts()).filter(s=>/stop|keep|everything/i.test(s)));
-await t.snap('stop-all');
-await ph.getByRole('button', { name: /^Stop everything( and close)?$/ }).last().click(); await ph.waitForTimeout(9000);
-r.push((await ph.locator('body').innerText()).slice(0,900));
-r.push((await ph.getByRole('button').allInnerTexts()).filter(s=>/bring|close|back/i.test(s)));
-await t.snap('stopped-all');
+await ph.getByRole('button', { name: /Over since 12:35/ }).first().click(); await ph.waitForTimeout(4000);
+r.push((await ph.locator('body').innerText()).slice(0,600));
+const b = ph.getByRole('button', { name: /Bring its/ });
+if (await b.count()) { r.push(await b.innerText()); await b.click(); await ph.waitForTimeout(9000); r.push((await ph.locator('body').innerText()).match(/.*back with the rest.*/)?.[0]); }
+await ph.screenshot().catch(()=>{});
+await t.snap('phone-run-back');
 return r;
