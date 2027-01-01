@@ -1,9 +1,9 @@
 const r=[]; t = await home('phone'); const p=t.page;
+await p.getByRole('button',{name:'Set price alert'}).click().catch(e=>r.push('ERR '+e.message.slice(0,300)));
+await p.waitForTimeout(2000);
+await t.snap('ph-bell');
+await p.getByText('Indicator, funding, more').click().catch(e=>r.push('ERR '+e.message.slice(0,300)));
 await p.waitForTimeout(3000);
-await p.getByText('Markets',{exact:true}).last().click().catch(e=>r.push('ERR '+e.message.slice(0,200)));
-await p.waitForTimeout(3000);
-await p.getByText('Bitcoin',{exact:true}).first().click().catch(async e=>{r.push('no bitcoin'); await p.getByText('BTC',{exact:true}).first().click();});
-await p.waitForTimeout(4000);
-await t.snap('ph-coin');
-r.push(await p.evaluate(() => [...document.querySelectorAll('button,a')].filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\n/g,' ')).filter(x=>x&&x.length<60).join(' | ')));
+await t.snap('ph-condition');
+r.push(await p.evaluate(() => { const d=[...document.querySelectorAll('[role=dialog]')].at(-1); return d? d.innerText+' || '+[...d.querySelectorAll('select')].map(s=>[...s.options].map(o=>o.text).join(',')).join(' ; ') :'nodialog'}));
 return r.join('\n');
