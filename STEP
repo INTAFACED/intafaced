@@ -1,10 +1,13 @@
 const r = [];
-await page.waitForTimeout(5000);
-await t.snap('lap-yes-done');
-r.push((await page.locator('body').innerText()).slice(-200));
+await page.getByRole('button', { name: 'It came' }).click().catch(e => r.push('no It came'));
+await t.go('/trade/futures').catch(async e => r.push('go fail ' + e.message.slice(0,400)));
+for (const c of ['KORU','VVV']) {
+  r.push(c + ' ' + String(await t.long(c, 9000, { stop: false, leverage: 3 }).catch(e => 'ERR ' + e.message.slice(0,600))));
+}
+await page.waitForTimeout(45000);
+r.push('PHONE ' + JSON.stringify(kit.phone()));
 await t.go('/notifications').catch(async e => { r.push('go fail ' + e.message.slice(0,600)); });
 await page.waitForTimeout(3000);
-await t.snap('lap-inbox');
-r.push((await page.locator('body').innerText()).slice(0,2500));
-r.push('PHONE ' + JSON.stringify(kit.phone()));
+await t.snap('lap-inbox-fills');
+const b = await page.locator('body').innerText(); r.push(b.slice(b.indexOf('What happened'), b.indexOf('What happened')+900));
 return r.join('\n===\n');
