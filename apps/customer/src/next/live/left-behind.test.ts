@@ -27,6 +27,8 @@ const GOES = [
   // How the list of a public address stands. Held in memory only, and gone with another address.
   'desk:realSort',
   'desk:realTab',
+  // Trades whose offer to move the stop to the entry they left, by market and stop price.
+  'entry-left',
   'from-wallet-goings',
   'from-wallet-halts',
   'lab-going',
