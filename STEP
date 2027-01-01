@@ -1,9 +1,14 @@
 page.setDefaultTimeout(8000);
 const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(-900); };
-await page.bringToFront();
-const all = page.locator('input'); const n = await all.count();
-await all.nth(n - 2).fill('0b15'); await all.nth(n - 1).check({ force: true }); await page.waitForTimeout(600);
-await page.getByRole('button', { name: /^Hold to send/ }).last().click({ delay: 1700 });
-print('SENT ' + (await until(page, /You sent|Arrived|arrived at|It arrived|On its way/, 25)).slice(-700)); await t.snap('address-sent-stopped');
-await page.waitForTimeout(6000); await page.goto(kit.PUBLIC + '/money'); const x = await until(page, /is there in all/, 15); print('AFTER ' + (/You can spend now.{0,200}/.exec(x)?.[0]));
+const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(-700); };
+globalThis.__press('off');
+await page.bringToFront(); const t0 = Date.now(); let gone = null;
+for (let i = 0; i < 60; i++) { if (!/paused for everybody/.test(await txt(page))) { gone = Date.now() - t0; break; } await page.waitForTimeout(500); }
+print('sentence gone after ms, without a reload: ' + gone);
+if (gone === null) { await page.reload(); await page.waitForTimeout(3000); }
+print((/You can spend now.{0,160}/.exec(await until(page, /You can spend now/, 10)) ?? ['?'])[0]);
+await page.goto(kit.PUBLIC + '/my/pay'); await until(page, /You can spend now/, 15);
+const name = globalThis.__name ?? globalThis.__friend?.who?.handle; await page.getByLabel('Pay to').first().fill(name + ' 10');
+await page.getByRole('button', { name: /^Pay @/ }).first().click(); await page.waitForTimeout(1500);
+const rev = page.getByRole('button', { name: /^Review/ }).last(); print('review off? ' + (await rev.isDisabled())); await rev.click(); await page.waitForTimeout(2000);
+print('REVIEW ' + (await txt(page)).slice(-500)); print('BTN ' + (await page.getByRole('button').allInnerTexts()).slice(-4).join(' / '));
