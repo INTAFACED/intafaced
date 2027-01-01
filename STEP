@@ -1,7 +1,4 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-s.link = 'https://app.local-test.invalid/pay/p1uWApQMp80DAHwU';
-await s.page.goto('https://app.local-test.invalid/home'); await s.page.waitForTimeout(2000);
-await s.out(50).catch(e => { s.outErr = String(e).slice(0,300) });
-await s.page.goto(s.link); await s.page.waitForTimeout(6000); await s.page.screenshot(); 
-const a = (await T(s.page)).slice(0,1500);
-return { err: s.outErr, a, press: (await kit.pressable(s.page)).slice(0,900) };
+await s.snap('pay-page');
+await s.page.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await s.page.waitForTimeout(6000); await s.snap('pay-page2');
+return { a: (await T(s.page)).slice(0,1500), press: (await kit.pressable(s.page)).slice(0,900) };
