@@ -115,7 +115,6 @@ function makeSpies() {
     may: LOADING,
     now: LOADING,
     runs: LOADING,
-    money: LOADING,
     ...aloneSpies,
   });
   return { lab, alone, labSpies, aloneSpies, send };

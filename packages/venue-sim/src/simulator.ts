@@ -1779,6 +1779,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'not_offered', 'a withdrawal from a sub-account is not offered: move the funds to the main account first');
         }
         return;
+      case 'claim_rewards':
+        if (this.owedRewards(state.owner).length === 0) refuse(this.venue.id, 'venue_rejected', 'there is nothing to claim');
+        return;
       case 'approve_builder_fee':
         if (compare(intent.maxFeeBps, ZERO) < 0) refuse(this.venue.id, 'venue_rejected', 'a builder fee approval cannot be negative');
         this.checkApprovalPlace(state, intent.builder, intent.maxFeeBps);
@@ -2533,10 +2536,17 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.up();
     if (this.switches.builderTotalsUnknown) return this.asOf({ known: false });
     const b = builder.toLowerCase();
-    const assets = [...(this.builderEarned.get(b) ?? new Map<string, Amount>()).entries()]
+    return this.asOf({ known: true, value: { builder: b, assets: this.rewards(b) } });
+  }
+
+  private rewards(builder: string): VenueBuilderTotals['assets'] {
+    return [...(this.builderEarned.get(builder) ?? new Map<string, Amount>()).entries()]
       .sort(([x], [y]) => x.localeCompare(y))
-      .map(([asset, earned]) => ({ asset, earned, unclaimed: sub(earned, this.builderClaimed(b, asset)) }));
-    return this.asOf({ known: true, value: { builder: b, assets } });
+      .map(([asset, earned]) => ({ asset, earned, unclaimed: sub(earned, this.builderClaimed(builder, asset)) }));
+  }
+
+  private owedRewards(builder: string): VenueBuilderTotals['assets'] {
+    return this.rewards(builder).filter(({ unclaimed }) => unclaimed > ZERO);
   }
 
   async builderClaims(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>> {
@@ -4029,6 +4039,19 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         if (compare(intent.maxFeeBps, ZERO) === 0) state.builderApprovals.delete(intent.builder.toLowerCase());
         else state.builderApprovals.set(intent.builder.toLowerCase(), intent.maxFeeBps);
         return accepted(null, null);
+      case 'claim_rewards': {
+        const owed = this.owedRewards(state.owner);
+        if (owed.length === 0) return refused('venue_rejected', 'there is nothing to claim');
+        const claims = this.builderClaimRecord.get(state.owner) ?? [];
+        const claimedAt = this.clock();
+        for (const { asset, unclaimed } of owed) {
+          const into = this.balance(state, asset);
+          into.free = add(into.free, unclaimed);
+          claims.push({ claimId: `sim-claim-${prepared.nonce}-${asset}`, builder: state.owner, asset, amount: unclaimed, claimedAt });
+        }
+        this.builderClaimRecord.set(state.owner, claims);
+        return accepted(null, null);
+      }
       case 'approve_agent': {
         const address = intent.agentAddress.toLowerCase();
         const name = intent.agentName.trim();

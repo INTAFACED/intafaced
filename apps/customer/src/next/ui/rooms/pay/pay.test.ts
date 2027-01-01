@@ -75,6 +75,11 @@ describe('what a frozen account says', () => {
       'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.',
     );
     expect(meansOf(pays({ state: 'never left', final: true, may: [] }))).toBe('Nothing was sent, and it can’t go any more.');
+    // What was kept for it: they read that it becomes theirs again, and while they leave it nobody says that it can still be paid.
+    expect(meansOf(pays({ setAside: true }))).toContain('or leave it. If you leave it, the $5 is yours to spend again.');
+    expect(meansOf(pays({ state: 'stopping', settles: 2, may: [] }))).toBe(
+      'Usually settled within 2 minutes. Once the network confirms it, the $5 is yours to spend again.',
+    );
     // What somebody asked them for says it too, on the side that pays.
     const ask = pays({ kind: 'ask', way: 'in', state: 'asked', may: ['yes', 'no'] });
     expect(saysOf(ask).under).toContain(KEPT);
