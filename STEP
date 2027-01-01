@@ -1,5 +1,2 @@
-await page.getByRole('button', { name: 'Back' }).first().click(); await page.waitForTimeout(1200);
-await page.getByRole('radio', { name: 'ETH' }).first().click(); await page.waitForTimeout(800);
-await page.getByRole('textbox', { name: /^Amount/ }).fill('0.5'); await page.waitForTimeout(8000); await t.snap('f8-eth-typed');
-const key = page.getByRole('button', { name: /^Review/ }).last(); if (await key.count()) { await key.click(); await page.waitForTimeout(8000); }
-await t.snap('f9-eth-review');
+await page.getByRole('textbox', { name: /^Amount/ }).fill('0.0003'); await page.waitForTimeout(8000); await t.snap('f8-eth-typed');
+await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(8000); await t.snap('f9-eth-review');
