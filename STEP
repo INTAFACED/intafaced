@@ -1,6 +1,8 @@
-await t.go('/money'); await page.waitForTimeout(6000);
-await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/for this week now/}).click(); await page.waitForTimeout(5000);
-await t.snap('l-payday-review');
-const a = await page.getByRole('dialog').last().innerText().catch(async()=>(await page.locator('body').innerText()).slice(-1500));
-return a.slice(0,1200)+'\nBUTTONS '+(await page.getByRole('dialog').last().getByRole('button').allInnerTexts()).join(' | ');
+const dlg = page.getByRole('dialog').last();
+await dlg.getByRole('button',{name:'Move $296.05 to wallet'}).click(); await page.waitForTimeout(4000);
+let mid = (await dlg.innerText()).slice(0,900);
+const hold = page.getByRole('button',{name:/^Hold to/}).first();
+if (await hold.count()) { const b = await hold.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
+await page.waitForTimeout(40000);
+await t.snap('l-payday-moved');
+return mid+'\n== AFTER\n'+(await page.locator('body').innerText()).split('Activity\nDesk').pop().slice(0,2200);
