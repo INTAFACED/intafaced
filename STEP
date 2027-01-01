@@ -1,8 +1,7 @@
-const r = [];
-r.push(await t.long('BTC', 1000, { stop: false, leverage: 5 }));
-r.push(await t.long('BTC', 500, { limit: 45000, stop: false, leverage: 5 }).catch(e => e.message));
+await t.close('BTC');
 await t.go('/money');
-await page.waitForTimeout(2500);
-r.push((await page.locator('body').innerText()).slice(0,1600));
-await t.snap('money1');
-return r;
+const m = await page.locator('body').innerText();
+await page.locator('button:has-text("Trade with it")').first().click();
+await page.waitForTimeout(3000);
+await t.snap('trade0');
+return [(await page.locator('body').innerText()).slice(0,2500), m.match(/BTC buy[\s\S]{0,60}/)?.[0]];
