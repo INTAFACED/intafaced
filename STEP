@@ -1,9 +1,7 @@
 const s0 = Date.now(); globalThis.at = () => ((Date.now() - s0) / 1000).toFixed(1);
-const pick = async (label) => { const y = (await P.screen()).split('\n').find((x) => x.startsWith('9|Argentina|')).split('|').at(-1).split(',').map(Number); await P.wish('touch', { x: y[0], y: y[1], seconds: 0.05 }); await nap(900); };
-await step('nationality', pick);
-await step('country', async () => { await P.press('Country of residence'); await nap(1300); await pick(); });
-await step('no', () => P.press('No'));
-await step('password', async () => { await P.press('Choose a password'); await nap(500); await P.type(guest.password); });
-await S('10-filled'); await step('hide keys', () => P.press('Done', { seconds: 2 })); await nap(700);
-await step('create', () => P.press('Create account')); await nap(5000);
-await S('11-after'); print((await labels()).slice(0, 1500)); print('springboard', (await labels('com.apple.springboard')).slice(0, 500));
+await step('not now', () => P.press('Not Now')); await nap(4000);
+await S('12-in'); print((await labels()).slice(0, 1600), at());
+const { execFileSync } = await import('node:child_process'); const fs = await import('node:fs');
+const secrets = JSON.parse(fs.readFileSync(kit.here.state + '/secrets.json', 'utf8')); const F = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
+globalThis.sql = (q) => execFileSync(process.env.LOCAL_STACK_PG_BIN + '/psql', ['-At', '-c', q], { encoding: 'utf8', env: { ...process.env, PGHOST: '127.0.0.1', PGPORT: String(F.STACK_PORTS.postgres), PGUSER: 'local_test_admin', PGPASSWORD: secrets.pgAdmin, PGDATABASE: 'intafaced_local_test' } }).trim();
+await step('wallets', () => sql(`select count(*) from protocol.embedded_wallets w join identity.users u on u.id::text = w.user_id::text where u.email = '${guest.email}'`));
