@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","10x: 99.50 margin, ok. 'No price liquidates it' at 10x? Cross then I guess, no isolated/cross toggle shown. I want the stop at my level, 48,400, not 3%. Can I type it?"]);
+await globalThis.nc.do(print, ["press","1375","510"]);
