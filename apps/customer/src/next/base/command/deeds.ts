@@ -1052,7 +1052,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           'Position risk, fills and price alerts',
         );
       }
-    if (p.can('tell me by') && tell?.ways.some((w) => w.way === 'telegram' && w.state === 'not set up'))
+    if (tell?.ways?.some((w) => w.way === 'telegram' && w.state === 'not set up') && p.can('tell me by'))
       one(
         'reach telegram',
         'Connect Telegram',
