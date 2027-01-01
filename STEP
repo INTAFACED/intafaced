@@ -1,6 +1,9 @@
-await page.reload(); await page.waitForTimeout(6000);
-print(await t.long('ETH', 500));
+await t.ask('notifications'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('notif-before');
+await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
+print('bar before trade:', await page.locator('.tellme-said').allInnerTexts());
+print(await t.long('SOL', 500));
 await page.waitForTimeout(2000);
 await page.keyboard.press('Escape'); await page.waitForTimeout(6000);
-await t.snap('trade-bar');
-print('bar:', await page.locator('.tellme-said').allInnerTexts(), 'perm', await page.evaluate(()=>Notification.permission));
+await t.snap('trade-bar-2');
+print('bar:', await page.locator('.tellme-said').allInnerTexts(), page.url());
