@@ -1,2 +1,4 @@
-console.log(page.viewportSize(), page.url());
-return (await page.locator('body').innerText()).slice(0,2500);
+await t.go('/desk').catch(e=>console.log(e.message));
+await page.waitForTimeout(3000);
+await t.snap('02-desk');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,3000);
