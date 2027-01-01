@@ -908,7 +908,6 @@ live/index.ts
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
-  .said → value
   .sale → sale
   .send → sale | size.amount | size
   .signs → here
