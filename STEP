@@ -1,3 +1,4 @@
+globalThis.S ??= {}; print(await t.out(500));
 S.b = await kit.another('laptop', 'shop');
 S.sell = async (title, amount) => {
   await S.b.go('/my/till');
