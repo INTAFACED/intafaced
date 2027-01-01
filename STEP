@@ -1,3 +1,6 @@
-const U = new URL(page.url()).origin; globalThis.U = U;
-print(page.url()); await page.goto(U + '/uc/money'); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1800)); await page.screenshot({path: undefined}).catch(()=>{});
+globalThis.say = async (q=page, n=900) => (await q.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,n);
+print('out', await t.out(500)); await t.go('/money'); await page.waitForTimeout(3000);
+const b = page.getByRole('button',{name:/^Savings|Savings/}).or(page.getByRole('link',{name:/Savings/})).first(); print('savings button', await b.count());
+await b.click(); await page.waitForTimeout(3000); print(page.url()); 
+const all = await say(page, 20000); const i = all.search(/Savings/); print(all.slice(Math.max(0,i-100), i+2500)); await t.snap('savings');
+print('buttons', (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(Boolean).join(' | ').slice(0,1500));
