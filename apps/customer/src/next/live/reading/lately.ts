@@ -9,7 +9,7 @@ import type { Finding } from '../../plug/reading';
 import type { Row } from '../money/activity';
 import { coinOf } from '../orders/words';
 import { feesIn, inCents } from '../rest/fees';
-import { spanOf } from '../rest/when';
+import { spanOf } from '../../base/when';
 import type { Untold } from '../trades-of';
 import { bySize, type Fact } from './facts';
 import * as say from './words';

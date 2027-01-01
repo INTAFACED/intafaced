@@ -45,19 +45,20 @@ import {
   amt,
   arr,
   int,
+  messageOf,
   obj,
   refusal,
   str,
   type FetchLike,
   type HlMarket,
-  type HyperliquidTestnetOptions,
+  type HyperliquidOptions,
   type Json,
   type Traded,
   numberOfOrder,
 } from './core.js';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
-import { FAST_WITHDRAWAL_GAS, fastWithdrawalChain } from './fast-withdrawal.js';
+import { FAST_WITHDRAWAL_GAS } from './fast-withdrawal.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
 import { accountFeeRates } from './fee-rates.js';
 import { L2_LEVELS } from './l2-book.js';
@@ -65,11 +66,14 @@ import { HyperliquidMarketStream } from './market-stream.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
 import { HyperliquidReads, marginAccountOf } from './reads.js';
+import { realMoneyMoves, type WhatIsSigned } from './real-money.js';
+import type { RealMoneyLock, RealMoneyMove } from '@intafaced/real-money-lock';
+import { HL_TESTNET, type HlMainnet, type HlTestnet } from './network.js';
 import {
-  HL_TESTNET_CHAIN,
   USER_SIGNED_TYPES,
   type HlAbstraction,
   actionHash,
+  assertSignedFor,
   createSubAccountAction,
   l1TypedData,
   subAccountTransferAction,
@@ -123,7 +127,6 @@ export function keylessStandIn(revoked: string, nonce: string): string {
 export {
   FILLS_GRID_MS,
   FILLS_PAGE_CAP,
-  HL_TESTNET_BRIDGE_CHAIN_ID,
   HL_TESTNET_VENUE_ID,
   InMemoryNonceSource,
   PERP_COLLATERAL_ASSET,
@@ -131,7 +134,7 @@ export {
   type HlBook,
   type HlBookLevel,
   type HyperliquidNonceSource,
-  type HyperliquidTestnetOptions,
+  type HyperliquidOptions,
 } from './core.js';
 export { mapOrderStatus, withCancelReason } from './reads.js';
 
@@ -571,9 +574,23 @@ function entryIdOf(venueId: string, orders: readonly PlaceUserOrderIntent[]): st
   return group ? venueClientOrderId(venueId, group.entry.clientOrderKey) : null;
 }
 
-export class HyperliquidTestnetUserVenue extends HyperliquidReads implements UserVenue {
-  constructor(options: HyperliquidTestnetOptions) {
-    super(options, (stream) => new HyperliquidMarketStream({ ...stream, unpack }));
+/** What this adapter asks of the founders' lock. */
+export type VenueLock = Pick<RealMoneyLock, 'check' | 'take' | 'giveBack' | 'counted'>;
+
+/** The one network, fixed at the start. The real one can't be had without the lock. */
+export type HlStart = { readonly network: HlTestnet; readonly lock?: never } | { readonly network: HlMainnet; readonly lock: VenueLock };
+
+const lockRefused = (error: unknown): error is Error & { readonly reason: string } =>
+  error instanceof Error && 'code' in error && typeof error.code === 'string' && error.code.startsWith('real_money.');
+
+export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue {
+  private readonly lock: VenueLock | null;
+
+  constructor(options: HyperliquidOptions, start: HlStart) {
+    super(options, start.network, (stream) => new HyperliquidMarketStream({ ...stream, unpack }));
+    this.lock = start.lock ?? null;
+    if (start.network.proofLevel === 'live' && this.lock === null)
+      throw refusal(this.venue.id, 'real_money_locked', 'the real exchange is never opened without the lock');
   }
 
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
@@ -743,6 +760,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const nonce = await this.nonceSource.next(signer.address, this.clock().getTime());
     if (!/^\d+$/.test(nonce)) throw new Error(`nonce source returned ${nonce}, not a millisecond nonce`);
     const built = await this.build({ account, intent, nonce, signedExpiryMs: landBy?.getTime() });
+    await this.askLock({ action: built.action, owner: account.owner, nonce });
     const fee =
       intent.kind === 'place_order'
         ? intent.builderFee
@@ -776,6 +794,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
 
   private async build(of: Pick<PreparedVenueAction, 'account' | 'intent' | 'nonce' | 'signedExpiryMs'>): Promise<BuiltAction> {
     const built = await this.buildOwn(of);
+    assertSignedFor(this.network.signing, built.typedData);
     try {
       await assertSigningAgrees({ ...built, nonce: of.nonce });
     } catch (error) {
@@ -797,7 +816,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     const l1 = (action: Record<string, MsgpackValue>): BuiltAction => ({
       action,
       vaultAddress: vault,
-      typedData: l1TypedData(actionHash(action, vault, BigInt(nonce), signedExpiryMs === undefined ? null : BigInt(signedExpiryMs))),
+      typedData: l1TypedData(
+        actionHash(action, vault, BigInt(nonce), signedExpiryMs === undefined ? null : BigInt(signedExpiryMs)),
+        this.network.signing,
+      ),
       ...(signedExpiryMs === undefined ? {} : { expiresAfter: signedExpiryMs }),
     });
     const userSigned = (
@@ -810,15 +832,16 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       const action: Record<string, MsgpackValue> = {
         type,
         signatureChainId,
-        hyperliquidChain: HL_TESTNET_CHAIN,
+        hyperliquidChain: this.network.signing.chain,
         ...fields,
         [nonceField]: Number(nonce),
       };
       const typedData = userSignedTypedData(
         primaryType,
         USER_SIGNED_TYPES[primaryType],
-        { hyperliquidChain: HL_TESTNET_CHAIN, ...signed, [nonceField]: BigInt(nonce) },
+        { hyperliquidChain: this.network.signing.chain, ...signed, [nonceField]: BigInt(nonce) },
         signatureChainId,
+        this.network.signing,
       );
       return { action, typedData, vaultAddress: null };
     };
@@ -996,8 +1019,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         const problem = sizeProblem(intent.amount, WITHDRAW_DECIMALS);
         if (problem) throw refusal(venueId, 'venue_rejected', `withdrawal: ${problem}`);
         if (intent.route !== undefined) {
-          const to = fastWithdrawalChain(intent.route.chainId);
-          if (to === null) throw refusal(venueId, 'not_offered', `network ${intent.route.chainId} is not one this venue withdraws to`);
+          const { chainId } = intent.route;
+          const to = this.network.circle.chains.find((c) => c.chainId === chainId);
+          if (to === undefined) throw refusal(venueId, 'not_offered', `network ${intent.route.chainId} is not one this venue withdraws to`);
           if (compare(intent.amount, intent.route.networkFee) <= 0)
             throw refusal(venueId, 'venue_rejected', `the network fee of ${toWire(intent.route.networkFee)} would take all of it`);
           return userSigned(
@@ -1277,7 +1301,19 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     );
     const batch = [built.action.orders, built.action.cancels].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
     this.spend(`exchange:${String(built.action.type)}`, 1 + Math.floor(batch / 40));
-    const sent = await this.post(body, accounts, String(built.action.type));
+    const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
+    if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
+    const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
+    await this.giveBackRefused(prepared.intent, counted, outcome);
+    return outcome;
+  }
+
+  private async sendAndRead(
+    prepared: PreparedVenueAction,
+    { body, accounts, type }: { readonly body: string; readonly accounts: readonly string[]; readonly type: string },
+  ): Promise<VenueSubmitOutcome> {
+    const venueId = this.venue.id;
+    const sent = await this.post(body, accounts, type);
     if (sent.kind === 'unknown') return { definite: false, reason: sent.reason };
     const asOf = this.clock();
     if (prepared.intent.kind === 'cancel_orders') {
@@ -1315,6 +1351,74 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       return { definite: false, reason: 'venue_error_after_send' };
     }
     return inTraderWords(await this.outcomeOf(prepared, line, asOf), prepared.intent);
+  }
+
+  private async priceNow(m: HlMarket): Promise<Amount | null> {
+    const mids = obj(await this.info({ type: 'allMids', ...(m.dex ? { dex: m.dex.name } : {}) }), 'allMids');
+    const mid = mids[m.coin];
+    return mid === undefined ? null : amt(mid, 'mid price');
+  }
+
+  private async movesOf(signed: WhatIsSigned): Promise<readonly RealMoneyMove[]> {
+    return await realMoneyMoves(signed, {
+      market: (asset) => this.marketByNumber(asset),
+      priceNow: (m) => this.priceNow(m),
+    });
+  }
+
+  private async askLock(signed: WhatIsSigned): Promise<void> {
+    const { lock } = this;
+    if (lock === null) return;
+    try {
+      for (const move of await this.movesOf(signed)) await lock.check(move);
+    } catch (error) {
+      if (lockRefused(error)) throw refusal(this.venue.id, 'real_money_locked', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Counts what goes out now, before it does. What this try counted comes back, so that only it can be given back. `maybe_sent`: the lock
+   * says no, and an earlier try of the same order was counted, so "nothing was sent" would be a guess.
+   */
+  private async takeFromLock(signed: WhatIsSigned): Promise<readonly RealMoneyMove[] | 'maybe_sent'> {
+    const { lock } = this;
+    if (lock === null) return [];
+    const moves = await this.movesOf(signed);
+    const taken: RealMoneyMove[] = [];
+    try {
+      for (const move of moves) if (await lock.take(move)) taken.push(move);
+      return taken;
+    } catch (error) {
+      await this.giveBack(taken);
+      if (!lockRefused(error)) throw error;
+      const mine = new Set(taken.map((move) => move.key));
+      for (const move of moves) {
+        const before = mine.has(move.key) ? false : await lock.counted(move).catch(() => true);
+        if (before) return 'maybe_sent';
+      }
+      throw refusal(this.venue.id, 'real_money_locked', error.message);
+    }
+  }
+
+  /** Only what the exchange definitely refused frees its room again. A lost answer stays counted. */
+  private async giveBackRefused(intent: VenueIntent, taken: readonly RealMoneyMove[], outcome: VenueSubmitOutcome): Promise<void> {
+    if (!outcome.definite) return;
+    if (!outcome.accepted) return await this.giveBack(taken);
+    const { legs } = outcome;
+    if (intent.kind !== 'place_orders' || legs === undefined) return;
+    const refused = new Set(
+      intent.orders.filter((_, i) => legs[i]?.accepted === false).map((order) => venueClientOrderId(this.venue.id, order.clientOrderKey)),
+    );
+    await this.giveBack(taken.filter((move) => refused.has(move.key)));
+  }
+
+  /** What can't be given back stays counted: the day's room is then smaller than it could be, and the answer to the person stays true. */
+  private async giveBack(moves: readonly RealMoneyMove[]): Promise<void> {
+    for (const move of moves)
+      await this.lock
+        ?.giveBack(move)
+        .catch((error: unknown) => this.warn(`real money: a refused order stays counted: ${messageOf(error)}`));
   }
 
   private async outcomeOf(prepared: PreparedVenueAction, line: StatusLine, asOf: Date): Promise<VenueSubmitOutcome> {
@@ -1444,5 +1548,12 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       clearTimeout(timer);
       this.forgetReads(accounts, actionType);
     }
+  }
+}
+
+/** Hyperliquid's test network, which is what everything but the start of the real one opens. */
+export class HyperliquidTestnetUserVenue extends HyperliquidUserVenue {
+  constructor(options: HyperliquidOptions) {
+    super(options, { network: HL_TESTNET });
   }
 }

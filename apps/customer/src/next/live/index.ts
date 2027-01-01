@@ -1,4 +1,4 @@
-import { overTime, piecesIn, piecesNow } from './orders/over-time';
+import { forReview, overTime, piecesNow } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -93,7 +93,8 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { createUnsent } from './orders/unsent';
-import { bothFirst, coinOf, feeShare, NO_ROOM, roomWords } from './orders/words';
+import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, roomWords } from './orders/words';
+import { mostOfOurs } from './our-fee';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
@@ -210,7 +211,7 @@ const orders = createOrders({
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
-  overTime: { shown: () => piecesIn(overTime.read()), now: piecesNow },
+  overTime: { shown: () => forReview(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
@@ -259,7 +260,7 @@ const turnedDown = (what: Offered): string | null => {
 };
 /** Our fee is never agreed to without its number, wherever the button stands. */
 const allowing = (what: Offered): string => {
-  const share = feeShare(access.status());
+  const share = feeAgreedTo(access.status());
   const fee = `gree to the fee${share ? ` of ${share}` : ''}`;
   switch (what) {
     case 'trading':
@@ -498,6 +499,7 @@ const risk = createRisk({
 let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
+  get(overTime);
   const activeBills = get(reviewBills);
   const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
   const hasSafeTarget =
@@ -727,7 +729,11 @@ const byItself = countsIdeas(
         venue: () => {
           const up = access.status();
           if (!up || up.chainId === null) return null;
-          return { id: up.venue.id, chainId: up.chainId, fee: up.builder && { to: up.builder.address, mostBps: up.builder.feeBps } };
+          return {
+            id: up.venue.id,
+            chainId: up.chainId,
+            fee: up.builder && { to: up.builder.address, mostBps: mostOfOurs(up) ?? up.builder.feeBps },
+          };
         },
         sign,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),

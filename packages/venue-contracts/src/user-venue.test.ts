@@ -5,6 +5,7 @@ import {
   VenueRefusalError,
   assertSignatureMatches,
   assertSignerMaySign,
+  refuseRealVenueOutsideProd,
   refuseTestVenueOutsideTest,
   tradesSignedByOf,
   venueClientOrderId,
@@ -328,5 +329,31 @@ describe('subAccountTransferAssetOf', () => {
     expect(subAccountTransferAssetOf({}, 'USDC')).toBe('USDC');
     expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: ' ' } }, 'USDC')).toBe('USDC');
     expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
+  });
+});
+
+describe('refuseRealVenueOutsideProd', () => {
+  const sim: UserVenueDescriptor = { id: 'v', displayName: 'V', kind: 'external-dex', sequencedDepth: true, proofLevel: 'partner-sandbox' };
+  const live: UserVenueDescriptor = { ...sim, proofLevel: 'live' };
+
+  it.each([
+    ['prod', null],
+    ['prod', ''],
+    ['prod', undefined],
+  ])('allows real money only in APP_ENV %s (posture %j)', (env, posture) => {
+    expect(() => refuseRealVenueOutsideProd(live, env, posture)).not.toThrow();
+    expect(() => refuseRealVenueOutsideProd(sim, 'test')).not.toThrow();
+  });
+
+  it.each([
+    ['dev', null],
+    ['test', null],
+    ['staging', null],
+    ['staging', 'test-networks'],
+    ['prod', 'test-networks'],
+    ['production', null],
+    [undefined, null],
+  ])('refuses it in APP_ENV %j with posture %j', (env, posture) => {
+    expect(refusalCode(() => refuseRealVenueOutsideProd(live, env, posture))).toBe('real_money_locked');
   });
 });

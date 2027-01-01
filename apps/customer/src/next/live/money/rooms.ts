@@ -1,6 +1,6 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
-import { dec, str, times, ZERO } from '../../../data/decimal';
+import { dec, str, sub, times, ZERO } from '../../../data/decimal';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
@@ -9,7 +9,8 @@ import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { later } from '../later';
 import { feesIn } from '../rest/fees';
-import type { SoFar } from '../orders/so-far';
+import { ourWayOut, type SoFar } from '../orders/so-far';
+import { oursOn } from '../our-fee';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
@@ -473,7 +474,7 @@ const said = (one: Bps | undefined) => (one?.known ? share(one.value) : null);
  */
 export function ratesOf(
   markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps' | 'feeTerms'>[],
-  ours: Dec,
+  { trade, sale }: { readonly trade: Dec; readonly sale: Dec | null },
   coins?: { readonly makerFeeBps: Bps; readonly takerFeeBps: Bps },
 ): Fees['trading'] {
   const groups = new Map<string, { name: string; markets: string[]; now: Rate; waits: Rate }>();
@@ -483,13 +484,10 @@ export function ratesOf(
     const [now, waits] = [said(mine(one.takerFeeBps, coins?.takerFeeBps)), said(mine(one.makerFeeBps, coins?.makerFeeBps))];
     if (now === null || waits === null) continue;
     const ways: readonly (readonly [name: string, ours: Dec])[] = !isCoin
-      ? [['Futures', ours]]
-      : (dec(ours) ?? ZERO) === ZERO
+      ? [['Futures', trade]]
+      : sale !== null && (dec(sale) ?? ZERO) === ZERO
         ? [['Coins to own', '0']]
-        : [
-            ['Buying a coin', '0'],
-            ['Selling a coin', ours],
-          ];
+        : [['Buying a coin', '0'], ...(sale === null ? [] : [['Selling a coin', sale] as const])];
     for (const [name, part] of ways) {
       const key = `${name} ${now} ${waits}`;
       const group = groups.get(key) ?? { name, markets: [], now: { exchange: now, ours: part }, waits: { exchange: waits, ours: part } };
@@ -504,21 +502,26 @@ const fees = part((get): Answer<Fees> => {
   const costs = account.tier(get);
   if (!up) return has(costs) ? LOADING : costs;
   // no agreement at all means that we take nothing. One that can't be read is not that
-  const ours = up.builder ? share(up.builder.feeBps) : '0';
+  const ours = up.builder ? share(oursOn(up, 'trade')) : '0';
   if (ours === null) return { missing: 'unread', why: 'What we take of a trade can’t be read right now.' };
   return all([costs, get(account.ownListing), account.feeMost(get)], (tier, markets, most) => {
     const volume = tier.account?.volume.known ? tier.account.volume.value : null;
     const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
     const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];
     const limit = dec(most);
+    const agreed = limit === null || limit === ZERO ? undefined : most;
+    // A coin is sold at no more than they agreed to, as in its review.
+    const sale = up.builder ? share(ourWayOut({ status: up, feeAgreed: agreed }, 'sale')) : '0';
+    const less = sub(dec(ours) ?? ZERO, dec(share(oursOn(up, 'waits'))) ?? dec(ours) ?? ZERO);
     return {
-      trading: ratesOf(markets, ours, tier.account?.spot),
+      trading: ratesOf(markets, { trade: ours, sale }, tier.account?.spot),
+      ...(less > ZERO ? { postOnly: str(less) } : {}),
       volume,
       next:
         next && now !== null && waits !== null
           ? { volume: next.fromVolume, now: { exchange: now, ours }, waits: { exchange: waits, ours } }
           : null,
-      agreed: limit === null || limit === ZERO ? null : share(most),
+      agreed: agreed === undefined ? null : share(agreed),
     };
   });
 });

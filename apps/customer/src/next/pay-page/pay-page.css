@@ -14,7 +14,18 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
+    & img {
+      flex: none;
+    }
+    & .speech-switch {
+      align-self: center;
+      flex: none;
+      margin: 0 -6px 0 0;
+    }
     & a {
+      margin-inline-start: auto;
+      text-align: end;
       color: var(--w3);
       text-decoration: none;
       padding: 12px 0;
@@ -524,6 +535,9 @@
     padding: 0 12px calc(32px + env(safe-area-inset-bottom));
     & > header {
       min-height: 56px;
+      gap: 10px;
+      font-size: 12px;
+      line-height: 16px;
     }
     & main,
     & main.alone {

@@ -17,6 +17,7 @@ import { builderFeesAt } from './builder-fee-versions.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { VenueReadCallers } from './venue-read-callers.js';
 import { registerInternalRealised } from './internal-realised.js';
+import { SqlNewOrdersStop } from './new-orders-stop.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { PersonDayCounter } from './person-day.js';
@@ -181,6 +182,7 @@ export function wireUserVenue(deps: {
         coolDown,
         tradeLimit,
         tradingRestriction,
+        newOrders: new SqlNewOrdersStop(sql),
         ...(partnerDesk ? { leaderParts: partnerDesk.leaderParts } : {}),
         liveSignIns,
         rememberSeconds: betaShortcuts().rememberSeconds,
@@ -195,7 +197,10 @@ export function wireUserVenue(deps: {
         agentKeySeed: env.TRADE_AGENT_KEY_SEED,
         store: userVenueStore,
         stepUp,
-        builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS),
+        builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS, {
+          sale: env.TRADE_USER_VENUE_SALE_FEE_BPS,
+          waiting: env.TRADE_USER_VENUE_WAITING_FEE_BPS,
+        }),
         builderAddress: parseBuilderAddress(env.TRADE_USER_VENUE_BUILDER_ADDRESS),
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         spreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
@@ -291,7 +296,7 @@ export function wireUserVenue(deps: {
         const venue = await door.venue();
         if (venue.venue.proofLevel !== 'simulator') void auditPublicTestAgentKeys(sql, venue);
       } catch (err) {
-        if (err instanceof VenueRefusalError && err.refusal.code === 'test_venue_outside_test') throw err;
+        if (err instanceof VenueRefusalError && ['test_venue_outside_test', 'real_money_locked'].includes(err.refusal.code)) throw err;
         if (err instanceof UserVenueDoorError && err.code === 'trade.public_agent_key_seed') throw err;
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.user_venue.unreachable_at_boot', message: err instanceof Error ? err.message : String(err) })}\n`,

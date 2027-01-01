@@ -97,6 +97,14 @@ export class RealMoneyLock {
     await this.options.tally.giveBack(move);
   }
 
+  /**
+   * After `take` said no: whether an earlier try of the same move was counted. Then it may have gone out, and "refused" would be wrong;
+   * ask the other side what became of it.
+   */
+  async counted(move: Pick<RealMoneyMove, 'purpose' | 'key'>): Promise<boolean> {
+    return await this.options.tally.counted(move);
+  }
+
   private async judged(move: RealMoneyMove) {
     const release = await this.release();
     const account = move.account.toLowerCase();

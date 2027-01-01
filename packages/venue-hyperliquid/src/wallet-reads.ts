@@ -1,7 +1,8 @@
 import type { AsOf, UserVenueAccount, UserVenueOpeningRoom, UserVenueSideRoom } from '@intafaced/venue-contracts';
 import type { AccountMove } from './account-feed.js';
-import { amt, arr, BPS_PER_X, int, obj, type FetchLike, type HyperliquidTestnetOptions } from './core.js';
+import { amt, arr, BPS_PER_X, int, obj, type FetchLike, type HyperliquidOptions } from './core.js';
 import { HyperliquidMarketStream } from './market-stream.js';
+import { HL_TESTNET } from './network.js';
 import { HyperliquidReads } from './reads.js';
 
 /**
@@ -16,7 +17,7 @@ export interface HyperliquidWalletReadsOptions {
   readonly accountStream?: {
     readonly onMoved: (move: AccountMove) => void;
     readonly onLive?: (user: string, live: boolean) => void;
-    readonly over?: HyperliquidTestnetOptions['marketStream'];
+    readonly over?: HyperliquidOptions['marketStream'];
   };
 }
 
@@ -45,6 +46,7 @@ export class HyperliquidWalletReads extends HyperliquidReads {
             }
           : {}),
       },
+      HL_TESTNET,
       (stream) => new HyperliquidMarketStream(stream),
     );
   }

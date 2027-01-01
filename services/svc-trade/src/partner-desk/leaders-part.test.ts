@@ -128,7 +128,7 @@ async function exchange() {
         if (over.live) Object.defineProperty(venue, 'venue', { value: { ...venue.venue, proofLevel: 'live' } });
         return venue as never;
       },
-      appEnv: 'test',
+      appEnv: over.live ? 'prod' : 'test',
       store,
       stepUp: noStepUp,
       builder: over.builder ?? BUILDER,
@@ -138,6 +138,8 @@ async function exchange() {
       now: () => new Date(),
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'], sim.venue.id)),
       ...(leaderParts ? { leaderParts } : {}),
+      // Real money only from prod, and prod checks the wallet before every order.
+      ...(over.live ? { walletConnection: { assertLive: async () => {}, screenAddress: async () => {} } as never } : {}),
     });
     return Object.assign(door, { store });
   };

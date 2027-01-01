@@ -57,7 +57,7 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
   'ops.reversal_already_reversed': {
     title: 'This transaction is already reversed',
     body: 'A transaction is reversed once, and this one already has its reversal. Nothing was written, no approval was spent and nothing posted.',
-    next: 'Open the first reversal shown here. To correct it further, reverse or adjust that one instead.',
+    next: 'Open the first reversal shown here. It is final: if it was a mistake, book the transaction again the way it was first made.',
   },
   'ops.reversal_not_found': {
     title: 'No such reversal request',
@@ -83,6 +83,11 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     title: 'The ledger already holds a reversal of this transaction',
     body: 'The ledger refused: another reversal of this transaction is already booked, and it names it. Nothing posted under this request.',
     next: 'Open the reversal the ledger named.',
+  },
+  'ledger.reversal_final': {
+    title: 'A reversal is final',
+    body: 'The ledger refused: this transaction is itself a reversal, and taking it back would book the first one again. Nothing posted, and this reversal request is closed.',
+    next: 'If the reversal was a mistake, book the transaction again the way it was first made.',
   },
   'ledger.custody_layer_off': {
     title: 'The ledger does not book customer money',
