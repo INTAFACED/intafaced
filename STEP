@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/Your protected money Our app/}).click(); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:/\$200 is protected/}).click(); await page.waitForTimeout(9000);
 await t.snap('l-frozen-protected');
 const b = await page.locator('body').innerText();
-return page.url()+'\n== MATCHES ' + JSON.stringify(b.match(/[^\n]*(wallet we made|send money in|network|frozen|freeze|Stop everything|Deposit)[^\n]*/gi));
+return page.url()+'\n== MATCHES ' + JSON.stringify(b.match(/[^\n]*(wallet we made|send money in|network|frozen|freeze|Stop everything|Deposit|gives)[^\n]*/gi));
