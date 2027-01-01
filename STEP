@@ -1,6 +1,11 @@
-await page.getByRole('button',{name:'Save',exact:true}).click(); await page.waitForTimeout(40000);
-await t.snap('l-savings-stopped-saved');
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,700);
-await page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(6000);
-await t.snap('l-savings-stopped-out1');
-return [a, (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,900), await kit.pressable(page)];
+await page.waitForTimeout(20000);
+const sv = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,250);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Your wallet to spending costs only the network’s own fee and takes 60 s'}).click(); await page.waitForTimeout(3000);
+const s = await page.locator('body').ariaSnapshot();
+const box = page.getByRole('textbox',{name:/Amount|\$/}).first();
+await box.fill('10').catch(()=>{}); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^Review/}).click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(5000);
+await t.snap('l-spending-stopped');
+const s2 = await page.locator('body').ariaSnapshot();
+return [sv, s2.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,1300)];
