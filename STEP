@@ -1,3 +1,6 @@
-print(await t.js(() => JSON.stringify([CSS.supports('text-size-adjust','100%'), CSS.supports('-webkit-text-size-adjust','100%'), getComputedStyle(document.body).textSizeAdjust, getComputedStyle(document.body).webkitTextSizeAdjust, getComputedStyle(document.documentElement).textSizeAdjust, document.documentElement.hasAttribute('data-phone'), innerWidth, visualViewport.scale])));
-await t.letters('most');
-print(await t.js(() => JSON.stringify([getComputedStyle(document.body).textSizeAdjust, getComputedStyle(document.documentElement).fontSize, innerWidth])));
+globalThis.big = () => t.js(() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n = 0;
+  while (w.nextNode()) { const x = w.currentNode, s = x.data.trim(), e = x.parentElement; if (!s || !e || !e.checkVisibility()) continue; const r = document.createRange(); r.selectNodeContents(x); const b = r.getClientRects()[0]; if (!b) continue; n++;
+    const k = b.height / parseFloat(getComputedStyle(e).fontSize); if (k > 1.7) out.push([k.toFixed(2), getComputedStyle(e).fontSize, e.tagName + '.' + e.className, s.slice(0, 50)]); }
+  return JSON.stringify({ n, out, wide: document.documentElement.scrollWidth }); });
+print(JSON.stringify(t.who ?? null), await t.js(() => location.href));
+for (const at of ['/money', '/card', '/pay', '/manual', '/activity', '/trade']) { try { await t.go(at); await kit.wait(3500); print(at, await t.js(() => location.pathname), await globalThis.big()); } catch (e) { print(at, String(e).slice(0, 200)); } }
