@@ -1,2 +1,0 @@
-const top = Number(await rpc('eth_blockNumber', [])); print('back ' + (top - 305) + ' ' + JSON.stringify(await rpc('anvil_rollback', [top - 305]))); print('now ' + Number(await rpc('eth_blockNumber', [])));
-await look('0.25'); print('TAKER ' + (await part())); print('LOG ' + way.log.length); await W.snap('draw-after-freeze');
