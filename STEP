@@ -1,10 +1,9 @@
-await kit.price('BTC', 60000);
-await page.getByRole('button',{name:'Activity',exact:true}).first().click();
-await page.waitForTimeout(2000);
+const tab = async n => { await page.getByRole('tab',{name:n,exact:true}).first().click(); await page.waitForTimeout(1500); };
+await tab('Activity');
 await t.snap('l-10-activity');
-await page.getByRole('button',{name:'Markets',exact:true}).first().click();
-await page.waitForTimeout(1500);
+const act = (await page.locator('body').innerText()).slice(0,900);
+await tab('Markets');
 await page.getByRole('button',{name:'Long',exact:true}).first().click();
 await page.waitForTimeout(2000);
 await t.snap('l-11-ticket');
-return (await page.locator('body').innerText()).slice(-1200);
+return act + '\n----\n' + (await page.locator('body').innerText()).slice(-900);
