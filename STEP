@@ -1,17 +1,4 @@
-globalThis.askAll = async (pg, tester, tag) => {
-  const out = [];
-  let i=0;
-  for (const q of ['can I walk away','what am I waiting for','am I safe']) {
-    await pg.keyboard.press('Escape'); await tester.draws(20);
-    await tester.ask(q); await tester.draws(60); await pg.waitForTimeout(3000);
-    await tester.snap(tag+'-'+(++i));
-    out.push(q+' => '+(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,450));
-  }
-  await pg.keyboard.press('Escape');
-  return out;
-};
 await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'Close'}).first().click({timeout:3000}).catch(()=>{});
-await t.go('/'); await t.draws(60);
-await t.snap('s5-home-spread');
-return [await askAll(page, t, 's6-running'), await t.book()]
+await page.getByText(/Buy ETH spread/).first().click(); await t.draws(60);
+await t.snap('s7-spread-open');
+return [JSON.stringify(await kit.pressable(page)).slice(0,1200)]
