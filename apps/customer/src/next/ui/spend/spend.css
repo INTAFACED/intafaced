@@ -36,8 +36,8 @@
     letter-spacing: -0.018em;
   }
 }
-/* On a small laptop the words on the left take a line more, so that four amounts or more stand in two columns and not in one. */
-.money .m-total.spends:has(.m-keys > :nth-child(4)) {
+/* On a small laptop the words on the left take a line more, so that three amounts stand beside each other, and more of them in two columns and not in one. */
+.money .m-total.spends:has(.m-keys > :nth-child(3)) {
   & .m-all {
     flex: 0 1 auto;
     min-width: 150px;
@@ -80,7 +80,7 @@
 }
 /* In half a window the three don't fit beside each other: the amounts stand under the two sums, over the whole width. */
 @media (max-width: 820px) {
-  .money .m-total.spends:has(.m-keys > :nth-child(4)) {
+  .money .m-total.spends:has(.m-keys > :nth-child(3)) {
     flex-wrap: wrap;
     row-gap: 12px;
     & .m-spend {

@@ -292,6 +292,10 @@
   .money .m-keys button {
     flex: 1 1 auto;
   }
+  /* Where even their own widths don't fit, the last one goes under the others. Without this they ran into each other (#22802). */
+  .money .m-keys:not(:has(> :nth-child(4))) {
+    flex-wrap: wrap;
+  }
 }
 /* Four parts or more that have less than a hundred pixels each stand in rows: the name, and under it the sum with what can be done with it. The bar over them shows the shares. */
 @container (max-width: 10em) {
