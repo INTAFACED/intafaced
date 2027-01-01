@@ -855,6 +855,10 @@ code {
   text-transform: uppercase;
   color: var(--if-text-faint);
 }
+/* What has to be typed stands there exactly as it is typed. */
+.adm-field > label code {
+  text-transform: none;
+}
 
 .adm-input,
 .adm-select,

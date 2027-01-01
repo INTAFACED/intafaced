@@ -119,7 +119,9 @@ export interface LinkRow {
 }
 export interface LinkView extends LinkRow {
   readonly owner_now: string | null;
+  /** Whose wallet it went to. Only for telling them that it was them: what others may hear of it is `collector_handle`. */
   readonly collector: string | null;
+  /** Null as well where it didn't go through us (`collectedHere`). */
   readonly collector_handle: string | null;
 }
 
@@ -161,8 +163,10 @@ export const paymentsWhere = (db: Db, where: ReturnType<Db>, most = 200) => db<P
   FROM payments p LEFT JOIN people f ON f.user_id = p.from_user LEFT JOIN people t ON t.user_id = p.to_user LEFT JOIN bills b ON b.id = p.bill_id
     LEFT JOIN repeats r ON r.id = p.repeat_id
   WHERE ${where} ORDER BY p.created_at DESC, p.place, p.id LIMIT ${most}`;
+/** Collected here, by somebody who was signed in: `collect` wrote down that wallet, and the network says the same. Only then a name belongs to it. */
+export const collectedHere = (db: Db) => db`(l.collect_to IS NOT NULL AND coalesce(l.seen_to, l.collect_to) = l.collect_to)`;
 export const linksWhere = (db: Db, where: ReturnType<Db>) => db<LinkView[]>`
-  SELECT l.*, o.handle AS owner_now, c.user_id AS collector, c.handle AS collector_handle
+  SELECT l.*, o.handle AS owner_now, c.user_id AS collector, CASE WHEN ${collectedHere(db)} THEN c.handle END AS collector_handle
   FROM links l LEFT JOIN people o ON o.user_id = l.owner
     LEFT JOIN LATERAL (SELECT user_id, handle FROM people WHERE wallet = coalesce(l.seen_to, l.collect_to) ORDER BY seen_at DESC LIMIT 1) c ON true
   WHERE ${where} ORDER BY l.created_at DESC LIMIT 200`;

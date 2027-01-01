@@ -345,6 +345,9 @@ export default {
   'INTAFACED takes no part of a trade now, so {name} earns nothing from yours.':
     'INTAFACED no cobra nada por operación ahora, así que {name} no gana nada con las tuyas.',
   '{name} earns {exactly} each time you buy or sell for $1,000.': '{name} gana {exactly} cada vez que compras o vendes por $1,000.',
+  'New terms: {name} earns {exactly} each time you buy or sell for $1,000.':
+    'Condiciones nuevas: {name} gana {exactly} cada vez que compras o vendes por $1,000.',
+  'What a trade costs on the new terms': 'Cuánto cuesta una operación con las condiciones nuevas',
   'You agree to the app fee once: never more than {percentOf} on top of the exchange’s own fee.':
     'Aceptas la comisión de la app una sola vez: nunca más de {percentOf} además de la comisión del propio exchange.',
   'You agree to the app fee once: {percentOf} on a trade like this, and never more than {percentOf2} on any order.':

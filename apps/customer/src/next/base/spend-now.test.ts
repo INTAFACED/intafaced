@@ -33,6 +33,20 @@ it('names the day and the hour of what waits longer than a day, and why', () => 
   // A payment by name can still go for some minutes. That isn't what somebody has to hear.
   expect(say('50', '0', '50', { from: noon + 24 * 3_600_000 + 20 * 60_000 })).toMatch(/holds back \$50\.00 until tomorrow 12:20\.$/);
 });
+// Catches: "$3.30 of it can go from 14:05" and no more to somebody of whose limit $186.56 is used, most of it by a payment that counts for three days.
+it('says after the first small payment by when how much can go altogether, and never more than waits', () => {
+  const later = [
+      { from: new Date(2027, 0, 1, 23, 22).getTime(), amount: '62.71' },
+      { from: new Date(2027, 0, 4, 16, 54).getTime(), amount: '120.55' },
+    ],
+    several = (all: string) =>
+      limitSays({ all, now: '813.44', more: { from: soon, amount: '3.3' }, later }, (x) => `$${Number(x).toFixed(2)}`, noon);
+  expect(several('2253.94')).toBe(
+    '$2253.94 is there in all. Your limit for 24 hours holds back $1440.50. $3.30 of it can go from 14:05. By 4 Jan, 16:54 it is $186.56. A signed payment counts until its signature runs out, and 24 hours more.',
+  );
+  // $50.00 waits, and all of it goes before the last one ends.
+  expect(several('863.44')).toMatch(/holds back \$50\.00\. \$3\.30 of it can go from 14:05\. By 23:22 it is \$50\.00\.$/);
+});
 // Catches: "keeps the rest for now" to somebody who has paid nothing and only has more than their limit: nothing ends there, so no hour can be named.
 it('names the limit itself where nothing of it is used', () => {
   expect(say('2999', '1000', null, { unused: '1000' })).toBe(

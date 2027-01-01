@@ -7,6 +7,7 @@ import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
+import { useResized } from '../../base/use-resized.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import {
   AHEAD_FOOT,
@@ -316,6 +317,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect',
     danger = useDanger(plug, draft, m, state !== 'read');
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -375,6 +377,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
         words={r && !old ? plain(reviewLine(r)) : waits}
         changed={r?.changed}
       >
+        {size ? <Say>{size}</Say> : null}
         {takesAway(v) ? <Say warn>{takesAway(v)}</Say> : null}
         {r?.preview.problems.map((p) => (
           <Say key={p.words} warn>

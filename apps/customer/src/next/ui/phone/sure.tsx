@@ -21,6 +21,7 @@ import { whatGoes } from '../../base/reviews.ts';
 import { NO_SHORT, shownOpenSums, shownShort } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { sentBeside } from '../../base/use-smaller-next.ts';
+import { useResized } from '../../base/use-resized.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
@@ -136,6 +137,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
       step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, none ?? undefined),
     danger = useDanger(plug, draft, m, state !== 'read');
+  const size = useResized(r, b);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -195,6 +197,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           {x}
         </p>
       ))}
+      {size ? <p className="note">{size}</p> : null}
       {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
       {v?.problems
         // The refusal above has said this one already.

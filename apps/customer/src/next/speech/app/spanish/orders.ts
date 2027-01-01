@@ -437,7 +437,7 @@ export default {
   'The {name} of your {coin} position went from {before} to {now}.': 'El {name} de tu posición de {coin} pasó de {before} a {now}.',
   'Your {coin} position has a {name} now, at {now}.': 'Tu posición de {coin} tiene ahora un {name}, a {now}.',
   'The leverage in {coinOf} went from {said} to {said2}.': 'El apalancamiento en {coinOf} pasó de {said} a {said2}.',
-  'The size went from {shown} to {shown2} {coinOf}.': 'El tamaño pasó de {shown} a {shown2} {coinOf}.',
+  'The size went from {from} to {to} {coin}.': 'El tamaño pasó de {from} a {to} {coin}.',
   'The price went from {shown} to {shown2}.': 'El precio pasó de {shown} a {shown2}.',
   'The fee went from {paysCents} to {paysCents2} {paidIn}.': 'La comisión pasó de {paysCents} a {paysCents2} {paidIn}.',
   '{coinOf} stays open: {why}': '{coinOf} sigue abierta: {why}',
