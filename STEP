@@ -1,3 +1,4 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n));
-await page.getByRole('textbox',{name:'Email, phone or handle'}).fill('trader_98bf3226a129'); await page.getByRole('button',{name:'Passkey',exact:true}).click(); await t.draws(90); await s(8000); await t.draws(30);
-print(page.url()); print((await page.locator('body').innerText()).slice(0,900));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL(page.url()).origin;
+await t.go('/my/pay'); await t.draws(60); await s(8000); await t.draws(30);
+await t.snap('frozen-pay'); print(page.url()); print((await page.locator('main').last().innerText()).slice(0,1200));
+await t.go('/money'); await t.draws(60); await s(6000); await t.draws(30); await t.snap('frozen-money'); const m = await page.locator('body').innerText(); print('MONEY', m.slice(0,600)); const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); if (await pane.count()) { const tab = page.getByRole('tab',{name:'People'}); if (await tab.count()) { await tab.click(); await t.draws(60); await s(3000);} print('PANE', (await pane.innerText()).slice(0,600)); await t.snap('frozen-pay-form'); }
