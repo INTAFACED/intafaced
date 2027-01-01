@@ -190,6 +190,33 @@ it('a pass under the number of another payment doesn’t stay, and tells nothing
   expect(await w.no(kim, call.PASS_USED, { at: { id }, body: { was: '0', used: '1' } })).toBe('404 personal_pay.not_found');
 });
 
+// Catches: a pass that is made and paid after its buyer stopped everything.
+it('a freeze after the signature asks no supplier, and the dollars go back once', async () => {
+  const lea = await w.person('lea', { dollars: 30 });
+  const { supplier } = passes();
+  const make = supplier.make.bind(supplier);
+  const asked: string[] = [];
+  supplier.make = () => Promise.reject(new Error('not now'));
+  try {
+    const id = await buys(lea, chosen('coffee-two', '10'));
+    await is(lea, id, 'held');
+    w.frozen.add(lea.id);
+    await w.rounds(2);
+    supplier.make = (order) => (asked.push(order.id), make(order));
+    await w.app.sql`UPDATE shop_passes SET asked_at = NULL WHERE id = ${id}`;
+    await w.rounds(4);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
+    await w.wait(301n);
+    await is(lea, id, 'returned');
+    w.frozen.delete(lea.id);
+    await w.rounds(3);
+    expect([asked, await w.balance(lea), (await listed(lea, id))?.left]).toEqual([[], usd(30), '0']);
+  } finally {
+    supplier.make = make;
+    w.frozen.delete(lea.id);
+  }
+});
+
 it('two servers that ask for the same pass at once get one, with one code', async () => {
   const fay = await w.person('fay', { dollars: 30 });
   const id = await buys(fay, chosen('station-books', '10'));
@@ -197,6 +224,10 @@ it('two servers that ask for the same pass at once get one, with one code', asyn
   try {
     await is(fay, id, 'paid');
     expect(await w.balance(fay)).toBe(usd(20));
+    // Each of them sees the network for itself, a moment before or after the other.
+    await until('the other server to have seen it paid', () => w.ok(fay, call.SPEND_READ, { at: { id }, by: other.url }), {
+      good: (now) => now.state === 'paid',
+    });
     expect((await w.ok(fay, call.PASS_CODE, { at: { id }, by: other.url })).code).toBe(await codeOf(fay, id));
   } finally {
     await other.running.close();
