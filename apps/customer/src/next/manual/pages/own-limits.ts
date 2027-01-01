@@ -62,7 +62,11 @@ export default {
           facts: [
             [
               'A loss can go past your limit.',
-              'It stops new trades. It closes none, so an open one can lose more. Give each a [stop loss](stop-loss).',
+              'It stops new trades and closes none that you opened yourself, so an open one can lose more. Give each a [stop loss](stop-loss).',
+            ],
+            [
+              'Ideas and copied traders end.',
+              'At the limit, each that trades for you closes what it holds and stops for good. You start it anew yourself.',
             ],
             ['Orders that wait may stay.', 'The review says whether we may cancel them for you. If not, cancel them yourself.'],
             ['It holds here only.', 'If you trade the same account on the exchange’s own page, nothing stops you there.'],
