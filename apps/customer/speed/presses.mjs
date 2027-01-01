@@ -126,12 +126,16 @@ export function observePress() {
         /Bitcoin/.test(text(first(phone ? '.fr.on' : '.fline.on'))) && (name !== 'two more letters' || /Yours BTC long/.test(words)),
       ];
     }
-    if (name.startsWith('Close '))
+    if (name.startsWith('Close ')) {
+      const top = sheet?.getBoundingClientRect().top;
+      // Whoever closes it at once meets it still coming up. So it leaves from the highest it got, and not from where it was before the press.
+      if (phone && top < pending.top) pending.top = top;
       return [
         // The phone's sheet slides away: it answers once it is seen leaving, and the page behind stands once it is gone.
-        !sheet || (phone && sheet.getBoundingClientRect().top > pending.top + 8),
+        !sheet || (phone && top > pending.top + 8),
         !sheet && (desk ? !!form && !!first('[aria-label^="Close half of"]') : home()),
       ];
+    }
     const dialogs = {
       'a coin': ['Buy BTC', /Type how much/],
       Buy: ['Buy a coin', /Bitcoin/],
