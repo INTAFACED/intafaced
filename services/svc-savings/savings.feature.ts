@@ -6,7 +6,7 @@ export default {
     'It moves only what the one signed plan allows, until its day.',
     'The same dollar is never in a payment and on its way into savings.',
     'A pool that can’t pay out lowers the figure at once.',
-    'Savings stay with the wallet that signed them. From a later one they are seen and switched off, and pay for nothing.',
+    'Another wallet never gets them.',
   ],
   note: 'It goes in by a promise at svc-money, and comes back after the yes to a payment, before anything is signed.',
   reads: ['balance', 'spendable'],
