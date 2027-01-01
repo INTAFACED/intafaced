@@ -1,0 +1,4 @@
+console.log(await page.url());
+await t.snap('home');
+console.log((await page.locator('body').innerText()).slice(0,2500));
+console.log(await kit.pressable(page));
