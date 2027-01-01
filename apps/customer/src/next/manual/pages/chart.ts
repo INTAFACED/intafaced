@@ -11,7 +11,7 @@ export default {
   parts: [
     {
       title: 'Chart on the phone',
-      has: ['Turn the phone. The pencil draws as on the Desk. Pull a stop, target or order by its price: letting go opens the review.'],
+      has: ['Turn the phone. The pencil draws as on the Desk. Drag a stop loss, take profit or order by its price. Release to review.'],
     },
     {
       title: 'Volume at each price',

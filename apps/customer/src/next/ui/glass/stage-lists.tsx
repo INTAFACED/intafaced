@@ -380,7 +380,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           ))}
         </Group>
       ))}
-      <Group name="What lies here" more={coins ? '24h' : ''}>
+      <Group name="Balance" more={coins ? '24h' : ''}>
         {mine.map((h) => {
           const usd = h.asset === 'USDC';
           return (
@@ -395,7 +395,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             />
           );
         })}
-        {mine.length ? null : <Say>{p.read === 'unknown' ? 'What lies here can’t be read right now.' : 'Nothing lies here yet.'}</Say>}
+        {mine.length ? null : <Say>{p.read === 'unknown' ? 'Balance unknown right now.' : 'No balance yet.'}</Say>}
       </Group>
       {p.address ? (
         <Group name="Its address" more={<Copy text={p.address} />}>

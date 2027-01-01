@@ -226,7 +226,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
       id: lineId('start', 'safe-outside-unread'),
       moment: 'start',
       urgency: 'safe-money',
-      words: `We can’t check how much ${bills ? 'for your bills' : 'of your safe money'} is outside trading right now.`,
+      words: `The ${bills ? 'money for your bills' : 'safe money'} outside trading is unknown right now.`,
       button: null,
       press: null,
       stake: formatDec(target),

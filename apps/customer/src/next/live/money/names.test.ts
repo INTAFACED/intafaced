@@ -94,7 +94,7 @@ describe('what a person calls somebody', () => {
     const moved = namedIn(movedOf({ ...none, left: [left] }), names);
     expect(moved).toMatchObject([{ words: 'USDC sent to Anna', more: `To ${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`, other: ANNA }]);
     expect(movesOf(moved, NOW)).toMatchObject([
-      { to: { address: ANNA, name: 'Anna' }, now: { words: 'It arrived at Anna’s address.' }, steps: [{}, { words: 'Reached Anna' }] },
+      { to: { address: ANNA, name: 'Anna' }, now: { words: 'Arrived at Anna’s address.' }, steps: [{}, { words: 'Reached Anna' }] },
     ]);
     expect(peopleOf(moved, names)).toMatchObject([
       { name: 'Anna', address: ANNA, times: 1 },

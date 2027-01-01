@@ -8,7 +8,7 @@ import { cmp } from '../base/dec';
 export { rememberLink, scannedWith } from './came-with.ts';
 
 /** From here on the buyer compares it with the seller. */
-const LARGE = '1000';
+export const LARGE = '1000';
 export const asksSix = ({ amount, kind, sends }: Pick<Page, 'amount' | 'kind' | 'sends'>): boolean =>
   sends === 'buyer' && kind !== 'member' && cmp(amount, LARGE) > 0;
 export const lastSix = (wallet: string): string => wallet.slice(-6).toUpperCase();

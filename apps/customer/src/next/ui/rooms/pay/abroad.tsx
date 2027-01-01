@@ -334,6 +334,8 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
   );
 }
 
+/** A rupiah shop's receipt is the one the bank keeps, under the same number. */
+const placeOf = ({ id, way }: { id: string; way: string }): string => `shop/${way === 'shop' ? '' : AWAY}${id}`;
 /** Where a receipt is found again. Nothing while there is none, or nobody can say. */
 export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: string) => void }): JSX.Element | null {
   const list = useAsked(
@@ -344,7 +346,7 @@ export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: s
     <section className="py-tries">
       <h3>Paid lately</h3>
       {list.map((one) => (
-        <button key={one.id} type="button" className="py-hit" onClick={() => to(`shop/${AWAY}${one.id}`)}>
+        <button key={one.id} type="button" className="py-hit" onClick={() => to(placeOf(one))}>
           <Letter of={one.shop} />
           <span>
             <b>{`${one.shop} · ${one.total}`}</b>

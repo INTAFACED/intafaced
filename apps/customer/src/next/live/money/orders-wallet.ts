@@ -45,11 +45,11 @@ const memory = createPlaceMemory('orders-at');
 const away = (late?: string | null) =>
   ({
     missing: 'unread',
-    why: `${late ?? 'Our service for it doesn’t answer right now.'} Its money is still in your wallet, and shows here again by itself.`,
+    why: `${late ?? 'Our service for it is down right now.'} The money is still in your wallet and will show here again.`,
   }) as const;
 const AWAY = away();
 /** Nothing lay there when this browser last heard of it, and since then something can have come from another device. */
-const HAD_NOTHING = { missing: 'unread', why: 'Nothing lay there when we last looked.' } as const;
+const HAD_NOTHING = { missing: 'unread', why: 'It was empty at the last check.' } as const;
 /** Whether somebody has that wallet, and it said what it is. `null`: there is none, or nobody ever heard here of a service for it. */
 function readyNow(get: Get, { runs: runsNow, now: wallet }: Joined, user: string): Answer<WalletNow> | null {
   const [had, runs] = [memory.had(user), get(runsNow)];
@@ -147,7 +147,7 @@ const givenLines = perObject((given: Given): readonly Moved[] => {
     grant: true,
     name: 'INTAFACED',
     words: `${asset} added`,
-    more: 'From us. It isn’t real money',
+    more: 'From us. Not real money',
     market: null,
     asset,
     amount: str(amount),
@@ -170,13 +170,13 @@ const orderedOf = kept(({ trades: { list, more, given }, on }: { trades: WalletT
     ],
     unread:
       given === null
-        ? 'What came into your wallet for orders couldn’t be read'
+        ? 'Deposits to your wallet for orders couldn’t be read'
         : timed.length < list.length
-          ? 'When some trades from your wallet happened is still being read'
+          ? 'The times of some wallet trades are still loading'
           : null,
     note: more
-      ? `On ${on} only the last ${list.length} trades of your orders are listed, with every cost in their price`
-      : `On ${on} only what ${given ? 'we added and what ' : ''}your orders traded is listed, with every cost in its price`,
+      ? `On ${on} only your last ${list.length} order fills are listed, all costs included in their price`
+      : `On ${on} only ${given ? 'what we added and ' : ''}your order fills are listed, all costs included in their price`,
   };
 }, 2);
 /**

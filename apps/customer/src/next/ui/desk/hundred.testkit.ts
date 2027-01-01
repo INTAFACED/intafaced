@@ -103,7 +103,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['alert ema 21 crosses ema 50 4h', /^Do: Tell me when BTC: EMA 21 next crosses EMA 50 · Judged when a 4h candle closes/],
     ['tell me when sol is up 10% in a day', /^Do: Tell me when SOL: the move in 24 hours next goes above 10%/],
     ['alert btc 110', /^Do: Tell me when BTC rises to 110\.00/],
-    ['am i safe', /^Answer: Check passed\. The forced-close check passed, though losses are still possible\./],
+    ['am i safe', /^Answer: Check passed\. The liquidation check passed, though losses are still possible\./],
     ['remove my stop', /^Trade: Protect ETH · no stop · only open position/],
     ['liquidation price eth', /^Answer: 60\.00 · Liquidation of your ETH long/],
   ],
@@ -118,7 +118,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['cancel all orders', /^Trade: Cancel all orders/],
     ['close losing trades', /You have no red positions to close/],
     ['my positions', /^Your open trade: ETH long/],
-    ['which trade has no stop', /^Answer: Check passed\. The forced-close check passed, though losses are still possible\./],
+    ['which trade has no stop', /^Answer: Check passed\. The liquidation check passed, though losses are still possible\./],
     ['worst trade', /SOL/],
   ],
   'large orders': [
@@ -130,8 +130,8 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['order book depth', /^Your desk: Add Depth/],
   ],
   'step away': [
-    ['can i walk away', /^Answer: Check passed\. The forced-close check passed, though losses are still possible\./],
-    ['going to sleep', /^Answer: Check passed\. The forced-close check passed, though losses are still possible\./],
+    ['can i walk away', /^Answer: Check passed\. The liquidation check passed, though losses are still possible\./],
+    ['going to sleep', /^Answer: Check passed\. The liquidation check passed, though losses are still possible\./],
     ['notify me on my phone', /^Closest to that: .*(?:alert|phone|notice)/],
     ['what happened while i was away', /since you left/],
     ['daily loss limit 200', /200/],

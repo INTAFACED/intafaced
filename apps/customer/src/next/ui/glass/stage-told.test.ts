@@ -202,14 +202,14 @@ describe('a place that couldn’t be read', () => {
     blind = plug({ trading: unread });
 
   it.each([
-    ['how much bitcoin do I have', 'How much Bitcoin you own isn’t known now', 'You own 0.049 BTC, worth $2,450.00'],
+    ['how much bitcoin do I have', 'Your Bitcoin balance is unknown right now', 'You own 0.049 BTC, worth $2,450.00'],
     ['how much ethereum do I have', 'What could be read: 0.00091 ETH, worth $1.82', 'You own 0.92891 ETH, worth $1,857.82'],
     ['how much cash do i have', 'What could be read: $3.00 in dollars', 'You have $43.00 in dollars'],
     ['how much money do i have', 'What could be read: $4.82', 'You have $4,350.82'],
-    ['when did i buy btc', 'How much Bitcoin you own isn’t known now', 'When your BTC was bought isn’t known here'],
+    ['when did i buy btc', 'Your Bitcoin balance is unknown right now', 'When your BTC was bought isn’t known here'],
     [
       'how much did i make on btc',
-      'No BTC trade of yours is booked. How much of it you own isn’t known now',
+      'No BTC trade of yours is booked. Your balance of it is unknown right now',
       'You own 0.049 BTC, and no trade of it is booked',
     ],
     ['what if eth drops 20%', 'What that does to your ETH can’t be counted right now', 'If Ethereum falls 20%, you lose $371.56'],
@@ -242,14 +242,14 @@ describe('a place that couldn’t be read', () => {
     expect(title(one, 'how much eth do i have')).toMatch(/^What could be read: /);
     // the list of its coins didn't come: any coin could lie there
     expect(title(plug({ trading: trading(), wallet: [{ ...wallet[0]!, unread: [ANY_COINS] }] }), 'how much btc do i have')).toBe(
-      'How much Bitcoin you own isn’t known now',
+      'Your Bitcoin balance is unknown right now',
     );
   });
   it('says so where something is sold or ends by itself', () => {
     const forms = (p: Plug, line: string) => formsOf(p, line).map((x) => x.title);
-    expect(forms(blind, 'sell btc')).toEqual(['How much Bitcoin you have isn’t known now']);
-    expect(forms(blind, 'sell eth')).toEqual(['How much Ethereum you have isn’t known now']);
-    expect(forms(blind, 'stop btc 40000')).toEqual(['How much Bitcoin you have isn’t known now']);
+    expect(forms(blind, 'sell btc')).toEqual(['Your Bitcoin balance is unknown right now']);
+    expect(forms(blind, 'sell eth')).toEqual(['Your Ethereum balance is unknown right now']);
+    expect(forms(blind, 'stop btc 40000')).toEqual(['Your Bitcoin balance is unknown right now']);
     expect(forms(plug({ trading: trading() }), 'sell btc')).toEqual(['You have no Bitcoin to sell']);
     const spot = { ...BTC, id: 'BTC-USDC', kind: 'spot' as const, sizeStep: '0.001', minValue: '10' },
       line = ({ holdings, money, positions, account }: Plug) =>
@@ -302,7 +302,7 @@ it('tells the same figures when they are known', () => {
     const said = asked({ ...held, ...part }, falls, false);
     expect(said?.title).toBe('What that does to your BTC can’t be counted right now');
     expect(JSON.stringify(said)).not.toMatch(/\$|ends at its stop/);
-    expect(said?.lines.at(-1)).toMatchObject({ words: 'Closed by force', text: 'can’t be ruled out' });
+    expect(said?.lines.at(-1)).toMatchObject({ words: 'Liquidation', text: 'can’t be ruled out' });
   }
   expect(title({ ...lit, orders: staleRows([]) }, falls)).toBe('If Bitcoin falls 20%, you lose $1,000.00');
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
@@ -677,7 +677,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   expect(noRows?.title).toContain('isn’t known');
   expect(noRows?.foot).toContain('Wallet on Base unread');
   expect(asked(plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0' })), risk, false)?.lines[0]?.text).toBe(
-    'closed by force before its stop loss',
+    'would be liquidated before its stop loss',
   );
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop loss that doesn’t close all of it');
@@ -796,7 +796,7 @@ it('names what really fills, says that fees are not in it, and what can’t be r
   expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your target at 45,410');
   expect(told?.foot).toContain('before fees');
   const unsure = asked(at({ unsure: true, positions: [{ market: 'BTC-PERP', profit: '0', ends: null }] }), 'what if btc rises 30%', false);
-  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Closed by force', text: 'can’t be ruled out' }));
+  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Liquidation', text: 'can’t be ruled out' }));
 });
 
 // Catches: "You are up $0.00" and "The same for everybody" under a person's own sum, and "I don't understand that yet" where the reason was known.
@@ -1338,7 +1338,7 @@ it('answers about a person from completed payments and opens an unanswered one t
   const both = history(paid, waiting, { ...paid, nonce: '9', status: 'failed' });
   const answer = ask(both);
   expect(answer?.title).toBe('You sent Mara money once');
-  expect(answer?.lines[0]).toMatchObject({ words: 'We are finding out', text: '$24.00' });
+  expect(answer?.lines[0]).toMatchObject({ words: 'Unconfirmed', text: '$24.00' });
   expect(answer?.lines.map((line) => line.text)).toEqual(['$24.00', '$99.005']);
   expect(answer?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
   expect(ask(history(waiting))?.title).toContain('No confirmed payments');

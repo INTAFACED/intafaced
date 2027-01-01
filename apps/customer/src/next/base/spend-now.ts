@@ -10,7 +10,7 @@ import { useLive } from './use-live.ts';
 import type { Dec, Known, Plug, Time } from '../plug.ts';
 import type { PayNow } from '../plug/pay.ts';
 import type { Standing } from '../plug/person.ts';
-import type { SpendNow } from '../plug/spend.ts';
+import type { Pocket, SpendNow } from '../plug/spend.ts';
 
 interface Limited {
   /** What there is, and what of it can go now. */
@@ -60,6 +60,12 @@ export type CanSpendNow =
   | { readonly is: 'unknown'; readonly why: string }
   | { readonly is: 'late'; readonly at: Time; readonly of: SpendNow }
   | ({ readonly is: 'now'; readonly of: SpendNow } & Goes);
+const NAMED: Readonly<Record<Pocket, string>> = { spending: 'Spending', savings: 'Your savings', wallet: 'Your wallet' };
+/** Places that nobody could read, in a sentence. */
+function silentSays(of: readonly Pocket[]): string {
+  const [first, ...more] = of.map((one) => NAMED[one]);
+  return `${[first, ...more.map((one) => one.replace(/^Your/, 'your'))].join(' and ')} can’t be read right now`;
+}
 /** Null: whoever looks has no account of their own here. */
 export function spendNow(
   spend: Known<SpendNow | null> | undefined,
@@ -74,6 +80,9 @@ export function spendNow(
   const of = spend.value!,
     frozen = !!standing && 'value' in standing && standing.value.is === 'frozen';
   if (!frozen && spend.is === 'old' && at - spend.at >= LATE_MS) return { is: 'late', at: spend.at, of };
+  // Nothing was found, and not everything answered: that is no zero.
+  const silent = of.parts.flatMap(({ pocket, amount }) => (amount === null ? [pocket] : []));
+  if (!frozen && isZero(of.now) && silent.length) return { is: 'unknown', why: silentSays(silent) };
   return { is: 'now', of, ...goesNow(of, pay && 'value' in pay ? pay.value : null, frozen) };
 }
 export function useSpendNow(plug: Plug): CanSpendNow | null {

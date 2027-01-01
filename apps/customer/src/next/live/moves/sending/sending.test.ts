@@ -624,7 +624,7 @@ describe('one confirmation puts money in once', () => {
         late: false,
         now: { words: 'It is in trading.' },
       });
-    // Catches: "Money arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
+    // Catches: "Deposit arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
     for (const nobody of [unread, LOADING])
       expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null, unread: true });
     const fresh = rowOf(
@@ -729,7 +729,7 @@ describe('one confirmation puts money in once', () => {
     const tab = w.tab();
     const made = await reviewed(tab, into());
     w.state.door = `0x${'33'.repeat(20)}`;
-    expect(await tab.send(made)).toMatchObject({ result: 'refused', words: expect.stringContaining('at another place now') });
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', words: expect.stringContaining('deposit address has changed') });
     const next = await reviewed(tab, into());
     w.state.gasPrice = 3n * 10n ** 9n;
     expect(await tab.send(next)).toMatchObject({ result: 'refused', words: expect.stringContaining('fee went up') });

@@ -1,3 +1,4 @@
+import { accountConnected } from '../../../shared/account-stands';
 import type { ApiResult } from '../../../shared/api';
 import type { SignRequest, SignResult } from '../wallet/eip1193';
 import type { VenueConnection, VenueWalletApi } from './venue-wallet-api';
@@ -22,5 +23,6 @@ export async function connectWallet(
   if (signed.status !== 'signed') return signed;
   const opened = await venue.open({ challenge: challenge.data.challenge, signature: signed.signature });
   if (!opened.ok) return { status: 'refused', failure: opened };
+  accountConnected(address);
   return { status: 'connected', connection: opened.data };
 }

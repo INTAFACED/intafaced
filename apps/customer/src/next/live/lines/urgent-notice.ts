@@ -112,7 +112,7 @@ export function planUrgentNotice(line: Line | null, memory: NoticeMemory, { now,
   }
 
   const tier = urgencyOf(line);
-  const title = tier === 'forced' ? 'Forced close is near' : 'Open trade has no protection';
+  const title = tier === 'forced' ? 'Close to liquidation' : 'Check your trades';
   const nextMemory: NoticeMemory = { sent: [...new Set([...memory.sent, line.id, danger])] };
   return {
     send: true,
