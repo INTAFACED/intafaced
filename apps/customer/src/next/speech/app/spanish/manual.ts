@@ -135,7 +135,8 @@ export default {
   'A breakout can turn back.': 'Una ruptura puede darse la vuelta.',
   'The stop entry has filled by then, so give it a stop loss.': 'Para entonces la entrada ya se ejecutó, así que ponle un stop loss.',
   '**Reduce only** never opens a trade.': '**Solo reducir** nunca abre una operación.',
-  'Choose it when an order is only meant to make one smaller.': 'Elígelo cuando una orden solo debe reducir una.',
+  'Choose it when an order is only meant to make one smaller. With **Post only** beside it, a limit close only waits.':
+    'Elígelo cuando una orden solo debe reducir una. Con **Solo maker** al lado, un cierre con límite solo espera.',
   'Set one in Search': 'Poner uno en Buscar',
   'Set a stop loss': 'Poner un stop loss',
   'New order': 'Orden nueva',
