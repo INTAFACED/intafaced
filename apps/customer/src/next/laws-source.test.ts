@@ -5907,6 +5907,13 @@ ui/columns/doors.tsx
   =here → protected.here
   =later → more.goes
   useDoors() door#1 → sign
+ui/columns/ended-idea.tsx
+  # waits in its account. → lies
+  .words → amount
+  =part → alone
+  =settled → settled
+  Bring its # back → lies
+  EndedIdeas() useEffect#0 → add#0:name
 ui/columns/guard.tsx
   () → last
 ui/columns/half.ts
@@ -11051,20 +11058,22 @@ ui/lab/alone/parts.tsx
   .each → asRun.each ×2
   .total → total | each
   =best → pct·2 | max#0:a | max#1:b
+  =brings → leaving
+  =closes → leaving
   =each → pct·2 | mean
   =ends → left.arrives | left ×3
   =first → began
   =hasAlone → here
   =left → asRun.open
   =lies → worth ×2
-  =lost → noBetter#0:of
-  =made → inAll
+  =made → inAll ×2
   =ms → max·0 | max#1:from
   =one → each
   =own → elsewhere
   =part → min·100 | min#1:round·1·half-up | round#0:mul·half-up | mul#0:div·half-up | div#0:of | div#1:most
   =shown → max#0:length | max#1:most
   =stands → worth | noBetter#0:worth
+  =stays → stays
   =worst → pct·2 | min#0:a | min#1:b
   A trade that ends at its stop, # away, loses about → pct·1 | stop
   After losing # in a day or → limits.day
@@ -11091,6 +11100,7 @@ ui/lab/alone/parts.tsx
   holds has sold short → size | stop.at | stop | abs#0:stop.loss | abs#0:stop
   in a day or # in all it closes what it → limits.total
   ither one it closes what it holds and stops for good. It has → each
+  key=<section → wallet
   lost made → noBetter#0:made
   more than that, but never more than the # it got. → money
   of #. → start
@@ -11116,7 +11126,7 @@ ui/lab/alone/state.ts
   =leaves → withdrawable
   =part → alone
   =rules → rest
-  =told → spend.trading
+  =told → spend.trading | spend
 ui/lab/alone/words.ts
   # a trade, and its test → pct·2 | mine
   # can go to it now. Your o → cut#0:leaves
@@ -11130,6 +11140,7 @@ ui/lab/alone/words.ts
   , signed for # → from
   .each → each
   .more → sub#0:all | sub#1:lies
+  .ours → wallet
   .stop → asRun.stop
   .times → hundredths·ceil | hundredths#0:div·ceil | div#0:each | sub#0:money | sub#1:total
   .total → limits.total
@@ -11146,13 +11157,14 @@ ui/lab/alone/words.ts
   =fees → div·ceil | div#0:mul·ceil | add#0:rates.fee | add#1:rates.app | div#1:HUNDRED
   =goes → sub#0:money | sub#1:moved
   =isAsBig → each ×2 | mul·ceil | mul#0:each ×2 | mul#1:money ×2 | mul·floor
+  =isDone → leaving
+  =isOurs → wallet
   =isPicked → plain#0:value
   =lies → noBetter#0:there | noBetter#0:worth
   =lost → today.lost | today
   =lostToday → add#0:lostToday | add#1:made
   =made → div·half-up | div#0:mul·half-up | mul#0:each | mul#1:percent | div#1:HUNDRED
   =madeWith → net ×2
-  =madeZero → noBetter#0:of
   =meanOf → div·half-up
   =more → sub#0:money | sub#1:there
   =most → now.most | mul·floor | mul#0:each | mul#1:FAR | max#0:a | max#1:b
@@ -11299,12 +11311,18 @@ ui/lab/parts.tsx
   …held → netPercent
   …to → from ×2
 ui/lab/phone.tsx
+  =all → ideas ×2
   =b → state.result
   =beside → other
   =isLong → waits
-  =r → state.result
+  =r → state.result ×2
+  =result → result
+  =t → part ×2
+  each=<Against → each
   from=<LabChart → from
+  key=<Room → part
   now with → apart
+  of # made money → lost
   ours=<Failed → state.ours
   wait=<Longer → waits
 ui/lab/state.ts
@@ -14948,6 +14966,7 @@ ui/columns/danger.tsx → 6 | 3
 ui/columns/deal-words.ts → 7 | 4
 ui/columns/deal.tsx → 3 | 3
 ui/columns/doors.tsx → 1 | 1
+ui/columns/ended-idea.tsx → 2 | 5
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
 ui/columns/home-dollars.ts → 3 | 0
@@ -15155,7 +15174,7 @@ ui/lab/alone/state.ts → 19 | 3
 ui/lab/alone/words.ts → 15 | 11
 ui/lab/index.tsx → 12 | 2
 ui/lab/parts.tsx → 6 | 14
-ui/lab/phone.tsx → 6 | 2
+ui/lab/phone.tsx → 12 | 2
 ui/lab/state.ts → 3 | 7
 ui/lab/words.ts → 1 | 5
 ui/night/art.tsx → 1 | 0

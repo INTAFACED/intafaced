@@ -422,7 +422,7 @@ it('writes what a finished one made as Home writes it, and promises no cent more
     ['0.12088', '0.12'],
     ['0.12588', '0.13'],
   ] as const) {
-    const { made } = await written({ ...RUN, inAll, worth: add('1000', inAll) }, [inAll]);
+    const { made } = await written({ ...RUN, inAll, worth: add('1000', inAll), made: { today: inAll, at: 1 } }, [inAll]);
     expect(made.map((one) => cmp(one, reads))).toEqual([0, 0, 0, 0]);
   }
 });
