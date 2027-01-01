@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","A trading group invite, Night Shift. I just want to short ETH. OK, the friend sent it, I'll create an account, it's the only button."]);
+await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
