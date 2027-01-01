@@ -1,3 +1,17 @@
-const { savings } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await savings({ t, kit, print, ...{} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
+const a = await kit.another('laptop', 'first');
+await a.long('BTC', 500);
+const ask = (one) => one.page.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^Allow/ }).first();
+for (const name of ['second', 'third']) {
+  const one = await kit.sameAt('laptop', a, a.who, { shotName: (x) => `${name}-${x}.webp` });
+  await kit.go(one.page, '/trade/futures');
+  await ask(one).click({ timeout: 30000 });
+  await ask(one).waitFor({ state: 'hidden', timeout: 30000 });
+}
+const p = await kit.sameAt('phone', a, a.who, { shotName: (x) => `fourth-phone-${x}.webp` });
+await p.page.goto(new URL('/coin/BTC', p.page.url()).href);
+await p.page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).last().tap({ timeout: 20000 });
+const top = p.page.getByRole('dialog').last();
+await top.getByRole('button', { name: /^Allow/ }).first().waitFor({ timeout: 20000 });
+await kit.wait(2500);
+await p.snap('asks');
+print((await kit.squash(top)).slice(0, 700));
