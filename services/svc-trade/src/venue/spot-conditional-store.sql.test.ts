@@ -47,6 +47,22 @@ describe('SqlSpotConditionalStore on Postgres (trade.user_venue_spot_conditional
     await db?.drop();
   });
 
+  // Catches: a stop that gave up and nobody hears of it, or everybody whose stop failed long ago told of it now.
+  it('hands out what a stop left behind until its person was told, and nothing of one that failed before that was kept', async () => {
+    const at = new Date('2026-12-01T00:00:00.000Z');
+    const [left, old] = [
+      await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d1', 'sl-left', { status: 'firing' })),
+      await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d2', 'sl-old', { status: 'firing' })),
+    ];
+    expect(await store.move(left.id, 'firing', 'failed', at, { failure: 'TEST', unprotected: a('0.600000000000000001') })).toBe(true);
+    expect(await store.move(old.id, 'firing', 'failed', at, { failure: 'TEST' })).toBe(true);
+    expect((await store.untoldFailures()).map(({ id, unprotected }) => ({ id, unprotected }))).toEqual([
+      { id: left.id, unprotected: a('0.600000000000000001') },
+    ]);
+    await store.markTold(left.id, at);
+    expect(await store.untoldFailures()).toEqual([]);
+  });
+
   it('a claim made on a stop’s old prices does not win once the person changed them', async () => {
     const r = await store.createOnce(
       row('aaaaaaaa-0000-4000-8000-0000000000c9', 'sl-claim', {

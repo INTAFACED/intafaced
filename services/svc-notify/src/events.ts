@@ -1154,7 +1154,7 @@ export async function subscribeNotificationEvents(
           titleKey: `notify.trade.exit_failed.${payload.kind}.title`,
           bodyKey: `notify.trade.exit_failed.${payload.kind}.body`,
           params: { symbol: payload.symbol, price: payload.triggerPrice, amount: payload.unprotected },
-          href: '/trade/futures',
+          href: payload.symbol.endsWith('-PERP') ? '/trade/futures' : `/trade/spot/${encodeURIComponent(payload.symbol)}`,
           severity: 'action',
           sourceSubject: venueExitFailed.subject,
           sourceIdempotencyKey: payload.exitKey,
