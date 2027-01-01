@@ -1,9 +1,0 @@
-const url=page.url(),two=await page.context().newPage();globalThis.two=two;await two.setViewportSize({width:1366,height:768});
-const form=async(p,n)=>{await p.goto(new URL('/money',url).href);await p.waitForTimeout(4500);await p.getByRole('button',{name:/^Pay somebody/}).first().click();await p.waitForTimeout(900);await p.getByRole('button',{name:'By link',exact:true}).last().click();await p.waitForTimeout(500);await p.locator('input[data-main]').first().fill(n);await p.waitForTimeout(700);};
-await form(page,'400');await form(two,'450');
-await page.getByRole('button',{name:/^Review/}).click();const h=page.getByRole('button',{name:/^Hold/}).last();await h.waitFor();await page.waitForTimeout(400);
-const t0=Date.now(),seen=[],at=()=>((Date.now()-t0)/1000).toFixed(1);let done=false;
-const first=h.click({delay:1800}).then(()=>seen.push(at()+' ONE pressed'));
-const other=(async()=>{await two.waitForTimeout(1900);for(let i=0;i<9;i++){const r=two.getByRole('button',{name:/^Review/});if(!(await r.count())){seen.push(at()+' TWO no Review button: '+(await txt(two)).slice(-500));break;}await r.click({timeout:1500}).catch(()=>{});await two.waitForTimeout(900);const s=await txt(two);const m=s.match(/Another payment of yours[^.]*\.[^.]*\.[^.]*\.|There is less to pay[^.]*\.|You can pay with[^.]*\.\d\d[^.]*\./);const hold=/Hold to/.test(s);seen.push(at()+' TWO '+(hold?'REVIEW OPEN ':'')+(m?m[0]:'-'));if(m&&/Another/.test(m[0])&&!done){done=true;await two.screenshot({path:'/tmp/two.png'}).catch(()=>{});}if(hold)break;}})();
-await first;await other;await page.waitForTimeout(3000);print(seen.join('\n'));print('ONE',(await txt(page)).match(/People Add money.{0,400}/)?.[0]??(await txt(page)).slice(-400));print(await t.snap('one'));
-await two.goto(new URL('/my/savings',url).href);await two.waitForTimeout(4000);print('SAVINGS',(await txt(two,'main')).slice(0,400));
