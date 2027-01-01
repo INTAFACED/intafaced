@@ -1,7 +1,5 @@
-globalThis.sq = async (p, n = 900) => { const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }).last(); return (await (await d.count() ? d : p.locator('body')).innerText()).replace(/\s+/g, ' ').slice(0, n); };
-globalThis.press = async (p, name, exact = true) => { const b = p.getByRole('button', { name, exact }).filter({ visible: true }).last(); await b.click({ timeout: 8000 }); };
-globalThis.at2 = async (p, to, ms = 800) => { await p.goto(`${kit.PUBLIC}${to}`); await kit.settlePage(p); await kit.wait(ms); };
-// a visitor, laptop
-const v = (globalThis.v = await kit.openTester({ shotName: (x) => `visitor-${x}.webp` })); const p = v.page;
-await at2(p, '/', 2500); print('FIRST', p.url().replace(kit.PUBLIC, ''), await sq(p, 1500)); await v.snap('first'); print(await kit.pressable(p));
-const f = (globalThis.f = await kit.openTester({ size: 'phone', shotName: (x) => `visitorphone-${x}.webp` })); await at2(f.page, '/', 2500); print('PHONE FIRST', f.page.url().replace(kit.PUBLIC, ''), await sq(f.page, 1500)); await f.snap('first'); print(await kit.pressable(f.page));
+const p = v.page;
+await press(p, 'Play').catch((e) => print(kit.why(e))); await kit.wait(1500); const seen = [];
+for (let i = 0; i < 9; i++) { seen.push((await sq(p, 260))); const c = p.getByRole('button', { name: /^(Continue|Next|Start|Open|Go|Finish)/ }).filter({ visible: true }).last(); if (!(await kit.vis(c))) { print('no continue', await kit.pressable(p)); break; } await c.click().catch((e) => print(kit.why(e))); await kit.wait(1200); if (!(await p.locator('[role=dialog], dialog[open]').filter({ visible: true }).count())) break; }
+print(seen.join('\n')); print('END', p.url().replace(kit.PUBLIC, ''), await sq(p, 900)); await v.snap('after-tour');
+await p.reload(); await v.settle(); await kit.wait(1500); print('RELOAD', p.url().replace(kit.PUBLIC, ''), await sq(p, 300));
