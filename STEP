@@ -1,6 +1,6 @@
 const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
-print('T5', await review('Trading','5'));
-const other = await page.context().newPage(); globalThis.other = other;
-await other.goto(page.url().replace(/\/money.*$/,'/my/limits')); await new Promise(r=>setTimeout(r,8000));
-await other.getByRole('button',{name:'Stop now'}).dispatchEvent('click'); await new Promise(r=>setTimeout(r,4000));
-print('OTHER', (await other.locator('main').last().innerText()).replace(/\n+/g,' | ').slice(-600)); print((await kit.pressable(other)).slice(-200));
+await page.bringToFront();
+print('BEFORE PRESS', (await pane.innerText()).replace(/\n+/g,' | ').slice(-300));
+await pane.getByRole('textbox',{name:/^Type the last four/}).fill('1111'); await t.draws(30); await new Promise(r=>setTimeout(r,1000));
+await hold(/^Hold to send/);
+await t.snap('stopped-press'); print('AFTER', (await pane.innerText()).replace(/\n+/g,' | ').slice(0,900)); print((await kit.pressable(page)).slice(-160));
