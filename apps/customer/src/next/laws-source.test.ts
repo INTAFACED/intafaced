@@ -1571,29 +1571,39 @@ live/money/closes.ts
   =ms → min#0:least
   =rows → open | high | low
 live/money/coins.ts
+  .amount → sub#0:amount | sub#1:old
   .bare → sub#1:fee | add#0:bare | add#1:bare | bare
   .cost → add#0:cost | add#1:paid | cost
   .fee → each.price | each
   .gain → sub#0:value | sub#1:cost
   .many → add#0:many | add#1:many
   .size → add#0:many | add#1:fee | add#0:size | add#1:size | size
+  .value → sub#0:worth | sub#1:still
   = → sub#0:cost | sub#1:share
   =cost → add#0:cost ×2 | add#1:paid | sub#0:bare | sub#1:fee | cost
   =dollars → add#0:sum | add#1:amount
   =held → sub#0:sum | sub#1:many | add#0:held | add#1:many
   =left → add#0:held ×2 | add#1:many ×3 | add#0:many
   =many → add#0:sum | add#1:amount
+  =now → add#1:many
   =off → sub#0:many | sub#1:amount
   =price → bare | size
+  =put → add#1:amount
   =share → many
   =soldInADay → traded | many
   =stays → many
+  =steps → add#1:amount
   =was → add#0:ONE | add#1:change
   boughtOf() dec#0 → value | amount
+  cameBefore() compare#0 → many
+  cameBefore() compare#1 → many
+  countsAs() dec#0 → amount
   dayOf() dec#0 → value | price | change24h | amount
   dayOf() str#0 → sub#0:value | sub#1:cost
   readSteps() → add#0:key | fee ×2 | fee.amount | add#0:steps
   soldOf() set#1 → sub#0:fee | sub#1:bare | sub#1:share
+  unexplained() dec#0 → amount
+  unexplained() put#1 → amount
 live/money/copied.ts
   .value → value
   =names → value
@@ -1601,16 +1611,13 @@ live/money/copied.ts
 live/money/files.ts
   =inPercent → mul·half-up | mul#0:share
   =partial → fee | effect
-  Closed futures trades → sub#0:closed | sub#1:sold
-  Coins you sold, minus their average cost → sold
   Correction of the time before → corrected
-  Fees → fees ×2
+  Fees → fees
   From (UTC) → from
-  Funding → funding ×2
+  Funding → funding
   Known amounts only → fee | effect
-  Net result → booked
   Not listed yet → unlisted
-  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size ×2 | entry ×2 | exit ×2 | result ×2 | risk | against | favour
+  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size | entry | exit | result | risk | against | favour
   Rounding → rounding
   Sent → out
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
@@ -1753,6 +1760,25 @@ live/money/lists.ts
   =passed → value
   =take → value
   =up → value ×2
+live/money/lots.ts
+  .cost → sub#0:bare | sub#1:fee | cost ×3 | add#0:own.cost | add#1:cost | own.cost | sub#0:own.cost | sub#1:own.cost
+  .fee → add#0:fee ×3 | sub#0:paid ×2 | sub#1:bare ×2 | fee ×5 | add#1:fee ×2 | add#0:own.fee | own.fee | sub#0:fee | sub#1:fee | sub#0:own.fee | sub#1:own.fee
+  .many → many ×3 | add#0:many | add#1:many | sub#0:many | sub#1:many
+  .proceeds → sub#0:fee | sub#1:bare
+  =both → add#0:a
+  =cost → sub#0:proceeds | sub#1:gain
+  =held → add#0:held ×3 | add#1:many ×3 | sub#0:held | sub#1:wants
+  =left → add#0:held | add#1:many
+  =less → sub#0:value | sub#1:part
+  =many → many
+  =part → many ×2
+  =steps → many ×2
+  =unseen → sub#0:unseen | sub#1:held
+  =wants → many | sub#0:wants | sub#1:many
+  =whole → many
+  atAverage() worth#1 → cost | fee
+  firstInFirstOut() part#0 → cost | fee
+  firstInFirstOut() → many
 live/money/months-kept.ts
   .months → value
 live/money/months.ts
@@ -1995,18 +2021,18 @@ live/money/rooms.ts
   =gaps → value
   =isCopied → value
   =main → up
+  =moved → open
   =out → value ×5
   =price → value.moved | value
   =ready → value
   =said → value
   =since → min#0:first | min#1:t | min#1:value
   =terms → value
+  =text → value
   =told → value ×2
   =volume → volume.value | account.volume
   =why → value
   =years → value
-  file() yearFile#1 → value
-  file() yearFile#2 → value
   file() → value
   ratesOf() mine#0 → takerFeeBps | makerFeeBps
   ratesOf() mine#1 → takerFeeBps | makerFeeBps
@@ -2047,6 +2073,36 @@ live/money/stands.ts
   =same → trading
   =trading → trading ×2
   createStands() → value
+live/money/tax-file.ts
+  .cost → own.cost
+  .fees → own.fee
+  .net → fee | cost | fees ×2 | closed | funding
+  =gain → cost
+  =halves → funding
+  =left → sub#0:left | sub#1:share
+  =many → took | many
+  =parts → fee | took
+  =plus → add#0:sum | add#1:value
+  =rated → rate
+  =worth → rate
+  Amount → many
+  Coins you sold, before fees → gain
+  Days held Last bought → took.cost | took ×2 | gain | took.fee | fee | net
+  Days held → took | sale
+  Ended → closed ×2 | funding ×2 | fees ×2
+  Entry → entry
+  Exit → exit
+  Fees → add#0:fee | add#1:fees | fees
+  Funding → funding ×2
+  Futures, before funding and fees → closed
+  Net result → sub#0:app | sub#1:listed
+  Rate of → took | own.cost | own.fees ×2 | own.net ×2 | own.closed | own.funding
+  Size → size
+  Together, USD In the lists above Not in them In the app What → sub#0:all | sub#1:here
+  When bought: ## → took
+  ratesOf() dec#0 → usd
+  ratesSince() reduce#0 → min#0:first
+  yearFile() dec#0 → sold | sub#0:closed | sub#1:sold | booked
 live/money/then.ts
   .asset → value
   .at → value | min#0:at | min#1:at | min#2:at | min#3:at
@@ -5852,6 +5908,16 @@ ui/columns/target-list.tsx
   =made → makes
   onChange=<input → target.value ×2 | target ×2
   …from now → made
+ui/columns/taxes.tsx
+  .currency → target.value | target
+  .method → target.value | target
+  =rest → sub#0:whole
+  =whole → nearest#0:booked
+  Closed futures trades → sub#0:closed | sub#1:sold
+  Coins you sold → nearest#0:sold
+  Fees → nearest#0:fees
+  Funding → nearest#0:funding
+  Taxes() cash#0 → v
 ui/columns/times.tsx
   () Number#0 → profit | entry
   () cash#0 → where
@@ -6966,6 +7032,8 @@ ui/desk/chart/studies.ts
   =up → max·0 | max#0:v
   fit() → round#0:inside
   hma() wma#1 → max·1
+ui/desk/chart/use-drawn.ts
+  =drawings → value
 ui/desk/core.tsx
   .cents → nearest#0:sum | sub#1:before
   .value → value
@@ -10775,7 +10843,7 @@ ui/phone/coin.tsx
   #, not checked → trigger
   #× usual → toFixed·1
   , follows by # → x
-  .step → last ×2
+  .step → last ×4
   24h volume → volume
   3 months → pct·1 | quarter ×2
   =HIGH → round#0:max·232 | max#1:min·310 | max#0:innerHeight | max#1:innerWidth
@@ -11427,18 +11495,28 @@ ui/phone/study-said.ts
 ui/phone/study-stage.ts
   () drawImage#1 → max·0
   () loose#0 → value
-  () → pointed | anchor
+  () near#1 → left ×2
+  () → picked | pointed | anchor
+  .from → p | value
+  .go → moved | to
   .left → left
+  .price → p
+  .to → value
   .value → price | pointed
-  .y → max#0:top | pointed
+  .x → max·0 ×2 | min#1:x
+  .y → max·0 | min#1:y | max#0:top | pointed
   =all → toFixed·2 | abs#0:by | toFixed·4
   =barTo → max·1 | max#1:min·42
+  =d → picked
   =it → left
   =left → left
+  =now → v
   =place → max·0 | min#0:x
   =said → value
+  =strokeStyle → last
   =there → price
   =throwing → max#1:min·4 | min#1:speed
+  =to → from
   =two → round#0:v
   =way → up | down
   =word → left
@@ -11460,10 +11538,28 @@ ui/phone/study.tsx
   .volume → volume
   .whole → current.whole
   =away → away ×2
+  =far → div·half-up | sub#0:price | sub#1:from | div#1:from
+  =had → picked
   =line → price
+  =name → mark
+  =picked → picked ×2
   =pull → toFixed·8
+  =result → makes | price
+  =run → price
+  =within → max·4 | min#1:to
+  Aimed() pct#0 → far
+  Aimed() priced#1 → price
+  Aimed() → pct·2
+  Pulled() cash#0 → value
+  Pulled() makes#0 → result
+  Pulled() priced#1 → price
+  Pulled() → plain#0:words
   Study() priced#1 → at
+  Study() useLayoutEffect#0 → whole | picked
+  Study() → plain#0:refused
   aria-pressed=<button → volume
+  onChange=Words on the chart → target.value | target
+  onClick=<button → picked
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
@@ -13087,9 +13183,9 @@ live/markets/todo.ts → 13 | 4
 live/money/activity.ts → 12 | 3
 live/money/between.ts → 3 | 0
 live/money/cents.ts → 1 | 0
-live/money/coins.ts → 2 | 0
+live/money/coins.ts → 4 | 0
 live/money/copied.ts → 8 | 4
-live/money/files.ts → 0 | 8
+live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 38
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
@@ -13106,11 +13202,13 @@ live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 60 | 18
+live/money/rooms.ts → 61 | 20
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
+live/money/tax-file.ts → 1 | 5
+live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 129 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
@@ -13302,6 +13400,7 @@ ui/columns/state.tsx → 18 | 30
 ui/columns/sure.tsx → 0 | 9
 ui/columns/taken.ts → 6 | 8
 ui/columns/target-list.tsx → 0 | 1
+ui/columns/taxes.tsx → 0 | 1
 ui/columns/times.tsx → 32 | 3
 ui/columns/to-entry.tsx → 0 | 1
 ui/columns/trade-amount.ts → 1 | 2
@@ -13501,7 +13600,7 @@ ui/phone/scrub.tsx → 33 | 8
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 1
 ui/phone/study-thumb.ts → 0 | 5
-ui/phone/study.tsx → 3 | 3
+ui/phone/study.tsx → 4 | 3
 ui/phone/sure.tsx → 1 | 30
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0

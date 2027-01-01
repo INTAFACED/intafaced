@@ -22,6 +22,7 @@ const GOES = [
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',
+  'follow-asks',
   // That one press may send an order: whoever signs in next is asked anew.
   'desk:one-click*',
   // Which market and side they last looked at their results of.
@@ -70,6 +71,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'base/around.ts': 'nobody’s',
   'base/command/mine.ts': 'only without a plug that keeps',
   'base/command/voice.ts': 'nobody’s',
+  'base/invited.ts': 'goes: a leader’s link, nobody’s until somebody signs in and then with their name',
   'base/recorded.ts': 'nobody’s',
   'base/size.ts': 'nobody’s',
   'base/ended-by-freeze.ts': 'nobody’s',

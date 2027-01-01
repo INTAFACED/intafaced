@@ -6,7 +6,7 @@ import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { drawn } from '../../base/cents.ts';
-import { toIdeaPage } from '../../base/lab-of.ts';
+import { AlonePages } from '../columns/alone-pages.tsx';
 import { stopNoun } from '../../base/stop-words.ts';
 import { type CSSProperties, type JSX, type ReactNode, useContext, useId, useMemo, useRef, useState } from 'react';
 import { useLive } from '../../base/use-live.ts';
@@ -345,9 +345,15 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {byName ? act('Pay by name', { k: 'pay' }) : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? act('Send', { k: 'people' }) : null}
         {where === 'ideas' && leave ? (
-          <button type="button" onClick={() => toIdeaPage(leave)}>
-            Open your ideas
-          </button>
+          <AlonePages
+            plug={plug}
+            leave={leave}
+            row={({ id, name, go }) => (
+              <button key={id} type="button" onClick={go}>
+                {name}
+              </button>
+            )}
+          />
         ) : null}
         {where === 'savings' && leave ? (
           <button type="button" onClick={() => leave({ room: 'more', part: 'savings' })}>

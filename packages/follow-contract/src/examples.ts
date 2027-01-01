@@ -118,6 +118,11 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       guessed: null,
       worstFall: '0.123092116475639452',
       worstFallAtMost: '0.123112909469161172',
+      sharpest: {
+        market: 'SOL',
+        at: '2026-10-21T20:00:00.000Z',
+        part: '0.00800000000000087',
+      },
       stoppedAt: null,
       forcedAt: null,
       delays: [
@@ -710,7 +715,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'smallest_order',
           value: '10',
           words:
-            'The exchange takes no order below $10, unless it closes the whole position. What is too small waits until it is large enough.',
+            'The exchange takes no order below $10, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.',
         },
         {
           what: 'share',
@@ -895,6 +900,11 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
       guessed: null,
       worstFall: '0.17514425504787992',
       worstFallAtMost: '0.175370376075604646',
+      sharpest: {
+        market: 'DOGE',
+        at: '2026-10-31T07:00:00.000Z',
+        part: '0.002600000004027851',
+      },
       stoppedAt: null,
       forcedAt: null,
       delays: [
@@ -1487,7 +1497,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'smallest_order',
           value: '10',
           words:
-            'The exchange takes no order below $10, unless it closes the whole position. What is too small waits until it is large enough.',
+            'The exchange takes no order below $10, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.',
         },
         {
           what: 'share',

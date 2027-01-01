@@ -1,7 +1,7 @@
-import { mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { div, mul, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { expect, it } from 'vitest';
 import { answer } from './answer.js';
-import { DAY_MS, HOUR_MS, ready, run } from './run.js';
+import { DAY_MS, holdsStop, HOUR_MS, ready, run } from './run.js';
 import { ALL, type Bar, type Fill, type Order, type Tape, type Terms } from './types.js';
 import { $, apart, STEPS_20, TERMS, world } from './world.testkit.js';
 
@@ -67,6 +67,36 @@ it('closes at the stop, stays out until the trader is out, and comes back with t
   ]);
   expect(got).toMatchObject({ stopped: 1, stoppedPerhaps: 0 });
   expect(walk(tape, { ...STOPS, stop: null })).toMatchObject({ stopped: 0, left: $('1000') });
+});
+
+// Catches: "at most $1,000 in one market and $3,000 in all" before the yes, and half as much again once the copy has earned something.
+it('what was said stays the most in one market and in all, also after a gain', () => {
+  const at150 = { open: '150', close: '150' };
+  const hours = Object.fromEntries(Array.from({ length: 33 * 24 - 5 }, (_, n) => [n + 5, at150]));
+  const tape = made(hours, [
+    [30, 'buy', '100'],
+    [600, 'sell', '100'],
+    [700, 'buy', '300'],
+  ]);
+  const late = { ...tape, fills: tape.fills.map((one, n) => (n === 0 ? one : { ...one, price: $('150') })) };
+  const bought = (terms: Partial<Terms>, counts = {}) =>
+    walk(late, { ...STOPS, stop: null, ...terms }, { counts: { ...ALL, price: 'theirs', small: false, ...counts } }).all[2]!;
+  // $1,000 became $1,500, and the trader puts in 4.5 times what they have.
+  expect(bought({}).after).toBe(div($('1000'), $('150'), 'floor'));
+  expect(bought({ mostPerMarket: $('10') }).after).toBe($('20'));
+});
+
+// Catches: a sum that counts trades the running copy leaves alone, because their stop would be under the smallest order.
+it('counts no long whose stop would be too small once it is met', () => {
+  const tape = (side: 'buy' | 'sell', size: string) => made({}, [[30, side, size]]);
+  const got = (side: 'buy' | 'sell', size: string, stop: Terms['stop']) => {
+    const { all, tooSmall } = walk(tape(side, size), { ...STOPS, stop });
+    return [all[0]?.after ?? ZERO, tooSmall];
+  };
+  expect(got('buy', '1.23', $('0.1'))).toEqual([ZERO, 1]);
+  expect(got('buy', '1.24', $('0.1'))).toEqual([$('0.124'), 0]);
+  expect(got('sell', '1.23', $('0.1'))).toEqual([$('-0.123'), 0]);
+  expect(got('buy', '1.23', null)).toEqual([$('0.123'), 0]);
 });
 
 // Catches: a fall that jumps past the stop and is still told as if somebody had bought there.
@@ -170,4 +200,19 @@ it('never lets all stops together take more than the person allowed', () => {
     expect(least, `seed ${seed}`).toBeGreaterThanOrEqual(TERMS.money - mul(TERMS.money, terms.mostLoss) - $('0.01'));
   }
   expect(met).toBeGreaterThan(100);
+});
+
+// Catches: an answer, and a copy, with a stop that never comes because the exchange closed the trade by force before it.
+it('a stop holds only where all of the money stands behind a trade, up to half of the price away', () => {
+  const market = (margin: 'own' | 'shared', mostLeverage: string, keep: string) => ({
+    margin,
+    steps: [{ from: 0n, mostLeverage: $(mostLeverage), keep: $(keep), less: 0n }],
+  });
+  const [shared, alone] = [market('shared', '10', '0.05'), market('own', '10', '0.05')];
+  expect(['0.01', '0.25', '0.5', '0.51'].map((stop) => holdsStop(shared, $(stop)))).toEqual([true, true, true, false]);
+  // The rest of a copy's money doesn't reach a trade that stands alone, so no copy opens one, however near its stop.
+  expect(['0.01', '0.1', '0.5'].map((stop) => holdsStop(alone, $(stop)))).toEqual([false, false, false]);
+  // The exchange asks for half of what its largest leverage does, and under five times that is more than a stop leaves.
+  expect([holdsStop(market('shared', '5', '0.1'), $('0.1')), holdsStop(market('shared', '4', '0.125'), $('0.1'))]).toEqual([true, false]);
+  expect(holdsStop(alone, null)).toBe(true);
 });

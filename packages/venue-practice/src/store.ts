@@ -173,7 +173,7 @@ function stateOf(body: string): Omit<AccountState, 'orders'> {
   return { ...kept, owed };
 }
 
-const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
+export const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
 
 /** Stands in the owner of an account that another one took the place of, before its own number. No address has it. */
 const SET_ASIDE = '#';
@@ -466,6 +466,12 @@ export class PracticeStore {
     this.snapshots.set(no, { booked: ZERO, coins: new Map(), ownMargins: new Map() });
     this.seqs.set(no, { entry: 0, coin: 0, fill: 0 });
     this.forgetLists(no);
+  }
+
+  /** The main account that this one stands beside. Null: it stands beside none. */
+  mainOf(id: string): number | null {
+    const [row] = this.rows('SELECT main FROM sub_accounts WHERE id = ?', id);
+    return row ? whole(row, 'main') : null;
   }
 
   /** The accounts beside this one, the first opened first. */
@@ -1117,6 +1123,13 @@ export class PracticeStore {
   order(no: number, cloid: string): PlacedOrder | null {
     const r = this.row('SELECT body FROM orders WHERE account = ? AND cloid = ?', no, cloid);
     return r ? thaw(text(r, 'body')) : null;
+  }
+
+  /** The newest orders whole, with how and when each ended. */
+  newestOrders(no: number, most: number): readonly PlacedOrder[] {
+    return this.rows('SELECT body FROM orders WHERE account = ? ORDER BY placed_at DESC, seq DESC LIMIT ?', no, most).map((r) =>
+      thaw<PlacedOrder>(text(r, 'body')),
+    );
   }
 
   orderHistory(no: number, most: number): UserVenueOrderRecord[] {

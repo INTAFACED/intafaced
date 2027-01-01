@@ -16,7 +16,7 @@ const NAME: Record<Holding['where'], string> = {
   spending: 'spending money',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'ideas',
+  ideas: 'ideas and copies',
   orders: 'wallet for orders',
 };
 /** Null: nothing of theirs lies beside a copy, or none stands. Without a price for all of it there is no figure. */

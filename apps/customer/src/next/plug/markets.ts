@@ -280,6 +280,8 @@ export interface Message {
   look?: string;
   /** The idea at work that it is about, by its number: its page in the lab. */
   idea?: string;
+  /** The copied trader that it is about, by the number of the copy, for the same room. */
+  copy?: string;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
   /**

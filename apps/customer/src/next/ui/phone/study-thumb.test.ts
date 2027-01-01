@@ -9,6 +9,7 @@ let el: HTMLElement,
   flings = false,
   whole = false,
   line: number | null = null,
+  takes = false,
   log: string[] = [];
 const board: Board = {
   plot: 300,
@@ -26,6 +27,15 @@ const board: Board = {
 };
 const told: Told = {
   board: () => board,
+  hand: () =>
+    takes
+      ? {
+          rests: () => void log.push('rests'),
+          go: (x, y, rested) => void log.push(`go ${Math.round(x)} ${Math.round(y)}${rested ? ' rested' : ''}`),
+          end: (_x, _y, moved) => (log.push(moved ? 'ends' : 'tapped'), !moved),
+          drop: () => void log.push('drops'),
+        }
+      : null,
   takes: () => line,
   holds: (on) => void log.push(on ? 'holds' : 'lets go'),
   pull: (y) => void log.push(`price ${Math.round(y)}`),
@@ -59,7 +69,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div class="sh-body"><div id="c"></div></div>';
   el = document.getElementById('c')!;
   now = 1000;
-  flings = whole = false;
+  flings = whole = takes = false;
   line = null;
   log = [];
   end = thumb(el, told);
@@ -187,4 +197,28 @@ it('pulls the line by as much as the finger goes, and lets go when another comes
     touch('touchend', [], [[200, 60]], 60);
     expect(log.includes('off')).toBe(whole);
   }
+});
+
+// Catches: a line of theirs that stays in the hand, or is let go at a price, because a second finger came down to zoom.
+it('gives what it took one finger, and nothing more once a second one comes', () => {
+  takes = true;
+  touch('touchstart', [[100, 80]]);
+  touch('touchmove', [[103, 80]]);
+  touch('touchmove', [[100, 120]]);
+  touch('touchend', [], [[100, 120]]);
+  expect(log).toEqual(['go 100 120', 'ends']);
+  log = [];
+  touch('touchstart', [[100, 80]]);
+  vi.advanceTimersByTime(200);
+  touch('touchmove', [[100, 120]], [], 200);
+  touch('touchstart', [
+    [100, 120],
+    [200, 80],
+  ]);
+  touch('touchend', [], [[100, 120]]);
+  expect(log).toEqual(['rests', 'go 100 120 rested', 'drops']);
+  log = [];
+  touch('touchstart', [[100, 80]]);
+  touch('touchend', [], [[100, 80]], 60);
+  expect(log).toEqual(['tapped', 'tap 100 80']);
 });

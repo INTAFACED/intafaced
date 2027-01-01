@@ -101,6 +101,8 @@ export interface FollowAnswer {
   } | null;
   /** A part: "0.117". `atMost`: how deep it can have been for a moment. */
   readonly fall: { readonly deepest: Dec; readonly atMost: Dec } | null;
+  /** The hour in which a price moved farthest while they traded it. `part`: "0.13". Null: nobody knows. */
+  readonly sharpest: { readonly coin: string; readonly at: Time; readonly part: Dec } | null;
   /** When their own loss limit ended it. */
   readonly stoppedAt: Time | null;
   /** When the exchange closed everything by force. */
@@ -171,6 +173,8 @@ export interface FollowRow {
     readonly cannot: FollowCannot | null;
     readonly few: boolean;
   } | null;
+  /** Its answer was worked out by an older rule, so none is told here. Opened, it is read again. */
+  readonly isOld?: boolean;
 }
 /** Real traders drawn by lot among those who can be followed, in the order of the lot. Nobody is chosen or put first for how it went. */
 export interface FollowDrawn {

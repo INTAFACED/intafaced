@@ -22,7 +22,7 @@ const nobody: AccountReading = {
   moves: [],
   purse: { kept: null, dollars: null, futures: [], moves: null },
 };
-const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, bitcoin: [] };
+const market = { tape: {} as Tape, reading: nobody, terms, sum, gapsUnknown: 0, stopFails: new Set<string>(), bitcoin: [] };
 
 const gotWith = (theirTrades: string) =>
   Object.assign({} as Answer, {
@@ -65,9 +65,14 @@ it('no cost is told as something that spared money', () => {
 
 // Catches: "What spared you the most: your own limits" for somebody who had switched them off (#21492).
 it('calls nothing their own limits where they trade as large as the trader', () => {
-  const text = (mostPerMarket: string, held: { limited: number; stopped: number; stoppedAtMs: number | null }, amount = '190') => {
+  const text = (
+    mostPerMarket: string,
+    held: { limited: number; stopped: number; stoppedAtMs: number | null },
+    amount = '190',
+    stop?: string,
+  ) => {
     const got = gotWith('800');
-    const asked = termsSchema.parse({ mostPerMarket, mostLeverage: '50' });
+    const asked = termsSchema.parse({ mostPerMarket, mostLeverage: '50', ...(stop && { stop }) });
     const rests = { ...market, terms: asked, sum: sumTerms(asked, { untilMs: sum.untilMs, appFeeBps: sum.appFeeBps }) };
     return says(Object.assign(got, { follower: { ...got.follower, ...held } }), rests, [{ step: 'limits', amount }]).join(' ');
   };
@@ -80,6 +85,10 @@ it('calls nothing their own limits where they trade as large as the trader', () 
   expect(text('50', { limited: 0, stopped: 3, stoppedAtMs: null })).toContain('spared you the most: your stops, $190.');
   // The control: with their own limits on, it says so.
   expect(text('1', { limited: 9, stopped: 3, stoppedAtMs: null })).toContain('spared you the most: your own limits, $190.');
+  // With a stop nothing is borrowed, so it is their own money that held them back.
+  expect(text('50', { limited: 9, stopped: 3, stoppedAtMs: null }, '190', '0.1')).toContain(
+    'spared you the most: trading without borrowed money and your stops, $190.',
+  );
 });
 
 // Catches: "the exchange may have closed everything" beside a lower end of $1,049, where only one position on its own margin can have ended (a real trader).

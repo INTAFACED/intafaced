@@ -282,7 +282,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
             </span>
             {isZero(result.parts.byIdeas) ? null : (
               <span>
-                Ideas <b className={tone(result.parts.byIdeas)}>{cash(result.parts.byIdeas, true)}</b>
+                Ideas and copies <b className={tone(result.parts.byIdeas)}>{cash(result.parts.byIdeas, true)}</b>
               </span>
             )}
             <Opened result={result} />

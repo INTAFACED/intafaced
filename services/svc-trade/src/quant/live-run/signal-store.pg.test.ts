@@ -4,7 +4,15 @@ import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, parseAmount as a, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { openingRefusal, type PersonFigures, type RunLimits } from './run-limits.js';
-import { RAISE_WAITS_MS, SignalStore, type Admitted, type NewOrder, type PersonKey, type RunKey } from './signal-store.js';
+import {
+  RAISE_WAITS_MS,
+  SignalStore,
+  type Admitted,
+  type NewOrder,
+  type PersonKey,
+  type RunKey,
+  type SignalTerms,
+} from './signal-store.js';
 import { SqlLiveRunStore } from './sql-store.js';
 import type { LiveRunState } from './store.js';
 
@@ -106,6 +114,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     lossAtStop: a(loss),
     createdAt: T0,
   });
+  const endOf = (stored: SignalTerms | null) => (stored && stored.source !== 'trader' ? stored.endsAt : null);
   it.each([false, true])('answers both devices with one set of terms when both first reads saw no start (timed %s)', async (timed) => {
     const person = newPerson();
     const account = { venueId: person.venueId, subAccount: address() };
@@ -118,7 +127,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     expect(await Promise.all([a.begin(terms, LIMITS, account), b.begin(terms, LIMITS, account)])).toEqual(['stored', 'stored']);
     expect(await second.begin({ ...terms, endsAt: after(7200000) }, LIMITS, account)).toBe('different');
     expect(await second.begin(terms, { ...LIMITS, ordersPerMinute: 1 }, account)).toBe('different');
-    expect((await first.terms(run))?.endsAt?.getTime()).toEqual(terms.endsAt?.getTime());
+    expect(endOf(await first.terms(run))).toEqual(terms.endsAt);
   });
 
   it('keeps the chosen end on retry and checks it again between admission and dispatch, without blocking exits', async () => {
@@ -129,13 +138,13 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const account = { venueId: person.venueId, subAccount };
     expect(await first.begin(terms, LIMITS, account)).toBe('stored');
     expect(await second.begin(termsFor(run), LIMITS, account)).toBe('different');
-    expect((await second.terms(run))?.endsAt).toEqual(terms.endsAt);
+    expect(endOf(await second.terms(run))).toEqual(terms.endsAt);
     const before = await ask(first, opening(run, '1', '1'), person);
     if (before.is !== 'admitted') throw new Error(before.is);
     await db.sql`UPDATE trade.quant_signal_runs SET ends_at=clock_timestamp() WHERE user_id=${run.userId} AND run_id=${run.runId}`;
     expect(await second.mayLeave(before.order)).toBe(false);
     expect((await ask(first, opening(run, '2', '1'), person)).is).toBe('not_running');
-    const out = await second.admitClosing(closing(run, '3'), person, await second.ordersSeen(run));
+    const out = await second.admitClosing(closing(run, '3'), person, { seen: await second.ordersSeen(run) });
     if (out.is !== 'admitted') throw new Error(out.is);
     expect(await first.mayLeave(out.order)).toBe(true);
   });
@@ -164,10 +173,14 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
       at: readAt,
       now: () => now,
       isStill: () => true,
-      judge: (reserved) =>
+      judge: ({ ofRun, ...reserved }) =>
         openingRefusal(
           held.limits,
-          { run: { equity: a('1000'), day: ZERO, total: ZERO, open: [] }, person: whole, reserved },
+          {
+            run: { equity: a('1000'), day: ZERO, total: ZERO, open: [] },
+            person: whole,
+            reserved: { ...reserved, ofRun: ofRun.map((one) => ({ ...one, marketLeverage: a('40') })) },
+          },
           { symbol: order.symbol, notional: a('100'), lossAtStop: order.lossAtStop ?? ZERO, marketLeverage: a('40'), alone: null },
         ),
     });
@@ -188,8 +201,8 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
       ).length > 0;
     const slow = [first, second].map((store) => {
-      const look = store.ofTest.bind(store);
-      return vi.spyOn(store, 'ofTest').mockImplementation(async (...asked) => {
+      const look = store.ofSame.bind(store);
+      return vi.spyOn(store, 'ofSame').mockImplementation(async (...asked) => {
         const stands = await look(...asked);
         looks += 1;
         while (looks < 2 && !(await waits()));
@@ -344,7 +357,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const person = newPerson();
     const [run, slow] = [await newRun(person), await newRun(person)];
     const [waits, left] = [await ask(first, opening(slow, '1', '1'), person), await ask(first, opening(run, '2', '1'), person)];
-    const close = await first.admitClosing(closing(run, '3'), person, await first.ordersSeen(run));
+    const close = await first.admitClosing(closing(run, '3'), person, { seen: await first.ordersSeen(run) });
     if (waits.is !== 'admitted' || left.is !== 'admitted' || close.is !== 'admitted') throw new Error('nothing was let through');
     expect(await second.mayLeave(left.order)).toBe(true);
     for (const one of [run, slow]) await first.stop(one, { reason: 'user_stop', at: T0, wantsFlat: true });
@@ -367,7 +380,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const run = await newRun(person);
     await runs.move(run.userId, run.runId, ['running'], { state: 'stopped', endReason: 'daily_loss', stoppedAt: T0 });
     expect((await ask(first, opening(run, '1', '1'), person)).is).toBe('not_running');
-    expect((await first.admitClosing(closing(run, '1'), person, await first.ordersSeen(run))).is).toBe('admitted');
+    expect((await first.admitClosing(closing(run, '1'), person, { seen: await first.ordersSeen(run) })).is).toBe('admitted');
     // It reserves nothing: it can only make a position smaller.
     expect(await first.reserved(person)).toEqual([]);
   });
@@ -377,16 +390,23 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const person = newPerson();
     const run = await newRun(person);
     const stale = await second.ordersSeen(run);
-    const one = await first.admitClosing(closing(run, '1'), person, await first.ordersSeen(run));
+    const one = await first.admitClosing(closing(run, '1'), person, { seen: await first.ordersSeen(run) });
     if (one.is !== 'admitted') throw new Error(one.is);
-    expect((await second.admitClosing(closing(run, '2'), person, stale)).is).toBe('stale');
+    expect((await second.admitClosing(closing(run, '2'), person, { seen: stale })).is).toBe('stale');
     const beforeItsAnswer = await second.ordersSeen(run);
     await first.settle(one.order, 'accepted', T0);
-    expect((await second.admitClosing(closing(run, '2'), person, beforeItsAnswer)).is).toBe('stale');
+    expect((await second.admitClosing(closing(run, '2'), person, { seen: beforeItsAnswer })).is).toBe('stale');
     // What it saw of another market says nothing about this one, and its own close there doesn't hold back the next.
     const now = await second.ordersSeen(run);
-    expect((await second.admitClosing({ ...closing(run, '4'), symbol: 'ETH-PERP' }, person, now)).is).toBe('admitted');
-    expect((await second.admitClosing(closing(run, '2'), person, now)).is).toBe('admitted');
+    expect((await second.admitClosing({ ...closing(run, '4'), symbol: 'ETH-PERP' }, person, { seen: now })).is).toBe('admitted');
+    // Two that close all of it still close it once. One that closes some of it waits for the answer of the other.
+    expect((await second.admitClosing(closing(run, '2'), person, { seen: now })).is).toBe('admitted');
+    const seen = await second.ordersSeen(run);
+    expect((await second.admitClosing(closing(run, '3'), person, { seen, isPart: true })).is).toBe('stale');
+    for (const waits of await first.unsettled(run)) await first.settle(waits, 'accepted', T0);
+    expect((await second.admitClosing(closing(run, '3'), person, { seen: await second.ordersSeen(run), isPart: true })).is).toBe(
+      'admitted',
+    );
   });
 
   // Catches: a pace that counts closes, so that a run with many orders can't get out.
@@ -394,7 +414,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const person = newPerson();
     const run = await newRun(person, { limits: { ...LIMITS, ordersPerMinute: 2 } });
     for (const asks of [
-      async () => first.admitClosing(closing(run, '0'), person, await first.ordersSeen(run)),
+      async () => first.admitClosing(closing(run, '0'), person, { seen: await first.ordersSeen(run) }),
       () => ask(first, opening(run, '1', '1'), person),
       () => ask(first, opening(run, '2', '1'), person),
     ]) {

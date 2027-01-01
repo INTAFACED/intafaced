@@ -75,7 +75,7 @@ export const NAME: Record<Where, string> = {
   spending: 'Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Wallet for orders',
 };
 export const SIGN: Record<Where, string> = {
@@ -93,7 +93,7 @@ const AT: Record<Where, string> = {
   spending: 'spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 export type Mode = 'move' | 'send' | 'add';
