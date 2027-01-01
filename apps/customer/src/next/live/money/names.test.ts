@@ -201,6 +201,23 @@ describe('what a person calls somebody', () => {
     );
     expect(moved.map(({ words, more }) => [words, more])).toEqual([['Paid @warung', 'Vegetables · @rio']]);
   });
+  // Catches: "Paid @warung +$7.25" for whoever paid with somebody else's card, because those dollars come through their wallet on the way.
+  it('says of dollars that only came through for a shared card where they came from', () => {
+    const through = { with: ANNA },
+      moved = betweenIn(
+        movedOf({
+          ...none,
+          passed: [passed('out', 'USDC', '7.25', 4, hash('a'), through), passed('in', 'USDC', '7.25', 4, hash('a'), through)],
+        }),
+        spentIn([
+          { id: 'one', way: 'card', payee: '@warung', title: 'Vegetables', sharedBy: 'ada', moved: [{ hash: hash('a'), way: 'out' }] },
+        ]),
+      );
+    expect(moved.map(({ kind, words, more }) => [kind, words, more]).sort()).toEqual([
+      ['in', 'Came from @ada’s card', 'For @warung'],
+      ['out', 'Paid @warung', 'Vegetables · @ada’s card'],
+    ]);
+  });
   // Catches: a pass whose code is found only by whoever remembers the room it lies in.
   it('leads from what a pass cost to the pass', () => {
     const moved = betweenIn(

@@ -8,17 +8,18 @@ import { live, LOADING } from '../store';
 const EVERY_MS = 10_000;
 /** `lent`: what others paid with a card of this person's. Under it stands who did. */
 export function spentIn(
-  spends: readonly Pick<Spend, 'id' | 'way' | 'payee' | 'title' | 'moved'>[],
+  spends: readonly Pick<Spend, 'id' | 'way' | 'payee' | 'title' | 'moved' | 'sharedBy'>[],
   lent: z.output<typeof SPENDS_LIST.output>['lent'] = [],
 ): Between {
   const by: Record<string, Sold> = {};
-  for (const { id, way: kind, payee, title, moved = [] } of spends)
+  for (const { id, way: kind, payee, title, sharedBy, moved = [] } of spends)
     for (const { hash, way } of moved)
       by[hash.toLowerCase()] = {
         did: way === 'out' ? 'paid' : 'came_back',
         who: payee,
         for: payee,
-        under: title,
+        under: sharedBy === undefined ? title : [title, `@${sharedBy}’s card`].filter(Boolean).join(' · '),
+        ...(sharedBy === undefined ? {} : { card: sharedBy }),
         ...(kind === 'pass' ? { opens: `passes/${id}` } : {}),
       };
   for (const { hash, payee, title, by: who } of lent)

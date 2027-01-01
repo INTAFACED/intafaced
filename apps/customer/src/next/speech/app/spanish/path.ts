@@ -607,6 +607,7 @@ export default {
   'A payment by bank is being checked': 'Se está comprobando un pago por banco',
   'Set aside for {who}, due {due}': 'Apartado para {who}, vence {due}',
   'Paid {who}': 'Pagado a {who}',
+  'Came from @{card}’s card': 'Vino de la tarjeta de @{card}',
   '{sum} came back from {who}': 'Volvieron {sum} de {who}',
   '{sum} wasn’t taken by {who}': '{who} no cobró {sum}',
   '{sum} for {who} was called off': 'Se canceló {sum} para {who}',
