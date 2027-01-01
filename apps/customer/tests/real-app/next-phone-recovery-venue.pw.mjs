@@ -233,7 +233,9 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const close = async (part) => {
     await button(bitcoin(page), part ? 'Close half' : 'Close').tap();
     const { dialog, hold } = await confirm(part ? 'close half of BTC' : 'close BTC', edited);
-    await expect(reviewedSize(dialog)).toHaveText(fromUnits(size / 2n) + ' BTC');
+    const amount = fromUnits(size / 2n);
+    const shown = part ? `${amount} of ${fromUnits(size)}` : amount;
+    await expect(dialog.locator('.lead')).toHaveText(`Close ${shown} BTC long · Market`);
     await hold.click({ delay: 1200 });
     await expect(page.getByRole('heading', { name: part ? 'BTC is smaller now' : 'BTC is closed', exact: true })).toBeVisible(wait);
   };
