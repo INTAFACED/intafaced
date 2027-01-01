@@ -1,10 +1,5 @@
-await t.go('/'); await page.waitForTimeout(1000);
-await page.goto('https://app.local-test.invalid/my/till'); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: 'Choose a name' }).click(); await page.waitForTimeout(3000);
-const f = page.getByRole('textbox', { name: /Customers see/ });
-await f.fill('my shop'); await page.getByRole('button', { name: 'Take it' }).click(); await page.waitForTimeout(3000);
-print('SPACE', (await page.locator('body').innerText()).split('Back to the till').pop().slice(0, 300));
-await f.fill('testshop4417'); await page.waitForTimeout(500); await page.getByRole('button', { name: 'Take it' }).click(); await page.waitForTimeout(4000);
-print('TAKEN', (await page.locator('body').innerText()).split('Back to the till').pop().slice(0, 500));
-print(JSON.stringify(await kit.pressable(page)).slice(0, 700));
-await t.snap('name-taken');
+await page.getByRole('button', { name: 'Good' }).click(); await page.waitForTimeout(3000);
+print(page.url());
+print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 600));
+await t.snap('till-named');
+print(JSON.stringify(await kit.pressable(page)).slice(0, 900));
