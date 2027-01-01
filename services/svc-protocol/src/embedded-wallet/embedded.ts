@@ -3,10 +3,12 @@ import {
   type EmbeddedProviderOutcome,
   type EmbeddedWalletPasskey,
   type EmbeddedWalletProviderId,
+  type ProtocolEmbeddedWalletBackedUp,
   type ProtocolEmbeddedWalletProvider,
   type ProtocolEmbeddedWalletRefusal,
   type ProtocolEmbeddedWalletTicketInput,
 } from '@intafaced/contracts/protocol-embedded-wallet';
+import { passkeySynced } from '@intafaced/contracts/passkey-synced';
 import { getAddress, type Address } from 'viem';
 import {
   OWNER_PROVIDER_INFO,
@@ -44,12 +46,66 @@ export interface EmbeddedWalletRow {
   readonly credentialId?: string;
   readonly createdAt: Date;
   readonly backedUpAt?: Date | null;
+  /** Every passkey that opens it, as far as anybody told us. */
+  readonly passkeys?: readonly KnownPasskey[];
+  readonly keyOutAt?: Date | null;
+  readonly mailBackAt?: Date | null;
 }
+export interface KnownPasskey {
+  readonly credentialId: string;
+  /** Whoever keeps it has a copy beside the device. Null: nobody said. */
+  readonly synced: boolean | null;
+}
+/** As many as the provider lets open one wallet are far fewer. */
+const MOST_PASSKEYS = 20;
+/** With one more, or with what is known of it by now. The newest ones stay. */
+export const withPasskey = (all: readonly KnownPasskey[], { credentialId, synced }: KnownPasskey): KnownPasskey[] =>
+  [...all.filter((x) => x.credentialId !== credentialId), { credentialId, synced }].slice(-MOST_PASSKEYS);
+/** What is noted of a wallet once its owner has done this. */
+export function backedUp(
+  row: Pick<EmbeddedWalletRow, 'credentialId' | 'passkeys' | 'backedUpAt' | 'keyOutAt' | 'mailBackAt'>,
+  at: Date,
+  what: ProtocolEmbeddedWalletBackedUp | undefined,
+): Required<Pick<EmbeddedWalletRow, 'passkeys' | 'backedUpAt' | 'keyOutAt' | 'mailBackAt'>> & Pick<EmbeddedWalletRow, 'credentialId'> {
+  const was = {
+    ...(row.credentialId === undefined ? {} : { credentialId: row.credentialId }),
+    passkeys: passkeysOf(row),
+    backedUpAt: row.backedUpAt ?? at,
+    keyOutAt: row.keyOutAt ?? null,
+    mailBackAt: row.mailBackAt ?? null,
+  };
+  switch (what?.with) {
+    case 'key':
+      return { ...was, keyOutAt: was.keyOutAt ?? at };
+    case 'passkey':
+      return { ...was, passkeys: withPasskey(was.passkeys, what) };
+    // The ones before it are gone, and a key that was written down still opens it.
+    case 'new passkey':
+      return { ...was, credentialId: what.credentialId, passkeys: withPasskey([], what) };
+    case 'mail':
+      return {
+        ...was,
+        backedUpAt: what.on ? was.backedUpAt : (row.backedUpAt ?? null),
+        mailBackAt: what.on ? (was.mailBackAt ?? at) : null,
+      };
+    case undefined:
+      return was;
+  }
+}
+/** Also the one from before they were all noted. */
+export const passkeysOf = ({
+  credentialId,
+  passkeys = [],
+}: Pick<EmbeddedWalletRow, 'credentialId' | 'passkeys'>): readonly KnownPasskey[] =>
+  credentialId === undefined || passkeys.some((x) => x.credentialId === credentialId)
+    ? passkeys
+    : [{ credentialId, synced: null }, ...passkeys];
 
 export interface EmbeddedWalletStore {
   find(userId: string): Promise<EmbeddedWalletRow | null>;
   insert(row: EmbeddedWalletRow): Promise<{ row: EmbeddedWalletRow; created: boolean }>;
-  markBackedUp(userId: string, at: Date): Promise<EmbeddedWalletRow | null>;
+  /** `what` left out: a page from before we asked. */
+  markBackedUp(userId: string, at: Date, what?: ProtocolEmbeddedWalletBackedUp): Promise<EmbeddedWalletRow | null>;
   /** How many people have a wallet whose signatures are paid for. */
   paidFor(): Promise<number>;
 }
@@ -65,10 +121,10 @@ export class MemoryEmbeddedWalletStore implements EmbeddedWalletStore {
     this.rows.set(row.idempotencyKey, row);
     return { row, created: true };
   }
-  async markBackedUp(userId: string, at: Date) {
+  async markBackedUp(userId: string, at: Date, what?: ProtocolEmbeddedWalletBackedUp) {
     const row = await this.find(userId);
     if (!row) return null;
-    const marked = { ...row, backedUpAt: row.backedUpAt ?? at };
+    const marked = { ...row, ...backedUp(row, at, what) };
     this.rows.set(row.idempotencyKey, marked);
     return marked;
   }
@@ -249,7 +305,12 @@ async function madeAt(
     providerWalletId: wallet.walletId,
     address: getAddress(wallet.address),
     test: adapter.info.test,
-    ...(input.passkey ? { credentialId: input.passkey.credentialId } : {}),
+    ...(input.passkey
+      ? {
+          credentialId: input.passkey.credentialId,
+          passkeys: [{ credentialId: input.passkey.credentialId, synced: passkeySynced(input.passkey.registration?.attestationObject) }],
+        }
+      : {}),
     createdAt: now,
   };
 }

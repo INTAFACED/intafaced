@@ -60,6 +60,13 @@ const SUBJECTS: Readonly<Record<string, string>> = {
   'self-freeze-lift-asked': 'Someone asked to reactivate your frozen INTAFACED account',
 };
 
+/** What a change of a way in is, where its own name says more than that one changed. */
+const CHANGED_SUBJECTS: Readonly<Record<string, string>> = {
+  wallet_recovery_started: 'Someone asked to open your INTAFACED wallet with a new passkey',
+  wallet_recovery_stopped: 'Nobody gets a new passkey for your INTAFACED wallet',
+  wallet_recovery_done: 'Your INTAFACED wallet opens with a new passkey',
+};
+
 const LABELS: Readonly<Record<string, string>> = {
   code: 'Your code',
   link: 'Open',
@@ -84,7 +91,10 @@ export function gatewayMailContent(
   links: { readonly app: URL; readonly console: URL | undefined },
 ): { subject: string; text: string } {
   const purpose = message.purpose ?? 'password-reset';
-  const subject = SUBJECTS[purpose] ?? 'A message about your INTAFACED account';
+  const subject =
+    (purpose === 'factor-changed' && CHANGED_SUBJECTS[message.detail ?? '']) ||
+    SUBJECTS[purpose] ||
+    'A message about your INTAFACED account';
   const labels = purpose === 'self-freeze-lift-asked' ? { ...LABELS, ...LIFT_ASKED_LABELS } : LABELS;
   const verification = purpose === 'signup-code' || purpose === 'login-code' || purpose === 'new-device-code';
   const ending = message.freezeToken

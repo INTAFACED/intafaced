@@ -11,6 +11,7 @@ import { parseSelfFreezeLiftWait } from './auth/self-freeze-lift.js';
 import { parseAppealWindowDays } from './account/appeals.js';
 import { parseSecurityLockUnlockWait } from './auth/security-lock.js';
 import { parseMfaResetWait } from './auth/mfa-reset.js';
+import { parseWalletRecoveryWait } from './embedded-wallet/way-back.js';
 
 const boolish = z
   .union([z.boolean(), z.string()])
@@ -107,6 +108,20 @@ const schema = serviceEnvSchema
       TURNKEY_ORGANIZATION_ID: z.string().max(64).optional(),
       TURNKEY_API_PUBLIC_KEY: z.string().max(200).optional(),
       TURNKEY_API_PRIVATE_KEY: z.string().max(200).optional(),
+      /** Only a local test stack: what stands for that provider, as TEST:http://127.0.0.1:<port>. Blank: the real one. */
+      TURNKEY_TEST_URL: z.string().max(200).optional(),
+      /** Owner-set wait, in seconds, from asking for a way back into a wallet whose passkey is lost to when its provider may mail the code. NO DEFAULT: blank / unset → no way back by mail is offered, and asking refuses (`identity.wallet_recovery_unset`). A change applies to later ones, never to one that waits already. */
+      IDENTITY_WALLET_RECOVERY_WAIT_SECONDS: z
+        .string()
+        .optional()
+        .transform((v, ctx) => {
+          try {
+            return parseWalletRecoveryWait(v);
+          } catch (error) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: (error as Error).message });
+            return z.NEVER;
+          }
+        }),
       IDENTITY_EMBEDDED_WALLET_WALKERS: z.string().max(80).optional(),
       IDENTITY_EMBEDDED_WALLET_OWNER_WALK: z.string().max(420).optional(),
       IDENTITY_AUTH_KEYS: z.string().optional().default(''),

@@ -137,6 +137,9 @@ export const SECURITY_FACTOR_CHANGES = [
   'password_changed',
   'new_device',
   'api_key_revoked',
+  'wallet_recovery_started',
+  'wallet_recovery_stopped',
+  'wallet_recovery_done',
 ] as const;
 
 export const securityFactorChanged = defineEvent(

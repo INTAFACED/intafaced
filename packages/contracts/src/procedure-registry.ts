@@ -282,14 +282,14 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_TILL,
   m_bank_pay_procedures.BANK_PAY_TILL_REFUND,
   m_bank_pay_procedures.BANK_PAY_TILL_SALES,
-  m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
-  m_bank_pay_procedures.BANK_PAY_TILL_VOID,
   m_bank_pay_procedures.BANK_PAY_TILL_DAYS,
+  m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,
+  m_bank_pay_procedures.BANK_PAY_TILL_BOOK,
   m_bank_pay_procedures.BANK_PAY_TILL_GUESTS,
   m_bank_pay_procedures.BANK_PAY_TILL_OFFER,
   m_bank_pay_procedures.BANK_PAY_SHOP_OFFERS,
-  m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,
-  m_bank_pay_procedures.BANK_PAY_TILL_BOOK,
+  m_bank_pay_procedures.BANK_PAY_TILL_VOID,
+  m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
   m_bank_pay_procedures.BANK_PAY_TILL_HIRE,
   m_bank_pay_procedures.BANK_PAY_TILL_FIRE,
   m_bank_pay_procedures.BANK_PAY_TILL_ENTER,
@@ -582,6 +582,13 @@ const part_identity_device_key_procedures: readonly ProcedureRecord[] = [
 const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [
   m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_PROVISION,
   m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_ROUTE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_KEPT,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_START,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_STOP,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_CODE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_PROVE,
+  m_identity_embedded_wallet_procedures.IDENTITY_EMBEDDED_WALLET_RECOVERY_DONE,
 ];
 
 const part_identity_factor_status_procedures: readonly ProcedureRecord[] = [m_identity_factor_status_procedures.IDENTITY_FACTOR_STATUS];

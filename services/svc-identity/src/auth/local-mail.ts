@@ -75,6 +75,8 @@ function mailFieldText(message: LocalMailMessage): string {
   }
   if (purpose === 'factor-changed') {
     const change = (message.detail ?? '').replace(/[^a-z_]/g, '');
+    // Until then whoever it was can't go on, and its owner can stop it.
+    if (change === 'wallet_recovery_started') return `until=${message.expiresAt.toISOString()} notice=${change}`;
     return `expires=${message.expiresAt.toISOString()} notice=factor-changed change=${change}`;
   }
   if (purpose === 'support-recovery') {
