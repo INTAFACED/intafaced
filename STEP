@@ -1,2 +1,17 @@
+const { spawn } = await import('node:child_process');
 const fs = await import('node:fs');
-print(fs.readFileSync('/tmp/fee.log', 'utf8').replace(/\x1b\[[0-9;]*m/g, '').slice(-6000));
+const env = { ...process.env, ANVIL: `${process.env.RUNNER_TEMP}/anvil` };
+fs.writeFileSync('/tmp/mut.sh', `cd /home/runner/work/intafaced/intafaced/services/svc-savings
+git checkout -q src
+sed -i 's/run: move.run, amount: units/run: (await import("viem")).keccak256((await import("viem")).toHex(move.run + Date.now())), amount: units/' src/watch.ts
+git diff --stat
+npx vitest run test/fee.test.ts -t 'the fee rose' 2>&1 | grep -E "OUT|✓|×|AssertionError|Tests|expected" | head -12
+git checkout -q src
+sed -i 's/if (row?.over != null) await letGo/if (row !== undefined) await letGo/' src/moves.ts
+git diff --stat
+npx vitest run test/fee.test.ts -t 'given up by a freeze' 2>&1 | grep -E "GIVEN|✓|×|AssertionError|Tests|expected" | head -12
+git checkout -q src
+echo DONE
+`);
+spawn('bash', ['-c', 'bash /tmp/mut.sh > /tmp/fee.log 2>&1'], { env, detached: true, stdio: 'ignore' }).unref();
+print('started');
