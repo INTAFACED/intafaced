@@ -1,5 +1,58 @@
-await page.getByRole('button', { name: 'Run backtest' }).click();
-await t.draws(200);
-await page.waitForTimeout(8000);
-await t.snap('result');
-return (await page.locator('main, body').first().innerText()).slice(0,4000) + '\n---\n' + (await page.getByRole('button').allInnerTexts()).join(' | ');
+const f = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await t.long('BTC', 1200, { stop: false });
+const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
+await f.windowsAway(page);
+await form.getByRole('button',{name:'Buy / Long',exact:true}).click();
+await form.getByRole('button',{name:'market',exact:true}).click();
+await f.sizeIn(form,'base');
+await form.getByRole('textbox',{name:'Size'}).fill('0.06');
+await form.getByRole('checkbox',{name:/^Stop loss$/}).uncheck();
+await form.getByRole('checkbox',{name:'Spread over time',exact:true}).check();
+await form.getByRole('spinbutton',{name:'Minutes',exact:true}).fill('30');
+const act = f.theTrade(page);
+const review = await f.review(act);
+
+if (!review.sends) throw Error('Spread unavailable');
+await f.send(act);
+await f.answer(act);
+await f.windowsAway(page);
+const running = await f.spreadShown(page,'BTC-PERP');
+await running.waitFor({timeout:30000})
+const mobile=await import(process.cwd()+'/apps/customer/tests/real-app/next-phone.mjs')
+try{
+for(const size of ['laptop','phone']){
+ const phone=size==='phone'
+ const tester=phone?await home('phone'):t
+ const p=tester.page
+ const button=(name)=>p.getByRole('button',{name,exact:true}).filter({visible:true}).last()
+ const origin=new URL(p.url()).origin
+ for(const action of ['stop','half','close']){
+   await p.goto(origin+(phone?'/coin/BTC':'/trade/futures?symbol=BTC-PERP'))
+   if(!phone)await p.locator('.spreadLine').first().waitFor({timeout:30000})
+   await kit.wait(1000)
+   if(!phone){
+    const draft=action==='stop'?await f.anotherStop(p,'BTC-PERP','39000'):action==='half'?f.closeHalf(p,'BTC-PERP'):f.closeAll(p,'BTC-PERP')
+    await f.review(draft)
+   }else if(action==='stop'){
+    await button('Set stop loss').click()
+    await button('3%').click()
+    await button('Review').click()
+   }else await button(action==='half'?'Close half':'Close').click()
+   const dialog=p.getByRole('dialog').last()
+   if(phone)await mobile.allow(dialog,dialog.getByRole('button',{name:/^Hold to/i}),new Set())
+   const notice=action==='close'?'also stops your spread':'Your position and spread fills were read separately.'
+   await dialog.getByText(notice,{exact:false}).first().waitFor({timeout:20000})
+   const words=await dialog.innerText()
+   if(action!=='close'&&(!words.includes('can add to your long')||!words.includes('can buy up to')))throw Error('Missing remainder or effect')
+   if(action==='stop'&&!words.includes('open now'))throw Error('Missing coverage')
+   print({size,action,notice})
+   await tester.snap('timing-'+action)
+ }
+}
+}finally{
+ await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href)
+ await page.locator('.spreadLine').first().waitFor({timeout:30000})
+ await kit.wait(1200)
+ await t.close('BTC')
+}
+
