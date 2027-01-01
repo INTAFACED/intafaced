@@ -121,7 +121,7 @@ export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
         e.ctrlKey ||
         e.altKey ||
         e.shiftKey ||
-        document.querySelector('.summit dialog[open], .summit .workArea[inert], .summit :popover-open')
+        document.querySelector('.summit dialog[open], .summit .workArea[data-shut], .summit :popover-open')
       )
         return;
       // Enter belongs to whatever button or field somebody stands on.

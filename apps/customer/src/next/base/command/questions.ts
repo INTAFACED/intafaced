@@ -36,6 +36,8 @@ export interface WholeMoney {
     of: { dollars: 'trading' | 'wallet' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders' | 'on its way' } | { coin: string };
     value: Dec | null;
   }[];
+  /** What is borrowed of the dollars in `lines`: they are what lies there, and `total` is less this. Left out: nothing is. */
+  borrowed?: Dec;
   /** A copied account stands in trading, and the total is that account alone. */
   copied: boolean;
   /** What lies in a wallet of theirs that isn't open, a sentence each: it is in no total. Left out: nothing does. */
@@ -236,7 +238,7 @@ const DOLLARS = {
   'on its way': ['in dollars on its way', 'als Dollar unterwegs'],
 } as const;
 /** Where it lies, in one sentence. Empty: there is nothing to tell apart. */
-function whereItLies(lines: WholeMoney['lines'], de: boolean): string {
+function whereItLies({ lines, borrowed }: Pick<WholeMoney, 'lines' | 'borrowed'>, de: boolean): string {
   const some = lines.flatMap(({ of, value }) => (value === null || money(value) === money('0') ? [] : [{ of, value }]));
   const coins = some.flatMap(({ of, value }) => ('coin' in of ? [{ name: of.coin, value }] : [])).sort((a, b) => cmp(b.value, a.value));
   const named = coins.slice(0, coins.length > COINS + 1 ? COINS : coins.length);
@@ -247,9 +249,12 @@ function whereItLies(lines: WholeMoney['lines'], de: boolean): string {
     // Without an amount: this sum stands nowhere on Home.
     ...(rest ? [de ? `der Rest in ${rest} weiteren Coins` : `the rest in ${rest} other coins`] : []),
   ];
-  if (!parts.length) return '';
+  const loan = borrowed ? onHome(borrowed, de) : null;
+  if (!parts.length) return loan === null ? '' : de ? `${loan} sind geliehen` : `${loan} is borrowed`;
   const listed = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ${de ? 'und' : 'and'} ${parts.at(-1)!}` : parts[0]!;
-  return de ? `Das sind ${listed}` : `That is ${listed}`;
+  // Taken off at the end, so that the parts add up to the total.
+  const less = loan === null ? '' : de ? `, abzüglich ${loan} geliehen` : `, less ${loan} borrowed`;
+  return (de ? `Das sind ${listed}` : `That is ${listed}`) + less;
 }
 /** "How much do I have": Home's own total and where it lies. A part never stands as the whole. */
 function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: boolean): Reply | null {
@@ -280,7 +285,7 @@ function everything(w: WholeMoney | null, trading: Dec | null | undefined, de: b
     ...(w.beside?.length ? (de ? ['Deine anderen Wallets sind nicht mitgezählt'] : w.beside) : []),
   ];
   // What is listed is of now, and never the parts of a total of before.
-  const why = [w.had ? '' : whereItLies(w.lines, de), ...missing].filter(Boolean).join('. ');
+  const why = [w.had ? '' : whereItLies(w, de), ...missing].filter(Boolean).join('. ');
   if (w.had) {
     const [en, german] = 'at' in w.had ? [`at ${w.had.at}`, `um ${w.had.at}`] : [`on ${w.had.on}`, `am ${w.had.on}`];
     return reply(de ? `Was du ${german} hattest: ${v}` : `What you had ${en}: ${v}`, 'answer', why);

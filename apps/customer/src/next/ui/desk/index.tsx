@@ -112,6 +112,7 @@ import { useFrozen } from '../../base/frozen';
 import { chosenName } from '../../base/named';
 import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
+import { useShutBehind } from '../../base/shut';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
@@ -678,7 +679,7 @@ function ticketOpener(on: Element | null) {
       on.closest<HTMLElement>('[data-label]')?.dataset.label !== label
     )
       return;
-    if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert]')) return;
+    if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert],[data-shut]')) return;
     on.focus({ preventScroll: true });
     if (document.activeElement !== on) return;
     on.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? 'none');
@@ -1012,7 +1013,7 @@ function WorkspaceApp({
     },
     [forgetQuestion],
   );
-  // The work area becomes inert before the native Search dialog can remember its opener.
+  // The work area is shut before the native Search dialog can remember its opener.
   const beforeSearch = useRef<HTMLElement | ReturnType<typeof ticketOpener>>(null);
   const signedIn = val(useFeed(p.who))?.as === 'person';
   useLayoutEffect(() => {
@@ -1062,7 +1063,7 @@ function WorkspaceApp({
     // Left on the page, the next digit of an amount would be a trading key and set another size.
     if (!(to instanceof HTMLElement)) return to();
     if (!chart || !document.contains(to)) return;
-    if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
+    if (to.closest('[hidden],[inert],[data-shut]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
     if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
   }, [modal, command.chart, under]);
   const choose = useCallback(
@@ -1326,6 +1327,7 @@ function WorkspaceApp({
     };
   }, [reads]);
   const shutModal = useCallback(() => show(null), []);
+  useShutBehind(!!modal || under);
   return (
     <Shell.Provider value={shell}>
       <DeskEvents.Provider value={deskEvents}>
@@ -1337,7 +1339,7 @@ function WorkspaceApp({
             data-finish={finish.read()}
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
-            <div className="workArea" inert={!!modal || under} aria-hidden={modal || under ? true : undefined}>
+            <div className="workArea" data-shut={modal || under ? '' : undefined} aria-hidden={modal || under ? true : undefined}>
               {WORK}
             </div>
             {/* One below the other: what was just pressed never takes the place of an answer nobody has read yet. */}
