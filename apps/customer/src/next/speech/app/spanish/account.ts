@@ -138,7 +138,7 @@ export default {
   'The allowances can’t be read right now.': 'Las asignaciones no se pueden leer ahora.',
   'To whom': 'A quién',
   Allowances: 'Asignaciones',
-  'Hold to stop everything': 'Mantén pulsado para parar todo',
+  'Hold to stop everything': 'Mantén pulsado para detener todo',
   'How long it withdraws': 'Hasta cuándo retira',
   'Your allowance': 'Tu asignación',
   'A stolen everyday wallet could take {sum} today': 'Una billetera diaria robada podría sacar {sum} hoy',
