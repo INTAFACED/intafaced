@@ -128,11 +128,17 @@ export class Watch {
       UPDATE payments SET looked_at = now() WHERE id IN (
         SELECT id FROM payments WHERE waits AND n = 1 AND outcome IS NULL AND (signature IS NOT NULL OR valid_before <= ${head.final.time})
         ORDER BY looked_at NULLS FIRST, id LIMIT ${EMPTY_A_ROUND}) AND outcome IS NULL RETURNING *`;
-    await this.prove([...open, ...empty], head);
-    await sideBySide([...open, ...empty], async (p) => {
+    // The months after it go only once its money has come. Without that each ends when its own time is over, stopped or not.
+    const later = await sql<PaymentRow[]>`
+      UPDATE payments SET looked_at = now() WHERE id IN (
+        SELECT id FROM payments WHERE waits AND n > 1 AND signature IS NOT NULL AND outcome IS NULL AND valid_before <= ${head.final.time}
+        ORDER BY looked_at NULLS FIRST, id LIMIT ${EMPTY_A_ROUND}) AND outcome IS NULL RETURNING *`;
+    const all = [...open, ...empty, ...later];
+    await this.prove(all, head);
+    await sideBySide(all, async (p) => {
       try {
         const now = await network.paymentAt(termsOf(p), head);
-        if (p.waits && p.signature !== null) await this.lookForMoney(p, { head, came: now?.is === 'paid' });
+        if (p.waits && p.n === 1 && p.signature !== null) await this.lookForMoney(p, { head, came: now?.is === 'paid' });
         if (now === null) {
           // Seen, and its block still stands: whoever says this is behind.
           if (p.seen_block !== null && (await network.headers(p.seen_block, p.seen_block))[0]?.hash === p.seen_block_hash) return;

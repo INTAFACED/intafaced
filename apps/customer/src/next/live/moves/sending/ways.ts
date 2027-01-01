@@ -104,6 +104,8 @@ export interface PayFacts {
   /** What is kept back for the network, where the network takes its fee in this very coin. Null: it takes another one. */
   readonly keeps: Scaled | null;
   readonly gas: { readonly coin: string; readonly has: Scaled };
+  /** Our service hands it in and pays the network. */
+  readonly byUs?: boolean;
 }
 /** What is known about putting money in. */
 export interface InFacts {
@@ -170,7 +172,7 @@ export function wayOut({ coin, exchange, may, because, way, first, hidden }: Out
         : [],
   };
 }
-export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas }: PayFacts): Way {
+export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas, byUs = false }: PayFacts): Way {
   return {
     id: `wallet-somebody-${coin}${first ? '' : `-${chainId}`}`,
     from: 'wallet',
@@ -179,14 +181,19 @@ export function wayTo({ coin, network, chainId, first, may, decimals, keeps, gas
     most: str(cut(may, decimals)),
     least: null,
     fee: str(keeps ?? ZERO),
-    feeWords:
-      keeps === null
+    feeWords: byUs
+      ? 'We pay the network’s fee'
+      : keeps === null
         ? `The network’s own fee is paid in ${gas.coin}, from your wallet`
         : `Kept back for the network’s fee. What it doesn’t take stays in your wallet`,
-    takes: null,
+    ...(byUs ? { weSend: true as const } : {}),
+    takes: byUs ? 10 : null,
     needs: ['signature'],
     legs: 1,
-    off: gas.has <= ZERO ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null } : null,
+    off:
+      !byUs && gas.has <= ZERO
+        ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null }
+        : null,
     network,
     dangers: dangersThere(coin, network),
   };
