@@ -33,15 +33,20 @@ const KINDS = [
 ] as const satisfies readonly (readonly [Paid['for'], string])[];
 /**
  * All of them to the nearest cent, and what each kind has of it, below zero as everywhere. The lines always come to the sum above
- * them. A kind that comes to no cent has no line.
+ * them: the largest kind takes the cent that is left over. A kind that comes to no cent has no line.
  */
 export function inCents(paid: readonly Pick<Paid, 'for' | 'fee'>[]): { fees: Dec; lines: { words: string; amount: Dec }[] } {
   const kinds = KINDS.map(([kind, words]) => {
     const exact = sumOf(paid.flatMap((one) => (one.for === kind ? [-(dec(one.fee) ?? ZERO)] : [])));
-    return { words, of: exact, last: 0 };
+    return { words, of: exact };
   });
   const fees = centsNear(sumOf(kinds.map((one) => one.of)));
-  const cents = sharedCents(kinds, fees);
+  // none is above zero, so the largest is the least
+  const largest = kinds.reduce((most, one) => (one.of < most ? one.of : most), ZERO);
+  const cents = sharedCents(
+    kinds.map(({ of }) => ({ of, last: of === largest ? 0 : 1 })),
+    fees,
+  );
   const lines = kinds.map(({ words }, i) => ({ words, amount: cents[i]! }));
   return { fees: str(fees), lines: lines.flatMap((one) => (one.amount === ZERO ? [] : [{ ...one, amount: str(one.amount) }])) };
 }
