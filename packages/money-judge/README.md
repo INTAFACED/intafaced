@@ -67,6 +67,8 @@ A green day says something only if something happened in it. Where hardly any pa
 node dist/plants.js --of wallet-promises
 ```
 
+Some things need several others at one moment, and so hardly ever happen on a day. They are played without dice at the end of every one (`scenes` of a part), by people of their own: a block is replaced and the number of a payment goes another way in the new one, a node answers out of two blocks at once, the yes to a whole repeat is heard only once its first day is over, and a freeze comes between two presses for one link. Two services of a day speak over a line that a scene can have lose or hold an answer (`src/service-line.ts`).
+
 `src/bank/scenes.ts` plays what once went wrong at the bank, without any dice. They were red on the bank that had those faults.
 
 **A year of rent** (`src/bank/year.ts`) is one named bill for every month until its owner stops it. They begin on the last days of a month, in zones whose clocks change, and go through fourteen months: some paid, one skipped, some held in a freeze, one that finds too little, and the last one stopped while the other bank is away. The bank loses its power at any point, and is sometimes off for hours or days around the day itself. Held against the calendar on the wall: one order for each month, due at that minute and no other, paid once or never, with the reason that was there, and nothing more after the stop. Every process reads the time from one file, so a month takes a moment. That needs libfaketime, so `--scenes all` leaves it out:
