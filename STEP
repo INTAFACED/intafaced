@@ -1,9 +1,5 @@
-await page.getByRole('button',{name:'Open the desk'}).first().click();
-await page.waitForTimeout(6000);
-await t.snap('j-desk');
 const ph = await open('phone'); 
-const p = ph.page;
-await p?.getByRole('button',{name:/^BTC Long/}).first().click();
+await ph.page.getByRole('button',{name:/^BTC1/}).first().click();
 await page.waitForTimeout(3000);
 await ph.snap('k-phone-coin');
-return [typeof p, Object.keys(ph).slice(0,30)];
+return (await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600);
