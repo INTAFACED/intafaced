@@ -77,6 +77,19 @@ it('says the price, the rate and the rounding before the hold, and looks a lost 
   expect(page.to).toHaveBeenCalledWith(`shop/${sent.id}`);
   page.end();
 });
+it('says before the hold that the shop can’t be paid right now', async () => {
+  scan('a third code');
+  const page = await draw({
+    shop: async () => shop,
+    quote: async (payee, minor) => {
+      const price = await quote(payee, minor);
+      return { ...price, preview: { ...price.preview!, notNow: true } };
+    },
+  });
+  expect(page.text()).toContain('This shop can’t be paid right now. Nothing was sent. Pay another way.');
+  expect(page.holds()!.disabled).toBe(true);
+  page.end();
+});
 it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () => {
   for (const [is, words] of [
     [null, 'Only simulated shops can be paid so far. Nothing left your account.'],

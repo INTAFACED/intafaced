@@ -96,7 +96,7 @@ receive():Promise<Receiving>;
  /** No test directory means no bank action should be offered. Null: nobody could say what there is, so it never reads as none. */
  home():Promise<BankHome|null>;
  save(details:Destination&{id:string;name:string}):Promise<{match:'exact'|'different'|'unknown';id:string|null}>;
- quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined}|undefined}>;
+ quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;

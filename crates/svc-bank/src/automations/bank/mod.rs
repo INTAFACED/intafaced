@@ -3,6 +3,7 @@
 mod incoming;
 mod monthly;
 pub(crate) mod orders;
+mod rail;
 mod shop;
 mod till;
 mod wire;
@@ -223,6 +224,12 @@ impl Bank {
         {
             fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
         }
+        // Only a shop's partner says this: it has too few rupiah for it right now.
+        if charge.get("enough") == Some(&Json::Bool(false))
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("notNow".to_owned(), Json::Bool(true)));
+        }
         Ok(Json::obj([
             ("preview", preview),
             ("payee", Json::str(payee)),
@@ -405,7 +412,12 @@ impl Bank {
                 return Err(full);
             }
         }
-        in_tx(d.store(), |tx| {
+        let aside = at_shop.as_ref().is_some_and(|shop| !shop.known);
+        if aside {
+            self.set_aside(d, id, v("shopCode"), v("minor"))?;
+        }
+        let at_shop = at_shop.map(|shop| shop.once);
+        let written = in_tx(d.store(), |tx| {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
@@ -519,14 +531,20 @@ impl Bank {
             AND (SELECT invoice_due_day FROM bank.received_invoices WHERE plan=bank.bank_plans.id) IS NOT DISTINCT FROM NULLIF($13::text,'')::date
             AND COALESCE(monthly_zone,'')=$14 AND bank.monthly_due(monthly_start,monthly_zone,1) IS NOT DISTINCT FROM $15 AND COALESCE((SELECT code FROM bank.shop_payments WHERE plan=bank.bank_plans.id),'')=$16",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&reference,&previous,&label,&invoice_day,&zone,&next,&v("shopCode")]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
-        })?;
-        let order = orders::first(self, d, user, id);
+        });
+        let order = written.and_then(|()| orders::first(self, d, user, id));
+        if aside && order.is_err() {
+            self.give_back(id);
+        }
         let _told = new_payee::tell(d, Some(id));
         order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
         let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
-        outgoing.and(incoming::run(self, d))
+        let both = outgoing.and(incoming::run(self, d));
+        // A partner that doesn't say what it has left holds up no payment. The next round asks again.
+        let _told = self.watch(d);
+        both
     }
 }
 // Validate the calendar day without assigning it the timezone of the transfer.

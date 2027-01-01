@@ -21,6 +21,12 @@ struct Shop {
     taken: bool,
 }
 
+/// A payment at a till. `once`: its code is one bill. `known`: it is written down already, and this is the same press again.
+pub(super) struct AtShop {
+    pub once: bool,
+    pub known: bool,
+}
+
 impl Bank {
     /// Nothing: the partner doesn't know this shop, or something in the code was changed.
     fn read_shop(&self, code: &str) -> Result<Option<Shop>, Refusal> {
@@ -103,14 +109,14 @@ impl Bank {
         }
     }
 
-    /// Whether this is a payment at a till, and whether its code is one bill. Everything about it is asked again here.
+    /// Whether this is a payment at a till. Everything about it is asked again here.
     pub(super) fn at_shop(
         &self,
         d: &Deps<'_>,
         user: &str,
         ctx: &Ctx<'_>,
         price: &Json,
-    ) -> Result<Option<bool>, Refusal> {
+    ) -> Result<Option<AtShop>, Refusal> {
         let v = |k| text(&ctx.input, k);
         let code = v("shopCode");
         let (token, is_shop, known) = with(d.store(), |c| {
@@ -167,7 +173,10 @@ impl Bank {
                 ));
             }
         }
-        Ok(Some(shop.once))
+        Ok(Some(AtShop {
+            once: shop.once,
+            known,
+        }))
     }
 }
 
