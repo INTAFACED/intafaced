@@ -1,6 +1,1 @@
-const seen = new Set();
-const on = r => { const u = new URL(r.url()); if (u.pathname.startsWith('/assets')) return; let type = ''; try { type = JSON.parse(r.postData() || '{}').type || ''; } catch {} seen.add(u.host + u.pathname.replace(/[0-9a-f-]{20,}/g,'*') + (type ? ' ' + type : '')); };
-page.on('request', on); page.on('websocket', w => seen.add('ws ' + w.url()));
-await page.reload(); await page.waitForTimeout(12000);
-page.off('request', on);
-return [...seen].filter(s => !/brand|fonts|trpc\/(preferences|auth)/.test(s));
+return page.url()
