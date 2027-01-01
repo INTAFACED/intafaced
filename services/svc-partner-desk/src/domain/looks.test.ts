@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Venue, doubt } from '../../test/support/look-venue.js';
 import type { Finding, FirstHalf } from './look.js';
-import { LOOK_TURN_MS, Looks, Prices, searchesFor, type Rounds } from './looks.js';
+import { LOOK_TURN_MS, Looks, Prices, searchesFor, type Due, type Rounds } from './looks.js';
 
 let venue: Venue;
 beforeEach(() => void (venue = new Venue()));
@@ -13,7 +13,7 @@ function rounds(room = 1_000, prices = new Prices()) {
     now: 0,
     kept: () => 0,
     fromOrders: false,
-    due: [{ account: '0x1', orders: [doubt()] }],
+    due: [{ account: '0x1', orders: [doubt()] }] as Due[],
     concluded: [] as { first: FirstHalf; finding?: Finding }[],
     neverFits: [] as string[],
   };
