@@ -397,7 +397,6 @@ export default {
   'Pay a bill': 'Pagar una factura',
   'Buy a shop pass': 'Comprar un pase de tienda',
   'Your pass for {name} is ready.': 'Tu pase para {name} está listo.',
-  'No pass was made. The money is back in your wallet.': 'No se creó ningún pase. El dinero volvió a tu billetera.',
   'Set aside for {name}. We’re waiting for the pass.': 'Apartado para {name}. Estamos esperando el pase.',
   'The amount is zero.': 'El importe es cero.',
   'There is no amount.': 'No hay importe.',
