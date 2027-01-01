@@ -1,5 +1,5 @@
-globalThis.B = await kit.another('phone','bob'); const to = B.address ?? B.wallet?.address ?? await B.page?.evaluate(()=>null); print('bob', Object.keys(B).join(','), !!to);
-const amt = page.getByLabel(/They get/).first(); await amt.fill('300');
-if (to) { const f = page.getByRole('textbox',{name:'To',exact:true}); await f.fill(to); await f.press('Enter'); await page.waitForTimeout(2500); }
-const a = await main(page,20000); print((a.match(/Pay somebody.{0,900}/)||[a.slice(0,900)])[0]); await t.snap('pay300');
-print('buttons', (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>/Hold|Review|Pay|Send/.test(x)).join(' | '));
+const to = B.wallet.address ?? B.user(); const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
+await pane.getByRole('button',{name:'To an address'}).click().catch(e=>print('no address button')); await page.waitForTimeout(700);
+await pane.locator('input[inputmode=decimal]').first().fill('300'); const f = pane.getByRole('textbox',{name:/^To/}).first(); await f.fill(to); await f.press('Tab'); await page.waitForTimeout(3000);
+print('PANE', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,1200)); await t.snap('pay300');
+print('buttons', (await pane.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | '));
