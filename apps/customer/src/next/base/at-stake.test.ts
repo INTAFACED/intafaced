@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Danger, Position } from '../plug';
+import type { Danger, Exit, Position } from '../plug';
 import { atStake, plainly } from './at-stake';
 import { allAtStops } from './at-stops';
 import { answerQuestion, questionOf, stopsOf } from './command/questions';
 
+const partial = <T>(one: Partial<T>): T => one as T;
 const stop = (cost: string | null, more: Partial<Danger> = {}): Danger => ({
   kind: 'stop',
   market: 'ETH-PERP',
@@ -14,15 +15,15 @@ const stop = (cost: string | null, more: Partial<Danger> = {}): Danger => ({
   ...more,
 });
 
-const open = {
+const open = partial<Position>({
   market: 'ETH-PERP',
   side: 'long',
   size: '1',
   mark: '100',
   profit: '0',
   guardsRead: 'known',
-  stop: { orderId: 'TEST', trigger: '95', result: null, open: null },
-} as unknown as Position;
+  stop: partial<Exit>({ orderId: 'TEST', trigger: '95', result: null, open: null }),
+});
 
 // Catches: a loss said smaller than it is, or one for all of the trades while nobody knows that of one.
 describe('what is at stake', () => {

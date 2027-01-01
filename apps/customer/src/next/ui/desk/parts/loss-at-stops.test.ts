@@ -81,14 +81,16 @@ it('says one loss for every trade at its stop, in every place that is asked', ()
 });
 // Catches: 100 USDH added to 100 USDC as if both were dollars, which only the desk did right.
 it('counts a trade in another dollar at what that dollar is worth', () => {
+  const money = { equity: '5000', free: '5000', marginUsed: '0' };
   const account = partial<Account>({
-    equity: '5000',
-    together: partial<NonNullable<Account['together']>>({
-      equity: '5000',
-      lists: [partial({ list: '', rate: '1' }), partial({ list: 'felix', rate: '0.9' })] as unknown as NonNullable<
-        Account['together']
-      >['lists'],
-    }),
+    ...money,
+    together: {
+      ...money,
+      lists: [
+        { ...money, list: '', rate: '1' },
+        { ...money, list: 'felix', rate: '0.9' },
+      ],
+    },
   });
   expect(
     everywhere([trade('BTC-PERP'), trade('felix:GOLD', { dollar: 'USDH' })], [hit('BTC-PERP', '100'), hit('felix:GOLD', '100')], account),

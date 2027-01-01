@@ -26,7 +26,10 @@ export function atStops(p: Position, dangers: Known<readonly Danger[]> | undefin
     const there = atRate(own, rate);
     return { own, makes: there && noBetter(there), fees };
   };
-  if (risk.ahead != null) return as(risk.ahead, true);
+  // The engine's own cost counts every stop of it. It can differ from that of the nearest one alone.
+  const cost = dangers?.is === 'known' ? dangers.value.find((d) => !d.draft && d.kind === 'stop' && d.market === p.market)?.cost : null,
+    ahead = cost != null ? neg(cost) : stop.ahead;
+  if (ahead != null) return as(ahead, true);
   // Without a fee the price alone is a useful estimate, as long as whoever shows it says that the fee is missing.
   if (stop.open != null) return as(sub(stop.open, p.profit), false);
   if (several(p)) return null;
