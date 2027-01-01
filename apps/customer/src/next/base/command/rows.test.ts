@@ -30,6 +30,9 @@ import { answerQuestion, questionOf, sentence, type QuestionFacts } from './ques
 import { actsOf, missing, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
 
+/** What changed by itself is read all at once right after it, before the browser draws: nobody sees or presses anything in between. */
+const drawn = (): Promise<void> => Promise.resolve();
+
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const ETH = partial<Market>({
@@ -180,7 +183,7 @@ it('reads one forecast for the amount and the total, and none on an old account'
 });
 
 // Catches: the spread staying unknown until the next keystroke, or that keystroke copying a figure nobody saw.
-it('shows a late spread immediately but waits for a deliberate press before copying it', () => {
+it('shows a late spread immediately but waits for a deliberate press before copying it', async () => {
   let now = 1000,
     quote = partial<Quote>({ mark: '1500' });
   const listeners = new Set<() => void>(),
@@ -203,6 +206,7 @@ it('shows a late spread immediately but waits for a deliberate press before copy
   expect(before.acts?.[0]?.id).toBe('open');
   quote = { ...quote, bid: '1499', ask: '1501' };
   for (const notify of listeners) notify();
+  await drawn();
   const shown = row();
   expect(shown.acts?.[0]?.do).toEqual({ to: 'copy', text: '2' });
   box.run(shown);
@@ -417,7 +421,7 @@ it('refuses negated commands without offering trade actions or splicing away the
 
 // Catches: uncaught throws from find() / again() inside Command.refresh(), Command.tick() and Command.repeat(),
 // which previously crashed subscribers and left stale trade rows executable on Enter.
-it('clears stale rows and refuses cleanly when find() or again() throws during refresh(), tick() or repeat()', () => {
+it('clears stale rows and refuses cleanly when find() or again() throws during refresh(), tick() or repeat()', async () => {
   const reported = vi.fn();
   vi.stubGlobal('reportError', reported);
   const posListeners = new Set<() => void>(),
@@ -459,6 +463,7 @@ it('clears stale rows and refuses cleanly when find() or again() throws during r
   // 1. Live store notification triggers refresh() while find() throws: stale rows are cleared, no uncaught error.
   breakSay = true;
   for (const f of posListeners) f();
+  await drawn();
   expect(box.read()).toMatchObject({ rows: [], at: -1, hint: 'This line can’t be read here.' });
   expect(reported).toHaveBeenCalledTimes(1);
 
@@ -490,9 +495,11 @@ it('clears stale rows and refuses cleanly when find() or again() throws during r
   // 4. Quote update triggers tick() while again() throws: row is marked gone without throwing uncaught.
   breakSay = false;
   box.type('eth at 1600');
+  await drawn();
   expect(box.read().rows[0]).toMatchObject({ id: 'answer', of: ['ETH-PERP'] });
   breakQuote = true;
   for (const f of quoteListeners) f();
+  await drawn();
   expect(box.read().rows[0]).toMatchObject({ id: 'answer', gone: true });
   expect(reported).toHaveBeenCalledTimes(4);
 });
@@ -851,7 +858,7 @@ it('says that it reads the account until all of it is here, and only then that i
 
 // Catches: "You have no open trades or orders" for two seconds, and then "No. $2,500 of your safe money is still in trading." (seen on the beta):
 // the line about it was silent only because the safe money was still being read.
-it('gives no all-clear before the safe money, the held orders and the own limits have been read', () => {
+it('gives no all-clear before the safe money, the held orders and the own limits have been read', async () => {
   const loading = { is: 'loading' } as const,
     unread = { is: 'unknown', why: 'offline' } as const;
   const covered = { target: '2500', outsideSafe: '2500', covered: true },
@@ -903,6 +910,7 @@ it('gives no all-clear before the safe money, the held orders and the own limits
     until: null,
   } as never;
   changed();
+  await drawn();
   expect(box.read().rows[0]!.title).toBe('No. $2,500 of your safe money is still in trading.');
   line = null;
   for (const one of [unread, known({ ...short, outsideSafe: null })]) {
@@ -922,7 +930,7 @@ it('gives no all-clear before the safe money, the held orders and the own limits
 
 // Catches: three answers in one second ("A 10% fall would cost you $29.82", "Its worst day would cost you $72.84", "Your safe money is still in
 // trading"), and then the last of them held back for a quarter of a minute by a check that could not change it. Both seen on the beta.
-it('waits with a finding for what can change it, and for nothing else', () => {
+it('waits with a finding for what can change it, and for nothing else', async () => {
   type Days = NonNullable<NonNullable<Plug['lines']>['worstDay']>;
   let days: ReturnType<Days['read']> = { is: 'known', value: {}, at: 0 },
     trades: Known<readonly Position[]> = { is: 'known', value: [{ ...ethPos, stop: null }], at: 0 },
@@ -959,10 +967,12 @@ it('waits with a finding for what can change it, and for nothing else', () => {
   // Nobody could read that coin's history: this is an answer too.
   days = { is: 'known', value: { [ETH.id]: { down: null, up: null } }, at: 0 };
   heard();
+  await drawn();
   expect(says()).toBe('No. Your $2,500 safe money is still in trading.');
   // It is only being refreshed.
   trades = { is: 'old', value: [{ ...ethPos, stop: null }], at: 0 };
   heard();
+  await drawn();
   expect(says()).toBe('No. Your $2,500 safe money is still in trading.');
   box.close();
 });
@@ -2286,7 +2296,7 @@ it('offers pulling stops closer with the new loss, or shrinking the heaviest tra
 });
 
 // Catches: Enter refused with "This just changed" because the loss on the button had moved by a dollar, which it does every few seconds.
-it('opens the closer stop with one Enter while only its loss moves with the price, and not when the loss made a real step', () => {
+it('opens the closer stop with one Enter while only its loss moves with the price, and not when the loss made a real step', async () => {
   const prepareStop = vi.fn();
   const safer = (fix: Extract<Draft, { do: 'protect' | 'close' }>, fixLoss?: string): Leaving => ({
     words: 'Not yet',
@@ -2308,7 +2318,7 @@ it('opens the closer stop with one Enter while only its loss moves with the pric
     stop: { orderId: 's', trigger: '1400', result: '-100', open: '-100', ahead: '-100' },
     guardsRead: 'known',
   } as Position;
-  const pressed = (before: Leaving, after: Leaving) => {
+  const pressed = async (before: Leaving, after: Leaving) => {
     const review = vi.fn();
     let now = before;
     const tell = new Set<() => void>();
@@ -2323,17 +2333,18 @@ it('opens the closer stop with one Enter while only its loss moves with the pric
     box.open('Am I safe?');
     now = after;
     for (const f of tell) f();
+    await drawn();
     const row = box.read().rows[0]!;
     box.run(row);
     const { hint } = box.read();
     box.close();
     return { button: row.acts?.[0]?.title, stop: prepareStop.mock.calls[0]?.[0]?.press, cut: review.mock.calls[0]?.[0], hint };
   };
-  expect(pressed(stopAt('1500', '2553.4'), stopAt('1500.2', '2551.2'))).toMatchObject({
+  expect(await pressed(stopAt('1500', '2553.4'), stopAt('1500.2', '2551.2'))).toMatchObject({
     button: 'Move ETH stop (new loss $2,552 total)',
     stop: { stop: '1500.2' },
   });
-  const jumped = pressed(stopAt('1500', '2691'), stopAt('1504', '2533'));
+  const jumped = await pressed(stopAt('1500', '2691'), stopAt('1504', '2533'));
   expect(jumped).toMatchObject({
     button: 'Move ETH stop (new loss $2,533 total)',
     stop: undefined,
@@ -2341,8 +2352,8 @@ it('opens the closer stop with one Enter while only its loss moves with the pric
   });
   // The same for the trade that has to be made smaller.
   const cut = (share: string) => safer({ do: 'close', market: ETH.id, share, kind: 'market' });
-  expect(pressed(cut('0.4012'), cut('0.4009'))).toMatchObject({ button: 'Cut ETH by 41%', cut: { share: '0.4009' } });
-  expect(pressed(cut('0.40'), cut('0.46'))).toMatchObject({
+  expect(await pressed(cut('0.4012'), cut('0.4009'))).toMatchObject({ button: 'Cut ETH by 41%', cut: { share: '0.4009' } });
+  expect(await pressed(cut('0.40'), cut('0.46'))).toMatchObject({
     button: 'Cut ETH by 46%',
     cut: undefined,
     hint: expect.stringContaining('just changed'),

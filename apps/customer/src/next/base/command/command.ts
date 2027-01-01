@@ -321,7 +321,7 @@ export class Command {
     const { plug } = this,
       look = (): void => {
         this.theirs ||= this.isPerson();
-        this.refresh();
+        this.soon('all');
       },
       d = plug.daily,
       p = plug.person,
@@ -362,6 +362,26 @@ export class Command {
       this.off.push(l.watch(look));
     this.off.push(this.mine.watch(look));
   }
+
+  /** What has changed since the rows were last read, and isn't read yet. */
+  private due: 'all' | 'prices' | null = null;
+  /**
+   * One new price changes the account, the positions, the warnings and more, and each of them says so by itself. All of them are read once, right after the
+   * last one and before the browser draws. Read at each, the whole search ran up to five times for one price, also in the middle of a press.
+   * A press that takes a row reads what is due first (`ahead`), so it never acts on a row of before.
+   */
+  private soon(what: 'all' | 'prices'): void {
+    if (!this.s.open) return;
+    if (this.due === null) queueMicrotask(this.catchUp);
+    if (this.due !== 'all') this.due = what;
+  }
+  private catchUp = (): void => {
+    const { due } = this;
+    this.due = null;
+    if (due === 'all') this.refresh();
+    // A figure that only follows a price stays in its row, whatever else was read.
+    if (due) this.tick();
+  };
 
   // ---- the list
   /** What is typed. The rows are there when this returns. */
@@ -472,14 +492,14 @@ export class Command {
     if (from !== this.reads) {
       this.unread?.();
       this.reads = from;
-      this.unread = from?.watch(() => this.refresh());
+      this.unread = from?.watch(() => this.soon('all'));
     }
     const ids = [...new Set(rows.flatMap((r) => r.of ?? []))],
       key = ids.join();
     if (key === this.follows) return;
     this.follows = key;
     for (const f of this.unfollow.splice(0)) f();
-    for (const id of ids) this.unfollow.push(this.plug.quote(id).watch(() => this.tick()));
+    for (const id of ids) this.unfollow.push(this.plug.quote(id).watch(() => this.soon('prices')));
   }
   /** The price and the book of the market a trade names are read from the moment it is named, so that its review has them at once. */
   private heat(id: MarketId | null): void {
@@ -487,7 +507,7 @@ export class Command {
     this.cool();
     const none = (): void => {},
       off = [this.plug.quote(id).watch(none), this.plug.book(id).watch(none)];
-    for (const setting of this.host.tradeSettings?.(id) ?? []) off.push(setting.watch(() => this.refresh()));
+    for (const setting of this.host.tradeSettings?.(id) ?? []) off.push(setting.watch(() => this.soon('all')));
     this.warm = { id, off };
   }
   private cool(): void {
@@ -679,6 +699,7 @@ export class Command {
   // ---- doing
   /** The rows of now, right before a press takes one. What only stands nearest has to stay there for it, with the moment it came. */
   private ahead(): void {
+    this.catchUp();
     const { text } = this.s,
       nearest = this.nearTo === text,
       since = new Map(this.changed);

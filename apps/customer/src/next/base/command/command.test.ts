@@ -13,6 +13,9 @@ import { Mine, shelfOf, type Word } from './mine.ts';
 import { askOwn } from './own.ts';
 import { amountOf, describe as describeDraft } from './words.ts';
 
+/** What changed by itself is read all at once right after it, before the browser draws: nobody sees or presses anything in between. */
+const drawn = (): Promise<void> => Promise.resolve();
+
 const partial = <T>(one: Partial<T>): T => one as T;
 const ETH = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true });
 type Daily = NonNullable<Plug['daily']>;
@@ -281,11 +284,12 @@ describe('a warning of before is no answer about now', () => {
   const all = (rows: readonly unknown[]): string => JSON.stringify(rows);
   const said = (d: ReturnType<typeof desk>) => d.risk().map((r) => [r.title, r.gone ?? false]);
 
-  it('takes the loss away in an open box, retyped or not, and brings the one of now', () => {
+  it('takes the loss away in an open box, retyped or not, and brings the one of now', async () => {
     const d = desk([loss('BTC-PERP', '6.27'), loss('ETH-PERP', '3.10')]);
     d.box.open(HURT);
     expect(d.risk().map((r) => r.title)).toEqual([loss('BTC-PERP', '6.27').words, loss('ETH-PERP', '3.10').words]);
     d.drop();
+    await drawn();
     expect(said(d)).toEqual([
       ['BTC: current risk can’t be confirmed', false],
       ['ETH: current risk can’t be confirmed', false],
@@ -302,6 +306,7 @@ describe('a warning of before is no answer about now', () => {
     d.box.type(HURT);
     expect(said(d)).toEqual([['Your current risk can’t be confirmed', false]]);
     d.restore([loss('ETH-PERP', '9.99'), loss('BTC-PERP', '15.24')]);
+    await drawn();
     expect(said(d)).toEqual([
       [loss('ETH-PERP', '9.99').words, false],
       [loss('BTC-PERP', '15.24').words, false],
@@ -314,13 +319,16 @@ describe('a warning of before is no answer about now', () => {
     expect(d.review).toHaveBeenCalledTimes(1);
   });
 
-  it('never says of a warning that it is gone while nobody can read it, and says so once it is', () => {
+  it('never says of a warning that it is gone while nobody can read it, and says so once it is', async () => {
     const d = desk([loss('BTC-PERP', '6.27'), loss('ETH-PERP', '3.10')]);
     d.box.open(HURT);
     d.drop();
+    await drawn();
     d.fail();
+    await drawn();
     expect(d.risk().map((r) => r.gone ?? false)).toEqual([false, false]);
     d.restore([loss('BTC-PERP', '15.24')]);
+    await drawn();
     expect(d.risk().map((r) => [r.id, r.gone ?? false])).toEqual([
       ['danger:stop:BTC-PERP', false],
       ['danger:stop:ETH-PERP', true],
@@ -340,11 +348,12 @@ describe('a warning of before is no answer about now', () => {
     }
   });
 
-  it('claims no all-clear when the account comes back without a warning', () => {
+  it('claims no all-clear when the account comes back without a warning', async () => {
     const d = desk([loss('BTC-PERP', '6.27')]);
     d.drop();
     d.box.open(HURT);
     d.restore([]);
+    await drawn();
     expect(said(d)).toEqual([['Your account was read again', false]]);
   });
 });
@@ -1238,7 +1247,7 @@ it('answers what fees and funding cost in the last 7 and 30 days, and never a ze
 
 // Catches: "fees 7d" saying "Loading" for as long as it stands there, because the week is only fetched while somebody watches it and the box
 // only looked (#18697); each part is right by itself, and a figure that is there from the start never shows it.
-it('watches the week an answer is read from while it stands there, and says it when it comes', () => {
+it('watches the week an answer is read from while it stands there, and says it when it comes', async () => {
   const now: Record<string, Known<Results>> = {},
     watchers: Record<string, Set<() => void>> = { '1D': new Set(), '1W': new Set(), '1M': new Set() },
     lives = Object.fromEntries(
@@ -1280,8 +1289,10 @@ it('watches the week an answer is read from while it stands there, and says it w
   box.type('fees 7d');
   expect([said(), watched()]).toEqual([['Loading', undefined], ['1W']]);
   come('1W', { fees: '-4.25', funding: '1.5' });
+  await drawn();
   expect(said()).toEqual(['−4.25 USDC', { to: 'copy', text: '-4.25' }]);
   come('1W', { fees: '-5', funding: '1.5' });
+  await drawn();
   expect([said(), watchers['1W']!.size]).toEqual([['−5.00 USDC', { to: 'copy', text: '-5' }], 1]);
 
   // another line and a closed box let go of it: a read nobody looks at would go on for as long as the page is open
@@ -1445,7 +1456,7 @@ it('on a borrowed desk offers nothing to get ready, and goes back to the page th
 });
 
 // Catches: the selected “star” action turning into “Stop watching” on a live update, then appearing twice after another press.
-it.each(['star', 'unstar'])('keeps the direction of %s through refresh, stale taps and repeated Enter', (verb) => {
+it.each(['star', 'unstar'])('keeps the direction of %s through refresh, stale taps and repeated Enter', async (verb) => {
   const add = verb === 'star',
     before = add ? ['BTC-PERP'] : ['BTC-PERP', ETH.id],
     after = add ? ['BTC-PERP', ETH.id] : ['BTC-PERP'];
@@ -1491,6 +1502,7 @@ it.each(['star', 'unstar'])('keeps the direction of %s through refresh, stale ta
 
   // Another tab reverses the change. A tap on the old status must never trigger the newly available action.
   publish(before);
+  await drawn();
   now += UNSEEN + 1;
   box.run(done);
   expect(set).toHaveBeenCalledTimes(1);
@@ -1578,7 +1590,7 @@ it('keeps the highlighted market through jumps and filtering and dismisses the w
 });
 
 // Catches: a new position moving Enter from the selected alert to a close in the same slot.
-it('keeps the action by identity when a position arrives and clears selection if the action disappears', () => {
+it('keeps the action by identity when a position arrives and clears selection if the action disappears', async () => {
   let changed = () => {};
   vi.stubGlobal('reportError', (e: unknown) => {
     throw e;
@@ -1612,10 +1624,12 @@ it('keeps the action by identity when a position arrives and clears selection if
   choose('alert');
   positions = [partial<Position>({ market: ETH.id, side: 'long', profit: '1', size: '1', entry: '1700', mark: '1800' })];
   changed();
+  await drawn();
   expect(selected()).toBe('alert');
   choose('half');
   positions = [];
   changed();
+  await drawn();
   expect(selected()).toBeUndefined();
   box.menuRun();
   expect(box.read().menu).not.toBeNull();
@@ -1654,5 +1668,54 @@ it('keeps the exact instrument from a spot action when a future is in front', ()
   expect(box.read().rows[0]?.title).toContain('ETH coin');
   box.type('alert ETH-PERP 1700');
   expect(look).toHaveBeenLastCalledWith(expect.objectContaining({ market: future.id }));
+  box.close();
+});
+
+// Catches: one new price running the whole search again for each figure that moved with it, in the middle of whatever somebody was pressing,
+// and a press in the moment before that one look which still takes the row of before.
+it('looks once for one price, however many figures it moves, and a press before that look meets what is true now', async () => {
+  const tell = new Set<() => void>(),
+    moving = <T>(value: () => T): Live<T> => ({
+      read: () => ({ is: 'known', value: value(), at: 0 }),
+      watch: (f) => {
+        // one of its own for each figure, as the real ones have
+        const own = (): void => f();
+        tell.add(own);
+        return () => void tell.delete(own);
+      },
+    }),
+    draft: Draft = { do: 'close', market: ETH.id, share: '0.5', kind: 'market' },
+    review = vi.fn();
+  let held = true;
+  const say = vi.fn<NonNullable<Plug['say']>>(() => ({ draft: held ? draft : null, parts: [], problems: [], next: [] })),
+    box = new Command(
+      { ...plug, say, positions: moving(() => []), orders: moving(() => []), dangers: moving(() => []) },
+      { here: () => ETH.id, open: () => undefined, review },
+    ),
+    price = (): void => {
+      for (const f of tell) f();
+    };
+  box.open();
+  box.type('close half');
+  await drawn();
+  say.mockClear();
+  [...tell][0]!();
+  await drawn();
+  const once = say.mock.calls.length;
+  expect(once).toBeGreaterThan(0);
+  say.mockClear();
+  expect(tell.size).toBeGreaterThanOrEqual(3);
+  price();
+  await drawn();
+  expect(say).toHaveBeenCalledTimes(once);
+
+  const row = box.read().rows[0]!;
+  expect(row.id).toBe('line');
+  held = false;
+  price();
+  box.run(row);
+  expect(review).not.toHaveBeenCalled();
+  held = true;
+  await drawn();
   box.close();
 });
