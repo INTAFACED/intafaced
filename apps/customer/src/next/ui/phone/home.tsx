@@ -7,7 +7,7 @@ import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { opens } from '../../base/opens.ts';
-import { stopAction, stopCap } from '../../base/stop-words.ts';
+import { metNoun, stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
@@ -1451,7 +1451,11 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
               'Unknown'
             )
           ) : projected ? (
-            (projected.ends ?? 'projected')
+            projected.ends ? (
+              metNoun(projected.ends, p?.side)
+            ) : (
+              'projected'
+            )
           ) : p?.share ? (
             <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span>
           ) : (

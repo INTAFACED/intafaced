@@ -8980,6 +8980,7 @@ ui/first/book.tsx
   =project → change
   =put → value
   =row → result
+  =shared → borrowed
   =slide → max#1:min·20 | round#0:left
   =then → add#0:total | add#1:change
   =there → value
