@@ -97,6 +97,7 @@ export class PushChannel extends GatewayChannel {
       ...(message.quiet ? { quiet: message.quiet } : {}),
       ...(message.tag ? { tag: message.tag } : {}),
       ...(message.at ? { at: message.at.getTime() } : {}),
+      ...(message.moment ? { moment: message.moment } : {}),
       calm: !isPushAlwaysKind(message.kind),
       titleKey: message.titleKey,
       bodyKey: message.bodyKey,

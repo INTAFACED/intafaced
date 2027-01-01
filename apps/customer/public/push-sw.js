@@ -64,13 +64,26 @@ function nameOf(notice, href) {
   return market ? { tag: `trade:${market}:${notice.tag}` } : {};
 }
 
+/** A moment as the app writes it: "19:24", and with the day when it isn't today. */
+function hereAt(at) {
+  const then = new Date(at);
+  const clock = `${String(then.getHours()).padStart(2, '0')}:${String(then.getMinutes()).padStart(2, '0')}`;
+  if (then.toDateString() === new Date().toDateString()) return clock;
+  return `${then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${clock}`;
+}
+
+/** A time that the text names with its zone ("1 January 2027 at 11:24 UTC"), in the time of this device. As long as anything is amiss, the words stand. */
+function inOwnTime(body, moment) {
+  if (typeof moment?.text !== 'string' || !moment.text || typeof moment.at !== 'number' || Number.isNaN(new Date(moment.at).getTime()))
+    return body;
+  return body.split(moment.text).join(hereAt(moment.at));
+}
+
 const LATE_MS = 5 * 60_000;
 /** A phone that was off gets its messages once it's back. "4% from a forced close" was true then, so the time stands in front of it. */
 function whenOf(at) {
   if (typeof at !== 'number' || !(Date.now() - at > LATE_MS)) return '';
-  const then = new Date(at);
-  const today = then.toDateString() === new Date().toDateString();
-  return `${then.toLocaleString([], { ...(today ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })} · `;
+  return `${hereAt(at)} · `;
 }
 
 async function show(notice, brand, href) {
@@ -78,7 +91,7 @@ async function show(notice, brand, href) {
   const full = notice.full && typeof notice.full === 'object' && (await showsAmounts()) ? notice.full : notice;
   const title = typeof full.title === 'string' && full.title ? full.title : 'Notification';
   await self.registration.showNotification(title, {
-    body: `${whenOf(notice.at)}${typeof full.body === 'string' ? full.body : ''}`,
+    body: `${whenOf(notice.at)}${typeof full.body === 'string' ? inOwnTime(full.body, notice.moment) : ''}`,
     ...brand,
     ...nameOf(notice, href),
     data: { href },

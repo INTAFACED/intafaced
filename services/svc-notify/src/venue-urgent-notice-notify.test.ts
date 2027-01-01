@@ -854,10 +854,26 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       calm: true,
     });
 
-    // 6. Sign-out removes the push target so subsequent urgent warnings send nothing.
+    // 6. A warning about their protected money brings the moment that it names, for the device to write in its own time.
+    await bus.publish('protocolProtectedAccountWarned', {
+      userId: ALICE,
+      chainId: 84_532,
+      account: '0x00000000000000000000000000000000000A11cE',
+      warning: 'payment_asked',
+      own: true,
+      from: '2027-01-16T08:00:00.000Z',
+      warningKey: 'beta-walk-protected',
+    });
+    expect(delivered[3]?.body).toMatchObject({
+      body: expect.stringContaining('from 16 January 2027 at 08:00 UTC'),
+      moment: { text: '16 January 2027 at 08:00 UTC', at: Date.parse('2027-01-16T08:00:00Z') },
+      data: { href: '/uc/account?kept=protect' },
+    });
+
+    // 7. Sign-out removes the push target so subsequent urgent warnings send nothing.
     expect(await notify.removeTarget(ALICE, 'push')).toBe(true);
     await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:beta-walk:2' }));
-    expect(delivered).toHaveLength(3);
+    expect(delivered).toHaveLength(4);
   });
 });
 

@@ -5042,6 +5042,7 @@ live/you/inbox.ts
   Margin used then: # of → used
   hing that threshold would have required # more margin. → asked
   of #. Higher margin use incre → value
+  ownTime() text#0 → from
 live/you/index.ts
   .before → before
   .most → limit
