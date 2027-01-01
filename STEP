@@ -14,4 +14,7 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await p.getByRole('button', { name: /^Long/ }).last().click(); await p.waitForTimeout(1200); await lp.snap('ticket'); await left(p, 'laptop ticket'); print((await esnames(p)).slice(-30)); print(await p.evaluate(() => document.activeElement?.getAttribute('aria-label')));
+await p.getByRole('button', { name: '$1,000', exact: true }).last().click(); await p.waitForTimeout(800); await lp.snap('ticket-full'); await left(p, 'laptop ticket full');
+print((await esnames(p)).slice(-8));
+await p.getByRole('button', { name: /^(Revisar|Ver)/ }).last().click(); await p.waitForTimeout(2000); await lp.snap('review'); await left(p, 'laptop review'); 
+await p.getByRole('button', { name: /^Permitir trading/ }).last().click(); await p.waitForTimeout(5000); await lp.snap('ready'); await left(p, 'laptop ready'); print((await esnames(p)).slice(-6));
