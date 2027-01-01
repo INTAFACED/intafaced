@@ -1,2 +1,18 @@
+const { spawn } = await import('node:child_process');
 const fs = await import('node:fs');
-print(fs.readFileSync('/tmp/fee.log', 'utf8').replace(/\x1b\[[0-9;]*m/g, '').slice(-6000));
+const env = { ...process.env, ANVIL: `${process.env.RUNNER_TEMP}/anvil` };
+fs.writeFileSync('/tmp/s4.sh', String.raw`cd /home/runner/work/intafaced/intafaced/services/svc-get-paid
+git fetch -q origin main
+try() { echo "== $1"; git diff HEAD --stat | tail -1; npx vitest run test/fee.test.ts 2>&1 | grep -E "^ +(✓|×)|Tests " ; git checkout -q HEAD . ; }
+git checkout -q FETCH_HEAD -- src/watch.ts; try "main as it is"
+sed -i 's/there?.number ?? client.getTransactionCount/client.getTransactionCount/' src/watch.ts; try "the raised one goes behind"
+sed -i 's/if (its?.gives === false) {/if (false) {/' src/watch.ts; try "what offers enough is sent again"
+sed -i 's/for (const one of await places.forsaken(.*$/for (const one of [] as NotedWaiting[])/' src/watch.ts; try "nobody makes way"
+sed -i "s/{ blockTag: 'latest' as const }/{ blockTag: 'pending' as const }/" src/watch.ts; try "gas by the pending state"
+perl -0pi -e 's/await app\.sql\x60INSERT INTO handed.*?asked_at = now\(\)\x60;/void 0;/s' src/watch.ts; try "nothing is written down"
+echo DONE MUTANTS
+npx vitest run 2>&1 | grep -E "✓|×|Tests|Test Files|Error" | tail -90
+echo DONE
+`);
+spawn('bash', ['-c', 'bash /tmp/s4.sh > /tmp/fee.log 2>&1'], { env, detached: true, stdio: 'ignore' }).unref();
+print('started');
