@@ -1,4 +1,6 @@
-const hold = async (re) => { const b = page.getByRole('button', { name: re }).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
+const hold = async (re) => {  const b = page.getByRole('button', { name: re }).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
+t = await open('phone'); page = t.page;
+await t.go('/money'); await page.waitForTimeout(1500);
 await page.getByRole('button', { name: 'To an address' }).click(); await page.waitForTimeout(1500);
 await page.getByPlaceholder('0x…').fill('0x2222222222222222222222222222222222222222');
 await page.locator('input[placeholder="0"]:visible').first().fill('25');
