@@ -83,7 +83,7 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   });
   await fillTicket(page, { market, side: 'long', price: entry, size, stop, target: '2950' });
   const ticket = page.getByRole('form', { name: 'Order for ' + market });
-  await expect(ticket.getByRole('status').filter({ hasText: /target has to be above 3,000/ })).toBeVisible(wait);
+  await expect(ticket.getByRole('status').filter({ hasText: /take profit has to be above 3,000/ })).toBeVisible(wait);
   await expect(theTrade(page).button).toBeDisabled();
   expect(writes).toEqual([]);
   expect(await orders()).toEqual([]);

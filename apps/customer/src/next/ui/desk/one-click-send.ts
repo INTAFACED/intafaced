@@ -125,7 +125,7 @@ export const named = ({ draft: d, preview: v }: Ready, m: Market, at = false): s
   m.base +
   (at ? (atMarket(d) ? ' at market' : ' at ' + shown(d.price, m)) : '');
 export const exitsOf = ({ draft: d, stop }: Ready, m: Market): string =>
-  d.do === 'close' ? '' : (stop ? 'stop ' + shown(stop, m) : 'no stop') + (d.target !== 'none' ? ' · target ' + shown(d.target, m) : '');
+  d.do === 'close' ? '' : (stop ? 'SL ' + shown(stop, m) : 'no stop loss') + (d.target !== 'none' ? ' · TP ' + shown(d.target, m) : '');
 /** What goes with it, before the press: at the market also how far it may go. */
 export const withIt = (one: Ready, m: Market): string =>
   [atMarket(one.draft) ? 'worst ' + shown(one.preview.worst, m) : '', exitsOf(one, m)].filter(Boolean).join(' · ');

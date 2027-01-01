@@ -45,6 +45,7 @@ import {
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { wayOf } from '../our-fee';
 import { noBetter } from '../../base/cents';
+import { exitsOf as exitsShown } from '../../base/exits';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
 import { entriesOf, targetWords, type EntryPart } from './targets';
@@ -282,13 +283,13 @@ const leverageSaid = ({ leverageBps, marginMode }: Omit<NonNullable<Facts['lever
 /** The leverage and the margin an order that opens goes out with, also where it changes neither. `again` holds the order to them. */
 export function leverageWords(f: Facts, { leverage, changes }: ReturnType<typeof leverageFor>): string {
   const goes = changes ? leverage : (positionIn(f) ?? leverage);
-  const its = `Your leverage in ${coinOf(f.market.symbol)}`;
-  return goes ? `${its} ${changes ? 'becomes' : 'stays'} ${leverageSaid(goes)}.` : `${its} can't be read right now.`;
+  const its = `${coinOf(f.market.symbol)} leverage`;
+  return goes ? `${its} ${changes ? 'changes to' : 'stays at'} ${leverageSaid(goes)}.` : `${its} can't be read right now.`;
 }
 const setsLeverage = (step: Step): boolean => step.do === 'act' && step.intent.kind === 'update_leverage';
 const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['leverage']>): Step => ({
   do: 'act',
-  words: `Set your leverage in ${coinOf(f.market.symbol)} to ${leverageSaid({ leverageBps, marginMode })}.`,
+  words: `Set ${coinOf(f.market.symbol)} leverage to ${leverageSaid({ leverageBps, marginMode })}.`,
   intent: { kind: 'update_leverage', symbol: f.market.symbol, leverageBps, marginMode },
   key: keys.leverage(f.owner, f.market.symbol, marginMode, leverageBps, newDraft()),
   gone: [],
@@ -299,18 +300,16 @@ const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['
 function keepsThen(f: Facts, to: NonNullable<Facts['leverage']>): string[] {
   const { many, more } = keepMore(f, to);
   const one = many === 1;
-  const those = `Your ${one ? '' : `${many} `}resting ${coinOf(f.market.symbol)} ${one ? 'order then keeps' : 'orders then keep'}`;
-  if (more === null) return [`${those} another amount aside, and only the exchange knows how much.`];
+  const those = `Margin held for your ${one ? '' : `${many} `}open ${coinOf(f.market.symbol)} ${one ? 'order' : 'orders'}`;
+  if (more === null) return [`${those} changes by an unknown amount.`];
   const said = more > ZERO ? paysCents(more) : getsCents(-more);
-  return said === '0.00' ? [] : [`${those} ${said} ${paidIn(f.market)} ${more > ZERO ? 'more' : 'less'} aside.`];
+  return said === '0.00' ? [] : [`${those} ${more > ZERO ? 'rises' : 'falls'} by ${said} ${paidIn(f.market)}.`];
 }
 
 /** Why less is taken than the margin of an order that waits: the exchange counts the larger side of a market only. */
 export function sharesSaid({ shares }: Pick<Preview, 'shares'>, side: 'buy' | 'sell', quote: string): string[] {
   const said = shares ? getsCents(dec(shares)!) : '0.00';
-  return said === '0.00'
-    ? []
-    : [`${said} ${quote} of its margin is already kept aside for your waiting ${side === 'buy' ? 'sales' : 'purchases'}.`];
+  return said === '0.00' ? [] : [`${said} ${quote} of its margin is already held for your open ${side === 'buy' ? 'sell' : 'buy'} orders.`];
 }
 
 /** What only closes and rests although nothing is open: left over from a position that is gone. It would close a part of the next one. */
@@ -329,7 +328,7 @@ export function goesFirst(
   if (oldIds.length < old.length)
     return {
       refused: 'next.exit_not_ours',
-      words: `An old stop still rests in ${coin} and wasn't set here. Cancel it where you set it, or it would sit on this trade.`,
+      words: `An old stop is still open in ${coin} and wasn't set here. Cancel it where you set it, or it would apply to this trade.`,
     };
   if (old.length > 0)
     steps.push(
@@ -337,8 +336,8 @@ export function goesFirst(
         f,
         oldIds,
         old.every(isExit)
-          ? `The old ${old.length === 1 ? 'stop or target' : 'stops and targets'} in ${coin} ${old.length === 1 ? 'goes' : 'go'} first.`
-          : `${old.length === 1 ? 'An old order that only closes' : `${old.length} old orders that only close`} ${coin} ${old.length === 1 ? 'goes' : 'go'} first.`,
+          ? `The old ${old.length === 1 ? 'stop loss or take profit' : 'stop losses and take profits'} in ${coin} ${old.length === 1 ? 'is' : 'are'} cancelled first.`
+          : `${old.length === 1 ? 'An old reduce-only' : `${old.length} old reduce-only`} ${coin} ${old.length === 1 ? 'order is' : 'orders are'} cancelled first.`,
         true,
       ),
     );
@@ -411,24 +410,24 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   // A stop is no limit: where the price leaps over it, it fills at what is there.
   const leaps = ({ stopReach: reach }: Preview): string =>
     reach?.forced
-      ? `. If the price leaps past it, the exchange closes the trade near ${shown(reach.price)}`
+      ? `. In a price gap the exchange liquidates the trade near ${shown(reach.price)}`
       : reach?.makes?.startsWith('-')
-        ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${paidIn(market)}`
+        ? `. In a price gap it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}: est. loss ${cents(reach.makes).replace('-', '')} ${paidIn(market)}`
         : '';
   // The loss at the price that is shown leads, as in the rows beside it. Whoever typed what they want to risk hears that amount first.
   const byRisk = draft.size.in === 'risk';
-  const inAt = (price: string) => `if the order gets in at ${shown(str(nearStep(dec(price)!, market)))}`;
+  const inAt = (price: string) => `if the order fills at ${shown(str(nearStep(dec(price)!, market)))}`;
   const [leads, beside] = !different
     ? [lost, '']
     : byRisk
-      ? [lost, `, or about ${near.replace('-', '')} ${paidIn(market)} ${inAt(preview.price!)}`]
-      : [near.replace('-', ''), `, or about ${lost} ${paidIn(market)} ${inAt(order.price)}`];
+      ? [lost, `, or ${near.replace('-', '')} ${paidIn(market)} ${inAt(preview.price!)}`]
+      : [near.replace('-', ''), `, or ${lost} ${paidIn(market)} ${inAt(order.price)}`];
   const costs = (made: Preview): string =>
     lost
-      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${leads} ${paidIn(market)}, ${fees}${beside}${leaps(made)}`
+      ? `: est. loss ${preview.effect === 'adds' ? 'on this order ' : ''}${leads} ${paidIn(market)}, ${fees}${beside}${leaps(made)}`
       : '';
   for (const [i, one] of entries.entries()) {
-    const aim = one.part.target === null ? 'no target' : `target ${shown(one.part.target)}`;
+    const aim = one.part.target === null ? 'no take profit' : `take profit ${shown(one.part.target)}`;
     const rung: RungOf = { index: i + 1, of: entries.length, name: `${order.side} ${shown(one.part.size)} ${coin}, ${aim}` };
     steps.push({
       do: 'order',
@@ -453,12 +452,12 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
         trail: { by: later.by, away: later.retracement },
         replaces: plain,
         ofFilled: true,
-        words: `The ${name} follows the price.`,
-        without: `Your ${name} stands at ${shown(lead[1])} and doesn't follow the price.`,
+        words: `The ${name} trails the price.`,
+        without: `Your ${name} is at ${shown(lead[1])} and doesn't trail the price.`,
       },
       {
-        ...cancelStep(f, plain, `The ${name} that left with the order is off: the one that follows stands.`, true),
-        without: `The ${name} at ${shown(lead[1])} that left with the order still stands beside it.`,
+        ...cancelStep(f, plain, `The fixed ${name} sent with the order is cancelled. The trailing one is active.`, true),
+        without: `The fixed ${name} at ${shown(lead[1])} sent with the order is still open beside it.`,
       },
     );
   }
@@ -484,7 +483,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       !draft.trail &&
       !made.cover &&
       made.effect === 'opens' &&
-      made.exits?.stop === stop &&
+      exitsShown(made)?.stop === stop &&
       made.ifStop != null &&
       order.atStop?.afterFees &&
       made.stopReach?.makes != null &&
@@ -497,7 +496,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       ...(made.cover?.why ? [made.cover.why] : []),
       ...targets,
       ...(split
-        ? [`The exchange gets ${entries.length} orders, each with its own ${stop ? `${guard} and target` : 'target'}, and holds them all.`]
+        ? [`Placed as ${entries.length} orders at the exchange, each with its own ${stop ? `${guard} and take profit` : 'take profit'}.`]
         : []),
       ...sharesSaid(made, order.side, paidIn(market)),
       ...sets,
@@ -583,25 +582,25 @@ const whenWords = (
 ): string => {
   const buys = side === 'buy';
   const how = type === 'market' ? `at market, at no ${buys ? 'more' : 'less'} than ${shown(price)}` : `at ${shown(price)} or better`;
-  return `Once the price ${buys ? 'rises' : 'falls'} to ${shown(when)}: ${buys ? 'buy' : 'sell'} ${shown(size)} ${coin} ${how}. The exchange holds it and it goes by itself, also with this page closed.`;
+  return `${buys ? 'Buy' : 'Sell'} ${shown(size)} ${coin} ${how}, once the mark price ${buys ? 'rises' : 'falls'} to ${shown(when)}. The exchange holds the order, also with this page closed.`;
 };
 const setsOnFill = (exits: readonly ExitLeg[], side: Side): string => {
-  const names = exits.map(([role]) => (role === 'stop_loss' ? stopNoun(side) : 'target'));
-  return `We set the ${names.join(' and the ')} the moment it fills.`;
+  const names = exits.map(([role]) => nameOf(role, side));
+  return `INTAFACED places the ${names.join(' and ')} once it fills.`;
 };
 
 /** What stands behind an order that brings no stop of its own: nothing, or the stops of the position it adds to. */
 function bareWords({ stops, ifStop }: Preview, coin: string, rests: boolean, quote: string, side: Side): string {
   const [closes, of] = [dec(stops?.covers) ?? ZERO, dec(stops?.of) ?? ZERO];
   const guard = stopNoun(side);
-  if (closes <= ZERO) return `It has no ${guard}.`;
+  if (closes <= ZERO) return `No ${guard}.`;
   const what = closes < of ? 'what they close' : 'the whole trade';
   const makes = ifStop
     ? [
-        `If they fire, ${what} ${ifStop.startsWith('-') ? 'loses' : 'makes'} about ${cents(ifStop).replace('-', '')} ${quote}, fees included.`,
+        `If they trigger, ${what} ${ifStop.startsWith('-') ? 'loses' : 'makes'} about ${cents(ifStop).replace('-', '')} ${quote}, fees included.`,
       ]
     : [];
-  return [`It brings no ${guard} of its own.`, coverWords({ closes, of }, coin, rests, 'it fills', side), ...makes].join(' ');
+  return [`No ${guard} on this order.`, coverWords({ closes, of }, coin, rests, 'it fills', side), ...makes].join(' ');
 }
 
 export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Planned {
@@ -640,16 +639,14 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     close,
     // While it rests, `exits` is what stands on the whole trade now: the same figure the review writes below this sentence.
     ...(rests
-      ? [`Nothing closes until the price gets there${preview.exits?.stop ? `, and your ${stopNoun(position.side)} stays as it is` : ''}.`]
+      ? [`Nothing closes until the limit fills.${preview.exits?.stop ? ` Your ${stopNoun(position.side)} is unchanged.` : ''}`]
       : []),
-    `At ${rests ? 'that price' : 'the price now'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${paidIn(market)}, ${fees}.`,
+    `At ${rests ? 'that price' : 'the current price'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${paidIn(market)}, ${fees}.`,
     ...then.map((one) => `Once it has closed: ${sayExit(one, position).replace(/^./, (first) => first.toLowerCase())}`),
     ...sayGone(order.moves, position.side),
     ...(shares ? [sayShares(shares, coin)] : []),
     ...(preview.removes?.length
-      ? [
-          `Its ${preview.removes.map((r) => (r === 'stop' ? stopNoun(position.side) : r)).join(' and ')} ${preview.removes.length > 1 ? 'go' : 'goes'} with it.`,
-        ]
+      ? [`Closing cancels the ${preview.removes.map((r) => (r === 'stop' ? stopNoun(position.side) : 'take profit')).join(' and ')}.`]
       : []),
     ...(resting > 0
       ? [
@@ -740,7 +737,7 @@ export const namesOf = (orders: readonly VenueOrder[]): readonly string[] => {
 const stuck = (one: ExitChange) =>
   one.kind === 'move' ? one.order.venueClientOrderId === null : one.kind === 'drop' && namesOf([one.order]).length === 0;
 const notOurs = (coin: string) =>
-  no('next.exit_not_ours', `One of the stops on ${coin} wasn't set here, so it can't be moved here. Take it off and set a new one.`);
+  no('next.exit_not_ours', `One ${coin} stop wasn't set here and can't be moved here. Remove it and set a new one.`);
 
 const nameOf = (role: ExitLeg[0], side?: Side) => (role === 'stop_loss' ? stopNoun(side) : 'take profit');
 /** An old one that goes because another stands in its place: that is one change, not two. */
@@ -753,11 +750,11 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
     return `Move take profit for ${coin} ${position.side} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'move') return `Move ${what} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'place' && one.trail)
-    return `Set ${what} to follow the price, for ${one.size === undefined ? 'all' : shown(one.size)} of it. It begins at ${shown(one.at)}. ${trailWords(one.trail, position.side, coin)}`;
+    return `Trail ${what}, for ${one.size === undefined ? 'all' : shown(one.size)} of it, starting at ${shown(one.at)}. ${trailWords(one.trail, position.side, coin)}`;
   if (one.kind === 'place' && one.size !== undefined)
     return `Set ${one.role === 'stop_loss' ? `a ${stopNoun(position.side)}` : 'take profit'} on ${shown(one.size)} of your ${shown(position.size)} ${coin} ${position.side} at a mark price of ${shown(one.at)}.`;
   if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
-  return `Take the ${nameOf(one.role, position.side)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
+  return `Remove the ${nameOf(one.role, position.side)} at ${shown(one.order.trigger!.price)} from your ${coin} ${position.side}.`;
 }
 const andOf = (all: readonly string[]): string => (all.length > 2 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join(' and '));
 /** Every old one that goes is named, so that nobody finds out afterwards. */
@@ -773,7 +770,7 @@ function sayGone(all: readonly ExitChange[], side?: Side): string[] {
     // Whoever takes a fixed price for one that followed reads that it stays there now.
     const stays = gone.some(trailOf) && !all.some((one) => one.kind === 'place' && one.role === role && one.trail);
     return [
-      ...(stays ? [`Your ${nameOf(role, side)} no longer follows the price.`] : []),
+      ...(stays ? [`Your ${nameOf(role, side)} no longer trails the price.`] : []),
       `After that the ${name} at ${andOf(where)} ${are} cancelled.`,
     ];
   });
@@ -781,8 +778,8 @@ function sayGone(all: readonly ExitChange[], side?: Side): string[] {
 /** What becomes of several targets when a part of the trade closes. */
 const sayShares = ({ aims, parts }: KeptShares, coin: string): string =>
   aims.length === 1
-    ? `Your target keeps its share: ${shown(parts[0]!)} ${coin} at ${shown(aims[0]!.at)}.`
-    : `Your targets keep their shares: ${andOf(aims.map(({ at }, i) => `${shown(parts[i]!)} ${coin} at ${shown(at)}`))}.`;
+    ? `Your take profit keeps its share: ${shown(parts[0]!)} ${coin} at ${shown(aims[0]!.at)}.`
+    : `Your take profits keep their shares: ${andOf(aims.map(({ at }, i) => `${shown(parts[i]!)} ${coin} at ${shown(at)}`))}.`;
 /** The new ones stand before the old ones go. Each says what is true when it doesn't go out. */
 function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePosition, f: Facts): Step[] {
   const coin = coinOf(f.market.symbol);
@@ -793,8 +790,13 @@ function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePositio
     const several = some.length > 1;
     const where = `at ${andOf(some.map((one) => shown(one.trigger!.price)))}`;
     return {
-      ...cancelStep(f, namesOf(some), `The old ${several ? 'targets' : 'target'} ${where} ${several ? 'are' : 'is'} cancelled.`, false),
-      without: `Your ${several ? 'targets' : 'target'} from before, ${where}, ${several ? 'stay' : 'stays'}.`,
+      ...cancelStep(
+        f,
+        namesOf(some),
+        `The old ${several ? 'take profits' : 'take profit'} ${where} ${several ? 'are' : 'is'} cancelled.`,
+        false,
+      ),
+      without: `Your old ${several ? 'take profits' : 'take profit'} ${where} ${several ? 'are' : 'is'} still open.`,
     };
   });
   return [
@@ -985,7 +987,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const rests = f.setsNone ? found.map((one) => ({ ...one, exits: one.exits.filter(({ back }) => back <= ZERO) })) : found;
   const lost =
     f.setsNone && found.some(({ exits }) => exits.some(({ back }) => back > ZERO))
-      ? ['If its stop or target ends with the order, no new one can be set for the part that filled. You can close that part.']
+      ? ['If its stop loss or take profit is cancelled with the order, the filled part can’t get a new one. You can close that part.']
       : [];
   const keeps = [...rests.flatMap(amongWords), ...lost];
   const attached = attachedEndedWords(f, wanted, rests);
@@ -993,19 +995,19 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const bareWaiting = waitingExitParentWords(wanted, others, coin);
   /** What our service was to set once an entry that waits for its price fills. It ends with that entry. */
   const unset = wanted.length === 1 && waitsToEnter(wanted[0]!) ? exitsOnceIn(f.owed ?? [], wanted[0]!.venueClientOrderId ?? '') : [];
-  const single = `${coin} ${isExit(wanted[0]!) ? kindOf(wanted[0]!.trigger!.role) : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}`;
+  const single = `${coin} ${isExit(wanted[0]!) ? (kindOf(wanted[0]!.trigger!.role) === 'stop' ? 'stop loss' : 'take profit') : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}`;
   /** What else follows from it: said in the review, and again once it is done. */
   const follows = [
     ...attached,
     ...(unset.length > 0
       ? [
-          `Its ${unset.map((one) => `${nameOf(one.kind, wanted[0]!.side === 'buy' ? 'long' : 'short')} at ${shown(one.triggerPrice)}`).join(' and ')} ${unset.length > 1 ? 'go' : 'goes'} with it.`,
+          `Its ${unset.map((one) => `${nameOf(one.kind, wanted[0]!.side === 'buy' ? 'long' : 'short')} at ${shown(one.triggerPrice)}`).join(' and ')} ${unset.length > 1 ? 'are' : 'is'} cancelled too.`,
         ]
       : []),
     ...bareWaiting,
     ...(draft.orders === 'all' && position && left.length > 0
       ? [
-          `The ${left.map((k) => (k === 'stop' ? stopNoun(position.side) : k)).join(' and ')} on your position ${left.length > 1 ? 'stay' : 'stays'}.`,
+          `The ${left.map((k) => (k === 'stop' ? stopNoun(position.side) : 'take profit')).join(' and ')} on your position ${left.length > 1 ? 'stay' : 'stays'}.`,
         ]
       : []),
     ...(removes.includes('stop')

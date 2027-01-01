@@ -23,7 +23,7 @@ export interface BankPrice {
 /** What a shop gives them for the first bill they ever pay there. Cents. */
 export interface FirstBill {
  cents:string;
- /** `waiting`: theirs from `atMs` on. `came`: in their Spending since then. `none`: the sale went back, and this with it. `owed`: the shop couldn't give it yet. */
+ /** `waiting`: theirs from `atMs` on. `came`: back with them since then. `none`: the sale went back, and this with it. `owed`: the shop couldn't give it yet. */
  state:'waiting'|'came'|'none'|'owed';
  atMs:string|null;
 }
@@ -58,6 +58,14 @@ export interface BankPlan extends BankPrice,Repeat {
  /** The cents they read would come back to them. Changed meanwhile, nothing is paid. */
  back?:string;
 }
+/** What stood on the page beside the price, when a shop is paid straight from their own wallet. */
+export interface WalletRead {
+ shop:string;
+ /** Cents of the price that stay with us. */
+ ours:string;
+ /** The address of whoever pays the shop, as the price named it. */
+ partner:string;
+}
 export interface BankOrder extends BankPrice,Repeat {
  wait?:BillWait|undefined;
  id:string;
@@ -69,6 +77,8 @@ export interface BankOrder extends BankPrice,Repeat {
  billLabel?:string|undefined;
  /** The shop that was paid at its till. */
  shop?:string|undefined;
+ /** It went straight from their own wallet, and Spending never had it. */
+ fromWallet?:true|undefined;
  /** Cents that came back after it was paid. */
  backCents?:string|undefined;
  /** At a till: cents of `debit` that stayed with us. */
@@ -140,8 +150,10 @@ receive():Promise<Receiving>;
  home():Promise<BankHome|null>;
  save(details:Destination&{id:string;name:string}):Promise<{match:'exact'|'different'|'unknown';id:string|null}>;
  /** At a shop `ours` are the cents of it that stay with us, and `free` what is left this month without them for somebody who trades here. */
- quote(payee:string,minor:string,shopCode?:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;ours?:string|undefined;free?:string|undefined;back?:{cents:string;atMs:string}|undefined}|undefined}>;
+ quote(payee:string,minor:string,shopCode?:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;wallet?:string|undefined;ours?:string|undefined;free?:string|undefined;back?:{cents:string;atMs:string}|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
+ /** A shop, paid straight from their own wallet: it signs once, and the dollars wait in our contract until the shop has its rupiah. Done as soon as it is signed. */
+ fromWallet(plan:BankPlan,read:WalletRead):Promise<void>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;
  orders():Promise<BankOrder[]>;

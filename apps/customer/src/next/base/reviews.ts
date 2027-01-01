@@ -173,7 +173,7 @@ export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } 
         ? 'Your positions can’t be read right now. They stay as they are.'
         : positions.length > 0 && staysOpen(positions, names),
       waitsSay(runsOf(x.ideas), moment(until, now)),
-      'Stops and targets stay, and you can always close.',
+      'Stop losses and take profits stay, and you can always close.',
       'It can’t be made shorter. It covers this desk only, not the exchange’s own page.',
     ].filter((one): one is string => Boolean(one)),
   };
@@ -309,10 +309,10 @@ export function limitSays(x: LimitNow): string[] {
   if (most === null) return ['There is no limit on a day any more.'];
   const stays = `Open positions, fees and funding count. ${
     x.ideas === undefined
-      ? 'Stops and targets'
+      ? 'Stop losses and take profits'
       : !Array.isArray(x.ideas) || runsOf(x.ideas).length > 0
-        ? 'The stops and targets of your own trades'
-        : 'Stops and targets'
+        ? 'Stop losses and take profits on your own trades'
+        : 'Stop losses and take profits'
   } stay, and you can always close.`;
   if (x.tomorrow)
     return [

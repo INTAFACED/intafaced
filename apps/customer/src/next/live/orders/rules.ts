@@ -248,7 +248,7 @@ export function leverageFor(
   if (draft.leverage !== undefined && !/^[1-9]\d{0,3}$/.test(draft.leverage))
     return no('next.leverage_whole', 'Leverage is a whole number, 1 or more.');
   const leverageBps = draft.leverage === undefined ? now?.leverageBps : Number(draft.leverage) * 10_000;
-  if (leverageBps === undefined) return no('next.leverage_unread', `The leverage in ${coin} can't be read right now. Pick one yourself.`);
+  if (leverageBps === undefined) return no('next.leverage_unread', `${coin} leverage can't be read right now. Set it yourself.`);
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
     return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}×.`);
   if (draft.marginMode && !market.marginModes.includes(draft.marginMode))
@@ -297,7 +297,7 @@ export function heldTooMuch(f: Facts, to: NonNullable<Facts['leverage']>): [code
   const lacks = `${shown(centsUp(str(-then)))} ${paidIn(f.market)} more than you have free`;
   return [
     'next.leverage_short',
-    `At ${to.leverageBps / 10_000}× what already waits in ${coin} needs ${lacks}. Cancel some of it first, or pick a higher leverage.`,
+    `At ${to.leverageBps / 10_000}× your open ${coin} orders need ${lacks}. Cancel some first, or use higher leverage.`,
   ];
 }
 
@@ -424,9 +424,13 @@ function whenWrong(asked: Open, { market, status }: Facts): Found | null {
   if (asked.lasts !== undefined && asked.lasts !== 'rests')
     return no('price', 'next.not_here', 'A stop entry stays until it fires or you cancel it.');
   if (asked.trail)
-    return no('stop', 'next.when_stop_fixed', 'Set the stop as a price for now. It can follow the price once the order has filled.');
+    return no('stop', 'next.when_stop_fixed', 'Set a fixed stop loss first. It can trail the price once the order has filled.');
   if (inParts(aimsOf(asked)))
-    return no('target', 'next.when_one_target', 'Set one target for all of it for now. You can split it once the order has filled.');
+    return no(
+      'target',
+      'next.when_one_target',
+      'Set one take profit for the whole order first. You can split it once the order has filled.',
+    );
   if ((asked.stop !== 'none' || aimsOf(asked).length > 0) && status.exitsOnTriggerEntry !== true)
     return no('stop', 'next.stop_not_together', "Nobody could set this order's stop once it fills, so it isn't sent.");
   return null;
@@ -753,11 +757,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     }
   }
   if (draft.trail && later && status.trailsStopsAlone === true)
-    stops(
-      'stop',
-      'next.trail_once_open',
-      'The exchange lets a stop follow the price once the trade is open. Set it as a price, or trade at market.',
-    );
+    stops('stop', 'next.trail_once_open', 'A stop can trail the price only once the trade is open. Set a fixed price, or trade at market.');
   if (exits.length > 0 && draft.when === undefined && !signsExitsWithEntry({ status, market }, false, exits))
     stops(
       'stop',
@@ -786,7 +786,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       'stop',
       f.feeAllowed === false ? 'stops and fee' : 'stops',
       'next.stops_not_allowed',
-      `${draft.when === undefined ? 'A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.' : 'It can fill while you are away. Allow INTAFACED to set your stop the moment it does.'}${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
+      `${draft.when === undefined ? 'A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.' : 'This order can fill while you are away. Allow INTAFACED to place the stop loss once it does.'}${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
     );
   if (f.feeAllowed === null) problems.push(feeUnread(f));
   else if (!f.feeAllowed && !asksStops) asks('account', 'fee', 'next.fee_not_allowed', feeFirst(status).words);
@@ -1129,7 +1129,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     stops(
       'size',
       'next.whole_close_taken',
-      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move take profit instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
+      `Your stop loss and take profit already close all of your ${coin}, so a limit close for all of it can’t be added. ${rests ? 'Move take profit instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
     );
   const small = underSmallestOrder(market, { size, markPrice: limit ? price : position.markPrice });
   if (small && !(whole && !limit))
@@ -1631,7 +1631,7 @@ type Changes = Placed<{ readonly changes: ExitChange[] }>;
 function exitWrong(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: string): Extract<Changes, { ok: false }> | null {
   const { market } = f;
   const coin = coinOf(market.symbol);
-  const name = role === 'stop_loss' ? 'stop' : 'target';
+  const name = role === 'stop_loss' ? 'stop loss' : 'take profit';
   const mark = market.mark.known ? market.mark.value : null;
   const entry = position.side === 'long' ? 'buy' : 'sell';
   const liquidation = position.liquidationPrice.known ? position.liquidationPrice.value : null;
@@ -1658,7 +1658,11 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], { at: want
       ? now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0)
       : now.filter((one) => nameIs(one, of));
   if (of !== undefined && all.length === 0)
-    return { ok: false, code: 'next.no_such_order', words: `That ${role === 'stop_loss' ? 'stop' : 'target'} is no longer there.` };
+    return {
+      ok: false,
+      code: 'next.no_such_order',
+      words: `That ${role === 'stop_loss' ? 'stop loss' : 'take profit'} is no longer open.`,
+    };
   const there = (one: VenueOrder) => sameTrail(trailOf(one), trail) && (trail !== undefined || canonical(one.trigger!.price) === at);
   const whole = all.find(there) ?? all[0];
   const others = of === undefined ? now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const) : [];

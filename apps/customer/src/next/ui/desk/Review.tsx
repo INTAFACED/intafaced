@@ -147,14 +147,14 @@ const names: Record<Draft['do'], string> = {
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
 function exitsOf({ market, stop, target, trail, targets }: Extract<Draft, { do: 'protect' }>) {
   const coin = base(market);
-  if (targets && stop === 'keep') return `Set ${coin} targets`;
-  if (trail && target === 'keep') return `Let ${coin} stop follow by ${trailShown(trail)}`;
+  if (targets && stop === 'keep') return `Set ${coin} take profits`;
+  if (trail && target === 'keep') return `Set ${coin} trailing stop ${trailShown(trail)}`;
   const at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
     one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
   if (target === 'keep') return one('stop', stop);
-  if (stop === 'keep') return one('target', target);
-  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
-  return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
+  if (stop === 'keep') return one('take profit', target);
+  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop loss and take profit`;
+  return stop === 'none' ? `Remove ${coin} stop loss, set take profit` : `Remove ${coin} take profit, set stop loss`;
 }
 /** Keep the instrument type in both the heading and the last action, even when the ticker is identical. */
 const sortOf = (d: Draft, markets: readonly Market[] | undefined): string => {
@@ -1392,7 +1392,7 @@ function Receipt({
             </p>
           )}
           {pos && d.do === 'open' && d.targets && severalOf(pos, 'target') === d.targets.length && (
-            <Pair name="Targets">
+            <Pair name="Take profits">
               <span className="pos">{d.targets.length} · Active</span>
             </Pair>
           )}
@@ -2547,7 +2547,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
               onPointerEnter={TargetRow.near}
               onClick={() => targets.more(target)}
             >
-              + Another target
+              + Add take profit
             </button>
             {targets.fields.length > 0 && <TargetsLeft targets={targets} />}
           </div>

@@ -427,7 +427,7 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
     // If a portfolio group (with no single named target market) was targeted ("put a take profit on my winners", "kill the stops on my losers",
     // "cut the targets on my winners"), refuse explicitly here so it can NEVER prepare a market close OR fall through to `here`!
     if (!hasNamedMarketGuard && ((isProtection && hasPortfolioGroup) || (isOrderOp && hasSpecificGroup))) {
-      return stopResult('stop', 'Stops, targets, and orders are set one market at a time.');
+      return stopResult('stop', 'Stop losses, take profits and orders are set one market at a time.');
     }
     return null;
   }
@@ -1350,7 +1350,7 @@ export function resolveHistoryTrade(
     /\b(?:target|tp|take\s+profit|ziel)\b/.test(low) &&
     !/\b(?:no|ohne|kein\w*|same|gleiche\w*|keep|leave)\s+(?:target|tp|take\s+profit|ziel)\b/.test(low);
   if (mentionsTarget && !targetMatch) {
-    return stopResult('stop', 'At which exact target price?');
+    return stopResult('stop', 'At which take profit price?');
   }
   const targetClause = targetMatch ? `target ${targetMatch[1]}` : '';
 

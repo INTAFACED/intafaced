@@ -178,7 +178,7 @@ export function planChange(draft: Change, f: Facts): Planned {
             : []),
         ...(legs.length > 0
           ? [
-              `Its ${legs.map(([kind, trigger]) => `${kind === 'stop_loss' ? 'stop' : 'target'} at ${shown(trigger)}`).join(' and ')} ${legs.length > 1 ? 'come' : 'comes'} along.`,
+              `Its ${legs.map(([kind, trigger]) => `${kind === 'stop_loss' ? 'stop loss' : 'take profit'} at ${shown(trigger)}`).join(' and ')} ${legs.length > 1 ? 'stay' : 'stays'} with it.`,
             ]
           : []),
         'The old order is cancelled first, then the new one is placed.',
