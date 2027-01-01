@@ -1,15 +1,11 @@
 const q = o2.page, who = o.who;
 const body = async (n = 450) => `${q.url().replace(kit.PUBLIC, '')} :: ${await sq(q, n)}`;
-// reload in the middle of the second step
-await q.reload(); await kit.settlePage(q); print('RELOAD MID', await body(250));
-const pw = async () => { await at2(q, '/login?redirect=/home'); await press(q, 'Password'); await q.getByLabel('Email, phone or handle', { exact: true }).fill(who.email); await q.getByLabel('Password', { exact: true }).fill(who.password); await press(q, 'Sign in'); await kit.wait(2500); };
-await pw(); await press(q, 'Authenticator'); await kit.wait(600); print('AUTH STEP', await body(), (await kit.pressable(q)));
-const f = () => q.locator('[role=dialog] input').filter({ visible: true }).first();
-await f().fill('000000'); await kit.wait(2500); print('WRONG', await body(350));
-await pw().catch(() => {}); await press(q, 'Recovery code'); await kit.wait(600); await f().fill('aaaa-bbbb-cccc'); await press(q, /^(Sign in|Go on|Continue|Confirm)/, false).catch((e) => print(kit.why(e), 'x')); await kit.wait(2000); print('BAD RECOVERY', await body(350)); print(await kit.pressable(q));
-await f().fill(codes[0]); await press(q, /^(Sign in|Go on|Continue|Confirm)/, false).catch(() => {}); await kit.wait(3500); print('GOOD RECOVERY', await body(200));
-await q.context().clearCookies(); await pw(); await press(q, 'Recovery code'); await f().fill(codes[0]); await press(q, /^(Sign in|Go on|Continue|Confirm)/, false).catch(() => {}); await kit.wait(3000); print('SAME RECOVERY AGAIN', await body(300));
-await pw(); await press(q, 'Authenticator'); await f().fill(totp(secret, 0)); await kit.wait(3500); print('AUTHENTICATOR', await body(200));
-// mail code + second step
-await q.context().clearCookies(); await at2(q, '/login?redirect=/home'); await q.getByLabel('Email, phone or handle', { exact: true }).fill(who.email); await press(q, 'Send code'); await kit.wait(1500); await q.getByLabel('6-digit code', { exact: true }).fill(await o2.mailedCode(who.email, 'login-code')); await kit.wait(3000); print('MAIL CODE THEN', await body(300));
-print('MAILS', purposes(who.email));
+// lost authenticator
+await q.context().clearCookies(); await at2(q, '/login'); await press(q, 'Can’t get in?'); await kit.wait(500); print('HELP', await body()); await press(q, /^My authenticator/, false); await kit.wait(700); print('LOST', await body(900)); await o2.snap('lost-auth');
+await q.getByLabel('Email or handle', { exact: true }).fill(who.email); await q.getByLabel('Password', { exact: true }).fill('wrong-one-123456'); await press(q, 'Send code'); await kit.wait(2000); print('LOST WRONG PW', await body(900));
+await q.getByLabel('Password', { exact: true }).fill(who.password); await press(q, 'Send code'); await kit.wait(2500); print('LOST CODE', await body());
+const c = await o2.mailedCode(who.email, 'mfa-reset-code').catch((e) => print(kit.why(e))); if (c) { await q.getByLabel('6-digit code', { exact: true }).fill(c); await press(q, 'Start waiting period'); await kit.wait(2500); print('WAITS', await body(600)); await o2.snap('reset-waits'); }
+// what the owner's own laptop says
+await at2(o.page, '/uc/account'); print('OWNER SEES', await sq(o.page, 500)); await o.snap('reset-owner');
+await act(o, 'Stop it', true); await kit.wait(1000); print('STOP', await side(o.page)); 
+await act(o, 'Stop it', true).catch(() => {}); await kit.wait(2000); print('STOPPED', await side(o.page), await sq(o.page, 200)); print('MAILS', purposes(who.email));
