@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","A green check: 'BTC long is open', filled. 'Stop loss covers all 0.00202 BTC, at 47,634' - I think that means the stop is on. The stop line on the chart is dotted now instead of solid, does that mean something? And again the old page numbers shine through this box, /bin/zsh.0625 and /bin/zsh.45 next to my numbers, hard to read. I think I'm done."]);
+await globalThis.nc.do(print, ["report"]);
