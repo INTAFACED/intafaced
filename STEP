@@ -1,5 +1,5 @@
 const o={};
-const read = async()=> { const s=await (await page.request.get(new URL('/api/savings/v1/overview', page.url()).href)).json().catch(()=>null); return s && [s.free, s.savings?.putIn, s.savings?.takenOut, s.savings?.earned, s.state]; };
+const read = async()=> page.evaluate(async()=>{ const s=await (await fetch('/api/savings/v1/overview',{credentials:'include'})).json().catch(()=>null); return s && [s.free, s.savings?.putIn, s.savings?.takenOut, s.savings?.earned, s.state, s.error?.message]; });
 const avail = async()=> (await page.locator('body').innerText()).match(/Available in wallet\n\$[\d,.]+/)?.[0];
 o.before=[await avail(), await read()];
 await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(20000);
