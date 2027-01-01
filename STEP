@@ -1,14 +1,4 @@
-globalThis.W = globalThis.W ?? await import(process.cwd() + '/tooling/life/world.mjs');
-globalThis.openSpending = async (one, name, usd) => { const p = W.person(one, name); await one.page.goto(new URL('/money', page.url()).href); for (let i = 0; i < 40 && !p.id; i++) await kit.wait(400); await W.tool('/set', { owner: p.id, custody: 'off' }); for (let i = 0; i < 40 && (await W.tool('/standing', { owner: p.id, open: true })).status !== 200; i++) await kit.wait(500); const f = await W.tool('/fund', { owner: p.id, fundId: 'walk:' + name, assetId: 'USDC', amount: usd }); print(name, !!p.id, f.status); };
-await openSpending(t, 'seller', '1');
-globalThis.words = (p) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
-globalThis.until = async (p, re, n = 50) => { for (let i = 0; i < n && !re.test(await words(p)); i++) await kit.wait(400); return re.test(await words(p)); };
-await page.goto(new URL('/my/till', page.url()).href);
-print('TOGGLE', await until(page, /Rupiah/)); await kit.wait(500); await t.snap('1-till-dollars');
-await page.getByRole('radio', { name: 'Rupiah' }).click();
-await page.getByLabel('Amount in rupiah').fill('45.000');
-await page.getByPlaceholder('Optional').fill('Kopi susu');
-await kit.wait(600); print('TYPED', page.url(), (await words(page)).slice(0, 500)); await t.snap('2-till-rupiah');
-await page.getByRole('button', { name: /^Show code for/ }).click();
-print('WAITS', await until(page, /Waiting for payment/));
-await kit.wait(600); print('CODE', page.url(), (await words(page)).slice(0, 600)); await t.snap('3-till-code');
+globalThis.two = kit.freshTester(); globalThis.b = await kit.openTester({ size: 'phone', shotName: (x) => `buyer-${x}.webp` });
+await kit.signUp(b, two); const got = await kit.getFunded(b); print('BUYER', JSON.stringify(got).slice(0, 200));
+print((await words(b.page)).slice(0, 400));
+await openSpending(b, 'buyer', '100');
