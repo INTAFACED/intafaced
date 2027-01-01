@@ -1958,6 +1958,27 @@ describe('a link', () => {
       stop();
     }
   });
+  // Catches: a press that never ends because a part of the app didn't load, as after a new version, and one that says so although it went out.
+  it('says that a press did nothing when a part of the app doesn’t load, and the next one collects', async () => {
+    const stop = open('sam').stop,
+      s = stand((c) => (c.path.endsWith('/collect') ? { ok: true, data: { ...linkForMe, state: 'leaving' } } : null)),
+      collected = () => s.calls.filter((c) => c.path.endsWith('/collect'));
+    try {
+      s.came.set({ link: linkForMe, claim: claimTypedData(at, `0x${'cd'.repeat(32)}`, ME) });
+      vi.doMock('viem/accounts', () => {
+        throw new Error('TEST: the file is gone');
+      });
+      expect(await s.pay.collect()).toMatchObject({ result: 'refused', code: 'next.not_loaded' });
+      expect(collected()).toHaveLength(0);
+      vi.doUnmock('viem/accounts');
+      expect((await s.pay.collect()).result).toBe('accepted');
+      expect(collected()).toHaveLength(1);
+    } finally {
+      vi.doUnmock('viem/accounts');
+      forgetLink();
+      stop();
+    }
+  });
   // Catches: "you collected it" to whoever came second, whose wallet got nothing.
   it('says that it was collected only to whoever has the money, also when the answer was lost', async () => {
     const stop = open('sam').stop,

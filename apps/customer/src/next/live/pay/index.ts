@@ -168,6 +168,7 @@ interface Sealed {
   going: Promise<PayOutcome> | null;
 }
 const no = (refused: string, words: string): Refused => ({ refused, words });
+const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so this press did nothing. Reload the page and try again.');
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 
@@ -1316,7 +1317,15 @@ export function createPay(deps: PayDeps): Pay {
   /** The link that they pressed for here. */
   const pressed = cell<{ user: string; is: string } | null>({ is: 'known', value: null, at: 0 });
   let collecting: Promise<PayOutcome> | null = null;
+  /** The code of the link whose yes went out with this press. Until then a part that doesn't load, as after a new version, has done nothing. */
+  let wentOut: string | null = null;
+  const notCertain = (code: string): PayOutcome => ({
+    result: 'unanswered',
+    item: code,
+    words: 'Not certain yet whether it got through. This page asks again by itself.',
+  });
   async function collectNow(): Promise<PayOutcome> {
+    wentOut = null;
     const link = cameLink.read(),
       user = userId.read();
     if (!link || user === null) return refuse(no('next.gone', 'There is no link open here.'));
@@ -1333,6 +1342,7 @@ export function createPay(deps: PayDeps): Pay {
     const signature = await signClaim(link.secret, claim);
     if (userId.read() !== user) return refuse(OTHER);
     pressed.set({ is: 'known', value: { user, is: link.code }, at: Date.now() });
+    wentOut = link.code;
     const answer = await post(linkSchema, `/v1/links/${link.code}/collect`, { signature });
     if (answer.ok || lost(answer)) {
       deps.again(`next-people-pay-link:${key}`);
@@ -1350,7 +1360,7 @@ export function createPay(deps: PayDeps): Pay {
         // Somebody else has it, or it went back. While it is open or nobody can say, theirs may still be on its way.
         if (l.state === 'collected' || l.state === 'leaving' || isBack(l)) return refuse(no('personal_pay.link_not_open', cameWords(l)!));
       }
-      return { result: 'unanswered', item: link.code, words: 'Not certain yet whether it got through. This page asks again by itself.' };
+      return notCertain(link.code);
     }
     return refuse(refusalOf(answer));
   }
@@ -1376,7 +1386,10 @@ export function createPay(deps: PayDeps): Pay {
     ask,
     act,
     came,
-    collect: () => (collecting ??= collectNow().finally(() => (collecting = null))),
+    collect: () =>
+      (collecting ??= collectNow()
+        .catch(() => (wentOut === null ? refuse(UNCOLLECTED) : notCertain(wentOut)))
+        .finally(() => (collecting = null))),
     forget: forgetLink,
     shown: letLinkGo,
   };
