@@ -1,4 +1,7 @@
-await kit.clock('2027-01-01T11:01:00Z');
-await page.waitForTimeout(90000);
-await t.snap('m-after-hour');
-return { msgs: kit.phone().slice(n2).map(m=>[m.kind, m.title, m.body.replace(/^TEST[^.]*\. /,''), m.href]), }
+await page.getByRole('button',{name:/^ETH 2,4/}).first().click(); await page.waitForTimeout(6000);
+const out=[];
+for (const x of [542,536,530,524,518]) { await page.mouse.move(x, 400); await page.waitForTimeout(500); const s = await page.locator('body').innerText(); const m = s.match(/RSI 14\s*\n?\s*([\d.]+)/); const c = s.match(/\bC\s*\n?\s*(2,[\d.,]+|3,[\d.,]+)/); out.push([x, m&&m[1], c&&c[1]]); }
+await page.mouse.move(530,400); await page.waitForTimeout(500);
+await t.snap('m-eth-chart-rsi');
+const book = (await page.locator('body').innerText()).match(/Positions\s*\n?\s*\d+\s*\n?\s*Open orders\s*\n?\s*\d+/);
+return { out, book: book&&book[0] }
