@@ -10,11 +10,15 @@ import { winPays, type WinPays } from './win-pays.ts';
 import './win-row.css';
 
 /** What it does, the words on the button, and where that button leads. */
-type Draw = (words: ReactNode, button: ReactNode, to: Page) => JSX.Element;
+type Draw = (
+  words: ReactNode,
+  button: ReactNode,
+  to: Extract<Page, { k: 'suremoney' }> & { draft: { do: 'move'; to: 'spending' } },
+) => JSX.Element;
 const Said = ({ of }: { of: string }): JSX.Element => <>{useCovered(of)}</>;
 
 /** "Pay myself" beside a win that is closed: what it covers, and the review filled in. Each screen draws it with its own button. */
-export default function PayMyself({ of: d, draw }: { of: Deal; draw: Draw }): JSX.Element | null {
+export default function PayMyself({ of: d, draw }: { of: Pick<Deal, 'is' | 'net' | 'closedAt'>; draw: Draw }): JSX.Element | null {
   const plug = usePlug(),
     trading = useLive(plug.spend?.trading ?? NOT_YET),
     spending = useLive(plug.spend?.now ?? NOT_YET),
