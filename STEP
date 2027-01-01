@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","30","Swapping just gives me Move from my wallet back to Trading, or those little card icons. I don't see any place to type an outside address to send it to. So 'out' here means into this wallet where 'only you have the key'. Not fully what I wanted, but the 9 dollars landed within a minute, with every step timed. I'll accept that for now. Now the trade. 'Trade with it' on the Trading box."]);
+await globalThis.nc.do(print, ["press","Trade","with","it"]);
