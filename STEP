@@ -1,5 +1,5 @@
-const m = () => t.js(() => [innerHeight, visualViewport.height, screen.height, document.querySelector('.dock')?.getBoundingClientRect().bottom].join(' '));
-print('before', await m());
-await t.turn('sideways').catch(() => {}); await kit.wait(2500); print('sideways', await m(), t.snap('49-app-side'));
-await t.turn('upright').catch(() => {}); await kit.wait(2500); print('upright again', await m(), t.snap('50-app-up'));
-await t.tap('Search or say what to do', { box: true }); await kit.wait(1500); print('keyboard', await m(), t.snap('51-app-keys'));
+await t.away(); await kit.wait(800); await t.back(); await kit.wait(2000); t.device.again();
+print(await t.js(() => { document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]').content = 'black'; document.querySelector('meta[name=apple-mobile-web-app-title]').content = 'BLACK'; return location.pathname + ' ' + navigator.standalone; }));
+await t.device.touch(343, 815, 80); await kit.wait(2000); await t.device.touch(204, 542, 80); await kit.wait(3000);
+await t.device.touch(333, 777, 80); await kit.wait(2000); await t.device.touch(160, 641, 80); await kit.wait(3000); print(t.snap('52-add2'));
+await t.device.touch(354, 110, 80); await kit.wait(3000); print(t.snap('53-home2'));
