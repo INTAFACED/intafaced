@@ -1,4 +1,7 @@
-await page.keyboard.press('Enter');
-await page.waitForTimeout(4000);
-await t.snap('08-borrow');
-return [(await page.locator('body').innerText()).slice(-2500), await kit.pressable(page)];
+await page.getByRole('textbox', { name: /Borrow against BTC/ }).fill('500');
+await page.waitForTimeout(1000);
+await t.snap('09-borrow-500');
+await page.getByRole('button', { name: 'Borrow', exact: true }).click();
+await page.waitForTimeout(1500);
+await t.snap('10-borrow-review');
+return [(await page.locator('body').innerText()).slice(-1500), await kit.pressable(page)];
