@@ -1,4 +1,8 @@
-await page.getByText('Set aside a bill',{exact:true}).click(); await page.waitForTimeout(4000);
-await t.snap('l-bill-form');
 const dlg = page.getByRole('dialog').last();
-return (await dlg.innerText()) + '\n--\n' + (await dlg.getByRole('button').allInnerTexts()).join(' | ') + '\nINPUTS ' + JSON.stringify(await dlg.locator('input,textarea,select').evaluateAll(els=>els.map(e=>[e.tagName,e.type,e.getAttribute('aria-label')||e.placeholder||e.name, e.closest('label')?.innerText])));
+await dlg.getByLabel('Bill name').fill('Rent');
+await dlg.getByLabel('Bill in dollars').fill('300');
+await dlg.getByLabel('Due date (UTC)').fill('2027-01-12');
+await dlg.getByRole('button',{name:'Review bill'}).click(); await page.waitForTimeout(3000);
+await t.snap('l-bill-review');
+const txt = await dlg.innerText();
+return txt.slice(0,1800) + '\n--\n' + (await dlg.getByRole('button').allInnerTexts()).join(' | ');
