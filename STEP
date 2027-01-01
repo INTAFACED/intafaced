@@ -1,9 +1,5 @@
-const names = (sel) => page.locator(sel).evaluateAll(x=>x.map(e=>[e.innerText,'w',e.scrollWidth,e.clientWidth,'h',e.scrollHeight,e.clientHeight,'row',e.parentElement.offsetHeight]));
-for (const [w,h] of [[1280,800],[1440,900],[1710,980],[5120,1440]]) {
-  await page.setViewportSize({width:w,height:h}); await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(3000);
-  print(w, JSON.stringify(await names('.money .trading .v-group .name')));
-  if (w===1440) await t.snap('trading1440');
-  await page.locator('.m-keys button').filter({hasText:/avings/}).first().click(); await page.waitForTimeout(1200);
-  print(JSON.stringify(await names('.part .name')));
-  if (w===1440||w===1710) await t.snap('panel'+w);
-}
+t = await home('phone'); await t.go('/money'); await t.page.waitForTimeout(1500);
+await t.page.locator('button').filter({hasText:/Only you[\s\S]*399/}).first().tap(); await t.page.waitForTimeout(1800);
+print(t.page.url(), await t.page.evaluate(()=>(document.querySelector('.sh')||document.body).innerText.slice(0,500)));
+print(await t.page.evaluate(()=>[...document.querySelectorAll('.part')].map(e=>[e.className,e.innerText])));
+await t.snap('panel');
