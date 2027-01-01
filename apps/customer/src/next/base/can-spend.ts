@@ -58,7 +58,7 @@ export function canSpend(plug: Plug, shown: (amount: Dec) => string, at = Date.n
       ...(kept ? [kept] : []),
       ...(there.length ? [`${there.map(({ pocket, amount }) => `${shown(amount!)} ${IN[pocket]}`).join(', ')}.`] : []),
       ...(unread.length ? [`What lies ${unread.map(({ pocket }) => IN[pocket]).join(' and ')} can’t be read right now.`] : []),
-      ...(!there.length && !unread.length ? ['Nothing to pay with outside trading yet.'] : []),
+      ...(!there.length && !unread.length ? ['No spendable balance outside Trading.'] : []),
     ].join(' '),
     sum,
   };

@@ -87,9 +87,9 @@ export default {
       has: [
         {
           steps: [
-            'Open Money. Under **You can spend** it says what Trading can add.',
-            'Press **Bring it over** and change the amount if you want less.',
-            'Read the review: the fee, what arrives, and how long it takes. With trades open it also says whether each still reaches its [stop loss](stop-loss).',
+            'Open Money. Under **You can spend** stand the amount that can come from Trading, the fee and what you receive.',
+            'Press **Transfer from Trading** and change the amount if you want less.',
+            'Read the review: the fee, what arrives, and how long it takes. With trades open it also says whether the remaining margin covers each one to its [stop loss](stop-loss).',
             'Hold the button to send it.',
           ],
         },
