@@ -1,12 +1,11 @@
 const out=[];
-let r = await p.long('BTC', 90000, { leverage: 20, stop: 54280 }).then(x=>x, e=>({err:String(e.message).slice(0,600)}));
-out.push(JSON.stringify(r).slice(0,600));
-await page.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{});
-r = await p.long('ETH', 40000, { leverage: 20, stop: false }).then(x=>x, e=>({err:String(e.message).slice(0,600)}));
-out.push(JSON.stringify(r).slice(0,600));
-await page.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{});
-await p.go('/').catch(e=>out.push(String(e.message).slice(0,200))); await p.draws(20);
-await p.snap('b3-home-late');
+for (const c of ['BTC','ETH']) { await t.close(c).then(x=>out.push(JSON.stringify(x).slice(0,200)), e=>out.push(String(e.message).slice(0,200))); await page.getByRole('button',{name:'Done'}).first().click({timeout:1500}).catch(()=>{}); }
+let r = await t.long('BTC', 10000, { limit: 59000, send:false }).then(x=>x, e=>({err:String(e.message).slice(0,600)}));
+out.push('PLAIN LIMIT: '+JSON.stringify(r).slice(0,900));
+await page.keyboard.press('Escape'); await t.draws(3);
+await page.getByText('Post only',{exact:true}).first().click();
+await page.getByRole('button',{name:/^Review/}).first().click(); await t.draws(5);
+await t.snap('c1-postonly');
 const b=await page.locator('body').innerText();
-out.push((b.match(/[^\n]*(liq|Late|stop)[^\n]*/gi)||[]).join(' | '));
+out.push('POST ONLY: '+b.slice(b.indexOf('Review · Buy')).slice(0,900));
 return out.join('\n');
