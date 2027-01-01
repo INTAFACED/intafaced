@@ -1,6 +1,4 @@
-const p = await home('phone');
-await p.page.getByRole('button', { name: /^Savings/ }).click(); await p.page.waitForTimeout(8000); await p.snap('e2-savings');
+const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(6000);
+await p.page.getByRole('button', { name: /^Savings/ }).first().click(); await p.page.waitForTimeout(8000); await p.snap('e2-savings');
 print('KEEP '+await p.page.getByRole('textbox', { name: /Keep in wallet/ }).inputValue().catch(()=>'?'));
-print(await t.long('SOL', 1000, { stop: false })); await kit.price('SOL', 165); await page.waitForTimeout(3000); print(await t.close('SOL'));
-await p.page.waitForTimeout(4000); await p.ask('pay myself'); await p.page.waitForTimeout(5000); await p.snap('e3-search-paymyself');
-print((await kit.pressable(p.page)).slice(0,700));
+await p.go('/money');
