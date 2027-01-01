@@ -1,2 +1,5 @@
-await t.snap('payday-1');
-return (await page.locator('[role=dialog], dialog').last().innerText()).slice(0,1500);
+const d = page.locator('[role=dialog], dialog').last();
+await d.getByText('Set aside a bill').first().click(); await page.waitForTimeout(3000); await t.snap('bill-form');
+const txt = (await page.locator('[role=dialog], dialog').last().innerText()).slice(0,1500);
+const inputs = await page.locator('[role=dialog] input, dialog input, [role=dialog] textarea, dialog textarea').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.type)+'='+e.value));
+return txt + '\n' + inputs.join(' ; ') + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,800);
