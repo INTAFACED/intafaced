@@ -362,11 +362,15 @@ live/access.ts
   .data → data.value ×2
   =answered → add#0:go
   =feeAgreed → has.fee
+  =feeMost → most
+  =most → data.value
   =now → has.trading
   =over → elsewhere
   =status → value
   allowed() dec#0 → data.value
   allowed() others#2 → data.elsewhere
+  allowed() → most
+  onTurn() → most
   others() → elsewhere
 live/account.ts
   .amount → amount
@@ -800,31 +804,46 @@ live/from-wallet/steps.ts
   =agrees → plain#0:asked | plain#0:ours
   =lowering → onlyIf.result ×2
 live/index.ts
+  .again → behind
   .became → data.value
+  .began → began
   .best → best
   .borrowed → value
+  .chainId → value ×2
   .change → change
+  .coin → value ×3
   .copyAccount → value
   .crossAvailable → crossAvailable.value | crossAvailable
+  .decimals → value ×2 | value.decimals
   .everything → everything
   .fees → fees
-  .have → have ×2
+  .goes → goes
+  .have → have ×3
   .hidden → value
+  .lastPicture → keep
   .lastRisk → value
+  .lends → owed
   .loss → loss
+  .mayLeave → free
   .ownRule → value
   .platformFeeBps → up ×2
-  .price → mark | value ×2
+  .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
+  .said → value
   .send → size.amount | size
+  .signs → here
   .soFar → value
+  .toAsk → keep
+  .token → value ×2
   .told → told
   .tradingStays → up
-  .value → value ×5 | up
+  .usual → value ×2 | value.leverage
+  .value → value ×5 | up ×2
   .venue → up ×2
   .venueId → up
   .visits → value
   .waits → waits ×2
+  .wallets → value
   .watched → value
   .who → value
   .whole → whole
@@ -833,19 +852,24 @@ live/index.ts
   =hasSafeTarget → value.target ×2 | value ×2
   =lacks → value ×2
   =made → value.made | value
+  =names → value
   =one → value
   =openTrades → value | room
   =previewChanges → have
+  =protectedPaying → paying
   =push → value
   =pushWay → value
+  =roomSaid → value ×2
   =runsNow → value
   =turnedDown → value
+  =up → up
   =waiting → value
   =waitsNow → value
   =what → value
   =who → value
   =withoutTrading → value
   allow() set#0 → value
+  dollarsAt() → value
 live/lab-later.ts
   .waits → waits
 live/lab/index.ts
@@ -2118,6 +2142,7 @@ live/moves/index.ts
   .agreed → data.value
   .ask → value.ask | value
   .bid → value.bid ×3 | value | data.value ×2
+  .feeAgreed → data.value
   .glance → up
   .has → data.value ×2
   .have → data.value ×2 | balances.value | mode.value
@@ -2473,7 +2498,9 @@ live/orders/engine.ts
   # of it filled at once. → filled ×2
   .again → before
   .at → trigger
-  .covers → amount | size
+  .atOnce → AT_ONCE_MOST
+  .by → by
+  .covers → size
   .each → made
   .filled → filled ×4 | add#0:filled | add#1:filled | add#0:had | add#1:has
   .id → made
@@ -2491,7 +2518,7 @@ live/orders/engine.ts
   .price → price ×3
   .quantity → size
   .sent → sent
-  .size → size ×4
+  .size → size ×5
   .sum → sum
   .takerFeeBps → market.takerFeeBps ×2
   .terms → leverage ×2
@@ -2503,8 +2530,10 @@ live/orders/engine.ts
   =before → sent
   =by → data.value
   =covers → remaining
+  =created → trail.away
   =early → data.value ×2
   =filled → filled
+  =follows → trigger ×2
   =from → from
   =had → filled
   =has → filled
@@ -2523,22 +2552,32 @@ live/orders/engine.ts
   =said → data.value | made
   =short → left ×2
   =size → filled
+  =spread → sent | by
   =sum → sum
-  =surelyHasFee → stop | target
+  =takesExit → trigger
   =tellHolds → add#0:review
+  =those → trigger
+  =unfilledQuantity → sub#1:filled
   =v → data.value
+  =value → owed
   =waits → waits
+  =whole → share
   =words → to
+  About # → sub#0:after | sub#1:before
   Only # of → filled
   The price moved, so at # it would have traded at → price
   at # was set on its own. → trigger
   at # → trigger
   inTime() → stop ×2
   of # → amount
+  prepare() → before.free | preview.before | after.free | preview.after
   review() seal#2 → made
   reviewWide() seal#2 → made
+  seal() → value
   sendInTurn() → add#0:terms
+  sendOrder() sendSpread#0 → spread
   stillBeside() find#0 → trigger
+  withUsual() usual#1 → leverage
 live/orders/facts.ts
   .best → data.value
   .capBps → slippageCapBps.value
@@ -11438,7 +11477,7 @@ ui/you/words.ts
 `;
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
-live/access.ts → 9 | 9
+live/access.ts → 12 | 11
 live/account.ts → 26 | 8
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
@@ -11466,7 +11505,7 @@ live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 2
 live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 13
-live/index.ts → 18 | 19
+live/index.ts → 25 | 23
 live/lab/index.ts → 13 | 2
 live/lab/numbers.ts → 5 | 0
 live/lab/said.ts → 0 | 13
@@ -11543,7 +11582,7 @@ live/next-door.ts → 0 | 1
 live/orders/as-it-stands.ts → 7 | 1
 live/orders/coin.ts → 0 | 7
 live/orders/end.ts → 0 | 4
-live/orders/engine.ts → 72 | 28
+live/orders/engine.ts → 77 | 28
 live/orders/holds.ts → 19 | 1
 live/orders/keep.ts → 0 | 1
 live/orders/ladder.ts → 2 | 2
