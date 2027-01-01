@@ -1,4 +1,6 @@
-await t.go('/money'); await page.waitForTimeout(4000);
-print(await kit.squash(page.locator('body')));
+print(await t.out(500));
+await t.go('/money'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: 'Savings', exact: true }).first().click(); await page.waitForTimeout(6000);
+print(page.url());
+print((await kit.squash(page.locator('body'))).slice(0, 2500));
 print(await kit.pressable(page));
-await t.snap('l-money0');
