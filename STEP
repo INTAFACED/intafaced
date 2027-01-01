@@ -1,8 +1,5 @@
 await t.go('/money'); await t.draws(30)
-await page.getByRole('button',{name:'Pay somebody'}).click(); await t.draws(30)
-const a0 = await page.locator('body').innerText()
-const lately = a0.slice(a0.indexOf('Nobody owes')>0?a0.indexOf('Nobody owes'):a0.indexOf('Between you'), a0.indexOf('Pay yourself'))
-await page.getByRole('button',{name:/trader_e1f1358365a8, every week/}).click(); await t.draws(30)
-const a = await page.locator('body').innerText(); const i = a.indexOf('Save it as a file')
-await t.snap('19-stopped-repeat')
-return {lately, s:a.slice(i, i+700)}
+await page.getByRole('button',{name:'Savings',exact:true}).click(); await t.draws(60)
+const a = await page.locator('body').innerText()
+await t.snap('20-savings')
+return {url:page.url(), s:a.slice(0,1500), p:(await kit.pressable(page)).slice(0,1500)}
