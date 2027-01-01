@@ -1,7 +1,4 @@
-await page.getByRole('dialog').last().getByRole('button',{name:'Close'}).click().catch(()=>{});
-await kit.price('ETH', 3600); await page.waitForTimeout(3000);
-await t.close('ETH'); await page.waitForTimeout(8000);
-await t.snap('l-closed-win');
+await t.go('/activity'); await page.waitForTimeout(4000);
+await t.snap('l-activity');
 const body = await page.locator('body').innerText();
-const i = body.search(/Pay myself|Covers/);
-return page.url()+'\n'+(i>=0? body.slice(Math.max(0,i-600), i+500) : body.slice(0,1800))+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700);
+return page.url()+'\n'+body.slice(0,1500)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).filter(x=>/ETH/.test(x)).join(' | ').slice(0,700);
