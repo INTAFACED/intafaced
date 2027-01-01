@@ -23,6 +23,7 @@ import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
+import { likelyFor } from './by-hand.js';
 import { paidIntoOf } from './paid-into.js';
 import type { Row, Who } from './people.js';
 import { saidNo } from './promises.js';
@@ -515,6 +516,7 @@ export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: 
   at: iso(at),
   stray: isStray(p),
   final: p.outcome !== null,
+  ...(p.hand_tx === null ? {} : { byHand: true as const }),
   transaction: transactionOf(app, p.seen_tx),
   left: toAmount(cameUnits(p) - back - coming - kept),
   ...(sellerSends(app) && p.how === 'wallet' ? { ownBack: true as const } : {}),
@@ -698,7 +700,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     came,
     more: lines.length - came.length,
     undone: undoneOf(app, mine).filter(({ at }) => Date.parse(at) >= since.getTime()),
-    needs: needsOf(judged, { groups, lines }),
+    needs: [...needsOf(judged, { groups, lines }), ...(await byHandOf(app, me))],
     short: judged
       .filter(({ v }) => v.state === 'short' && v.inUntil !== null)
       .map(({ w, v }) => ({
@@ -726,6 +728,14 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
   };
 }
 
+const byHandOf = async (app: App, me: string): Promise<Needs[]> =>
+  (await likelyFor(app, me)).map((l) => ({
+    what: 'by_hand',
+    words: `$${toAmount(BigInt(l.units))} came from ${l.from.slice(0, 6)}…${l.from.slice(-4)} by transfer. Is it for “${l.title}”?`,
+    payment: null,
+    group: null,
+    offer: l.offer,
+  }));
 function needsOf(
   judged: readonly { w: Whole; v: Verdict }[],
   { groups, lines }: { groups: readonly GroupRow[]; lines: readonly Line[] },
