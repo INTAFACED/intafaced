@@ -147,10 +147,16 @@ function shot(serial, to) {
 /** One open page on a phone, pressed with a finger where it stands. */
 export class Page {
   static async open(port, fits, { credentials } = {}) {
-    const target = await until('the page is there', async () => {
-      const all = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      return all.find((one) => one.type === 'page' && fits(one.url, one.id));
-    });
+    const target = await until(
+      'the page is there',
+      async () => {
+        const all = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+        const found = all.find((one) => one.type === 'page' && fits(one.url, one.id));
+        if (!found) throw new Error(`there are ${all.map((one) => one.url).join(' ') || 'no pages'}`);
+        return found;
+      },
+      90_000,
+    );
     const page = new Page();
     page.id = target.id;
     page.socket = new WebSocket(target.webSocketDebuggerUrl.replace(/localhost|127\.0\.0\.1(:\d+)?/, `127.0.0.1:${port}`));

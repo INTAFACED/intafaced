@@ -38,9 +38,11 @@ for (let i = W.done.length; i < 50 && Date.now() < end; i++) { const r = await F
     paid += now;
   }
   const said = await step(`print('TALLY ' + JSON.stringify(await (${from('fifty')}).tally(W, W.done, W.before)));`);
+  const refused = await step(`print('SWAPPED ' + (await (${from('fifty')}).swapped(W)));`);
   const sum = JSON.parse(/TALLY (\{.*\})/.exec(said)[1]);
   writeFileSync(path.join(out, 'tally.json'), `${JSON.stringify(sum, null, 2)}\n`);
   const isRight =
+    refused.includes('SWAPPED true') &&
     sum.payments === 50 &&
     sum.receipts === 50 &&
     sum.moved === 50 &&

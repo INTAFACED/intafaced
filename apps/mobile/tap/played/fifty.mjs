@@ -140,6 +140,21 @@ export async function payment(W, i, snap = async () => {}) {
   return { i, kind, amount, receipt: theirs, took, whole: Date.now() - began, notes: notes.join(', ') };
 }
 
+/** The seller's address in the link isn't the one that our server names. Whoever holds to pay reads that, and nothing leaves their wallet. */
+export async function swapped(W) {
+  const before = (await W.left()).length;
+  await W.counter.press('Take another payment');
+  const link = await sell(W, '3.00', 'Swapped');
+  const other = link.replace(/#to=.*/, `#to=0x${'a1'.repeat(20)}`);
+  await W.pay.shell(heldBy(other));
+  const bill = await billOf(W, link);
+  await bill.press('Hold to pay $3.00', 1300);
+  await bill.says('This page names another address than the seller gave.');
+  await wait(3_000);
+  await bill.shut();
+  return (await W.left()).length === before;
+}
+
 /** What the network itself says about all of them. */
 export async function tally(W, done, before) {
   const units = (amount) => BigInt(amount.replace('.', '')) * 10_000n;

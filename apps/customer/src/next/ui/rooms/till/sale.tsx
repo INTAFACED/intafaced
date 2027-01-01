@@ -14,7 +14,7 @@ import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
-import { asksSix, isTheirs, isSwapped, linkSays, rememberLink, scannedWith } from '../../../get-paid/whose.ts';
+import { asksSix, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
@@ -474,8 +474,6 @@ function Left({ plug, byCard }: { plug: Plug; byCard: boolean }): JSX.Element | 
   ) : null;
 }
 export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.Element {
-  // A till's phone hands the seller's address over in the link, as a scanned code does.
-  useState(() => linkSays(location.hash) !== undefined && rememberLink(code, location.hash));
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
     { say, money } = useSpeech(),

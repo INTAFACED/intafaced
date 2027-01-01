@@ -5,6 +5,8 @@
 import { offerData, type Page } from '@intafaced/get-paid-contract';
 import { cmp } from '../base/dec';
 
+export { rememberLink, scannedWith } from './came-with.ts';
+
 /** From here on the buyer compares it with the seller. */
 const LARGE = '1000';
 export const asksSix = ({ amount, kind, sends }: Pick<Page, 'amount' | 'kind' | 'sends'>): boolean =>
@@ -17,10 +19,6 @@ export function linkSays(hash: string): string | null | undefined {
   const [, to] = /^#to=(.*)$/.exec(hash) ?? [];
   return to === undefined ? undefined : /^0x[0-9a-fA-F]{40}$/.test(to) ? to.toLowerCase() : null;
 }
-/** What a link that was scanned in this app said, until its payment is reviewed. Only the code goes on from there. */
-const scanned = new Map<string, string>();
-export const rememberLink = (code: string, hash: string): void => void (hash === '' ? scanned.delete(code) : scanned.set(code, hash));
-export const scannedWith = (code: string): string => scanned.get(code) ?? '';
 /** The link that a seller gives out. The address behind the # is the wallet that is open in their app, never what our server says. */
 export const linkWith = (wallet: string): string => `#to=${wallet.toLowerCase()}`;
 export async function isSwapped(page: Page, hash: string): Promise<boolean> {

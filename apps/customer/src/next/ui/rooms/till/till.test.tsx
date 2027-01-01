@@ -10,7 +10,6 @@ import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
 import { dayOf } from './today.tsx';
 import { HouseIs, type House } from '../../columns/kit.tsx';
-import { rememberLink, scannedWith } from '../../../get-paid/whose.ts';
 import { CHOOSE_SHOP } from '../../pay/my-name.tsx';
 import { Counter, price } from './counter.tsx';
 
@@ -167,19 +166,6 @@ it('asks a shop without a name for one before its first sale, and lets it go on'
   show('corner');
   expect(host.textContent).not.toContain('Choose a name');
   act(() => root.unmount());
-});
-// Catches: a bill that a till's phone hands over, and the address its shop wrote into it is lost, so a swapped one would be paid.
-it('keeps the seller’s address that came with the link', () => {
-  const { open, close } = draw(),
-    to = '#to=0x' + 'a1'.repeat(20);
-  history.replaceState(null, '', '/my/till/pay/' + code + to);
-  open('pay');
-  expect(scannedWith(code)).toBe(to);
-  rememberLink(code, '');
-  history.replaceState(null, '', '/');
-  open('pay');
-  expect(scannedWith(code)).toBe('');
-  close();
 });
 it('shows the buyer who, what and how much, with no payment on open or rounding a smaller unit', () => {
   const { open, close, buy } = draw(),

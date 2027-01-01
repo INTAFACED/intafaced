@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
 import { createApiClient } from '../shared/api';
+import { catchTillLink } from './get-paid/came-with.ts';
 import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
 import { isApple } from './base/keys';
@@ -46,6 +47,7 @@ export function standBy(askNow: () => void): () => void {
 export function open(visitor = false): void {
   const root = emptyPage();
   catchPayLink();
+  catchTillLink(location.href);
   document.documentElement.toggleAttribute('data-bars', !isApple());
   // The colour of what is selected is worked out for every element, so the sheets say it only once there is a selection (`ui/glass/glass.css`).
   addEventListener('selectstart', () => document.documentElement.toggleAttribute('data-selects', true), { capture: true, once: true });
