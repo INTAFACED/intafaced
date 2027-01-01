@@ -34,18 +34,7 @@ export const within = (ms, doing, what) => {
   return Promise.race([doing, late]).finally(() => clearTimeout(timer));
 };
 /** Filled by machine.mjs before the first step. */
-export const here = {
-  open: null,
-  sha: null,
-  state: null,
-  exchange: null,
-  door: null,
-  cert: null,
-  spki: null,
-  out: null,
-  rooms: {},
-  people: null,
-};
+export const here = { open: null, sha: null, state: null, exchange: null, door: null, cert: null, spki: null, out: null, rooms: {} };
 /** What went wrong in something a step left running beside it. The step it happened in fails with it (machine.mjs). */
 export const wrong = [];
 /**
@@ -333,12 +322,9 @@ export const bookLine = ({ orders, positions }) =>
       .join(', ') || 'no open order'
   }`;
 
-/** Somebody who can sign up. `older`: as if they had come before the first dollars went into the own wallet, so theirs lie in Spending. */
-export function freshTester({ older = false } = {}) {
+export function freshTester() {
   const id = `walk${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
-  const who = { email: `${id}@local-test.invalid`, handle: id, password: `TEST-${randomBytes(12).toString('base64url')}-9a`, older };
-  if (!older) here.people?.invite(who.email);
-  return who;
+  return { email: `${id}@local-test.invalid`, handle: id, password: `TEST-${randomBytes(12).toString('base64url')}-9a` };
 }
 function newestCode(email, purpose) {
   const file = path.join(here.state, 'email-outbox.log');
@@ -349,9 +335,7 @@ function newestCode(email, purpose) {
 export async function mailedCode(email, purpose, before = null) {
   for (const end = Date.now() + LONG; Date.now() < end; await wait(250)) {
     const code = newestCode(email, purpose);
-    if (!code || code === before) continue;
-    if (purpose === 'signup-code') here.people?.wake();
-    return code;
+    if (code && code !== before) return code;
   }
   return fail(`no ${purpose} mail reached the TEST mailbox`);
 }
@@ -650,7 +634,6 @@ const letIn = async (page, what) => {
 };
 export async function signUp(t, who) {
   const p = t.page;
-  t.who = who;
   const fill = (name, value) => field(p, name).fill(value);
   await p.goto(`${PUBLIC}/register`);
   await fill('Email', who.email);
@@ -704,7 +687,7 @@ export async function home(t, who) {
   if (await vis(btn(t.page, 'Sign in').first())) await signIn(t, who);
   return t;
 }
-/** Waits for the wallet the app makes, the play money it is given at the exchange, and the first dollars beside it. */
+/** Waits for the wallet the app makes and the play money it is given. */
 export async function getFunded(t) {
   const until = async (what, ask) => {
     for (const end = Date.now() + 2 * LONG; ; await wait(500)) {
@@ -714,10 +697,7 @@ export async function getFunded(t) {
     }
   };
   const made = await until('no wallet', async () => t.madeWallet());
-  const dollars = t.who?.older ? here.people?.older(t.who.email) : here.people?.paid(made.address);
-  dollars?.catch(noop);
   await until('no play money for the new wallet', async () => (await venueMoney(made.address).catch(() => 0n)) > 0n);
-  await dollars;
   return made;
 }
 /**
@@ -759,12 +739,9 @@ export async function clock(to) {
   ])
     execFileSync('sudo', ['-n', ...args]);
 }
-/**
- * Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. Their first dollars lie in their own wallet,
- * as for everybody new. With `{ older: true }` they lie in Spending, as they still do for some who came earlier.
- */
-export async function another(size = 'laptop', name = 'second', { older = false } = {}) {
-  const who = freshTester({ older });
+/** Somebody else with an account, a wallet and play money of their own, for a walk that needs two people. */
+export async function another(size = 'laptop', name = 'second') {
+  const who = freshTester();
   const shotName = (x) => `${name}-${size}-${x}.webp`;
   let t = await openTester({ shotName });
   await signUp(t, who);
