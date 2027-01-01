@@ -1,15 +1,4 @@
-t = await open('phone'); const p = t.page;
-const add = () => p.getByRole('button', { name: '+ Add take profit' }).click();
-const vals = async () => (await p.getByRole('textbox').evaluateAll(els => els.map(e => e.value)));
-await add(); await t.draws(10); await add(); await t.draws(10);
-const three = await vals();
-await p.getByRole('button', { name: 'Remove take profit 2' }).click(); await t.draws(10);
-const two = await vals();
-await add(); await t.draws(10);
-const again = await vals();
-await t.snap('p-tp-readd');
-const dis = await p.getByRole('button', { name: /^Review/ }).isDisabled();
-await p.getByRole('button', { name: /^Review/ }).click(); await t.draws(20);
-await t.snap('p-tp-review');
-const txt = (await p.locator('body').innerText()); const i = txt.indexOf('Set take profits');
-return [three, two, again, 'reviewDisabled ' + dis, txt.slice(i, i+700)];
+for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await t.draws(5); }
+await page.getByRole('button', { name: 'Open the desk' }).click().catch(async()=>{ await page.getByRole('button', { name: 'Desk' }).click(); }); await t.draws(30);
+await t.snap('l-desk');
+return [page.url(), (await kit.pressable(page)).slice(0,2500)];
