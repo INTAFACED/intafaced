@@ -25,7 +25,7 @@ PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
-NEW=$(ls -d /tmp/bank-* | head -1)
+NEW=/tmp/bank-$ONE
 END=$(( $(date +%s) + 1320 ))
 F=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
 year() { local n=$1 c=/tmp/clock-$1 T=$END; [ -n "${2:-}" ] && T=$(( $(date +%s) + 1 )); while [ $(date +%s) -lt $T ]; do echo "+0" > $c; mkdir -p $O/y$n
