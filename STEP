@@ -1,8 +1,9 @@
-const say = (x) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, 480);
-print('HOME spend', say(await page.evaluate(() => document.querySelector('.palette')?.innerText)));
-await page.goto('/trade/futures'); await page.waitForTimeout(7000);
-const ask = async (w) => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(500); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w); await page.waitForTimeout(2200); return page.evaluate(() => { let e = document.activeElement; for (let i = 0; i < 4 && e.parentElement; i++) if ((e = e.parentElement).innerText?.length > 60) break; return e.innerText; }); };
-for (const w of ['what can i spend', 'what can hurt me', 'stop btc 2%', 'stop btc 48500', 'trail btc 2%', 'long btc 1000 with a 2% trailing stop', 'stop to entry', 'change btc leverage to 3x', 'stop ']) { try { print('ASK', w, '=>', say(await ask(w))); } catch (e) { print('FAIL', w, String(e).slice(0, 300)); } if (w === 'what can i spend') await t.snap('desk-spend'); }
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-print('FORMS', say(await page.evaluate(() => [...document.querySelectorAll('form')].map((f) => f.innerText).join('\n---\n'))));
-await t.snap('desk-with-trade');
+const say = (x, n = 420) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, n);
+const body = () => page.evaluate(() => document.body.innerText);
+const top = () => page.evaluate(() => { const all = [...document.querySelectorAll('[role=dialog], dialog[open], .review, [aria-modal]')]; return all.map((e) => e.innerText).join(' ### '); });
+const go = async (name, f) => { try { await f(); print('OK', name); } catch (e) { print('FAIL', name, String(e).slice(0, 350)); } };
+await page.keyboard.press('Escape');
+await go('positions row', async () => { const tab = page.getByRole('tab', { name: /^Positions/ }); if (await tab.count()) await tab.first().click(); await page.waitForTimeout(500); print(say(await page.evaluate(() => document.querySelector('[class*=ledger], [class*=Ledger]')?.innerText), 700)); });
+await go('buttons', async () => print(say(await page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.title || b.innerText).filter((x) => /stop|margin|cross|isol|trail|lever|what is/i.test(x)).join(' ; ')), 1200)));
+await go('M key', async () => { await page.mouse.click(700, 12); await page.keyboard.press('m'); await page.waitForTimeout(700); await t.snap('m1'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Shift+ArrowUp'); await page.waitForTimeout(500); await t.snap('m2'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('M review:', say(await top())); await t.snap('m3'); await page.keyboard.press('Escape'); await page.waitForTimeout(400); await page.keyboard.press('Escape'); });
+await go('E key', async () => { await page.keyboard.press('e'); await page.waitForTimeout(1500); print('E:', say(await top())); await t.snap('e1'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); });
