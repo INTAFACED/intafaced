@@ -177,14 +177,15 @@ WITH ours AS (
 )
 SELECT COALESCE(u.ref,t.ref),u.minor,t.minor FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref
   WHERE u.minor IS DISTINCT FROM t.minor ORDER BY 1";
-/// Payments and refunds of the day whose dollars aren't in the book as they should be: the number, and the cents that should be there.
+/// Payments and refunds of the day whose dollars aren't in the book as they should be: the number, and the cents that should be there. `$2`:
+/// the day is over, so dollars still on their way back are missing too.
 const DOLLARS: &str = "
 SELECT l.ref,p.debit FROM bank.shop_lines l JOIN bank.bank_orders o ON o.id::text=l.ref JOIN bank.bank_plans p ON p.id=o.plan
   WHERE l.day=$1::text::date AND l.kind='paid' AND o.stage='arrived' AND NOT EXISTS(
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||l.ref||':pay' AND m.amount*100=p.debit)
 UNION ALL
 SELECT l.ref,f.cents FROM bank.shop_lines l JOIN bank.shop_refunds f ON f.ref::text=l.ref
-  WHERE l.day=$1::text::date AND l.kind='refund' AND f.back_ms IS NOT NULL AND f.cents>0 AND NOT EXISTS(
+  WHERE l.day=$1::text::date AND l.kind='refund' AND (f.back_ms IS NOT NULL OR $2) AND f.cents>0 AND NOT EXISTS(
     SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||f.paid||':refund:'||l.ref AND m.amount*100=f.cents)
 ORDER BY 1";
 
@@ -273,7 +274,10 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
                 off: left.abs(),
             });
         }
-        for r in tx.query(DOLLARS, &[&read.day]).map_err(broken)? {
+        for r in tx
+            .query(DOLLARS, &[&read.day, &read.ended])
+            .map_err(broken)?
+        {
             let (number, cents): (String, i64) = (r.get(0), r.get(1));
             gaps.push(Found {
                 about: format!("dollars:{number}"),
