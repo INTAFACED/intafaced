@@ -4840,22 +4840,22 @@ ui/columns/left.ts
   glass:left:# → value
 ui/columns/lists.tsx
   # of → filled
-  =at → price | trigger
+  =at → trigger | price
   =away → daily.away
   =by → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =funded → carry | abs#0:carry ×2
   =mark → mark
   =shown → max·40
   AwayIs() → moved | told
-  PnL after fees and funding → result
-  Fee Fee inside it → fee
   Entry price → entry
-  Planned PnL at ## → said.amount
+  Exit price → exit
+  Fee Fee inside it → fee
   LineIs() many#0 → n
   LineIs() → plain#0:more
   Long Short → size
   Not known · # left → filled.remaining | filled
-  Exit price → exit
+  Planned PnL at ## → said.amount
+  PnL after fees and funding → result
   Price → price | did.price | did
   Size → did.size | did
   Told() → plain#0:words ×2
@@ -4962,11 +4962,9 @@ ui/columns/number.ts
   =el → target
   =v → el.value | value
 ui/columns/one-line.ts
-  =alreadyOffered → value
   =comes → value
   =current → value
-  =pushHere → here
-  =pushWay → value
+  =several → bare
   =soon → value
   pageForLine() → open
   useHomeOneLine() → value
@@ -8018,7 +8016,6 @@ ui/glass/hold.tsx
   =holdMs → max#0:HOLD | round#0:duration
 ui/glass/home.tsx
   .flexGrow → max·0.0001
-  .on → open
   =Have → many·5 ×3 | amount ×3 | price ×2 | day | v | change24h ×2 | change | value ×2
   =Trade → leverage | value | pct·1 | share ×2
   =a → openProfit
@@ -8026,6 +8023,7 @@ ui/glass/home.tsx
   =at → result
   =fit → max·3
   =gone → size
+  =happened → plain#0:words
   =has → value
   =lengthOf → leverage | value
   =lines → amount
@@ -8044,7 +8042,8 @@ ui/glass/home.tsx
   Long Short ×, → pct·1 | share
   Long Short → leverage | value
   Offers() slice#1 → max·3
-  Since you left, # ago# In the last 24 hours → each | made | pct·1 | share | rest | plain#0:words
+  Open positions Loading positions… Open positions → value
+  Since you left, # ago# In the last 24 hours → each | made | pct·1 | share | rest
   Sum() cash#0 → result.profit | result | amount | made
   Traded most Moving most → volume | toFixed·1
   className=<span → result.profit | result | profit | share | brings | change
@@ -8053,7 +8052,7 @@ ui/glass/home.tsx
   lever=<Then → leverage
   more=<Title → from | made
   of=<At → where
-  onChange=6-digit verification code → target.value | target
+  of=<Sign → sign
   projected=<Track → price
   shareAt() → toFixed·1 | sum
   was=<Then → value
@@ -11388,7 +11387,7 @@ ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
 ui/columns/leaves.ts → 1 | 4
 ui/columns/left.ts → 1 | 0
-ui/columns/lists.tsx → 0 | 6
+ui/columns/lists.tsx → 0 | 7
 ui/columns/made.ts → 2 | 0
 ui/columns/margin.ts → 0 | 1
 ui/columns/mine.tsx → 3 | 1
@@ -11396,7 +11395,7 @@ ui/columns/money-asked.ts → 0 | 2
 ui/columns/money.tsx → 5 | 11
 ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
-ui/columns/one-line.ts → 4 | 3
+ui/columns/one-line.ts → 6 | 2
 ui/columns/outcome.ts → 1 | 8
 ui/columns/paper.tsx → 0 | 1
 ui/columns/record.tsx → 6 | 8
