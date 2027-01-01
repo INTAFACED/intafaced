@@ -342,7 +342,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
       lit={lit}
       more={
         <>
-          {p && heldAt(p) ? <span className="v-bit">{`${heldAt(p)}${made ? ', ' : ''}`}</span> : null}
+          {p && heldAt(p) ? <span className="v-bit">{heldAt(p)}</span> : null}
           {made ? (
             <span className="v-bit">
               <i className={tone(made)}>{cash(made, true)}</i> in 24h

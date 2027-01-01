@@ -571,6 +571,9 @@
     max-width: 100%;
     white-space: pre-wrap;
   }
+  & .v-bit:not(:last-child)::after {
+    content: ', ';
+  }
   & strong {
     font-size: 20px;
     font-weight: 570;

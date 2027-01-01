@@ -37,7 +37,7 @@ export async function moneySays(p) {
     // Its own words, for whoever has to find out why no amount stands there.
     row: at < 0 ? 'no wallet on the page' : body.slice(at, at + 160),
     all: amount(body, 'Everything you have'),
-    trading: amount(body, `Trading ${HELD}(?:, [−+]\\$[\\d,.]+ in 24h)?`),
+    trading: amount(body, `Trading ${HELD}(?:,?\\s*[−+]\\$[\\d,.]+ in 24h)?`),
     wallet: dollars,
     coins: wallet === null ? null : wallet - dollars,
     spending: amount(body, 'Spending(?: Money you pay with(?: Can leave now)?)?'),
