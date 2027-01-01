@@ -1,0 +1,6 @@
+const seen = {};
+page.on('response', async (r) => { const u = new URL(r.url()); if (/orders\/open|positions|together/.test(u.pathname)) { try { seen[u.pathname + u.search.slice(0,200)] = JSON.stringify(await r.json()).slice(0, 2500); } catch {} } });
+print(await t.long('BTC', 1000));
+await page.reload(); await page.waitForTimeout(6000);
+print(seen);
+await t.snap('stop-normal');
