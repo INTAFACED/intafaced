@@ -44,7 +44,9 @@ it('offers to keep as cash what they paid in two weeks, in whole tens, and not w
   const paid = await w.chain.read.getBlockNumber();
   const seen = await w.look(quiet, 'the payments to be seen', ({ asOf }) => asOf !== null && BigInt(asOf.block) >= paid);
   expect([seen.offers.keep, (await w.see(spends)).offers.keep]).toEqual(['100', '340']);
-  // What went into savings was no payment either. It is worked out again once they are off.
+  // What went into savings was no payment either. It remembers for a while what it offered, and after a start it works it out again.
+  await w.pause();
+  await w.start();
   expect((await w.switchOff(saved)).offers.keep).toBe('100');
 });
 
