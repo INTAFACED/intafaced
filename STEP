@@ -1,3 +1,0 @@
-await kit.clock(new Date(Date.now() + 7 * 86400e3 + 3600e3).toISOString()); await kit.wait(22000);
-await page.goto(new URL('/my/shop/guests', page.url()).href); print('TAKEN', await until(page, /Taken on/, 60), (await words(page)).slice(60, 600)); await bp.goto(new URL('/my/pay', page.url()).href); await until(bp, /Pay to|Pay a shop/); await kit.wait(1000); await bp.getByLabel('Pay to').first().fill(shopCode); print('CAME', await until(bp, /came back to your/), (await words(bp)).slice(100, 560)); await b.snap('q5-came');
-await page.goto(new URL('/my/shop/book', page.url()).href); print('BOOK', await until(page, /Close the day/), (await words(page)).slice(60, 600));
