@@ -1,1 +1,1 @@
-print((await recPage?.locator("body").innerText().catch(e=>""+e))?.slice(0,900), typeof recUrl!=="undefined"?recUrl:"")
+print((await sq(page,420)).slice(60))
