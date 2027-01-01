@@ -1,15 +1,3 @@
-let changed = 0;
-const turn = (body) => { const list = Array.isArray(body) ? body : body?.value ?? body?.orders ?? []; for (const o of Array.isArray(list) ? list : []) { if (o?.trigger?.role === 'stop_loss') { o.type = 'limit'; o.price = o.price ?? o.trigger.price; changed++; } } };
-await page.route(/\/api\/v1\/(together|venue\/orders\/open)/, async (route) => {
-  const url = new URL(route.request().url()); const bundle = url.pathname.endsWith('/together');
-  if (bundle && !url.searchParams.getAll('ask').some((x) => x.split('?')[0].endsWith('/orders/open'))) return route.fallback();
-  const response = await route.fetch(); const json = await response.json();
-  if (bundle) url.searchParams.getAll('ask').forEach((x, i) => { if (x.split('?')[0].endsWith('/orders/open')) turn(json.answers[i]?.body); }); else turn(json);
-  return route.fulfill({ response, json });
-});
-await page.reload(); await page.waitForTimeout(8000);
-await t.snap('stop-limit-desk');
-const words = async () => (await page.locator('body').innerText()).split('\n').filter((x) => /stop|jump|hold|certain|cover|protect|unsure/i.test(x)).slice(0, 25);
-print({ changed, at: page.url(), desk: await words() });
-await t.go('/'); await page.waitForTimeout(3000); await t.snap('stop-limit-home'); print({ home: await words() });
-print({ ask: await t.ask('does every trade have a stop') }); await t.snap('stop-limit-ask'); print({ askWords: await words() });
+const urls = []; const f = async (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')) { let has = ''; try { const x = await r.text(); has = x.includes('stop_loss') ? ' <stop_loss>' : ''; } catch {} urls.push((u.pathname + u.search).slice(0, 260) + has + (r.request().serviceWorker?.() ? ' sw' : '')); } };
+page.on('response', f); await page.reload(); await page.waitForTimeout(8000); page.off('response', f);
+print(urls.filter((x) => /order|stop_loss|stream|together/.test(x)).slice(0, 20));
