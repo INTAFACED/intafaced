@@ -1,7 +1,6 @@
 import { MemorySeenStore, idempotent, type EventBus, type SeenStore, type Subscription } from '@intafaced/events';
 import { sleep } from '@intafaced/contracts/sleep';
 import type { LiveRuns } from './quant/live-run/live-runs.js';
-import type { RecurringBuys } from './recurring/recurring-buys.js';
 import type { AgentOrders } from './venue/agent-orders.js';
 import type { OwnAgentTrading } from './venue/own-agent-trading.js';
 import type { VenueProtections } from './venue/protections.js';
@@ -12,7 +11,6 @@ export interface SelfFreezeConsumers {
   readonly liveRuns: Pick<LiveRuns, 'applySelfFreeze'> | null;
   readonly agentOrders: Pick<AgentOrders, 'applySelfFreeze'> | null;
   readonly ownAgentTrading: Pick<OwnAgentTrading, 'applySelfFreeze'> | null;
-  readonly recurringBuys?: Pick<RecurringBuys, 'applySelfFreeze'> | null;
   readonly venueProtections?: Pick<VenueProtections, 'applySelfFreeze'> | null;
   readonly venueSpotConditionals?: Pick<VenueSpotConditionals, 'applySelfFreeze'> | null;
   readonly venueAlgo?: Pick<VenueAlgoOrders, 'applySelfFreeze'> | null;
@@ -27,7 +25,6 @@ async function applySelfFreeze(
     consumers.liveRuns?.applySelfFreeze(userId, new Date(since)),
     consumers.agentOrders?.applySelfFreeze(userId),
     consumers.ownAgentTrading?.applySelfFreeze(userId),
-    consumers.recurringBuys?.applySelfFreeze(userId),
   ];
   // It hands the stops it holds to the exchange before it ends its key. Coins that wait for a price and orders sent in parts sign with the same
   // one, so neither ends it before that.

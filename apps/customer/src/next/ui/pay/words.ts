@@ -225,6 +225,10 @@ export function meansOf(x: PayItem, speech: Speech = ENGLISH): string | null {
             : say('Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.')) +
           (x.setAside ? ` ${say('If you leave it, the {amount} is yours to spend again.', free)}` : '')
         : say('Nothing was sent, and it can’t go any more.');
+  if (x.waits === 'frozen' && x.kind === 'link' && (x.state === 'waits' || x.state === 'collecting'))
+    return until
+      ? say('Nobody can collect it while your account is frozen. If nobody has it by {day}, it comes back to you.', { day: until })
+      : say('Nobody can collect it while your account is frozen.');
   if (x.waits === 'frozen') return say('Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.');
   if (x.waits === 'left_before_freeze')
     return say('It went out before you froze your account and can’t be called back. It can still arrive.');
@@ -350,7 +354,7 @@ export function saysOf(x: PayItem, speech: Speech = ENGLISH): Said {
               ? say(x.state === 'collected' ? '{name} collected your link' : '{name} collects your link', { name: who })
               : say('Your link'),
         under:
-          x.state === 'waits' && x.ends
+          x.state === 'waits' && x.ends && x.waits !== 'frozen'
             ? `${state} · ${say('until {day}', { day: speech.date(fullDay(x.ends), x.ends, true) })}`
             : `${state}${about}`,
         tone,

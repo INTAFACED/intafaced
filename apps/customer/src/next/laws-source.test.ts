@@ -518,28 +518,21 @@ live/alone/shape.ts
   .amount → amount ×2
   .arrives → left.arrives | left
   .ask → quote.ask
-  .at → made
   .bid → quote.bid
   .elsewhere → elsewhere
   .from → from ×2
-  .holds → open ×2
-  .leaving → left
   .lost → lost
-  .made → made
   .net → net
   .off → size
   .percent → net | size | openPrice
   .permission → left
   .settled → settled
-  .size → size
-  .stop → stop
   .to → to ×2
-  .today → made.today | made
   .unexplained → unexplained
   .until → to
   .wants → target
   =count → elsewhere
-  =runOf → left
+  =ideaOf → left
   Your wallet # → wallet
   nowOf() → add#0:ours ×2 | add#0:wallets | elsewhere
 live/around-later.ts
@@ -1884,6 +1877,7 @@ live/money/moved.ts
   =ideaOf → net | fee
   =interest → interest
   =isLinks → other ×3
+  =isSavings → savings
   =kept → sub#0:amount | sub#1:amount
   =known → value
   =lands → gross ×2 | amount
@@ -3754,12 +3748,18 @@ live/pay/spend.ts
   .sign → done
   .waits → waits
   =why → amount
+live/pay/spends-moved.ts
+  steady() → by
 live/pay/whose-payment.ts
   .value → value
   =before → value.by | value
-  =by → value.by | value
+  =by → value ×2
   =other → to | from
+  =pays → value
+  =people → value.by | value
+  =sells → value
   =shares → shares
+  =sold → sold
   betweenOf() put#1 → from ×2
   betweenOf() → sent
 live/protected/check.ts
@@ -9195,7 +9195,6 @@ ui/glass/home.tsx
   =amount → add#0:open
   =at → result
   =beside → max#0:BESIDE | max#1:asideHigh
-  =fit → max·3
   =gone → size
   =happened → plain#0:words
   =k → borrowed.cents | borrowed
@@ -13696,7 +13695,7 @@ live/alerts.ts → 9 | 21
 live/alone/ideas-alone.feature.ts → 0 | 1
 live/alone/index.ts → 19 | 9
 live/alone/said.ts → 0 | 8
-live/alone/shape.ts → 15 | 1
+live/alone/shape.ts → 14 | 1
 live/around-later.ts → 0 | 2
 live/cell.ts → 0 | 1
 live/copy/before.ts → 0 | 4
@@ -13838,6 +13837,7 @@ live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 5
 live/pay/pay.feature.ts → 0 | 1
+live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
 live/protected/index.ts → 66 | 14
