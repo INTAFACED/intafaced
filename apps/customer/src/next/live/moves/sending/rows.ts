@@ -90,7 +90,7 @@ const ASKS: Record<Entry['kind'], string> = {
   send: 'the network',
   fill: 'the network',
 };
-const IN_A_BLOCK = 'In a block, not final yet.';
+const IN_A_BLOCK = 'It is there. For a few more minutes the network could still undo it.';
 const BY_WALLET = 'Your wallet is sending it.';
 const ASKED: Record<Entry['kind'], string> = {
   withdraw: 'The exchange is being asked to send it.',
@@ -211,7 +211,16 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
               : [comes(one.endedAt, on)]),
           ]
         : one.kind === 'send'
-          ? [pays, ...raised, ...(passed ? [['The network has it in a block', passed.at] as const] : []), comes(one.endedAt, on)]
+          ? [
+              pays,
+              ...raised,
+              ...(passed
+                ? ([
+                    [`It arrived ${goal}${on}`, passed.at],
+                    [one.endedAt === null ? 'After that the network can’t undo it' : 'The network can’t undo it any more', one.endedAt],
+                  ] as const)
+                : [comes(one.endedAt, on)]),
+            ]
           : [
               ...(halfway ? [['It left Spending and arrived in your wallet', passed.at] as const] : []),
               pays,
