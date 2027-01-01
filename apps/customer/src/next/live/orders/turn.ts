@@ -151,6 +151,8 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     stop &&
     gets.ifStop != null &&
     !had.target &&
+    // A reversal shows the opening order's warnings. Keep the closing spread warning in the full words.
+    !out.plan.preview.problems.length &&
     out.plan.words === closed.terms &&
     opening.plan.words === opened.terms &&
     out.plan.preview.earns
