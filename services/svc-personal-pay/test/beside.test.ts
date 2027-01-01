@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { unseen } from '../src/promises.js';
 import { Line } from './support/line.js';
 import type { Money } from './support/money.js';
@@ -215,11 +215,12 @@ it('what still waits for its yes says that it is paused while they have frozen t
   expect(JSON.stringify(await w.ok(oli, call.OVERVIEW_READ))).not.toContain('"frozen"');
   w.frozen.clear();
   w.thawed.set(nia.id, new Date());
-  await new Promise((go) => setTimeout(go, 2_500));
+  const later = vi.spyOn(Date, 'now').mockImplementation(() => performance.timeOrigin + performance.now() + 5_000);
   line.isCut = null;
   await until('the payment to be kept back', () => w.payment(nia, one.at.id), { good: (p) => p.heldBack === true });
   await until('the link to be kept back', () => w.link(nia, link.code), { good: (l) => l.heldBack === true });
   await w.rounds(3);
+  later.mockRestore();
   expect([await w.balance(nia), await w.balance(oli)]).toEqual([usd(30), 0n]);
 });
 
