@@ -1,9 +1,0 @@
-const ph = await open('phone'), p = ph.page;
-await ph.snap('p-home');
-const probe = () => p.evaluate(()=>{ const s=document.querySelector('.ph .scene'); return {covered: document.querySelector('.ph')?.hasAttribute('data-covered'), sceneBack: s?.classList.contains('back'), filter: s && getComputedStyle(s).filter, card: 'card' in document.documentElement.dataset, tunes: document.querySelector('.ph')?.hasAttribute('data-tunes')}; });
-const r = { home: await probe() };
-await p.getByRole('button', { name: /^Solana SOL/ }).click(); await ph.draws(40); await ph.snap('p-coin'); r.coin = await probe();
-await p.keyboard.press('Escape'); await ph.draws(40); r.closed = await probe();
-await p.getByRole('combobox', { name: /Search or say/ }).click(); await ph.draws(20); await p.keyboard.type('b'); await ph.draws(20); await ph.snap('p-search'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await ph.draws(30);
-r.review = await ph.long('BTC', 1000, { send: false }); await ph.snap('p-review'); r.rev = await probe();
-return r;
