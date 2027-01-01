@@ -1,7 +1,1 @@
-const p=await home('phone');
-await p.page.goto(new URL('/home',p.page.url()).href);
-const line=p.page.getByText(/Sell BTC TWAP/).first();
-await line.waitFor();
-await line.evaluate(n=>n.scrollIntoView({block:'center'}));
-await p.snap('upcoming');
-print(await line.evaluate(n=>{let a=[];for(let el=n;el;el=el.parentElement){const s=getComputedStyle(el);a.push([el.className,el.clientWidth,el.scrollWidth,el.clientHeight,s.whiteSpace,s.overflow,s.textOverflow,s.lineHeight]);if(a.length>=6)break;}return a;}));
+return kit.day('watch', { home, user: () => user, print });
