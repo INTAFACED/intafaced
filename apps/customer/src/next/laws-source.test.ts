@@ -12084,6 +12084,7 @@ ui/phone/forms.tsx
   =canSpread → borrowed
   =changed → changed ×3
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
+  =firstLine → stopAt
   =froms → from
   =give → noBetter#0:mul·floor | mul#0:base ×2 | mul#1:share ×2 | mul·floor
   =hasSafeTarget → target ×4
@@ -12095,6 +12096,7 @@ ui/phone/forms.tsx
   =m → risk
   =mark → mark ×5
   =mine → amount
+  =more → stop ×2 | target ×2 | lever ×4 | spread
   =nextVal → safeQuote | safeBase
   =over → size
   =part → min#0:div·ceil | div#0:typed | div#1:size
