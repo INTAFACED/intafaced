@@ -1338,7 +1338,8 @@ export class GetPaid implements Part {
       why: 'its month was over before',
     };
     if (buy.byExchange && every !== null && n > 1 && book.isOver(deal, late)) return late;
-    const short: Ending = { by: 'short', seconds: TRUST_S, why: 'their wallet was short when the first payment was due' };
+    // The last of these seconds can fall into the service's next look, and by then somebody can have put money there. Two looks are four seconds.
+    const short: Ending = { by: 'short', seconds: TRUST_S - 4, why: 'their wallet was short when the first payment was due' };
     // Whoever pays from an exchange has nothing in that wallet at first, and is waited for. Not after free days: by then it has to be there.
     const isDue = !buy.byExchange || buy.offer.freeDays > 0;
     if (n === 1 && buy.offer.kind === 'member' && isDue && book.isOver(deal, short)) return short;
