@@ -1,0 +1,21 @@
+name: Probe, how often Node reads a package's file garbled (never merged)
+on:
+  push:
+    branches: ['local/5649-node-garbled-probe']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/node-modules
+      - run: lscpu | grep -E 'Model name|avx512f' | cut -c1-90; node --version
+      - run: bash tooling/garbled-probe.sh 1080
