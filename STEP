@@ -1,15 +1,8 @@
-const p = await home('phone');
-await p.page.goto(new URL('/coin/ETH', p.page.url()).href); await p.page.waitForTimeout(7000);
-await p.page.getByRole('button', { name: 'Set price alert' }).click(); await p.page.waitForTimeout(1500);
-await p.page.getByRole('button', { name: '+10%' }).last().click(); await p.page.waitForTimeout(500);
-await p.page.getByRole('button', { name: /^Set it/ }).last().click(); await p.page.waitForTimeout(3500);
-const st = async l => print(l, await p.page.locator('.tellme:visible').allInnerTexts());
-await st('after set:'); await p.snap('iphone-ask');
-await p.page.locator('.tellme:visible').getByRole('button', { name: /Yes, tell me|Tell me on this/ }).click(); await p.page.waitForTimeout(3000);
-await st('steps:'); await p.snap('iphone-steps');
-print('kept', await p.page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/tell-/.test(k)).map(([k,v])=>k.split('.').pop()+'='+v)));
-await p.page.evaluate(()=>localStorage.setItem('stub-standalone','1'));
-await p.page.goto(new URL('/home', p.page.url()).href); await p.page.waitForTimeout(8000);
-await st('home screen:'); await p.snap('iphone-homescreen');
-const b = p.page.locator('.tellme-bar').getByRole('button', { name: 'Not now' });
-if (await b.count()) { await b.click(); await p.page.waitForTimeout(3000); print('went to', p.page.url()); }
+await page.evaluate(()=>{ localStorage.removeItem('stub-answer'); localStorage.removeItem('stub-perm'); for (const k of Object.keys(localStorage)) if (/tell-asks/.test(k)) localStorage.setItem(k,'0'); });
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(8000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
+await page.keyboard.type('alert me when BTC is above 200000'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('desk-alert-1');
+print('tell:', await page.locator('.tellme:visible').allInnerTexts());
+print((await page.locator('body').innerText()).split('\n').filter(l=>/hear|Set\b|app is open|alert/i.test(l)).slice(0,14));
