@@ -1,3 +1,4 @@
-await page.getByRole('button', { name: 'Pay somebody' }).first().click(); await page.waitForTimeout(6000); await t.snap('b1-pay');
-print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(0,80).join(' | ').slice(-1400));
-print((await kit.pressable(page)).slice(-1500));
+await page.getByText('What your wins can pay for').click(); await page.waitForTimeout(4000);
+await page.getByText('Set aside a bill').first().click(); await page.waitForTimeout(6000); await t.snap('b2-bill-form');
+print((await page.locator('[role=dialog]').last().innerText().catch(async()=>await page.locator('body').innerText())).slice(0,1800));
+print((await kit.pressable(page)).slice(-1200));
