@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","10","Tapping the name does nothing. This ticket is only Bitcoin. I'll close it and go back, maybe there is a normal screen where I can pick SOL."]);
+await globalThis.nc.do(print, ["press","650","570"]);
