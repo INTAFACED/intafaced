@@ -1,6 +1,6 @@
 import type { Dec, Time } from '../../../plug';
-import PayWin from '../../rooms/payday/win-row.tsx';
-import { useShell } from '../core';
+import { PayRow } from '../../rooms/payday/win-row.tsx';
+import { usePlug, useShell } from '../core';
 import './pay.css';
 
 export interface PayLineProps {
@@ -11,9 +11,11 @@ export interface PayLineProps {
 }
 /** The press opens the same review as on the phone, over Money. Nothing moves before the yes there. */
 export function PayLine({ net, closedAt, as }: PayLineProps) {
-  const { go } = useShell();
+  const plug = usePlug(),
+    { go } = useShell();
   return (
-    <PayWin
+    <PayRow
+      plug={plug}
       of={{ is: 'closed', net, closedAt }}
       draw={(words, button, { draft }) => {
         const press = () => go('money', undefined, `safe:${draft.to}:${draft.amount}`);
