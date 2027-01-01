@@ -11111,7 +11111,7 @@ ui/you/left.ts
   # in savings → round·2·floor | round#0:worth
   # to → amount ×3 | div·half-up | div#0:debit
   # you borrowed on your coi → loan
-  , # now → round·2·half-up | round#0:value
+  , # now → nearest#0:value
   .name → size
   .stop → stop
   =calm → bare
