@@ -206,6 +206,8 @@ export interface PayNow {
   addresses?: true;
   /** Why nothing can go now. Null: it can. */
   off: string | null;
+  /** That is because it can't be reached, and nobody stopped it: what there is may go again in a moment. Left out: it isn't. */
+  away?: true;
   /** Its links aren't switched on, so the screen doesn't offer one. */
   links: boolean;
 }

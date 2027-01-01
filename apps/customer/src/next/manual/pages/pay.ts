@@ -105,5 +105,5 @@ export default {
     },
   ],
   act: { words: 'Open Pay', desktop: { room: 'more', part: 'pay' }, phone: { room: 'more', part: 'pay' } },
-  next: ['money', 'protected'],
+  next: ['shop-pass', 'money', 'protected'],
 } satisfies Page;

@@ -34,6 +34,7 @@ import {
   verifyTypedData,
   type Address,
   type Hex,
+  type PrivateKeyAccount,
   type PublicClient,
 } from 'viem';
 import type { Settings } from './env.js';
@@ -194,8 +195,8 @@ export class Network {
     return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
   }
 
-  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
-  async practise(relayer: Address): Promise<void> {
+  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It takes a key of ours, never an address. */
+  async practise({ address: relayer }: PrivateKeyAccount): Promise<void> {
     const version = await this.client.request({ method: 'web3_clientVersion' });
     if (!/^anvil\//i.test(version)) throw new Error('personal_pay.practice_refused: that node is no practice network');
     const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });

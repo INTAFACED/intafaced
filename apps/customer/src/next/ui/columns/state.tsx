@@ -7,6 +7,7 @@ import { gapLine, lacks } from '../../base/total.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
+import type { Board } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
 import { isUnread, unreadHere } from './can.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
@@ -19,6 +20,7 @@ import { known } from './trail.ts';
 export { hadWords };
 type Source = Live<unknown> | undefined;
 const LONG = 9000;
+const NO_BOARD = still<Board>({ is: 'loading' });
 /** The engine's reason where it is a sentence for a person. The name of a call that failed tells nobody anything. */
 export const forPeople = (why: string): boolean =>
   /^[A-Z].*[.!]$/.test(why) &&
@@ -146,6 +148,13 @@ export function useCounted(): Counted {
 export function useGap(...of: readonly Source[]): '…' | '–' {
   const why = useWhy('It', ...of);
   return why === null || /^(Still r|R)eading /.test(why) ? '…' : '–';
+}
+/** A figure out of the days before this one: dots while those days are being read, and a dash once nobody can say it. */
+export function useOfDays(): (figure: string) => string {
+  const board = usePlug().daily?.board,
+    days = usePart(board ?? NO_BOARD, (b) => b.without === 'reading');
+  const gap = board && (days.is === 'loading' || known(days)) ? '…' : '–';
+  return (figure) => (figure === '–' ? gap : figure);
 }
 
 /**

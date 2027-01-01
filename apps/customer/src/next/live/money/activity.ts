@@ -175,6 +175,7 @@ export function rowsOf(
     if (group === 'money' && one.kind !== 'swap' && one.kind !== 'apart' && one.kind !== 'gas') row.move = one.id;
     if (trade) row.trade = trade;
     if (one.proof) row.proof = one.proof;
+    if (one.opens !== undefined) row.opens = one.opens;
     if (order) row.order = order;
     if (one.over) row.over = one.over;
     return row;

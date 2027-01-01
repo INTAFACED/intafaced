@@ -446,10 +446,10 @@ export default {
   'RSI {n} ({frame}) above {level}.': 'RSI {n} ({frame}) por encima de {level}.',
   '{coin} alert, No price feed': 'Alerta de {coin}, sin datos de precio',
   '{coin}: your order is ready. {words}': '{coin}: tu orden está lista. {words}',
-  'Est. loss if stopped out · {cash}. With this trade open, {missing} is missing for Rent, due in {n} days.':
-    'Pérdida est. si salta el stop · {cash}. Con esta operación abierta, faltan {missing} para Alquiler, que vence en {n} días.',
-  'Est. loss if stopped out · {cash}. With this trade open, {missing} is missing for {name}, due in {n} days.':
-    'Pérdida est. si salta el stop · {cash}. Con esta operación abierta, faltan {missing} para {name}, que vence en {n} días.',
+  'Est. loss if stopped out · {cash}. With this trade open, {missing} is missing for Rent, due in {n} days, even with all that can leave trading.':
+    'Pérdida est. si salta el stop · {cash}. Con esta operación abierta, faltan {missing} para Alquiler, que vence en {n} días, incluso con todo lo que puede salir de trading.',
+  'Est. loss if stopped out · {cash}. With this trade open, {missing} is missing for {name}, due in {n} days, even with all that can leave trading.':
+    'Pérdida est. si salta el stop · {cash}. Con esta operación abierta, faltan {missing} para {name}, que vence en {n} días, incluso con todo lo que puede salir de trading.',
   '{coin}: No answer came, so it may be saved. Look at the list before you try again.':
     '{coin}: No llegó respuesta, así que puede que esté guardada. Mira la lista antes de intentarlo otra vez.',
   '{coin}: That wasn’t saved, so nothing changed. Try again.': '{coin}: No se guardó, así que no cambió nada. Inténtalo de nuevo.',

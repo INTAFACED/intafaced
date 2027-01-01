@@ -14,7 +14,7 @@ import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
-import { asksSix, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
+import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { PaysTo, Six } from '../pays-to.tsx';
 import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
@@ -336,6 +336,16 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
   );
 }
 
+/** What a single-use card may cost is its own. What lies there before and after is the wallet's, and the card keeps nothing. */
+export function OnceSays({ card, wallet }: { card: TillChoice; wallet: string }): JSX.Element {
+  const { say, money } = useSpeech();
+  return (
+    <>
+      {card.upTo ? <small>{say('Limit {limit} · Closes after this payment', { limit: money(cash(card.upTo)) })}</small> : null}
+      <small>{say('Your wallet: {balance}', { balance: wallet })}</small>
+    </>
+  );
+}
 /** Two ways to pay, each with what it leaves them, and one yes for the one they chose. */
 function Pay({
   sales,
@@ -398,7 +408,7 @@ function Pay({
     };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(preferred && (!after(preferred).short || of.wallet.short) ? preferred.id : 'wallet');
-  const compares = asksSix(page),
+  const compares = asksSix(page, scannedWith(page.code)),
     off =
       !!busy ||
       again ||
@@ -430,9 +440,10 @@ function Pay({
                   : one.limit
                     ? say(one.limit)
                     : one.once
-                      ? `${say('Single-use card')} •• ${one.tail} · ${after(one).words}`
+                      ? `${say('Single-use card')} •• ${one.tail}`
                       : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
               </small>
+              {one.once && !one.limit && !one.frozen ? <OnceSays card={one} wallet={after(one).words} /> : null}
             </span>
           </button>
         ))}
@@ -463,7 +474,7 @@ function Pay({
         </p>
       ) : null}
       {bring && picked === 'wallet' && of.wallet.short && !unsure ? <Fill amount={page.amount} bring={bring} /> : null}
-      {compares ? <Six value={six} type={type} /> : null}
+      {compares ? <Six large={isLarge(page)} value={six} type={type} /> : null}
       <Hold
         off={off}
         go={() =>
@@ -541,7 +552,7 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
   const page = read.value;
   if (page.code !== code || page.kind !== 'sale' || !page.dueAt || !cents(page.amount))
     return (
-      <a className="press" href={sales.urlOf({ code })}>
+      <a className="press" href={sales.urlOf({ code }) + scannedWith(code)}>
         {say('Review this link in Get paid')}
       </a>
     );
@@ -603,10 +614,11 @@ export function Buyer({ sales, code, plug, bring }: BuyerProps): JSX.Element {
         <summary>{say('Details')}</summary>
         <p>
           {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
-          {/* For a large sum the seller reads its end to them, so it doesn't stand here. */}
-          {asksSix(page) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
+          {/* Where the seller reads its end to them, it doesn't stand here. */}
+          {asksSix(page, scannedWith(page.code)) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
         </p>
         <p>{say('{coin} on {network}', { coin: page.network.coin, network: page.network.name })}</p>
+        {line ? null : <p>{say('Pay on this page. Dollars that you send to this address yourself don’t count for this sale.')}</p>}
       </details>
     </>
   );
