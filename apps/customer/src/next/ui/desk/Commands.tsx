@@ -10,8 +10,9 @@ import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Market, Step, Draft } from '../../plug';
-import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
+import type { Market, Plug, Step, Draft } from '../../plug';
+import { Command, type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
+import { rehearse } from '../../base/command/rehearse.ts';
 import { feesPlace } from '../../base/nowhere';
 import { labPlaces } from '../../base/lab-of.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
@@ -564,6 +565,11 @@ function ScanObserver({ alerts }: { alerts: WatchSession }) {
   return null;
 }
 
+/** What the first opening and the first letter read, read once in a free moment for nobody. A Search of its own, so that the person's stays as it is. */
+export function practise(reader: Plug): () => void {
+  const c = new Command(reader, { here: () => null, open: () => undefined });
+  return rehearse([() => c.rehearse(''), () => c.rehearse('b')]);
+}
 export function Commands({
   initial,
   reader,
