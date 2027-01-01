@@ -105,8 +105,10 @@ it('leads with the loss at the price that is shown, and says what the other one 
 
 // Catches: the loss of an added part shown as the loss of the whole trade, in a list that has room for one figure.
 it('a list counts the whole trade where an order adds to one, and says nothing while that is unread', () => {
-  const v = (over: object) =>
-    ({ effect: 'opens', ifStop: '-12', filled: { ifStop: '-10', ifTarget: null }, ...over }) as unknown as Preview;
+  const v = (over: Partial<Preview>) => {
+    const some: Partial<Preview> = { effect: 'opens', ifStop: '-12', filled: { ifStop: '-10', ifTarget: null }, ...over };
+    return some as Preview;
+  };
   expect(lossAtStop(v({}))).toBe('-10');
   expect(lossAtStop(v({ effect: 'adds', ifStop: '-293' }))).toBe('-293');
   expect(lossAtStop(v({ ifStop: null }))).toBeNull();
