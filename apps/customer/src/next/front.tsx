@@ -250,11 +250,11 @@ function Tells({ plug }: { plug: Plug }) {
   ) : null;
 }
 /** A page of the manual lies over every room, so an order that is being written stays as it is. */
-function Explains({ phone, size, leave }: { phone: boolean; size: number; leave: (to: Visit) => void }) {
+function Explains({ is, size, leave }: { is: Now['is']; size: number; leave: (to: Visit) => void }) {
   const at = useSyncExternalStore(manual.watch, manual.read);
   return at ? (
     <Suspense fallback={null}>
-      <Manual at={at} phone={phone} size={size} leave={leave} />
+      <Manual at={at} phone={is === 'phone'} desk={is === 'desk'} size={size} leave={leave} />
     </Suspense>
   ) : null;
 }
@@ -720,7 +720,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         {atDoor || shown || guided ? null : <Picking plug={plug} />}
         {userId && !atDoor ? <Tells key={userId} plug={plug} /> : null}
       </Suspense>
-      {atDoor ? null : <Explains phone={now.is === 'phone'} size={now.is === 'desk' && size ? 1 / size : 1} leave={leave} />}
+      {atDoor ? null : <Explains is={now.is} size={now.is === 'desk' && size ? 1 / size : 1} leave={leave} />}
       {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} entry={now.entry ?? null} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>
         <Suspense fallback={null}>

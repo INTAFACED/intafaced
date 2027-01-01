@@ -11,11 +11,13 @@ import { pageOf } from './index.ts';
 export default function Sheet({
   at,
   phone,
+  desk,
   size,
   leave,
 }: {
   at: OpenAt;
   phone: boolean;
+  /** Beside the desk, whose sizes it then speaks. */ desk?: boolean;
   /** The desk is drawn smaller than this, which keeps its own size. */ size: number;
   leave(to: Visit): void;
 }): JSX.Element {
@@ -55,7 +57,7 @@ export default function Sheet({
   return (
     <aside
       ref={box}
-      className={`manual mn-sheet ${phone ? 'mn-phone' : `mn-${at.side}`}`}
+      className={`manual mn-sheet ${phone ? 'mn-phone' : `mn-${at.side}${desk ? ' mn-desk' : ''}`}`}
       aria-label="Manual"
       style={size === 1 ? undefined : { zoom: size }}
       onKeyDown={(e) => {

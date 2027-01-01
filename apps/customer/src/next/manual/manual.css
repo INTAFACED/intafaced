@@ -5,7 +5,11 @@
   --faint: rgb(243 244 244 / 0.56);
   --line: rgb(243 244 244 / 0.1);
   color: var(--soft);
-  font: 400 15px/23px Glass, Inter, system-ui, sans-serif;
+  font:
+    400 15px/23px Glass,
+    Inter,
+    system-ui,
+    sans-serif;
   text-align: start;
   letter-spacing: 0;
   user-select: text;
@@ -159,19 +163,25 @@
   & .mn-act {
     display: inline-flex;
     align-items: center;
-    height: 36px;
-    margin-top: 16px;
-    padding: 0 15px;
+    height: 32px;
+    margin-top: 14px;
+    padding: 0 14px;
     border: 0;
-    border-radius: 7px;
-    background: var(--ink);
-    color: #0b0c0c;
+    border-radius: 5px;
+    /* Clear dark glass with a brighter rim, as the main button of Home and the phone. */
+    background: linear-gradient(rgb(243 244 244 / 0.07), rgb(243 244 244 / 0.02));
+    box-shadow: inset 0 0 0 0.7px rgb(243 244 244 / 0.5);
+    color: var(--ink);
     font: inherit;
+    font-size: 13px;
     font-weight: 560;
     text-decoration: none;
     cursor: pointer;
+    &:hover {
+      box-shadow: inset 0 0 0 0.7px rgb(243 244 244 / 0.8);
+    }
     &:active {
-      opacity: 0.8;
+      background: rgb(243 244 244 / 0.12);
     }
   }
   & .mn-next {
@@ -315,14 +325,122 @@
     padding: 20px 20px calc(36px + env(safe-area-inset-bottom));
   }
   & .mn-act {
-    height: 46px;
-    padding: 0 20px;
+    height: 44px;
+    padding: 0 18px;
+    font-size: 15px;
   }
   & .mn-list a {
     padding: 10px 0;
   }
   & dl > div {
     grid-template-columns: 1fr;
+  }
+}
+/* Beside the desk it speaks the desk's sizes, flat and dense. */
+.mn-desk {
+  width: 384px;
+  font:
+    400 12px/17px Inter,
+    system-ui,
+    sans-serif;
+  & > header {
+    height: 34px;
+    padding: 0 6px 0 14px;
+    font-size: 11px;
+  }
+  & .mn-x {
+    width: 26px;
+    height: 26px;
+    & svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  & .mn-roll {
+    padding: 12px 14px 24px;
+  }
+  & h1 {
+    font-size: 14px;
+    line-height: 19px;
+    letter-spacing: 0;
+  }
+  & h2 {
+    font-size: 12px;
+    line-height: 17px;
+  }
+  & .mn-opens {
+    margin-top: 5px;
+    font-size: 12px;
+    line-height: 17px;
+  }
+  & article > section {
+    margin-top: 15px;
+    & > :not(h2) {
+      margin-top: 5px;
+    }
+  }
+  & .mn-facts li + li,
+  & ol li + li {
+    margin-top: 4px;
+  }
+  & dl > div {
+    grid-template-columns: 96px 1fr;
+    gap: 2px 12px;
+    padding: 4px 0;
+  }
+  & table {
+    & th,
+    & td {
+      padding: 4px 0 4px 10px;
+    }
+    & thead th {
+      font-size: 11px;
+      line-height: 15px;
+    }
+  }
+  & code {
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  & kbd {
+    min-width: 17px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: 11px;
+    line-height: 14px;
+  }
+  & .mn-act {
+    height: 24px;
+    margin-top: 9px;
+    padding: 0 10px;
+    border: 1px solid rgb(243 244 244 / 0.22);
+    border-radius: 4px;
+    background: none;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 500;
+    &:hover {
+      border-color: rgb(243 244 244 / 0.4);
+      box-shadow: none;
+    }
+  }
+  & .mn-next {
+    gap: 3px;
+    margin-top: 16px;
+    padding-top: 10px;
+  }
+  & .mn-list {
+    margin-top: 10px;
+    & section + section {
+      margin-top: 10px;
+    }
+    & h2 {
+      margin-bottom: 2px;
+      font-size: 11px;
+    }
+    & a {
+      padding: 2px 0;
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {
