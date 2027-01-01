@@ -1,10 +1,6 @@
-await t.go('/lab');
-await page.locator('.lab-say textarea').fill('Buy BTC when it falls 1% in an hour, sell after it rises 1%, stop 2%, on the 1 hour chart');
-await page.getByRole('button', { name: 'Review strategy' }).click();
-const yes = page.getByRole('button', { name: 'Run backtest', exact: true });
-await yes.waitFor({ timeout: 40000 }).catch(() => {});
-print((await page.locator('main.lab').innerText()).slice(0, 1500));
-if (await yes.isVisible()) { await yes.click(); 
-await page.getByRole('button', { name: /^Let it trade/ }).first().waitFor({ timeout: 90000 }).catch((e) => print('no offer'));
-print((await page.locator('main.lab').innerText()).slice(0, 2500)); }
-print(await t.snap('tested'));
+const b = page.getByRole('button', { name: /^Let it trade/ }).first();
+await b.waitFor({ timeout: 60000 }).catch(() => print('no offer yet'));
+print((await page.locator('main.lab').innerText()).slice(0, 900));
+if (await b.isVisible()) { await b.click(); await page.locator('.alone-fields').waitFor({ timeout: 8000 });
+print(await page.locator('form').last().innerText()); print(await page.locator('form input').evaluateAll((a) => a.map((i) => i.getAttribute('aria-label') || i.labels?.[0]?.innerText || i.id))); }
+print(await t.snap('offer'));
