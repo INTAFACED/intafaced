@@ -351,7 +351,8 @@ function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undef
   if (primaryType === 'Order') {
     const to = text(message.receiver).toLowerCase();
     const isOthers = /^0x[0-9a-f]{40}$/.test(to) && to !== zeroAddress && to !== wallet;
-    return !isOthers ? 'lets fetch' : fetches(known, known.named(text(message.sellToken)), to);
+    // What a contract of ours may take by a permit, it isn't meant to receive from a swap.
+    return isOthers && isWorthDollars(known, known.named(text(message.sellToken))) ? 'lets anybody fetch' : 'lets fetch';
   }
   const pays = (at: keyof typeof takenBy, nonce: unknown, what: { coin: unknown; to: unknown; amount: unknown }): Payment => ({
     wallet,
