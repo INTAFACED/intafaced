@@ -3933,7 +3933,9 @@ at the end → $14,168.73 | $10,802.64
 at worst, if it rises # @ glass done → 10.9% | $465.42
 at worst, if it rises # @ phone done → 10.9% | −$465.42
 long @ phone pro → 0.17
-stop loss → 61.5%
+stop loss @ phone coin → 61.5%
+stop loss @ phone home → 61.5%
+stop loss @ phone trade → 157.00 | 3,057.8 | 2,996.7
 behind your trades → $3,628.54
 bought at → 140.00 | +$69.40
 by its price, at worst → −$465.42

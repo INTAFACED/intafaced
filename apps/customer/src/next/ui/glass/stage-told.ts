@@ -895,18 +895,21 @@ const dayName = (at: number): string => dateWords(at, { weekday: 'long', day: 'n
 /** A day as the calendar on Activity books it: trades that ended, funding and fees. */
 function days(plug: Plug, t: string): Asked | null {
   const own = /\b(i|my|me)\b|^what happened\b/.test(t),
-    all = known(pastOf(plug)?.read());
-  if (!all?.length) return null;
+    booked = pastOf(plug);
+  if (!booked) return null;
   const which = /\b(best|worst|biggest|greatest) (losing |winning |red |green )?(day|week|month)\b/.exec(t),
     s = spanOf(which ? t.replace(which[0], '') : t, Date.now());
   if (which && !/\b(coins?|stocks?|btc|market|for)\b/.test(t)) {
     if (s === 'unknown') return null;
     const bad = which[1] === 'worst' || /losing|red/.test(which[2] ?? '') || /\bloss\b/.test(t),
       by = which[3] as 'day' | 'week' | 'month',
-      of = (by === 'day' ? all : someRead(plug.money?.days?.('ALL', by).read()))
-        .filter((d) => !s || (d.at >= s.from && d.at < s.to))
-        .filter((d) => Number(d.booked)),
-      f = [...of].sort((x, y) => (Number(y.booked) - Number(x.booked)) * (bad ? -1 : 1))[0];
+      gone = listed(
+        'past trades',
+        by === 'day' ? booked : plug.money?.days?.('ALL', by),
+        (d) => (!s || (d.at >= s.from && d.at < s.to)) && Number(d.booked),
+      );
+    if (gone.no) return gone.no;
+    const f = [...gone.all].sort((x, y) => (Number(y.booked) - Number(x.booked)) * (bad ? -1 : 1))[0];
     if (!f) return null;
     const name =
       by === 'day' ? dayName(f.at) : by === 'week' ? `The week from ${day(f.at)}` : dateWords(f.at, { month: 'long', year: 'numeric' });
@@ -925,7 +928,11 @@ function days(plug: Plug, t: string): Asked | null {
     (s.back === 'day' && !/\btrad/.test(t))
   )
     return null;
-  const of = all.filter((d) => d.at >= s.from && d.at < s.to);
+  // Unread, it says so: "I can't answer that yet" would be about the question, which is a good one (#22412).
+  const read = listed('past trades', booked);
+  if (read.no) return read.no;
+  if (!read.all.length) return null;
+  const of = read.all.filter((d) => d.at >= s.from && d.at < s.to);
   if (!of.length) return notPast(plug) ?? say(`Nothing was booked ${s.words}`, [], ACTIVITY, BOOKED);
   const v = tot(of.map((d) => d.cents)),
     n = of.length;

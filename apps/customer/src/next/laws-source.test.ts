@@ -7187,7 +7187,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → fonts.ready | anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -7231,7 +7231,7 @@ ui/desk/chart/stage.ts
   =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
-  =hi → max#0:hi ×4 | max#1:p ×2 | max·0 | quote.high24h
+  =hi → max#0:hi ×5 | max#1:p ×2 | max·0 | quote.high24h
   =hot → drag.mark
   =i → round#0:place
   =jump → abs#0:far
@@ -7239,7 +7239,7 @@ ui/desk/chart/stage.ts
   =key → feed.whole ×2
   =kind → drag.to
   =last → stands ×2
-  =lo → min#0:lo ×4 | min#1:p ×2 | min·0 | quote.low24h
+  =lo → min#0:lo ×5 | min#1:p ×2 | min·0 | quote.low24h
   =loose → drag.mark
   =m → drag.mark | mark
   =manual → max#1:min·120 | min#1:dy
@@ -9943,13 +9943,13 @@ ui/glass/stage-forms.tsx
   You get about → arrives.amount | arrives
   You have → have
   You keep → left
-  You set aside. Only your own money# times your own money# . → liq
   at # → price
   es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
   hen closes it by force at The exchange closes it by force at → at | after
   more=<Head → size | leverage
   name=<Line → k | price
+  o stay within . Only your own money# times your own money# . → liq
   of # filled → size
   of=How far away → x
   of=How much → mul·floor ×2 | mul#0:here | mul#1:k ×2 | mul#0:have
@@ -9970,7 +9970,7 @@ ui/glass/stage-forms.tsx
   was=In this trade → before.margin | before
   worth → worth
   worth=<Could → gives.amount | gives | value
-  …No price liquidates it. It is liquidated at . → aside
+  …No price liquidates it. It is liquidated at . → aside | amount
   …The price is there already, so this goes out at once. → mark
   …You get about , after fees. → brings
   …at → brings
@@ -10269,7 +10269,7 @@ ui/glass/stage-told.ts
   =fees → paid.fees
   =funded → paid.funding
   =gain → v
-  =gone → alone.settled | alone
+  =gone → from | to | booked | alone.settled | alone
   =has → min·1 | min#0:n
   =held → change ×2
   =ideas → round·12·half-up | round#0:move | mark
@@ -10290,7 +10290,7 @@ ui/glass/stage-told.ts
   =next → each
   =notNow → says
   =now → safeMoney | plug | a
-  =of → profit ×2 | from ×2 | to ×2 | booked
+  =of → profit ×2 | from | to
   =open → profit ×2
   =other → plain#0:words | fee
   =out → value | from | to
@@ -10302,6 +10302,7 @@ ui/glass/stage-told.ts
   =past → from | to
   =price → mark ×2
   =rawMark → mark
+  =read → booked
   =reads → value
   =said → value | price
   =same → closed ×2
@@ -11385,6 +11386,7 @@ ui/phone/forms.tsx
   It stands at → now
   Liquidation of all of it Liquidation → liquidation.after | liquidation
   Liquidation then Liquidation → now.at
+  Loss at the → stopAt
   Price of one Price of one, on average → price
   Price of one → price ×2
   ShiftForm() useKnown#0 → safeMoney
@@ -11449,7 +11451,7 @@ ui/phone/forms.tsx
   wrong=You pay You sell → plain#0:words
   wrong=You sell → plain#0:problem
   …# seconds## minutes# → neg#0:amount | arrives | before | after
-  …Details → was
+  …Loss at the , ## → was
   …Take it away → price ×2
   …can’t be read, it may have one → past
 ui/phone/home.tsx
@@ -14119,7 +14121,7 @@ ui/columns/trade-amount.ts → 1 | 2
 ui/columns/trail.ts → 1 | 3
 ui/columns/waiting.ts → 1 | 0
 ui/columns/with-kept.ts → 1 | 0
-ui/desk/Answer.tsx → 10 | 15
+ui/desk/Answer.tsx → 11 | 16
 ui/desk/CommandRow.tsx → 12 | 0
 ui/desk/Commands.tsx → 8 | 10
 ui/desk/DeskKeys.tsx → 1 | 0

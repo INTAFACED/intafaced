@@ -57,6 +57,8 @@ class World {
   is: 'to_sign' | 'yours' | 'sending' | 'arrived' | 'paid' = 'to_sign';
   id = '';
   until = Math.floor(Date.now() / 1000) + 600;
+  /** What was signed gets there, and the answer never comes. */
+  hangs = false;
   /** Whom the last look pays. */
   pays: `0x${string}` = seller.address;
   readonly calls: string[] = [];
@@ -158,7 +160,10 @@ class World {
         return { purchase: this.purchase(), toSign: [await this.words()] };
       }
       if (path.endsWith('/receipt')) return { name: 'receipt-one.pdf', pdf: btoa('%PDF') };
-      if (path.endsWith('/sign')) this.is = 'yours';
+      if (path.endsWith('/sign')) {
+        this.is = 'yours';
+        if (this.hangs) return new Promise(() => undefined);
+      }
       if (path.endsWith('/send')) {
         this.is = 'sending';
         return { purchase: this.purchase(), send: { payment: this.id, chainId: 84532, to: TOKEN, data: await this.data() } };
@@ -327,6 +332,23 @@ test('a plain key that lends itself to a contract can pay', async () => {
   await sees(() => expect(button('Pay $20')).toBeDefined());
 });
 
+// Catches: whoever closes the page while their yes is on its way, and then reads on their own sale that somebody else is paying it.
+test('whoever signed and closed the page before the answer came back finds it here and sends it', async () => {
+  w.hangs = true;
+  await open();
+  await press('Foxy');
+  await press('Pay $20');
+  await sees(() => expect(w.is).toBe('yours'));
+  await close();
+
+  w.hangs = false;
+  w.sold = page({ shut: 'busy', busyUntil: new Date(Date.now() + 600_000).toISOString() });
+  await open();
+  await reads('You’ve signed it, and your wallet hasn’t sent it.');
+  await press('Send it from Foxy');
+  await sees(() => expect(w.out).toHaveLength(1));
+  expect(w.asked).toEqual(['sign', 'send']);
+});
 // Catches: an address that was swapped on the way, by whoever sent the link on or whoever broke into our server.
 test.each([
   ['the link names another address', `#to=${OTHER}`, null],
