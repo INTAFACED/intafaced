@@ -1,13 +1,15 @@
+await t.close('BTC', { half: true });
 const out = [];
-for (let i = 0; i < 2; i++) {
-  await page.reload(); await page.waitForTimeout(600);
+const grab = async () => { const s = await page.locator('body').innerText(); const m = s.match(/(Reading your account…|No\. Your[^\n]*|Yes[.,][^\n]*)/); return m ? m[0] : s.slice(-200); };
+for (let i = 0; i < 6; i++) {
+  await page.reload(); await page.keyboard.press('Control+k').catch(()=>{});
+  await page.waitForTimeout(100);
   await t.ask('can I walk away');
-  const first = (await page.locator('body').innerText()).slice(-1500);
-  if (i === 0) await t.snap('walkaway-first');
-  await page.waitForTimeout(6000);
-  const later = (await page.locator('body').innerText()).slice(-1500);
-  if (i === 0) await t.snap('walkaway-later');
-  out.push({ first, later });
+  const first = await grab();
+  if (i === 0) await t.snap('walk2-first');
+  await page.waitForTimeout(5000);
+  out.push([first, await grab()]);
+  if (i === 0) await t.snap('walk2-later');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
 return out;
