@@ -1,2 +1,3 @@
-await page.getByRole('button', { name: 'The whole trade' }).first().click(); await page.waitForTimeout(5000); await t.snap('a6-deal');
-print((await page.locator('body').innerText()).split('\n').filter(l=>/pay|move|win|Review|covers|spending/i.test(l)).join(' | ').slice(0,900));
+await page.getByRole('button', { name: /Pay (with|myself) \$/ }).first().click(); await page.waitForTimeout(6000); await t.snap('a7-pay-review');
+print((await page.locator('body').innerText()).split('\n').filter(l=>/pay|move|receive|fee|leaves|arrive|spending|hold|confirm|\$/i.test(l)).join(' | ').slice(-1200));
+print(await kit.pressable(page));
