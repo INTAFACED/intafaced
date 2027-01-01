@@ -491,10 +491,12 @@ export function createPay(deps: PayDeps): Pay {
     if (lastSaved?.whose !== whose) lastSaved = null;
     const said = get(deps.saves) ? get(savings.reading(user)).data : null;
     if (said) lastSaved = { whose, said };
+    ((globalThis as any).dbg ??= {}).saved = [said?.free, said?.freeAt, lastSaved?.said.free, get(deps.saves)];
     return lastSaved?.said ?? null;
   };
   const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
     const said = dec(o.free ?? null);
+    ((globalThis as any).dbg ??= {}).pay = [o.free, o.freeAt];
     if (said === null) return null;
     const there = sumOf([said, dec(savings.cameSince(saved, o))!]);
     const signed = new Set(itemsOf(o, () => null).flatMap((x) => (x.setAside || signedIn(x) ? [x.id] : []))),

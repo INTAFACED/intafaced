@@ -290,6 +290,7 @@ export function createSpend({
     const [paying, signing] = [get(pay), signs !== undefined && valueOf(get(signs)) === true];
     // The wallet alone would be said for a moment with what is promised in it.
     if (signing && paying.is === 'loading') return { is: 'loading' };
+    ((globalThis as any).dbg ??= {}).spend = { pay: paying, signing, have: [all.is, (all as any).at, all.value.stands], places: all.value.places.map((one) => [one.where, one.value, one.mayLeave, one.read, one.at]), nets: networks?.(get) };
     const value = pocketsOf({ ...all.value, networks: networks?.(get) }, paying, billsOf(get(plan), all.value.places), signing);
     return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
   });
