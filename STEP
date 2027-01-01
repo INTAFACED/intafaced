@@ -1,8 +1,4 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: 'Allow stops' }).click(); await page.waitForTimeout(5000);
-await t.snap('c10-held');
-const key = page.getByRole('button', { name: /^Hold/ }).first(); print(await key.innerText().catch(e => 'no hold key: ' + e.message.slice(0, 200)));
-const bx = await key.boundingBox(); const x = bx.x + bx.width / 2, y = bx.y + bx.height / 2;
-const hold = async (ms) => { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); await page.waitForTimeout(2500); print(ms + ' ms: ' + kit.bookLine(await kit.venueBook(user))); };
-await hold(80); await hold(350); await hold(1100); await t.snap('c11-sent');
-print((await page.locator('body').innerText()).split('\n').filter(l => /rest|Take it back|Bought|Buy .* at|waits|sent/i.test(l)).slice(0, 12).join(' | '));
+await page.getByRole('button', { name: 'Take it back' }).first().click(); await page.waitForTimeout(3000);
+print(kit.bookLine(await kit.venueBook(user))); await t.snap('c12-back');
+print((await page.locator('body').innerText()).split('\n').filter(l => /taken back|Took|back|cancel/i.test(l)).slice(0, 6).join(' | '));
