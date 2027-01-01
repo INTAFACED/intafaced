@@ -279,8 +279,8 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
 
   /** A whole handle that is exactly one person's, with nobody else who could be meant: that says who, without a press on their row. */
   const sole = way !== 'split' && !link && !stays && picked.length === 0 && hits.length === 1 ? hits[0]! : null,
-    meant = sole && keyOf(sole) === q && !sole.other && !sole.was ? sole : null,
-    who = useMemo(() => (meant ? [meant] : picked), [meant, picked]);
+    meant = sole && keyOf(sole) === q && !sole.other && !sole.was ? sole : null;
+  const who = useMemo((): readonly Payee[] => (meant ? [meant] : picked), [meant, picked]);
 
   const amount = typed && inWholeCents(typed) ? typed : null;
   const shares: Shares | null = useMemo(() => {
