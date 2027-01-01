@@ -74,12 +74,13 @@ function history(fills: readonly VenueFill[], only?: Parameters<typeof rowsOf>[4
 /**
  * Every figure to its last digit, wherever a field stands in its row. Why a fee isn't known names a day of the person's own clock. Which close was
  * forced came later than these digests (#20330) and is no figure: it is asked for by itself, so that they still stand for the code before.
+ * So did the fee of buying what was sold (#22574), which is in none of a line's other figures: `activity.test.ts` asks for it.
  */
 const digest = (of: unknown): string =>
   createHash('sha256')
     .update(
       JSON.stringify(of, (key, value: unknown) =>
-        key === 'liquidation'
+        key === 'liquidation' || key === 'buying'
           ? undefined
           : key === 'uncounted'
             ? value !== null

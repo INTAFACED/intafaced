@@ -151,7 +151,7 @@ const LINE = 4;
 /** What a coin that was sold in these days brought, with the fees of buying and selling it: it is no trade, and the figure above counts it. */
 const soldIn = (days: readonly Day[]): { market: string; at: number; made: Dec }[] =>
   [...new Set(days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.sold ? x.market : []))))].map((market) => {
-    const of = days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.market === market ? [{ at: d.at, made: x.booked }] : [])));
+    const of = days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.market === market ? [{ at: d.at, made: x.made ?? '0' }] : [])));
     return { market, at: of.at(-1)!.at, made: add('0', ...of.map((x) => x.made)) };
   });
 /** One thing that ended: a trade, or a coin that was sold. */

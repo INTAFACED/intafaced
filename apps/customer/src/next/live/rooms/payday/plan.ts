@@ -43,6 +43,13 @@ export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply
       const answer = await api.read().call(BANK_PAY_YOURSELF_SET_RULE, { weekday, cap: change.cap, skip: change.skip });
       return answer.ok && userId.read() === who;
     }
+    if (change.kind === 'early') {
+      const weekday = WEEKDAYS.find((w) => w === change.weekday);
+      const { earnings, cap } = change;
+      if (!weekday || (earnings !== 'fixed' && earnings !== 'share')) return false;
+      const answer = await api.read().call(BANK_PAY_YOURSELF_SET_RULE, { weekday, cap, earnings, now: 'week' });
+      return answer.ok && userId.read() === who;
+    }
     if (change.kind === 'wallet') {
       const weekday = WEEKDAYS.find((w) => w === change.weekday);
       const { earnings, owner, cap } = change;

@@ -397,8 +397,8 @@ function Pay({
     // A card that draws on Spending is no choice for whoever has none.
     options = (offered.is ?? []).filter((one) => one.wallet || !spend || spend.parts.some((part) => part.pocket === 'spending')),
     card = options.find((one) => one.id === selected),
-    // A single-use card is over after one sale, so only the person themselves picks it.
-    preferred = options.find((one) => !one.once),
+    // A single-use card is over after one sale, so only the person themselves picks it. One that is frozen or over its limit pays nothing.
+    preferred = options.find((one) => !one.once && !one.limit && !one.frozen),
     after = (one?: TillChoice) => afterSays(lies(one?.wallet ? 'wallet' : 'spending'), page.amount, speech),
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
     confirmation = card?.wallet && !card.limit && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
@@ -433,7 +433,7 @@ function Pay({
               <Sign of="card" />
             </i>
             <span>
-              <b>{one.name ? <bdi>{one.name}</bdi> : say('Card •• {tail}', { tail: one.tail })}</b>
+              <b>{one.name ? <bdi translate="no">{one.name}</bdi> : say('Card •• {tail}', { tail: one.tail })}</b>
               <small>
                 {one.frozen
                   ? say('Wallet card frozen')

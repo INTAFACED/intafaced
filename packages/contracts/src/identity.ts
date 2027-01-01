@@ -65,6 +65,13 @@ export const accountPauseSchema = z
   .strict();
 export type AccountPause = z.infer<typeof accountPauseSchema>;
 
+/**
+ * An account that is open, and its name now. Also of somebody who doesn't let others find them by their name, so it is asked only about whoever a person
+ * has to do with already, and never with a name somebody typed.
+ */
+export const openAccountSchema = z.object({ userId: z.string().guid(), handle: z.string().min(1) }).strict();
+export type OpenAccount = z.infer<typeof openAccountSchema>;
+
 export const IDENTITY_HOLDER_NAME_CHECK_PATH = '/internal/holder-name-check';
 export const holderNameCheckInputSchema = z
   .object({

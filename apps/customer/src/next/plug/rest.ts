@@ -374,22 +374,6 @@ export interface Replied {
   body: string;
 }
 
-/** Whether everything works. `not known` is never "all fine". */
-export interface Status {
-  is: 'fine' | 'trouble' | 'down' | 'not known';
-  words: string; // "Everything works"
-  parts: readonly { name: string; is: 'fine' | 'trouble' | 'down' | 'not known'; at: Time | null }[];
-  /** What is broken now, what is planned, and changes to rules or fees before they count. */
-  notes: readonly {
-    id: string;
-    kind: 'broken' | 'planned' | 'change';
-    words: string;
-    from: Time;
-    until: Time | null;
-    updates: readonly { at: Time; words: string }[];
-  }[];
-}
-
 // ---------------------------------------------------------------- orders
 
 export type RestOrder =
@@ -468,9 +452,8 @@ export interface Rest extends Story {
 
   /** `unknown` for a visitor: help is open to everybody, a conversation needs an address to answer to. */
   talks: Live<readonly Talk[]>;
-  status: Live<Status>;
   /** The pages outside the app, for people and for programs. Null: not there yet, so no screen shows a link. */
-  pages: { docs: string | null; status: string | null; terms: string | null };
+  pages: { docs: string | null; terms: string | null };
 
   /** `takes` also says the most an agent could cost. Show all of it before the press. */
   before(order: RestOrder): Before;
