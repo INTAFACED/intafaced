@@ -1,6 +1,3 @@
-await t.go('/trade/futures'); await t.page.waitForTimeout(4000);
-for (const c of ['BTC','INJ','APT','OP']) {
-  await t.page.goto(`https://app.local-test.invalid/trade/futures?symbol=${c}-PERP`); await t.page.waitForTimeout(6000);
-  const txt = (await t.page.locator('body').innerText()); print(c, txt.match(/Slippage\s+Est\. in bps[\s\S]{0,140}/)?.[0].replace(/\s+/g,' '));
-}
-await t.snap('l1-ticket'); print((await t.page.locator('form').first().innerText()).slice(0,500));
+const p = t.page; const f = p.locator('[data-label="Risk $"] input, [data-label="Size"] input').first();
+for (const v of ['20','400']) { await f.click(); await f.fill(v); await p.waitForTimeout(2500); print(v, (await p.locator('.spreadField').allInnerTexts()).join('|') || 'nothing', (await p.locator('form').first().innerText()).replace(/\s+/g,' ').slice(0,700)); await p.mouse.move(700,300); await t.snap('l2-ticket-'+v); }
+await p.locator('.spreadField input').first().click().catch(e=>print('no tick')); await p.waitForTimeout(2500); await t.snap('l3-ticket-ticked'); print((await p.locator('.spreadField').allInnerTexts()).join('|'));
