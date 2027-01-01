@@ -1,0 +1,217 @@
+const o = {"group":"Night Shift","leader":"@nightshift","email":"h4-chat@local-test.invalid","w":360,"h":740,"dsf":2,"phone":true,"reads":0.35,"readMost":7};
+const N = (globalThis.nc = { o, clock: 0, log: [], marks: {}, seenWords: new Set(), real0: Date.now(), owner: null });
+// The leader and the link.
+const l = await kit.openTester({ shotName: (x) => `leader-${x}.webp` });
+const lp = l.page;
+await lp.goto('https://desks.local-test.invalid/');
+await lp.getByLabel('Name of your group').fill(o.group);
+await lp.getByLabel(/^Your name or handle/).fill(o.leader);
+await lp.getByRole('button', { name: 'Make the link' }).click();
+const sheet = lp.locator('.sheet-over');
+await sheet.waitFor();
+await sheet.getByRole('button', { name: 'Sign in' }).click();
+let link = null;
+for (let i = 0; i < 80 && !link; i++) { link = (await kit.squash(lp.locator('body'))).match(/https:\/\/\S*\/join\/[\w-]+/)?.[0]; await kit.wait(250); }
+if (!link) kit.fail('no leader link');
+await l.ctx.close();
+N.link = link;
+N.email = o.email;
+kit.SIZES.nc = { viewport: { width: o.w, height: o.h }, deviceScaleFactor: o.dsf, ...(o.phone && { isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' }) };
+// Opens this person's browser, new or as they left it.
+N.openWindow = async (kept) => {
+  const t = await kit.openTester({ size: 'nc', shotName: (x) => `${x}.webp`, ...(kept ?? {}) });
+  N.t = t;
+  const cdp = await t.ctx.newCDPSession(t.page);
+  N.cdp = cdp;
+  if (o.slow) {
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 94_000, uploadThroughput: 31_000 });
+  }
+  if (o.metamask) {
+    await t.ctx.addInitScript(() => {
+      const waiting = [];
+      window.__mm = { asks: 0, close: () => { const n = waiting.length; for (const no of waiting.splice(0)) no(Object.assign(new Error('User rejected the request.'), { code: 4001 })); return n; } };
+      const provider = {
+        isMetaMask: true,
+        request: ({ method }) => {
+          if (method === 'eth_chainId') return Promise.resolve('0x1');
+          if (method === 'net_version') return Promise.resolve('1');
+          if (method === 'eth_accounts') return Promise.resolve([]);
+          if (method === 'wallet_getPermissions') return Promise.resolve([]);
+          window.__mm.asks++;
+          return new Promise((_, no) => waiting.push(no));
+        },
+        on: () => provider, removeListener: () => provider, off: () => provider,
+      };
+      const info = { uuid: '11111111-1111-4111-8111-111111111111', name: 'MetaMask', rdns: 'io.metamask', icon: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' };
+      const say = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) }));
+      window.addEventListener('eip6963:requestProvider', say);
+      window.ethereum = provider;
+      say();
+    });
+  }
+  t.page.on('dialog', (d) => { N.dialog = `${d.type()}: ${d.message()}`; d.accept().catch(() => {}); });
+  t.page.on('pageerror', (e) => N.log.push(`PAGEERROR ${String(e).slice(0, 200)}`));
+  return t;
+};
+N.words = () => N.t.page.evaluate(() => {
+  const out = [];
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode()); ) {
+    const s = n.textContent.trim();
+    if (!s) continue;
+    const e = n.parentElement;
+    if (!e || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    const b = r.getBoundingClientRect();
+    if (b.width < 2 || b.bottom < 0 || b.top > innerHeight || b.right < 0 || b.left > innerWidth) continue;
+    const x = Math.min(innerWidth - 1, Math.max(0, b.left + b.width / 2)), y = Math.min(innerHeight - 1, Math.max(0, b.top + b.height / 2));
+    const top = document.elementFromPoint(x, y);
+    if (top && !(top === e || top.contains(e) || e.contains(top))) continue;
+    out.push(s.replace(/\s+/g, ' '));
+  }
+  return out;
+}).catch(() => []);
+const mmss = (x) => { const s = Math.round(x); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+N.mark = (name) => { if (N.marks[name] === undefined) { N.marks[name] = Math.round(N.clock); N.log.push(`MARK ${name} ${mmss(N.clock)}`); } };
+// What is true at the exchange after each move, for the table only. The newcomer is not told.
+N.truth = async () => {
+  const made = N.t.madeWallet()?.address ?? N.owner;
+  if (made) N.owner = made;
+  if (made && !/\/(login|register)/.test(new URL(N.t.page.url()).pathname)) N.mark('signed in');
+  if (!made) return '';
+  const book = await kit.venueBook(made).catch(() => null);
+  const money = await kit.venueMoney(made).catch(() => 0n);
+  if (money > 0n) N.mark('dollars at the exchange');
+  if (!book) return '';
+  const live = book.orders.length + book.positions.length;
+  if (live) N.mark('first order');
+  if (book.positions.length) N.mark('first position');
+  const stop = book.orders.some((x) => x.trigger && (x.reduceOnly ?? true));
+  if (stop && book.positions.length) N.mark('stop in place');
+  return kit.bookLine(book) + ` · $${Number(money / 10n ** 16n) / 100} free`;
+};
+N.after = async (print, what, hands, did) => {
+  const p = N.t.page;
+  const began = performance.now();
+  // What a press starts begins a moment after it, so nobody gets a picture from before that.
+  if (did) { await did(); await kit.wait(450); }
+  await kit.settlePage(p, o.slow ? 30_000 : 10_000);
+  const app = Math.max(0, (performance.now() - began) / 1000 - 0.3 - (did ? 0.45 : 0));
+  const words = await N.words();
+  const fresh = [...new Set(words)].filter((w) => !N.seenWords.has(w));
+  for (const w of words) N.seenWords.add(w);
+  const count = fresh.join(' ').split(/\s+/).filter((w) => /[a-z]{2}/i.test(w)).length;
+  const read = Math.min(o.readMost ?? 15, (count * (o.reads ?? 0.6)) / 4);
+  N.clock += hands + app;
+  if (words.some((w) => /\$?(9,9|10,0)\d\d\.\d\d/.test(w)) && N.owner) N.mark('dollars on the screen');
+  const book = await N.truth();
+  N.clock += read;
+  const n = (N.n = (N.n ?? 0) + 1);
+  const file = `s${String(n).padStart(3, '0')}.webp`;
+  await p.screenshot({ type: 'webp', quality: 80, path: kit.here.out + '/' + file });
+  N.log.push(`${mmss(N.clock)} ${what} | hands ${hands.toFixed(1)} app ${app.toFixed(1)} read ${read.toFixed(1)} | ${new URL(p.url()).pathname} | ${book}`);
+  const mm = o.metamask ? await p.evaluate(() => { const n = window.__mm?.asks ?? 0; if (window.__mm) window.__mm.asks = 0; return n; }).catch(() => 0) : 0;
+  print(`${file} · clock ${mmss(N.clock)} · the app took ${app.toFixed(1)} s${N.dialog ? ` · the browser said: ${N.dialog}` : ''}${mm ? ' · A MetaMask window has opened and asks for your MetaMask password. (`popup close` closes it)' : ''}`);
+  N.dialog = null;
+};
+const pressWait = 1.5;
+N.at = async (x, y, { hold = 0, double = false } = {}) => {
+  const p = N.t.page;
+  if (o.phone && hold) {
+    await N.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await p.evaluate((ms) => new Promise((r) => setTimeout(r, ms)), hold);
+    await N.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } else if (o.phone) { await p.touchscreen.tap(x, y); if (double) await p.touchscreen.tap(x, y); }
+  else { await p.mouse.move(x, y); await p.mouse.down(); if (hold) await p.evaluate((ms) => new Promise((r) => setTimeout(r, ms)), hold); await p.mouse.up(); if (double) { await p.mouse.down(); await p.mouse.up(); } }
+};
+N.find = (text) => N.t.page.evaluate((want) => {
+  const norm = (s) => (s ?? '').replace(/\s+/g, ' ').trim();
+  const hit = [];
+  const inView = (e) => {
+    const b = e.getBoundingClientRect();
+    if (b.width < 2 || b.height < 2) return null;
+    const x = b.left + b.width / 2, y = b.top + b.height / 2;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return null;
+    const top = document.elementFromPoint(x, y);
+    return top && (top === e || e.contains(top) || top.contains(e)) ? { x, y } : null;
+  };
+  for (const exact of [true, false]) {
+    for (const e of document.querySelectorAll('button, a, label, input, select, [role=button], [role=tab], [role=option], [role=radio], [role=menuitem], summary')) {
+      const said = norm(e.innerText) || norm(e.placeholder);
+      if (!said || !(exact ? said.toLowerCase() === want.toLowerCase() : said.toLowerCase().includes(want.toLowerCase()))) continue;
+      const at = inView(e);
+      if (at && !hit.some((h) => Math.abs(h.x - at.x) < 3 && Math.abs(h.y - at.y) < 3)) hit.push({ ...at, said: said.slice(0, 60) });
+    }
+    if (hit.length) break;
+  }
+  return hit;
+}, text);
+N.do = async (print, [cmd, ...a]) => {
+  const p = N.t.page, d = o.dsf;
+  const xy = () => (a.length >= 2 && a.slice(0, 2).every((v) => /^-?\d+(\.\d+)?$/.test(v)) ? [a[0] / d, a[1] / d] : null);
+  const where = async () => {
+    const c = xy();
+    if (c) return c;
+    const hits = await N.find(a.join(' '));
+    if (hits.length === 1) return [hits[0].x, hits[0].y];
+    print(hits.length ? `That stands there ${hits.length} times: ${hits.map((h) => `"${h.said}" at ${Math.round(h.x * d)} ${Math.round(h.y * d)}`).join(', ')}. Say where with x y.` : `Nothing in sight that can be pressed says "${a.join(' ')}". Say where with x y from the picture.`);
+    return null;
+  };
+  const typing = o.typing ?? (o.phone ? 0.33 : 0.25);
+  if (cmd === 'open') return N.after(print, 'opens the link', 2, () => p.goto(N.link, { waitUntil: 'load' }));
+  if (cmd === 'look') return N.after(print, 'looks', 0.5);
+  if (cmd === 'press' || cmd === 'hold' || cmd === 'twice') {
+    const c = await where();
+    if (!c) return;
+    const held = cmd === 'hold' ? 1600 : 0;
+    return N.after(print, `${cmd} ${a.join(' ')}`, pressWait + held / 1000, () => N.at(c[0], c[1], { hold: held, double: cmd === 'twice' }));
+  }
+  if (cmd === 'hover') { const c = await where(); return c && N.after(print, `hover ${a.join(' ')}`, 0.8, () => p.mouse.move(c[0], c[1])); }
+  if (cmd === 'drag') { const v = a.map((x) => x / d); return N.after(print, `drag ${a.join(' ')}`, 2, async () => {
+    if (o.phone) { await N.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: v[0], y: v[1] }] }); for (let i = 1; i <= 8; i++) { await N.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: v[0] + ((v[2] - v[0]) * i) / 8, y: v[1] + ((v[3] - v[1]) * i) / 8 }] }); await kit.wait(30); } await N.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+    else { await p.mouse.move(v[0], v[1]); await p.mouse.down(); await p.mouse.move(v[2], v[3], { steps: 8 }); await p.mouse.up(); }
+  }); }
+  if (cmd === 'type') { const text = a.join(' '); return N.after(print, `type ${/@|TEST/.test(text) ? '(own)' : text}`, 0.5 + text.length * typing, () => p.keyboard.type(text, { delay: 15 })); }
+  if (cmd === 'clear') return N.after(print, 'clears the field', 1.5, async () => { await p.keyboard.press('ControlOrMeta+A'); await p.keyboard.press('Backspace'); });
+  if (cmd === 'key') return N.after(print, `key ${a[0]}`, 0.5, () => p.keyboard.press(a[0]));
+  if (cmd === 'choose') {
+    const [x, y, ...want] = a;
+    const said = await p.evaluate(([x, y, want]) => {
+      let e = document.elementFromPoint(x, y);
+      e = e?.closest('select') ?? e?.closest('label')?.querySelector('select') ?? e?.parentElement?.querySelector('select');
+      if (!e) return 'There is no list to choose from there.';
+      const all = [...e.options];
+      const one = all.find((q) => q.text.trim().toLowerCase() === want.toLowerCase()) ?? all.find((q) => q.text.toLowerCase().includes(want.toLowerCase()));
+      if (!one) return `The list has no "${want}". It has: ${all.slice(0, 30).map((q) => q.text.trim()).join(', ')}`;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, one.value);
+      e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true }));
+      return null;
+    }, [x / d, y / d, want.join(' ')]);
+    if (said) return print(said);
+    return N.after(print, `choose ${want.join(' ')}`, 4);
+  }
+  if (cmd === 'scroll') {
+    const way = a[0] === 'up' ? -1 : 1, x = a[1] ? a[1] / d : o.w / 2, y = a[2] ? a[2] / d : o.h / 2;
+    return N.after(print, `scroll ${a.join(' ')}`, 0.9, async () => { await p.mouse.move(x, y); await p.mouse.wheel(0, way * o.h * 0.6); });
+  }
+  if (cmd === 'wait') { const s = Math.min(60, Number(a[0]) || 3); return N.after(print, `waits ${s} s`, 0, () => kit.wait(s * 1000)); }
+  if (cmd === 'back') return N.after(print, 'browser back', 1, () => p.goBack());
+  if (cmd === 'reload') return N.after(print, 'loads the page again', 1, () => p.reload());
+  if (cmd === 'mail') {
+    N.clock += o.phone ? 14 : 11;
+    const code = (await N.t.newestCode(N.email, 'signup-code')) ?? null, code2 = (await N.t.newestCode(N.email, 'new-device-code')) ?? null;
+    N.log.push(`${mmss(N.clock)} looks in the mail`);
+    return print(code || code2 ? `Your newest mail from INTAFACED: the code is ${code2 ?? code}. (clock ${mmss(N.clock)})` : `No mail has come. (clock ${mmss(N.clock)})`);
+  }
+  if (cmd === 'popup') return N.after(print, 'closes the MetaMask window', 2, () => p.evaluate(() => window.__mm?.close()));
+  if (cmd === 'leave') { // Puts the phone away until the next day; the browser keeps what browsers keep.
+    const kept = await N.t.keep(); const owner = N.t.madeWallet()?.address ?? N.owner; await N.t.ctx.close(); N.owner = owner; await N.openWindow(kept); N.log.push(`${mmss(N.clock)} --- the next day ---`);
+    return print('The page is closed. It is the next day. `again` opens the app.'); }
+  if (cmd === 'again') return N.after(print, 'opens the app again', 2, () => p.goto(new URL('/', N.link).href, { waitUntil: 'load' }));
+  if (cmd === 'say') { const s = Math.min(180, Number(a[0]) || 0); N.clock += s; N.log.push(`${mmss(N.clock)} THINKS ${s}s: ${a.slice(1).join(' ')}`); return print(`clock ${mmss(N.clock)}`); }
+  if (cmd === 'report') return print(JSON.stringify({ marks: N.marks, clock: N.clock, realMinutes: (Date.now() - N.real0) / 60000, log: N.log }, null, 1));
+  print('open | look | press <words or x y> | hold … | type <text> | clear | key Enter | choose x y <entry> | scroll down|up [x y] | drag x1 y1 x2 y2 | hover x y | wait <s> | back | reload | mail | say <seconds> <thought>');
+};
+await N.openWindow();
+print('ready', N.link.replace(/join\/.*/, 'join/…'));
