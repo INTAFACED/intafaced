@@ -1,5 +1,2 @@
-// whose account is it now? reload, the desk, clear
-await page.reload(); await t.settle(); await kit.wait(1500); print('RELOAD', await sq(page, 200)); print('SEND ON A COPY', await t.long('BTC', 100, { stop: false }).catch((e) => kit.why(e))); print('BOOK OF THE OWN ACCOUNT', await t.book()); await t.snap('copy-order');
-await at2(page, '/home'); await press(page, 'Clear'); await kit.wait(2500); print('CLEARED', await sq(page, 600)); await t.snap('cleared');
-// a wrong address, then a real public one by typing
-const b = page.getByRole('textbox', { name: 'Public Hyperliquid address' }); if (await kit.vis(b)) { await b.fill('0x123'); await press(page, 'View account'); await kit.wait(1200); print('WRONG ADDRESS', await sq(page, 400)); }
+// real trades; follow an example account with play money
+await at2(page, '/my'); await press(page, /^A trader’s record/, false).catch((e) => print(kit.why(e))); await kit.wait(2500); print('RECORD', t.ctx.pages().length, page.url(), await sq(page, 600));
