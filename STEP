@@ -1,0 +1,18 @@
+await t.long('BTC', 1000, { stop: false });
+const origin = new URL(page.url()).origin;
+await page.goto(origin + '/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(5000);
+await page.getByRole('checkbox', { name: 'Spread over time' }).check();
+await page.getByRole('textbox', { name: /^Size/ }).first().fill('5000');
+const stop = page.getByRole('checkbox', { name: 'Stop loss' });
+if (await stop.isChecked()) await stop.uncheck();
+await page.getByRole('spinbutton', { name: 'Minutes' }).fill('180');
+await page.waitForTimeout(800);
+await page.getByRole('button', { name: 'Allow stops' }).click();
+await page.waitForTimeout(7000);
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(1500);
+await page.getByRole('dialog').last().getByRole('button', { name: /Confirm/ }).click();
+await page.waitForTimeout(8000);
+const b = page.getByRole('button', { name: 'Back to desk' });
+if (await b.count()) await b.click();
+return (await page.locator('body').innerText()).split('\n').filter(l => /spread|filled|left/i.test(l)).slice(0, 8);
