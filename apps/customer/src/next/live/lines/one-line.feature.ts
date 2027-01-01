@@ -9,6 +9,7 @@ export default {
     'It never urges anybody to trade.',
     'Ignored three times, a line goes quiet, except for a forced close.',
     'Putting one trade without a stop loss off never hides the next one.',
+    'No order ends “Later”.',
     'Whoever put a trade without a stop loss off hears of it again under 10% and under 5% from liquidation, once each.',
   ],
   reads: ['position', 'protection', 'rule', 'result', 'spendable'],

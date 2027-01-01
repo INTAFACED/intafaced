@@ -27,7 +27,7 @@ import {
   type VenueSigner,
 } from '@intafaced/venue-contracts';
 import { arrivesOf, CIRCLE_PERMISSION_SECONDS, circleDepositCall, circlePermission, circleRehearsalCall } from '../circle-deposit.js';
-import type { RunningVenue } from './venue.js';
+import { VenueSaidNo, type RunningVenue } from './venue.js';
 import type { Chain, OwnerWallet } from './wallet.js';
 
 export interface FirstTradePlan {
@@ -121,7 +121,14 @@ export async function firstTrade(deps: FirstTradeDeps): Promise<void> {
   const signer: VenueSigner = { role: 'owner', address: account.owner };
   const byOwner = async (intent: VenueIntent, words: string): Promise<PreparedVenueAction> => {
     const prepared = await venue.prepare(account, signer, intent);
-    await sent(prepared, await owner.signAction(prepared, words), account.owner, words);
+    const signature = await owner.signAction(prepared, words);
+    const send = () => sent(prepared, signature, account.owner, words);
+    // No room this minute is said before anything goes out. The same signature again carries the same number, and the exchange takes a number once.
+    await send().catch(async (error: unknown) => {
+      if (!(error instanceof VenueSaidNo) || error.afterSeconds === null) throw error;
+      await wait((error.afterSeconds + 1) * 1_000);
+      await send();
+    });
     return prepared;
   };
   /** True: taken. False: no answer came. Nothing is sent again; the next look at the exchange says what became of it. */

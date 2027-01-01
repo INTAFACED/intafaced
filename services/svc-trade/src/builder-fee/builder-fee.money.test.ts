@@ -287,6 +287,24 @@ describe('the builder-fee recon (J-derivatives-17 #3 #4 #5)', () => {
 });
 
 describe('review fixes: what stops a run, what is skipped, and what is a break', () => {
+  // Catches: the fee of an order from another app booked as income of ours.
+  it('a fee on an order that is not ours is written down and never booked', async () => {
+    const fills = await venueFees();
+    const run = await postBuilderFees({ ...deps(), ourOrders: async () => new Map() });
+    expect(run).toMatchObject({ posted: 0, notOurOrder: fills.length });
+    expect(ledger.journal()).toHaveLength(0);
+    expect([...store.rows.values()].map((row) => row.status)).toEqual(fills.map(() => 'not_our_order'));
+  });
+
+  // Catches: two workers, or one that starts while the old one still runs, that each book the same fee.
+  it('two runs at the same moment book every fill once', async () => {
+    const fills = await venueFees();
+    await Promise.all([1, 2, 3].map(() => postBuilderFees(deps())));
+    expect(ledger.journal()).toHaveLength(fills.length);
+    const asset = fills[0]!.feeAsset;
+    expect((await ledger.balance(houseFees('builder', asset))).amount).toBe(fills.reduce((sum, f) => sum + f.builderFee, 0n));
+  });
+
   it('the posting freeze or an idempotency conflict stops the run; it is never recorded against a fill', async () => {
     for (const code of ['ledger.frozen', 'ledger.idempotency_conflict']) {
       const refusing = { post: async () => Promise.reject(Object.assign(new Error(code), { code })) };

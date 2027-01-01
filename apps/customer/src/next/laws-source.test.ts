@@ -1088,7 +1088,7 @@ live/lines/leave.ts
   leaveComes() isDec#0 → size
   leaveComes() sign#0 → size
   liquidation_cost .amount → cost
-  positionCandidate() → add#0:market ×3
+  positionCandidate() → add#0:market ×5
   stopIsSafe() behindEnd#2 → liquidation
   stopIsSafe() isDec#0 → liquidation
   stopIsSafe() sign#0 → liquidation
@@ -1097,9 +1097,10 @@ live/lines/leave.ts
   toldOf() cmp#1 → stake
 live/lines/live.ts
   .stops → stops ×2
-  =addDeferred → add#0:key
   =dayLimitOffered → value
+  =deferKeyOf → value
   =next → near | value ×3
+  =open → value
   =pos → value
   =readVal → value
   =roomOf → room | value
@@ -2757,7 +2758,7 @@ live/orders/aside.ts
   needed() → add#0:margin | add#1:waits | add#1:beside
   setAside() dec#0 → summary.equity | summary.free
 live/orders/at-once.ts
-  =mostOf → min#0:most | min#1:AT_ONCE_MOST
+  =mostOf → noBetter#0:div·floor | div#0:most | div#1:rate | min#1:AT_ONCE_MOST
 live/orders/change.ts
   # of it has filled already → filled ×2
   .after → after
@@ -3029,21 +3030,23 @@ live/orders/in-dollars.ts
   .after → after
   .aheadIfStop → aheadIfStop
   .aheadIfTarget → aheadIfTarget
-  .amount → div·floor | div#0:amount | div#1:rate | amount
+  .amount → round·floor | round#0:div·floor | div#0:amount ×2 | div#1:rate ×2 | round#1:MARGIN_PLACES | div·floor | amount
   .before → before ×2
   .by → by
   .carriedByRest → carriedByRest
   .equity → equity
   .fee → fee
   .fees → fees
-  .free → free
+  .free → free ×3
   .fromEntry → fromEntry
   .ifStop → ifStop ×2
   .ifStopNow → ifStopNow
   .ifTarget → ifTarget ×2
+  .keeps → keeps
   .makes → makes ×3
-  .margin → margin ×2
+  .margin → margin ×4
   .marginUsed → marginUsed
+  .most → most
   .ownIfStop → ownIfStop
   .ownIfTarget → ownIfTarget
   .platform → platform
@@ -3060,6 +3063,7 @@ live/orders/in-dollars.ts
   .was → was
   =coin → value
   =dearer → mul·floor | mul#0:was | mul#1:DRIFT
+  =marginInDollars → round·floor | round#0:mul·floor | mul#0:coin | mul#1:rate | round#1:MARGIN_PLACES
 live/orders/keep.ts
   # covers the # # you keep.# .entryAt → price
   , # filled: → filled
@@ -3139,14 +3143,16 @@ live/orders/margin.ts
   =account → before
   =adds → change
   =after → change
+  =amount → mul·ceil | mul#1:rate ×2 | mul·floor
   =asked → amount
   =before → liquidationPrice
   =end → liquidationPrice ×2
   =most → free | removable
   =said → free
   =used → marginUsed
-  At most # → removable
-  You have # → free
+  =worth → mul#0:value | mul#1:rate
+  At most # can come out: the exchan → removable
+  You have # free. → free
   endWith() endAt#1 → add#0:cash | add#1:by | sub#0:cash | sub#1:by
 live/orders/move-orders.ts
   # stays: → price
@@ -9629,6 +9635,7 @@ ui/glass/stage-ask.ts
   .target → target
   .whole → names.whole
   =NAMED → raw
+  =all → leaves
   =amount → size.amount | size | value | mul·floor | mul#0:lies | mul#1:part
   =at → price
   =cleanLeft → left ×2
@@ -9641,6 +9648,7 @@ ui/glass/stage-ask.ts
   =mark → mark
   =n → min·4
   =positions → profit ×6 | value ×2
+  =saysMore → index ×2
   =score → volume
   =secondPrice → left
   =stands → leverage | value
@@ -11056,7 +11064,7 @@ ui/phone/finds.tsx
   .k → room
   .open → open
   =at → max·0 | max#1:first
-  =form → open
+  =form → open | leaves
   =id → value
   =says → says
   =waits → late.waits ×2
@@ -11115,6 +11123,7 @@ ui/phone/forms.tsx
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
+  =canSpread → borrowed
   =changed → changed ×3
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
   =froms → from
@@ -12719,6 +12728,20 @@ ui/rooms/payday/bill-account.tsx
   …, until you stop it. → due
   …Another bill → debit
   …every month → debit
+ui/rooms/payday/first.ts
+  .beside → value
+  .enRoute → value.stillComing | value
+  .sum → sum | amount | sub#0:gap | sub#1:fromPayday
+  .words → cap
+  =after → sub#0:free | sub#1:need
+  =fee → value.fee | value
+  =gap → sub#0:need | sub#1:free
+  =net → sub#0:out | sub#1:fee
+  =out → amount
+  =then → sub#0:fromPayday | sub#1:gap
+  =total → add#1:amount
+  Comes in, at most .sum → cap
+  inSpending() → amount | value
 ui/rooms/payday/index.tsx
   =left → value ×2
   =line → move | value
@@ -12751,6 +12774,19 @@ ui/rooms/payday/plan.tsx
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → value
   question() → cap
+ui/rooms/payday/win-pays.ts
+  =arrives → sub#0:out | sub#1:fee
+  =down → noBetter#0:of
+  =may → value
+  =needs → sub#0:amount | sub#1:free
+  =out → sub#0:net | sub#1:value | min#1:most
+  =paidSince → add#1:from | add#1:to | add#1:amount
+  =rest → sub#0:arrives | sub#1:needs
+  =up → noLess#0:of
+  Into Spending, after the # fee → fee
+  Your Friday stays as it is: #% of new wins. → cap
+  Your Friday stays as it is: up to # from new wins. → cap
+  winPays() → value
 ui/rooms/payday/win-row.tsx
   .amount → out
   .least → least
@@ -13391,7 +13427,7 @@ live/later.ts → 0 | 1
 live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
 live/lines/leave.ts → 31 | 11
-live/lines/live.ts → 13 | 2
+live/lines/live.ts → 15 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
 live/lines/safe/engine.ts → 23 | 26
@@ -13890,8 +13926,10 @@ ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3
+ui/rooms/payday/first.ts → 4 | 7
 ui/rooms/payday/index.tsx → 15 | 4
 ui/rooms/payday/plan.tsx → 13 | 25
+ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 1 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
