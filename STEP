@@ -1,8 +1,11 @@
 const p = await open('phone'), l = await open('laptop');
-await Promise.all([p.go('/money'), l.go('/money')]);
-await kit.wait(4000);
-const near = async (t) => { const m = t.page.getByText('Month by month', { exact: true }).last(); await m.scrollIntoViewIfNeeded({ timeout: 8000 }).catch(() => {}); };
-await Promise.all([near(p), near(l)]);
-await kit.wait(1500);
-print('SHOTS', await p.snap('month'), await l.snap('month'));
-for (const t of [p, l]) { const w = await kit.squash(t.page.locator('body')); const i = w.lastIndexOf('Month by month'); print(t.size, w.slice(i, i + 900)); }
+await Promise.all([p.page.reload(), l.page.reload()]);
+await Promise.all([p.go('/money/activity'), l.go('/money')]);
+await kit.wait(7000);
+print('PHONE ' + (await kit.squash(p.page.locator('body'))).slice(0, 1500));
+await p.snap('activity');
+await p.go('/money'); await kit.wait(3000);
+for (let i = 0; i < 3; i++) {
+  for (const t of [p, l]) { const w = await kit.squash(t.page.locator('body')); const at = w.lastIndexOf('Month by month'); print(new Date().toISOString().slice(11, 19), t.size, w.slice(at + 15, at + 200)); }
+  await kit.wait(6000);
+}
