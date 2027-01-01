@@ -652,12 +652,13 @@ class Town {
         // What went home is looked for on the network, and not in what the bank says about it.
         if (wallets !== null && wallets.pay !== null) {
           for (const who of story.people) sums.home += wallets.hasMore(who);
-          sums.paid += wallets.inContract + wallets.withPartners(story.people);
+          sums.paid += wallets.elsewhere(story.people);
         }
         return isRead && (open === 0n ? all() === sure : all() >= sure && all() <= sure + open);
       },
       30_000,
     );
+    for (const text of wallets?.strange.splice(0) ?? []) story.wrong('1 every cent', text, text);
     if (all() !== sums.came)
       story.wrong(
         '1 every cent',
