@@ -1,4 +1,11 @@
-await page.goto(page.url().replace(/\.invalid\/.*$/,'.invalid/home')); await page.waitForTimeout(7000);
-try { await t.short('HYPE', 100, {stop:false}); } catch(e) { print('H', String(e).slice(0,300)); }
-for (const c of ['BTC','SOL','DOGE','TSLA']) { try { await t.long(c, 100, {stop:false}); } catch(e) { print(c, String(e).slice(0,200)); } }
+await page.goto(page.url().replace(/\.invalid\/.*$/,'.invalid/home')); await page.waitForTimeout(6000);
+try { await t.long('XRP', 100, {stop:false}); } catch(e) { print('XRP', String(e).slice(0,200)); }
 print(kit.bookLine(await kit.venueBook(user)));
+await page.goto(page.url().replace(/\.invalid\/.*$/,'.invalid/home')); await page.waitForTimeout(7000);
+for (const line of ['sell all my hype','sell my hype','sell half my hype','sell my position','sell my long']) {
+ await t.ask(line); await page.waitForTimeout(2500);
+ const s = (await kit.squash(page.locator('body')));
+ print('>>', line, '=>', s.split(/ Live Your account| Everything you have/)[0].slice(0,450));
+ await t.snap('z-'+line.replace(/\W+/g,'-'));
+ await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+}
