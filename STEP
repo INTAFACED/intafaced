@@ -1,4 +1,6 @@
-await page.unroute(/funding-payments/);
-await page.getByRole('tab',{name:/^History/}).first().click().catch(()=>page.getByText('History',{exact:true}).locator('visible=true').last().click()); await page.waitForTimeout(3000);
-await t.snap('l-history');
-return (await page.locator('body').innerText()).match(/Open orders[\s\S]{0,900}/)?.[0];
+await page.getByRole('tab',{name:/^Positions/}).first().click().catch(()=>{});
+await t.go('/trade'); await page.getByRole('option',{name:/Ethereum ETH/}).first().click().catch(()=>{}); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Open the desk'}).click().catch(()=>{}); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Cross ·|^Isolated ·|^Leverage/}).first().click(); await page.waitForTimeout(1500);
+await t.snap('l-margin-mode');
+return (await kit.pressable(page)).toString().slice(-1200) + '\n' + (await page.locator('body').innerText()).match(/Order\n[\s\S]{0,700}/)?.[0];
