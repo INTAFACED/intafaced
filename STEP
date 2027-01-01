@@ -1,5 +1,6 @@
 t = await home('phone');
-await t.page.getByText(/Long \$/).first().click();
-await t.page.waitForTimeout(4000);
-await t.snap('13-position');
-return (await t.page.locator('body').innerText()).slice(0,2500);
+await t.page.getByRole('button',{name:'Candles'}).first().click();
+await t.page.waitForTimeout(5000);
+await t.snap('14-candles');
+const names = await t.page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.textContent||'').trim()).slice(0,60));
+return JSON.stringify(names);
