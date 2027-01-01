@@ -1,13 +1,2 @@
-await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
-await page.waitForTimeout(800);
-await page.getByRole('button', { name: /^Pay$/ }).first().click();
-await page.waitForTimeout(1200);
-await page.getByText('By link', { exact: true }).first().click();
-await page.waitForTimeout(1500);
-const a = page.locator('input[placeholder="0"]:visible, input[aria-label^="Amount"]:visible').first();
-await a.fill('150');
-await page.waitForTimeout(3000);
-await t.snap('35-link150');
-const b = await page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-const txt = await page.locator('body').innerText();
-return JSON.stringify(b.slice(-5)) + '\n' + txt.slice(-700);
+const els = await page.locator('input:visible').evaluateAll(e=>e.map(x=>x.type+':'+(x.placeholder||'')+':'+(x.getAttribute('aria-label')||'')+'='+x.value));
+return JSON.stringify(els);
