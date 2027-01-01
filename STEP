@@ -1,5 +1,10 @@
-const say = (k, v) => print(k + ': ' + JSON.stringify(v).slice(0, 400));
-say('long', await t.long('BTC', 1000, { stop: 45000 }));
-say('close', await t.close('BTC'));
-await t.both('/money');
-say('ask', await t.ask('what needs me'));
+const say = (k, v) => print(k + ': ' + JSON.stringify(v).slice(0, 500));
+say('out', await t.out(500));
+await t.go('/money'); await t.snap('money');
+print((await page.locator('body').innerText()).slice(0, 1500));
+const p = await home('phone');
+say('phone short', await p.short('ETH', 500, { stop: 4500 }));
+say('phone close', await p.close('ETH'));
+say('phone ask', await p.ask('what needs me'));
+await p.snap('phone-ask');
+await p.go('/money'); await p.snap('phone-money');
