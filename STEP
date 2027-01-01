@@ -1,3 +1,3 @@
-await page.goto(new URL('/my/card/wallet', page.url()).href); await page.waitForTimeout(4000);
-await page.getByLabel('Per purchase').fill('10'); await page.getByLabel('Per day').fill('15');
-await page.getByRole('button',{name:/Create wallet card/}).click(); await page.waitForTimeout(8000); await t.snap('wcard'); print((await page.locator('body').innerText()).slice(60,900));
+await sp.goto(new URL('/my/till', page.url()).href); await sp.waitForTimeout(4000);
+globalThis.pl = (x) => x.evaluate(() => [...document.querySelectorAll('button,input')].filter(b=>b.offsetParent).map(b=>(b.tagName==='INPUT'?'['+(b.ariaLabel||b.labels?.[0]?.innerText||b.placeholder)+'='+b.value+']':b.innerText||b.ariaLabel)).slice(-16).join(' | '));
+print(sp.url(), await pl(sp)); print((await sp.locator('body').innerText()).slice(60,700)); await sp.screenshot({path: kit.here.out+'/till1.png'});
