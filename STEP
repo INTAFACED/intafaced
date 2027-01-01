@@ -1,8 +1,8 @@
 const out = {};
 const close = async () => { for (let i=0;i<4;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(250);} };
-await t.long('BTC', 1000); await close(); await page.waitForTimeout(2000);
-const b = await kit.venueBook(t.user);
-const sl = Number(b.orders.find(o=>o.trigger)?.trigger.price ?? b.orders.find(o=>o.trigger)?.trigger.triggerPrice ?? 48500);
+await close(); await page.waitForTimeout(500);
+
+const sl = 48600;
 await t.ask('buy btc $500 stop ' + sl); await page.waitForTimeout(3500);
 await t.snap('s1-search');
 const box = page.getByRole('dialog').last();
