@@ -6,6 +6,7 @@ import { notPaidTypedData, paidCall, paidTypedData, PRACTICE_HOUSE, PAY_ONCE_ABI
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { TOKEN_ABI } from '../src/network.js';
+import { spendById, stateOfSpend, type SpendRow } from '../src/spends.js';
 import { USD } from './support/chain.js';
 import { Line } from './support/line.js';
 import type { Money } from './support/money.js';
@@ -82,6 +83,8 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   await Promise.all([1, 2, 3].map(() => w.ok(ada, call.SPEND_SIGN, one.press)));
   const now = await is(one.id, 'held');
   const payment = hexOf(now.payment ?? '');
+  // The partner is asked only in the first twenty of its thirty minutes.
+  expect(Date.parse(now.spend.until ?? '') - Date.parse(now.askBefore ?? '')).toBe(600_000);
   expect([await w.balance(ada), await at(w.app.network.pay)]).toEqual([usd(47.53), usd(2.47)]);
   // Not the partner, and not for this payment.
   await expect(bank.said({ id: one.id, said: 'made', signature: await word(payment, 'made', ada.wallet) })).rejects.toThrow(
@@ -147,10 +150,16 @@ it('where the service names the wallet, its number and its end stand at once, an
   const other = offer(fay, { payer: gus.wallet.address, signWithin: 60 });
   await bank.offer(other);
   expect(await w.no(fay, call.SPEND_WORDS, { at: { id: other.id } })).toBe('409 personal_pay.over');
-  // Nobody signs either of them: they end.
+  // A till that holds its sale only until then: no later end, and one that comes after it is never fixed.
+  const now = Number((await w.chain.read.getBlock()).timestamp);
+  const by = (seconds: number) => new Date((now + seconds) * 1000).toISOString();
+  const short = offer(fay, { payer: fay.wallet.address, signBefore: by(40) });
+  expect(Date.parse((await bank.offer(short)).spend.signBefore ?? '')).toBe((now + 40) * 1000);
+  await expect(bank.offer(offer(fay, { payer: fay.wallet.address, signBefore: by(-1) }))).rejects.toThrow('personal_pay.over');
+  // Nobody signs any of them: they end.
   await w.wait(61n);
   await w.chain.finish();
-  await Promise.all([is(input.id, 'missed'), is(other.id, 'missed')]);
+  await Promise.all([input, other, short].map(({ id }) => is(id, 'missed')));
   expect([await w.balance(fay), await w.balance(gus)]).toEqual([usd(50), usd(50)]);
 });
 
@@ -244,6 +253,21 @@ it('the network takes back its newest blocks: it goes in again, once', async () 
   expect(await at(w.app.network.pay)).toBe(await waiting());
 });
 // What the words that a partner signs look like is the contract's business, so this only holds the two together.
+// Catches: "Leaving your wallet" said of a payment that the partner was asked for long ago, as soon as the last blocks don't count yet.
+it('with blocks on top it never goes a step back', async () => {
+  const hal = await w.person('hal', { dollars: 10 });
+  const row = await spendById(w.app.sql, (await held(hal)).id);
+  const state = (more: Partial<SpendRow>, on = 1n) => {
+    const { head } = w.app;
+    if (head === null) throw new Error('the network is there');
+    const app = { ...w.app, settings: { ...w.app.settings, PERSONAL_PAY_BLOCKS_ON_TOP: 2 } };
+    return stateOfSpend(app, { ...row, seen_block: head.block - on, ...more });
+  };
+  expect([state({ seen: null }), state({}), state({}, 2n)]).toEqual(['sending', 'sending', 'held']);
+  expect([state({ seen: 'paid' }), state({ seen: 'returned' }), state({ seen: 'paid' }, 2n)]).toEqual(['held', 'held', 'paid']);
+  expect(state({ seen: 'paid', until: 0n })).toBe('sending');
+});
+
 it('a word fits one contract', () => {
   const data: TypedData = paidTypedData(place(), `0x${'ab'.repeat(32)}`);
   expect(data.domain.verifyingContract.toLowerCase()).toBe(w.app.network.pay.toLowerCase());
