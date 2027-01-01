@@ -4,11 +4,5 @@ var ready = async () => { await p.getByText('Opening…').first().waitFor({state
 var show = async (n, len=900) => { await ready(); print(n, p.url().replace(/.*\/my/,'/my'), (await all()).slice(0,len)); };
 var tap = async (re) => { await p.getByRole('button',{name:re}).filter({visible:true}).first().click({timeout:8000}); await p.waitForTimeout(1500); };
 var ui = async () => { print('BTN', JSON.stringify(await p.locator('button:visible').evaluateAll(a=>a.slice(9).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' / ').slice(0,50)+(x.disabled?' (off)':''))))); print('IN', JSON.stringify(await p.locator('input:visible').evaluateAll(a=>a.slice(1).map(x=>(x.getAttribute('aria-label')||x.placeholder||x.closest('label')?.innerText)+'='+x.value)))); };
-p = t.page; await at('/my/pay'); await p.waitForTimeout(1200);
-var f=p.getByLabel('Pay to'); await f.fill('0x52908400098527886E0F7030069857D2E4169EE7'); await p.waitForTimeout(700); await f.press('Enter'); await p.waitForTimeout(2500);
-await p.getByRole('button',{name:/^Dollars$/}).last().click(); await p.waitForTimeout(800); print('MENU', JSON.stringify(await p.locator('button:visible, [role=option]:visible').allInnerTexts()).slice(-500));
-var eth=p.getByText(/^(ETH|Ethereum)$/).last(); if(await eth.count()) { await eth.click(); await p.waitForTimeout(1500); }
-var form=async()=>{ var a=await all(); var i=a.indexOf('To an address'); return a.slice(i,i+750); };
-await p.locator('input:visible').evaluateAll(a=>a.map(x=>x.placeholder+'|'+x.value)).then(x=>print('IN',JSON.stringify(x)));
-await p.locator('input[placeholder="0"]:visible').last().fill('0.0002'); await p.waitForTimeout(2500); print('FORM', await form()); await t.snap('eth-form');
-await p.getByRole('button',{name:/^Review/}).last().click(); await p.waitForTimeout(5000); print('REVIEW', await form()); print('HOLD', JSON.stringify(await p.getByRole('button',{name:/Hold/}).allInnerTexts())); await t.snap('eth-review');
+ph = await home('phone'); q = ph.page; await q.waitForTimeout(1500);
+await q.goto(new URL('/money',q.url()).href); await q.waitForTimeout(3000); print('PHONE', (await q.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700)); print(JSON.stringify((await q.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,'/').slice(0,40))).slice(0,1500)); await ph.snap('money');
