@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","223","781"]);
+await globalThis.nc.do(print, ["say","10","Tapping the title did nothing. This looks like a beginner ticket. I've traded on OKX, maybe 'Pro' gives me the normal Buy/Sell ticket."]);
