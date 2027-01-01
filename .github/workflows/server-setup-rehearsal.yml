@@ -6,19 +6,19 @@ on:
 permissions:
   contents: read
 jobs:
-  one-command:
+  processor:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 20
     steps:
-      - name: Scripts
-        run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal
-      - name: An empty Ubuntu that only answers over SSH
-        run: |
-          ssh-keygen -q -t ed25519 -N '' -f /tmp/k
-          docker run -d --name box1 --init --shm-size=2g -p 127.0.0.1:2222:22 ubuntu:24.04 sleep infinity
-          docker exec box1 bash -c 'apt-get -qq update && apt-get -qq install -y sudo curl ca-certificates psmisc xz-utils iproute2 procps openssh-server >/dev/null 2>&1; echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/u; mkdir -p /run/sshd /home/ubuntu/.ssh; /usr/sbin/sshd'
-          docker cp /tmp/k.pub box1:/home/ubuntu/.ssh/authorized_keys; docker exec box1 chown -R ubuntu:ubuntu /home/ubuntu/.ssh
-      - name: The one command, twice
-        run: |
-          cd /tmp/r/.rehearsal; export ONLY=127.0.0.1 SSH_PORT=2222 KEY=/tmp/k NO_TIMER=1
-          bash go.sh; echo "=== again"; NO_GEEKBENCH=1 bash go.sh
+      - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal
+      - run: bash /tmp/r/.rehearsal/setup.sh | tail -3
+      - run: bash /tmp/r/.rehearsal/cpu.sh
+  timer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - run: git clone -q --depth 1 -b "$GITHUB_REF_NAME" --filter=blob:none --sparse "https://github.com/$GITHUB_REPOSITORY.git" /tmp/r && cd /tmp/r && git sparse-checkout set .rehearsal
+      - run: bash /tmp/r/.rehearsal/setup.sh | tail -3
+      - run: |
+          sed -i 's/on-unit-active=10min/on-unit-active=1min/' /tmp/r/.rehearsal/steady.sh
+          bash /tmp/r/.rehearsal/steady.sh install; sleep 210; cat ~/steady.csv; systemctl list-timers steady* --no-pager; [ "$(wc -l < ~/steady.csv)" -ge 3 ]
