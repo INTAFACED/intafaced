@@ -386,6 +386,7 @@ export abstract class HyperliquidCore {
       entersOnTrigger: true,
       trailsStops: true,
       trailsStopsUnnamed: true,
+      targetsByPart: true,
       replacesCarryBuilderFee: false,
       // External: Hyperliquid's "Modify an order": without `always_place`, a replacement that is good till cancelled has its time in force overridden to ALO.
       replacedOrdersPostOnly: true,

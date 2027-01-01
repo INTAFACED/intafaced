@@ -47,7 +47,7 @@ import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, shifted, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
-import { aimsOf, allOf, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
+import { aimsOf, allOf, entriesOf, entryTooSmall, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { afterClosing, besideStop } from './still-trades';
@@ -459,8 +459,8 @@ function judgeWhen(asked: Open, f: Facts): Judged<OpenOrder> {
 
 function judgeStill(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   return withOldStop(draft, f, {
-    // Our service sets the stop of an order that waits for a breakout as a price.
-    follows: draft.when === undefined,
+    // Our service sets the stop of an order that waits for a breakout as a price, and some exchanges let none follow before the trade is open.
+    follows: draft.when === undefined && !(f.status.trailsStopsAlone === true && draft.kind === 'limit'),
     judge: (stop, trail) => {
       const { cover: _with, ...alone } = draft;
       return trail ? judgeOpen({ ...alone, stop, trail }, f, depth) : judgeAmount({ ...draft, stop }, f, depth);
@@ -786,6 +786,12 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       exits.push(legWith(kind, at, kind === 'stop_loss' ? draft.trail : undefined));
     }
   }
+  if (draft.trail && later && status.trailsStopsAlone === true)
+    stops(
+      'stop',
+      'next.trail_once_open',
+      'The exchange lets a stop follow the price once the trade is open. Set it as a price, or trade at market.',
+    );
   if (exits.length > 0 && draft.when === undefined && !signsExitsWithEntry({ status, market }, false, exits))
     stops(
       'stop',
@@ -893,6 +899,12 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const small = shares ? null : tooSmallFor(aims, parts, { least: minNotional, coin });
   if (small) stops('target', small.code, small.words);
   const several = inParts(aims);
+  if (several && !shares && !small && status.targetsByPart === true) {
+    const entered = fillAt !== null && compare(dec(fillAt) ?? ZERO, dec(price)!) < 0 ? fillAt : price;
+    const legs = aims.map(({ at }, i): ExitLeg => ['take_profit', at, undefined, parts[i]!]);
+    const part = entryTooSmall(entriesOf(legs, canonical(size)), entered, minNotional, coin);
+    if (part) stops('target', part.code, part.words);
+  }
   const aimed =
     exits.filter(([kind]) => kind === 'take_profit').length === aims.length ? aims.map(({ at }, i) => ({ at, size: parts[i]! })) : [];
   const closesAll = aimed.length > 0 && allOf(parts, size);
@@ -1694,7 +1706,8 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], { at: want
   if (whole && there(whole)) return { ok: true, changes: others };
   // One that follows the price isn't moved by us, and none is made to follow where it stands: the new one takes its place, and then the old one goes.
   if (whole && (trail || trailOf(whole))) {
-    const replaces = whole.venueClientOrderId;
+    // By its number where the exchange gave it no name of ours.
+    const replaces = whole.venueClientOrderId ?? whole.venueOrderId;
     const place = { kind: 'place', role, at, ...part, ...(trail ? { trail } : {}), ...(replaces ? { replaces } : {}) } as const;
     return { ok: true, changes: [place, { kind: 'drop', order: whole, role }, ...others] };
   }

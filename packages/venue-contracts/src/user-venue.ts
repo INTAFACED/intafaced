@@ -1850,10 +1850,10 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly trailsStopsUnnamed?: true;
   /**
-   * External: an entry carries one stop and one target for all of it, and that stop goes once a target for a part has filled (Hyperliquid's
-   * `normalTpsl`). Targets for a part and a stop that follows the price go out as orders of their own once the entry filled (`onceFilled`).
+   * External: an entry carries one stop and one target, both for all of it, and the stop ends once that target has filled (Hyperliquid's `normalTpsl`).
+   * So an entry with several targets goes out as one entry for each, with a stop of its own: the exchange holds all of it, whatever happens to us.
    */
-  readonly setsOnceFilled?: true;
+  readonly targetsByPart?: true;
   readonly replacedOrdersPostOnly?: boolean;
   readonly cancelsPerAction?: number;
   readonly scheduledCancel?: { readonly minLeadMs: number; readonly firesPerDay?: number };

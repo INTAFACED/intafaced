@@ -32,6 +32,13 @@ function asked({ intent, account, venueId }: Pick<PreparedVenueAction, 'intent' 
   ]);
 }
 
+/** An entry that leaves in parts, one for each of its targets: the parts of one press are alike and no order sent twice. */
+const PART = /^(.+):p(\d+)$/;
+function ofOnePress(one: string, other: string): boolean {
+  const [a, b] = [PART.exec(one), PART.exec(other)];
+  return a !== null && b !== null && a[1] === b[1] && a[2] !== b[2];
+}
+
 const refused = ({ lastOutcome }: StoredVenueAction) => lastOutcome?.definite === true && !lastOutcome.accepted;
 
 export function assertNotSentAlready(
@@ -39,6 +46,12 @@ export function assertNotSentAlready(
   signedSince: readonly StoredVenueAction[],
 ): void {
   const wanted = asked(mine.prepared);
-  const same = signedSince.find((row) => row.businessKey !== mine.businessKey && !refused(row) && asked(row.prepared) === wanted);
+  const same = signedSince.find(
+    (row) =>
+      row.businessKey !== mine.businessKey &&
+      !ofOnePress(row.businessKey, mine.businessKey) &&
+      !refused(row) &&
+      asked(row.prepared) === wanted,
+  );
   if (wanted !== null && same) throw new SameOrderSent(same.businessKey);
 }

@@ -1600,6 +1600,7 @@ export class UserVenueDoor {
       if (err instanceof UserVenueDoorError) return { enabled: true, available: false, refusal: { code: err.code, detail: err.message } };
       return { enabled: true, available: false, refusal: { code: 'venue_down', detail: (err as Error).message } };
     }
+    const targetsByPart = takesExitsWithEntry(venue.venue) && venue.venue.targetsByPart === true;
     const test = isTestVenue(venue.venue);
     return {
       enabled: true,
@@ -1616,10 +1617,12 @@ export class UserVenueDoor {
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
       trailsStops: trailsStops(venue.venue),
+      trailsStopsAlone: venue.venue.trailsStopsUnnamed === true,
       replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
-      severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
+      severalTargets: (takesSeveralTargets(venue.venue) || targetsByPart) && this.deps.closeSlippageBps != null,
+      targetsByPart,
       entersOnTrigger: takesTriggerEntry(venue.venue),
       exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),
