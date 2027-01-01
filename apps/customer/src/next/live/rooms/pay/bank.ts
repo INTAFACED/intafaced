@@ -40,6 +40,8 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
       throw new BankRefusal('That’s more than your limit for 24 hours still has room for. Nothing was sent. Choose a smaller amount.');
     // The shop's partner was asked before any dollars moved, so this is a sure no.
     if (!answer.ok && answer.code === 'bank.shop_not_now') throw new BankRefusal(NOT_NOW);
+    if (!answer.ok && answer.code === 'bank.shop_other_number')
+      throw new BankRefusal('This code may not be the shop’s. Scan it again and read the warning. Nothing was sent.');
     // The bill of a shop: the bank says itself whose payment it was.
     if (!answer.ok && answer.code === 'bank.partner_move_conflict' && /already (?:been )?paid/.test(answer.message ?? ''))
       throw new BankRefusal(answer.message);
