@@ -1,7 +1,11 @@
-t = await open('phone'); let p = t.page;
-await p.locator('button:visible').filter({hasText:/^Stop loss$/}).first().click(); await p.waitForTimeout(8000);
-await t.snap('k-ph-eth-stoppage');
-await p.getByRole('button',{name:'Close this page'}).click({timeout:3000}).catch(()=>{});
-await p.waitForTimeout(1500);
-await t.snap('k-ph-eth-home');
-return 'ok';
+t = await open('laptop'); const p = t.page;
+await p.keyboard.press('Escape'); 
+await p.getByRole('button',{name:'Close',exact:true}).last().click({timeout:3000}).catch(()=>{});
+const seen = [];
+const on = (r) => { if (/protections|venue\/(orders|positions)/.test(r.url())) seen.push({u:r.url(), m:r.method(), h:r.headers()}); };
+p.on('request', on);
+const r = await t.long('XRP', 800, { stop: false });
+await p.waitForTimeout(8000);
+p.off('request', on);
+const pr = seen.filter(s=>/protections/.test(s.u));
+return JSON.stringify(r) + ' ' + JSON.stringify([...new Set(seen.map(s=>s.m+' '+s.u.replace(/0x[0-9a-fA-F]{40}/g,'OWNER')))].slice(0,12)) + ' headers:' + JSON.stringify(Object.keys((pr[0]||seen[0]||{h:{}}).h));
