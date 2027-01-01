@@ -1,3 +1,6 @@
-await page.getByRole('button', { name: 'Make my passkey' }).click(); await page.waitForTimeout(6000); await t.draws(30);
-await t.snap('l-passkey2');
-return { who: (await kit.pressable(page)).match(/button "trader_\w+ the name/)?.[0], body: (await page.locator('body').innerText()).slice(-1200) };
+await page.getByRole('button', { name: 'Not now' }).click(); await page.waitForTimeout(2000); await t.draws(20);
+await page.getByRole('button', { name: /^Freeze everything/ }).click(); await page.waitForTimeout(3000); await t.draws(30);
+await t.snap('l-freeze2');
+const pw = page.getByRole('textbox', { name: /password/i });
+if (await pw.count()) await pw.fill(t.who?.password ?? kit.who?.password ?? '');
+return { keys: Object.keys(t), whoT: !!t.who, whoK: !!kit.who, body: (await page.locator('body').innerText()).slice(-500), c: (await kit.pressable(page)).slice(-300) };
