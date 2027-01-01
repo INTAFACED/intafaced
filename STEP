@@ -1,9 +1,6 @@
-const line='buy sol $600 in 3 steps from 59 to 57';
-const read = async (p)=> { const a=(await p.locator('body').innerText()).replace(/\n+/g,' · '); return a.slice(0,600); };
-const out={};
-await t.ask(line); await page.waitForTimeout(2500); await t.snap('ladder'); out.laptop=await read(page);
-await page.getByRole('combobox',{name:'Search or say what to do'}).fill(''); await page.keyboard.press('Escape');
-t = await home('phone'); const p=t.page; await p.waitForTimeout(2000);
-await t.ask(line); await p.waitForTimeout(2500); await t.snap('ladder'); out.phone=await read(p);
-out.phoneButtons = (await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).slice(0,20).join(' | ');
-return out;
+t = await home('phone'); const p=t.page; await p.waitForTimeout(1500);
+await t.ask('buy sol $600 in 3 steps from 59 to 57 stop 55.86'); await p.waitForTimeout(2000);
+await p.keyboard.press('Enter'); await p.waitForTimeout(3000); await t.snap('ladder-review');
+const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
+const btns=(await p.locator('button:visible, [role=option]:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).slice(-14).join(' | ');
+return {a: a.slice(-900), btns};
