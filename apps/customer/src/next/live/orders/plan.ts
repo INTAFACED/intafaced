@@ -424,22 +424,53 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
     return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests, 'it fills', draft.side)}${cover.still ? ` ${stillWords(guard)}` : ''}`;
   };
-  const say = (made: Preview) => ({
-    preview: made,
-    words: [
+  const say = (made: Preview) => {
+    const full = stop ? brings(made) : '';
+    const itemized =
+      stop &&
+      !spread &&
+      !draft.trail &&
+      !made.cover &&
+      made.effect === 'opens' &&
+      made.exits?.stop === stop &&
+      made.ifStop != null &&
+      order.atStop?.afterFees &&
+      made.stopReach?.makes != null &&
+      !made.stopReach.forced &&
+      !(draft.size.in === 'risk' && draft.size.atReach === true);
+    const brief = 'Estimates include fees. A stop loss can fill at a worse price or fail to fill.';
+    const words = [
       ...before,
       entry,
-      stop
-        ? (spread ? 'At full size, ' : '') + brings(made)
-        : spread
-          ? ''
-          : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
+      stop ? (spread ? 'At full size, ' : '') + full : spread ? '' : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...targets,
       ...sharesSaid(made, order.side, market.quoteAsset),
       ...sets,
-    ].join(' '),
-  });
+    ].join(' ');
+    if (!itemized) return { preview: made, words };
+    // Only replace the routine terms when all of them appear in the price rows. Keep changes to existing orders and positions in full.
+    const leverage = wanted.leverage;
+    const marketTerms =
+      order.type === 'market' &&
+      !positionIn(f) &&
+      leverage &&
+      made.price &&
+      made.worst &&
+      !before.length &&
+      !keeps.length &&
+      !targets.length &&
+      !made.shares &&
+      !made.stops &&
+      !made.problems?.length
+        ? {
+            terms: words,
+            title: `${buys} ${shown(order.size)} ${coin} · Market`,
+            leverage: `${leverage.leverageBps / 10_000}× ${leverage.marginMode === 'cross' ? 'Cross' : 'Isolated'}`,
+          }
+        : undefined;
+    return { preview: { ...made, riskSummary: { full, brief, ...(marketTerms ? { market: marketTerms } : {}) } }, words };
+  };
   const { cover: _asked, ...asked } = draft;
   /** What was reviewed: the size and the stop don't follow the account on the way out. */
   const follows = stop && preview.cover?.taken && preview.cover.trail;
@@ -552,11 +583,31 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const { stopTo: _stop, targetTo: _target, ...plain } = draft;
   const fixed = { ...plain, ...(stopTo ? { stopTo } : {}), ...(targetTo ? { targetTo } : {}) };
   const alone = order.moves.length === 0;
+  const summary: Preview['orderSummary'] =
+    alone && !shares && preview.earns && !resting && !problems.length && preview.price
+      ? {
+          terms: words,
+          title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${limit ? 'Limit' : 'Market'}`,
+          rows: [],
+          notes: [
+            ...(rests
+              ? [
+                  preview.exits?.stop
+                    ? 'The limit must fill to close the position. Your stop loss is unchanged.'
+                    : 'The limit must fill to close the position.',
+                ]
+              : []),
+            ...(preview.removes?.length
+              ? [`Closing cancels the ${preview.removes.map((r) => (r === 'stop' ? 'stop loss' : 'take profit')).join(' and ')}.`]
+              : []),
+          ],
+        }
+      : undefined;
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview,
+      preview: summary ? { ...preview, orderSummary: summary } : preview,
       frees: order.frees,
       words,
       ...(shares ? { keeps: [sayShares(shares, coin)] } : {}),
@@ -709,17 +760,36 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
   const even = draft.stop === 'entry' ? preview.exits?.stop : null;
   /** The price that was reviewed: it doesn't move with a funding payment on the way out. */
   const fixed = even ? { ...draft, stop: even } : draft;
+  const words = [
+    ...changes.filter((one) => !replaced(one, changes)).map((one) => sayExit(one, position)),
+    ...sayGone(changes, position.side),
+    ...(even ? ['If it fills there, the whole trade loses nothing: its fees and the funding so far are paid.'] : []),
+    ...(bare ? [`Your position then has no ${stopNoun(position.side)}.`] : []),
+  ].join(' ');
+  const change = changes.length === 1 ? changes[0] : null;
+  const summary: Preview['orderSummary'] =
+    change && !even && !(change.kind === 'place' && change.trail) && !(change.kind !== 'place' && change.order.remaining !== position.size)
+      ? {
+          terms: words,
+          title: `${change.kind === 'place' ? 'Set' : change.kind === 'move' ? 'Move' : 'Remove'} ${change.role === 'stop_loss' ? 'stop loss' : 'take profit'} · ${coin} ${position.side}`,
+          rows: [
+            ['Size', `${change.kind === 'place' && change.size ? `${shown(change.size)} of ` : ''}${shown(position.size)} ${coin}`],
+            [
+              'Mark trigger',
+              change.kind === 'move'
+                ? `${shown(change.order.trigger!.price)} → ${shown(change.at)}`
+                : shown(change.kind === 'drop' ? change.order.trigger!.price : change.at),
+            ],
+          ],
+          notes: bare ? ['This position will have no stop loss.'] : [],
+        }
+      : undefined;
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview,
-      words: [
-        ...changes.filter((one) => !replaced(one, changes)).map((one) => sayExit(one, position)),
-        ...sayGone(changes, position.side),
-        ...(even ? ['If it fills there, the whole trade loses nothing: its fees and the funding so far are paid.'] : []),
-        ...(bare ? [`Your position then has no ${stopNoun(position.side)}.`] : []),
-      ].join(' '),
+      preview: summary ? { ...preview, orderSummary: summary } : preview,
+      words,
       steps: changes.map((one) => exitStep(one, position, f)),
       spends: false,
       closes: false,

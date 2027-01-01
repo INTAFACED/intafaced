@@ -86,10 +86,12 @@ it.each([false, true])('says what can be spent, where it lies, and what trading 
   expect(text).toContain('You can spend$1,516.40');
   expect(text).toContain('$312.40 in Spending');
   expect(text).toContain('$1,204.00 in your wallet');
-  expect(text).toContain('Trading can add $1,021.00, $1 of it is the fee. Every trade still reaches its stop loss');
-  press('Bring it over');
+  expect(text).toContain(
+    'From Trading $1,021.00 · Fee $1 · You receive $1,020.00. Est. remaining margin covers each position to its stop loss',
+  );
+  press('Transfer from Trading');
   expect(opened).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'spending', amount: '1021' });
-  press('Move the BTC stop loss to 61,200: $480.00 more');
+  press('Review BTC stop loss at 61,200 · $480.00 more available');
   expect(opened).toHaveBeenLastCalledWith({ k: 'sure', draft: { do: 'protect', market: 'BTC-PERP', stop: '61200', target: 'keep' } });
 });
 it('names a pocket that can’t be read, and offers no move of an unknown amount', () => {
@@ -124,26 +126,26 @@ it('says what is missing where a trade has no stop', () => {
     known(NOW),
     known({ ...TRADING, most: '0', arrives: '0', held: 'missing', reaches: false, words: 'BTC has no stop loss.', next: null }),
   );
-  expect(text).toContain('Trading can add nothing yet. BTC has no stop loss.');
+  expect(text).toContain('No funds available from Trading. BTC has no stop loss.');
 });
-// Catches: "Every trade still reaches its stop loss" over a trade that has none, where something can still be added beside it.
+// Catches: "Est. remaining margin covers each position to its stop loss" over a trade that has none, where something can still be added beside it.
 it('never says that a trade without a stop reaches it, and says what stays behind for it', () => {
   const words = 'Your BTC trade has no stop loss, so up to $100.50 stays behind it.';
   const text = draw(known(NOW), known({ ...TRADING, most: '95', arrives: '94', held: 'missing', reaches: false, words, next: null }));
-  expect(text).toContain(`Trading can add $95.00, $1 of it is the fee. ${words}`);
-  expect(text).not.toContain('still reaches');
+  expect(text).toContain(`From Trading $95.00 · Fee $1 · You receive $94.00. ${words}`);
+  expect(text).not.toContain('remaining margin covers');
   // The exchange lets go of less than the trades could spare, so nothing is held back for it.
   const line = 'Your BTC trade has no stop loss.';
   const free = draw(known(NOW), known({ ...TRADING, most: '95', arrives: '94', held: 'free', reaches: false, words: line, next: null }));
-  expect(free).toContain(`Trading can add $95.00, $1 of it is the fee. ${line}`);
-  expect(free).not.toContain('still reaches');
+  expect(free).toContain(`From Trading $95.00 · Fee $1 · You receive $94.00. ${line}`);
+  expect(free).not.toContain('remaining margin covers');
 });
 it('says where the money is when nothing of it can be spent, and says so while trading is still read', () => {
   const none = known<SpendNow>({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet', amount: '0' }] });
   const text = draw(none, { is: 'loading' });
   expect(text).toContain('You can spend$0.00');
-  expect(text).toContain('Nothing to pay with outside trading yet');
-  expect(text).toContain('Reading what trading can add…');
+  expect(text).toContain('No spendable balance outside Trading');
+  expect(text).toContain('Checking available funds in Trading…');
   expect(host.querySelector('button')).toBeNull();
   // Whoever has dollars there reads what they wait for, and not that there is nothing.
   const waits = draw(
@@ -187,19 +189,19 @@ it('puts what can go now in the figure, says the limit or the stop that keeps th
     expect(draw(known({ ...NOW, today: '312.4', stopped: true }), known(TRADING), phone)).toMatch(
       /^You can spend now\$312\.40.*You stopped payments from your wallet, so only Spending pays\./,
     );
-    // Catches: "Trading can add $1,021.00" under "$0.00", where bringing it over lets nobody spend more.
-    expect(draw(known({ ...NOW, today: '0' }), known(TRADING), phone)).not.toMatch(/Trading|Bring it over/);
+    // Catches: "From Trading $1,021.00" under "$0.00", where bringing it over lets nobody spend more.
+    expect(draw(known({ ...NOW, today: '0' }), known(TRADING), phone)).not.toMatch(/Trading|Transfer from Trading/);
     const one = { ...NOW, parts: NOW.parts.filter(({ pocket }) => pocket === 'wallet') };
     expect(draw(known({ ...one, today: '0' }), known(TRADING), phone)).toMatch(/is used up\. ?All of it is in your wallet/);
     const free = draw(known(one), known(TRADING), phone);
     expect(free).not.toContain('limit');
-    expect(free).toMatch(/\$1,516\.40 ?In your wallet.*Trading can add/);
+    expect(free).toMatch(/\$1,516\.40 ?In your wallet.*From Trading/);
   }
   // What could go an hour ago says nothing about now.
   const old = { is: 'old', value: { ...NOW, today: '100' }, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>;
   expect(draw(old)).not.toContain('limit');
 });
-// Catches: "You can spend $1,516.40" and "Bring it over" on an account whose owner has frozen it, where every press is then refused.
+// Catches: "You can spend $1,516.40" and "Transfer from Trading" on an account whose owner has frozen it, where every press is then refused.
 it('promises nothing while the account is frozen, and still says where the money is', async () => {
   const of = (is: Standing['is']) => partial<NonNullable<Plug['person']>>({ standing: still(known(partial<Standing>({ is }))) });
   vi.useFakeTimers();
@@ -231,10 +233,14 @@ it.each([
   [['long', 'short'], 'its stop loss'],
   [['short', 'long'], 'its stop loss'],
 ] as const)('uses stop loss for long, short and mixed positions (%s)', (sides, name) => {
-  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, sides)).toMatch(new RegExp(`Every trade still reaches ${name}(?! or)`));
+  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, sides)).toMatch(
+    new RegExp(`Est. remaining margin covers each position to ${name}(?! or)`),
+  );
 });
 it('promises nothing about trades where none is open', () => {
-  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, [])).toMatch(/\$1 of it is the fee Bring it over$/);
+  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, [])).toMatch(
+    /Fee \$1 · You receive \$1,020\.00 Transfer from Trading$/,
+  );
 });
 it('leaves the room as it is for whoever has no account here', () => {
   expect(draw(known(null))).toBe('none');

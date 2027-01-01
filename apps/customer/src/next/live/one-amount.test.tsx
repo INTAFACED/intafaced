@@ -3,6 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { dollars } from '../base/dollars';
 import type { Dec, Draft, Live, Market, Plug, Position, Reviewed } from '../plug';
 import { HouseIs, type House } from '../ui/columns/kit';
 import { Sure } from '../ui/columns/sure';
@@ -90,7 +91,15 @@ async function page(
   for (let i = 0; i < 20; i += 1) await act(async () => vi.advanceTimersByTimeAsync(50));
   const all = box.textContent!,
     // The words of the engine, as this page writes them.
-    said = [...box.querySelectorAll('p')].map((x) => x.textContent!).find((x) => x.startsWith(made.words.slice(0, 20))) ?? '';
+    said =
+      [...box.querySelectorAll('p')]
+        .map((x) => x.textContent!)
+        .find(
+          (x) =>
+            x.startsWith(made.words.slice(0, 20)) ||
+            x === made.preview.riskSummary?.market?.title ||
+            x === made.preview.orderSummary?.title,
+        ) ?? '';
   await act(async () => root.unmount());
   box.remove();
   return [said, all.replace(said, '')];
@@ -109,7 +118,8 @@ it.each(PAGES)('%s: an amount of the sentence stands in the rows to the same cen
   let seen = 0;
   const holds = async (made: Reviewed, positions?: readonly Position[]): Promise<void> => {
     const [said, rows] = await page(on, made, positions ?? []),
-      amounts = cents(said),
+      // A compact review puts the loss in its rows only. Check every amount in the full terms against those rows too.
+      amounts = [...new Set([...cents(said), ...cents(dollars(made.words))])],
       under = cents(rows);
     expect(said).not.toBe('');
     expect(said + rows).not.toContain('USDC');
@@ -124,6 +134,7 @@ it.each(PAGES)('%s: an amount of the sentence stands in the rows to the same cen
   };
   for (const size of ['0.017', '0.123', '0.4', '0.007']) {
     await holds(await reviewed(exchange().tab(), open(size)));
+    await holds(await reviewed(exchange().tab(), open(size, { target: 'none' })));
     await holds(await reviewed(exchange().tab(), open(size, { side: 'short', stop: '50719', target: '48611' })));
     // Catches: a limit order whose review names its stop in the sentence alone, on the Mac and on the phone.
     await holds(await reviewed(exchange().tab(), open(size, { kind: 'limit', price: '49831' })));

@@ -89,7 +89,9 @@ export const pushKey = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY
 export const registerTarget = (api: ApiClient, input: ProcedureInput<typeof NOTIFY_REGISTER_TARGET>) =>
   api.call(NOTIFY_REGISTER_TARGET, input);
 export const verifyTarget = (api: ApiClient, input: ProcedureInput<typeof NOTIFY_VERIFY_TARGET>) => api.call(NOTIFY_VERIFY_TARGET, input);
-export const removeTarget = (api: ApiClient, channel: OutOfAppChannel) => api.call(NOTIFY_REMOVE_TARGET, { channel });
+/** `device`: only the one with this endpoint. */
+export const removeTarget = (api: ApiClient, channel: OutOfAppChannel, device?: string) =>
+  api.call(NOTIFY_REMOVE_TARGET, { channel, ...(device ? { device } : {}) });
 export function setMute(api: ApiClient, channel: OutOfAppChannel, muted: boolean): Promise<ApiResult<MutePref[]>> {
   return api.call(
     NOTIFY_SET_MUTE,

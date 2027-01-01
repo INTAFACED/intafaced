@@ -344,7 +344,7 @@ it('knows what the rooms are called elsewhere', () => {
     ['interest on dollars', 'Room savings'],
     ['developers', 'Room ai'],
     ['merchant', 'Room till'],
-    ['capital gains', 'For your taxes'],
+    ['capital gains', 'Tax reports'],
     ['forgot password', 'Make new recovery codes'],
     ['sessions', 'Your account'],
     ['kyc', 'Your account'],
