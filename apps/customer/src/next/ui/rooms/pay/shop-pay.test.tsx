@@ -19,6 +19,7 @@ const shop: TillShop = {
   tail: '0001',
   minor: '45000',
   once: true,
+  usual: null,
   taken: false,
   paid: null,
 };
@@ -89,6 +90,18 @@ it('says before the hold that the shop can’t be paid right now', async () => {
   });
   expect(page.text()).toContain('Shops can’t be paid right now. Nothing was sent. Pay another way.');
   expect(page.holds()!.disabled).toBe(true);
+  page.end();
+});
+it('warns of a known name with another number, and pays only after the shop has confirmed it', async () => {
+  scan('a sticker');
+  const schedule = vi.fn<BankPart['schedule']>().mockResolvedValue(order('arrived')),
+    page = await draw({ shop: async () => ({ ...shop, tail: '0005', usual: '0001' }), quote, schedule });
+  for (const words of ['This code may not be the shop’s.', 'ending in 0001', 'ending in 0005', 'Scan another code'])
+    expect(page.text()).toContain(words);
+  expect(page.holds()).toBeNull();
+  await act(async () => page.press('The shop says 0005 is right'));
+  await act(async () => page.holds()!.click());
+  expect(schedule.mock.calls[0]![0]).toMatchObject({ shopCode: 'a sticker', warned: '0001' });
   page.end();
 });
 it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () => {

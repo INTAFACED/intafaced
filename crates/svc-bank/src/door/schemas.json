@@ -4223,7 +4223,8 @@
         ["billLabel", 507],
         ["timeZone", 505],
         ["nextMs", 505],
-        ["shopCode", 527]
+        ["shopCode", 527],
+        ["warned", 542]
       ]
     },
     {
@@ -4497,6 +4498,19 @@
         ["sale", 3],
         ["minor", 529]
       ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[0-9A-Z]{4}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 541
     }
   ],
   "inputs": {

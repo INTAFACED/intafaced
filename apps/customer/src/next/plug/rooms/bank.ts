@@ -38,6 +38,8 @@ export interface BankPlan extends BankPrice,Repeat {
  billLabel?:string;
  /** At a shop's till: the code as it was scanned. */
  shopCode?:string;
+ /** What they were warned of before they paid this shop: its `usual`. */
+ warned?:string;
 }
 export interface BankOrder extends BankPrice,Repeat {
  wait?:BillWait|undefined;
@@ -85,6 +87,8 @@ export interface TillShop {
  name:string;
  city:string;
  tail:string;
+ /** The end of the number this shop is known by, where the code has another one. It may be a sticker put over the real one. */
+ usual:string|null;
  /** Whole rupiah. Null: whoever pays types it. */
  minor:string|null;
  /** The code is one bill. `taken`: somebody has paid it. `paid`: the number of this person's own payment of it. */

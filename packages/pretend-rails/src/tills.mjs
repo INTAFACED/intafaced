@@ -56,7 +56,8 @@ export function tillBook(db) {
     read(code) {
       const row = typeof code === 'string' ? byCode.get(code) : undefined;
       if (!row) return null;
-      const shop = { name: row.name, city: row.city ?? CITY, tail: idOf(row.shop).slice(-4), country: 'ID', currency: 'IDR' };
+      const number = idOf(row.shop);
+      const shop = { number, name: row.name, city: row.city ?? CITY, tail: number.slice(-4), country: 'ID', currency: 'IDR' };
       return { token: 'till_' + row.shop, ...shop, minor: row.minor, once: true };
     },
     of(token) {

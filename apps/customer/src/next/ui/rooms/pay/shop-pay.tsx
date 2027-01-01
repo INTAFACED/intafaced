@@ -96,7 +96,7 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
         <section className="py-tries">
           <h3>No code at hand? Try one of these</h3>
           {codes.map((one) => (
-            <div key={one.name}>
+            <div key={one.code}>
               <button type="button" className="py-hit" onClick={() => read(one.code)}>
                 <Letter of={one.name.replace(/^Simulated /, '')} />
                 <span>
@@ -108,12 +108,12 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
               <button
                 type="button"
                 className="m-copy"
-                aria-expanded={shown === one.name}
-                onClick={() => show(shown === one.name ? null : one.name)}
+                aria-expanded={shown === one.code}
+                onClick={() => show(shown === one.code ? null : one.code)}
               >
-                {shown === one.name ? 'Hide code' : 'Show code to scan'}
+                {shown === one.code ? 'Hide code' : 'Show code to scan'}
               </button>
-              {shown === one.name ? <Code url={one.code} words="Scan it in Pay on your phone." copy="Copy code" /> : null}
+              {shown === one.code ? <Code url={one.code} words="Scan it in Pay on your phone." copy="Copy code" /> : null}
             </div>
           ))}
         </section>
@@ -169,6 +169,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
     // One number for this scan. A second press, or one after a lost answer, asks for the same payment again.
     [id] = useState(() => crypto.randomUUID()),
     { busy, bad, run, hush } = useOne(),
+    [sure, be] = useState(false),
     { leave } = useContext(HouseIs),
     frozen = useFreeze(usePlug()),
     minor = shop.minor ?? wholeRupiah(typed),
@@ -192,6 +193,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
         await bank.schedule({
           ...{ payee, debit, currency, fee, minor: price.minor, id },
           ...{ source: 'new', cadence: 'once', times: '1', firstMs: 'now', shopCode: code },
+          ...(shop.usual ? { warned: shop.usual } : {}),
         });
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
@@ -199,6 +201,23 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
       }
       to(`shop/${id}`);
     });
+  if (shop.usual && !sure)
+    return (
+      <>
+        <Top title={shop.name} city={shop.city} press={back} words="Cancel" />
+        <p className="rk-warn" role="alert">
+          This code may not be the shop’s. {shop.name} is known here by the number ending in {shop.usual}. This code pays the one ending in{' '}
+          {shop.tail}.
+        </p>
+        <p className="rk-note">Ask at the till for the shop’s own code. Nothing has left your account.</p>
+        <button type="button" className="press" onClick={back}>
+          Scan another code
+        </button>
+        <button type="button" className="m-copy" onClick={() => be(true)}>
+          The shop says {shop.tail} is right
+        </button>
+      </>
+    );
   return (
     <>
       <Top title={shop.name} city={shop.city} press={back} words="Cancel" />
