@@ -1,11 +1,7 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-await page.keyboard.press('Escape');
-await t.ask('close tsla'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await page.keyboard.press('Enter'); await page.waitForTimeout(6000);
-await t.snap('m2-closed');
-await page.keyboard.press('Escape');
-await t.ask('which coin makes me money'); await page.waitForTimeout(2500); await t.snap('m-which');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.snap('o-closed-list');
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.ask('what costs me the most'); await page.waitForTimeout(2500); await t.snap('n-costs');
+await t.ask('remind me to pay rent 9500 on friday'); await page.waitForTimeout(1500); await t.snap('p-bill-row');
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('q-bill-form');
+const ph = await open('phone');
+await ph.page.getByRole('button',{name:'Home',exact:true}).first().click().catch(()=>{});
 return 'ok';
