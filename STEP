@@ -14,7 +14,8 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-globalThis.ask = async (q)=>{ for(let i=0;i<3;i++){await page.keyboard.press('Escape'); await page.waitForTimeout(150);} await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.press('Control+a'); await page.keyboard.type(q); await page.waitForTimeout(1000); return 'Q '+q+': '+await diff(700); };
-await run(()=>at('/home',50),()=>ask('tax report'),async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(1500); return 'ENTER '+new URL(page.url()).pathname+await diff(900)},()=>btns(8)); await t.snap('f1');
-await run(()=>at('/home',50),()=>ask('something is weird'),()=>ask('the chart froze'),()=>ask('fees this month'),()=>ask('how far to liquidation'),()=>ask('open trades'),()=>ask('how much did i make this week'),()=>ask('best trade'),()=>ask('insights'),()=>ask('safe money'),()=>ask('keep 2000 safe'),()=>ask('biggest trade'));
-await run(()=>at('/money',900),()=>btns(30)); await t.snap('f2');
+await run(async()=>{const i=page.getByRole('textbox').filter({visible:true}); return 'BOXES '+await i.evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder))});
+await run(()=>press('Keep separate'),()=>btns(6)); await t.snap('g1');
+await run(async()=>{const i=page.locator('.mb-safe input, input[inputmode=decimal]').filter({visible:true}).last(); await i.fill('9000',{timeout:3000}); return ''},()=>press('Keep separate')); await page.waitForTimeout(1500); await run(()=>diff(),()=>btns(8)); await t.snap('g2');
+await run(()=>press('+ Add reminder'),()=>btns(6)); await t.snap('g3');
+await run(()=>at('/trade/futures',50),()=>ask('long sol $3000 stop 2%'),async()=>{await page.keyboard.press('Enter'); await page.waitForTimeout(2500); return 'ENTER '+await diff(1600)}); await t.snap('g4'); await run(()=>btns(6));
