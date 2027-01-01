@@ -1,6 +1,7 @@
-await P.page.getByRole('button', { name: 'Review', exact: true }).last().click();
-await P.page.waitForTimeout(5000);
-await P.snap('deposit-review');
+await P.page.getByText(/I am not located in/).last().click();
+await P.page.waitForTimeout(800);
+await hold(P, 'Hold to deposit');
+await P.page.waitForTimeout(20000);
+await P.snap('deposited');
 const b = await P.page.locator('body').innerText();
-const btns = await P.page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.slice(-14).map((b) => b.innerText.replace(/\n/g, ' ') + (b.disabled ? ' (off)' : '')));
-return { s: (b.split('Protected money\n').slice(-1)[0]).slice(0, 700).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), btns: btns.slice(0, 6) };
+return { s: (b.split('Protected money\n').slice(-1)[0]).slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
