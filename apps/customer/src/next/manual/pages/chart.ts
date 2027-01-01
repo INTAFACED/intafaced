@@ -4,8 +4,19 @@ export default {
   id: 'chart',
   title: 'The chart and your own indicator',
   part: 'Find a trade',
-  asked: ['chart', 'charts', 'indicators', 'own indicator', 'custom indicator', 'pine script', 'formula', 'point of control', 'value area'],
-  about: ['Chart', 'An indicator of your own'],
+  asked: [
+    'chart',
+    'charts',
+    'indicators',
+    'own indicator',
+    'custom indicator',
+    'pine script',
+    'formula',
+    'point of control',
+    'value area',
+    'anchored vwap',
+  ],
+  about: ['Chart', 'VWAP from a candle', 'An indicator of your own'],
   opens:
     'The chart shows the price with whatever you put on it: indicators, drawings, and how much was traded at each price. You can also write an indicator of your own in one line.',
   parts: [
@@ -27,6 +38,20 @@ export default {
             ],
           ],
         },
+      ],
+    },
+    {
+      title: 'VWAP from a candle',
+      has: [
+        'Take **VWAP from a candle** from **Draw**, or right-click a candle, and press where it should begin. On the phone it is behind the pencil. Drag its first point to begin elsewhere.',
+        {
+          facts: [
+            ['VWAP', 'the average price paid since that candle, by volume.'],
+            ['Bands', 'one, two or three standard deviations on each side.'],
+            ['First 1h candles', 'the chart’s own candles don’t reach back to the start, so longer ones count what came before.'],
+          ],
+        },
+        'Press the line and then **Alert** to be told when the price meets it. It needs every candle since its start, so the alert says until when it can be followed.',
       ],
     },
     {

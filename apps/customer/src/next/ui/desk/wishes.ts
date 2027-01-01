@@ -58,7 +58,6 @@ const CALLED: Readonly<Record<string, string>> = {
   'stochastic rsi': 'srsi',
   'stoch rsi': 'srsi',
   'super trend': 'st',
-  'anchored vwap': 'vwap',
 };
 const NAMES: ReadonlyMap<string, Study> = new Map([
   ...STUDIES.flatMap((s) => [s.id, s.name, s.short].map((n) => [n.toLowerCase(), s] as const)),
@@ -239,7 +238,7 @@ function drawn(w: Wishes, text: string): Place | null {
 }
 /** The chart's own menu, where the lines to draw are picked. */
 const DRAWS =
-  /^(?:draw|add|put)(?: (?:an?|the|some))? ?(?:trend ?lines?|lines?|fib\w*|rays?|channels?|rectangles?|volume profiles?|horizontal lines?|support|resistance|levels?)?(?: on (?:the )?chart)?$|^(?:trend ?lines?|fib\w*|drawing tools?|drawings?)$/;
+  /^(?:draw|add|put)(?: (?:an?|the|some))? ?(?:trend ?lines?|lines?|fib\w*|rays?|channels?|rectangles?|volume profiles?|horizontal lines?|support|resistance|levels?)?(?: on (?:the )?chart)?$|^(?:trend ?lines?|fib\w*|drawing tools?|drawings?|(?:add |draw |show )?(?:an? )?(?:anchored vwaps?|avwap|vwap from (?:an? |this |one )?candle))$/;
 function draws(w: Wishes, text: string): Place | null {
   if (!DRAWS.test(text) || /^(?:add|put)$/.test(text)) return null;
   const at = w.chart();

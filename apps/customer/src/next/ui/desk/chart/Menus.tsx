@@ -1,5 +1,5 @@
 /** The chart's two largest menus, and its cards. The desk stands without them and fetches them right after (`Menus` in `Chart.tsx`), so no press waits. */
-import { createElement, useLayoutEffect, useRef } from 'react';
+import { createElement, useLayoutEffect, useRef, useState } from 'react';
 import { cmp } from '../../../base/dec';
 import { roomOf } from '../../../base/size';
 import type { Dec, Market } from '../../../plug';
@@ -7,7 +7,7 @@ import { later } from '../../columns/later';
 import { Icon, pct, price, Tool, useFeed, usePlug, useShell, val } from '../core';
 import { useHands } from '../parts';
 import { type ChartChoice, Glyph, label, PROFILES, useHorizon } from './Chart';
-import type { Drawing } from './drawings';
+import { type Drawing, SHAPES } from './drawings';
 import type { Mark } from './marks';
 import { isFormula, OwnLines, TYPED, useOwnLines } from './OwnLine';
 import { pressed } from './chart-sets';
@@ -24,18 +24,21 @@ function MySets(props: SetsProps) {
   return is ? createElement(is, props) : null;
 }
 let made = 0;
+const VWAP = SHAPES.find((s) => s.shape === 'vwap')!;
 const TRADED = (['screen', 'days'] as const).map((how) => ({ how, name: PROFILES[how] }));
 export interface ListProps {
   chosen: ChartChoice;
   set: (p: Partial<ChartChoice>) => void;
   m: Market;
+  /** The next press on a candle starts a VWAP there. */
+  since: () => void;
   find: string;
   type: (word: string) => void;
   lit: number;
   light: (at: number) => void;
 }
 /** What stands under the button “Indicators”. The button keeps what was typed (`find`, `lit`), also while this is shut. */
-export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListProps) {
+export function IndicatorList({ chosen, set, m, since, find, type, lit, light }: ListProps) {
   const markets = val(useFeed(usePlug().markets)) ?? [];
   const word = find.trim().toLowerCase();
   const list = STUDIES.filter((s) => (s.name + ' ' + s.short + ' ' + (s.also ?? '')).toLowerCase().includes(word));
@@ -45,6 +48,7 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
       (name + ' volume profile poc point of control value area vpvr vpsv session day').toLowerCase().includes(word),
     ),
     profile = (how: (typeof TRADED)[number]['how']) => set({ profile: chosen.profile === how ? undefined : how });
+  const starts = 'vwap from a candle anchored avwap volume weighted average price'.includes(word);
   const others = word
     ? markets.filter((x) => x.id !== m.id && x.kind === 'perp' && (x.base + ' ' + (x.name ?? '')).toLowerCase().includes(word)).slice(0, 6)
     : markets.filter((x) => x.id !== m.id && ['BTC', 'ETH', 'SOL'].includes(x.base) && x.kind === 'perp' && !x.id.includes(':'));
@@ -70,6 +74,7 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
   const hits = [
       ...(word ? own.map((one) => ({ id: one.id, do: () => put(pressed(one, chosen.studies)) })) : []),
       ...onPrice,
+      ...(starts ? [{ id: 'since', do: since }] : []),
       ...traded.map(({ how }) => ({ id: 'traded-' + how, do: () => profile(how) })),
       ...below,
     ].concat(others.map((x) => ({ id: x.id, do: () => against(x.id) }))),
@@ -114,7 +119,7 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
       {(['price', 'lane'] as const).map((on) => {
         const those = list.filter((s) => s.on === on);
         return (
-          (those.length > 0 || (on === 'price' && traded.length > 0)) && (
+          (those.length > 0 || (on === 'price' && (starts || traded.length > 0))) && (
             <div key={on}>
               <h4>{on === 'price' ? 'On the price' : 'Below the chart'}</h4>
               {those.map((s) => {
@@ -136,6 +141,14 @@ export function IndicatorList({ chosen, set, m, find, type, lit, light }: ListPr
                   </div>
                 );
               })}
+              {on === 'price' && starts && (
+                <div className="line">
+                  <button type="button" id="hit-since" className={lamp('since').trim()} onClick={since}>
+                    {VWAP.name}
+                    <small>Press one</small>
+                  </button>
+                </div>
+              )}
               {on === 'price' &&
                 traded.map(({ how, name }) => (
                   <div className="line" key={how}>
@@ -198,6 +211,11 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
     hands = useHands(),
     shell = useShell(),
     ref = useRef<HTMLDivElement>(null),
+    /** The candle under the pointer when this opened. */
+    [candle] = useState(() => {
+      const { candle: c, chosen } = stage.reading.read();
+      return chosen && c && c.c === c.c ? c : null;
+    }),
     alerts = plug.daily?.alerts,
     [within, choose] = useHorizon();
   const look = alerts?.look({ market: m.id, price: p }),
@@ -307,6 +325,12 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
         <Glyph d="M3 12h18M8 12h.01" size={13} />
         Draw a level
       </button>
+      {candle && (
+        <button role="menuitem" type="button" onClick={draw(() => stage.since(candle))}>
+          <Glyph d={VWAP.icon} size={13} />
+          VWAP from this candle
+        </button>
+      )}
       <button
         role="menuitem"
         type="button"
@@ -333,9 +357,11 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
       {drawing && (
         <>
           <hr />
-          <button role="menuitem" type="button" onClick={draw(() => stage.copy(drawing.id))}>
-            Copy the drawing
-          </button>
+          {drawing.shape !== 'vwap' && (
+            <button role="menuitem" type="button" onClick={draw(() => stage.copy(drawing.id))}>
+              Copy the drawing
+            </button>
+          )}
           <button role="menuitem" type="button" onClick={draw(() => stage.drop(drawing.id))}>
             Remove the drawing
           </button>

@@ -3,6 +3,7 @@ import { cmp, div, sub } from '../../../base/dec.ts';
 import { percent } from '../../../base/format.ts';
 import type { Dec, Time } from '../../../plug.ts';
 import { face, plotInk as ink, thin } from '../look/chart.ts';
+import { drawAnchored } from './anchors.ts';
 import { type Drawing, LEVELS, type Paper, type Spot, apart, beyond, onPaper } from './drawings.ts';
 import { type Profile, drawProfile, pricesOf } from './profile.ts';
 import { type Interval, lasts } from './steps.ts';
@@ -34,7 +35,7 @@ interface Tell {
   source(p: Profile): string;
 }
 const inks: Record<string, string> = { sand: ink.sand, sky: ink.sky, lilac: ink.lilac, sea: ink.sea, rose: ink.rose, pale: ink.pale };
-export const shapeInk = (d: Drawing): string => inks[d.ink ?? 'pale'] ?? ink.pale;
+export const shapeInk = (d: Drawing): string => inks[d.ink ?? (d.shape === 'vwap' ? 'lilac' : 'pale')] ?? ink.pale;
 /** "+1.24%" from one exact price to another. */
 const share = (a: Dec, b: Dec): string => percent(div(sub(b, a), a, 'half-up'));
 export function span(ms: number): string {
@@ -217,6 +218,9 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       say(t.source(its), Math.max(x0, s.left + 4), Math.min(foot + 10, s.bottom - 6), thin(color, 0.7), 'left', 450);
       break;
     }
+    case 'vwap':
+      drawAnchored(c, d, s, { color, picked: t.picked });
+      break;
     case 'text':
       say(d.words || 'Text', a[0], a[1] - 5, color, 'left', 560);
       break;

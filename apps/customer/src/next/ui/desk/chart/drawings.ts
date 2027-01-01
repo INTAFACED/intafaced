@@ -1,9 +1,10 @@
 /** Drawings: where they stand (a time and a price, so they are the same on every interval), what they look like, how they are grabbed. */
 import { sameValue } from '../../../base/known.ts';
 import type { Known, Time } from '../../../plug.ts';
+import { lineAt, type Run } from './anchors.ts';
 import { type Profile, pricesOf } from './profile.ts';
 
-export type Shape = 'line' | 'ray' | 'level' | 'channel' | 'box' | 'fib' | 'measure' | 'text' | 'long' | 'short' | 'profile';
+export type Shape = 'line' | 'ray' | 'level' | 'channel' | 'box' | 'fib' | 'measure' | 'text' | 'long' | 'short' | 'profile' | 'vwap';
 export interface Spot {
   t: Time;
   p: number;
@@ -15,6 +16,8 @@ export interface Drawing {
   ink?: string;
   words?: string;
   locked?: boolean;
+  /** Around a VWAP: how many standard deviations on each side have a line. */
+  bands?: number;
 }
 export const SHAPES: readonly { shape: Shape; name: string; spots: number; icon: string }[] = [
   { shape: 'line', name: 'Line', spots: 2, icon: 'M5 19 19 5M3 21l2-2M21 3l-2 2' },
@@ -25,6 +28,7 @@ export const SHAPES: readonly { shape: Shape; name: string; spots: number; icon:
   { shape: 'fib', name: 'Fibonacci', spots: 2, icon: 'M3 4h18M3 10h18M3 14h18M3 20h18' },
   { shape: 'measure', name: 'Measure', spots: 2, icon: 'M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4' },
   { shape: 'profile', name: 'Volume profile', spots: 2, icon: 'M4 3v18M4 6h6M4 10h15M4 14h10M4 18h4' },
+  { shape: 'vwap', name: 'VWAP from a candle', spots: 1, icon: 'M5 20V4M5 16c5 0 5-7 9-7s4 3 7 2M5 16h.01' },
   { shape: 'text', name: 'Text', spots: 1, icon: 'M5 6V4h14v2M12 4v16M9 20h6' },
   { shape: 'long', name: 'Long position', spots: 1, icon: 'M4 4h16v10H4zM4 14h16v5H4zM12 11V7m-2 2 2-2 2 2' },
   { shape: 'short', name: 'Short position', spots: 1, icon: 'M4 5h16v5H4zM4 10h16v10H4zM12 13v4m-2-2 2 2 2-2' },
@@ -40,6 +44,11 @@ export interface Paper {
   edge(t: Time): number;
   /** What was traded in the time that is drawn. */
   profile(d: Drawing): Profile | null;
+  /** The average price since the candle it stands on. Null: no candles from then. */
+  vwap(d: Drawing): Run | null;
+  /** Where the middle of a candle stands, and which one stands somewhere. */
+  at(place: number): number;
+  place(x: number): number;
   left: number;
   right: number;
   top: number;
@@ -47,6 +56,11 @@ export interface Paper {
 }
 type P = readonly [number, number];
 export function onPaper(d: Drawing, s: Paper): P[] {
+  if (d.shape === 'vwap') {
+    // Its price is worked out, and nobody can take it where its first candle isn't on the chart.
+    const run = s.vwap(d);
+    return [run && !run.before ? [s.at(run.start), s.y(run.mean[run.start] as number)] : [-1e4, -1e4]];
+  }
   if (d.shape !== 'profile') return d.at.map((a) => [s.x(a.t), s.y(a.p)]);
   // A time and no price: its ends stand on the price at which most was traded.
   const its = s.profile(d);
@@ -102,6 +116,8 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
   switch (d.shape) {
     case 'level':
       return Math.abs(py - a[1]) < near ? 'body' : null;
+    case 'vwap':
+      return lineAt(d, s, px, py, near) === null ? null : 'body';
     case 'text':
       return inside(a[0], a[1] - 14, a[0] + 7 * (d.words?.length ?? 4), a[1] + 2) ? 'body' : null;
     case 'line':
@@ -137,6 +153,8 @@ export function grips(d: Drawing, px: number, py: number, s: Paper, near = 6): G
     }
   }
 }
+/** A VWAP is moved by its start alone: who pulls its line moves the chart, as everywhere beside a drawing. */
+export const movesBy = (d: Drawing, grip: Grip): boolean => !d.locked && (d.shape !== 'vwap' || grip !== 'body');
 /** The same drawing with one end, or all of it, somewhere else. */
 export function moved(d: Drawing, grip: Grip, from: Spot, to: Spot, snap: (p: number) => number): Drawing {
   const dt = to.t - from.t,
@@ -198,7 +216,7 @@ function done(step: Step, to: Drawings): Drawings {
     } else if (!was) {
       if (!now) all.splice(n, 0, is);
     } else if (now) {
-      const keys = (['at', 'ink', 'words', 'locked'] as const).filter((k) => !sameValue(was[k], is[k]));
+      const keys = (['at', 'ink', 'words', 'locked', 'bands'] as const).filter((k) => !sameValue(was[k], is[k]));
       all[i] = Object.assign({ ...now }, ...keys.map((k) => ({ [k]: is[k] }))) as Drawing;
     }
   }
