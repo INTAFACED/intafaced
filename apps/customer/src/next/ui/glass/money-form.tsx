@@ -1036,7 +1036,12 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         <Lands d={{ asset: t.asset, from, to: null }} v={v?.way ? v : null} />
         <Costs way={way} v={v} />
       </div>
-      <Bright off={!ok && !brings} press={next} step={step} does={brings ? 'first' : undefined}>
+      <Bright
+        off={!ok && !brings}
+        press={next}
+        step={step ?? (first?.move === null ? first.step : undefined)}
+        does={brings ? 'first' : undefined}
+      >
         {!t.who ? 'Choose who gets it' : first?.move ? `Move ${exact(first.amount)} from trading first` : d ? 'Review' : 'Type how much'}
       </Bright>
       {/* each danger comes as a warning too, and the first of them stands above */}
