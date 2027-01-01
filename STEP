@@ -2,13 +2,13 @@ const w=globalThis.walk,{assert,view,words,btn,p,p2,p3,m,wait,until,guest,other,
 const left=w.until3-Date.now();
 assert.ok(left>0 && left<450000);
 const current=async()=>Promise.all([guest,other,third].map(async a=>[(await w.orders(a))[0].stage,await w.free(a)]));
-print(['remaining seconds',Math.floor(left/1000),await current(),await words(p2,'.py-till')]);
-await view(p2,w.urls[1]);
+print(['remaining seconds',Math.floor(left/1000),await current()]);
+await view(p2,new URL(w.urls[1]).pathname);
 await wait(left+100);
 await until('all replies',async()=>{const r=await current();return r.every(([st])=>['arrived','stopped','cancelled','returned'].includes(st))},{seconds:48,every:900}).catch(()=>null);
 await wait(4200);
 print(['before',w.pre3,'after',await current(),'time after ending ms',Date.now()-w.until3]);
-print(['screens',await words(p,'.py-till'),await words(p2,'.py-till'),await words(p3,'.py-till'),(await words(m,'.till')).slice(0,240)]);
+print(['screens',await words(p,'.py-till'),await words(p2,'.py-till').catch(()=>'missing'),await words(p3,'.py-till').catch(()=>'missing'),(await words(m,'.till')).slice(0,240)]);
 await Promise.all([guest.t.snap('after-silence'),shop.t.snap('after-silence'),other.t.snap('after-silence'),third.t.snap('after-silence')]);
 const records=await Promise.all([guest,other,third].map(async a=>{
  const x=(await w.orders(a))[0],row=(await w.activity(a)).find(r=>r.id==='bill:'+x.id);
