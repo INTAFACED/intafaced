@@ -1,5 +1,9 @@
-await page.getByText('Details',{exact:true}).first().click(); await page.waitForTimeout(800);
-await t.snap('loss-details');
-const body=await page.locator('body').innerText();
-const cbs=await page.locator('input[type=checkbox]:visible').evaluateAll(e=>e.map(x=>x.closest('label')?.innerText||x.getAttribute('aria-label')));
-return {cbs, text: body.slice(body.indexOf('Order\n'), body.indexOf('Order\n')+700)};
+await page.getByRole('checkbox',{name:'Trailing'}).or(page.locator('label:has-text("Trailing") input[type=checkbox]')).first().check(); await page.waitForTimeout(1200);
+await t.snap('loss-trail');
+let a=await page.locator('body').innerText();
+const ticket=a.slice(a.indexOf('Risk\n'),a.indexOf('Position at price'));
+await page.locator('button:visible',{hasText:/^Review/}).click(); await page.waitForTimeout(1500);
+await t.snap('loss-review');
+a=await page.locator('body').innerText();
+const i=a.indexOf('Review ·'); 
+return {ticket, review:a.slice(i-200,i+800)};
