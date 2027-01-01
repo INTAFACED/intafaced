@@ -506,7 +506,7 @@ const ENDS: Record<string, Cell> = {
   target: [metNoun('target'), 'up'],
   liquidation: [metNoun('liquidation'), 'down'],
 };
-export const tradeShare = (t: Times, m: MarketId): Cell => {
+export const tradeShare = (t: Pick<Times, 'trade'>, m: MarketId): Cell => {
   const x = t.trade(m);
   return (x.end && ENDS[x.end]) || (x.share === null ? [''] : [pct(x.share, 1), tone(x.share)]);
 };
