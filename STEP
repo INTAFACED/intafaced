@@ -1,6 +1,7 @@
-const B = globalThis.b;
-await B.page.getByRole('button', { name: /Let others find me/ }).click();
-await B.page.waitForTimeout(3000);
-await B.snap('b-people');
-const s = await B.page.locator('body').innerText();
-return (s.split('Between you and others').pop()).slice(0,500);
+t = await (async()=>t)();
+await page.keyboard.press('Escape');
+t = await home('laptop').catch(e => t);
+await t.go('/money');
+await page.getByRole('tab', { name: 'People' }).click();
+const inputs = await page.locator('input:visible').evaluateAll(a => a.map(e => [e.getAttribute('aria-label'), e.placeholder, e.inputMode, e.name]));
+return { inputs, url: page.url() };
