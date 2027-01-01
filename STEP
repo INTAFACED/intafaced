@@ -1,1 +1,5 @@
-await t.snap('addr-60-confirm'); return await kit.pressable(page)
+await page.getByRole('textbox',{name:/You never sent/}).fill('bEEF')
+await page.getByRole('textbox',{name:/I am not located/}).check(); await page.waitForTimeout(800)
+const b = page.getByRole('button',{name:'Hold to send $60.00'})
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(15000)
+await t.snap('addr-60-sent'); return (await page.locator('body').innerText()).slice(0,500) + '\n....\n' + (await page.locator('body').innerText()).slice(-900)
