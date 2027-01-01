@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Wait, 497.02? I picked 500. Whatever, close enough. Allow trading... fine, it's the big button."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
