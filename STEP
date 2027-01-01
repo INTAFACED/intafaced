@@ -1,2 +1,8 @@
-globalThis.o = await kit.another();
-return [Object.keys(o), o.who ? Object.keys(o.who) : null, o.handle || o.who?.handle || null];
+const p = o.page;
+await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(8000);
+await p.getByRole('button', { name: 'Your account' }).click(); await p.waitForTimeout(3000);
+const row = p.getByRole('button', { name: /Others can find me by it/ });
+await row.click().catch(async()=>{ await p.getByRole('switch').first().click(); }); await p.waitForTimeout(3000);
+await o.snap('o-account');
+const txt = await p.locator('body').innerText();
+return txt.split('\n').filter(l=>/name others see|trader_|walk|find me/i.test(l)).slice(0,8).map(l=>l.replace(/\S+@\S+/g,'[mail]'));
