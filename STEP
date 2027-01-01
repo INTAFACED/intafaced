@@ -302,14 +302,14 @@ return {
   /** They pay a friend, and the friend pays them. */
   async 'Live on it'({ lt, ph, part, proof }) {
     await part('A friend is paid by name, and has it to the cent', async () => {
+      if (!spendable) fail('the win wasn’t paid out, so there is nothing to live on');
       friend = await kit.another('phone', 'friend');
       friend.page.setDefaultTimeout(8_000);
       await visit(friend, '/money');
       const name = /You are @(\w+)/.exec(await friend.page.evaluate(() => document.body.innerText))?.[1] ?? fail('the friend has no name');
-      const all = spendable;
       await between(ph, 'Pay', '10.25', name);
       await holds(ph);
-      spendable = all - units('10.25');
+      spendable -= units('10.25');
       await canSpend(units('10.25'), friend);
       await canSpend(spendable, ph, lt);
       await proof(ph);
@@ -376,26 +376,32 @@ return {
   /** Their desk follows them. What they hadn't sent doesn't. */
   async 'Tomorrow, elsewhere'({ lt, at, part, proof, elsewhere }) {
     const there = {};
+    /** A device they never used, signed in once for the whole row. */
+    const on = async (size) => {
+      there[size] ??= await elsewhere(size);
+      there[size].page.setDefaultTimeout(8_000);
+      return there[size];
+    };
     const LIST = '[data-box^="watchlist"]';
     await part('Their list and their own line on the chart are there', async () => {
-      await visit(lt, '/trade/futures?symbol=BTC-PERP');
+      await visit(lt, '/trade/futures');
       await lt.ask('star AVAX');
       await lt.page.keyboard.press('Enter');
+      await visit(lt, '/trade/futures?symbol=BTC-PERP');
       const drawn = await drawsLevel(lt, 'BTC');
-      there.laptop = await elsewhere('laptop');
-      there.laptop.page.setDefaultTimeout(8_000);
+      const fresh = await on('laptop');
       await until(
         'the line is there',
         async () => {
-          await visit(there.laptop, '/trade/futures?symbol=BTC-PERP');
-          const now = await levels(there.laptop, 'BTC');
+          await visit(fresh, '/trade/futures?symbol=BTC-PERP');
+          const now = await levels(fresh, 'BTC');
           return (now.length === 1 && now[0] === drawn) || `drawn at ${drawn}, and there ${JSON.stringify(now)}`;
         },
         30_000,
       );
-      const list = (await there.laptop.page.locator(LIST).first().innerText()).split('Most traded')[0];
+      const list = (await fresh.page.locator(LIST).first().innerText()).split('Most traded')[0];
       if (!/\bAVAX\b/.test(list)) fail(`AVAX is not on the list there: ${list.slice(0, 200)}`);
-      await proof(there.laptop);
+      await proof(fresh);
     });
     await part('A word of their own is the same trade there, at the new price, and on a new phone', async () => {
       await visit(lt, '/trade/futures');
@@ -407,9 +413,7 @@ return {
       await wait(2500);
       // The stop was a fifth below the price, so it is a fifth below the new one.
       await kit.price('SOL', 170);
-      there.phone = await elsewhere('phone');
-      there.phone.page.setDefaultTimeout(8_000);
-      for (const t of Object.values(there))
+      for (const t of [await on('laptop'), await on('phone')])
         await until(
           `the ${t.size} there knows the word`,
           async () => {
@@ -419,9 +423,10 @@ return {
           },
           30_000,
         );
-      await proof(there.phone);
+      await proof(await on('phone'));
     });
     await part('An order they hadn’t sent is not there, and none was sent', async () => {
+      const [laptop, phone] = [await on('laptop'), await on('phone')];
       const sent = await at.entries('BTC');
       await visit(lt, '/trade/futures?symbol=BTC-PERP');
       const size = (t) =>
@@ -432,16 +437,16 @@ return {
       await size(lt).first().waitFor();
       await lt.page.getByRole('textbox', { name: 'Size', exact: true }).first().fill('777');
       await wait(2500);
-      await visit(there.laptop, '/trade/futures?symbol=BTC-PERP');
-      await size(there.laptop).first().waitFor();
-      await visit(there.phone, '/coin/BTC');
-      await there.phone.page
+      await visit(laptop, '/trade/futures?symbol=BTC-PERP');
+      await size(laptop).first().waitFor();
+      await visit(phone, '/coin/BTC');
+      await phone.page
         .getByRole('button', { name: /^(Long|Add)$/ })
         .last()
         .tap();
-      await sheet(there.phone).locator('input').first().waitFor();
+      await sheet(phone).locator('input').first().waitFor();
       await wait(1500);
-      for (const t of Object.values(there)) {
+      for (const t of [laptop, phone]) {
         const typed = await t.page.locator('input').evaluateAll((all) => all.map((one) => one.value));
         if (typed.includes('777')) fail(`the ${t.size} there has the order they hadn’t sent`);
       }
@@ -452,6 +457,6 @@ return {
 };
 
 })();
-for (const n of Object.keys(PART)) if (!["Get paid by it","Live on it","Learn","Tomorrow"," elsewhere"].includes(n)) Reflect.deleteProperty(PART, n);
+for (const n of Object.keys(PART)) if (!["Tomorrow"," elsewhere"].includes(n)) Reflect.deleteProperty(PART, n);
 const said = await day('after', { ...mine, print });
 return 'ROWS ' + JSON.stringify(said);
