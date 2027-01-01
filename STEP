@@ -1,6 +1,7 @@
 const p=t.page; let pw=null; p.on('request',(r)=>{ const m=(r.postData()??'').match(/"password":"([^"]+)"/); if(m) pw=m[1]; });
-await t.ctx.clearCookies(); await home('laptop'); print('heard', !!pw, p.url());
-await p.goto('/uc/account'); await p.waitForTimeout(3000); await p.getByRole('button',{name:/^Freeze everything/}).first().click(); await p.waitForTimeout(1500);
+await p.goto('/home'); await p.waitForTimeout(3500); const sees=(await p.getByRole('button').allInnerTexts()).filter(x=>/sign in/i.test(x)); print(JSON.stringify(sees));
+await home('laptop'); print('heard', !!pw, p.url());
+if(pw){ await p.goto('/uc/account'); await p.waitForTimeout(3000); await p.getByRole('button',{name:/^Freeze everything/}).first().click(); await p.waitForTimeout(1500);
 await p.locator('input[type=password]').last().fill(pw); await p.waitForTimeout(500);
-await p.getByRole('button',{name:/^Hold to freeze/}).last().click({delay:2200}); await p.waitForTimeout(6000); print(p.url(), (await p.locator('body').innerText()).slice(0,300));
-const h=await home('laptop'); print(h.page.url()); await h.snap('after-freeze');
+await p.getByRole('button',{name:/^Hold to freeze/}).last().click({delay:2200}); await p.waitForTimeout(5000); print(p.url(), (await p.locator('body').innerText()).slice(0,200));
+await p.goto('/home'); await p.waitForTimeout(3500); const h=await home('laptop'); await h.page.goto('/uc/account'); await h.page.waitForTimeout(3500); print(h.page.url(), (await h.page.locator('body').innerText()).match(/.{0,100}[Ff]rozen.{0,200}/s)?.[0]); await h.snap('after-freeze'); }
