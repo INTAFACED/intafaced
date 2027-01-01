@@ -435,6 +435,7 @@ async function main() {
     return;
   }
 
+  const urlOf = (name) => `http://${HOST}:${PORTS[name]}`;
   if (mode === '__serve-wallet') {
     const chain = fs.existsSync(chainRecordPath(stateDir)) ? JSON.parse(fs.readFileSync(chainRecordPath(stateDir), 'utf8')) : null;
     await serveTestWalletProvider({
@@ -528,7 +529,6 @@ async function main() {
   ]);
 
   // 5. Real Node.js services using the repo's exact env definitions
-  const urlOf = (name) => `http://${HOST}:${PORTS[name]}`;
   const commonEnv = (svcName, port) => ({
     ...process.env,
     NODE_ENV: 'development',
