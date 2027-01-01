@@ -8,7 +8,7 @@ import { movedOf, type Apart } from './moved';
 import { changeOf, driftOf, madeOf } from './past';
 
 const NOW = Date.parse('2026-12-24T01:00:00Z');
-const PRICES: Record<string, string> = { USDC: '1', BTC: '90000' };
+const PRICES: Record<string, string> = { USDC: '1', BTC: '90000', HYPE: '40' };
 const seen = (trading: Partial<Trading>): Seen => ({
   address: '0xme',
   exchange: 'Practice',
@@ -58,6 +58,32 @@ describe('what somebody has', () => {
     expect(totalOf(shown.holdings.map(({ cents }) => cents ?? null))).toBe('9100');
   });
 
+  // Catches: $1,000.00 written for 1,400 USDC, and $0.00 for the coin of which $400 are owed. Only the total was right.
+  it('writes a coin that is owed as a debt beside dollars and coins that keep their own amounts', () => {
+    const usdc = { asset: 'USDC', amount: '1400', sure: true };
+    const owes = [{ asset: 'HYPE', amount: '10', sure: true }];
+    for (const [lies, all, lines] of [
+      [[usdc], '1000', [['loan', '-400']]],
+      [
+        [usdc, { asset: 'BTC', amount: '0.1', sure: true }],
+        '10000',
+        [
+          ['coins', '9000'],
+          ['loan', '-400'],
+        ],
+      ],
+      // of 15 that lie there 10 are owed, so 5 are theirs
+      [[usdc, { asset: 'HYPE', amount: '15', sure: true }], '1600', [['coins', '200']]],
+    ] as const) {
+      const have = haveOf(seen({ coins: lies, leaves: '1400', owes }), NOW),
+        shown = written(have),
+        place = trades({ ...have, ...shown });
+      expect([have.everything, place.value, place.mayLeave]).toEqual([all, all, '1400']);
+      expect(place.stuck.map(({ why, amount }) => [why, amount])).toEqual(lines);
+      for (const one of shown.holdings) expect([one.asset, one.cents]).toEqual([one.asset, one.value]);
+    }
+  });
+
   // Catches: "$0 you borrowed" while interest goes on.
   it('never writes a debt smaller than it is', () => {
     for (const [owed, said] of [
@@ -81,6 +107,26 @@ const move = (moveId: string, kind: Apart['with'], direction: 'in' | 'out', asse
   debt,
   place: 'loan',
   movedAt: iso(ago(days)),
+});
+
+/** What was lent out is theirs, what is owed isn't, so of each move only the interest changes what they have. Two moves of public accounts, to the last digit. */
+describe('what Activity says of a loan whose interest the exchange names', () => {
+  const told = (kind: Apart['with'], direction: 'in' | 'out', amount: string, interest: string) => {
+    const [one] = movedOf({
+      ...none,
+      apart: [{ moveId: 'm', with: kind, direction, asset: 'USDC', amount, interest, place: '', movedAt: iso(ago(1)) }],
+    });
+    return [one!.kind, one!.words, one!.more, one!.legs.map(({ amount: by }) => str(by)), one!.fee && str(one!.fee.amount)];
+  };
+  // Catches: $500 that came and went in the change of the week for somebody who only lent it out and took it back.
+  it.each([
+    ['loan', 'in', '500', '0', ['apart', 'USDC borrowed', null, [], null]],
+    ['loan', 'out', '63.73831119', '0.73831119', ['apart', 'USDC paid back', 'With its interest', ['-0.73831119'], '0.73831119']],
+    ['lending', 'out', '500', '0', ['apart', 'USDC lent out', null, [], null]],
+    ['lending', 'in', '501.28183898', '1.28183898', ['apart', 'USDC back from lending', 'With what it earned', ['1.28183898'], null]],
+  ] as const)('a %s that goes %s with %s counts by its interest alone', (kind, direction, amount, interest, says) => {
+    expect(told(kind, direction, amount, interest)).toEqual(says);
+  });
 });
 
 describe('what Activity and the past say of it', () => {

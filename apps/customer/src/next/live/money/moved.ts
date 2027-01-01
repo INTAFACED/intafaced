@@ -149,6 +149,8 @@ export interface Apart {
   readonly accountFee?: string | undefined;
   /** What it added to the debt that is taken off what lies in trading, or took off it, below zero. */
   readonly debt?: string | undefined;
+  /** Of what was lent or borrowed: what of `amount` is interest. What is lent counts as theirs and what is owed doesn't, so the rest changes nothing. */
+  readonly interest?: string | undefined;
 }
 /** One coin that moved in or out of the wallet. `sure`: known by its contract, so it counts in the total. */
 export interface Passed {
@@ -811,6 +813,21 @@ export function movedOf(all: Lists): Moved[] {
           { where: 'ideas', asset, amount: -did },
         ),
         fee: paid === ZERO ? null : { where: 'trading', asset, amount: paid },
+      });
+      continue;
+    }
+    if ((one.with === 'lending' || one.with === 'loan') && one.interest !== undefined) {
+      const interest = of(one.interest);
+      const leg: Leg = { where: 'trading', asset, amount: interest };
+      const costs = one.with === 'loan' && interest > ZERO;
+      out.push({
+        ...line,
+        kind: 'apart',
+        what: 'transfer',
+        words: besideWords(one.with, back, asset),
+        more: interest === ZERO ? null : costs ? 'With its interest' : 'With what it earned',
+        legs: legs(costs ? { ...leg, amount: -interest } : leg),
+        fee: costs ? leg : null,
       });
       continue;
     }

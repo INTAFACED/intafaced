@@ -247,6 +247,7 @@ export const venueOwnMovesSchema = z.object({
       movedAt: z.string(),
       accountFee: decimal.optional(),
       debt: decimal.optional(),
+      interest: decimal.optional(),
     }),
   ),
 });

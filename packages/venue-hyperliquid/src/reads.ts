@@ -45,6 +45,7 @@ import {
   type UserVenueWithdrawalTerms,
   type UserVenueArrival,
   type UserVenueDeparture,
+  type UserVenueLentCoin,
   type UserVenueOwnMove,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
@@ -190,6 +191,18 @@ interface LongLedger {
   readonly startTime: number;
 }
 
+/** What an account lends out and owes of one coin. `basis`: without its interest. */
+interface HlLoan {
+  readonly supply: { readonly basis: Amount; readonly value: Amount };
+  readonly borrow: { readonly basis: Amount; readonly value: Amount };
+}
+const LENDING_TRIES = 3;
+/** Nothing was lent, borrowed, taken back or paid back between the two. */
+function sameLoans(a: ReadonlyMap<number, HlLoan>, b: ReadonlyMap<number, HlLoan>): boolean {
+  const same = (of: 'supply' | 'borrow', token: number) => (a.get(token)?.[of].basis ?? ZERO) === (b.get(token)?.[of].basis ?? ZERO);
+  return [...new Set([...a.keys(), ...b.keys()])].every((token) => same('supply', token) && same('borrow', token));
+}
+
 /** The entry of the withdrawal signed with `nonce`: a fast one's `send`, or the bridge's `withdraw`. */
 function withdrawalIn(updates: readonly Json[], nonce: string): ListedWithdrawal | null {
   for (const entry of updates) {
@@ -328,6 +341,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   /** Withdrawals the venue has listed, by account and signed nonce. */
   private readonly listedWithdrawals = new Map<string, ListedWithdrawal>();
   private readonly longLedgers = new Map<string, LongLedger>();
+  /** The second answer about the loans of an account is the first one of its next reading. */
+  private readonly lastLoans = new Map<string, ReadonlyMap<number, HlLoan>>();
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
 
   protected constructor(options: HyperliquidTestnetOptions, openStream?: OpenMarketStream) {
@@ -2005,6 +2020,72 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
   }
 
+  /**
+   * External: what an account lends out and owes is told in an answer of its own (`borrowLendUserState`), and neither it nor the balances say of which
+   * moment they are. So the balances are asked between two answers about the loans. `basis` is a loan without its interest: it changes with every loan and
+   * with nothing else, so the same one before and after means that these were the loans while the balances were read. Otherwise it is asked again.
+   * `webData2` can't stand in for the balances: it leaves out what stands behind the trades of a unified account, and all that lies in a portfolio margin one.
+   *
+   * With portfolio margin `total` counts both already: what the trades of an account came to less what it owed was its `total` to the last digit. Seen on
+   * public accounts of the test network on 1 January 2027. The debt that such a balance names lay between the two answers around it, 150 times in a row.
+   *
+   * The list of moves names every loan and is read anyway for what came and left, so whoever never had one costs no question more.
+   */
+  async lentAndOwed(account: UserVenueAccount): Promise<AsOf<readonly UserVenueLentCoin[] | null>> {
+    const user = this.user(account);
+    const { entries, askedAt } = await this.ledgerUpdates(user);
+    if (!entries.some((entry) => obj(obj(entry, 'ledger update').delta, 'ledger delta').type === 'borrowLend'))
+      return this.asAsked(null, askedAt);
+    let before = this.lastLoans.get(user) ?? (await this.loansNow(user));
+    for (let tries = 0; tries < LENDING_TRIES; tries += 1) {
+      const readAt = this.clock();
+      const spot = obj(await this.infoNow({ type: 'spotClearinghouseState', user }), 'spotClearinghouseState');
+      if (spot.portfolioMarginEnabled === true) return this.asAsked(null, readAt);
+      const after = await this.loansNow(user);
+      this.lastLoans.delete(user);
+      const [oldest] = this.lastLoans.keys();
+      if (oldest !== undefined && this.lastLoans.size >= LONG_LEDGERS_KEPT) this.lastLoans.delete(oldest);
+      this.lastLoans.set(user, after);
+      if (sameLoans(before, after)) return this.asAsked(await this.lentCoins(spot, after), readAt);
+      before = after;
+    }
+    throw refusal(this.venue.id, 'venue_down', 'the loans changed each time while the balances were read');
+  }
+
+  private async loansNow(user: string): Promise<ReadonlyMap<number, HlLoan>> {
+    const state = obj(await this.infoNow({ type: 'borrowLendUserState', user }), 'borrowLendUserState');
+    return new Map(
+      arr(state.tokenToState, 'loans').map((row): [number, HlLoan] => {
+        const [token, raw] = arr(row, 'a loan');
+        const now = obj(raw, 'a loan');
+        const side = (of: 'supply' | 'borrow') => {
+          const one = obj(now[of], of);
+          return { basis: amt(one.basis, `${of} basis`), value: amt(one.value, `${of} value`) };
+        };
+        return [int(token, 'the token of a loan'), { supply: side('supply'), borrow: side('borrow') }];
+      }),
+    );
+  }
+
+  private async lentCoins(spot: { [key: string]: Json }, loans: ReadonlyMap<number, HlLoan>): Promise<readonly UserVenueLentCoin[]> {
+    const nothing = { total: ZERO, lentOut: ZERO, owed: ZERO, interest: ZERO };
+    const coins = new Map<string, UserVenueLentCoin>();
+    for (const raw of arr(spot.balances, 'spot balances')) {
+      const row = obj(raw, 'spot balance');
+      const asset = str(row.coin, 'spot coin');
+      coins.set(asset, { ...nothing, asset, total: amt(row.total, 'spot total') });
+    }
+    const open = [...loans].filter(([, { supply, borrow }]) => supply.value !== ZERO || borrow.value !== ZERO);
+    const { tokenNames } = open.length === 0 ? { tokenNames: new Map<number, string>() } : await this.loadMarkets();
+    for (const [token, { supply, borrow }] of open) {
+      const asset = tokenNames.get(token);
+      if (asset === undefined) throw refusal(this.venue.id, 'venue_down', `a loan in the token ${token}, which the venue does not list`);
+      const interest = sub(sub(supply.value, supply.basis), sub(borrow.value, borrow.basis));
+      coins.set(asset, { ...(coins.get(asset) ?? { ...nothing, asset }), lentOut: supply.value, owed: borrow.value, interest });
+    }
+    return [...coins.values()].sort((a, b) => a.asset.localeCompare(b.asset));
+  }
+
   private keepLongLedger(user: string, read: LongLedger): void {
     this.longLedgers.delete(user);
     const [oldest] = this.longLedgers.keys();
@@ -2218,7 +2299,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * without a `token`) raises the account's worth and not its own result, so it has to be told. What a new coin gives out (`spotGenesis`) comes
    * before its first trade: the exchange counts it for nothing then, and all it is worth later as result. It is below zero for who put dollars
    * into it, and zero for who got none. With `borrowLend` something is lent out and comes back with its interest in `amount`, or is borrowed and
-   * paid back with it: no balance here has what is lent, or takes off what is owed. `accountActivationGas` and the two auctions are costs.
+   * paid back with it, and `interest` is what of it is: no balance here has what is lent, or takes off what is owed (`lentAndOwed`). `accountActivationGas` and the two auctions are costs.
    * Left out: `activateDexAbstraction`, which brings what lay in a separate futures account to the rest of the same account (worth and result
    * stay as they were), and `reserveRequestWeight`, which the account's own result counts already. Read on public accounts on 27 Dec 2026; of
    * the costs only the shapes are published, and none was seen there.
@@ -2231,7 +2312,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
-      let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount'> & { readonly asset?: string };
+      let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount' | 'interest'> & { readonly asset?: string };
       const does = AT_THE_EXCHANGE.get(delta.type);
       if (delta.type === 'subAccountTransfer') {
         const from = str(delta.user, 'subAccountTransfer user').toLowerCase();
@@ -2271,7 +2352,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       } else if (delta.type === 'borrowLend') {
         const lent = LENDS.get(delta.operation);
         if (!lent) throw new Error('venue answer: borrowLend does not say what it did');
-        move = { ...lent, place: '', asset: str(delta.token, 'borrowLend token'), amount: amt(delta.amount, 'borrowLend amount') };
+        const interest =
+          typeof delta.interestAmount === 'string' ? { interest: amt(delta.interestAmount, 'borrowLend interestAmount') } : {};
+        move = {
+          ...lent,
+          place: '',
+          asset: str(delta.token, 'borrowLend token'),
+          amount: amt(delta.amount, 'borrowLend amount'),
+          ...interest,
+        };
       } else if (does !== undefined) {
         const listed = amt(delta.amount, `${String(delta.type)} amount`);
         const took = does === 'opening' || does === 'auction' || listed < ZERO;

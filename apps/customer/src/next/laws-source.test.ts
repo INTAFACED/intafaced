@@ -1559,8 +1559,8 @@ live/money/have.ts
   .value → amount
   =apart → asset | amount
   =aside → forCoins
-  =coins → asset | coins.value
-  =dollars → sub#0:asset | sub#1:apart | add#1:owed
+  =coins → value
+  =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
   =held → amount
   =incomplete → asset
   =keeper → exchange
@@ -1890,6 +1890,15 @@ live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
   =onPage → from
+live/money/spent.ts
+  .back → cents | waits
+  .fee → waits
+  .sum → cents
+  .taken → add#1:waits
+  .waits → waits
+  =amount → cents
+  =left → sub#0:ZERO
+  deposit withdrawal .amount → sub#0:ZERO | sub#1:taken
 live/money/stands.ts
   .everything → everything ×2
   .exchange → seen.exchange
@@ -1937,7 +1946,7 @@ live/money/then.ts
   =early → made.size | made
   =empty → value
   =ends → value
-  =equity → add#0:gross | add#1:owes
+  =equity → add#0:gross | add#1:value
   =explained → value.moved | value ×4
   =fees → value
   =first → value ×2
@@ -2010,7 +2019,7 @@ live/money/unlisted.ts
   .next-withdrawals → withdrawals
   .worth → value
   =amount → amount
-  =dollars → amount
+  =dollars → sub#0:amount | sub#1:value.interest | sub#1:value
   =each → value | amount
   =here → value
   =inOpen → value | unrealisedPnl
@@ -3605,8 +3614,6 @@ live/rest/fees.ts
   .amount → amount
   .fee → cost
   =exact → fee
-  =fees → exact
-  =over → sub#0:fees | sub#1:cents
   feeOfFill() dec#0 → price
   feeOfFill() → add#0:venue | add#1:ours
 live/rest/index.ts
@@ -11607,6 +11614,9 @@ ui/rooms/pay/phone.tsx
   Receive money → sum
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
+  # of it, at most 2% → ours
+  , # of it for us → ours
+  .warned → usual
   =here → elsewhere
   =ready → lost
   From Spending → sub#0:costs | sub#1:missing
@@ -11616,6 +11626,7 @@ ui/rooms/pay/shop-pay.tsx
   Only # more can leave Spending → nowLeft
   Spending is # short. → lacks
   You pay → costs
+  is known here by the number ending in → usual
   onChange=Amount in rupiah → target.value | target
   onClick=<button → leaves
   …Hide code Show code to scan → about
@@ -12006,11 +12017,15 @@ ui/you/qr.ts
   squareCode() put#1 → min·4
   squareCode() set#2 → abs#0:x | abs#0:y
 ui/you/telling.tsx
+  =kinds → about
   =pushHere → here
   Nothing comes #. → off
-  On this device Confirming… Confirm this device → about ×2
+  On # you hear of → here
+  On this device Confirming… Confirm this device → about
   onChange=6-digit verification code → target.value | target
   tands in What happened, and reaches you # too. → on
+  you hear of #, also with the app close → told
+  …On this device Confirming… Confirm this device → about
 ui/you/words.ts
   =here → here
   =midway → done
@@ -12100,6 +12115,7 @@ live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
 live/money/settled.ts → 4 | 1
+live/money/spent.ts → 1 | 1
 live/money/stands.ts → 10 | 1
 live/money/then.ts → 126 | 36
 live/money/unlisted.ts → 13 | 1

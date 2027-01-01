@@ -184,6 +184,8 @@ export interface Account {
   unread?: readonly 'withdrawable'[];
   /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
   inTrading?: Dec | null;
+  /** Some of it is borrowed or lent out there, or nobody has said that none is: then `equity` isn't what is theirs, and only `inTrading` is. */
+  lends?: true;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
   forCoins?: { all: Dec; free: Dec };
   /** The dollars that a coin can be bought with now, the same figure a purchase is judged by. Not there: the balances aren't read. */

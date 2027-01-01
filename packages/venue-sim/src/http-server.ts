@@ -999,6 +999,8 @@ async function route(
       return sim.vaults();
     case '/vault-holdings':
       return sim.vaultHoldings(account(body));
+    case '/lending':
+      return sim.lentAndOwed(account(body));
     case '/staking':
       return sim.staking();
     case '/staking-account':
