@@ -5,13 +5,14 @@ import { PERSONAL_PAY_PROCEDURES } from './procedure-registry.js';
 import * as procedures from './procedures.js';
 import * as abroad from './abroad.js';
 import * as cards from './cards.js';
+import * as passes from './passes.js';
 import * as spends from './spends.js';
 import { billSchema, linkSchema, lookupSchema, overviewSchema, paymentStateSchema, repeatSchema, toSignSchema } from './schemas.js';
 import { splitBill, splitEqually } from './split.js';
 
 it('every call is on the list, is somebody’s, and can be written down for another language', () => {
-  const ofSpends = [...Object.keys(spends), ...Object.keys(abroad), ...Object.keys(cards)].filter((name) =>
-    /^(?:SPENDS?|ABROAD|HELD_CARDS?(?=_(?:LIST|MAKE|END)$))_/.test(name),
+  const ofSpends = [spends, abroad, passes, cards].flatMap((all) =>
+    Object.keys(all).filter((name) => /^(?:SPENDS?|ABROAD|PASS(?:ES)?|HELD_CARDS?(?=_(?:LIST|MAKE|END)$))_/.test(name)),
   );
   expect(PERSONAL_PAY_PROCEDURES).toHaveLength(Object.keys(procedures).length + ofSpends.length);
   // What our own services may ask lies apart from what somebody signed in can, and each names who.
