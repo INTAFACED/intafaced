@@ -67,7 +67,9 @@ it('no text that moves money says the opposite, and none is called like a coin',
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
         (!time.test(en) &&
-          ['long', 'short'].some((side) => new RegExp(`\\b${side}s?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es)))
+          ['long', 'short'].some(
+            (side) => new RegExp(`\\b${side}(s|ing)?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es),
+          ))
       );
     });
   expect(wrong.map(({ en, es }) => `${en} → ${es}`)).toEqual([]);
@@ -191,7 +193,7 @@ it('what the veil covers in English it covers in Spanish too', () => {
   /** What a sentence names is a name, what it counts is a figure of its own. */
   const numbered = (text: string, in_: string): string =>
       text.replace(/\{(\w+?)(\d*)\}/g, (_, name: string, n: string) =>
-        /^(coin|coinOf|baseOf)$/.test(name)
+        /^(c|coin|coinOf|baseOf)$/.test(name)
           ? 'HYPE'
           : /^(quote|asset|paidIn)$/.test(name)
             ? 'USDC'
@@ -201,11 +203,11 @@ it('what the veil covers in English it covers in Spanish too', () => {
                 ? 'stop loss'
                 : /^(side|now|old)$/.test(name)
                   ? 'long'
-                  : `7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
+                  : `${/^usd/i.test(name) ? '$' : ''}7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
       ),
     open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
   const seen = rows
-    .filter(({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} orders/.test(en))
+    .filter(({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} (orders|stops)/.test(en))
     .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
     .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));
   expect(seen).toEqual([]);

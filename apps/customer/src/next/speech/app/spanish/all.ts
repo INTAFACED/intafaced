@@ -9,6 +9,7 @@ import phone from './phone.ts';
 import search from './search.ts';
 import sent from './sent.ts';
 import shared from './shared.ts';
+import wallet from './wallet.ts';
 
 export const ALL: Readonly<Record<string, string>> = {
   ...account,
@@ -21,4 +22,5 @@ export const ALL: Readonly<Record<string, string>> = {
   ...search,
   ...sent,
   ...shared,
+  ...wallet,
 };
