@@ -1,2 +1,5 @@
-const hold = page.getByRole('button', { name: /^Hold to freeze/ });
-print('can be pressed: ' + (await hold.isEnabled().catch(() => null)));
+await page.getByRole('button', { name: /^Hold to freeze/ }).click({ delay: 1800 });
+await page.waitForTimeout(6000);
+await t.snap('after-freeze');
+print(page.url());
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
