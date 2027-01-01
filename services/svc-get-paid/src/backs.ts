@@ -50,7 +50,7 @@ export async function createBack(
   const [paid] = await app.sql<
     Pick<PaymentRow, 'to_wallet'>[]
   >`SELECT to_wallet FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;
-  const from = refundsFrom(me, paid?.to_wallet ?? null);
+  const from = paid?.to_wallet ? await refundsFrom(app, me, paid.to_wallet) : me.into;
   const units = positive(asked.amount);
   const hash = hashOf(['back', asked.payment, units.toString()]);
   const known = async (db: Db) => {

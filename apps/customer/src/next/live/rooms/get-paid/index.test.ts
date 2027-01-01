@@ -147,6 +147,7 @@ function room(
       read: (() => store<Reading<unknown>>({ data: morning, failure: null, at: 1 })) as never,
       again: () => undefined,
       moved: () => undefined,
+      choose: () => undefined,
     },
     { origin: () => 'https://here.test', wait: async () => undefined },
   );

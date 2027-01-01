@@ -16,12 +16,14 @@ const offer = (more: Partial<Offer>): Offer => partial<Offer>({ state: 'open', p
 function draw(into: PaidInto, open: string | null) {
   const host = document.createElement('div'),
     root = createRoot(host),
+    otherWallet = vi.fn(),
     payInto = vi.fn<GetPaidPart['payInto']>(async () => ({ done: into })),
     payIntoOurs = vi.fn<GetPaidPart['payIntoOurs']>(async () => ({ done: into })),
     here = partial<Here>({
       engine: partial<GetPaidPart>({
         wallet: { read: () => open, watch: () => () => undefined },
         doing: still({ is: 'known' as const, value: null, at: 1 }),
+        otherWallet,
         payInto,
         payIntoOurs,
       }),
@@ -39,6 +41,7 @@ function draw(into: PaidInto, open: string | null) {
   );
   return {
     host,
+    otherWallet,
     payInto,
     payIntoOurs,
     press: (words: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === words)?.click()),
@@ -58,8 +61,10 @@ it('says what becomes of the open links before the wallet is asked, and stays as
   expect(payInto).toHaveBeenCalledTimes(1);
 });
 it('whoever is paid into their own wallet can go back, and is offered no wallet that is theirs already', async () => {
-  const { host, payIntoOurs, press } = draw({ wallet: OWN, own: true, seller: 'maya' }, OWN.toUpperCase().replace('0X', '0x'));
+  const { host, payIntoOurs, otherWallet, press } = draw({ wallet: OWN, own: true, seller: 'maya' }, OWN.toUpperCase().replace('0X', '0x'));
   expect(host.textContent).not.toContain('instead');
+  await press('Use another wallet');
+  expect(otherWallet).toHaveBeenCalledTimes(1);
   await press('Use my INTAFACED wallet');
   await press('Use my INTAFACED wallet');
   expect(payIntoOurs).toHaveBeenCalledTimes(1);

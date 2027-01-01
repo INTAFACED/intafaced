@@ -144,6 +144,8 @@ export interface GetPaidPart {
   /** Everybody who opens a link of theirs sees what they made or lost with the wallet that is open here. It signs that it is theirs. */
   showTrading(): Promise<Done<MyTrading>>;
   hideTrading(): Promise<Done<MyTrading>>;
+  /** Lets them choose which of their wallets is open here. */
+  otherWallet(): void;
   /** What they sell is paid into the wallet that is open here. It signs that it is theirs, and older links say that they are old. */
   payInto(): Promise<Done<PaidInto>>;
   /** Into the wallet that the app gave them again. */

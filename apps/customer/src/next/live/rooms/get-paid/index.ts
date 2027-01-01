@@ -115,7 +115,7 @@ async function idOf(...of: readonly unknown[]): Promise<string> {
 }
 
 export function createGetPaid(
-  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'alone' | 'read' | 'again' | 'moved'>,
+  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'sign' | 'reach' | 'next' | 'pay' | 'alone' | 'read' | 'again' | 'moved' | 'choose'>,
   { origin = () => location.origin, wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms)) } = {},
 ): GetPaidPart {
   const { userId } = deps;
@@ -578,7 +578,10 @@ export function createGetPaid(
         if (toSign.length === 0) return handOver({ user, wallet }, own);
         const paid = String(toSign[0]?.typedData.message['from']).toLowerCase();
         if (paid !== wallet.toLowerCase())
-          return no('next.other_wallet', `Paid into your wallet ${shortOf(paid)}. Open that one and press again. Nothing was sent.`);
+          return no(
+            'next.other_wallet',
+            `This refund leaves your wallet ${shortOf(paid)}. Open that one and press again. Nothing was sent.`,
+          );
         const wrong = await wrongToGiveBack(toSign, { wallet: to }, { wallet, amount, network: now.value.network });
         if (wrong !== null) return no('next.differs', wrong);
         const kept = await ward(null);
@@ -631,6 +634,7 @@ export function createGetPaid(
     inviteAgain,
     showTrading,
     hideTrading,
+    otherWallet: deps.choose,
     payInto,
     payIntoOurs,
     giveBack,

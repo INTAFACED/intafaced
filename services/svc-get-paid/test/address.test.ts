@@ -65,6 +65,24 @@ describe('somebody pays from an exchange', () => {
     expect([now.arrived, now.came.map((c) => c.from)]).toEqual(['50', ['@sam']]);
   });
 
+  // Catches: dollars from an exchange that land after the seller has changed wallets, and are then sent on to the one they left.
+  it('whose seller changed wallets meanwhile pays nobody, and sends their dollars on', async () => {
+    const [maya, own] = [await w.person('maya'), elsewhere()];
+    const offer = await w.offer(maya);
+    const { sam, id } = await opens(offer.code);
+    const at = Math.floor(Date.now() / 1000);
+    const typedData = call.paidIntoData({ wallet: own.address, seller: maya.handle, at, network: (await morning(maya)).network });
+    const { signatures } = await w.signed(own, [{ id, typedData }]);
+    await w.ok(maya, call.PAID_INTO_SET, { body: { wallet: own.address, at, signature: signatures[0]?.signature } });
+    await sends(sam, 50);
+    await w.until('the money to be seen', sam, id, (p) => p.address?.rest === '50');
+    await w.rounds(3);
+    expect([await w.balance(maya), await has(own)]).toEqual([0n, 0n]);
+    const to = elsewhere();
+    await rest(sam, id, to.address, '50');
+    await until('it to go on', () => has(to), { good: (units) => units === usd(50) });
+  });
+
   it('sent too little: says what is missing, takes it once it is there, and what is too much goes where they say', async () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya);

@@ -82,6 +82,13 @@ it('a seller is paid into their own wallet, which signs the link and sends the r
   await sends(own, sent);
   await until('the refund', () => came(seller, offer.code), { good: (c) => c.back === '5' });
   expect([await w.balance({ wallet: own }), await w.balance(buyer)]).toEqual([usd(15), usd(485)]);
+
+  // They have left that wallet twice since. The money of this sale lies there all the same.
+  await into(seller, fresh());
+  await w.ok(seller, call.PAID_INTO_OURS);
+  const more = { params: { id: payment }, body: { id: randomUUID(), amount: '5', left: '15' } };
+  const again = (await w.ok(seller, call.BACKS_CREATE, more)).toSign;
+  expect(again.map((t) => String(t.typedData.message['from']).toLowerCase())).toEqual([own.address.toLowerCase()]);
 });
 
 // Catches: money that still goes to a wallet its seller has left, by a link that is open, or by a payment that was signed and lies there.

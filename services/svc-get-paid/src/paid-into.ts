@@ -39,19 +39,33 @@ export async function isPaidNow(app: App, user: string, wallet: Address): Promis
   return into === wallet && (own || (await ownersOf(app, wallet)).includes(user));
 }
 
-/** What goes back leaves the wallet that was paid, as long as that is one of theirs here, and else the one that they are paid into now. */
-export const refundsFrom = ({ wallet, paid_into, into }: Row & { into: Address }, paid: Address | null): Address =>
-  paid !== null && (paid === wallet || paid === paid_into) ? paid : into;
+/** What goes back leaves the wallet that was paid, also when they have left that one since. Only where the app has given them a new wallet it leaves that. */
+export async function refundsFrom({ sql }: Pick<App, 'sql'>, { user_id, wallet }: Row, paid: Address): Promise<Address> {
+  if (wallet === null || paid === wallet) return paid;
+  const [own] = await sql`SELECT 1 FROM own_wallets WHERE user_id = ${user_id} AND wallet = ${paid}`;
+  return own ? paid : wallet;
+}
 
+/**
+ * What we were to send for somebody who has signed and not paid yet stays here for good, like a payment whose time is over. A member goes on paying by what
+ * they signed.
+ */
 async function change(app: App, who: Who, paidInto: Address | null, wallet: Address): Promise<PaidInto> {
   await notFrozen(app, [who.id]);
   await transact(app.sql, async (tx) => {
     await oneAtATime(tx, `leader:${who.id}`);
     await tx`UPDATE people SET paid_into = ${paidInto} WHERE user_id = ${who.id}`;
+    if (paidInto !== null) await tx`INSERT INTO own_wallets (user_id, wallet) VALUES (${who.id}, ${paidInto}) ON CONFLICT DO NOTHING`;
     await tx`
       UPDATE offers SET moved_at = CASE WHEN to_wallet = ${wallet} THEN NULL ELSE coalesce(moved_at, now()) END
       WHERE owner = ${who.id} AND state <> 'ended'`;
+    await tx`
+      UPDATE payments p SET dead_at = now() FROM offers o
+      WHERE o.id = p.offer_id AND o.owner = ${who.id} AND o.moved_at IS NOT NULL AND p.kind = 'pay' AND p.how = 'wallet' AND NOT p.wallet_card
+        AND p.signature IS NOT NULL AND NOT p.own_send AND NOT p.was_sent AND p.dead_at IS NULL AND p.outcome IS NULL AND p.seen IS NULL
+        AND NOT EXISTS (SELECT 1 FROM payments paid WHERE paid.member_id = p.member_id AND paid.kind = 'pay' AND (paid.seen = 'paid' OR paid.outcome = 'paid'))`;
   });
+  app.promises?.tellSoon();
   return paidIntoOf(app, who.id);
 }
 

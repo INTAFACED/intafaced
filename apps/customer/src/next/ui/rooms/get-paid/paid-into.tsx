@@ -82,17 +82,17 @@ export function PaidIntoPage({ into, morning }: { into: PaidInto; morning: Morni
               <button type="button" className="press" onClick={() => ask('this')}>
                 Use {shortOf(open)} instead
               </button>
-            ) : null}
+            ) : (
+              <button type="button" className="press quiet" onClick={() => engine.otherWallet()}>
+                Use another wallet
+              </button>
+            )}
             {into.own ? (
               <button type="button" className="press quiet" onClick={() => ask('ours')}>
                 Use my INTAFACED wallet
               </button>
             ) : null}
-            <p className="rk-note">
-              {isOther
-                ? 'Your wallet signs to prove it’s yours. No money moves.'
-                : 'To be paid into another wallet, such as MetaMask, open it here first.'}
-            </p>
+            <p className="rk-note">Your wallet signs to prove it’s yours. No money moves.</p>
             <p className="rk-note">Refunds leave the wallet that was paid. A contract wallet, such as Safe, can’t be used.</p>
           </>
         )}

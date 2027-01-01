@@ -430,6 +430,8 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false
   await withMoney(app, wallet, async (tx, enough) => {
     await oneAtATime(tx, `offer:${before.offer.id}`);
     await tx`SELECT 1 FROM members WHERE id = ${before.member.id} FOR UPDATE`;
+    // A seller who changes their wallet at this moment waits until this is written, or this one reads that they have.
+    await tx`SELECT 1 FROM offers WHERE id = ${before.offer.id} FOR SHARE`;
     const [now] = await wholes(tx, tx`m.id = ${before.member.id}`, 1);
     if (!now || now.member.wallet !== wallet || now.member.buyer !== before.member.buyer || now.member.given !== before.member.given)
       throw notFound();

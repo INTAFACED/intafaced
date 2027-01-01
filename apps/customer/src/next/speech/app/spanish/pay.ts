@@ -593,12 +593,11 @@ export default {
   'Use my INTAFACED wallet': 'Usar mi billetera de INTAFACED',
   'Use {wallet}': 'Usar {wallet}',
   'Use {wallet} instead': 'Usar {wallet} en su lugar',
-  'To be paid into another wallet, such as MetaMask, open it here first.':
-    'Para cobrar en otra billetera, como MetaMask, ábrela aquí primero.',
+  'Your wallet signs to prove it’s yours. No money moves.': 'Tu billetera firma para probar que es tuya. No se mueve dinero.',
   'Refunds leave the wallet that was paid. A contract wallet, such as Safe, can’t be used.':
     'Los reembolsos salen de la billetera que cobró. Una billetera de contrato, como Safe, no sirve.',
-  'Paid into your wallet {wallet}. Open that one and press again. Nothing was sent.':
-    'Se cobró en tu billetera {wallet}. Abre esa y pulsa de nuevo. No se envió nada.',
+  'This refund leaves your wallet {wallet}. Open that one and press again. Nothing was sent.':
+    'Este reembolso sale de tu billetera {wallet}. Abre esa y pulsa de nuevo. No se envió nada.',
   Qty: 'Cant.',
   'The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.':
     'La fecha de vencimiento ya pasó, así que este enlace ya no se puede pagar. Crea una factura nueva para volver a cobrar.',
