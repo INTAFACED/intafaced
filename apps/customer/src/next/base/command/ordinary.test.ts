@@ -57,7 +57,7 @@ it.each([
   ['can i afford this trade?', /Which trade/, []],
   ['can i afford a 20 btc long stop 2%', /Dollars or coins/, ['long btc $20 stop 2%', 'long 20 btc stop 2%']],
   ['close eth and go long btc with 500 dollars stop 95', /two orders/, ['close eth', 'long btc with 500 dollars stop 95']],
-  // Home opened the first and said nothing about the second (project-state#6018).
+  // Home opened the first and said nothing about the second.
   ['long eth and short btc 1000 each', /two orders/, ['long eth 1000', 'short btc 1000']],
   ['long eth $500 stop 2%, short btc $1000 stop 3%', /two orders/, ['long eth $500 stop 2%', 'short btc $1000 stop 3%']],
   // It was taken for the risk of a trade that is open.

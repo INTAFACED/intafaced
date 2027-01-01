@@ -84,7 +84,7 @@ it.each([
   ['scale into eth $3000 3 orders', /from|between|which prices/i],
   ['scale into eth $3000 3 orders from 90 to 95', /stop/i],
   ['buy ladder btc $3000 from 90 to 95 40 orders no stop', /2 to 10/i],
-  // The 3 was a second size (project-state#6018).
+  // The 3 was a second size.
   ['buy eth $3000 in 3 steps', /from which price/i],
   ['buy eth in three tranches', /how much/i],
   ['short eth $3000 in 3 steps stop 115', /from which price/i],
