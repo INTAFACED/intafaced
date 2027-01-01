@@ -1,0 +1,23 @@
+// A shop called "Late Opening", then the same person reads the app in Spanish, on the laptop and on the phone.
+await t.go('/money');
+await page.goto('https://' + new URL(page.url()).host + '/my/get-paid');
+await page.getByRole('button', { name: /^Online shop/ }).click();
+await page.getByLabel('Shop name', { exact: true }).fill('Late Opening');
+await page.getByLabel('Shop address', { exact: true }).fill('http://127.0.0.1:8099');
+await page.getByRole('button', { name: 'Connect', exact: true }).click();
+await page.locator('.gr-keys code').nth(2).waitFor();
+await page.getByRole('button', { name: 'Done', exact: true }).click();
+await page.getByText('Late Opening', { exact: true }).first().waitFor();
+const web = page.url(), at = new URL(web).origin;
+for (const size of ['laptop', 'phone']) {
+  const one = size === 'laptop' ? t : await home('phone');
+  await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  for (const [name, where] of [['shop', web], ['get-paid', at + '/my/get-paid'], ['money', at + '/money'], ['pay', at + '/my/pay']]) {
+    await one.page.goto(where);
+    await one.settle();
+    await new Promise((go) => setTimeout(go, 3000));
+    const words = await one.page.locator('body').innerText();
+    print(size, name, one.page.url(), 'typed:', words.includes('Late Opening'), 'translated:', /Tarde Abriendo/.test(words), 'wallet line:', (words.match(/Pay it from your wallet\.|Págala desde tu billetera\./g) ?? []).join());
+    await one.snap(`${size}-${name}`);
+  }
+}
