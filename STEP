@@ -1,6 +1,4 @@
-await page.getByRole('button',{name:'5×', exact:true}).click();
-await page.getByRole('button',{name:'Apply now'}).click().catch(()=>{});
-await page.waitForTimeout(600);
-const form = page.getByRole('textbox', {name:/Size|Amount|Risk/i}).first();
-const out = {boxes: String(await kit.pressable(page)).match(/textbox "[^"]*"/g)};
-return out;
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+await t.snap('f-form');
+return await page.evaluate(()=>[...document.querySelectorAll('input,select')].filter(e=>e.offsetParent).map(e=>({tag:e.tagName,type:e.type,label:e.getAttribute('aria-label')||e.labels?.[0]?.innerText, v:e.value, id:e.id})));
