@@ -1,7 +1,7 @@
-await page.goto(page.url()); await page.waitForTimeout(6000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /^BitcoinBTC .* Buy$/ }).first().click(); await page.waitForTimeout(4000);
-await t.snap('buy-btc');
-const b = await page.locator('body').innerText(); const i = b.indexOf('Buy'); print(b.slice(-1200).replace(/\n+/g,' | '));
-print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'), e.placeholder, e.value])));
-print(page.url());
+const hold = async (re) => { const b = page.getByRole('button', { name: re }).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
+await page.locator('input[placeholder="0"]:visible').first().fill('1000'); await page.waitForTimeout(1500);
+const btns = String(await kit.pressable(page)); print(btns.match(/button "(Review|Buy|Hold|Confirm)[^"]*"/g));
+await page.getByRole('button', { name: /^(Review|Buy \$1|Buy BTC|Hold to buy)/ }).last().click(); await page.waitForTimeout(3000);
+await t.snap('buy-review');
+const b = await page.locator('body').innerText(); const i = b.indexOf('Back'); print(b.slice(i, i+700).replace(/\n+/g,' | '));
+print(String(await kit.pressable(page)).match(/button "(Review|Buy|Hold|Confirm)[^"]*"/g));
