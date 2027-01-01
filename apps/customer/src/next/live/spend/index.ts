@@ -10,7 +10,7 @@ import type { PayNow } from '../../plug/pay';
 import type { PaydayPlan } from '../../plug/payday';
 import type { Behind, FromTrading, Pocket, SpendNow, SpendPart } from '../../plug/spend';
 import { money, price } from '../../base/format';
-import { stopNoun, stopNouns } from '../../base/stop-words';
+import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
 import type { Have, Network } from '../money/have';
 import type { Around } from '../risk/dangers';
@@ -268,7 +268,7 @@ export function createSpend({
     const words = {
       // Where something can still leave, each part that stays says why. Where nothing can, it is the line of "Can I walk away?".
       missing: amount !== ZERO && kept.length > 0 ? kept.map((one) => one.words).join(' ') : walk.line,
-      unread: `I can’t read right now how much may leave trading.${reason ? ` ${reason.words}` : ''}`,
+      unread: `Available transfer from Trading unknown.${reason ? ` ${reason.words}` : ''}`,
     };
     return known({
       most: amount === null ? null : str(amount),
@@ -314,18 +314,18 @@ export function createSpend({
       const does = leaving(sight, amount);
       if (does.is === 'unread' || walk.is === 'cant tell') return null;
       if (does.is === 'missing' && way && !('shut' in way) && mayLeave(sight, way.way, amount))
-        return { holds: true, words: 'Enough stays for all that your open trades and waiting orders can lose.' };
+        return { holds: true, words: 'Remaining funds cover potential losses on positions and open orders.' };
       if (does.is === 'missing' || walk.is === 'not yet')
-        return { holds: false, words: `${walk.line} The more leaves, the sooner the exchange closes a trade.` };
+        return { holds: false, words: `${walk.line} A larger transfer increases liquidation risk.` };
       const sides = own.positions.map(({ side }) => side);
-      if (does.is === 'holds') return does.open ? { holds: true, words: `Every trade still reaches its ${stopNouns(sides)}.` } : null;
+      if (does.is === 'holds') return does.open ? { holds: true, words: `${marginAtStops(stopNouns(sides))}.` } : null;
       const { over, late } = does;
       const trade = late && own.positions.find(({ symbol }) => symbol === marketOf(late.market));
       const first =
         trade && late
-          ? `The exchange could then close your ${late.market} ${trade.side} before its ${stopNoun(trade.side)}${late.stop === null ? '' : ` at ${price(str(late.stop), str(late.stop))}`}.`
-          : `If the price reaches every ${stopNouns(sides)} at once, the exchange could close one of them first.`;
-      return { holds: false, words: `That’s $${money(written(over))} more than your trades can spare. ${first}` };
+          ? `The exchange could liquidate your ${late.market} ${trade.side} before its ${stopNoun(trade.side)}${late.stop === null ? '' : ` at ${price(str(late.stop), str(late.stop))}`}.`
+          : `If the price reaches every ${stopNouns(sides)} at once, the exchange could liquidate a position first.`;
+      return { holds: false, words: `That’s $${money(written(over))} above the estimated transfer limit. ${first}` };
     },
     mayLeave(out) {
       const now = asked((one) => one.read());

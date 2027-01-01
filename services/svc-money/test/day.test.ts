@@ -742,8 +742,8 @@ it.each(Array.from({ length: 24 }, (_, i) => i + 1))(
       // Mostly the shop says it first, and what it says holds for this number and nothing beside it.
       const heard = buyer !== null && isBack && roll(4) > 0 ? await givesBack(shop, buyer, terms) : null;
       const no = isPromise ? await shop.pay(terms).then((it) => (it.ok ? null : it.code)) : (await signs(shop.me, shop.wallet, terms)).no;
-      if (!isPromise && no === null)
-        signed.set(nonce, [...(signed.get(nonce) ?? []), { to: terms.to, amount: Number(terms.amount), isLater }]);
+      // Whoever takes a promise has a signature for it as well.
+      if (no === null) signed.set(nonce, [...(signed.get(nonce) ?? []), { to: terms.to, amount: Number(terms.amount), isLater }]);
       const to = buyer ? `buyer ${buyers.indexOf(buyer) + 1}` : 'a stranger';
       said.push(
         `${isPromise ? 'promised' : 'signed'} number ${numbers.indexOf(nonce)}, ${terms.amount} to ${to}${heard === null ? '' : heard.ok ? ', said to go back' : `, not going back: ${heard.code}`}${isLater ? ', next month' : ''}: ${no ?? 'yes'}`,

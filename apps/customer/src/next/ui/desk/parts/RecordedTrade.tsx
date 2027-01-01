@@ -174,7 +174,7 @@ export function RecordedTrade() {
             <dd>{price(first.markPrice, m)}</dd>
           </div>
           <div>
-            <dt>Open P&amp;L</dt>
+            <dt>Unrealized PnL</dt>
             <dd className={tone(s.openProfit)}>{cash(s.openProfit, true)}</dd>
           </div>
           {liq && (

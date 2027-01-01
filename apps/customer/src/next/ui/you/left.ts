@@ -348,6 +348,14 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its ${stopNoun(s.holds)} at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? (frozen ? 'To sell it, open your account again.' : 'You can sell it.') : 'You can close it now.'}`,
       at: HOME,
     });
+  for (const s of at?.keeps ?? [])
+    runs.push({
+      id: `keeps ${s.id}`,
+      face: 'lock',
+      name: `Your ${stopNoun('coin')} on ${coinOf(s.coin)} at ${exactly(s.price)}`,
+      more: `It goes on${frozen ? ', because you set it more than a day before the freeze' : ''}. At that price it sells up to ${exactly(s.size)} ${coinOf(s.coin)} into dollars in your own trading account, and nothing else. You can take it away at any time.`,
+      at: HOME,
+    });
   // One whose stop ended with the freeze stands above already.
   const ended = new Set(at?.stops.filter((x) => x.holds !== 'coin').map((x) => coinOf(x.coin))),
     held = (of(from.trades) ?? []).filter((p) => !ended.has(coinOf(p.market))),
@@ -501,7 +509,7 @@ export function loanOf(places: Known<readonly Pick<Place, 'read' | 'stuck' | 'wh
   return owed === undefined ? undefined : { is: 'known', value: owed.replace(/^-/, ''), at: 0 };
 }
 /** As `live/alone/shape.ts` calls them. */
-const PROTECTS = 'Auto-sells that protect a coin in your wallet';
+const PROTECTS = 'Stop losses that protect a coin in your wallet';
 /** "your bills and your moves" */
 export const listed = (all: readonly string[]): string =>
   all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;

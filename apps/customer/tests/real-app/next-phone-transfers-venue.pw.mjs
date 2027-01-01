@@ -37,7 +37,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
     expect('$' + BigInt(equity).toLocaleString('en-US') + '.00').toBe(total);
     await page.goto('/money');
     await expectFront(page, 'next');
-    const trading = page.getByRole('region', { name: 'Where it lies' }).getByRole('button', { name: /^Trading\b/ });
+    const trading = page.getByRole('region', { name: 'Balances' }).getByRole('button', { name: /^Trading\b/ });
     await expect(trading.getByText(/^\$/)).toHaveText(total, wait);
   };
   const fact = (sheet, name) => sheet.getByText(name, { exact: true }).locator('..');

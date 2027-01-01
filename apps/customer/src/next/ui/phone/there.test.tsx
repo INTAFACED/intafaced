@@ -52,12 +52,12 @@ it('keeps Alert available and only offers an order at a current price with curre
   };
   expect(actions(true, null)).toContain('Stop here');
   expect(actions(false, null)).toContain('Long, wrong here');
-  expect(actions(false, null)).toContain('It sizes the trade.');
+  expect(actions(false, null)).toContain('Tap a stop price to calculate size.');
   for (const old of ['price', 'positions'] as const)
     for (const held of [true, false]) {
       const words = actions(held, old);
       expect(words).toContain('Alert');
-      expect(words).not.toMatch(/Stop here|wrong here|Take half|It sizes the trade/);
+      expect(words).not.toMatch(/Stop here|wrong here|Take half|Tap a stop price to calculate size/);
     }
 });
 

@@ -196,7 +196,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           {order.do === 'set idle sign-out' ? <After p={p} on={after} set={setAfter} /> : null}
           {wrong ? <Wrongly of={wrong} /> : null}
           {before.refused ? null : wrong?.code === NEW_FIRST ? (
-            <Press press={() => go({ do: 'renew password' })}>Take a new password</Press>
+            <Press press={() => go({ do: 'renew password' })}>Change password</Press>
           ) : lacks ? (
             <Press press={() => go(lacks.to)}>{lacks.words}</Press>
           ) : deed.asks ? (
@@ -373,7 +373,7 @@ function Prove({
       ) : null}
       {typed ? (
         how === 'authenticator' || fresh ? (
-          <Digits label={fresh ? 'The 6 digits it shows now' : 'The 6 digits of your authenticator'} wrong={!!wrong} />
+          <Digits label={fresh ? 'Current authenticator code' : 'Authenticator code'} wrong={!!wrong} />
         ) : (
           <Typed key={how} f={FIELD[how] ?? { id: 'proof', label: 'The code' }} wrong={!!wrong} />
         )

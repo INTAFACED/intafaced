@@ -441,6 +441,9 @@ export interface Telling {
     to: string | null;
     words: string;
     here?: boolean;
+    /** So many other devices of theirs hear us too. */
+    others?: number;
+    devices?: readonly string[];
     step?: string;
     note?: string;
   }[];
@@ -532,6 +535,7 @@ export type PersonOrder =
   | { do: 'end all keys' }
   | { do: 'stop trading for me'; id: Trader['id'] }
   // being told, and settings
+  /** Push: `this-device` and null are this one, `others-off` ends every other one, and six digits confirm this one. */
   | { do: 'tell me by'; way: Exclude<Way, 'app'>; to: string | null }
   | { do: 'tell me about'; id: string; way: Way; on: boolean }
   | {
@@ -558,6 +562,8 @@ export interface LeftStanding {
   stops: readonly { id: string; coin: string; holds: 'long' | 'short' | 'coin'; size: Dec; price: Dec }[];
   /** Orders that can still open something. `stopCannotFollow`: we were to set its stop once it fills, and can't now. */
   orders: readonly { id: string; coin: string; side: 'buy' | 'sell'; size: Dec; price: Dec; stopCannotFollow: boolean }[];
+  /** Stops on a coin that go on: each was set more than a day before, and only sells that coin into dollars on the same account. */
+  keeps: readonly { id: string; coin: string; size: Dec; price: Dec }[];
   /** An account of theirs couldn't be read, so there may be more. */
   unread: boolean;
 }

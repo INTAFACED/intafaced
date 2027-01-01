@@ -5,6 +5,7 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
   VENUE_FREEZE_LEFT,
   type EndedStop,
+  type KeptStop,
   type OpeningOrder,
   type VenueFreezeLeft,
 } from '@intafaced/contracts/trade-venue-freeze-procedures';
@@ -23,6 +24,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { refusalOf } from './order-labels-router.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
+import { SET_BEFORE_MS } from './stop-in-a-freeze.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueChecks } from './venue-trade-clear.js';
 
@@ -41,6 +43,8 @@ export interface OwnStop {
   readonly price: Amount;
   /** When a freeze ended it. Null: it stands. */
   readonly endedAt: Date | null;
+  /** Since when one on a coin has stood as it is now. Null: it isn't one that a freeze can leave. */
+  readonly setAt: Date | null;
 }
 export interface FreezeLeftStore {
   /** Those that stand, and those a freeze ended after `since`. */
@@ -58,6 +62,7 @@ const stopRow = z.object({
   size: z.string(),
   price: z.string(),
   ended_at: z.date().nullable(),
+  set_at: z.date().nullable(),
 });
 const entryRow = z.object({ venue_id: z.string(), entry_key: z.string() });
 
@@ -68,7 +73,8 @@ export class SqlFreezeLeftStore implements FreezeLeftStore {
     const { sql } = this;
     const rows = await sql`
       SELECT id, venue_id, owner, symbol, 'sell' AS closes, COALESCE(exit_quantity, quantity) AS size, trigger_price AS price,
-        CASE WHEN status IN ('cancelled', 'cancelling') THEN updated_at END AS ended_at
+        CASE WHEN status IN ('cancelled', 'cancelling') THEN updated_at END AS ended_at,
+        CASE WHEN status IN ('open', 'armed', 'firing') THEN COALESCE(terms_at, updated_at) END AS set_at
       FROM trade.user_venue_spot_conditionals
       WHERE user_id = ${userId}
         AND ((kind IN ('stop_limit', 'stop_market', 'oco') AND side = 'sell') OR (kind = 'bracket' AND side = 'buy' AND exit_quantity IS NOT NULL))
@@ -77,7 +83,7 @@ export class SqlFreezeLeftStore implements FreezeLeftStore {
       UNION ALL
       SELECT id, venue_id, owner, symbol, side, quantity,
         CASE WHEN kind = 'stop_market' THEN trigger_price WHEN side = 'sell' THEN best_price - trailing_distance ELSE best_price + trailing_distance END,
-        CASE WHEN status = 'cancelled' THEN updated_at END
+        CASE WHEN status = 'cancelled' THEN updated_at END, NULL
       FROM trade.user_venue_engine_protections
       WHERE user_id = ${userId}
         AND (status IN ('armed', 'firing') OR (status = 'cancelled' AND cancel_reason = 'account_frozen' AND updated_at >= ${since}))`;
@@ -93,6 +99,7 @@ export class SqlFreezeLeftStore implements FreezeLeftStore {
         size: parseAmount(r.size),
         price: parseAmount(r.price),
         endedAt: r.ended_at,
+        setAt: r.set_at,
       }));
   }
 
@@ -145,6 +152,7 @@ export class FreezeLeft {
       deps.store.entriesThatWait(userId),
     ]);
     const left: Left = { stops: [], orders: [] };
+    const keeps: KeptStop[] = [];
     const unread: VenueFreezeLeft['unread'] = [];
     for (const door of deps.doors) {
       const venue = await door.venue();
@@ -159,6 +167,9 @@ export class FreezeLeft {
       );
       const entries = new Set(waits.filter((one) => one.venueId === venueId).map((one) => venueClientOrderId(venueId, one.entryKey)));
       const markets = (await venue.markets(null)).value;
+      for (const { id, owner, symbol, size, price, setAt } of ours)
+        if (setAt !== null && now.getTime() - setAt.getTime() > SET_BEFORE_MS)
+          keeps.push({ id, account: { venueId, owner, subAccount: null }, symbol, size: formatAmount(size), price: formatAmount(price) });
       await Promise.all(
         [...accounts.values()].map(async (account) => {
           // What we hold a stop for is always on their first account.
@@ -172,7 +183,7 @@ export class FreezeLeft {
     }
     const larger = (x: EndedStop, y: EndedStop) =>
       x.symbol === y.symbol ? compare(parseAmount(y.size), parseAmount(x.size)) : x.symbol < y.symbol ? -1 : 1;
-    return { stops: left.stops.toSorted(larger), orders: left.orders, unread, asOf: now.toISOString() };
+    return { stops: left.stops.toSorted(larger), orders: left.orders, keeps, unread, asOf: now.toISOString() };
   }
 
   private async ofAccount(

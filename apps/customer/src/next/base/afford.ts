@@ -77,7 +77,7 @@ export function afford(f: AffordFacts): Afford | null {
     // One shortfall on a screen, and it is the one that counts only what can leave.
     missing = lacks && !f.told ? ` ${missingWords(f, f.impact!, lacks, heldOpen)}` : '',
     say = (words: string, short = false): Afford => ({ words: words + missing, short: short || missing !== '' });
-  if (!stop.at) return say(`Without an ${guard} nobody can say what this trade can cost you.`);
+  if (!stop.at) return say(`Without a ${guard} nobody can say what this trade can cost you.`);
   // At the stop something is left over: there is nothing to lose.
   if (stop.makes === null || sign(stop.makes) >= 0) return missing ? { words: missing.trim(), short: true } : null;
   const own = neg(stop.makes),
@@ -133,7 +133,10 @@ export function afford(f: AffordFacts): Afford | null {
     return say(`${ends}, ${dollars(sub(due, left), 'ceil')} short of ${i ? 'your bills up to ' : ''}${b.name}, ${dueIn(b.days)}.`, true);
   }
   const [next] = bills;
-  if (!next) return say(`${ends}.`);
+  if (!next) {
+    if (v.riskSummary?.market && !others.length && !adds && !part && !missing) return null;
+    return say(`${ends}.`);
+  }
   // The other trades keep money back that no bill can have, so without that reading nothing is called covered.
   if (
     !f.impact ||

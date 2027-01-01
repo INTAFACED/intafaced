@@ -237,27 +237,38 @@ describe('what a freeze leaves', () => {
     const standing: LeftFrom['standing'] = known({
       stops: [{ id: 's', coin: 'BTC', holds: 'long', size: '0.01', price: '58000' }],
       orders: [{ id: 'o', coin: 'ETH', side: 'buy', size: '0.5', price: '2100', stopCannotFollow: true }],
+      keeps: [],
       unread: false,
     });
     // Opening the account brings no stop back.
-    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC has no auto-sell any more']);
+    expect(names(leftOf({ standing }, false)).decide).toEqual(['BTC has no stop loss any more']);
     const left = leftOf(
       {
         standing,
         alone: known({
           ...NOW,
           acts: [{ id: 'r', kind: 'wallet', name: null, state: 'on', wallet: '0x1' }],
-          stays: ['Auto-sells that protect a coin in your wallet'],
+          stays: ['Stop losses that protect a coin in your wallet'],
         }),
       },
       true,
     );
     expect(names(left).decide).toEqual([
-      'BTC has no auto-sell any more',
+      'BTC has no stop loss any more',
       'Your order to buy 0.5 ETH at 2,100 can still fill',
       '1 repeated buy from your own wallet',
     ]);
-    expect(names(left).runs).toEqual(['Auto-sells that protect a coin in your wallet']);
+    expect(names(left).runs).toEqual(['Stop losses that protect a coin in your wallet']);
+  });
+  // Catches: a stop that still sells in a frozen account and that nobody hears of, or one said without its coin, its price or the way to end it.
+  it('says which stop on a coin goes on, why, and that it can be taken away', () => {
+    const standing = known({ stops: [], orders: [], keeps: [{ id: 'k', coin: 'BTC', size: '0.01', price: '60000' }], unread: false });
+    const [frozen, before] = [true, false].map((is) => leftOf({ standing }, is));
+    expect([names(frozen!), names(before!)]).toEqual(Array(2).fill({ runs: ['Your stop loss on BTC at 60,000'], decide: [], waits: [] }));
+    expect(frozen!.runs[0]!.more).toBe(
+      'It goes on, because you set it more than a day before the freeze. At that price it sells up to 0.01 BTC into dollars in your own trading account, and nothing else. You can take it away at any time.',
+    );
+    expect(before!.runs[0]!.more).toMatch(/^It goes on\. At that price/);
   });
   // Catches: an order that is out and can trade for days, said without its coin, its price or its end, and one that is held said as if it could trade.
   it('names an order from their own wallet that is out, says until when, and never says that one is safe with us', () => {
@@ -320,7 +331,7 @@ describe('what a freeze leaves', () => {
     expect(one.runs).toEqual([
       expect.objectContaining({
         name: '0.01172 BTC long, $596.55 now',
-        more: 'It stays open. Its auto-sell at 49,883 lies at the exchange and still closes it.',
+        more: 'It stays open. Its stop loss at 49,883 lies at the exchange and still closes it.',
       }),
     ]);
     const all = [
@@ -330,8 +341,8 @@ describe('what a freeze leaves', () => {
       ],
       left = leftOf({ trades: known(all) }, true);
     expect(left.decide.map((x) => x.more)).toEqual([
-      'It stays open and has no auto-close, so nothing closes it when the price rises. You can close it.',
-      'It stays open. Whether its auto-sell still stands can’t be read right now. You can close it.',
+      'It stays open and has no stop loss, so nothing closes it when the price rises. You can close it.',
+      'It stays open. Whether its stop loss still stands can’t be read right now. You can close it.',
     ]);
     // Before the press nothing is asked yet, and all of them still stand there.
     expect(leftOf({ trades: known(all) }, false).runs).toHaveLength(3);
@@ -339,20 +350,22 @@ describe('what a freeze leaves', () => {
     const standing = known({
       stops: [{ id: 's', coin: 'ETH-PERP', holds: 'short' as const, size: '2', price: '3100' }],
       orders: [],
+      keeps: [],
       unread: false,
     });
-    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no auto-close any more']);
+    expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no stop loss any more']);
     // A coin sells only once the account is open. A trade closes in both.
     const coin = known({
       stops: [{ id: 'c', coin: 'ETH-USDC', holds: 'coin' as const, size: '2', price: '2900' }],
       orders: [],
+      keeps: [],
       unread: false,
     });
     expect(leftOf({ standing: coin }, true).decide[0]!.more).toMatch(/To sell it, open your account again\.$/);
     expect(leftOf({ standing: coin }, false).decide[0]!.more).toMatch(/You can sell it\.$/);
     expect(leftOf({ standing }, true).decide[0]!.more).toMatch(/You can close it now\.$/);
     expect(names(leftOf({ trades: known(['A', 'B', 'C', 'D', 'E'].map((x) => trade(`${x}-PERP`))) }, true)).runs).toEqual([
-      '5 open trades, each with its auto-sell',
+      '5 open trades, each with its stop loss',
     ]);
     expect(leftOf({ trades: { is: 'unknown', why: '' } }, true).unread).toEqual(['your open trades']);
   });
@@ -469,7 +482,7 @@ describe('what a freeze leaves', () => {
       {
         card: { is: 'unknown', why: '' },
         paid: { is: 'old', value: [paid({})], at: 1 },
-        standing: known({ stops: [], orders: [], unread: true }),
+        standing: known({ stops: [], orders: [], keeps: [], unread: true }),
         alone: known({ ...NOW, unread: ['Repeated buys'] }),
         bills: { is: 'loading' },
       },

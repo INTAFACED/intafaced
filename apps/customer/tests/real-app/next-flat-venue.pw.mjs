@@ -18,7 +18,7 @@ async function order(page, one) {
   const act = theTrade(page);
   const { sends, words } = await review(act);
   expect(sends, words).toBe(true);
-  for (const n of [one.size, one.stop, one.price].filter(Boolean)) expect(numbersIn(words), words).toContain(n);
+  for (const n of [one.size, one.stop, one.price].filter(Boolean)) expect(numbersIn(words).map(toUnits), words).toContain(toUnits(n));
   await send(act);
   const done = await answer(act);
   expect(done.result, done.words).toBe('accepted');

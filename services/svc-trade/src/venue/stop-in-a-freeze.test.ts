@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent } from '@intafaced/venue-contracts';
+import { AccountFreezeUnavailable, createIdentityFreezeRead } from '../quant/live-run/ports.js';
 import type { SpotConditional } from './spot-conditional-store.js';
 import { spotKeys } from './spot-keys.js';
 import { isItsSale } from './stop-in-a-freeze.js';
@@ -67,4 +68,17 @@ it('knows the sale of a stop from every other order', () => {
   ])
     expect(isItsSale(stop, { account, intent: sale, ...other })).toBe(false);
   expect(isItsSale({ ...stop, status: 'armed' }, { account, intent: sale })).toBe(false);
+});
+
+// Catches: a freeze without its moment, or no answer at all, taken for an open account.
+it('takes only a clear answer about a freeze', async () => {
+  const at = '2026-12-31T10:00:00.000Z';
+  const since = (body: object, status = 200) =>
+    createIdentityFreezeRead('http://identity.test', 'TEST-internal-secret-of-32-characters', undefined, async () =>
+      Response.json({ userId: stop.userId, ...body }, { status }),
+    ).since(stop.userId);
+  expect(await since({ frozen: true, since: at })).toEqual(new Date(at));
+  expect(await since({ frozen: false, since: null })).toBeNull();
+  await expect(since({ frozen: true, since: null })).rejects.toThrow(AccountFreezeUnavailable);
+  await expect(since({ frozen: true, since: at }, 503)).rejects.toThrow(AccountFreezeUnavailable);
 });

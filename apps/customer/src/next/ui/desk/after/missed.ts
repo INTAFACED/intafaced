@@ -26,6 +26,8 @@ export interface Seen {
   positions: readonly Position[];
   away: Away | null;
   funding: Dec | null;
+  /** What nobody could read, or not since they left: then this list isn't all of it. */
+  unread?: readonly string[];
   /** The market the line spoke of a moment ago: it stays with it. */
   spoke?: string;
 }
@@ -39,6 +41,13 @@ const ended: Record<Trade['ended'], [number, string]> = {
 export function missed(s: Seen): Missed[] {
   const within = (at: Time) => at >= s.from && at <= s.to,
     out: Missed[] = [];
+  if (s.unread?.length)
+    out.push({
+      id: 'unread',
+      weight: 90,
+      words: `Your ${s.unread.join(s.unread.length > 2 ? ', ' : ' and ')} can’t be read right now, so this isn’t all`,
+      tab: 'history',
+    });
   for (const t of s.trades)
     if (within(t.closedAt)) {
       const [weight, words] = ended[t.ended];
@@ -102,7 +111,10 @@ export function missed(s: Seen): Missed[] {
     s.away?.moved.find((m) => held.has(m.asset.symbol)) ??
     s.away?.moved.find((m) => m.asset.id === 'BTC') ??
     s.away?.moved[0];
-  if (move && (cmp(move.change, '0.0025') > 0 || cmp(move.change, '-0.0025') < 0 || (!out.length && s.to - s.from > 600_000)))
+  if (
+    move &&
+    (cmp(move.change, '0.0025') > 0 || cmp(move.change, '-0.0025') < 0 || (!out.some((x) => x.id !== 'unread') && s.to - s.from > 600_000))
+  )
     out.push({
       id: 'move',
       weight: 45,
