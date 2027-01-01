@@ -1,5 +1,6 @@
 /** Paying somebody, asking for money and sharing a bill are one form: an amount, who, and what for. What it holds and what it comes to. */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { otherOpen } from '../../base/brought.ts';
 import { noBetter } from '../../base/cents.ts';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
@@ -479,8 +480,9 @@ export type PayForm = ReturnType<typeof usePayForm>;
 /** So long a link can be collected, and so long an ask can be paid. */
 export const LINK_DAYS = 7;
 /** What the engine finds in the way, in the language of the form: from the same figures, because it says it in English only. */
-function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec | null, { lang, say, money }: Speech): string {
+function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec | null, { lang, say, money, heard }: Speech): string {
   if (lang === 'en') return words;
+  if (now?.brought) return heard(otherOpen(now.brought));
   if (field !== 'amount') return say('Payments can’t go out right now.');
   if (now?.most === '0') return say('There are no dollars in your wallet.');
   if (now?.most && amount && cmp(amount, now.most) > 0)
