@@ -1,4 +1,20 @@
-const pane = (p) => p.getByRole('region', { name: 'Move, send, add', exact: true });
-print('handle ok:', /^[a-z0-9_]{3,}$/.test(h ?? ''), (h ?? '').length, 'who keys', Object.keys(friend.who ?? {}).join(','));
-print((await pane(page).innerText()).replace(/\s+/g, ' ').split(h).join('FRIEND').slice(0, 1200)); await t.snap('form');
-const real = await friend.page.evaluate(() => 1); const fb = await body(friend.page, 1500); print('friend page:', friend.page.url().replace(/\?.*/, ''), fb.split(h).join('FRIEND').slice(0, 500));
+await friend.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(friend.page);
+await friend.page.getByRole('button', { name: 'Pay somebody', exact: true }).click({ timeout: 20000 });
+for (let i = 0; i < 20; i++) { globalThis.h = ((await body(friend.page, 20000)).match(/You are @(\w+)/) ?? [])[1]; if (h) break; await friend.page.waitForTimeout(1000); }
+if (!h) throw Error('no name on the friend page');
+const pane = (page) => page.getByRole('region', { name: 'Move, send, add', exact: true });
+const t0 = Date.now(); const at = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
+const txt = async (p = page) => (await pane(p).innerText()).replace(/\s+/g, ' ').split(h).join('FRIEND');
+await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: 'Pay somebody', exact: true }).click();
+const to = pane(page).getByRole('textbox', { name: 'To', exact: true }); await to.fill('@' + h); await to.press('Enter'); await page.waitForTimeout(1500);
+const f = pane(page).locator('.pay-found button').first(); if (await f.isVisible().catch(() => false)) await f.click();
+await pane(page).getByPlaceholder('Say what it is for').fill('The boat');
+const much = pane(page).locator('input[inputmode=decimal]').first(), go = pane(page).locator('button.m-go').first();
+for (let i = 0; i < 20; i++) { if (Number(await much.inputValue()) !== 250) await much.fill('250'); await page.waitForTimeout(500); if (await go.isEnabled()) break; }
+print(at(), 'form:', (await txt()).slice(0, 700)); await go.click();
+const hold = page.getByRole('button', { name: /^Hold to/ }).last(); await hold.waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
+print(at(), 'review:', (await txt()).slice(0, 1200)); await t.snap('review');
+await hold.click({ delay: 1600 }); const s0 = Date.now();
+for (let i = 0; i < 30; i++) { await page.waitForTimeout(1000); if (/Arrived/.test(await txt())) break; }
+print('after', ((Date.now() - s0) / 1000).toFixed(1) + 's:', (await txt()).slice(0, 700)); await t.snap('paid');
