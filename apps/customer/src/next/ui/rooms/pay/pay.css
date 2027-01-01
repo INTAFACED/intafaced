@@ -639,6 +639,12 @@
         font-size: 13px;
       }
     }
+    /* The browser enlarges a page this narrow, so these letters are drawn at about 15 (base/larger-text.ts). */
+    @media (max-width: 300px) {
+      &::placeholder {
+        font-size: 11px;
+      }
+    }
   }
   & > button {
     width: 42px;
