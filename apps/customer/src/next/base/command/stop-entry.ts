@@ -7,6 +7,7 @@ import type { Dec, Draft, Market } from '../../plug.ts';
 import { noBetter } from '../cents.ts';
 import { cmp, div, mul } from '../dec.ts';
 import { size as coins, price } from '../format.ts';
+import { breakInEnglish, waitsToBreak } from './breakout-words.ts';
 import { label, type Shelf } from './markets.ts';
 import { make } from './newer-lines.ts';
 import { val, type Row, type Seen } from './rows.ts';
@@ -35,6 +36,46 @@ const NUM = String.raw`\$?\d[\d.,]*k?(?![\w%])(?!\s*(?:%|percent))`,
     /\b(?:(?:with|and)\s+)*(?:(?:an?\s+)?(?:\d[\d.,]*\s?%\s+)?(?:stop(?:[- ]?loss)?|sl)|no stop|without|target|tp|take[- ]profit|\d{1,3}x|leverage|lev)\b/i,
   LIMIT = new RegExp(`[\\s,]*\\b(?:with\\s+)?(?:an?\\s+)?limit(?:\\s+(?:at|of|price))*\\s+(${NUM})`, 'i'),
   RISK = /\brisk(?:ing)?\s+\$?\d[\d.,]*k?\s?(?:%|percent)?/i,
+  /** One price that an order can wait for: no share, no leverage and no length of time. */
+  AT = String.raw`\$?\d(?:[\d.,]*\d)?k?(?![\w%])(?!\s*(?:%|percent\b|(?:secs?|seconds?|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|months?)\b))`,
+  TO = String.raw`(?:[\s,]*\b(?:at|of|is|the|a|price|level|mark|past|through|out|up|down|above|over|below|under|from|to)\b)*\s*@?\s*`,
+  IF = String.raw`(?:if|when|once|whenever|after|as\s+soon\s+as)`,
+  /** "If it breaks 60.5", "on a break of 60.5", "breakout 60.5", "stop entry 60.5", "buy stop 60.5", wherever it stands. Its number may be missing. */
+  BREAKS: readonly RegExp[] = [
+    new RegExp(
+      `(?:\\b${IF}\\s+)?(?:\\b(?:it|price|the\\s+price|this|that)\\s+)?(?:\\b(?:on|upon)\\s+)?(?:\\b(?:an?|the)\\s+)?\\bbreak(?:s|ing|[\\s-]*out|[\\s-]*down|[\\s-]*through)?\\b(?![\\s-]*even)(?:\\s+(?:entry|order))*(${TO}(${AT}))?`,
+      'i',
+    ),
+    new RegExp(`\\bstop[\\s-]+(?:(?:limit|market|order)[\\s-]+)*entry(?:[\\s-]+(?:limit|market|order|price))*\\b(${TO}(${AT}))?`, 'i'),
+  ],
+  TRIGGER = new RegExp(`\\btrigger(?:ed)?(?:\\s+price)?(${TO}(${AT}))`, 'i'),
+  /** "Stop limit 60.5", "buy stop 60.5": what it comes in by only where its own stop stands somewhere else. Alone it is that stop. */
+  SECOND = [
+    new RegExp(`\\bstop[\\s-]+(?:limit|market|order)(?:[\\s-]+(?:limit|market|order|price))*\\b(${TO}(${AT}))`, 'i'),
+    new RegExp(`(?<=\\b(?:buy|sell)[\\s-]+)stop\\b(${TO}(${AT}))`, 'i'),
+  ],
+  STOPS = /\b(?:stop|sl|stop[- ]?loss)\b/i,
+  /** A stop limit has two prices, and one was said. */
+  CAPPED = /\bstop[\s-]+(?:(?:entry|order)[\s-]+)*limit\b/i,
+  /** "Above 60.5" somewhere behind the rest. The price of its stop may stand before it, and a share may not. */
+  BEYOND = new RegExp(
+    `(?<!\\b(?:stop|sl|loss|target|tp|profit|limit|risk)\\s+)(?<!(?:%|percent)\\s+)\\b(above|over|below|under)\\s+(${AT})`,
+    'i',
+  ),
+  /** "If it crosses 60.5", "once it clears 60.5": said of a price it goes through. A close is waited for by another order. */
+  CROSSES = new RegExp(
+    `\\b${IF}\\s+(?:(?:it|price|the\\s+price)\\s+)?(?:crosses|clears|reclaims|hits|reaches|touches|(?:goes|gets|moves|trades|is|rises|climbs|falls|drops)(?=\\s+(?:above|over|below|under|through|past)\\b))(${TO}(${AT}))`,
+    'i',
+  ),
+  /** One exit or one setting, wherever it stands. */
+  EXIT =
+    /(?:\b(?:with|and|an?|my)\s+)*(?:\b(?:no stop|without (?:an? )?stop|no target|without (?:an? )?target)\b|\b\d{1,3}x\b(?:\s+lev(?:erage)?\b)?|\blev(?:erage)?\s+\d{1,3}x?\b|\b(?:stop(?:[- ]?loss)?|sl|target|tp|take[- ]?profit)\b(?:\s+(?:at|of|to|is|price|below|above|under|over))*\s*@?\s*\$?\d(?:[\d.,]*\d)?(?:k|r)?(?:\s*(?:%|percent\b))?(?![\w%]))/gi,
+  /** Said of a trade that is open, or asked. None of it opens one. */
+  OTHER =
+    /\b(?:close|exit|reduce|cut|trim|add|flip|reverse|cancel|move|alert|tell|notify|ping|warn|remind|wake|what|why|how|which|where|should|did|does|would|backtest|test|not|never|don.?t|or|unless|closes|closed|set|note)\b/i,
+  SIDES = /\b(?:go(?:ing)?\s+|open\s+(?:an?\s+)?)?(buy|sell|long|short)(?:ing)?\b/gi,
+  LOOSE =
+    /\b(?:(?:can|could) you|let.?s|with|if|when|once|and|then|only|but|please|pls|i|want|would|like|me|go|this|trade|position|entry)\b|[,;:]/gi,
   DOLLARS = /^(?:usdc?|dollars?|bucks)$/,
   FILLER = /^(?:at|@|of|for|the|a|an|in|on|worth|to|it|price|my|order|when|hits|reaches|by)$/;
 
@@ -49,6 +90,10 @@ interface Said {
   readonly tail: string;
   /** "Above" can also be meant as the order that asks first. */
   readonly either: boolean;
+  /** "If it crosses 60.5": the order that asks first stands first where it reads the whole sentence. */
+  readonly crosses?: boolean;
+  /** A stop limit of which only the one price was said. */
+  readonly capped?: boolean;
 }
 const sideOf = (word: string): 'long' | 'short' => (/^(?:buy|long)$/i.test(word) ? 'long' : 'short');
 const digits = (word: string): Dec | null => amountOf(word.replace(/^\$/, ''));
@@ -89,27 +134,74 @@ function told(side: Said['side'], head: string, tail: string, said: Dec | null, 
   else if (last) return null;
   return { side, coin, price, size, limit: limit ? digits(limit[1]!) : null, tail: clean(tail), either: said !== null };
 }
+const cut = (rest: string): [string, string] => {
+  const at = REST.exec(rest)?.index ?? rest.length;
+  return [rest.slice(0, at), rest.slice(at)];
+};
+/** "Long sol $1500 stop entry 60.5 stop 58", "buy sol $1500 if it breaks 60.5 stop 2%": the breakout stands anywhere, and the rest in any order. */
+function anywhere(line: string, near: (coin: string, at: Dec) => boolean): Said | null {
+  if (OTHER.test(line)) return null;
+  const sides = new Set([...line.matchAll(SIDES)].map((x) => sideOf(x[1]!)));
+  if (sides.size > 1) return null;
+  const side = [...sides][0] ?? null,
+    beside = (x: RegExpExecArray | null): boolean => !!x && STOPS.test(line.slice(0, x.index) + line.slice(x.index + x[0].length)),
+    plain =
+      BREAKS.map((form) => form.exec(line)).find((x) => x && (x[2] || side)) ??
+      (side ? TRIGGER.exec(line) : null) ??
+      SECOND.map((form) => form.exec(line)).find(beside) ??
+      null,
+    beyond = plain || !side || new RegExp(`\\b${IF}\\b`, 'i').test(line) ? null : BEYOND.exec(line),
+    crosses = side && !plain && !beyond ? CROSSES.exec(line) : null,
+    hit = plain ?? crosses ?? beyond;
+  if (!hit) return null;
+  // "Target 5 above 52000" is a distance: only a price can stand before the one it waits for.
+  const last = beyond && /\b(?:stop|sl|loss|target|tp|profit)\s+(?:at\s+)?\$?(\d[\d.,]*k?)\s*$/i.exec(line.slice(0, beyond.index));
+  if (last) {
+    const [a, b] = [digits(last[1]!), digits(beyond[2]!)];
+    if (!a || !b || cmp(mul(a, '2', 'half-up'), b) < 0) return null;
+  }
+  const way = /\b(above|over|below|under)\b/i.exec(hit[0])?.[1]?.toLowerCase(),
+    up = way ? /above|over/.test(way) : null;
+  // "Buy btc if it breaks below 48000" buys lower, which is no breakout for a long.
+  if (up !== null && side && up !== (side === 'long')) return null;
+  // Without a side it is an order only where it is called one, or says how much.
+  if (!side && !/entry|order/i.test(hit[0]) && !/\$\s?\d/.test(line.replace(hit[0], ' '))) return null;
+  const rest = `${line.slice(0, hit.index)} ${line.slice(hit.index + hit[0].length)}`,
+    exits = rest.match(EXIT) ?? [],
+    tail = exits.map((one) => one.trim().replace(/^(?:with|and)\s+/i, '')).join(' '),
+    head = rest.replace(EXIT, ' ').replace(SIDES, ' '),
+    limits = LIMIT.exec(head)?.[0] ?? '',
+    price = hit[2] ? digits(hit[2]) : null;
+  if (hit[2] && price === null) return null;
+  const x = told(side, `${head.replace(LIMIT, ' ').replace(LOOSE, ' ')} ${limits}`, tail, price, near);
+  return (
+    x && { ...x, either: !!price && (!plain || new RegExp(`\\b${IF}\\b`, 'i').test(line)), crosses: !!crosses, capped: CAPPED.test(hit[0]) }
+  );
+}
 function saidIn(text: string, near: (coin: string, at: Dec) => boolean): Said | null {
-  const line = text.trim().replace(/[?!.;]+$/, ''),
-    cut = (rest: string): [string, string] => {
-      const at = REST.exec(rest)?.index ?? rest.length;
-      return [rest.slice(0, at), rest.slice(at)];
-    };
+  const line = breakInEnglish(text.trim().replace(/[?!.;]+$/, ''));
   for (const form of NAMED) {
     const x = form.exec(line);
     if (!x) continue;
     // "Buy stop btc above 52000" says it twice.
     const [head, tail] = cut(x[2]!.replace(/\b(?:above|over|below|under)\b/i, 'at'));
-    return told(sideOf(x[1]!), head, tail, null, near);
+    const said = told(sideOf(x[1]!), head, tail, null, near);
+    if (said) return { ...said, capped: CAPPED.test(line) };
   }
-  const bare = SIDELESS.exec(line);
-  if (bare) return told(null, ...cut(bare[1]!), null, near);
+  const bare = SIDELESS.exec(line),
+    said = bare && line.search(SIDES) < 0 ? told(null, ...cut(bare[1]!), null, near) : null;
+  if (said) return said;
+  return through(line, near) ?? anywhere(line, near);
+}
+/** "Buy $1000 btc above 52000 stop 2%", said in that order. */
+function through(line: string, near: (coin: string, at: Dec) => boolean): Said | null {
   const x = THROUGH.exec(line);
   if (!x || REST.test(x[2]!) || /\b(?:if|when|once|limit|whenever)\b/i.test(x[2]!)) return null;
   const long = sideOf(x[1]!) === 'long';
   // "Buy btc below 48000" is a limit order.
-  if (/^(?:above|over)$/i.test(x[3]!) !== long) return null;
+  if (/^(?:above|over)$/i.test(x[3]!) !== long || waitsToBreak(x[2]!)) return null;
   const [more, tail] = cut(x[5]!);
+  if (waitsToBreak(more)) return null;
   return told(long ? 'long' : 'short', `${x[2]} ${more}`, tail, digits(x[4]!), near);
 }
 
@@ -191,7 +283,11 @@ export function stopEntryLine(s: Seen, names: Shelf, text: string): Row | null {
   if (!x) return null;
   const off = (words: string, next: readonly string[] = [], title = 'Stop entry'): Row =>
     make(STOP_ENTRY, title, '', words, words, { next });
-  const { said } = x;
+  const { said } = x,
+    // What the order that asks first reads whole stays with it where a sentence can only mean that one, or means it first.
+    asks = said.either && s.plug.waits?.look(text, s.here)?.problem === null;
+  // "If btc breaks 52000, buy eth" names two coins, and only that one waits for another coin's price.
+  if (asks && (said.crosses || !x.market)) return null;
   if (!x.market) return off(said.coin ? `I don’t know “${said.coin}”.` : 'Which market?');
   const coin = coinWord(names, x.market),
     { market } = x,
@@ -208,6 +304,7 @@ export function stopEntryLine(s: Seen, names: Shelf, text: string): Row | null {
   const { side } = x,
     verb = side === 'long' ? 'buy' : 'sell',
     passed = side === 'long' ? cmp(said.price, mark) <= 0 : cmp(said.price, mark) >= 0;
+  if (passed && asks && said.either && /\b(?:if|when|once|whenever)\b/i.test(text)) return null;
   if (passed)
     return off(
       `${market.base} is at ${shown(mark)}, already ${side === 'long' ? 'above' : 'below'} ${shown(said.price)}. To ${side === 'long' ? 'buy lower' : 'sell higher'}, use a limit order.`,
@@ -223,6 +320,8 @@ export function stopEntryLine(s: Seen, names: Shelf, text: string): Row | null {
       ),
       title,
     );
+  if (said.capped && !said.limit)
+    return off('At which limit?', [`${verb} stop ${coin} ${said.price} limit ${said.price} ${said.size} ${said.tail || 'stop 2%'}`], title);
   const line = asIf(said, coin, side, said.price),
     row = stopEntryIn(s, names, line, said.limit);
   if (row) return row;

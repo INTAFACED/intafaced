@@ -394,6 +394,13 @@ export default {
     'Sin coincidencias confirmadas. {n} desconocidas. Abre el escaneo para revisar sus condiciones.',
   '{name} is closed until Monday': '{name} está cerrado hasta el lunes',
   'At which price?': '¿A qué precio?',
+  'At which limit?': '¿Con qué límite?',
+  '{a} is above the price. Wait for it, or go in now?': '{a} está por encima del precio. ¿Esperar o entrar ahora?',
+  '{a} is below the price. Wait for it, or go in now?': '{a} está por debajo del precio. ¿Esperar o entrar ahora?',
+  '{a} is above the price, and a coin can’t wait for that.': '{a} está por encima del precio, y una moneda no puede esperar a eso.',
+  '{a} is below the price, and a coin can’t wait for that.': '{a} está por debajo del precio, y una moneda no puede esperar a eso.',
+  'This waits for a price. Say it as “buy stop btc 52000 $1000 stop 2%”.':
+    'Esto espera un precio. Dilo así: “buy stop btc 52000 $1000 stop 2%”.',
   'Average win so far': 'Ganancia media hasta ahora',
   '{n} of {m} won': '{n} de {m} ganadas',
   'too few trades to say much': 'muy pocas operaciones para decir mucho',
