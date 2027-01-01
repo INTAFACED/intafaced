@@ -21,7 +21,9 @@ export interface RealWallets {
   readonly signIns: Parameters<typeof whilePaused>[0]['signIns'];
   readonly keeper?: Address;
   readonly keptBack?: Parameters<typeof whilePaused>[0]['keptBack'];
-  /** The service's own rule for what a frozen account may still do for protected money. Without it only what is urgent goes. */
+  /** What svc-money lets go. Left out: everything. */
+  readonly pays?: Parameters<typeof whilePaused>[0]['pays'];
+  /** Whether a call takes nothing out of protected money. Left out: only a stop and a sign of life do. */
   readonly tightens?: Parameters<typeof whilePaused>[0]['tightens'];
   readonly isOwnKey?: (userId: string, chainId: number, key: Address) => Promise<boolean>;
   /** A mistake that the judge has to see. */
@@ -55,9 +57,9 @@ export function realWallets(of: RealWallets) {
     signIns: of.signIns,
     now: of.now,
     keeperOn: () => of.keeper,
-    tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || (await of.tightens?.(call)) === true,
+    tightens: async (call) => (isHex(call.data) && isUrgent(call.data)) || ((await of.tightens?.(call)) ?? false),
     keptBack: of.keptBack ?? (async () => null),
-    pays: async () => null,
+    pays: of.pays ?? (async () => null),
   });
   const staysHere = of.plant?.(stays) ?? stays;
   let asked = 0;
