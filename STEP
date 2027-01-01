@@ -1,3 +1,1 @@
-await page.getByRole('button', { name: 'I know that it lost money' }).click(); await page.waitForTimeout(400);
-await page.getByRole('button', { name: 'Start copying', exact: true }).click(); await page.waitForTimeout(8000);
-print((await page.locator('.fo-copy').first().innerText().catch(()=>'-')).replace(/\s+/g,' ').slice(0,500));
+const x=(await page.locator('main, body').last().innerText()).replace(/\s+/g,' '); print(x.slice(x.search(/Copying/), x.search(/Actual vs/)));
