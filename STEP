@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","TEST-morning-lamp-5100"]);
+await globalThis.nc.do(print, ["press","Create","account"]);
