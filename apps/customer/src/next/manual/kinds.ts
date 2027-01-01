@@ -39,4 +39,4 @@ export type PartName = (typeof PARTS)[number];
 export const named = (name: string): string => `**\u2060${name}**`;
 /** A key as it is printed on the keyboard in front of them: `key('Shift+B')`. */
 export const key = (chord: string): string =>
-  `[[${keys(chord.replace('Mod', 'mod').replace(/Shift/, 'shift').replace(/Enter/, 'enter'))}]]`;
+  `[[${keys(chord.replace('Mod', 'mod').replace('Alt', 'alt').replace(/Shift/, 'shift').replace(/Enter/, 'enter'))}]]`;
