@@ -6,7 +6,7 @@ import { usePlug } from './kit.tsx';
 
 /** Puts a file of theirs on their computer or phone, and says how that went. */
 export async function keep(
-  ask: Promise<{ name: string; type: string; text: string } | Refused>,
+  ask: Promise<{ name: string; type: string; text: string | Blob } | Refused>,
   say: (words: string) => void,
 ): Promise<void> {
   const f = await ask.catch(() => null);

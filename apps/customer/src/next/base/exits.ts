@@ -157,7 +157,7 @@ export const STOP_SAYS = {
     `${what === 'stop' ? (side ? stopCap(side) : 'Stop loss') : 'Take profit'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
-  opened: (price: string): string => `Loss if filled at ${price}`,
+  opened: (price: string): string => `Loss at the stop loss if filled at ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
     forced
       ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`

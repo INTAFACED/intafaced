@@ -338,11 +338,12 @@ const {
 } = createMoves({
   slips: slipsNow,
   payday: {
-    allowed(key, owner, amount) {
+    allowed(key, owner, amount, into) {
       return paydayAllowed(plug, payPlan.read(), {
         key,
         owner,
         amount,
+        into,
         practice: access.status()?.venue.practice === true,
         signedIn: !!safeMoneyUser.read(),
       });
@@ -1291,6 +1292,7 @@ const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const soldFrom = { fills: account.readFills, quote: market.quote, markets: market.markets };
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
+  whose: account.whose,
   account: money.ownAccount,
   positions: account.positions,
   orders: account.orders,

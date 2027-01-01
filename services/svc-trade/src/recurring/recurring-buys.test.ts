@@ -323,6 +323,34 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect((await refused(recurring.pause(person, made.ruleId))).code).toBe('trade.recurring_ended');
   });
 
+  // Catches: every date that passed bought back to back, so that a deposit for something else is spent at once.
+  it.each(['without money', 'while nothing ran here'])(
+    'buys once for all dates that passed %s, and then on the next one ahead',
+    async (how) => {
+      await approveBuilder();
+      const made = await sign(await create({ amount: '60' }));
+      const spent = (await free('USDC')) - a('40');
+      expect(spent).toBe(a('0'));
+      if (how === 'without money') {
+        const waits = await nextDay(made.ruleId);
+        expect([waits.status, waits.slots.map((s) => s.outcome)]).toEqual([
+          'suspended_insufficient_funds',
+          ['bought', 'skipped_insufficient_funds'],
+        ]);
+        store.age(made.ruleId, 20 * DAY + DAY / 2);
+        await recurring.tickAll();
+        expect(await free('USDC')).toBe(a('40'));
+      } else store.age(made.ruleId, 20 * DAY + DAY / 2);
+      sim.deposit(account(owner), 'USDC', a('5000'), `chain:recurring:${id('d')}`);
+      for (let i = 0; i < 5; i += 1) await recurring.tickAll();
+      const now = await recurring.get(person, made.ruleId);
+      expect(now.status).toBe('active');
+      expect(now.slots.filter((s) => s.outcome === 'bought')).toHaveLength(2);
+      expect(await free('USDC')).toBe(a('4980'));
+      expect(new Date(now.nextRunAt!).getTime()).toBe(clock.getTime() + DAY / 2);
+    },
+  );
+
   // Catches: a rule still waiting for its wallet permission moved to paused or active by a stray resume, skipping the signature that lets it trade.
   it('refuses to pause a rule still waiting for its permission, and resuming one that never paused', async () => {
     await approveBuilder();

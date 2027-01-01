@@ -160,6 +160,8 @@
   container-type: inline-size;
   /* Ten pixels for each part, so that 10em in a question to this box are a hundred pixels for each. Nothing here is written in this size. */
   font-size: calc(var(--parts, 1) * 10px);
+  /* Chrome asks the 10em question again only when the box changes its size, not its letters: without this hair a fourth part that comes later never gets its rows. */
+  padding-inline-end: calc(var(--parts, 1) * 0.05px);
 }
 .money .m-keys em {
   font-style: normal;
@@ -277,6 +279,12 @@
 /* So many share the line by the length of their names: in equal parts the longest would be cut. */
 .money .m-keys:is(.many, .most) button {
   flex: 1 1 auto;
+}
+/* So does any number of them in a narrow box: an equal part is too small there for "Protected money". */
+@container (max-width: 500px) {
+  .money .m-keys button {
+    flex: 1 1 auto;
+  }
 }
 /* Four parts or more that have less than a hundred pixels each stand in rows: the name, and under it the sum with what can be done with it. The bar over them shows the shares. */
 @container (max-width: 10em) {

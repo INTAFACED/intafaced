@@ -114,7 +114,7 @@ import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import type { Pieces, Schedules } from './still-trades';
 import { inPieces, spreadsIn } from '../../base/spread';
-import { inCoin, NO_RATE, otherDollar, planInDollars, previewInDollars, type RateOf } from './in-dollars';
+import { inCoin, marginInDollars, NO_RATE, otherDollar, planInDollars, previewInDollars, type RateOf } from './in-dollars';
 import { paidIn } from './names';
 import {
   cents,
@@ -823,8 +823,7 @@ export function createOrders(deps: OrdersDeps) {
    * figures of that list; `asRead` then makes it what a person reads. One press for several markets is in dollars from the start.
    */
   function asRead(draft: Draft, then: Preview): Preview {
-    // A change of margin is typed and said in the coin that lies behind the trade.
-    if (isWide(draft) || draft.do === 'margin') return then;
+    if (isWide(draft)) return then;
     const market = marketOf(draft);
     const facts = market ? lastOf(market) : null;
     // Nothing is read of that market yet, and its account's figures are of its list alone.
@@ -975,7 +974,7 @@ export function createOrders(deps: OrdersDeps) {
   /** What has to go into a trade, or can come out of it, for the exchange to close it by force at this price. */
   const marginFor = (market: string, price: string): ReturnType<typeof marginTo> => {
     const facts = lastOf(market);
-    return facts && marginTo(withMargin(facts), price);
+    return facts && marginTo(rated(withMargin(facts)), price);
   };
 
   /** What a draft would do once `market` stands at this price, by the rules of its review. Today's order book says nothing about then. */
@@ -1631,7 +1630,7 @@ export function createOrders(deps: OrdersDeps) {
     if (away) return away;
     const rule = await unread;
     if (way.atOnce && !rule) return refused(TOO_SLOW);
-    const why = (way.atOnce && rule?.needsReview(mine.plan.steps, now.facts, way.atOnce)) ?? (await noRoom(mine.plan, now.facts));
+    const why = (way.atOnce && rule?.needsReview(mine.plan.steps, rated(now.facts), way.atOnce)) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
     if (mine.plan.priced) {
       // Ask about the same order. Keep the original review time for the duplicate check.
@@ -1647,7 +1646,7 @@ export function createOrders(deps: OrdersDeps) {
           words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,
         });
     }
-    const goes = mine.plan.goesNow?.(seen) ?? { steps: mine.plan.steps, words: mine.words };
+    const goes = mine.plan.goesNow?.(rated(seen)) ?? { steps: mine.plan.steps, words: mine.words };
     if ('refused' in goes) return refused(goes);
     // Whoever comes next has this market's turn by now.
     if (way.over.aborted) return refused(way.over.reason as Refusal);
@@ -1723,7 +1722,8 @@ export function createOrders(deps: OrdersDeps) {
       plans.set(mine.id, hold);
       tellHolds();
     };
-    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: way.atOnce && rule?.mostOf(way.atOnce) });
+    const atRate = rateIn(now.facts.market);
+    const note: Note = Object.assign(noted, { over: way.over, elsewhere, stops, atOnce: way.atOnce && rule?.mostOf(way.atOnce, atRate) });
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
     let ordered = false;
@@ -1777,7 +1777,7 @@ export function createOrders(deps: OrdersDeps) {
         orders: did.ids,
         protected: isProtected || (position === null && alone),
         ...(left === undefined ? {} : { left }),
-        ...(mine.plan.goesNow ? { took: steps.flatMap((step) => marginIn(step))[0]! } : {}),
+        ...(mine.plan.goesNow ? { took: marginInDollars(steps.flatMap((step) => marginIn(step))[0]!, atRate ?? '1') } : {}),
         ...(parts.length > 1 || steps[0]?.moves || steps.some((step) => step.rung) ? { parts: [...parts] } : {}),
       };
     };

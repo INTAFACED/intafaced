@@ -1,16 +1,9 @@
 import { z } from 'zod';
 import { customerStepUpPayloadHash } from './customer-step-up.js';
-
-export const ASSET_REGISTRY_PROCEDURES = {
-  list: 'assets.list',
-  get: 'assets.get',
-  applyEdit: 'assets.applyEdit',
-} as const;
 export const ASSET_DEFAULT_NETWORK_NOT_LISTED = 'ledger.asset_default_network_not_listed' as const;
 
 export const REGISTRY_ASSET_KINDS = ['crypto', 'fiat', 'native', 'commodity'] as const;
 export const registryAssetKindSchema = z.enum(REGISTRY_ASSET_KINDS);
-export type RegistryAssetKind = z.infer<typeof registryAssetKindSchema>;
 
 export const ASSET_ACTIONS = ['deposit', 'withdraw', 'trade', 'transfer'] as const;
 export const assetActionSchema = z.enum(ASSET_ACTIONS);
@@ -18,7 +11,6 @@ export type AssetAction = z.infer<typeof assetActionSchema>;
 
 export const ASSET_STATES = ['active', 'halted', 'retired'] as const;
 export const assetStateSchema = z.enum(ASSET_STATES);
-export type AssetState = z.infer<typeof assetStateSchema>;
 
 export const MAX_ASSET_PRECISION = 18;
 
@@ -38,7 +30,6 @@ export const assetNetworkLinkSchema = z
       .regex(/^https:\/\/[^\s/?#]+\.[^\s/?#]+(?:[/?#]\S*)?$/, 'links are https addresses'),
   })
   .strict();
-export type AssetNetworkLink = z.infer<typeof assetNetworkLinkSchema>;
 
 export const assetNetworkSchema = z
   .object({
@@ -79,30 +70,6 @@ function checkBody(body: AssetBody, ctx: z.RefinementCtx): void {
   }
 }
 
-export const registryAssetSchema = z
-  .object({
-    ...assetBodyShape,
-    revision: z.number().int().nonnegative().safe(),
-    updatedAt: z.string().datetime(),
-  })
-  .strict()
-  .superRefine(checkBody);
-export type RegistryAsset = z.infer<typeof registryAssetSchema>;
-
-export const assetsListInputSchema = z
-  .object({
-    state: assetStateSchema.optional(),
-    action: assetActionSchema.optional(),
-  })
-  .strict();
-export type AssetsListInput = z.infer<typeof assetsListInputSchema>;
-
-export const assetsListOutputSchema = z.object({ assets: z.array(registryAssetSchema).max(2000) }).strict();
-export type AssetsListOutput = z.infer<typeof assetsListOutputSchema>;
-
-export const assetsGetInputSchema = z.object({ assetId: registryAssetIdSchema }).strict();
-export type AssetsGetInput = z.infer<typeof assetsGetInputSchema>;
-
 export const assetEditInputSchema = z
   .object({ ...assetBodyShape, reason: z.string().trim().min(1).max(500) })
   .strict()
@@ -110,16 +77,6 @@ export const assetEditInputSchema = z
 export type AssetEditInput = z.infer<typeof assetEditInputSchema>;
 
 export const ASSET_EDIT_ACTION_TYPE = 'ledger.asset_edit' as const;
-export const ASSET_EDIT_TARGET_SERVICE = 'svc-ledger' as const;
-
-export const assetApplyEditInputSchema = z
-  .object({
-    approvalId: z.string().min(1).max(128),
-    operationId: z.string().min(1).max(128),
-    edit: assetEditInputSchema,
-  })
-  .strict();
-export type AssetApplyEditInput = z.infer<typeof assetApplyEditInputSchema>;
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -144,8 +101,4 @@ export function assetEditPayloadHash(edit: AssetEditInput): string {
     fields[key] = typeof value === 'string' ? value : canonicalJson(value);
   }
   return customerStepUpPayloadHash(ASSET_EDIT_ACTION_TYPE, fields);
-}
-
-export function assetAllows(asset: Pick<RegistryAsset, 'state' | 'allowedActions'>, action: AssetAction): boolean {
-  return asset.state === 'active' && asset.allowedActions.includes(action);
 }

@@ -12,8 +12,11 @@ import { bookOf } from './book.js';
 import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
+import { walletCardSale } from './wallet-card.js';
 import * as offers from './offers.js';
 import { buyerOf, strangerOf, type Buyer } from './people.js';
+import { toSend } from './own-send.js';
+import { myReceipt, theirReceipt } from './receipt.js';
 import type { Practice } from './practice.js';
 import { NOBODY, type GroupRow, type OfferRow } from './rows.js';
 import * as door from './shop-door.js';
@@ -78,6 +81,7 @@ export function registerRoutes(
   serve(call.TRADING_HIDE, ({ req }) => trading().hide(who(req.headers).id));
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
   serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
+  serve(call.OFFER_SIGN, ({ req, params, input }) => offers.signOffer(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
   serve(call.BOOK_READ, ({ req, params }) => bookOf(app, who(req.headers).id, params));
   serve(call.MOVED_READ, ({ req }) => movedOf(app, who(req.headers).id));
@@ -112,6 +116,7 @@ export function registerRoutes(
   serve(call.SHOP_ORDER_READ, async ({ req, params }) => door.readOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
   serve(call.SHOP_ORDER_END, async ({ req, params }) => door.endOrder(app, await door.shopBy(app, req.headers), params.order ?? ''));
 
+  serve(call.WALLET_CARD_BUY, ({ req, params, input }) => walletCardSale(app, who(req.headers), codeOf(params), input));
   serve(call.BUYS_CREATE, ({ req, params, input }) => {
     const me = who(req.headers);
     return buys.buySignedIn(app, { who: me, buyer: buyerOf(me) }, { ...input, code: codeOf(params) });
@@ -133,8 +138,12 @@ export function registerRoutes(
   serve(call.OPEN_BUY_REKEY, ({ req, params, input }) => buys.rekey(app, theirs(req), { id: idOf(params), ...input }));
   serve(call.BUY_READ, ({ req, params }) => read(mine(req), idOf(params)));
   serve(call.OPEN_BUY_READ, ({ req, params }) => read(theirs(req), idOf(params)));
+  serve(call.BUY_RECEIPT, ({ req, params }) => theirReceipt(app, mine(req), idOf(params)));
+  serve(call.OPEN_BUY_RECEIPT, ({ req, params }) => theirReceipt(app, theirs(req), idOf(params)));
+  serve(call.CAME_RECEIPT, ({ req, params }) => myReceipt(app, who(req.headers), idOf(params)));
   serve(call.BUY_SIGN, ({ req, params, input }) => buys.sign(app, mine(req), { id: idOf(params), ...input }));
   serve(call.OPEN_BUY_SIGN, ({ req, params, input }) => buys.sign(app, theirs(req), { id: idOf(params), ...input }));
+  serve(call.OPEN_BUY_SEND, ({ req, params }) => toSend(app, theirs(req), idOf(params)));
   serve(call.BUY_WORDS, ({ req, params }) => buys.words(app, mine(req), idOf(params)));
   serve(call.OPEN_BUY_WORDS, ({ req, params }) => buys.words(app, theirs(req), idOf(params)));
   serve(call.BUY_STOP, ({ req, params }) => buys.stop(app, mine(req), idOf(params)));
@@ -165,6 +174,7 @@ export function registerRoutes(
   written(call.CARD_BACK, async ({ req, input }) => (bank(req), cards.back(app, input)));
 
   serve(call.PRACTICE_DOLLARS, ({ input }) => practice().dollars(lowerHex(input.wallet), input.amount));
+  serve(call.PRACTICE_NETWORK, async ({ input }) => ({ result: await practice().asks(input.method, input.params) }));
   serve(call.PRACTICE_PEOPLE, async ({ req, params }) => {
     const town = practice();
     const offer = await offers.myOffer(app.sql, who(req.headers), idOf(params));

@@ -5,7 +5,7 @@
  * Sizes and prices stay the market's own.
  */
 import { atRate } from '../../base/aside';
-import { cmp, div, isDec, mul, sign } from '../../base/dec';
+import { cmp, div, isDec, mul, round, sign, type Rounding } from '../../base/dec';
 import type { Dec, Draft, Preview, Short } from '../../plug';
 import type { VenueMarket } from '../../../features/trade/plain';
 import { dec, str, type Scaled } from './amounts';
@@ -25,9 +25,17 @@ export type RateOf = (market: string, coin: string) => Dec | null;
 
 /** Said where a size in dollars can't become one in that coin. A size in the market's own coin needs no rate. */
 export const NO_RATE = 'next.dollar_unread';
-/** The draft as it is sized: dollars that were typed, as a size or as what it may lose, are the coin that this list counts in. */
+/** The exchange counts margin in millionths of the coin. */
+export const MARGIN_PLACES = 6;
+/** The draft as it is sized: dollars that were typed, as a size, as what it may lose or as margin, are the coin that this list counts in. */
 export function inCoin<T extends Draft>(draft: T, { market, rate }: Pick<Facts, 'market' | 'rate'>): T | Refusal {
-  if (rate === undefined || rate === '1' || (draft.do !== 'open' && draft.do !== 'ladder')) return draft;
+  if (rate === undefined || rate === '1') return draft;
+  // What isn't an amount, and margin at no known rate, is refused where a change of margin is judged.
+  if (draft.do === 'margin')
+    return rate === null || !isDec(draft.amount) || sign(draft.amount) <= 0
+      ? draft
+      : { ...draft, amount: round(div(draft.amount, rate, 'floor'), MARGIN_PLACES, 'floor') };
+  if (draft.do !== 'open' && draft.do !== 'ladder') return draft;
   const { size } = draft;
   // What isn't an amount is refused where every size is judged.
   if ((size.in !== 'quote' && size.in !== 'risk') || !isDec(size.amount) || sign(size.amount) <= 0) return draft;
@@ -44,6 +52,22 @@ const DRIFT = '1.001';
 export const dearer = (was: Dec | null | undefined, now: Dec | null | undefined): boolean =>
   was != null && (now == null || cmp(now, mul(was, DRIFT, 'floor')) > 0);
 
+/** What can go in or come out, as dollars that can be typed: never worth more than it is. */
+export const marginInDollars = (coin: Dec, rate: Dec): Dec =>
+  rate === '1' ? coin : round(mul(coin, rate, 'floor'), MARGIN_PLACES, 'floor');
+function ownInDollars(own: NonNullable<Preview['ownMargin']>, rate: Dec): NonNullable<Preview['ownMargin']> {
+  const at = (x: Dec, way: Rounding): Dec => atRate(x, rate, way)!;
+  const { before, after } = own;
+  return {
+    ...own,
+    asset: 'USDC',
+    most: marginInDollars(own.most, rate),
+    keeps: at(own.keeps, 'ceil'),
+    before: { margin: at(before.margin, 'half-up'), free: at(before.free, 'floor') },
+    after: after && { margin: at(after.margin, 'half-up'), free: after.free === null ? null : at(after.free, 'floor') },
+  };
+}
+
 export function previewInDollars(p: Preview, rate: Dec | null): Preview {
   const at = (x: Dec | null | undefined): Dec | null => (x == null ? null : atRate(x, rate));
   /** Left out where it was left out, and where it isn't known. */
@@ -57,6 +81,7 @@ export function previewInDollars(p: Preview, rate: Dec | null): Preview {
     rate,
     value: at(p.value),
     margin: at(p.margin),
+    ownMargin: p.ownMargin && rate !== null ? ownInDollars(p.ownMargin, rate) : undefined,
     waits: maybe(p.waits),
     shares: maybe(p.shares),
     fee: at(p.fee),

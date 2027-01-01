@@ -129,7 +129,7 @@ test('the review: a FAIL stands, and a change to the checks, the screens or a jo
     steps: [{ name: 'Verdict', conclusion: verdict }],
     ...over,
   });
-  const judged = (attempts, files = ['services/svc-pay/src/a.ts']) => judgeReview({ attempts, files }).state;
+  const judged = (attempts, files = ['services/svc-pay/src/a.ts'], early = true) => judgeReview({ attempts, files, early }).state;
   assert.equal(judged([]), 'wait');
   assert.equal(judged([[review('success')]]), 'pass');
   assert.equal(judged([[review('failure')], [review('success')]]), 'fail');
@@ -148,6 +148,28 @@ test('the review: a FAIL stands, and a change to the checks, the screens or a jo
     assert.equal(judged(silent, [f]), 'wait', f);
   }
   assert.equal(judged(silent, null), 'wait', 'files that could not be listed');
+
+  // Catches: once real money moves, a change to what moves it, signs it or lets somebody in merging while the reviewer is down.
+  for (const f of [
+    'crates/svc-ledger/src/posting.rs',
+    'packages/ledger-client/src/recipes.ts',
+    'services/svc-protocol/src/venue/withdraw.ts',
+    'services/svc-identity/src/auth/auth-service.ts',
+    'services/svc-identity/drizzle/0001.sql',
+    'packages/auth/src/scopes.ts',
+    'packages/real-money-lock/src/lock.ts',
+    'packages/venue-hyperliquid/src/sign.ts',
+    'crates/trade-signer/src/lib.rs',
+    'services/svc-trade/src/venue/place.ts',
+    'services/svc-payout-desk/contracts/PayoutDesk.sol',
+    'services/svc-money/src/promises.ts',
+    'tooling/host/host.mjs',
+  ]) {
+    assert.equal(judged(silent, [f]), 'pass', `${f}: as until now`);
+    assert.equal(judged(silent, [f], false), 'wait', f);
+    assert.equal(judged([[review('success')]], [f], false), 'pass', f);
+  }
+  for (const f of ['services/svc-academy/src/a.ts', 'services/svc-money/README.md']) assert.equal(judged(silent, [f], false), 'pass', f);
 });
 
 // Catches: a change that breaks a critical journey, or claims a step that doesn't pass, merging.

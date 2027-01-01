@@ -30,6 +30,8 @@ export interface Paying {
   readonly excused: boolean;
   /** It fell due while their account was frozen, and they haven't said yes to it again. */
   readonly skipped: boolean;
+  /** Their own wallet sends it, and hasn't been asked to yet. */
+  readonly unsent?: boolean;
   readonly seen: 'paid' | 'stopped' | null;
   readonly outcome: 'paid' | 'stopped' | 'missed' | null;
 }
@@ -273,5 +275,6 @@ export function stateOfPayment(
   if (why !== undefined) return say('held', why);
   if (p.paused) return say('held', 'paused');
   if (p.shortSince !== null) return say('held', 'money');
+  if (p.unsent) return say('held', 'yours');
   return sends ? say('sending') : say('held', 'service');
 }

@@ -6,6 +6,7 @@ import { build, defineConfig, loadEnv, minifySync, type Plugin, type PluginOptio
 import { appChunks, pageBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
+import { shopPlugin } from './scripts/shop-plugin.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
 import { stripContracts } from './scripts/strip-contracts.mjs';
 import { stripJsonSchema } from './scripts/strip-json-schema.mjs';
@@ -201,6 +202,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       copyLanguages(),
       copyCoins(),
+      shopPlugin(),
       stripContracts(env),
       stripJsonSchema(),
       noNodeBuiltins(),

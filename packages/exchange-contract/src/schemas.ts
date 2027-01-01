@@ -25,7 +25,6 @@ export const isoDatetime = z.string().datetime({ offset: true });
 export const marketTypeSchema = z.enum(['spot', 'swap', 'future', 'option']);
 
 export const marketScheduleKeySchema = scheduleKeySchema;
-export type MarketScheduleKey = z.infer<typeof marketScheduleKeySchema>;
 
 export const marketSessionBoundarySchema = z.object({
   day: z.number().int().min(0).max(6),
@@ -48,7 +47,6 @@ export const marketHoursSchema = z.discriminatedUnion('kind', [
     holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
   }),
 ]);
-export type MarketHours = z.infer<typeof marketHoursSchema>;
 
 const pairRuleValueSchema = z.string().min(1);
 export const pairRulesSchema = z.object({
@@ -214,7 +212,6 @@ export const orderExitSchema = z.object({
   stopLoss: decimal,
   stopLossLimit: decimal.nullable(),
 });
-export type OrderExit = z.infer<typeof orderExitSchema>;
 
 export const orderLinkSchema = z.discriminatedUnion('role', [
   z.object({ role: z.literal('entry'), closePrice: decimal, closeOrderId: z.string().nullable() }),

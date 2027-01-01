@@ -2,11 +2,9 @@ import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 
 export const LOT_BOOK_METHODS = ['FIFO', 'LIFO', 'HIFO', 'AVERAGE'] as const;
-export type LotBookMethod = (typeof LOT_BOOK_METHODS)[number];
 export const lotBookMethodSchema = z.enum(LOT_BOOK_METHODS);
 
 export const LOT_SOURCES = ['trade', 'deposit', 'reward', 'transfer_in', 'other_in'] as const;
-export type LotSourceKind = (typeof LOT_SOURCES)[number];
 
 export const lotBookInputSchema = z.object({ method: lotBookMethodSchema.optional() }).strict().optional();
 
@@ -27,8 +25,6 @@ export const pickSaleLotInputSchema = z
   .strict();
 
 export const setIncludeTransfersInputSchema = z.object({ include: z.boolean().nullable() }).strict();
-
-export const LOT_TRANSFER_SOURCES = ['deposit', 'transfer_in'] as const;
 
 export const lotChoiceSavedSchema = z.object({ saved: z.literal(true) });
 
@@ -232,7 +228,6 @@ export const pnlOverTimeInputSchema = z
   .strict();
 
 export const PNL_SERIES_INTERVALS = ['5m', '1h', '4h', '1d', '1w'] as const;
-export const PNL_BREAKDOWN_MAX_DAYS = 400;
 
 export const pnlMissingSchema = z.object({
   assetId: assetIdSchema,
@@ -267,16 +262,3 @@ export const pnlOverTimeSchema = z.object({
   utcOffsetMinutes: z.number().int(),
   residuals: z.array(z.string()),
 });
-
-export type PnlOverTimeInput = z.infer<typeof pnlOverTimeInputSchema>;
-export type PnlOverTime = z.infer<typeof pnlOverTimeSchema>;
-export type PnlPoint = z.infer<typeof pnlPointSchema>;
-export type PnlSeriesInterval = (typeof PNL_SERIES_INTERVALS)[number];
-export type LotBookAnswer = z.infer<typeof lotBookSchema>;
-export type LotBookLot = z.infer<typeof lotBookLotSchema>;
-export type LotBookSale = z.infer<typeof lotBookSaleSchema>;
-export type LotBookChoices = z.infer<typeof lotBookChoicesSchema>;
-export type LotBookSpaces = z.infer<typeof lotBookSpacesSchema>;
-export type LotBookVenue = z.infer<typeof lotBookVenueSchema>;
-export type LotBookFee = z.infer<typeof lotBookFeeSchema>;
-export type LotMethodSource = (typeof LOT_METHOD_SOURCES)[number];

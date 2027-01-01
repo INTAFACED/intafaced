@@ -40,9 +40,6 @@ export const ACCOUNT_KIND_CLASS = {
 
 export const LOCK_KIND_LIST: readonly AccountKind[] = ACCOUNT_KINDS.filter((kind) => ACCOUNT_KIND_CLASS[kind] === 'locked');
 
-export const ASSET_KINDS = ['crypto', 'fiat', 'native', 'commodity'] as const;
-export type AssetKind = (typeof ASSET_KINDS)[number];
-
 export type Direction = 'debit' | 'credit';
 
 export interface AccountRef {
