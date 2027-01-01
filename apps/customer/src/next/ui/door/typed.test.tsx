@@ -127,3 +127,11 @@ it('says first that the account was frozen, and nothing about whose it is', asyn
   expect(words).not.toMatch(/[$@]/);
   expect(field('username').value).toBe('');
 });
+
+// Catches: an iPhone whose keyboard went away at "Send code", so that the code's field stood there without one (Safari on iOS 26).
+it('leaves the hand in the field when the address is sent', async () => {
+  await show({ at: 'name', invite: null, back: null });
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  document.querySelector('button[type="submit"]')!.dispatchEvent(press);
+  expect(press.defaultPrevented).toBe(true);
+});
