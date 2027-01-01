@@ -1,2 +1,5 @@
-const p = L.page; await press(p, 'Close today now'); await kit.wait(1500); await press(p, 'Close it now'); 
-for (let i = 0; i < 25; i++) { await kit.wait(3000); const s = await sq(p, 5000); if (/\$0\.2\d/.test(s)) break; } const s = await sq(p, 5000); print('CLOSED', s.slice(0, 3400)); await L.snap('closed'); print(await kit.pressable(p));
+// the visitor on the phone signs up by the link, comes back to the group's page and joins
+const q = V.page, who = (globalThis.nw = kit.freshTester()); const tap = async (n, e = true) => { const b = q.getByRole('button', { name: n, exact: e }).filter({ visible: true }).last(); await b.tap({ timeout: 8000 }); await kit.wait(1200); };
+const fill = (n, v) => q.getByLabel(n, { exact: true }).fill(v);
+await fill('Email', who.email); await tap('Send code'); await fill('6-digit code', await V.mailedCode(who.email, 'signup-code')); await kit.wait(1500);
+await q.reload(); await V.settle(); await kit.wait(1000); print('RELOAD IN THE MIDDLE', q.url().replace(kit.PUBLIC, ''), await sq(q, 500));
