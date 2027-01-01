@@ -220,7 +220,7 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   await page.route('**/venueAction.settle**', (route) => (release ? route.continue() : route.abort('connectionreset')));
   await hold.click({ delay: 1200 });
   await expect(page.getByRole('heading', { name: 'No answer yet' })).toBeVisible(wait);
-  await expect(page.getByText('We are finding out', { exact: true })).toBeVisible(wait);
+  await expect(page.getByText('Unconfirmed', { exact: true })).toBeVisible(wait);
   await expect(hold).toHaveCount(0);
   await expect.poll(orders, wait).toHaveLength(1);
   const [order] = await orders();

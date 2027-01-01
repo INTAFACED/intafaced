@@ -53,10 +53,10 @@ function wrong(name: string, address: string, list: AddressWatchesValue): Refuse
   if (/\p{Cc}/u.test(name) || /^0x/i.test(name)) return no('odd', 'Type a name, not an address.');
   if ([...name].length > WATCH_TAG_MAX) return no('long', `A name has at most ${WATCH_TAG_MAX} letters.`);
   if (plain(name) === '') return no('odd', 'A name needs a letter or a number.');
-  if (A_PLACE.test(name)) return no('place', 'That is one of your own places. Take another name.');
-  if (list.some((one) => one.address !== address && same(one.tag, name))) return no('twice', `You already call somebody else ${name}.`);
+  if (A_PLACE.test(name)) return no('place', 'That name is used for one of your own accounts. Choose another.');
+  if (list.some((one) => one.address !== address && same(one.tag, name))) return no('twice', `${name} is already used for somebody else.`);
   if (list.length >= PROTOCOL_WATCH_MAX && !list.some((one) => one.address === address))
-    return no('full', `You can name ${PROTOCOL_WATCH_MAX} people. Take one name away first.`);
+    return no('full', `You can save up to ${PROTOCOL_WATCH_MAX} names. Remove one first.`);
   return null;
 }
 
@@ -96,7 +96,7 @@ export function createNames({ api, userId, read, again }: NamesDeps) {
 
   async function write(address: string, name: string): Promise<{ ok: true } | Refused> {
     const start = list((one) => one.read());
-    if (!start) return no('unread', 'Your names can’t be read right now, so none can be changed.');
+    if (!start) return no('unread', 'Your saved names can’t be read or changed right now.');
     const why = name === '' ? null : wrong(name, address, start.value);
     if (why) return why;
     const { user } = start;

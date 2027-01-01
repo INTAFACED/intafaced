@@ -6,6 +6,7 @@ import { useSpeech } from '../../../speech/speech.ts';
 import { HouseIs, cash, useKnown, usePlug, type House } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { MoveCard, Review } from '../../glass/money-form.tsx';
+import { tellLine } from '../../pay/elsewhere.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
 import { CanSend, sendsNow } from './parts.tsx';
@@ -95,7 +96,16 @@ export function Flowing({
       </div>
       <div className="money in-sheet py-flow">
         <div className="m-form" hidden={!!over || flow.bare}>
-          <GlassPay key={flow.n} asked={flow.asked} address={() => house.open('home', 0, 'pay', { k: 'people' })} flows={take} />
+          <GlassPay
+            key={flow.n}
+            asked={flow.asked}
+            address={(one) => house.open('home', 0, 'pay', one ? { k: 'send', name: null, asset: 'USDC', ...one } : { k: 'people' })}
+            line={(text) => {
+              tellLine(text);
+              end();
+            }}
+            flows={take}
+          />
         </div>
         {over?.k === 'surepay' ? <GlassSurePay key={JSON.stringify(over.draft)} draft={over.draft} /> : null}
         {over?.k === 'paid' ? <GlassPaid key={over.id} id={over.id} /> : null}

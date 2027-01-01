@@ -66,7 +66,7 @@ export function AddMoney(): JSX.Element {
           </div>
         ))}
         {begin?.first ? null : again}
-        <Part name="You have it already" />
+        <Part name="Already hold dollars?" />
         <Row
           id="wallet"
           to={{ k: 'shift', from: 'wallet', to: 'trading' }}

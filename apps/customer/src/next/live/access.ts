@@ -597,7 +597,9 @@ export function createAccess(person: Person, wallet: Wallet) {
           saidFrozen = false;
           return ended(null);
         }
-        if (result.kind === 'rejected') return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
+        // A no to connecting the wallet for trading comes back without words. Nothing went to the exchange then.
+        if (result.kind === 'rejected' || (result.kind === 'unconnected' && result.detail === null))
+          return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
         if ('code' in result && result.code === NOT_WHAT_WAS_ASKED) return { refused: result.code, words: SAY['Not what was asked'] };
         if ('code' in result && result.code === 'trade.account_frozen_self') saidFrozen = true;
         const detail = 'message' in result ? result.message : (result.detail ?? '');

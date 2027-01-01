@@ -202,14 +202,14 @@ describe('a place that couldn’t be read', () => {
     blind = plug({ trading: unread });
 
   it.each([
-    ['how much bitcoin do I have', 'How much Bitcoin you own isn’t known now', 'You own 0.049 BTC, worth $2,450.00'],
+    ['how much bitcoin do I have', 'Your Bitcoin balance is unknown right now', 'You own 0.049 BTC, worth $2,450.00'],
     ['how much ethereum do I have', 'What could be read: 0.00091 ETH, worth $1.82', 'You own 0.92891 ETH, worth $1,857.82'],
     ['how much cash do i have', 'What could be read: $3.00 in dollars', 'You have $43.00 in dollars'],
     ['how much money do i have', 'What could be read: $4.82', 'You have $4,350.82'],
-    ['when did i buy btc', 'How much Bitcoin you own isn’t known now', 'When your BTC was bought isn’t known here'],
+    ['when did i buy btc', 'Your Bitcoin balance is unknown right now', 'When your BTC was bought isn’t known here'],
     [
       'how much did i make on btc',
-      'No BTC trade of yours is booked. How much of it you own isn’t known now',
+      'No BTC trade of yours is booked. Your balance of it is unknown right now',
       'You own 0.049 BTC, and no trade of it is booked',
     ],
     ['what if eth drops 20%', 'What that does to your ETH can’t be counted right now', 'If Ethereum falls 20%, you lose $371.56'],
@@ -242,14 +242,14 @@ describe('a place that couldn’t be read', () => {
     expect(title(one, 'how much eth do i have')).toMatch(/^What could be read: /);
     // the list of its coins didn't come: any coin could lie there
     expect(title(plug({ trading: trading(), wallet: [{ ...wallet[0]!, unread: [ANY_COINS] }] }), 'how much btc do i have')).toBe(
-      'How much Bitcoin you own isn’t known now',
+      'Your Bitcoin balance is unknown right now',
     );
   });
   it('says so where something is sold or ends by itself', () => {
     const forms = (p: Plug, line: string) => formsOf(p, line).map((x) => x.title);
-    expect(forms(blind, 'sell btc')).toEqual(['How much Bitcoin you have isn’t known now']);
-    expect(forms(blind, 'sell eth')).toEqual(['How much Ethereum you have isn’t known now']);
-    expect(forms(blind, 'stop btc 40000')).toEqual(['How much Bitcoin you have isn’t known now']);
+    expect(forms(blind, 'sell btc')).toEqual(['Your Bitcoin balance is unknown right now']);
+    expect(forms(blind, 'sell eth')).toEqual(['Your Ethereum balance is unknown right now']);
+    expect(forms(blind, 'stop btc 40000')).toEqual(['Your Bitcoin balance is unknown right now']);
     expect(forms(plug({ trading: trading() }), 'sell btc')).toEqual(['You have no Bitcoin to sell']);
     const spot = { ...BTC, id: 'BTC-USDC', kind: 'spot' as const, sizeStep: '0.001', minValue: '10' },
       line = ({ holdings, money, positions, account }: Plug) =>
@@ -1338,7 +1338,7 @@ it('answers about a person from completed payments and opens an unanswered one t
   const both = history(paid, waiting, { ...paid, nonce: '9', status: 'failed' });
   const answer = ask(both);
   expect(answer?.title).toBe('You sent Mara money once');
-  expect(answer?.lines[0]).toMatchObject({ words: 'We are finding out', text: '$24.00' });
+  expect(answer?.lines[0]).toMatchObject({ words: 'Unconfirmed', text: '$24.00' });
   expect(answer?.lines.map((line) => line.text)).toEqual(['$24.00', '$99.005']);
   expect(answer?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
   expect(ask(history(waiting))?.title).toContain('No confirmed payments');

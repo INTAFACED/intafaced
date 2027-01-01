@@ -60,8 +60,12 @@ export async function open({ kit, mailed }) {
     if (!r.ok) throw new Error(`${to}: ${r.status} ${await r.text()}`);
     return r.json();
   };
-  const ours = await until('the till’s window', async () => /@(webview_devtools_remote_\d+)/.exec(await till.shell('cat /proc/net/unix')));
-  const counter = await Page.open(await till.line(ours[1]), (url) => url.includes(HOST));
+  // Android's own apps have such windows too.
+  const ours = await until('the till’s window', async () => {
+    const window = `webview_devtools_remote_${await till.shell('pidof app.intafaced.till')}`;
+    return (await till.shell('cat /proc/net/unix')).includes(`@${window}`) && window;
+  });
+  const counter = await Page.open(await till.line(ours), (url) => url.includes(HOST));
   await signInOn(counter, shop, { code, to: '/my/till' });
   await counter.press('Choose a name');
   const name = `cafe_${shop.handle.slice(-8)}`;

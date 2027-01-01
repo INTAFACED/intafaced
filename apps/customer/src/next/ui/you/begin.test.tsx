@@ -89,7 +89,7 @@ it('says that it is reading, or why it can’t, and only then that there is no s
 // Catches: no way back for somebody who lost it all, or a page that doesn't say whose money it is.
 it('adds dollars or begins again with one amount, and says that it isn’t real money', async () => {
   const { part, press, type } = await show();
-  expect(document.body.textContent).toContain('It isn’t real money');
+  expect(document.body.textContent).toContain('isn’t real money');
   // with amounts hidden, what they have is covered and what they press is not
   expect(document.querySelector('.y-lead b')!.closest('[data-open]')).toBeNull();
   expect([...document.querySelectorAll('.press')].every((one) => one.closest('[data-open]'))).toBe(true);

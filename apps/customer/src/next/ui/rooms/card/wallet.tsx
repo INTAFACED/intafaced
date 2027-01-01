@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import type { CardPart, WalletCardView } from '../../../plug/rooms/card.ts';
+import { cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
 import { Plate } from './metal.tsx';
 import { goodMost } from './parts.tsx';
@@ -14,7 +15,17 @@ export function WalletChoice({ open }: { open?: (() => void) | undefined }) {
 }
 
 type PaneOf = ComponentType<{ className: string; label: string; children: ReactNode }>;
-export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; back(): void; Pane: PaneOf; phone?: boolean }) {
+export function WalletRoom({
+  engine,
+  back,
+  Pane,
+  phone,
+}: {
+  engine: CardPart;
+  back: (() => void) | undefined;
+  Pane: PaneOf;
+  phone?: boolean;
+}) {
   const wallet = engine.walletCard!;
   const [view, show] = useState<WalletCardView | null>(null);
   const [error, say] = useState('');
@@ -69,7 +80,7 @@ export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; ba
           <div className="cd-under">
             <div className="cd-can">
               <h2>{current.frozen ? 'Frozen' : 'Wallet card'}</h2>
-              <p className="rk-note">${current.spent} spent today · resets at midnight UTC</p>
+              <p className="rk-note">{cash(current.spent)} spent today · resets at midnight UTC</p>
             </div>
             <button
               type="button"
@@ -105,9 +116,11 @@ export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; ba
             {busy ? 'Waiting for your wallet' : view?.pending ? 'Waiting for confirmation' : 'Reading your card'}
           </p>
         ) : null}
-        <button type="button" className="m-copy" onClick={back}>
-          Spending cards
-        </button>
+        {back ? (
+          <button type="button" className="m-copy" onClick={back}>
+            Spending cards
+          </button>
+        ) : null}
       </Pane>
     </div>
   );
