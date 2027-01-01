@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Sign out', exact: true }).last().click();
-await page.waitForTimeout(5000);
-await t.snap('signedout');
-return (await page.locator('body').innerText()).slice(0,1200) + '\n' + (await kit.pressable(page)).toString().slice(0,800);
+await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+await page.waitForTimeout(2000);
+await t.snap('signin');
+return (await page.getByRole('dialog').last().innerText().catch(async()=>(await page.locator('body').innerText()).slice(0,800))) + '\n' + JSON.stringify(await page.getByRole('button').allInnerTexts().then(a=>a.slice(0,14))) + JSON.stringify(await page.locator('input:visible').evaluateAll(a=>a.map(i=>i.getAttribute('aria-label')||i.placeholder||i.type)));
