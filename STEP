@@ -1,14 +1,17 @@
-t = await open('phone'); const ph = t.page;
-await ph.evaluate(() => localStorage.removeItem('standin'));
-await ph.reload(); await ph.waitForTimeout(9000);
-const cut = async () => { const s = await ph.locator('body').innerText(); const i = s.indexOf('On this device'); return s.slice(i, s.indexOf('In the app', i)); };
-const before = await cut();
-const had = (await kit.phone()).length;
-await ph.getByRole('button', { name: /^Alerts on this device/ }).click();
-await ph.waitForTimeout(16000);
-if (await ph.getByRole('textbox', { name: /verification code/ }).count()) {
-  const code = (await kit.phone()).filter(m => m.kind === 'notify.channel.verify').at(-1).body.match(/\b\d{6}\b/)[0];
-  const box = ph.getByRole('textbox', { name: /verification code/ }); await box.fill(code); await box.press('Enter'); await ph.waitForTimeout(6000);
-}
-await t.snap('p-both');
-return { before, after: await cut(), newMessages: (await kit.phone()).length - had };
+const tp = await open('phone'); const ph = tp.page;
+await tp.snap('p-both2');
+const fills = async () => (await kit.phone()).filter(m => m.kind !== 'notify.channel.verify').map(m => [m.kind, m.title, m.body, m.quiet ?? null]);
+const before = (await fills()).length;
+const main = (await home?.length) || null;
+const laptop = await open('laptop').catch(() => null);
+const L = laptop ?? t;
+const done = await L.close('BTC', { half: true });
+await page.waitForTimeout(45000);
+const two = (await fills()).slice(before);
+await ph.getByRole('button', { name: /^Your other device/ }).click(); await ph.waitForTimeout(8000);
+await tp.snap('p-other-off');
+const s = await ph.locator('body').innerText(); const i = s.indexOf('On this device');
+const n = (await fills()).length;
+const done2 = await L.close('BTC');
+await page.waitForTimeout(45000);
+return { done, both: two, page: s.slice(i - 300, s.indexOf('In the app', i)), done2, afterOff: (await fills()).slice(n) };
