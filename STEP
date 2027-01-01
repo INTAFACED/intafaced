@@ -1,0 +1,6 @@
+const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
+await page.goto(kit.PUBLIC+'/my/pay'); await t.settle(); await t.snap('pay-room'); print(await kit.pressable(page));
+await page.goto(kit.PUBLIC+'/my/card'); await t.settle(); await t.snap('card-room'); print(await kit.pressable(page));
+await page.goto(kit.PUBLIC+'/my/payday'); await t.settle(); await t.snap('payday-room'); print(page.url(), await kit.pressable(page));
+await page.goto(kit.PUBLIC+'/my/get-paid'); await t.settle(); await t.snap('get-paid'); print(await kit.pressable(page));
+await page.goto(kit.PUBLIC+'/money'); await t.settle(); await t.snap('money'); print(await kit.pressable(page));
