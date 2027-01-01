@@ -1,10 +1,5 @@
 const o=[];
-await page.keyboard.press('Escape');
-try{ await globalThis.b.close('ETH'); }catch(e){o.push('b '+e.message.slice(0,200))}
-try{ o.push(JSON.stringify(await t.close('ETH', { half: true }))); }catch(e){o.push(e.message.slice(0,300))}
-try{ o.push(JSON.stringify(await t.close('ETH'))); }catch(e){o.push(e.message.slice(0,300))}
-try{ o.push(JSON.stringify(await t.close('BTC'))); }catch(e){o.push(e.message.slice(0,300))}
-await page.getByRole('button',{name:'Done'}).first().click({timeout:2000}).catch(()=>{});
-await t.go('/activity'); await page.waitForTimeout(3000); await t.both('/activity');
-o.push((await page.locator('main').innerText()).slice(0,2500));
+await page.keyboard.press('Escape'); await t.draws(20);
+await t.go('/activity'); await page.waitForTimeout(2000); await t.both('/activity');
+o.push((await page.locator('body').innerText()).slice(0,2500));
 return o.join('\n---\n');
