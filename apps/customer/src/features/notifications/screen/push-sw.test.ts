@@ -23,6 +23,28 @@ function press(href: unknown, nested = false): string {
   return opened[0]!;
 }
 
+describe('a message that comes late', () => {
+  const body = (at: unknown): string => {
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const shown: { body: string }[] = [];
+    const self = {
+      location: { origin: ORIGIN },
+      addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
+      registration: { showNotification: (_title: string, options: { body: string }) => shown.push(options) },
+    };
+    runInNewContext(source, { self, URL });
+    handlers.push!({ data: { json: () => ({ title: 'SOL', body: 'SOL has no stop.', at }) }, waitUntil: () => {} });
+    return shown[0]!.body;
+  };
+  // Catches: "4% from a forced close" on a phone that was off all night, as if it were so now.
+  it('says when it happened, and nothing of it when it comes at once or brings no time', () => {
+    for (const at of [Date.now() - 20_000, undefined, 'x', null]) expect(body(at)).toBe('SOL has no stop.');
+    const then = new Date(Date.now() - 2 * 86_400_000);
+    expect(body(then.getTime())).toMatch(/^.*\d{1,2}[:.]\d{2}.* · SOL has no stop\.$/);
+    expect(body(then.getTime())).toContain(String(then.getDate()));
+  });
+});
+
 describe('the push worker opens only this site', () => {
   it('opens the notice room and stop deep-link on this site', () => {
     expect(press('/notice/n-1?x=1#top')).toBe(`${ORIGIN}/notice/n-1?x=1#top`);
@@ -197,7 +219,7 @@ describe('the push worker opens only this site', () => {
     expect(await say('shown', fill, { userAgent: chrome, focused: true })).toEqual([]);
     expect(await say('shown', fill, { userAgent: chrome, focused: false })).toHaveLength(1);
     expect(await say('shown', fill, { userAgent: 'iPhone Safari', focused: true })).toHaveLength(1);
-    const danger = { title: 'BTC has no auto-sell', body: 'b', href: '/trade/futures?symbol=BTC-PERP&stop=1' };
+    const danger = { title: 'BTC has no stop loss', body: 'b', href: '/trade/futures?symbol=BTC-PERP&stop=1' };
     // A forced close that gets near after a missing stop rings too, so the two never share a name.
     for (const tag of ['unprotected', 'forced'])
       expect(await say('shown', { ...danger, tag }, { userAgent: chrome, focused: true })).toEqual([

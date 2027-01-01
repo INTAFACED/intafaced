@@ -40,6 +40,7 @@ import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
+import { inPlaceOf } from './stops-by-key.js';
 import {
   assertTradingLevel,
   type PreparedAnswer,
@@ -906,6 +907,11 @@ export class VenueProtections implements AgentUse {
       );
     }
 
+    // The door asks this of each step as well. Asked first, nothing is made ready for a key that would only be refused halfway.
+    const isCloser = ({ order: { trigger } }: (typeof resting)[number]): boolean =>
+      trigger != null && (side === 'sell' ? compare(trigger.price, be.price) > 0 : compare(trigger.price, be.price) < 0);
+    onlyThePersonLoosens(principal, resting.some(isCloser));
+
     const steps: BreakevenAnswer['steps'][number][] = [];
     const replaces = resting.flatMap(({ cloid, key }) => (cloid === null || key === null || cloid === keep?.cloid ? [] : [{ cloid, key }]));
     for (const { cloid, key } of keep ? replaces : []) {
@@ -1040,7 +1046,7 @@ export class VenueProtections implements AgentUse {
       );
       // A part may have closed since it was placed. The new one is for no more than is open: a venue may refuse more.
       const amount = held && compare(held.size, order.remaining) < 0 ? held.size : order.remaining;
-      const movesOf = (id: string) => `trigger-move:${account.owner}:${id}:`;
+      const movesOf = (id: string) => inPlaceOf(account.owner, id);
       const base = `${movesOf(cloid)}${at}${amount === order.remaining ? '' : `:${formatAmount(amount)}`}`;
       const newKey = await this.unendedKey(venue, account, { base, keys, resting });
       const halves = resting.flatMap((o) => {

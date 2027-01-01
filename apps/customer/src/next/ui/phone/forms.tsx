@@ -568,9 +568,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = body.current?.querySelector<HTMLInputElement>(
-        '[aria-label="Auto-sell, a price"], [aria-label="Auto-close, a price"], [aria-label="Stop, a price"]',
-      );
+      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop loss, a price"], [aria-label="Stop, a price"]');
       input?.focus();
       input?.select();
     });
@@ -1065,8 +1063,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   stopAt !== 'none'
                     ? `If the ${stopNoun(side)} fires, ${far(stopAt, from)}`
                     : end
-                      ? `Without an ${stopNoun(side)}, at its liquidation`
-                      : `Without an ${stopNoun(side)}`
+                      ? `Without a ${stopNoun(side)}, at its liquidation`
+                      : `Without a ${stopNoun(side)}`
                 }
                 warn={stopAt === 'none'}
               >
@@ -1163,9 +1161,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             <>
               {stopAt === 'none' ? (
                 end ? (
-                  `Without an ${stopNoun(side)} ${makes(end)} or more at its liquidation`
+                  `Without a ${stopNoun(side)} ${makes(end)} or more at its liquidation`
                 ) : all ? (
-                  `Without an ${stopNoun(side)} all of ${cash(all)} can go`
+                  `Without a ${stopNoun(side)} all of ${cash(all)} can go`
                 ) : null
               ) : s ? (
                 <>
@@ -2062,7 +2060,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   return (
     <>
       <div className="sh-body">
-        {top('Tell me at a price')}
+        {top('Set price alert')}
         {m && bells && !door ? <Chips of={KINDS} on={kind} set={choose} /> : null}
         <label className={`f-amount${bad ? ' wrong' : ''}`}>
           <span>When it reaches</span>
@@ -2212,7 +2210,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
           <Fact name="It brings, fees included">
             {v?.earns ? <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span> : '–'}
           </Fact>
-          <Fact name="Price you get">{v?.price ? priced(m, v.price) : '–'}</Fact>
+          <Fact name="Est. fill">{v?.price ? priced(m, v.price) : '–'}</Fact>
           <Fact name="Worth">{v?.value ? cash(v.value) : '–'}</Fact>
           {v?.exits?.stop ? (
             <Fact name={`What is left, at its stop ${priced(m, v.exits.stop)}${aheadAt(v, 'stop') ? ', from now' : ''}`}>
@@ -2383,6 +2381,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
         <BecauseOf of={kept} few={2} />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
+        <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {isDip ? (
           <div className="ph-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
@@ -2530,6 +2529,7 @@ export function SendForm({
         </label>
         <MoneyFacts v={v} usd={usd} asset={asset} from={from} to={null} />
         <Say of={bad} />
+        <Say of={v?.keeps ? { words: v.keeps, weight: 'calm' } : undefined} />
         {/* each danger comes as a warning too, and the first of them stands above */}
         {way?.dangers
           .filter((d) => d !== bad?.words)

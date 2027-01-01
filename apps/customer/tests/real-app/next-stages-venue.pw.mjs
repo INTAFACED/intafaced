@@ -213,7 +213,7 @@ test('J-derivatives-03 a late limit fill is protected and its isolated target cl
   await ticketLeverage(page, '5');
   await accept(theTrade(page));
   const receipt = page.locator('dialog.review');
-  await expect(receipt).toContainText('Limit order placed', wait);
+  await expect(receipt).toContainText('Order placed · Waiting to fill', wait);
   await expect(receipt).toContainText('Awaiting fill', wait);
   const initial = await orders();
   expect(initial).toHaveLength(3);
@@ -224,7 +224,7 @@ test('J-derivatives-03 a late limit fill is protected and its isolated target cl
   try {
     await move('2950');
     await expect.poll(positions, wait).toMatchObject([{ symbol: market, marginMode: 'isolated', side: 'long', size: '0.1' }]);
-    await expect(receipt).toContainText('Trade filled', wait);
+    await expect(receipt).toContainText('Order filled', wait);
     await expect(receipt).toContainText('Active', wait);
     await move('3250', true);
     await expect.poll(positions, wait).toEqual([]);

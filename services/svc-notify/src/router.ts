@@ -432,7 +432,15 @@ export function createNotifyRouter(
           return targets.flatMap((t) =>
             t.channel === 'inapp'
               ? []
-              : [{ channel: t.channel, address: t.address, locale: t.locale, verifiedAt: t.verifiedAt?.toISOString() ?? null }],
+              : [
+                  {
+                    channel: t.channel,
+                    address: t.address,
+                    locale: t.locale,
+                    verifiedAt: t.verifiedAt?.toISOString() ?? null,
+                    ...(t.devices ? { devices: [...t.devices] } : {}),
+                  },
+                ],
           );
         },
         notifyRefusal,
@@ -470,7 +478,7 @@ export function createNotifyRouter(
 
       removeTarget: mountRecord(
         NOTIFY_REMOVE_TARGET,
-        async ({ ctx, input }) => ({ removed: await notify.removeTarget(ctx.principal.userId, input.channel) }),
+        async ({ ctx, input }) => ({ removed: await notify.removeTarget(ctx.principal.userId, input.channel, input.device) }),
         notifyRefusal,
       ),
 

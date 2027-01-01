@@ -72,7 +72,7 @@ describe('a stop that follows the price', () => {
     const tab = x.tab({ depth: () => ({ bids: [], asks: [{ price: '50001', size: '1' }] }) });
     for (const atReach of [{ atReach: false }, { atReach: true }, {}]) {
       const made = await reviewed(tab, buy({ trail: TWO, size: { in: 'risk', amount: '50', ...atReach } }));
-      expect(made.words).toContain('Auto-sell from 49,000');
+      expect(made.words).toContain('Stop loss from 49,000');
       expect(made.words).toContain('It follows 2% behind the highest price BTC reaches');
     }
   });
@@ -85,7 +85,7 @@ describe('a stop that follows the price', () => {
     const more = buy({ stop: 'none', cover: 'as meant', size: { in: 'base', amount: '0.1' } });
     const made = await reviewed(tab, more);
     expect(made.preview.cover).toMatchObject({ taken: true, trail: TWO, stop: '50960' });
-    expect(made.words).toContain('The added 0.1 BTC gets an auto-sell of its own from 50,960');
+    expect(made.words).toContain('The added 0.1 BTC gets a stop loss of its own from 50,960');
     expect(made.words).toContain('It follows 2% behind the highest price BTC reaches');
     expect(await press(tab, more)).toMatchObject({ result: 'accepted' });
     x.priceTo(BTC, '55000');
@@ -97,7 +97,7 @@ describe('a stop that follows the price', () => {
     );
     const written = await reviewed(tab, { ...more, stop: '53900' } as Draft);
     expect(written.preview.cover).toMatchObject({ taken: true, still: true, stop: '53900' });
-    expect(written.words).toContain('That auto-sell stays there; only the one you have follows the price.');
+    expect(written.words).toContain('That stop loss stays there; only the one you have follows the price.');
     const rungs = await reviewed(tab, {
       do: 'ladder',
       market: BTC,
@@ -110,7 +110,7 @@ describe('a stop that follows the price', () => {
       target: 'none',
       cover: 'as meant',
     });
-    expect(rungs.words).toContain('That auto-sell stays there; only the one you have follows the price.');
+    expect(rungs.words).toContain('That stop loss stays there; only the one you have follows the price.');
     x.priceTo(BTC, '53900');
     expect(x.held(BTC)).toBe('0');
   });
@@ -120,7 +120,7 @@ describe('a stop that follows the price', () => {
     await press(tab, buy());
     const [old] = stops();
     const made = await reviewed(tab, follow(TWO));
-    expect(made.words).toContain('After that the auto-sell at 48,000 is cancelled.');
+    expect(made.words).toContain('After that the stop loss at 48,000 is cancelled.');
     expect(made.preview).toMatchObject({ trail: TWO, exits: { stop: '49000' }, stood: { stop: '48000' } });
     expect(await press(tab, follow(TWO))).toMatchObject({ result: 'accepted' });
     expect(stops()).toMatchObject([{ trigger: { price: '49000', trail: { retracement: '2' } } }]);
@@ -156,7 +156,7 @@ describe('a stop that follows the price', () => {
     expect(stops()).toEqual([]);
   });
 
-  // Catches: "the auto-sells at 49,000 and 49,000 are cancelled", and nothing about what the person gives up with them.
+  // Catches: "the stop losses at 49,000 and 49,000 are cancelled", and nothing about what the person gives up with them.
   it('says that it ends following when a fixed price takes the place of several at one price', async () => {
     const { tab, stops } = world();
     await press(tab, buy({ trail: TWO }));
@@ -164,7 +164,7 @@ describe('a stop that follows the price', () => {
     expect(stops()).toHaveLength(2);
     const still: Draft = { do: 'protect', market: BTC, stop: '48500', target: 'keep' };
     expect((await reviewed(tab, still)).words).toBe(
-      'Set the auto-sell of your BTC long at a mark price of 48,500, for all of it. Your auto-sell no longer follows the price. After that the auto-sells at 49,000 are cancelled.',
+      'Set the stop loss of your BTC long at a mark price of 48,500, for all of it. Your stop loss no longer follows the price. After that the stop losses at 49,000 are cancelled.',
     );
     expect(await press(tab, still)).toMatchObject({ result: 'accepted' });
     expect(stops()).toMatchObject([{ amount: '0.8', trigger: { price: '48500' } }]);

@@ -72,8 +72,8 @@ export function observePress() {
         if (path !== '/money') return [true, false];
         const room = phone ? document.body : first('.money');
         const words = text(room);
+        if (phone) return [true, /You can spend \$[\d,]+/.test(words) && !/Reading what trading can add/.test(words)];
         if (!room || !/Can leave now \$[\d,]+/.test(words) || !/behind your trades/i.test(words)) return [true, false];
-        if (phone) return [true, true];
         // The totals can stand behind a transition while the form is still opening.
         const tabs = [...room.querySelectorAll('.m-hand button[role=tab]')].filter(visible);
         return [
@@ -118,7 +118,7 @@ export function observePress() {
       const typed = typing && search.value === queries[name];
       if (!typed) return [false, false];
       const words = text(document.body);
-      if (name === 'a question') return [true, /auto-sells would cost/.test(words) && /from its entry/i.test(words)];
+      if (name === 'a question') return [true, /stop losses would cost/.test(words) && /from its entry/i.test(words)];
       if (name === 'Clear Search') return [true, /Buy a coin/.test(text(first('.fline')))];
       if (desk) return [true, /S crypto future/.test(text(first('.cmdPanel')))];
       return [
