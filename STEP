@@ -1,6 +1,6 @@
 const p = t.page;
-await p.reload(); await p.waitForTimeout(3000);
-const close = p.getByRole('button', { name: 'Close today now' });
-if (await close.count()) { await close.click(); await p.waitForTimeout(15000); }
-await t.snap('leader-3-paid');
-print((await p.locator('body').innerText()).slice(0, 1500));
+print((await p.locator('main').first().innerText()).slice(0, 500));
+await p.getByText('Close today now').first().click();
+for (let i = 0; i < 20; i++) { await p.waitForTimeout(2000); const s = (await p.locator('main').first().innerText()).slice(0, 260).replace(/\n/g, ' · '); if (i % 4 === 0) print(s); if (/Matched/.test(await p.locator('body').innerText())) break; }
+await t.snap('leader-4-paid');
+print((await p.locator('body').innerText()).match(/Is it really paid\?[\s\S]{0,700}/)?.[0]);
