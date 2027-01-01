@@ -26,7 +26,10 @@ const send = async (amount, shot) => {
   return true;
 };
 return { p, text, names, seen, send }; };
-const { p, text, seen, send } = mk(t);
-if (await send('60', 'w-60')) { await kit.wait(1500); await t.snap('w-60-just'); print('JUST', (await text()).split('Month by month')[1].slice(0, 700)); await kit.wait(7000); await t.snap('w-60-after'); print('AFTER', (await text()).split('Month by month')[1].slice(0, 700)); }
-print(seen.join('; '));
-await t.go('/money'); await kit.wait(2500); print('MOVED', (await text()).split('What moved lately')[1]?.slice(0, 500)); await t.snap('w-money');
+const { p, text, names, seen, send } = mk(t);
+const room = async () => { await t.go('/'); await vis(p.getByText('Everything you can do')).click(); await kit.wait(1500); await vis(p.getByText('What can leave')).click(); await kit.wait(3000); };
+await room(); const say = async () => (await text()).replace(/^.*?What can leave/, 'What can leave').slice(0, 900);
+print('LIMITS', await say()); await t.snap('w-limits');
+await t.go('/money'); await kit.wait(1500); await vis(p.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(1500);
+const n = p.getByRole('button', { name: 'Pay by name', exact: true }).filter({ visible: true }); if (await n.count()) await n.first().click(); await kit.wait(2500);
+print('BY NAME', (await text()).split('Save it as a file')[1]?.slice(0, 900)); await t.snap('w-by-name');
