@@ -162,6 +162,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         : null;
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
     if (!LETTERS.test(text)) return text;
+    // A figure ends where its sentence ends.
+    if (/^[\d$][\d.,]*\. \p{Lu}/u.test(text)) return null;
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
   const look = (text: string): string | null => {
@@ -205,7 +207,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     ] as const) {
       const parts = text.split(cut);
       if (parts.length < 2) continue;
-      const all = parts.map((part) => (LETTERS.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) ? null : part)) : part));
+      const all = parts.map((part) =>
+        LETTERS.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) || PRONOUN.test(part) ? null : part)) : part,
+      );
       if (all.every((part) => part !== null) && all.some((part, i) => part !== parts[i])) return all.join(glue);
     }
     if (text.endsWith(':')) {
