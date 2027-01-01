@@ -1,6 +1,6 @@
-for (const where of ['/my/pay', '/my/pay/shop']) {
-  await page.goto('https://app.local-test.invalid' + where);
-  await page.waitForTimeout(3500);
-  print(page.url() + '\n' + (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 1800));
-}
-await t.snap('pay-room4');
+await page.goto('https://app.local-test.invalid/my/pay/shop');
+await page.waitForTimeout(2500);
+await page.getByPlaceholder('000201…').fill('00020101021151440014ID.CO.QRIS.WWW0215ID00000000000020303UMI5204581453033605802ID5920Simulated Warung Dua6004Ubud63042934');
+await page.waitForTimeout(4000);
+print(page.url() + '\n' + (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 1200));
+await t.snap('shop');
