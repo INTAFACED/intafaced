@@ -1,4 +1,7 @@
-await page.getByText('Backtest an idea', { exact: true }).click();
-await t.draws(60);
-await t.snap('lab');
-return (await page.locator('body').innerText()).slice(0,4500);
+await page.getByText('Buy the breakout', { exact: true }).click().catch(()=>{});
+const box = page.locator('textarea').first();
+await box.fill('Buy SOL on the 1 minute chart when the 2 EMA crosses above the 3 EMA, sell when it crosses back below, stop at 2%');
+await page.getByRole('button', { name: 'Review strategy' }).click();
+await t.draws(90);
+await t.snap('review');
+return (await page.locator('main, body').first().innerText()).slice(0,3000) + '\n---\n' + (await page.getByRole('button').allInnerTexts()).join(' | ');
