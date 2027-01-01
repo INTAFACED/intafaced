@@ -1,3 +1,2 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin;
-await pg.goto(base+'/my/card'); await t.draws(90); await s(10000); await t.draws(30);
-await t.snap('card-bought'); print((await pg.locator('main').last().innerText()).slice(0,1200)); print((await kit.pressable(pg)).slice(-700));
+await pg.goto(base+'/my/card/new/shop'); await t.draws(90); await s(9000); await t.draws(30); print(pg.url()); print((await pg.locator('main').last().innerText()).slice(0,900)); print((await kit.pressable(pg)).slice(-600));
