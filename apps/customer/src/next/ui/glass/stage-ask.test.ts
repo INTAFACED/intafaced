@@ -5,6 +5,7 @@ import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, MoneyPreview, Somebody, Way } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
+import { bringManual, manual } from '../../base/manual.ts';
 import { understood } from './asked.tsx';
 import { asksMuch, fills } from '../phone/opens.ts';
 import { dealNamed, formsOf, lastNamed } from './stage-ask.ts';
@@ -901,4 +902,15 @@ it('reads no market for an empty line', () => {
   expect(read).not.toHaveBeenCalled();
   expect(lastNamed(here, 'my last BTC trade')?.symbol).toBe('BTC');
   expect(read).toHaveBeenCalled();
+});
+
+// Catches: "sell at a counter" answered with "I don’t know “counter”" above the page that has that very name.
+it('takes the words of a page of the manual for no coin nobody knows', async () => {
+  await bringManual();
+  const wrong = manual
+    .heads()
+    .flatMap(({ title, asked }) => [title, ...asked])
+    .filter((words) => formsOf(plug([]), words).some(({ title }) => title.startsWith('I don’t know')));
+  expect(wrong).toEqual([]);
+  expect(formsOf(plug([]), 'sell acorn')[0]?.title).toBe('I don’t know “acorn”');
 });

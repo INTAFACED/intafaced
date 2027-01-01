@@ -29,6 +29,8 @@ export interface DayOptions {
   readonly live?: (line: string) => void;
   /** How bad the network is. `any`: by the seed, never worse than on a usual day. */
   readonly network?: 'any' | 'calm' | 'ordinary' | 'rare';
+  /** One of the scenes of a part, in place of the random steps. Nothing goes wrong in it but what it does itself. */
+  readonly scene?: string | undefined;
   /** More than the four of an ordinary day. */
   readonly people?: number;
   /** So many days in a row, each with `steps` of its own. In the evening nothing goes wrong, and the night is a day long. */

@@ -870,10 +870,12 @@ export class GetPaid implements Part {
         book.say(
           `${who.key} signed ${names}: ${heard.is === 'no' ? heard.code : heard.is}${heard.is === 'yes' && !isAgreed ? ', and waits' : ''}`,
         );
+        // Another press may have said meanwhile that they want it now. Then this yes is right as well.
+        const still = wereKept.find((d) => this.kept.has(d));
         book.must(
           '5 off',
-          !isAgreed || wereKept.length === 0,
-          () => `${wereKept[0]?.name} was kept back in a freeze, and got a yes from somebody who hadn't said that they want it now`,
+          !isAgreed || still === undefined,
+          () => `${still?.name} was kept back in a freeze, and got a yes from somebody who hadn't said that they want it now`,
         );
         if (heard.is === 'yes') agreed?.();
         if (!isAgreed || fresh.length === 0) return;

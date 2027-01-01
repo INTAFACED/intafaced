@@ -102,10 +102,17 @@ export class Savings {
     const isIn = (seen: call.Overview) => toUnits(seen.savings?.worth ?? '0') > 0n && !seen.moves.some((one) => one.state === 'sending');
     await this.look(who, 'it to be in', isIn);
   }
-  /** A part of what is lent out is lost for good, and the pool says so. */
+  /**
+   * A part of what is lent out is lost for good, and the pool says so. What savings are worth falls as well when they fill up the wallet, so what came out
+   * and went in is taken off. A move may round by the last millionth, and a loss is more than a cent.
+   */
   async loses(who: Human): Promise<void> {
-    const before = await this.has(who);
+    const gains = async () => {
+      const { savings } = await this.look(who, 'their books to agree with the pool', (seen) => typeof seen.savings?.earned === 'string');
+      return toUnits(savings?.worth ?? '0') + toUnits(savings?.takenOut ?? '0') - toUnits(savings?.putIn ?? '0');
+    };
+    const before = await gains();
     await this.w.ok(who, call.SAVINGS_TRY, { by: this.url, body: { what: 'loss' } });
-    await until('the loss to be there', () => this.has(who), { good: (now) => now.worth < before.worth });
+    await until('the loss to be there', gains, { good: (now) => now < before - toUnits('0.01') });
   }
 }

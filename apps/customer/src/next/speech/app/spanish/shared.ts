@@ -316,6 +316,7 @@ export default {
   'Waiting for a fresh balance': 'Esperando un saldo actualizado',
   'Balance unavailable': 'Saldo no disponible',
   'You have {many} {asset}': 'Tienes {many} {asset}',
+  'You have {many} {asset}, {many2} free to sell': 'Tienes {many} {asset}, {many2} libres para vender',
   'What that can cost isn’t known right now': 'Ahora no se sabe cuánto puede costar',
   'It stays where it is until then': 'Hasta entonces se queda donde está',
   'Stop entry, {side} {many}': 'Entrada stop, {side} {many}',
@@ -791,6 +792,7 @@ export default {
   'What a trade made counts everything it paid since its first day, also before this one.':
     'Lo que ganó una operación cuenta todo lo que pagó desde su primer día, también antes de esta.',
   '{b} hit its {stopNoun}': '{b} tocó su {stopNoun}',
+  '{b} liquidated': '{b} liquidado',
   '{place}, the coin itself': '{place}, la moneda misma',
   'Enter code': 'Escribir el código',
   'Look at it': 'Mirarlo',
@@ -2670,6 +2672,8 @@ export default {
     'Terminan todas las claves. No aceptamos órdenes de ningún dispositivo, salvo para cerrar una operación o cancelar una orden. Los permisos de tu billetera siguen hasta que los revoques.',
   'INTAFACED places no orders for you. Only a stop loss on a coin set or moved more than a day ago stays active. It sells that coin into your trading account.':
     'INTAFACED no envía órdenes por ti. Solo sigue activo un stop loss de una moneda puesto o movido hace más de un día. Vende esa moneda y el dinero va a tu cuenta de trading.',
+  'Copies and ideas that trade for you stop for good. What they hold stays open, with the stop loss it has.':
+    'Las copias y las ideas que operan por ti se detienen para siempre. Lo que tienen sigue abierto, con el stop loss que tiene.',
   'You have no passkey or authenticator. Without one, only Support can unfreeze your account.':
     'No tienes llave de acceso ni app de autenticación. Sin una de ellas, solo Soporte puede descongelar tu cuenta.',
   'Without it, your email or password alone is enough to sign in.':

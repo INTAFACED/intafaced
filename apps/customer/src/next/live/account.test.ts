@@ -434,7 +434,12 @@ it('exposes distinct venue order references on open orders and translates cancel
     1000,
   );
   expect(sameId.venueId).toBeUndefined();
-  const [past] = endedOrder(waitingOrder({ symbol: 'SOL-PERP', side: 'buy', status: 'canceled', cancelReason: 'entry_ended' }), 2000);
+  const gone = { placedAt: new Date(2000).toISOString(), endedAt: new Date(9000).toISOString() };
+  const [past] = endedOrder({
+    order: waitingOrder({ symbol: 'SOL-PERP', side: 'buy', status: 'canceled', cancelReason: 'entry_ended' }),
+    ...gone,
+  });
+  expect(past).toMatchObject({ at: 2000, endedAt: 9000 });
   expect(past).toMatchObject({ ended: 'cancelled', words: 'entry_ended', why: 'its entry ended before it filled' });
   expect(endOf(past!).why).toBe('its entry ended before it filled');
 });

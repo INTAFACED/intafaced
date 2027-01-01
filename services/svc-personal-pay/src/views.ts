@@ -8,6 +8,7 @@ import { goingFrom, heldBy, lies } from './held.js';
 import { sumOf, toAmount } from './money.js';
 import { otherPerson } from './people.js';
 import {
+  collectedHere,
   FEE,
   isHeld,
   linkRowId,
@@ -331,7 +332,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
       sql,
       wallet === null
         ? sql`l.owner = ${me} AND ${isMeant(sql, 'l')}`
-        : sql`(l.owner = ${me} AND ${isMeant(sql, 'l')}) OR coalesce(l.seen_to, l.collect_to) = ${wallet}`,
+        : sql`(l.owner = ${me} AND ${isMeant(sql, 'l')}) OR (${collectedHere(sql)} AND l.collect_to = ${wallet})`,
     );
   const [paid, theirs, bills, repeats, linked, left, frozen] = await Promise.all([
     payments(),

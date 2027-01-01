@@ -2,7 +2,7 @@
  * A filled account's dollars outside the exchange. The beta's TEST chain and its TEST partner forget everything when they start again, each
  * on its own, so the beta's own loop calls `keepFilled`: it writes down what lies in the wallet and in Spending, and puts exactly that back.
  * Money that moved between the two since the last look is found again on the chain and in the bank's list, so no move is lost or made twice.
- * Only a new chain takes both back to the last look. Whom it keeps stands in the stack's own folder.
+ * Only a new chain takes both back to the last look, with what its own list brings after that. Whom it keeps stands in the stack's own folder.
  */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -247,8 +247,9 @@ export async function keepFilled({ state, bank, partner, forgotten = async () =>
           await fill(chain, list, wallet, kept);
           await chain.setGas(wallet, BigInt(kept.gas) < LITTLE_GAS ? GAS : BigInt(kept.gas));
           await chain.setGas(markOf(wallet), 1n);
-          // nothing was paid in on this chain yet, and what left after the last look came back with it
-          Object.assign(kept, { lies: true, paid: '0', sent: undefined, since: undefined });
+          // Nothing was paid in on this chain yet. What the bank has sent home since the last look stands on the chain's list, which has brought it into the
+          // wallet, so `sent` stays and it doesn't come back to Spending as well.
+          Object.assign(kept, { lies: true, paid: '0', since: undefined });
           log(`filled account ${i + 1}: its wallet holds on the new TEST chain what it held before`);
         }
         const door = kept.user && call ? { call, pause } : null;

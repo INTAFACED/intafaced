@@ -56,6 +56,12 @@ export interface RealCoin {
   readonly total: Amount;
 }
 
+/** What an account lent at the exchange less what it owes there, of one token. Below zero: it owes more. */
+export interface RealLoan {
+  readonly token: number;
+  readonly total: Amount;
+}
+
 export interface RealOrder {
   readonly id: string;
   /** A coin itself is traded in a pair, whose name `RealCoins.pairs` knows. */

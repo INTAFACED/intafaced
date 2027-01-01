@@ -125,6 +125,7 @@ export function accountOf(
     network,
     chainId,
     now: ms(view.now),
+    ...(view.block === undefined ? {} : { block: view.block }),
     key: same(state.owner, mine.wallet)
       ? 'wallet'
       : same(state.owner, mine.key)
@@ -247,7 +248,7 @@ function deedOf(one: ProtectedAccountAsk | ProtectedAccountChange, coins: Coins,
   }
 }
 function happenedOf(one: ProtectedAccountChange, deed: (of: ProtectedAccountAsk | ProtectedAccountChange) => Deed): Happened {
-  const when = { at: one.at * 1000, tx: one.tx };
+  const when = { at: one.at * 1000, tx: one.tx, ...(one.block === undefined ? {} : { block: one.block }) };
   switch (one.what) {
     case 'made':
       return { what: 'made', who: one.owner, ...when };
