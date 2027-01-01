@@ -1,3 +1,3 @@
-await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(3000); await t.draws(30);
-await t.snap('l-account');
-return (await kit.pressable(page));
+await page.getByRole('button', { name: /^Freeze everything/ }).click(); await page.waitForTimeout(3000); await t.draws(30);
+await t.snap('l-freeze');
+return { c: await kit.pressable(page), body: (await page.locator('body').innerText()).slice(-900) };
