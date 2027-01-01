@@ -1,6 +1,5 @@
 const box = page.getByLabel('Product and price');
-for (const line of ['2 a week coaching 50','Signals 2027 tier 2','Art -30','Logo 95 dollars canadian']) {
-  await box.fill(line); await page.waitForTimeout(1200);
-  const s=await page.locator('body').innerText(); const a=s.indexOf('What are you selling?'); print('>>',line,'=>', s.slice(a, s.indexOf('Anyone with the link')>a? s.indexOf('Anyone with the link') : a+500).replace(/\n/g,' / ').slice(0,420));
-}
-await box.fill('2 a week coaching 50'); await page.waitForTimeout(1200); await t.snap('l-gp-which');
+await box.fill('Art print 12'); await page.waitForTimeout(1200);
+await page.getByRole('button',{name:/^Create link/}).click(); await page.waitForTimeout(8000); await t.snap('l-gp-link');
+let s=await page.locator('body').innerText(); let a=s.indexOf('Activity')+8; print(s.slice(a,a+900));
+print(await page.evaluate(()=>[...document.querySelectorAll('button,a')].map(b=>b.innerText.trim().replace(/\n/g,' ')+(b.disabled?'(off)':'')).filter(Boolean).join(' | ').slice(0,700)));
