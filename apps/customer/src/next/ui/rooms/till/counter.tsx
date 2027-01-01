@@ -40,7 +40,7 @@ export function Counter({ engine, at, to, door, plug, typing }: CounterProps): J
       ) : at === '' && me && isGiven(me) && !later ? (
         <NameFirst handle={me.handle} later={() => wait(true)} />
       ) : at === '' ? (
-        <Start sales={sales} to={to} typing={typing} plug={plug} />
+        <Start sales={sales} to={to} typing={typing} plug={plug} opens={!!engine.shop} />
       ) : !code ? (
         <p>{say('This isn’t a shop link.')}</p>
       ) : path?.[1] === 'pay' ? (
@@ -72,7 +72,8 @@ function NameFirst({ handle, later }: { handle: string; later(): void }): JSX.El
   );
 }
 
-type StartProps = Pick<TillPart, 'sales'> & Pick<CounterProps, 'to' | 'typing' | 'plug'>;
+type StartProps = Pick<TillPart, 'sales'> &
+  Pick<CounterProps, 'to' | 'typing' | 'plug'> & { /** They could open a shop with cashiers. */ opens: boolean };
 /** The one amount that it means. Null: it means none, or two. */
 export function price(typed: string, lang: Lang = 'en'): string | null {
   const read = readDollars(typed, lang);
@@ -97,7 +98,7 @@ function ToShop(): JSX.Element | null {
     </button>
   ) : null;
 }
-function Start({ sales, to, typing, plug }: StartProps): JSX.Element {
+function Start({ sales, to, typing, plug, opens }: StartProps): JSX.Element {
   const hasShop = useKnown(plug.more?.rooms)?.some((one) => one.name === 'shop'),
     [opened] = useState(Date.now),
     [typed, type] = useState(''),
@@ -174,6 +175,11 @@ function Start({ sales, to, typing, plug }: StartProps): JSX.Element {
           {busy ? say('Making code…') : amount ? say('Show code for {amount}', { amount: money(cash(amount)) }) : say('Show code')}
         </button>
       </form>
+      {opens ? (
+        <button type="button" className="till-back" onClick={() => to('name')}>
+          {say('Cashiers, cash and closing the day')}
+        </button>
+      ) : null}
       <ToDollars to={to} plug={plug} />
       {hasShop ? <ToShop /> : null}
     </>

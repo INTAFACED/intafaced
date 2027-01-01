@@ -1,0 +1,230 @@
+// @vitest-environment happy-dom
+/** The dollar till with cashiers, cash and days: the parts of the shop in rupiah, where every figure is dollars and every sentence has its Spanish. */
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { still } from '../../../base/known.ts';
+import { bookFile } from '../../../live/rooms/shop/file.ts';
+import type { Plug } from '../../../plug.ts';
+import type { Morning } from '../../../plug/rooms/get-paid.ts';
+import type { Book, CashKept, DrawerDay, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { TillPart } from '../../../plug/rooms/till.ts';
+import { choose } from '../../../speech/lang.ts';
+import { bareDollars, leftInEnglish } from '../../../speech/marked.testkit.ts';
+import { Till } from './laptop.tsx';
+
+// Each Spanish sentence stands between ‹ and ›.
+vi.mock('../../../speech/sentences.ts', async (real) => (await import('../../../speech/marked.testkit.ts')).marks(await real()));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(fields: Partial<T>): T => fields as T,
+  live = <T,>(value: T) => still({ is: 'known' as const, value, at: 1 }),
+  id = (n: number): string => `7b3f2222-30b9-4155-8813-${String(n).padStart(12, '0')}`,
+  now = String(Date.now()),
+  sale = (n: number, minor: string, more: Partial<ShopSale> = {}): ShopSale => ({
+    id: id(n),
+    minor,
+    what: 'Flat white',
+    code: 'ABC123123123',
+    madeMs: now,
+    arrivedMs: null,
+    receipt: null,
+    by: null,
+    split: null,
+    closed: false,
+    refunded: '0',
+    refunds: [],
+    ...more,
+  }),
+  inCash = (n: number, minor: string, given: string, more: Partial<ShopSale> = {}): ShopSale =>
+    sale(n, minor, { code: '', arrivedMs: now, cash: { given }, ...more }),
+  paid = { arrivedMs: now, receipt: id(50) },
+  day: ShopDay = {
+    checked: true,
+    nowMs: now,
+    shop: { name: 'Corner', city: '', number: '' },
+    me: null,
+    staff: [{ id: id(40), name: 'Made' }],
+    sales: [],
+    drawer: { openedMs: now, openedBy: 'Made', last: id(1), countedMs: null },
+  };
+const drawer: DrawerDay = {
+  openedMs: now,
+  openedBy: 'Made',
+  float: '10000',
+  sales: '2',
+  gross: '1755',
+  back: '250',
+  off: '-5',
+  has: '11500',
+  counts: [{ atMs: now, by: 'Made', counted: '11500', off: '-5', hands: [{ by: 'Made', minor: '5' }] }],
+  since: [
+    { by: 'Made', minor: '1755' },
+    { by: null, minor: '-250' },
+  ],
+  last: id(9),
+};
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  document.body.replaceChildren();
+  choose('en');
+});
+
+async function draw(at: string, part: Partial<ShopPart>, knows = '') {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    to = vi.fn(),
+    none = { is: 'known', value: [] as readonly CashKept[], at: 0 } as const,
+    shop = partial<ShopPart>({
+      owner: { read: () => 'alex', watch: () => () => {} },
+      kept: { read: () => none, watch: () => () => {} },
+      day: async () => day,
+      ...part,
+    }),
+    plug = partial<Plug>({
+      kept: <T,>(name: string, first: T) => ({ ...live((name === 'till-shop' ? knows : first) as T), set: vi.fn() }),
+    }),
+    engine = partial<TillPart>({
+      owner: shop.owner,
+      shop,
+      sales: partial<TillPart['sales']>({
+        morning: live(partial<Morning>({ buys: [], came: [], more: 0, since: '2020-01-01T00:00:00.000Z' })),
+      }),
+    });
+  await act(async () => root.render(<Till plug={plug} at={at} engine={engine} to={to} door={() => {}} />));
+  const write = (text: string, nth = 0) =>
+      act(async () => {
+        const field = host.querySelectorAll('input')[nth]!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }),
+    button = (words: string) => [...host.querySelectorAll('button')].find((one) => one.textContent === words)!,
+    press = (words: string) => act(async () => button(words).click());
+  return { host, to, write, press, button, text: () => host.textContent!, close: () => act(async () => root.unmount()) };
+}
+
+// Catches: cents that are read as dollars, change that is wrong, and cash added to what came into the wallet.
+it('takes cash to the cent, and never adds it to what came', async () => {
+  const takeCash = vi.fn<ShopPart['takeCash']>().mockResolvedValue(undefined),
+    sales = [sale(2, '1999', paid), inCash(3, '1005', '2000'), sale(4, '700', { closed: true })],
+    { text, write, press, close } = await draw('', { takeCash, day: async () => ({ ...day, sales }) });
+  expect(text()).toContain('$19.99Phone and card · 1 sale');
+  expect(text()).toContain('$10.05Cash · 1 sale');
+  expect(text()).not.toContain('30.04');
+  await write('4.5');
+  await press('Paid in cash');
+  await write('20');
+  expect(text()).toContain('Change$15.50');
+  await press('Cash received');
+  expect(takeCash.mock.calls[0]![0]).toMatchObject({ minor: '450', given: '2000' });
+  await close();
+});
+// Catches: a cashier whose shift ran out, and who then takes the shop's money into a wallet of their own.
+it('leaves the simple till to whoever has no shop, and never gives it to a cashier by itself', async () => {
+  const nobody = async () => ({ ...day, shop: null, staff: [], drawer: null }),
+    gone = async () => Promise.reject(new Error('The shop can’t be read right now.'));
+  for (const [read, knows, simple] of [
+    [nobody, '', true],
+    [gone, '', true],
+    [nobody, 'works', false],
+    [gone, 'works', false],
+    [gone, 'own', false],
+  ] as const) {
+    const page = await draw('', { day: read }, knows);
+    expect(page.text().includes('Take a payment' + 'Your buyer scans'), `${knows} ${simple}`).toBe(simple);
+    if (read === nobody && knows === 'works') expect(page.text()).toContain('Your shift has ended');
+    await page.close();
+  }
+});
+// Catches: a code that somebody is paying, shown as open, and one that can still be undone, shown as final.
+it('says what the network says of a code', async () => {
+  for (const [more, says, not] of [
+    [{}, 'Waiting for payment', 'received'],
+    [{ onWay: 'busy' }, 'Confirming payment…', 'Cancel this code'],
+    [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Give money back'],
+    [paid, 'Give money back', 'could still undo'],
+    [{ closed: true }, 'Nobody can pay this code any more.', 'Waiting'],
+  ] as const) {
+    const page = await draw(id(2), { day: async () => ({ ...day, sales: [sale(2, '450', more)] }) });
+    expect(page.text()).toContain(says);
+    expect(page.text()).not.toContain(not);
+    await page.close();
+  }
+});
+it('closes the day against the drawer, to the cent', async () => {
+  const sums = { no: null, closedMs: null, sales: '1', gross: '1999', fee: '0', back: '0', net: '1999', cash: drawer },
+    closeDay = vi.fn<ShopPart['closeDay']>(async () => ({ open: sums, gaps: [], days: [] })),
+    { text, write, press, close } = await draw('book', { closeDay, book: async () => ({ open: sums, gaps: [], days: [] }) });
+  expect(text()).toContain('$19.99');
+  expect(text()).toContain('Should be in the drawer$115.00');
+  await write('115');
+  expect(text()).toContain('Right to the cent');
+  await write('114.95');
+  expect(text()).toContain('$0.05 missing');
+  await press('Close the day');
+  expect(closeDay.mock.calls[0]![1]).toEqual({ counted: '11495', last: id(9) });
+  await close();
+});
+it('writes the file in dollars and cents', () => {
+  const line = { back: false, madeMs: now, bankMs: now, receipt: 'r', of: null, fee: '0', what: '', by: null, day: '1' },
+    file = bookFile(
+      [
+        { ...line, minor: '1999' },
+        { ...line, minor: '5', cash: true },
+      ],
+      'UTC',
+      'usd',
+    );
+  expect(file).toContain('Net, USD');
+  expect(file).toContain('19.99');
+  expect(file).toContain('0.05');
+  expect(file).not.toContain('Rp');
+});
+// Catches: a sentence of the shop that a shop in Buenos Aires reads in English, and an amount that there would be pesos.
+it('leaves nothing of the shop in English', async () => {
+  choose('es');
+  const sums = { no: null, closedMs: null, sales: '1', gross: '1999', fee: '0', back: '0', net: '1999', cash: drawer },
+    book: Book = { open: sums, gaps: [], days: [{ ...sums, no: '1', closedMs: now }] },
+    bill = { id: id(30), minor: '3000' },
+    sales = [
+      sale(2, '450'),
+      sale(3, '450', { onWay: 'busy' }),
+      sale(4, '450', { onWay: 'received' }),
+      sale(5, '450', { ...paid, by: 'Made' }),
+      sale(6, '450', { closed: true }),
+      inCash(7, '1005', '2000', { refunded: '5', refunds: [{ id: id(60), sale: id(7), minor: '5', state: 'done', atMs: now }] }),
+      inCash(8, '1005', '2000', { cash: { given: '2000', waits: true } }),
+      inCash(9, '1005', '2000', { cash: { given: '2000', why: 'The drawer isn’t open. Open it first.' } }),
+      sale(10, '1000', { ...paid, split: bill }),
+      sale(11, '1000', { split: bill }),
+    ],
+    full = { ...day, sales },
+    pages: [string, ShopDay | null, string?][] = [
+      ['', full],
+      ['', { ...full, me: 'Made' }],
+      ['', { ...day, shop: null }],
+      ['', { ...day, shop: null }, 'works'],
+      ['name', { ...day, shop: null }],
+      ['name', day],
+      ['cashiers', day],
+      ['book', day],
+      [`split-${bill.id}-3000`, full],
+      [`work-${id(40)}`, { ...day, shop: null }],
+      ...sales.map(({ id: one }): [string, ShopDay] => [one, full]),
+    ];
+  for (const [at, is, knows] of pages) {
+    const page = await draw(at, { day: async () => is, book: async () => book }, knows),
+      left = () => leftInEnglish(page.host, ['Corner', 'Made', 'Flat white', 'ABC123123123', 'PIN', 'Link']);
+    expect(left(), `${at} ${knows ?? ''}`).toEqual([]);
+    expect(bareDollars(page.host), at).toEqual([]);
+    if (at === '' && is?.shop) {
+      await page.write('12,30');
+      for (const words of ['‹Pagó en efectivo›', '‹Terminar mi turno›']) {
+        if (!page.button(words)) continue;
+        await page.press(words);
+        expect(left(), words).toEqual([]);
+        expect(bareDollars(page.host), words).toEqual([]);
+      }
+    }
+    await page.close();
+  }
+});

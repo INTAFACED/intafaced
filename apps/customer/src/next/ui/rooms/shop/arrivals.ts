@@ -2,6 +2,9 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import type { Plug } from '../../../plug.ts';
 import type { ShopDay, ShopPart } from '../../../plug/rooms/shop.ts';
 import { useTillSound } from '../till-sound.tsx';
+import { spoken } from '../../../speech/amount.ts';
+import { fromMinor } from '../family.tsx';
+import { useShopMoney } from './money.tsx';
 import { received } from './rupiah-words.ts';
 
 /**
@@ -14,32 +17,43 @@ export class Arrivals {
   issued(id: string): void {
     this.here.add(id);
   }
-  read(day: ShopDay, say: (text: string) => void): void {
+  read(day: ShopDay, say: (text: string) => void, words: (minor: string) => string | null = received): void {
     const now = Number(day.nowMs);
     if (!day.checked || !Number.isSafeInteger(now) || now <= 0) return;
     let newest = 0,
       amount = '';
     for (const sale of day.sales) {
       if (sale.closed) this.here.delete(sale.id);
-      if (!sale.arrivedMs || !sale.receipt || !this.here.delete(sale.id) || this.heard.has(sale.receipt)) continue;
-      this.heard.add(sale.receipt);
-      const at = Number(sale.arrivedMs);
+      // In dollars it is there as soon as it is in a block, and the screen says that it can still be taken back.
+      const came = sale.arrivedMs ?? (sale.onWay === 'received' ? day.nowMs : null),
+        number = sale.receipt ?? sale.id;
+      if (!came || !(sale.receipt || sale.onWay === 'received') || !this.here.delete(sale.id) || this.heard.has(number)) continue;
+      this.heard.add(number);
+      const at = Number(came);
       if (!Number.isSafeInteger(at) || at <= newest || at > now || now - at >= 60_000) continue;
       newest = at;
       amount = sale.minor;
     }
     if (newest) {
-      const text = received(amount);
+      const text = words(amount);
       if (text) say(text);
     }
   }
 }
 
 export function useShopTill(plug: Plug, engine: ShopPart, day: ShopDay | null | undefined, open: boolean, lost: boolean) {
-  const [arrivals] = useState(() => new Arrivals()),
+  const { usd, lang, say } = useShopMoney(),
+    [arrivals] = useState(() => new Arrivals()),
     sound = useTillSound(open, plug),
     announce = useEffectEvent((book: ShopDay) => {
-      if (sound.ready()) arrivals.read(book, (text) => sound.play(text, 'id'));
+      if (!sound.ready()) return;
+      if (usd)
+        arrivals.read(
+          book,
+          (text) => sound.play(text, lang),
+          (minor) => say('{amount} received', { amount: spoken(fromMinor(minor), lang) }),
+        );
+      else arrivals.read(book, (text) => sound.play(text, 'id'));
     });
   useEffect(() => {
     if (open && !lost && !document.hidden && day) announce(day);
