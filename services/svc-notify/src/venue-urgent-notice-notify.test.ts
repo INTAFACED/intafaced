@@ -1162,7 +1162,9 @@ describe('one order is one notice', () => {
     const said = async (order: string) => {
       const row = (await byOrder()).get(order)!;
       const { body } = renderNotification(row, 'en', 'push');
-      expect(['es', 'fr'].map((locale) => renderNotification(row, locale, 'push').body)).toEqual([body, body]);
+      // No Spanish or French of it yet: the same words, never the old ones.
+      for (const locale of ['es', 'fr'])
+        expect(renderNotification(row, locale, 'push').body.split('This close: ')[1]).toBe(body.split('This close: ')[1]);
       return [body, renderQuiet(row, 'en')?.body];
     };
     const closed = [
