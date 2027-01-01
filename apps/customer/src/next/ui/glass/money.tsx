@@ -19,6 +19,7 @@ import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../column
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
+import { Simulated } from '../columns/simulated.tsx';
 import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
 import {
   Form,
@@ -455,6 +456,7 @@ function Total(): JSX.Element {
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
+        <Simulated plug={plug} />
         <p>
           {why ??
             (had

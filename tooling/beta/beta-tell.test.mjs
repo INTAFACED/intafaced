@@ -246,6 +246,49 @@ test('nobody speaks for somebody else, and too much is refused', async (t) => {
   assert.equal(inboxIn(b.dir).length, 2);
 });
 
+test('whoever sends too much reads that it is too big, and the next thing they send on that line is answered', async (t) => {
+  const root = own(),
+    door = tellDoor({ root, limits: { voice: 1000, body: 1000, free: 0 } }),
+    server = http.createServer((req, res) =>
+      door.handle(req, res, { viewer: 'ann', email: null, version: null, tried: null, origins: [] }),
+    ),
+    // One line for everything, as a browser keeps it.
+    agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => (agent.destroy(), server.closeAllConnections(), server.close()));
+  const call = (url, type, body, sized) =>
+    new Promise((resolve, reject) => {
+      const r = http.request(
+        {
+          agent,
+          host: '127.0.0.1',
+          port: server.address().port,
+          method: 'POST',
+          path: url,
+          headers: { 'content-type': type, ...(sized ? { 'content-length': body.length } : { 'transfer-encoding': 'chunked' }) },
+        },
+        (res) => (res.resume(), res.on('end', () => resolve(res.statusCode))),
+      );
+      r.on('error', reject);
+      r.setTimeout(3000, () => r.destroy(new Error('no answer')));
+      r.end(body);
+    });
+  const big = Buffer.alloc(3_000_000, 'x'),
+    send = [`${TELL_PATH}/send`, 'application/json'],
+    part = [`${TELL_PATH}/part?id=${ID}&name=voice-1`, 'audio/webm'];
+  for (const [where, sized] of [
+    [send, true],
+    [send, false],
+    [part, true],
+    [part, false],
+  ]) {
+    assert.equal(await call(...where, big, sized), 413);
+    assert.equal(await call(...send, Buffer.from('{}'), true), 400, 'the line still works');
+  }
+  const left = fs.readdirSync(path.join(root, 'inbox', '.coming'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
+  assert.deepEqual(left, [], 'nothing of it is kept');
+});
+
 test('a full disk and a flood are answered with "no room", and what is there stays', async () => {
   const root = own();
   const call = (door, url, body, type) =>

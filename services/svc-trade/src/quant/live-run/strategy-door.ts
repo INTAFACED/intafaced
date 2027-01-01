@@ -54,7 +54,7 @@ import { holdsPermission, isPermissionEnding } from './run-permission.js';
 import { runLimitsSchema } from './signal-start.js';
 import { ENDED_BECAUSE, type Held, type SignalRuns } from './signal-runs.js';
 import { startOf, type SignalStore } from './signal-store.js';
-import { neverBegan, startLeftOut, type StartLeft } from './start-left.js';
+import { neverBegan, PERMISSION_BACK, startLeftOut, type StartLeft } from './start-left.js';
 import { liveApproveKey, liveFundKey, type LiveRunRecord, type LiveRunStore } from './store.js';
 
 type StartInput = z.output<(typeof STRATEGY_RUNS_START)['input']>;
@@ -68,7 +68,6 @@ const STRATEGY = 'signals';
 const OPEN_ACCOUNT = 'own:sub-account:run:';
 const AGREE_FEE = 'run-fee:';
 /** Takes the permission back that somebody gave for a start that never traded. */
-const PERMISSION_BACK = 'run-permission-back:';
 /** The exchange moves whole millionths of a dollar. */
 const [MILLION, ONE] = [parseAmount('1000000'), parseAmount('1')];
 /** A move that is offered for a signature can be sent for this long at least. */

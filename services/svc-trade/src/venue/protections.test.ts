@@ -1661,7 +1661,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       await p.tick();
       await p.tick();
       expect(sent).toHaveLength(2);
-      expect(lanes).toEqual(['order', 'order']);
+      expect(lanes).toEqual(['exit', 'exit']);
       expect(sent[1]!.digest).toBe(sent[0]!.digest);
       expect(await store.get(USER, stop.id)).toMatchObject({ status: 'fired', failure: null });
       expect(await position()).toBeUndefined();
@@ -1883,12 +1883,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       watched.asked.length = 0;
       await fill('0.5');
       await pass();
-      expect(watched.asked.map((a) => `${a.step}: ${a.lane}`)).toEqual([
-        'prepare: order',
-        'submit: order',
-        'prepare: order',
-        'submit: order',
-      ]);
+      expect(watched.asked.map((a) => `${a.step}: ${a.lane}`)).toEqual(['prepare: exit', 'submit: exit', 'prepare: exit', 'submit: exit']);
       const first = [
         ['stop_loss', '2850', '0.5'],
         ['take_profit', '3200', '0.5'],
