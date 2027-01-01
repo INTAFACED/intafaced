@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["look"]);
+await globalThis.nc.do(print, ["say","6","First picture after pressing looked like nothing happened, I waited a moment. Now a form."]);
