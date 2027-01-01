@@ -18,6 +18,13 @@ export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.rea
 /** Out of trading into the wallet is a withdrawal, on every screen and in every word. Everything else between two places is a move. */
 export const isOut = (d: { readonly from: Where; readonly to: Where | string }): boolean => d.from === 'trading' && d.to === 'wallet';
 
+/** Whether a withdrawal can go straight to an address as well: then whoever withdraws is asked which of the two it is. */
+export const outToAddress = (plug: Plug, d: { readonly from: Where; readonly to: Where }): boolean =>
+  isOut(d) && waysOf(plug).some((w) => w.from === 'trading' && w.to === 'somebody' && !w.off?.closed);
+/** The coin in the wallet that its network takes its fees in. It can lie there without anybody having bought it, so a page says what it is for. */
+export const isFeeCoin = (plug: Plug, asset: string): boolean =>
+  waysOf(plug).some((w) => w.from === 'wallet' && w.to === 'somebody' && w.asset === asset && w.fee === null && !w.weSend);
+
 /**
  * Whether a press under the total leads somewhere for this person. An empty wallet sends nothing, and out of trading money goes to somebody
  * only once the person is verified: then the press isn't there. While the ways are still being read all of them stand, so that nothing jumps for who has money.

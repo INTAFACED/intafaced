@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { act, useState } from 'react';
+import { act, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import type {
@@ -344,6 +344,60 @@ test('the phone reviews the selected route with an amount from that source only'
       { k: 'suremoney', draft: { do: 'move', asset: 'USDC', from: 'wallet', to: 'spending', amount: '55.02' } },
       2,
     );
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: a phone's withdrawal that knows only the own wallet; and one to an address that is taken from the wallet, because that one has some too.
+test('the phone offers an address beside the own wallet, and that withdrawal leaves trading', () => {
+  const partial = <T,>(some: Partial<T>): T => some as T,
+    live = <T,>(value: T): Live<T> => {
+      const now = { is: 'known', value, at: 1 } as const;
+      return { read: () => now, watch: () => () => undefined };
+    },
+    to = `0x${'a'.repeat(40)}`,
+    way = partial<Way>({ asset: 'USDC', off: null, needs: [], dangers: [], feeWords: 'TEST' }),
+    plug = partial<Plug>({
+      money: partial<NonNullable<Plug['money']>>({
+        ways: live([
+          { ...way, from: 'trading', to: 'wallet', most: '100' },
+          { ...way, from: 'wallet', to: 'somebody', most: '20' },
+          { ...way, from: 'trading', to: 'somebody', most: '99' },
+        ]),
+        people: live([]),
+        places: live([]),
+        gaps: live([]),
+        preview: () => partial<MoneyPreview>({ problems: [], fee: null, way: null }),
+      }),
+      account: live(partial<Account>({})),
+      markets: live([]),
+      holdings: live([]),
+      positions: live([]),
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    open = vi.fn();
+  const show = (form: JSX.Element) => {
+      const root = createRoot(box);
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <Opens.Provider value={open}>{form}</Opens.Provider>
+          </HouseIs.Provider>,
+        ),
+      );
+      return root;
+    },
+    press = (words: string) => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
+  let root = show(<ShiftForm from="trading" to="wallet" amount="50" at={2} />);
+  try {
+    press('An address');
+    expect(open).toHaveBeenLastCalledWith({ k: 'people', from: 'trading', amount: '50' }, 2);
+    act(() => root.unmount());
+    root = show(<SendForm to={to} name={null} amount="50" leaves="trading" at={3} />);
+    press('Review');
+    expect(open).toHaveBeenLastCalledWith({ k: 'suremoney', draft: { do: 'send', asset: 'USDC', amount: '50', from: 'trading', to } }, 3);
   } finally {
     act(() => root.unmount());
     box.remove();

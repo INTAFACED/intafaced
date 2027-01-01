@@ -266,7 +266,7 @@ test('pasting a complete address moves Send to Amount and the stranger can still
     expect(to()).not.toBeNull();
     drop(` ${address} `);
     expect(to()).toBeNull();
-    act(() => box.querySelector<HTMLButtonElement>('.m-people button[aria-pressed="true"]')!.click());
+    act(() => box.querySelector<HTMLButtonElement>('.m-whom button')!.click());
     expect(to()?.value).toBe(address);
     act(() => to()!.focus());
     paste(`${address.slice(0, -1)}g`);
@@ -275,12 +275,100 @@ test('pasting a complete address moves Send to Amount and the stranger can still
     expect(to()).toBeNull();
     await act(() => new Promise<void>((done) => void requestAnimationFrame(() => done())));
     expect(document.activeElement).toBe(box.querySelector('.m-amount input'));
-    act(() => box.querySelector<HTMLButtonElement>('.m-people button[aria-pressed="true"]')!.click());
+    act(() => box.querySelector<HTMLButtonElement>('.m-whom button')!.click());
     expect(to()?.value).toBe(address);
     expect(document.activeElement).toBe(to());
     paste(address.slice(0, -1));
     expect(to()?.value).toBe(address.slice(0, -1));
   } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: a withdrawal that knows only the person's own wallet, so that whoever wants their dollars somewhere else searches for it; and one to an
+// address that leaves from the wallet, or keeps the address when its person goes back to their own wallet.
+test('whoever presses Withdraw finds both ways out, and to an address it leaves trading', async () => {
+  const to = '0x52908400098527886E0F7030069857D2E4169EE7',
+    way = partial<Way>({
+      asset: 'USDC',
+      network: 'Test',
+      off: null,
+      needs: [],
+      dangers: [],
+      feeWords: 'TEST',
+      fee: '1',
+      takes: 10,
+      legs: 1,
+    }),
+    wallet: Way = { ...way, id: 'wallet', from: 'trading', to: 'wallet', most: '100' },
+    straight: Way = { ...way, id: 'straight', from: 'trading', to: 'somebody', most: '99' },
+    own: Way = { ...way, id: 'own', from: 'wallet', to: 'somebody', most: '20', fee: '0' },
+    none = Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
+    opened = vi.fn(),
+    box = document.body.appendChild(document.createElement('div'));
+  const show = (ways: readonly Way[]) => {
+    const root = createRoot(box),
+      plug = partial<Plug>({
+        who: signedIn,
+        money: partial<Money>({
+          ways: live(ways),
+          people: live([]),
+          gaps: live([]),
+          places: live([]),
+          moves: live([]),
+          activity: () => none,
+          preview: () => partial<MoneyPreview>({ problems: [] }),
+        }),
+        markets: live([]),
+        holdings: live([]),
+        positions: live([]),
+        account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+      });
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, open: opened })}>
+          <MoneyIn trail={[{ k: 'shift', from: 'trading', to: 'wallet', amount: '50' }]} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return root;
+  };
+  const end = (words: string) =>
+      [...box.querySelectorAll('[aria-label="To"] button')].find((b) => b.textContent === words) as HTMLButtonElement | undefined,
+    tab = () => box.querySelector('.lens [aria-pressed="true"], .lens [aria-selected="true"], .lens [aria-checked="true"]')?.textContent,
+    amount = () => box.querySelector<HTMLInputElement>('.m-amount input')?.value;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  let root = show([wallet]);
+  try {
+    // nothing leads from trading to an address for this person, so nothing offers it
+    expect(end('An address')).toBeUndefined();
+    act(() => root.unmount());
+
+    root = show([wallet, straight, own]);
+    expect(end('Your wallet')?.getAttribute('aria-checked')).toBe('true');
+    act(() => end('An address')!.click());
+    expect([tab(), amount(), end('An address')?.getAttribute('aria-checked')]).toEqual(['Withdraw', '50', 'true']);
+    const field = box.querySelector<HTMLInputElement>('input[placeholder="0x…"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, to);
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+    });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
+    act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
+    const draft = { do: 'send', asset: 'USDC', amount: '50', from: 'trading', to };
+    expect(opened).toHaveBeenLastCalledWith('stage', 0, 'go', { k: 'suremoney', draft }, true);
+
+    act(() => end('Your wallet')!.click());
+    expect([tab(), amount()]).toEqual(['Withdraw', '50']);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEEN)));
+    act(() => box.querySelector<HTMLButtonElement>('.m-go')!.click());
+    const home = { do: 'move', asset: 'USDC', amount: '50', from: 'trading', to: 'wallet' };
+    expect(opened).toHaveBeenLastCalledWith('stage', 0, 'go', { k: 'suremoney', draft: home }, true);
+    act(() => end('An address')!.click());
+    expect(box.textContent).not.toContain(to);
+  } finally {
+    vi.useRealTimers();
     act(() => root.unmount());
     box.remove();
   }
