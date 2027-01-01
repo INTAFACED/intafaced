@@ -520,29 +520,14 @@ export function Bill({
             </p>
           )}
           {now.card ? (
-            <>
-              <dl className="py-rows">
-                <div>
-                  <dt>Available on card</dt>
-                  <dd className={now.lacks ? 'short' : undefined}>
-                    {now.has === null ? 'Unknown' : now.lacks ? `${canUse(now.has)} · Not enough` : canUse(now.has)}
-                  </dd>
-                </div>
-                {now.spending !== null && (now.ready || now.spending !== now.has) ? (
-                  <div>
-                    <dt>Spending</dt>
-                    <dd>{now.ready && amount ? afterSays(now.spending, amount).words : canUse(now.spending)}</dd>
-                  </div>
-                ) : null}
-                {now.ready ? (
-                  <div>
-                    <dt>Fee</dt>
-                    <dd>None</dd>
-                  </div>
-                ) : null}
-              </dl>
-              {now.why ? <p className={now.lacks ? 'rk-warn' : 'rk-note'}>{now.why}</p> : null}
-            </>
+            <p className={now.lacks ? 'rk-warn' : 'rk-note'}>
+              {now.has === null ? 'Available on card unknown.' : `Available on card · ${canUse(now.has)}.`}
+              {now.why ? ` ${now.why}` : ''}
+              {now.spending !== null && (now.ready || now.spending !== now.has)
+                ? ` Spending · ${now.ready && amount ? afterSays(now.spending, amount).words : canUse(now.spending)}.`
+                : ''}
+              {now.ready ? ' No fee.' : ''}
+            </p>
           ) : null}
           {now.bad ? (
             <p className="rk-warn" role="alert">

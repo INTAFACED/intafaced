@@ -11,24 +11,12 @@ Use the same terms on desktop, phone, in Search, alerts and messages. Keep old n
 | Results  | Average fill price, Unrealized PnL, Realized PnL, Funding, Fees                              | Avg. fill, Open PnL, Realized PnL |
 | Alerts   | Price alerts, Triggered, Notifications                                                       | Alerts                            |
 | Money    | Balance, Available, On hold, Send, Receive, Pay, Save, Withdraw                              | Available                         |
-
-## Money rooms
-
-Names first, then amounts. Amount, fee and what arrives stand as rows. Headings are nouns, buttons are verbs.
-
-| Room     | Words                                                                                                                         | Not                                          |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Pay      | Request, Split a bill, Send by link, Recipient, Pending payments, Scheduled, Recent payments, Paid, Unpaid, Declined, Expired | Ask, Lately, Goes out, Say no, This is over  |
-| Amounts  | From Spending, Fee, You receive, Recipient gets, Arrives, Available, On hold (card), Set aside (bills)                        | It costs you, Nothing is taken for it        |
-| Card     | New card, Replace, Freeze, Unfreeze, Close, Limit per purchase, Daily limit, Monthly limit, Merchant, Single-use, Refund      | One more card, A card for one thing, At once |
-| Get paid | Product, Payment link, One-time, Monthly, Members, Customers, Next payment, Past due, Free trial, Refund                      | What you sell, Free days, Gave it back       |
-| Savings  | Deposit, Withdraw, APY, Interest earned, Kept in wallet                                                                       | Comes back, Waits, Earned so far             |
-| Borrow   | Collateral, Borrowed, Repay, Interest, APR, Liquidation price, Available to borrow                                            | Stands behind it, What you owe costs         |
-| Tax      | Tax reports, Realized gains, Fees, Funding, Net result, Download                                                              | What each year made and cost you             |
-
-A bill that failed to load is “unavailable”, never “none”. A payment without an answer is “unconfirmed”, with “Don’t pay again”.
-
-## How to write
+| Pay      | Request, Recipient, Pending, Scheduled, Paid, Unpaid, Refund                                 | Fee, You receive                  |
+| Card     | Limit per purchase, Merchant, Freeze, Close card                                             | On hold, Declined                 |
+| Get paid | Payment link, Members, Next payment, Past due                                                | Free trial, Renew                 |
+| Savings  | Deposit, Withdrawal, Interest earned, Keep in wallet                                         | Annual rate                       |
+| Borrow   | Amount owed, Collateral, Repay, Liquidation price                                            | Liq. price                        |
+| Tax      | Tax reports, Realized gains, Net result                                                      | Gains                             |
 
 1. Name the field in one to three words. “How much loss is okay?” → “Risk per trade”.
 2. Start actions with a verb. “This trade, from its first order on” → “View trade history”.

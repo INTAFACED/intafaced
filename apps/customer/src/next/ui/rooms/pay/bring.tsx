@@ -29,7 +29,7 @@ export function sourceOf(ways: readonly Way[] | null): Source | null {
 export const leavesFor = (arrives: Dec, { fee }: Pick<Source, 'fee'>): Dec => add(arrives, fee);
 export const lands = ({ most, fee }: Source): Dec => sub(most, fee);
 const FEW = ['50', '100', '500'] as const;
-const inTime = (seconds: number): string => (seconds < 90 ? `In about ${seconds} seconds` : `In about ${Math.round(seconds / 60)} minutes`);
+const inTime = (seconds: number): string => (seconds < 90 ? `in about ${seconds} seconds` : `in about ${Math.round(seconds / 60)} minutes`);
 
 export const useSource = (plug: Plug): Source | null => sourceOf(useKnown(plug.money?.ways));
 export function Bring({ goes }: { goes(page: Page): void }): JSX.Element | null {
@@ -98,35 +98,12 @@ function Much({
         </div>
       </div>
       {draft && seen ? (
-        <div className="py-costs" aria-live="polite">
-          {stops ? (
-            <p className="rk-warn">{stops}</p>
-          ) : (
-            <>
-              <dl className="py-rows">
-                <div>
-                  <dt>From {source.name}</dt>
-                  <dd>{cash(draft.amount)}</dd>
-                </div>
-                <div>
-                  <dt>Fee</dt>
-                  <dd>{isFree ? 'None' : sumIn('USDC', source.fee)}</dd>
-                </div>
-                <div>
-                  <dt>You receive</dt>
-                  <dd>{cash(arrives)}</dd>
-                </div>
-                {seen.takes === null ? null : (
-                  <div>
-                    <dt>Arrives</dt>
-                    <dd>{inTime(seen.takes)}</dd>
-                  </div>
-                )}
-              </dl>
-              {seen.risk?.after ? <p className="rk-warn">Less margin for your open positions. See how much in the review.</p> : null}
-            </>
-          )}
-        </div>
+        <p className={stops ? 'rk-warn' : 'rk-note'} aria-live="polite">
+          {stops ??
+            `You receive ${cash(arrives)}${seen.takes === null ? '' : ` ${inTime(seen.takes)}`}. ${
+              isFree ? 'No fee.' : `${cash(draft.amount)} leaves ${source.name}, including a ${sumIn('USDC', source.fee)} fee.`
+            }${seen.risk?.after ? ' Less margin for open positions. Review the change before confirming.' : ''}`}
+        </p>
       ) : (
         <p className="rk-note">Enter the amount to receive.</p>
       )}
@@ -138,7 +115,7 @@ function Much({
           if (draft) goes({ k: 'suremoney', draft });
         }}
       >
-        {arrives ? `Transfer ${short(arrives)} to wallet` : 'Transfer to wallet'}
+        {arrives ? `Review ${short(arrives)} transfer` : 'Review transfer'}
       </button>
     </div>
   );

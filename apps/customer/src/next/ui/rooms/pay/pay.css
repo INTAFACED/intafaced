@@ -675,33 +675,9 @@
     padding-inline: 20px;
   }
 }
-.py-costs {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-}
-/* What it costs, a line each: its name first, its amount at the end. */
-.py-rows {
-  width: 100%;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  & > div {
-    display: flex;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 3px 0;
-  }
-  & dt {
-    color: var(--w3);
-  }
-  & dd {
-    color: var(--w1);
-    text-align: end;
-    overflow-wrap: anywhere;
-  }
-  & .short {
-    color: var(--warn, var(--w1));
-  }
+/* The line under it wraps on a phone, and nothing jumps while they type. */
+.ph .py-bring > p {
+  min-height: 2.9em;
 }
 .ph .py-bring > .press {
   width: 100%;
