@@ -10,7 +10,11 @@ import {
   type ClientFailure,
   type WalletMade,
 } from '../../../features/protocol/plain';
-import type { IdentityEmbeddedWalletKept, WalletRecovery, WalletRecoveryRefusal } from '@intafaced/contracts/identity-embedded-wallet-procedures';
+import type {
+  IdentityEmbeddedWalletKept,
+  WalletRecovery,
+  WalletRecoveryRefusal,
+} from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import {
   IDENTITY_EMBEDDED_WALLET_RECOVERY_START,
   IDENTITY_EMBEDDED_WALLET_RECOVERY_STOP,
@@ -177,9 +181,7 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
       open = get(picking),
       at = 'value' in open && open.value ? get(kept.now) : null;
     return {
-      ...(has(running)
-        ? { back: running.value.recovery && wayBackOf(running.value.recovery, 'value' in step ? step.value : null) }
-        : {}),
+      ...(has(running) ? { back: running.value.recovery && wayBackOf(running.value.recovery, 'value' in step ? step.value : null) } : {}),
       ...(at && has(at)
         ? {
             mail: at.value.wallet?.mail

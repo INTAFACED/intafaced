@@ -578,7 +578,7 @@ it('lets the key out only right after signing in, never while the account is fro
     store,
     nodes: () => ({ kind: 'set', urls: new Map() }),
     post: async () => ({ result: '0x' }),
-    paid,
+    paid: { store, paid, ceiling: () => 1 },
     keeperOn: () => null,
     isOwnKey: async () => false,
     staysHere: async (_, act, ticket) =>

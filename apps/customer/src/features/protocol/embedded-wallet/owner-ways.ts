@@ -199,7 +199,15 @@ export function wayBackIn(
         signature: await by.key.sign(body),
         publicKeyAttestation: by.proof,
       });
-      return askProvider({ send, path, body, stamp: { 'X-Stamp-Attested': stamp }, again: PROVIDER_AGAIN_MS, wait, left: () => visitNow() !== visit });
+      return askProvider({
+        send,
+        path,
+        body,
+        stamp: { 'X-Stamp-Attested': stamp },
+        again: PROVIDER_AGAIN_MS,
+        wait,
+        left: () => visitNow() !== visit,
+      });
     };
     if (!by.passkey) {
       const fresh = await create();

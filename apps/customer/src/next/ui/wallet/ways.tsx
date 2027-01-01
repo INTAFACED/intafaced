@@ -29,7 +29,7 @@ const SURVIVES: Readonly<Record<Made['outlives'], string>> = {
   mail: 'A code by email lets you back in after a wait.',
   key: 'The key you wrote down opens it in another wallet.',
   nothing: 'Nobody can open it again, not even us. Add a second way in.',
-  unknown: 'Only your passkey opens it. If it has no copy elsewhere, nobody can open it again, not even us.',
+  unknown: 'Only your passkey opens it. Unless a copy of that is kept elsewhere, your wallet is gone for good. We can’t open it either.',
 };
 export const isBare = ({ outlives }: Made): boolean => outlives === 'nothing' || outlives === 'unknown';
 export const Survives = ({ of }: { of: Made }): JSX.Element => (

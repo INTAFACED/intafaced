@@ -38,7 +38,9 @@ const INFO = utf8('turnkey_hpke');
 
 async function mac(key: Bytes, data: Bytes): Promise<Bytes> {
   // No key at all is the same as as many zeros, and some browsers take only the second.
-  const its = await crypto.subtle.importKey('raw', key.length ? key : new Uint8Array(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const its = await crypto.subtle.importKey('raw', key.length ? key : new Uint8Array(32), { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ]);
   return new Uint8Array(await crypto.subtle.sign('HMAC', its, data));
 }
 const extract = (salt: Bytes, suite: Bytes, label: string, from: Bytes) => mac(salt, join(utf8('HPKE-v1'), suite, utf8(label), from));
@@ -101,7 +103,9 @@ async function signedBy(signer: string, bundle: unknown): Promise<Record<string,
 // ---------------------------------------------------------------- the two things this is for
 
 /** A wallet's key on its way out: only this page can open it, and only once. `to`: where the provider seals it for. */
-export async function keyComesOut(signer: string = GIVES_KEYS): Promise<{ to: string; open(bundle: unknown, organizationId: string): Promise<Bytes> }> {
+export async function keyComesOut(
+  signer: string = GIVES_KEYS,
+): Promise<{ to: string; open(bundle: unknown, organizationId: string): Promise<Bytes> }> {
   const pair = await pairForOne();
   const mine = await whole(pair.publicKey);
   return {

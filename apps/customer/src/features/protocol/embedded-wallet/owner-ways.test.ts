@@ -11,7 +11,6 @@ import {
   IDENTITY_EMBEDDED_WALLET_RECOVERY_PROVE,
 } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { standInOwnerProvider, standInPasskey, type StandInPasskey } from '../../../../../../tooling/scripts/stand-in-owner-provider.mjs';
-import type { ApiClient } from '../../../shared/api';
 import { ourService, network } from './owner-transaction.testkit';
 import type { ClientFailure } from './provider-client';
 
@@ -34,7 +33,11 @@ function serviceKey() {
   const publicKey = own.getPublicKey('hex', 'compressed');
   const stamp = (body: string) =>
     Buffer.from(
-      JSON.stringify({ publicKey, scheme: 'SIGNATURE_SCHEME_TK_API_P256', signature: sign('sha256', Buffer.from(body), key).toString('hex') }),
+      JSON.stringify({
+        publicKey,
+        scheme: 'SIGNATURE_SCHEME_TK_API_P256',
+        signature: sign('sha256', Buffer.from(body), key).toString('hex'),
+      }),
     ).toString('base64url');
   return { publicKey, stamp };
 }
@@ -123,12 +126,15 @@ async function person() {
     if (name === IDENTITY_EMBEDDED_WALLET_RECOVERY_DONE.name) return ok({ passkeys: at.passkeys.length });
     throw new Error(`nobody answers ${name}`);
   };
-  const back = wayBackIn({ call } as unknown as Pick<ApiClient, 'call'>, {
-    create,
-    send,
-    machines: provider.signers,
-    wait: async () => undefined,
-  });
+  const back = wayBackIn(
+    { call: call as never },
+    {
+      create,
+      send,
+      machines: provider.signers,
+      wait: async () => undefined,
+    },
+  );
   return {
     client,
     back,
@@ -162,7 +168,9 @@ it('takes the key out for this page alone, and asks for no passkey when our serv
   // Somebody in between hands another key out in its place.
   p.provider.faults.spoil = () => ({
     status: 'ACTIVITY_STATUS_COMPLETED',
-    result: { exportWalletAccountResult: { exportBundle: JSON.stringify({ enclaveQuorumPublic: '04aa', dataSignature: '30', data: '00' }) } },
+    result: {
+      exportWalletAccountResult: { exportBundle: JSON.stringify({ enclaveQuorumPublic: '04aa', dataSignature: '30', data: '00' }) },
+    },
   });
   expect(await p.client.exportKey(p.id)).toMatchObject({ ok: false, failure: 'refused' });
 });

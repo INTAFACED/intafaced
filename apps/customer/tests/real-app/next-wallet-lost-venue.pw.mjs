@@ -4,7 +4,7 @@ import * as viem from 'viem';
 import * as accounts from 'viem/accounts';
 import { standInHost, standInOwnerProvider, standInService } from '../../../../tooling/scripts/stand-in-owner-provider.mjs';
 import { test, expect, devices } from './journey.mjs';
-import { mailedLines, nextMailedCode, restartService, signUpInBrowser } from './stack.mjs';
+import { mailedLines, nextMailedCode, pause, restartService, signUpInBrowser } from './stack.mjs';
 import { device, recorded } from './embedded-wallet.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { emptyIfThere, expectFront, expectSignedIn, fillTicket, readyToTrade, review, send, theTrade } from './next-front.mjs';
@@ -166,8 +166,8 @@ test('a phone with the only passkey is lost, and a laptop trades on with the sam
   await expect(card(first.page).getByText(/^Stopped\. No new passkey opens your wallet\./)).toBeVisible(wait);
   await picture(first.page, 'phone-4-stopped');
   await expect.poll(() => notices(who, 'wallet_recovery_stopped'), wait).toBe(1);
-  // Longer than the wait, and still no code went out.
-  await new Promise((go) => setTimeout(go, 22_000));
+  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- longer than the wait that was stopped, and still no code may go out
+  await pause(22_000);
   await thief.page.reload();
   await expectFront(thief.page, 'next');
   await expect(button(await openCard(thief.page), 'Email me the code')).toHaveCount(0);

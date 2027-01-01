@@ -118,7 +118,7 @@ const schema = serviceEnvSchema
           try {
             return parseWalletRecoveryWait(v);
           } catch (error) {
-            ctx.addIssue({ code: z.ZodIssueCode.custom, message: (error as Error).message });
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: error instanceof Error ? error.message : String(error) });
             return z.NEVER;
           }
         }),

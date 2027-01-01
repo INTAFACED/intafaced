@@ -30,7 +30,6 @@ import { createServer } from 'node:http';
 
 const sha256 = (data) => createHash('sha256').update(data).digest();
 const HOUR_MS = 3_600_000;
-const CODE_MS = 600_000;
 const no = (status, message) => ({ status, body: { code: status === 429 ? 8 : 3, message, details: [], turnkeyErrorCode: '' } });
 const id = () => `${randomBytes(4).toString('hex')}-${randomBytes(4).toString('hex')}`;
 
