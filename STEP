@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","'BTC long is open $99.18', filled at 49,097, 'Stop loss covers all 0.00202 BTC, at 47,652'. Good. A pop-up about notifications covers the chart - I didn't ask for that, close it. The stop line on the chart is dashed now. On Kraken I'd look at open orders to see the stop order really sits there. Let me close this and find my position."]);
+await globalThis.nc.do(print, ["press","Close"]);
