@@ -1,6 +1,1 @@
-const f = page.locator('form.alone-start'); const ins = f.locator('input')
-for (const [i, v] of [[0, '1000'], [1, '100'], [2, '50'], [3, '100']]) { await ins.nth(i).click(); await ins.nth(i).pressSequentially(v) }
-await new Promise(r => setTimeout(r, 1500)); await t.snap('start-form'); 
-await f.getByRole('button', { name: 'Let it trade' }).click()
-for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 3000)); const w = await page.locator('body').innerText(); if (/trades by itself|Lost today|Nothing opened/i.test(w) && i > 4) break }
-await t.snap('started'); const w = await page.locator('body').innerText(); const i = w.indexOf('by itself'); print(w.slice(Math.max(0, i - 300), i + 2500)); print((await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-20).join(' | '))
+const w = await page.locator('body').innerText(); const i = w.indexOf('Automated trading'); print(w.slice(Math.max(0, i), i + 400)); const j = w.indexOf('Every trade'); print(w.slice(j, j + 700)); await t.snap('later')
