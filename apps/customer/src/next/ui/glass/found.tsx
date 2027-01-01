@@ -77,6 +77,7 @@ import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './su
 import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import { freeMoments } from '../../base/free.ts';
+import { rehearse } from '../../base/command/rehearse.ts';
 import { ENTER, keys } from '../../base/keys.ts';
 import { madeInCents } from '../../base/total.ts';
 
@@ -621,6 +622,19 @@ function Answers({
     });
     return () => over.abort();
   }, [plug]);
+  // Once for each account: whoever comes back to Home has all of it prepared already.
+  const practised = useRef<Plug | null>(null);
+  useEffect(() => {
+    if (practised.current === plug) return;
+    return rehearse([
+      () => cmd.c.rehearse(''),
+      () => formsOf(plug, 'b'),
+      () => {
+        cmd.c.rehearse('b');
+        practised.current = plug;
+      },
+    ]);
+  }, [plug, cmd]);
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
     !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
   );
