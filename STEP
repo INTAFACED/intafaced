@@ -1,5 +1,6 @@
-const ph = await home('phone');
-await ph.ask('stop what trades by itself'); await ph.page.waitForTimeout(1500);
-await ph.page.getByText('Stop automated trading').first().click(); await ph.page.waitForTimeout(7000);
-await ph.snap('phone-stop-page');
-return (await ph.page.locator('body').innerText()).slice(0,900);
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(3000);
+await page.getByText('Choose my Friday',{exact:true}).click(); await page.waitForTimeout(3000);
+await t.snap('l-friday-form');
+const dlg = page.getByRole('dialog').last();
+return (await dlg.innerText())+'\nBUTTONS '+(await dlg.getByRole('button').allInnerTexts()).join(' | ')+'\nINPUTS '+JSON.stringify(await dlg.locator('input:visible').evaluateAll(els=>els.map(e=>[e.type,e.getAttribute('aria-label'),e.closest('label')?.innerText])));
