@@ -1,0 +1,28 @@
+await page.addInitScript(() => {
+  const hears = {};
+  let open = false;
+  const provider = {
+    on: (n, f) => void (hears[n] = f), removeListener: () => {},
+    request: async ({ method }) => method === 'eth_requestAccounts' ? (open ? ['0x1111111111111111111111111111111111111111'] : new Promise(() => {})) : method === 'eth_accounts' ? [] : method === 'eth_chainId' ? '0x1' : null,
+  };
+  window.testUnlock = () => { open = true; hears.accountsChanged?.(['0x1111111111111111111111111111111111111111']); };
+  const tell = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info: { uuid: '11111111-1111-4111-8111-111111111111', name: 'MetaMask', icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>', rdns: 'io.metamask' }, provider }) }));
+  window.addEventListener('eip6963:requestProvider', tell);
+  tell();
+});
+await page.setViewportSize({ width: 1536, height: 730 });
+await page.reload();
+await kit.settlePage(page);
+print((await kit.squash(page.locator('body'))).slice(0, 600));
+const user = await page.evaluate(() => Object.keys(localStorage).map((k) => /^intafaced\.next\.([0-9a-f-]{36})\./.exec(k)?.[1]).find(Boolean));
+await page.evaluate((u) => localStorage.setItem('intafaced.next.' + u + '.wallet', JSON.stringify('io.metamask')), user);
+const line = page.locator('.wallet-shut').first();
+for (const [name, path] of [['home', ''], ['desk', '/trade/futures?symbol=BTC-PERP']]) {
+  await page.evaluate(() => sessionStorage.setItem('if.web3.wallet', 'io.metamask'));
+  const began = Date.now();
+  await page.goto(`${kit.PUBLIC}${path}`);
+  await line.waitFor({ timeout: 25000 }).catch(() => print(name, 'never came'));
+  print(name, 'said after', Date.now() - began, await kit.squash(line).catch(() => 'none'));
+  await page.waitForTimeout(3000);
+  await t.snap(`shut-${name}-1536`);
+}
