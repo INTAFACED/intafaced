@@ -1,6 +1,5 @@
-await t.draws(20)
-await t.go('/money')
-await page.getByText('Pay somebody',{exact:true}).first().click()
-await t.draws(5)
-await t.snap('02-pay')
-return {url: page.url(), body:(await page.locator('body').innerText()).slice(0,1800), p: await kit.pressable(page)}
+await page.getByRole('textbox',{name:'To'}).fill('@test_a')
+await page.getByRole('textbox',{name:/They get/}).fill('7')
+await t.draws(30)
+const out = (await page.locator('body').innerText())
+return out.slice(out.indexOf('People'), out.indexOf('Pay yourself'))
