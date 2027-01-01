@@ -33,6 +33,11 @@ const schema = baseEnvSchema
        * the page is enough. NO DEFAULT: blank is off. Only on the beta, and never together with a real network.
        */
       PARTNER_DESK_PRACTICE: blankable(z.enum(['on'])),
+      /**
+       * Where INTAFACED's app is, when members join and trade there: a leader's link opens it, and this page keeps the leader's side alone. It has to
+       * trade on the exchange that this service reads. Blank: members join and trade on this page.
+       */
+      PARTNER_DESK_APP_URL: blankable(z.string().url()),
 
       /** With this, or a keyring in `S2S_KEYRING`, svc-trade can ask for an account's terms and tell of its orders. Blank: nobody can. */
       INTERNAL_SERVICE_SECRET: blankable(z.string().min(32)),
@@ -43,6 +48,31 @@ const schema = baseEnvSchema
       PARTNER_DESK_APP_FEE_TENTHS_BP: blankable(z.coerce.number().int().min(1).max(100)),
       /** The largest part of the app fee a leader may give out, in thousandths of a percent (60000 is 60%). Early leaders get it after their time. The owner sets it. NO DEFAULT: blank refuses `owner.leader_share_unset`. */
       PARTNER_DESK_LEADER_SHARE_MAX: blankable(z.coerce.number().int().min(1).max(100_000)),
+
+      /**
+       * Leaders with a part of their own instead of that one: `0xabc…=60000,0xdef…=70000`. Blank: nobody has one. It says what they may give out from
+       * their next terms on; what members said yes to stays as it is.
+       */
+      PARTNER_DESK_LEADER_SHARES: z
+        .string()
+        .default('')
+        .transform((v) =>
+          v
+            .split(/[\s,]+/)
+            .filter(Boolean)
+            .map((one) => one.toLowerCase().split('=')),
+        )
+        .refine(
+          (list) =>
+            list.every(
+              ([who, share, more]) =>
+                /^0x[0-9a-f]{40}$/.test(who ?? '') && /^[1-9]\d{0,5}$/.test(share ?? '') && Number(share) <= 100_000 && more === undefined,
+            ),
+          'must be wallet addresses, each with its part: 0x…=60000, with commas between them',
+        )
+        .transform((list) => list.map(([who = '', share]): [string, number] => [who, Number(share)]))
+        .refine((list) => new Set(list.map(([who]) => who)).size === list.length, 'names one wallet twice')
+        .transform((list): ReadonlyMap<string, number> => new Map(list)),
 
       /** The same for the early leaders. NO DEFAULT: blank refuses `owner.early_share_unset`. */
       PARTNER_DESK_EARLY_SHARE: blankable(z.coerce.number().int().min(1).max(100_000)),

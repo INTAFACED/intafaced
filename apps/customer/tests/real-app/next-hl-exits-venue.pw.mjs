@@ -38,11 +38,11 @@ test('on Hyperliquid’s test network a stop follows the price from the entry on
   await exchange.holds(owner, stands('stop_loss follows 5%'), 'the trade with one stop, which the exchange moves');
 
   await quiet();
-  await reviewedAndSent(page, await anotherTrail(page, SYMBOL, '8'), ['8']);
+  await reviewedAndSent(page, await anotherTrail(page, SYMBOL, '8'), ['8'], { wider: true });
   await exchange.holds(owner, stands('stop_loss follows 8%'), 'one stop, at its new distance');
 
   await quiet();
-  await reviewedAndSent(page, await standingStop(page, SYMBOL, stop), [stop]);
+  await reviewedAndSent(page, await standingStop(page, SYMBOL, stop), [stop], { wider: true });
   await exchange.holds(owner, stands(`stop_loss ${stop}`), 'one stop, which stands at its price');
 
   await quiet();

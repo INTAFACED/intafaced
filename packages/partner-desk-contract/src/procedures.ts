@@ -94,6 +94,7 @@ export const PARTNER_DESK_CREATE = defineProcedure({
     'account.not_on_venue',
     'desk.name_taken',
     'desk.name_not_yours',
+    'desk.name_someone_elses',
     'owner.app_fee_unset',
     'owner.leader_share_unset',
     'owner.early_share_unset',

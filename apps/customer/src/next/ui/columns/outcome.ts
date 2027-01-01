@@ -28,7 +28,7 @@ const AT = {
   wallet: 'your wallet',
   spending: 'Spending',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
   savings: 'your savings',
 } as const;

@@ -31,6 +31,19 @@ export interface Live {
   readonly known: ReadonlyMap<string, number>;
   /** Markets that were given up lately, and when. A trade from before that which the exchange tells later is in what they held then. */
   readonly gaveUp: ReadonlyMap<string, number>;
+  /**
+   * What came to their money or left it, up to `movesUntilMs`, the oldest first. Null: nobody knows how much. Only what an open question still needs
+   * stays, and what the same questions need stands together in one line, so there are never more of them than markets that somebody added in.
+   */
+  readonly moved: readonly Moved[];
+  /** Up to here the exchange tells no more of them than is in `moved`. Zero: an earlier version wrote it down. */
+  readonly movesUntilMs: number;
+  /** Markets where a reading and their trades don't fit together, and since when. */
+  readonly unexplained: ReadonlyMap<string, number>;
+}
+interface Moved {
+  readonly atMs: number;
+  readonly amount: Amount | null;
 }
 export interface Heard {
   readonly n: number;
@@ -68,41 +81,64 @@ export const firstOf = (now: StandingReading): Live => ({
   prices: pricesOf(now),
   known: new Map(),
   gaveUp: new Map(),
+  moved: [],
+  movesUntilMs: now.atMs,
+  unexplained: new Map(),
 });
 
-/** Whether their trades since then have to be read, and from when on. Null: nothing changed. */
-export function asksFor(live: Live, now: StandingReading): { readonly fromMs: number; readonly movesFromMs: number } | null {
-  const open = openOf(now);
-  const isSame =
-    [...live.coins].every(([coin, { theirs }]) => (open.get(coin)?.size ?? ZERO) === theirs) &&
-    [...open.keys()].every((coin) => live.coins.has(coin));
-  if (isSame && now.atMs - live.readMs <= SILENCE_MS) return null;
-  const adds = [...live.coins.values()].flatMap((one) => (one.adds ? [one.adds.atMs] : []));
-  return { fromMs: Math.max(0, live.readMs - OVERLAP_MS), movesFromMs: Math.min(live.readMs, ...adds) };
+/**
+ * From when on their trades have to be read. Always, also when they hold what they held: whoever got in and out again between two readings looks the same,
+ * and these trades would come only with the next change. They are at hand where a trader is followed, so asking costs nothing.
+ */
+export function asksFor({ coins, readMs, movesUntilMs }: Live): { readonly fromMs: number; readonly movesFromMs: number } {
+  const adds = [...coins.values()].flatMap((one) => (one.adds ? [one.adds.atMs] : []));
+  return { fromMs: Math.max(0, readMs - OVERLAP_MS), movesFromMs: movesUntilMs || Math.min(readMs, ...adds) };
 }
 
+/** All that is known of what came or left: what is kept, and what this answer tells of the time after that. */
+function movesOf({ moved, movesUntilMs }: Live, now: StandingReading, { moves }: TradesReading): readonly Moved[] {
+  // More than one answer tells, so at some moment since then more came than anybody knows.
+  if (moves === null) return [...moved, { atMs: now.atMs, amount: null }];
+  const later = moves
+    .filter(({ atMs }) => atMs > movesUntilMs)
+    .map(({ atMs, futures, dollars }) => {
+      const amount = now.kept === 'apart' ? futures : dollars;
+      return { atMs, amount: amount === null ? null : abs(parseAmount(amount)) };
+    });
+  return [...moved, ...later];
+}
 /** What came or left since a moment, both ways added up. Null: something did, and nobody knows how much. */
-function cameSince(now: StandingReading, { moves }: TradesReading, afterMs: number): Amount | null {
-  if (moves === null) return null;
-  let all: Amount = ZERO;
-  for (const move of moves) {
-    if (move.atMs <= afterMs) continue;
-    const amount = now.kept === 'apart' ? move.futures : move.dollars;
-    if (amount === null) return null;
-    all += abs(parseAmount(amount));
+const cameSince = (moves: readonly Moved[], afterMs: number): Amount | null =>
+  moves.reduce<Amount | null>(
+    (all, { atMs, amount }) => (atMs <= afterMs ? all : all === null || amount === null ? null : all + amount),
+    ZERO,
+  );
+/** What the next reading still needs of them. The exchange can tell one some moments late, so those of the last while are asked for again. */
+function keptMoves(moves: readonly Moved[], coins: ReadonlyMap<string, Copied>, untilMs: number): Moved[] {
+  // Since when somebody will ask: since they added last, or since the trade that will count as that once it is decided.
+  const since = [...coins.values()].flatMap((one) => [...(one.adds ? [one.adds.atMs] : []), ...(one.grew ? [one.atMs] : [])]);
+  const byQuestions = new Map<number, Moved>();
+  for (const { atMs, amount } of moves) {
+    const asks = since.filter((afterMs) => afterMs < atMs).length;
+    if (atMs > untilMs || asks === 0) continue;
+    const last = byQuestions.get(asks);
+    byQuestions.set(asks, {
+      atMs: Math.max(atMs, last?.atMs ?? 0),
+      amount: amount === null || last?.amount === null ? null : amount + (last?.amount ?? ZERO),
+    });
   }
-  return all;
+  return [...byQuestions.values()].sort((a, b) => a.atMs - b.atMs);
 }
 
 /**
- * What is known after a reading. `trades` were read after `now`, so they may tell of more than it. Null: the two don't fit together yet, and nothing
+ * What is known after a reading. `trades` were read after `now`, so they may tell of more than it. `waits`: the two don't fit together yet, and nothing
  * counts until they do. After some seconds without an explanation the market is given up: what is held there goes.
  */
 export function next(
   live: Live,
   now: StandingReading,
   trades: TradesReading | null,
-): { readonly live: Live; readonly heard: readonly Heard[] } | null {
+): { readonly live: Live; readonly heard: readonly Heard[] } | { readonly waits: Live } {
   const open = openOf(now);
   const theirMoney = moneyOf(now);
   const isEmpty = theirMoney !== null && theirMoney < DOLLAR && open.size === 0;
@@ -120,7 +156,8 @@ export function next(
   const known = new Map([...live.known].filter(([, atMs]) => atMs >= now.atMs - 2 * OVERLAP_MS));
   const gaveUp = new Map([...live.gaveUp].filter(([, atMs]) => atMs >= now.atMs - 2 * OVERLAP_MS));
   let { n } = live;
-  const isGivenUp = now.atMs - live.readMs > UNEXPLAINED_MS;
+  const moves = movesOf(live, now, trades);
+  const unexplained = new Map<string, number>();
   const fresh = (trades.fills ?? []).filter(
     ({ id, coin, atMs }) => isFuture(coin) && !live.known.has(id) && atMs > (live.gaveUp.get(coin) ?? live.sinceMs),
   );
@@ -137,7 +174,7 @@ export function next(
         isBroken = true;
         break;
       }
-      const came = one.adds ? cameSince(now, trades, one.adds.atMs) : ZERO;
+      const came = one.adds ? cameSince(moves, one.adds.atMs) : ZERO;
       const trade: Trade = {
         side,
         price: parseAmount(price),
@@ -157,7 +194,12 @@ export function next(
       known.set(id, atMs);
     }
     if (isBroken || !past.some(({ theirs, untilMs }) => theirs === is && untilMs >= now.atMs)) {
-      if (!isGivenUp) return null;
+      // Counted from when it was first seen: after a gap the first answer may simply be a moment ahead of the trades.
+      const sinceMs = live.unexplained.get(coin) ?? now.atMs;
+      if (now.atMs - sinceMs <= UNEXPLAINED_MS) {
+        unexplained.set(coin, sinceMs);
+        continue;
+      }
       n += 1;
       coins.set(coin, missed(coins.get(coin) ?? begins(ZERO, live.readMs, ZERO), is, { atMs: now.atMs, n }));
       gaveUp.set(coin, now.atMs);
@@ -168,7 +210,10 @@ export function next(
     told.push(...mine);
     coins.set(coin, one);
   }
-  return { live: { ...live, ...same, n, coins, known, gaveUp }, heard: told };
+  if (unexplained.size) return { waits: { ...live, unexplained } };
+  const movesUntilMs = trades.moves === null ? now.atMs : Math.max(live.movesUntilMs, now.atMs - OVERLAP_MS);
+  const moved = keptMoves(moves, coins, movesUntilMs);
+  return { live: { ...live, ...same, n, coins, known, gaveUp, moved, movesUntilMs, unexplained }, heard: told };
 }
 
 export const isEmptied = ({ emptySinceMs, readMs }: Live): boolean => emptySinceMs !== null && readMs - emptySinceMs >= EMPTY_MS;
@@ -184,6 +229,8 @@ const copiedSchema = z.object({
   part: part.nullable(),
   adds: part.extend({ atMs: z.number() }).nullable(),
   n: z.number(),
+  // What an earlier version wrote down doesn't have it: then any opening in that market counts for it.
+  began: z.number().default(0),
   atMs: z.number(),
   price: Money,
   grew: z.object({ before: Money, theirMoney: Money.nullable(), came: Money }).nullable(),
@@ -209,12 +256,19 @@ const liveSchema = z.object({
     .array(z.tuple([z.string(), z.number()]))
     .default([])
     .transform((rows) => new Map(rows)),
+  // What an earlier version wrote down has neither of the two. Then all of it is asked for once more.
+  moved: z.array(z.object({ atMs: z.number(), amount: Money.nullable() })).default([]),
+  movesUntilMs: z.number().default(0),
+  unexplained: z
+    .array(z.tuple([z.string(), z.number()]))
+    .default([])
+    .transform((rows) => new Map(rows)),
 });
 export const readLive = (kept: unknown): Live => liveSchema.parse(kept);
 
 const cut = ({ money, worth }: { readonly money: bigint; readonly worth: bigint }) => ({ money: String(money), worth: String(worth) });
 const maybe = (amount: Amount | null): string | null => (amount === null ? null : formatAmount(amount));
-export const keptLive = ({ coins, prices, known, gaveUp, theirMoney, ...live }: Live) => ({
+export const keptLive = ({ coins, prices, known, gaveUp, moved, unexplained, theirMoney, ...live }: Live) => ({
   ...live,
   theirMoney: maybe(theirMoney),
   coins: [...coins].map(([coin, one]) => [
@@ -237,4 +291,6 @@ export const keptLive = ({ coins, prices, known, gaveUp, theirMoney, ...live }: 
   prices: [...prices].map(([coin, price]) => [coin, formatAmount(price)]),
   known: [...known],
   gaveUp: [...gaveUp],
+  moved: moved.map(({ atMs, amount }) => ({ atMs, amount: maybe(amount) })),
+  unexplained: [...unexplained],
 });

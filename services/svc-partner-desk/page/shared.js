@@ -2,13 +2,13 @@
 import { h, put, s, short, utc } from './kit.js';
 import { go, root } from './page.js';
 import { browserWallet, comeBack, hasBrowserWallet, lyingHere, madeWallet, person, signIn, signOut, slotOf } from './person.js';
-import { D, isPractice, now } from './service.js';
+import { D, isPractice, linkTo, now } from './service.js';
 
 export const HOST = location.host,
   DAY = 86_400_000,
   HOUR = 3_600_000;
 /** `desk`: the group that is led here. `group`: the one whose member is looked at. */
-export const state = { room: 'beside', desk: null, group: null, part: 60_000, day: null, lit: null, invite: null, post: null };
+export const state = { room: 'beside', desk: null, group: null, part: 0, day: null, lit: null, invite: null, post: null };
 export const cents = (v) => Number(D.say(typeof v === 'bigint' ? v : D.of(v)));
 export const today = () => utc(now()).slice(0, 10),
   after = (d) => utc(Date.parse(d) + DAY).slice(0, 10);
@@ -197,7 +197,7 @@ export function Enter(words, side, run, box) {
         { style: 'margin-top:11px' },
         mine
           ? `With your wallet in this browser, ${short(mine)}.`
-          : 'The page makes you a wallet, with $5,000 in it that isn’t real. It lies in this browser only, so never send money to it.',
+          : 'The page makes you a wallet. Its money isn’t real. It lies in this browser only, so never send money to it.',
         hasBrowserWallet()
           ? [
               ' Or ',
@@ -231,8 +231,7 @@ export function Enter(words, side, run, box) {
     ),
   ];
 }
-/** The link into a group. With the mark of a post, the leader sees how many came by that post. */
-export const linkFor = (desk, post) => `${location.origin}/#invite=${desk.inviteCode}${post ? `&post=${post}` : ''}`;
+export const linkFor = (desk, post) => linkTo(desk.inviteCode, post);
 
 /** What a leader is told about somebody, said once and drawn as it stands in the leader's list. Two sentences: what they see, and what nobody can hide. */
 /** Who leads, by the name they wrote. It is the leader who sees something, never the group. */

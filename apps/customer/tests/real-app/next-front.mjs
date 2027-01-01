@@ -477,11 +477,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Remove BTC target". */
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Let BTC stop follow by 5%", "Remove BTC target". */
 const yes = (page) =>
   reviewOf(page)
     .locator('.confirmFoot')
-    .getByRole('button', { name: /^(Confirm|Set|Remove) / });
+    .getByRole('button', { name: /^(Confirm|Set|Let|Remove) / });
 /**
  * Gives the permission for stops where the ticket asks for it instead of Review. A walk that watches what a review sends calls it first, because the wallet's
  * yes is sent too: that one signature, and no order with it.
@@ -530,6 +530,11 @@ export async function review({ page, button, list, refusal, stops, inWindow }) {
   // What will be sent: its one sentence and its figures, without what else the window says about the account.
   const said = sends ? reviewOf(page).locator('.statement, .facts') : reviewOf(page);
   return { sends, words: (await said.allInnerTexts()).join('\n') };
+}
+/** A stop further away than the one that stands risks more: the review sends it only after a yes to that. */
+export async function acceptWider(page) {
+  await expect(yes(page), 'a wider stop waits for its own yes').toBeDisabled();
+  await reviewOf(page).getByRole('checkbox', { name: 'Accept wider stop' }).check();
 }
 /** Sends what was reviewed, with an impatient second press. */
 export const send = ({ page }) => yes(page).dblclick();

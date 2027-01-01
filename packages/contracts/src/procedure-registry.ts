@@ -150,6 +150,7 @@ import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js
 import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
 import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js';
 import * as m_trade_day_lines_procedures from './trade-day-lines-procedures.js';
+import * as m_trade_day_rates_procedures from './trade-day-rates-procedures.js';
 import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
 import * as m_trade_entry_exits_procedures from './trade-entry-exits-procedures.js';
 import * as m_trade_hourly_rsi_procedures from './trade-hourly-rsi-procedures.js';
@@ -283,14 +284,14 @@ const part_bank_pay_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_procedures.BANK_PAY_TILL,
   m_bank_pay_procedures.BANK_PAY_TILL_REFUND,
   m_bank_pay_procedures.BANK_PAY_TILL_SALES,
-  m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
-  m_bank_pay_procedures.BANK_PAY_TILL_VOID,
   m_bank_pay_procedures.BANK_PAY_TILL_DAYS,
+  m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,
+  m_bank_pay_procedures.BANK_PAY_TILL_BOOK,
   m_bank_pay_procedures.BANK_PAY_TILL_GUESTS,
   m_bank_pay_procedures.BANK_PAY_TILL_OFFER,
   m_bank_pay_procedures.BANK_PAY_SHOP_OFFERS,
-  m_bank_pay_procedures.BANK_PAY_TILL_CLOSE,
-  m_bank_pay_procedures.BANK_PAY_TILL_BOOK,
+  m_bank_pay_procedures.BANK_PAY_TILL_VOID,
+  m_bank_pay_procedures.BANK_PAY_TILL_SHOP,
   m_bank_pay_procedures.BANK_PAY_TILL_HIRE,
   m_bank_pay_procedures.BANK_PAY_TILL_FIRE,
   m_bank_pay_procedures.BANK_PAY_TILL_ENTER,
@@ -1270,6 +1271,8 @@ const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_day_lines_procedures: readonly ProcedureRecord[] = [m_trade_day_lines_procedures.TRADE_DAY_LINES];
 
+const part_trade_day_rates_procedures: readonly ProcedureRecord[] = [m_trade_day_rates_procedures.TRADE_DAY_RATES];
+
 const part_trade_desk_snapshot: readonly ProcedureRecord[] = [m_trade_desk_snapshot.TRADE_DESK_SNAPSHOT];
 
 const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [m_trade_entry_exits_procedures.ENTRY_EXITS_LIST];
@@ -1561,6 +1564,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_cool_down_procedures,
   ...part_trade_daily_loss_procedures,
   ...part_trade_day_lines_procedures,
+  ...part_trade_day_rates_procedures,
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
   ...part_trade_hourly_rsi_procedures,

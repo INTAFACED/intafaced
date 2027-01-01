@@ -4,7 +4,6 @@ export default {
   name: 'Activity and results',
   called: [
     'trading journal',
-    'tax report',
     'profit and loss',
     'results',
     'journal',
@@ -15,8 +14,6 @@ export default {
     'profit',
     'calendar',
     'statement',
-    'year file',
-    'taxes',
     'history of money',
     'cash today',
     'why did my balance change',
@@ -53,7 +50,6 @@ export default {
     'apps/customer/src/next/live/money/months-spending.ts',
     'apps/customer/src/next/ui/glass/activity.tsx',
     'apps/customer/src/next/ui/phone/room-activity.tsx',
-    'apps/customer/src/next/ui/columns/taxes.tsx',
     'services/svc-trade/src/statements',
   ],
   proof: [

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
 import { PLACES, type Room } from './base/house';
 import { feesPlace, nowhereOf } from './base/nowhere';
-import { ROOM_AUTH, backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, isPrivateRoom, otherDoor, visitAt, whereIs } from './places';
+import { ROOM_AUTH, backFrom, behind, doorBefore, hrefOf, joinIn, inviteIn, isOwn, isPrivateRoom, otherDoor, signInAt, visitAt, whereIs } from './places';
 import { houseRoom } from './ui/columns/trail';
 
 const origin = 'https://app.example';
@@ -215,6 +215,11 @@ describe('an address from before', () => {
     // The address a notice carries: the answer it tells of, not only the room.
     expect(at('/follow?look=l1')).toEqual({ room: 'follow', part: 'l1' });
     expect(hrefOf({ room: 'follow', part: 'l1' })).toBe('/follow?look=l1');
+    // A message about a copy names the copy, and not the answer that it rests on.
+    const copy = '0d8d6c1e-1111-4111-8111-111111111111';
+    expect(at(`/follow?copy=${copy}`)).toEqual({ room: 'follow', part: `copy:${copy}` });
+    expect(hrefOf({ room: 'follow', part: `copy:${copy}` })).toBe(`/follow?copy=${copy}`);
+    expect(at('/follow?copy=x')).toEqual({ room: 'follow' });
     expect(visitAt({ pathname: '/lab', search: '?symbol=ETH-PERP&run=1' })).toEqual({ room: 'lab', market: 'ETH-PERP' });
     expect(hrefOf({ room: 'lab', market: 'ETH-PERP' })).toBe('/lab?symbol=ETH-PERP');
     expect(hrefOf({ room: 'lab' })).toBe('/lab');
@@ -356,4 +361,26 @@ describe('the links svc-notify writes', () => {
 it('who may act for somebody has an address that leads there', () => {
   const href = hrefOf({ room: 'account', part: 'keys' });
   expect(visitAt(new URL(href, 'https://here.invalid'))).toEqual({ room: 'account', part: 'keys' });
+});
+
+// Catches: a leader's link that leads nowhere because it was written another way, or loses its group on the way through the door.
+describe('a leader’s link', () => {
+  const CODE = 'F3VgSKeCTZf1anc5',
+    at = (link: string) => new URL(link, 'https://here.invalid');
+  it('leads into the group however it was written, and the door brings them back to it', () => {
+    for (const link of [`/#invite=${CODE}`, `/?invite=${CODE}`, `/#invite=${CODE}&post=aBcD`, `/register?invite=${CODE}`])
+      expect(joinIn(at(link)), link).toBe(`/join/${CODE}`);
+    const visit = visitAt(at(`/join/${CODE}`));
+    expect(visit).toEqual({ room: 'more', part: `group/${CODE}` });
+    expect(hrefOf(visit)).toBe(`/join/${CODE}`);
+    expect(isOwn(visit)).toBe(false);
+    expect(new URL(signInAt(at(`/join/${CODE}`), 'new'), 'https://here.invalid').searchParams.get('redirect')).toBe(`/join/${CODE}`);
+  });
+  it('is never mistaken for an invitation to the app, nor for anything that isn’t a code', () => {
+    const referral = '/?invite=0b0f7e8e-3c59-4f0e-9f5e-6a1f5b0c9d11';
+    expect(joinIn(at(referral))).toBeNull();
+    expect(inviteIn(at(referral))).not.toBeNull();
+    for (const link of ['/?invite=abc', '/#invite=..%2F..%2Fdesk', '/?invite=https://evil.test', `/join/${CODE}#invite=another_code1`])
+      expect(joinIn(at(link)), link).toBeNull();
+  });
 });

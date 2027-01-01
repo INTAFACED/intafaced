@@ -307,7 +307,7 @@ const NAMED: Readonly<Record<Where, string>> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 /** A leg for each amount that isn't zero. */
@@ -426,8 +426,8 @@ const ideaOf = perObject((one: IdeaMade): Moved => {
     kind: 'perp',
     what: 'trade',
     state: 'done',
-    words: `${one.market} closed`,
-    more: `By your idea “${one.name}”`,
+    words: one.market === null ? 'What it traded' : `${one.market} closed`,
+    more: one.copies ? `By your copy “${one.name}”` : `By your idea “${one.name}”`,
     market: one.market,
     asset: 'USDC',
     amount: str(add(net, cost)),
@@ -809,7 +809,7 @@ export function movedOf(all: Lists): Moved[] {
         to: back ? 'trading' : 'ideas',
         what: 'transfer',
         words: `${asset} moved to ${back ? 'trading' : NAMED.ideas}`,
-        more: back ? 'From your ideas' : 'From trading',
+        more: back ? 'From your ideas and copies' : 'From trading',
         amount: str(amount),
         where: back ? 'ideas' : 'trading',
         legs: legs(

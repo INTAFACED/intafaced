@@ -6,6 +6,8 @@ import { cmp, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import type { Dec } from '../../plug.ts';
 import type { Mark as Own } from '../columns/chart.tsx';
+import { grips, moved, spotsOf, type Drawing, type Grip, type Shape, type Spot } from '../desk/chart/drawings.ts';
+import { Slot } from '../desk/chart/loop.ts';
 import type { Mark } from '../desk/chart/marks.ts';
 import { pulled, pushed } from '../desk/chart/scale.ts';
 import { Stage, type Shown } from '../desk/chart/stage.ts';
@@ -13,11 +15,13 @@ import { isHole } from '../desk/chart/steps.ts';
 import { nameOf, studyOf, type Used } from '../desk/chart/studies.ts';
 import { corner, face, faceIs, plotInk as ink, setFace } from '../desk/look/chart.ts';
 import { DOWN, UP, look, round } from '../glass/tone.ts';
+import type { Hand } from './study-thumb.ts';
 
 const FIRST = 5.2,
   /** Over the candles: what the candle says, and what the indicators say. */ HEAD = 42,
   /** So wide are the presses that lie over the end of the first line. */ TOOLS = 116,
-  LEFT = 6;
+  LEFT = 6,
+  /** So far beside a line, an end or a name a finger still means it. */ NEAR = 20;
 
 /** The phone's own inks for the desk's chart, while it is open. Gives back what was there. No yellow: a stop is the colour of a loss, as everywhere on the phone. */
 export function phoneInks(): () => void {
@@ -58,6 +62,14 @@ export function phoneInks(): () => void {
 }
 /** An average price of one day is what everybody means by it. */
 const calledOf = (u: Used): string => (u.id === 'vwap' && u.p[0] === 1 ? 'VWAP' : nameOf(u));
+/** Where a finger puts a point of a shape: the loupe shows it, because the finger lies over it. */
+export interface Aim {
+  readonly x: number;
+  readonly y: number;
+  readonly price: Dec;
+  /** The point before it, for how far it is from there. */
+  readonly from: Dec | null;
+}
 type Word = readonly [text: string, font: string, color: string, x: number, y: number];
 /** What a price is when a thumb points at it. */
 const POINT = 'thumb';
@@ -80,7 +92,7 @@ export class PhoneStage extends Stage {
     return true;
   }
   protected override get top(): number {
-    return HEAD + (this.setup?.studies.some((u) => !u.hidden && studyOf(u.id)?.on === 'price') ? 7 : 0);
+    return HEAD + (this.whole ? 14 : 0) + (this.setup?.studies.some((u) => !u.hidden && studyOf(u.id)?.on === 'price') ? 7 : 0);
   }
   protected override listen(): () => void {
     return () => {};
@@ -93,6 +105,167 @@ export class PhoneStage extends Stage {
   }
   protected override get pulls(): boolean {
     return this.scales;
+  }
+
+  /** It has the page to itself: one press more stands over it, and a price at the top is pulled, so it lies clear of them. */
+  whole = false;
+
+  // ---------------------------------------------------------------- what is drawn on it
+
+  readonly aim = new Slot<Aim | null>(null);
+  protected override get magnet(): number {
+    return 13;
+  }
+  protected override get knob(): number {
+    return 7;
+  }
+  /** What a finger takes in hand there, once the chart has the page to itself. */
+  hand(x: number, y: number): Hand | null {
+    if (this.tool) return x < this.X && y < this.floor ? this.draws(this.tool, x, y) : null;
+    const line = this.gripped(x, y);
+    if (line) return this.pulled(line, y);
+    const d = this.drawings.find((one) => one.id === this.picked.read()),
+      grip = d && !d.locked && x < this.X && y < this.floor ? grips(d, x, y, this.paper(), NEAR) : null;
+    return d && grip !== null ? this.bends(d, grip, x, y) : null;
+  }
+  /** One that a clean tap meant. Null: none, and whatever was picked is let go. */
+  pick(x: number, y: number): string | null {
+    const id = this.drawingAt(x, y, NEAR * 0.7)?.d.id ?? null;
+    this.picked.set(id);
+    this.lay('back');
+    return id;
+  }
+  private aimAt(at: Spot | null, from: Spot | null = null): void {
+    this.aim.set(
+      at
+        ? {
+            x: Math.max(0, Math.min(this.X - 1, this.xAt(at.t))),
+            y: this.yAt(at.p),
+            price: this.exact(at.p),
+            from: from && this.exact(from.p),
+          }
+        : null,
+    );
+    this.lay('over');
+  }
+  private inside(x: number, y: number): { x: number; y: number } {
+    return { x: Math.max(0, Math.min(this.X - 1, x)), y: Math.max(0, Math.min(this.floor - 1, y)) };
+  }
+  /** A tap puts a point, a pull draws from where it began to where it ends, and a finger that rests aims first. */
+  private draws(shape: Shape, x0: number, y0: number): Hand {
+    const first = !this.making;
+    let pulls = false,
+      goes = false;
+    const show = (x: number, y: number): void => {
+      const p = this.inside(x, y),
+        at = this.hit(p.x, p.y);
+      if (this.making) this.making = this.grown(this.making, at);
+      this.aimAt(at, this.making?.at.at(-2) ?? null);
+    };
+    return {
+      rests: () => show(x0, y0),
+      go: (x, y, rested) => {
+        if (!goes && first && !rested && spotsOf(shape) > 1) {
+          pulls = true;
+          this.dot({ x: x0, y: y0 });
+        }
+        goes = true;
+        show(x, y);
+      },
+      end: (x, y) => {
+        const p = this.inside(x, y);
+        this.aimAt(null);
+        if (pulls) this.finish(this.hit(p.x, p.y));
+        else this.dot(p);
+        this.lay('over');
+        return false;
+      },
+      drop: () => {
+        if (pulls) this.making = null;
+        this.aimAt(null);
+      },
+    };
+  }
+  private bends(d: Drawing, grip: Grip, x0: number, y0: number): Hand {
+    const from = this.hit(x0, y0, false, d.shape);
+    const over = (): void => {
+      this.pencil = null;
+      this.aimAt(null);
+      this.lay('back');
+    };
+    return {
+      go: (x, y) => {
+        const p = this.inside(x, y),
+          now = moved(d, grip, from, this.hit(p.x, p.y, grip !== 'body', d.shape), (v) => Number(this.exact(v)));
+        this.pencil = { grip, from, first: d, now };
+        const at = grip === 'body' ? (d.shape === 'level' ? now.at[0] : undefined) : now.at[grip];
+        this.aimAt(
+          at ? { t: d.shape === 'level' ? this.hit(p.x, p.y).t : at.t, p: at.p } : null,
+          grip === 'body' ? null : (now.at[grip ? 0 : 1] ?? null),
+        );
+        this.lay('back');
+      },
+      end: (_x, _y, far) => {
+        const now = this.pencil?.now;
+        over();
+        if (far && now) this.keep((all) => all.map((one) => (one.id === d.id ? { ...one, at: now.at } : one)));
+        return !far;
+      },
+      drop: over,
+    };
+  }
+
+  // ---------------------------------------------------------------- a line of theirs in the hand
+
+  /** A line that can be moved, by its price at the right or its name at the left. Anywhere else on it the finger moves the candles. */
+  private gripped(x: number, y: number): Shown | null {
+    let best: Shown | null = null,
+      far = NEAR;
+    const near = (l: Shown, left: number, right: number, at: number): void => {
+      const d = Math.abs(at - y);
+      if (d < far && x >= left - 8 && x <= right + 8) {
+        far = d;
+        best = l;
+      }
+    };
+    for (const l of this.labels) near(l, l.left, l.right, l.at);
+    for (const w of this.lie) near(w.l, w.left, w.right, w.at);
+    // The nearest counts also when it can't be moved: the one below it isn't meant then.
+    return (best as Shown | null)?.drag ? best : null;
+  }
+  /** It only asks: letting go opens the review of it, and an alert moves. */
+  private pulled(mark: Mark, y0: number): Hand {
+    this.drag = { mark, from: mark.value, to: mark.value, y: y0, moved: false, move: undefined };
+    this.lay('live');
+    const over = (): void => {
+      this.pointer = null;
+      this.keys = false;
+      this.card.set(null);
+      this.redraw();
+    };
+    return {
+      go: (_x, y) => {
+        const d = this.drag;
+        if (!d) return;
+        d.moved = true;
+        this.open(y);
+        d.to = this.exact(this.ruler.value(this.yAt(Number(d.from)) + y - d.y));
+        this.pointer = { x: this.X - 1, y };
+        this.keys = false;
+        this.redraw();
+      },
+      end: (x, y, far) => {
+        if (far) this.dropped({ x, y });
+        else this.letGo();
+        over();
+        return !far;
+      },
+      drop: () => {
+        this.letGo();
+        this.manual = null;
+        over();
+      },
+    };
   }
 
   // ---------------------------------------------------------------- what is theirs
@@ -227,8 +400,8 @@ export class PhoneStage extends Stage {
       it = word ?? (x > this.X - 6 ? this.labels.find((l) => x >= l.left - 6 && Math.abs(l.at - y) < 12) : undefined);
     return it && it.key !== POINT && it.kind !== 'last' && !it.key.startsWith('more') ? it : null;
   }
-  /** The place of the loupe: a piece of all three sheets around the pointed line. */
-  loupe(to: HTMLCanvasElement, price: Dec): void {
+  /** The place of the loupe: a piece of all three sheets around the pointed line, or around the point of a shape. */
+  loupe(to: HTMLCanvasElement, price: Dec, x?: number): void {
     const g = to.getContext('2d');
     if (!g) return;
     const k = this.dpr,
@@ -244,7 +417,17 @@ export class PhoneStage extends Stage {
     g.clearRect(0, 0, to.width, to.height);
     g.imageSmoothingQuality = 'high';
     for (const from of this.sheets)
-      g.drawImage(from, Math.max(0, this.X - sw) * k, (y - sh / 2) * k, sw * k, sh * k, 0, 0, to.width, to.height);
+      g.drawImage(
+        from,
+        (x === undefined ? Math.max(0, this.X - sw) : x - sw / 2) * k,
+        (y - sh / 2) * k,
+        sw * k,
+        sh * k,
+        0,
+        0,
+        to.width,
+        to.height,
+      );
   }
 
   // ---------------------------------------------------------------- how it is drawn
@@ -300,6 +483,15 @@ export class PhoneStage extends Stage {
       this.stood = '';
       return super.paintOver();
     }
+    // Something is in the hand: it is drawn over the candles, and the words stay.
+    const aim = this.aim?.read();
+    if (this.making || this.pencil || this.drag?.moved || aim) {
+      super.paintOver();
+      if (aim) this.mark(aim);
+      this.write(this.head());
+      this.stood = '';
+      return;
+    }
     // Nobody reads: over the candles there are only words, and while they come along under a finger those stay what they are.
     this.read(this.shown.length - 1, false);
     const words = this.head(),
@@ -308,6 +500,24 @@ export class PhoneStage extends Stage {
     this.stood = key;
     this.begin(2);
     this.write(words);
+  }
+  /** Exactly here: two lines that cross in the point and leave it open. */
+  private mark({ x, y }: Aim): void {
+    const c = this.sheets[2]?.getContext('2d');
+    if (!c) return;
+    c.strokeStyle = ink.last;
+    c.lineWidth = this.hair;
+    c.beginPath();
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      c.moveTo(x + dx * 5, y + dy * 5);
+      c.lineTo(x + dx * 26, y + dy * 26);
+    }
+    c.stroke();
   }
   /** The words that stand on the uppermost sheet now. */
   private stood = '';
@@ -337,7 +547,7 @@ export class PhoneStage extends Stage {
     if (!b || !this.shown.length) return out;
     const small = face(500, 10.5),
       strong = face(560, 10.5),
-      room = this.w - LEFT - (this.reads === null ? TOOLS : 8);
+      room = this.w - LEFT - (this.reads === null ? (this.whole ? TOOLS + 36 : TOOLS) : 8);
     if (isHole(b)) return [['No trades here', small, ink.dim, LEFT, 11]];
     const by = (b.c / b.o - 1) * 100,
       way = b.c >= b.o ? ink.up : ink.down,

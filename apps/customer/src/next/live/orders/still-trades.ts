@@ -1,5 +1,5 @@
 import type { OverTime } from '../../plug';
-import { OVER_TIME, twapLeft, UNREAD_OVER_TIME, workingTwap } from '../../base/spread';
+import { OVER_TIME, TWAP, twapLeft, twapStart, UNREAD_OVER_TIME, workingTwap } from '../../base/spread';
 import { stopNoun } from '../../base/stop-words';
 import { add, cmp, min } from '../../base/dec';
 import { clock, coinOf, shown } from './words';
@@ -16,8 +16,9 @@ export const unreadPieces = (coin?: string): Said => warns('market', `${UNREAD_O
 
 const does = (one: OverTime): string => {
   const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(twapLeft(one))} ${coinOf(one.market)}`;
-  if (one.startsAt) return `A TWAP that starts ${one.startsAt.above ? 'above' : 'below'} ${shown(one.startsAt.price)} ${what}`;
-  return `A TWAP still ${what}${one.ends !== null && one.ends > Date.now() ? ` until ${clock(one.ends)}` : ''}`;
+  const start = twapStart(one);
+  if (start) return `A ${TWAP} that starts ${start} ${what}`;
+  return `A ${TWAP} still ${what}${one.ends !== null && one.ends > Date.now() ? ` until ${clock(one.ends)}` : ''}`;
 };
 const opens = (one: OverTime): Side => (one.side === 'buy' ? 'long' : 'short');
 type Position = { readonly side: Side; readonly size: string };
@@ -39,18 +40,19 @@ function effects(pieces: readonly Piece[], market: string, rest: Position | null
       else other = add(other, twapLeft(one));
     }
     const total = add(min(reduces, rest?.size ?? '0'), other);
-    const what = rows.length === 1 ? does(first) : `${rows.length} TWAPs can ${side} up to ${shown(total)} ${coinOf(market)} together`;
+    const what = rows.length === 1 ? does(first) : `${rows.length} ${TWAP}s can ${side} up to ${shown(total)} ${coinOf(market)} together`;
     const when =
       rows.length === 1
         ? ''
         : rows
-            .flatMap(({ startsAt }) => (startsAt ? [` One starts ${startsAt.above ? 'above' : 'below'} ${shown(startsAt.price)}.`] : []))
+            .map(twapStart)
+            .map((start) => (start ? ` One starts ${start}.` : ''))
             .join('');
     const say = (effect: string, before = '') => [warns(field, `${before}${what}${rows.length === 1 ? ',' : ''} and ${effect}${when}`)];
     if (!rest) return say(`can open a new ${way} after this close.`);
     if (way === rest.side) return say(`can add to your ${way}.${field === 'stop' ? ' ' + covers(rest, market) : ''}`);
     // Neither read proves which fills the position includes. Never add a fill back or subtract it a second time.
-    const apart = first.separate && cmp(other, '0') > 0 ? 'Your position and TWAP fills were read separately. ' : '';
+    const apart = first.separate && cmp(other, '0') > 0 ? `Your position and ${TWAP} fills were read separately. ` : '';
     if (cmp(total, rest.size) > 0) {
       const ifCurrent = apart ? ' if both figures still hold' : '';
       return say(`can turn your ${rest.side} into a ${way}${ifCurrent}.${field === 'stop' ? ' That one has no stop.' : ''}`, apart);

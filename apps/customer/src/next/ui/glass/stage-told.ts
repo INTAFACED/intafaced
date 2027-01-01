@@ -3,7 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { ownTwaps, twapLeft, twapSize, UNREAD_OVER_TIME, workingTwap } from '../../base/spread.ts';
+import { ownTwaps, TWAP_ORDERS, twapsIn, twapWords } from '../../base/spread.ts';
 import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
@@ -16,11 +16,11 @@ import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
-import { alsoNow, alsoWords, tradesItself, walkBeside } from '../../base/also.ts';
-import { coinAt, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn } from '../../base/also-said.ts';
+import { alsoNow, alsoWords, sortsOf, tradesItself, walkBeside } from '../../base/also.ts';
+import { coinAt, countOf, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn, yoursOf } from '../../base/also-said.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
-import { money as grouped, price as triggerPrice } from '../../base/format.ts';
+import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
@@ -65,8 +65,9 @@ import { unreadHere, walletHas } from '../columns/can.ts';
 import { nameOf as walletOrder, underOf, walletSays } from '../from-wallet/words.ts';
 import { EVERY, fullDay, withOf } from '../pay/words.ts';
 import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
+import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
-import { broughtWords, guardsUnread, sharesOf, shareText, soon, twapName, waitingFor, type Soon } from '../columns/home.tsx';
+import { broughtWords, guardsUnread, sharesOf, shareText, soon, waitingFor, type Soon } from '../columns/home.tsx';
 import { keptFrom, leavesOf } from '../columns/leaves.ts';
 import { outcomeOf } from '../columns/outcome.ts';
 import { leftFor } from '../columns/left.ts';
@@ -339,7 +340,7 @@ const WHERE = {
   trading: 'In trading',
   spending: 'To spend',
   protected: 'In protected money',
-  ideas: 'With your ideas',
+  ideas: 'With your ideas and copies',
   orders: 'In your wallet for orders',
   savings: 'In your savings',
 } as const;
@@ -1151,7 +1152,11 @@ function whatNext(plug: Plug, t: string): Asked | null {
 /** What goes on beside the trades of the account: an idea, an order in their own wallet, a payment that repeats. */
 const alsoIn = (plug: Plug): Also => alsoNow(plug.also?.read());
 const ideaOf = (all: Also['ideas'], one: Also['ideas'][number]): string =>
-  `${all.length > 1 && all.some((x) => x !== one && x.run.coin === one.run.coin) ? `${one.run.name}, on` : 'Your idea on'} ${one.run.coin}`;
+  one.run.what === 'copy'
+    ? all.filter(({ run }) => run.what === 'copy').length > 1
+      ? one.run.name
+      : 'Your copied trader'
+    : `${all.length > 1 && all.some((x) => x !== one && x.run.coin === one.run.coin) ? `${one.run.name}, on` : 'Your idea on'} ${one.run.coin}`;
 /** What an idea holds is no trade of the account, and stands in no list of those. */
 const holdsNow = ({ run }: Also['ideas'][number]): string =>
   run.leaving
@@ -1161,7 +1166,7 @@ const holdsNow = ({ run }: Also['ideas'][number]): string =>
       : run.holds.length
         ? `holds ${run.holds.map((h) => `${many(h.size)} ${h.coin} ${h.side}`).join(', ')}`
         : 'holds nothing now';
-const THEIR_OWN = 'An idea trades with money of its own, and the exchange can close what it holds by force too.';
+const THEIR_OWN = 'What trades by itself has money of its own, and the exchange can close what it holds by force too.';
 const uncapital = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1);
 /** "You have no open trade", as far as it is true: an idea can hold one, and until that was read nobody says that there is none. */
 function noOpen(
@@ -1188,18 +1193,9 @@ function noOpen(
 function ordersIn(plug: Plug) {
   const missing = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
   const orders = missing ? [] : [...someRead(plug.orders.read())].filter((o) => o.role !== 'stop' && o.role !== 'target');
-  const read = ownTwaps(plug)?.read();
-  const timed = read?.is === 'known' ? read.value.filter(workingTwap) : [];
-  const doubt =
-    read?.is === 'unknown'
-      ? `${UNREAD_OVER_TIME}.`
-      : read?.is === 'old'
-        ? 'TWAP orders are being checked.'
-        : read?.is === 'loading'
-          ? 'TWAP orders are still being read.'
-          : missing
-            ? `${missing.title}.`
-            : undefined;
+  const { current: timed, doubt: checking } = twapsIn(ownTwaps(plug)?.read());
+  const missingList = checking ?? missing?.title;
+  const doubt = missingList ? `${missingList}.` : undefined;
   const by = marketsBy(plug);
   const lines = (ordinary: number, schedules: number) => [
     ...upTo(
@@ -1212,16 +1208,10 @@ function ordersIn(plug: Plug) {
       schedules,
       timed,
       (o) => {
-        const trigger = o.startsAt
-          ? ` · Starts ${o.startsAt.above ? 'above' : 'below'} ${triggerPrice(o.startsAt.price, o.startsAt.price)}`
-          : '';
-        const progress =
-          o.filled === null
-            ? `${twapSize(o.size)} · filled unknown`
-            : `${twapSize(o.filled)} of ${twapSize(o.size)} filled · ${twapSize(twapLeft(o))} left`;
-        return says(`${twapName(plug, o)}${o.closesOnly ? ' · Reduce only' : ''}${trigger}`, progress);
+        const { title, progress } = twapWords(o, baseOf(plug, o.market));
+        return says(title, progress);
       },
-      (more) => says(`${more} TWAP orders`, ''),
+      (more) => says(`${more} ${TWAP_ORDERS}`, ''),
     ),
   ];
   return { orders, timed, lines, doubt, missing };
@@ -1245,7 +1235,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
     orderCount = orders.length + timed.length + wallet.length,
     count = [
       trades.length && some(trades.length, 'trade'),
-      ideas.length && some(ideas.length, 'idea'),
+      ideas.length && countOf(ideas.map(({ run }) => run)),
       orderCount && some(orderCount, 'order'),
       pays.length && some(pays.length, 'repeated payment'),
     ].filter((one): one is string => !!one),
@@ -1268,7 +1258,11 @@ function whatOpen(plug: Plug, t: string): Asked | null {
         room[1]!,
         ideas,
         (one) => says(ideaOf(ideas, one), one.run.state === 'over' ? `stopped, ${holdsNow(one)}` : holdsNow(one)),
-        (more, rest) => says(`${more} ideas`, rest.every(({ run }) => tradesItself(run)) ? 'trade by themselves' : 'not all of them trade'),
+        (more, rest) =>
+          says(
+            `${more} ${sortsOf(rest.map(({ run }) => run))}`,
+            rest.every(({ run }) => tradesItself(run)) ? 'trade by themselves' : 'not all of them trade',
+          ),
       ),
       ...lines(room[2]!, room[5]!),
       ...upTo(
@@ -1350,16 +1344,18 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     holdings = plug.holdings.read(),
     dangers = plug.dangers?.read(),
     gaps = plug.money?.gaps?.read(),
+    also = alsoIn(plug),
     missing: string[] =
       gaps?.is === 'known'
-        ? gaps.value.filter((g) => !g.aside && !g.id.startsWith('leaves-') && mayHold(g, a?.symbol)).map((g) => g.words)
+        ? gaps.value
+            .filter((g) => !g.aside && !(g.id === 'ideas' && also.ideasUnread) && !g.id.startsWith('leaves-') && mayHold(g, a?.symbol))
+            .map((g) => g.words)
         : gaps
           ? ['Some balances can’t be checked']
           : [],
     unsafe: Line[] = [],
     account = known(plug.account.read()) ?? null,
     held: (AtStops & { p: Position })[] = [],
-    also = alsoIn(plug),
     doubts = doubtsOf(also),
     // Of one coin only what is held of it counts: what an idea may still buy is no trade in it yet.
     ideas = (a ? holdersOf(also, coinAt(a)) : also.ideas).map((one) => (one.most === null ? one : { ...one, most: nearest(one.most) })),
@@ -1402,7 +1398,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     /** The trades to their exits, and each idea until it stops itself: one figure, only where both are known in full. */
     together = ideasLose !== null && held.length === all.length && !unsafe.length && !doubts.length ? add(abs(v), ideasLose) : null,
-    theirIdeas = ideas.length === 1 ? 'your idea' : `your ${ideas.length} ideas`,
+    theirIdeas = yoursOf(ideas.map(({ run }) => run)),
     /** An amount for the trades alone says so where something else can lose as well. */
     alone = ideas.length || doubts.length ? `, without ${ideas.length ? theirIdeas : 'what goes on by itself'}` : '',
     title =
@@ -1499,7 +1495,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ),
         (more, rest) =>
           gain(
-            `${more} ideas${rest.every(({ run }) => tradesItself(run)) ? ', until they stop themselves' : ''}`,
+            `${more} ${sortsOf(rest.map(({ run }) => run))}${rest.every(({ run }) => tradesItself(run)) ? ', until they stop themselves' : ''}`,
             neg(tot(rest.map((one) => one.most!))),
           ),
       ),
@@ -1537,7 +1533,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         : held.length || guarded.length
           ? 'Estimated from now, including the exit fee.'
           : '',
-      ...(missing.length ? [`Not counted. ${missing.join(' ')}`] : []),
+      ...(missing.length ? [`Not counted. ${missing.map((words) => words.replace(/\.?$/, '.')).join(' ')}`] : []),
       'In a fast market a stop loss can fill worse.',
     ]
       .filter(Boolean)
@@ -1814,7 +1810,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       [
         gain('Your coins', parts.coins),
         ...(known(plug.positions.read())?.length || x.opened.length ? [gain('Your trades', parts.trades)] : []),
-        ...(sign(parts.byIdeas) ? [gain('Your ideas', parts.byIdeas)] : []),
+        ...(sign(parts.byIdeas) ? [gain('Ideas and copies', parts.byIdeas)] : []),
         ...(['stop', 'target'] as const).flatMap((e) => {
           const all = [of(e), ...ownAt(x.own, e), ...(e === 'stop' ? ideasAtStop(x.stopped) : [])].filter(Boolean);
           return all.length ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', all.join(', '))] : [];
@@ -1866,6 +1862,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       (id) => a!.markets.includes(id),
     ),
     held = ideas.change !== null && sign(ideas.change) !== 0,
+    holders = holdersOf(alsoIn(plug), coinAt(a!)).map(({ run }) => run),
     bought = tot(buys.map((o) => o.makes ?? '0')),
     own = sub(w.coins, bought),
     all = add(w.change ?? add(trade, w.coins), ideas.change ?? '0'),
@@ -1929,7 +1926,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...(held
         ? [
             gain(
-              `Your idea${ideas.stopped.map((one) => `, ends at its ${stopNoun(one.side)} at ${priced(k, one.at)}`).join('')}`,
+              `Y${yoursOf(holders).slice(1)}${ideas.stopped.map((one) => `, ${holders.length === 1 ? 'ends' : 'one ends'} at its ${stopNoun(one.side)} at ${priced(k, one.at)}`).join('')}`,
               ideas.change!,
             ),
           ]
@@ -2251,9 +2248,7 @@ function taxes(plug: Plug, t: string): Asked | null {
     `${y.id} tax report`,
     yearLines(y).map(([name, v]) => made(name, v, 2)),
     page,
-    /\b(owe|due|pay|paid|how much tax(?:es)?)\b/.test(t)
-      ? 'This report doesn’t calculate tax owed. Tax rules vary by location.'
-      : yearLacks(y),
+    /\b(owe|due|pay|paid|how much tax(?:es)?)\b/.test(t) ? NO_TAX_SUM : yearLacks(y),
   );
 }
 

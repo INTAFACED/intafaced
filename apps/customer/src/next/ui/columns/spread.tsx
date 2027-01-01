@@ -64,7 +64,9 @@ const Timed = later<ComponentProps<typeof import('../../base/OverTime').OverTime
 );
 function TimedRows({ plug, markets }: { plug: Plug; markets?: readonly string[] | undefined }) {
   const now = useOverTime(plug);
-  return ('value' in now ? now.value.length > 0 : now.is === 'unknown' && !markets) ? <Timed now={now} markets={markets} /> : null;
+  return ('value' in now && now.value.length > 0) || (!markets && (now.is === 'unknown' || now.is === 'old')) ? (
+    <Timed now={now} markets={markets} />
+  ) : null;
 }
 /** Every order that is worked off over time, ours and the exchange's. `markets`: only of these, and then a list that wasn't read isn't spoken of. */
 export function SpreadRows({ plug, markets, history = false }: { plug: Plug; markets?: readonly string[]; history?: boolean }) {

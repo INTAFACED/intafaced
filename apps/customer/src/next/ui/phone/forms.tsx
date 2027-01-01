@@ -2463,7 +2463,7 @@ const PLACE: Record<Where, string> = {
   spending: 'spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 const END: Record<Where, string> = {
@@ -2472,7 +2472,7 @@ const END: Record<Where, string> = {
   spending: 'Spending',
   savings: 'Savings',
   protected: 'Protected',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'For orders',
 };
 function MoneyFacts({

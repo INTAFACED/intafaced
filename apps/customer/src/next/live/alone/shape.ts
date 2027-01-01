@@ -1,5 +1,5 @@
 /** What the two services say, as the screen's plug takes it. Pure, and every amount stays the service's own. */
-import type { STRATEGY_RUNS_LIST, STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
+import type { STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import type { ActingView } from '@intafaced/onchain-desk-contract';
 import type { z } from 'zod';
 import { sign } from '../../base/dec.ts';
@@ -7,61 +7,60 @@ import type { Dec } from '../../plug';
 import type { AloneActs, AloneNow, AlonePays, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
 import { byAccount, isUnread, liesIn, madeInAll, worthOf } from '../money/ideas';
 import { tradePercent } from '../trade-percent';
+import { at, atOf, coinOf, holdsOf, isByItself, isLeaving, limitsOf, madeOf, permissionOf, type RunView } from './run';
 
-type RunView = z.output<(typeof STRATEGY_RUNS_LIST)['output']>['runs'][number];
 type NowView = z.output<(typeof STRATEGY_RUNS_NOW)['output']>;
-type ResultView = z.output<(typeof STRATEGY_RUNS_RESULT)['output']>;
+export type ResultView = z.output<(typeof STRATEGY_RUNS_RESULT)['output']>;
 
-const at = (iso: string): number => Date.parse(iso);
-const atOf = (iso: string | null): number | null => (iso === null ? null : at(iso));
-export const coinOf = (symbol: string): string => symbol.replace(/-PERP$/, '');
-
-/** These ends are their own press. Any other one, a new one too, is told to them. */
-const BY_THEM: ReadonlySet<string> = new Set(['user_stop', 'liquidated', 'account_frozen']);
-/** `all`: every run of theirs, the newest first. `result`: what its trades made, where the list needs it (`asksItsTrades`). */
-export const runOf = (r: RunView, all: readonly RunView[], result: ResultView | null): AloneRun => ({
-  id: r.runId,
-  name: r.name,
-  coin: coinOf(r.symbol),
-  candleMs: r.intervalMs,
-  state: r.state,
-  closing: r.isClosing,
-  leaving: r.state === 'over' && r.isOnItsWay && !r.left,
-  holds: r.open && r.open.map((one) => ({ side: one.side, size: one.size, coin: coinOf(one.symbol), stop: one.stop })),
-  each: r.orderValue,
-  stop: r.stopPercent,
-  test: r.testId,
-  limits: { open: r.limits.maxOpen, times: r.limits.maxLeverage, day: r.limits.dailyLoss, total: r.limits.totalLoss },
-  made: r.made && { today: r.made.today, at: at(r.made.asOf) },
-  inAll: madeInAll(r, all, result),
-  worth: worthOf(r),
-  permission: r.permission ? { until: at(r.permission.until), over: r.permission.isOver, renews: r.permission.mayRenew } : null,
-  ends: atOf(r.endsAt ?? null),
-  needsThem: r.needsThem === true,
-  unread: isUnread(r, all),
-  began: atOf(r.startedAt),
-  ended: atOf(r.stoppedAt),
-  why: r.ended?.words ?? null,
-  ...(r.left && { left: { arrives: r.left.arrives, permission: r.left.permission } }),
-  ownLimit: r.ended?.why === 'person_daily_loss',
-  byItself: r.state === 'over' && r.ended !== null && !BY_THEM.has(r.ended.why),
-  signals: r.signals.map((one) => ({
-    at: at(one.candle),
-    wants: one.target,
-    became: one.outcome,
-    ...(one.quote && {
-      quote: {
-        source: at(one.quote.sourceAt),
-        seen: at(one.quote.observedAt),
-        signal: at(one.quote.receivedAt),
-        stale: one.quote.stale,
-        bid: one.quote.bid,
-        ask: one.quote.ask,
-      },
-    }),
-  })),
-  log: r.log.map((one) => ({ at: at(one.at), words: one.words })),
-});
+/**
+ * `all`: every run of theirs, the newest first. `result`: what its trades made, where the list needs it (`asksItsTrades`). Null: it is no idea but follows a trader, and stands where that is (`live/follow/copies.ts`).
+ */
+export const ideaOf = (r: RunView, all: readonly RunView[], result: ResultView | null): AloneRun | null =>
+  r.source === 'trader' || r.symbol === null || r.intervalMs === null || r.orderValue === null
+    ? null
+    : {
+        id: r.runId,
+        name: r.name,
+        coin: coinOf(r.symbol),
+        candleMs: r.intervalMs,
+        state: r.state,
+        closing: r.isClosing,
+        leaving: isLeaving(r),
+        holds: holdsOf(r),
+        each: r.orderValue,
+        stop: r.stopPercent,
+        test: r.testId,
+        limits: limitsOf(r),
+        made: madeOf(r),
+        inAll: madeInAll(r, all, result),
+        worth: worthOf(r),
+        permission: permissionOf(r),
+        ends: atOf(r.endsAt ?? null),
+        needsThem: r.needsThem === true,
+        unread: isUnread(r, all),
+        began: atOf(r.startedAt),
+        ended: atOf(r.stoppedAt),
+        why: r.ended?.words ?? null,
+        ...(r.left && { left: { arrives: r.left.arrives, permission: r.left.permission } }),
+        ownLimit: r.ended?.why === 'person_daily_loss',
+        byItself: isByItself(r),
+        signals: r.signals.map((one) => ({
+          at: at(one.candle),
+          wants: one.target,
+          became: one.outcome,
+          ...(one.quote && {
+            quote: {
+              source: at(one.quote.sourceAt),
+              seen: at(one.quote.observedAt),
+              signal: at(one.quote.receivedAt),
+              stale: one.quote.stale,
+              bid: one.quote.bid,
+              ask: one.quote.ask,
+            },
+          }),
+        })),
+        log: r.log.map((one) => ({ at: at(one.at), words: one.words })),
+      };
 
 const tradeOf = (t: ResultView['trades'][number]): AloneTrade => ({
   n: t.n,
