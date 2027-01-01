@@ -1,17 +1,19 @@
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('button', { name: /^\$12 one-time/ }).click(); await p.waitForTimeout(3000);
-const c = p.getByRole('button', { name: 'Create link' });
-if (await c.count()) { await c.click(); await p.waitForTimeout(7000); }
-const s = await p.locator('body').innerText();
-const links = [...s.replace(/\n/g,'').matchAll(/\/pay\/[A-Za-z0-9_-]+#to=0x[0-9a-fA-F]{40}/g)].map(m=>m[0]);
-const href = await p.evaluate(() => [...document.querySelectorAll('a')].filter(a => /\/pay\//.test(a.href)).map(a => a.href));
-const q = globalThis.t5, b = q.page; const origin = new URL(b.url()).origin;
-const url = href[0] ?? origin + links[0];
-const u = new URL(url); await b.goto(origin + u.pathname + u.hash); await b.waitForTimeout(8000);
-const what = (await b.locator('body').innerText()).match(/Old chart[^\n]*|\$12[^\n]*|\$30[^\n]*/g);
-if (!/Old chart/.test(String(what))) return ['wrong link', what];
-await b.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await b.waitForTimeout(7000);
-const h = b.getByRole('button', { name: /^Hold to (pay|buy)/ });
-const r = await h.boundingBox(); await b.mouse.move(r.x+r.width/2,r.y+r.height/2); await b.mouse.down(); await b.waitForTimeout(2000); await b.mouse.up();
-await b.waitForTimeout(7000); await q.snap('114-buyer-paid-12');
-return [new Date().toISOString(), href.length, what];
+await p.waitForTimeout(240000);
+await p.reload(); await p.waitForTimeout(6000);
+await ph.go('/money'); await p.waitForTimeout(4000);
+await p.getByRole('button', { name: /^Get paid/ }).first().click(); await p.waitForTimeout(5000);
+await p.getByRole('button', { name: /Old chart/ }).first().click(); await p.waitForTimeout(5000);
+await ph.snap('115-phone-receipt');
+const b = p.getByRole('button', { name: 'Refund', exact: true });
+if (!(await b.count())) return ['no refund button', (await p.locator('body').innerText()).slice(-500).replace(/0x[0-9a-fA-F…]+/g,'<a>')];
+await b.click(); await p.waitForTimeout(2000);
+await ph.snap('116-phone-refund-form');
+const h = p.getByRole('button', { name: /^Hold to refund/ });
+const words = (await p.locator('body').innerText()).match(/[^\n]*(refund leaves|Hold to refund|You keep)[^\n]*/gi);
+await h.scrollIntoViewIfNeeded();
+const r = await h.boundingBox(); await p.mouse.move(r.x+r.width/2,r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(2000); await p.mouse.up();
+const seen = [];
+for (let i=0;i<30;i++) { await p.waitForTimeout(700); const x = (await p.locator('body').innerText()).match(/[^\n]*(refund|Refund|Goes back|On its way|Keep \$)[^\n]*/g)?.join(' | '); if (x && seen.at(-1)!==x) seen.push(x); if (i===1) await ph.snap('117-phone-refunding'); }
+await ph.snap('118-phone-refunded');
+return [words, seen];
