@@ -54,6 +54,8 @@ const books = { home: kept('home', {}), other: kept('other', {}) };
 const phones = { home: kept('phones', []), other: kept('phones-of-the-other', []) };
 const vapids = { home: null, other: kept('sender-of-the-other', null) };
 const heard = kept('heard', { byOther: null });
+/** Services that have answered on this machine before. A new machine knows of none, and a watch that was only restarted still knows them. */
+const answered = kept('answered', []);
 /** What the other machine says is wrong with it, when it may not push to a phone itself. */
 const told = kept('told-by-the-other', []);
 /** What is wrong here and has to be rung from over there. */
@@ -182,15 +184,17 @@ const deaf = () =>
       ]
     : [];
 
-/** Services that have answered since this watch began. */
-const answered = new Set();
-
 async function home() {
   if (WATCH_RINGS !== 'on') return void (await unless('the phones', readPhones));
   const now = Date.now();
   // A database that is gone is one alarm, and the questions of it say nothing then.
   const [down, ...more] = await Promise.all([
-    unless('the services', () => appDown(targets(), answered)),
+    unless('the services', () =>
+      appDown(targets(), {
+        has: (one) => answered.get().includes(one),
+        add: (one) => answered.set([...new Set([...answered.get(), one])].sort()),
+      }),
+    ),
     unless('the exchange', () => exchangeAway(env.TRADE_URL, WATCH_SYMBOL)),
     unless('the ledger', () => moneyOff(env.LEDGER_URL, now)),
     unless('the orders', () => (sql ? orders(sql, now) : [])),
