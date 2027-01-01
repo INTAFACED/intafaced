@@ -18,8 +18,21 @@ export interface Board {
   squeeze(dy: number): void;
   readAt(x: number | null): void;
 }
+/** Something on the chart that goes along with one finger: a line of theirs, a shape that is being drawn, an end of one that is picked. */
+export interface Hand {
+  /** The finger rests where it came down. */
+  rests?(): void;
+  /** `rested`: it did so before it moved. By its own clock: a busy page hears of a move late. */
+  go(x: number, y: number, rested: boolean): void;
+  /** The finger has left. True: it only tapped, and that means what a tap there always means. */
+  end(x: number, y: number, moved: boolean): boolean;
+  /** Something else began: nothing comes of it. */
+  drop(): void;
+}
 export interface Told {
   board(): Board | null;
+  /** What the finger takes in hand where it comes down. */
+  hand?(x: number, y: number): Hand | null;
   /** The height of the line that can be pulled, when the finger is on it or on its price. */
   takes(at: { x: number; y: number }): number | null;
   /** The line is in the hand, or was let go. */
@@ -33,11 +46,13 @@ export interface Told {
 }
 /** So far a finger may go and still be a tap, and so long it rests before it reads. */
 export const SLOP = 8,
-  RESTS = 230;
+  RESTS = 230,
+  /** Sooner than that it aims, as on the order book: nothing else can be meant there. */ AIMS = 170;
 
 export function thumb(el: HTMLElement, on: Told): () => void {
-  type Mode = 'rest' | 'pan' | 'scale' | 'read' | 'line' | 'pinch' | 'gone' | null;
+  type Mode = 'rest' | 'pan' | 'scale' | 'read' | 'line' | 'hand' | 'pinch' | 'gone' | null;
   let mode: Mode = null,
+    hand: Hand | null = null,
     x0 = 0,
     y0 = 0,
     t0 = 0,
@@ -66,6 +81,8 @@ export function thumb(el: HTMLElement, on: Told): () => void {
     clearTimeout(timer);
     if (mode === 'read') on.board()?.readAt(null);
     if (mode === 'line') on.holds(false, null);
+    if (mode === 'hand') hand?.drop();
+    hand = null;
     if (mode === 'pan' || mode === 'scale' || mode === 'pinch') on.board()?.fling(0);
     mode = next;
     trace = [];
@@ -81,6 +98,15 @@ export function thumb(el: HTMLElement, on: Told): () => void {
     t0 = e.timeStamp;
     moved = waits = free = false;
     stops = b.halt() || flows;
+    hand = flows ? null : (on.hand?.(p.x, p.y) ?? null);
+    if (hand) {
+      keep(e);
+      mode = 'hand';
+      timer = setTimeout(() => {
+        if (mode === 'hand' && !moved) hand?.rests?.();
+      }, AIMS);
+      return;
+    }
     const line = flows ? null : on.takes(p);
     if (line !== null) {
       keep(e);
@@ -133,6 +159,16 @@ export function thumb(el: HTMLElement, on: Told): () => void {
       return;
     }
     keep(e);
+    if (mode === 'hand') {
+      if (!moved) {
+        if (far <= SLOP) return;
+        free = e.timeStamp - t0 >= AIMS;
+      }
+      moved = true;
+      clearTimeout(timer);
+      hand?.go(p.x, p.y, free);
+      return;
+    }
     if (mode === 'line') {
       moved = true;
       on.holds(true, t);
@@ -179,6 +215,15 @@ export function thumb(el: HTMLElement, on: Told): () => void {
       mode = null;
       clearTimeout(timer);
       b.fling(speed);
+      return;
+    }
+    if (was === 'hand' && hand) {
+      const it = hand,
+        p = place(t),
+        quick = e.timeStamp - t0 < RESTS + 120;
+      hand = null;
+      drop();
+      if (it.end(p.x, p.y, moved) && quick) on.tap(p.x, p.y);
       return;
     }
     // A busy page is told late that the finger has left: the finger's own time says how long it was there.

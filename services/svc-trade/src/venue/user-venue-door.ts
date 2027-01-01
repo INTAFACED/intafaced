@@ -1,4 +1,5 @@
 import { PRACTICE_VENUE_ID } from '@intafaced/venue-contracts';
+import { isOfAnAlgo, takesSpreads } from './spread.js';
 import type { PaidSignatureGate } from './paid-signatures.js';
 import { requiresLiveWalletConnection, type VenueWalletConnectionGate } from './wallet-connection.js';
 import { isExplicitDevOrTest } from '@intafaced/config';
@@ -495,6 +496,10 @@ interface TradesWatch {
 const TRADES_WATCH_HELD = 30;
 
 export type UserVenueDoorCode =
+  | 'trade.group_off'
+  | 'trade.group_changed'
+  | 'trade.group_unread'
+  | 'trade.group_refused'
   | 'trade.instant_cap_unset'
   | 'trade.instant_cap_invalid'
   | 'trade.instant_over_cap'
@@ -928,7 +933,9 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
-  readonly stopSpreads?: ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date }) => Promise<void>) | undefined;
+  readonly stopSpreads?:
+    | ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date; whole: () => Promise<boolean> }) => Promise<void>)
+    | undefined;
   readonly connect: () => Promise<ConnectedUserVenue>;
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
@@ -1647,6 +1654,8 @@ export class UserVenueDoor {
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
       severalTargets: (takesSeveralTargets(venue.venue) || targetsByPart) && this.deps.closeSlippageBps != null,
       targetsByPart,
+      spreads: takesSpreads(venue.venue) && this.deps.stopSpreads !== undefined && this.deps.closeSlippageBps != null,
+      spreadStopsByPiece: venue.venue.practice !== true,
       entersOnTrigger: takesTriggerEntry(venue.venue),
       exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),
@@ -1986,6 +1995,11 @@ export class UserVenueDoor {
 
   publishedBuilderAddress(): string | null {
     return this.deps.builderAddress ?? this.deps.builder?.address ?? null;
+  }
+
+  /** What somebody agrees to once: the most of our fee that any order of theirs carries, a coin they sell among them. Null: we take none. */
+  mostOfOurFee(): Amount | null {
+    return this.deps.builder ? mostOfOurs(this.deps.builder) : null;
   }
 
   /**
@@ -5205,26 +5219,33 @@ export class UserVenueDoor {
       // checks any piece that was signed before the schedule could be turned off.
       const exit = p.intent;
       if (
-        p.venueId === PRACTICE_VENUE_ID &&
+        this.deps.stopSpreads &&
+        takesSpreads(venue.venue) &&
         p.account.subAccount === null &&
         exit.kind === 'place_order' &&
         exit.reduceOnly &&
         exit.type === 'market' &&
         !exit.trigger &&
         !exit.closesEntryKey &&
-        this.deps.stopSpreads
+        !isOfAnAlgo(key)
       ) {
+        const closesAll = async () =>
+          exit.practiceCloseSpread ??
+          (await venue.positions(p.account)).value.some(
+            (position) =>
+              position.symbol === exit.symbol &&
+              position.size > ZERO &&
+              position.size <= exit.amount &&
+              (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
+          );
         try {
-          const whole =
-            exit.practiceCloseSpread ??
-            (await venue.positions(p.account)).value.some(
-              (position) =>
-                position.symbol === exit.symbol &&
-                position.size > ZERO &&
-                position.size <= exit.amount &&
-                (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
-            );
-          if (whole) await this.deps.stopSpreads({ userId: signed.userId, account: p.account, symbol: exit.symbol, at: signed.createdAt });
+          await this.deps.stopSpreads({
+            userId: signed.userId,
+            account: p.account,
+            symbol: exit.symbol,
+            at: signed.createdAt,
+            whole: closesAll,
+          });
         } catch {
           // Never hold up an exit. An unconfirmed schedule remains visible with its Stop control.
           process.stderr.write('trade.spread.stop_unconfirmed\n');
@@ -5446,9 +5467,10 @@ export class UserVenueDoor {
   async orderByKey(principal: Principal, actionKey: string): Promise<VenueOrderByKey> {
     const key = (actionKey ?? '').trim();
     const row = key ? await this.deps.store.find(principal.userId, key) : null;
-    // A live run sends an entry together with its stop, under the key of the entry's action.
+    // A live run and an order over time send an entry together with its stop, under the key of the entry's action.
     const isOrder =
-      row?.prepared.intent.kind === 'place_order' || (key.startsWith(LIVE_RUN_KEY_PREFIX) && row?.prepared.intent.kind === 'place_orders');
+      row?.prepared.intent.kind === 'place_order' ||
+      ((key.startsWith(LIVE_RUN_KEY_PREFIX) || isOfAnAlgo(key)) && row?.prepared.intent.kind === 'place_orders');
     if (!row || !isOrder) {
       throw new UserVenueDoorError(`no order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     }

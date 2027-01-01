@@ -7,6 +7,7 @@
  *   127.0.0.1:6291 -> 127.0.0.1:6290  the TEST mailbox, served to https://beta-mail.intafaced.com
  *   127.0.0.1:6221 -> 127.0.0.1:6220  the invitation site (the join host), served to https://join.intafaced.com
  *   and the pages of beta-rooms-list.mjs, each under its own name, for the same guests
+ *   127.0.0.1:6215 -> this front      an entrance without the outer login, switched off (beta-door.mjs)
  *
  * The stack only knows its loopback origin (http://localhost:6210): its Host check, Edge's and svc-ws's origin lists,
  * passkeys. Nothing in the stack's environment changes (beta-host.mjs check stays green); this front translates instead:
@@ -97,6 +98,7 @@ import { pathToFileURL } from 'node:url';
 import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { voiceSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
+import { createDoor, DOOR_LISTEN, doorClaims, isGuest } from './beta-door.mjs';
 import { FILM_PATH, filmFile, sendFilm } from './beta-film.mjs';
 import { AGAIN_MS, feltEvent, feltFile, withoutLogins } from './beta-felt.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
@@ -1228,7 +1230,7 @@ export function frontApp({
   const rewindActiveFor = (who, { tried = false, tour = false, html } = {}) => {
     if (rewindEnabled !== true) return false;
     if (process.env.BETA_REWIND === '0') return false;
-    if (!who || who === SERVICE_VIEWER) return false;
+    if (!who || who === SERVICE_VIEWER || isGuest(who)) return false;
     if (settingsDisallowRewind()) return false;
     if (
       !isRewindAllowed({
@@ -1310,7 +1312,9 @@ export function frontApp({
   const refusalOf = refusalFrom(invited);
   const secrets = statusReader(secretsFile, cacheMs);
   const accessApp = accessAppReader(tunnelFile);
-  const claimsOf = provenClaims({ app: accessApp, certs });
+  const byLogin = provenClaims({ app: accessApp, certs });
+  // Our own entrance says who asks too, to the app alone. The mailbox and the pages beside the app know only the outer login.
+  const claimsOf = async (headers) => doorClaims(accessToken(headers)) ?? (await byLogin(headers));
   const outerLogin = async (headers) => personIn(await claimsOf(headers));
   const passedBy = async (req) => {
     const email = cookieOn(req.headers, FULL_WAY_COOKIE) ? null : await outerLogin(req.headers);
@@ -1923,6 +1927,16 @@ export function frontJoin({ upstream = JOIN.upstream, dir = LIVE_DIR, invitedFil
   });
 }
 
+/** The entrance that takes no seat at the outer login, in the look of our own pages. Shut until its file says otherwise. */
+export const frontDoor = ({ to = APP.listen, ...options } = {}) =>
+  createDoor({
+    to,
+    as: { host: APP_PUBLIC_HOST, origin: PUBLIC_ORIGIN },
+    style: `${manropeOnceInstalled()}${HOLD_STYLE}`,
+    mark: LOCKUP || undefined,
+    ...options,
+  });
+
 /** A room that takes a new version is away for seconds. Away for longer, it is down, and whoever asks is told so at once. */
 const ROOM_AWAY_MS = 15_000;
 /** Waits before anything is sent until something stands on that port, or until it has been away for too long, or whoever asked is `gone`. */
@@ -2021,6 +2035,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   mail.listen(MAIL.listen, '127.0.0.1', () => console.error(`front: mailbox on 127.0.0.1:${MAIL.listen} -> ${MAIL.upstream}`));
   join.listen(JOIN.listen, '127.0.0.1', () => console.error(`front: join on 127.0.0.1:${JOIN.listen} -> ${JOIN.upstream}`));
   // Whatever goes wrong with one of these ends here: the app's own front stays up.
+  const door = frontDoor();
+  door.on('error', (err) => console.error(`front door: ${err.message}`));
+  door.listen(DOOR_LISTEN, '127.0.0.1', () => console.error(`front: our own entrance on 127.0.0.1:${DOOR_LISTEN}`));
   for (const room of ROOMS.filter(({ host }) => host)) {
     const page = frontRoom(room);
     page.on('error', (err) => console.error(`front ${room.name}: ${err.message}`));

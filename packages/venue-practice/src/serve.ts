@@ -6,6 +6,7 @@ import { PRACTICE_VENUE_ID, type UserVenueDepositRoute } from '@intafaced/venue-
 import { deployedMarketTerms, userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
+import { hyperliquidInfo } from './hyperliquid-face.js';
 import { InterestFile } from './interest-file.js';
 import { ReadingFile } from './reading-file.js';
 import { symbolOf, type ListedCoin } from './market.js';
@@ -195,11 +196,13 @@ export async function startPracticeServer(
     dexs: options.dexs,
     kept: readings,
   });
+  const info = hyperliquidInfo(venue, warn);
   const asked = new Set<http.ServerResponse>();
   const server = http.createServer((req, res) => {
     asked.add(res);
     res.once('close', () => asked.delete(res));
-    if (!past(req, res) && !followed(req, res)) answer(req, res);
+    if (req.method === 'POST' && req.url === '/info') void info(req, res);
+    else if (!past(req, res) && !followed(req, res)) answer(req, res);
   });
   /** Until everybody who asked something has the answer. A stream has begun its own and never ends, so nobody waits for that. */
   const answered = async (): Promise<void> => {

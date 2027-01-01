@@ -106,7 +106,24 @@ export async function checkTwaps(page, size, seen = () => {}) {
   const button = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
   const visible = async (scope, text) => scope.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 30000 });
   await page.goto(origin + '/home');
-  await visible(page, /Sell BTC TWAP/);
+  const row = page
+    .getByText(/Sell BTC TWAP · 0\.3 left · 0\.2 of 0\.5 filled/)
+    .filter({ visible: true })
+    .first();
+  await row.waitFor({ timeout: 30000 });
+  await row.scrollIntoViewIfNeeded();
+  // A font can extend past its line height. Check the text against the actual row.
+  assert.ok(
+    await row.evaluate((el) => {
+      const box = el.closest('button').getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return (
+        el.scrollWidth <= el.clientWidth && [...text.getClientRects()].every((line) => line.top >= box.top && line.bottom <= box.bottom)
+      );
+    }),
+    'Home cuts off progress',
+  );
   await seen('home');
   if (!phone) await page.keyboard.press('Control+k');
   const input = page.getByRole('combobox').filter({ visible: true }).last();

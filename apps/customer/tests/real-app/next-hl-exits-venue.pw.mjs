@@ -1,13 +1,14 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
+import { verify } from './desk.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { honestAccount, madeAndCost, reviewedAndSent } from './next-hl-trade.mjs';
 import { hyperliquidForThisFile } from './venue.mjs';
-import { allowStops, anotherTrail, closeAll, fillTicket, openToTrade, standingStop, theTrade } from './next-front.mjs';
+import { allowStops, anotherTrail, closeAll, fillTicket, openToTrade, spreadShown, standingStop, theTrade } from './next-front.mjs';
 
-// The exits that the exchange itself keeps, so that somebody can sleep while our service is down: a stop that follows the price, and several
-// targets with a stop behind each part. After each step the exchange is asked what it holds. Every figure is TEST.
+// The exits that the exchange itself keeps, so that somebody can sleep while our service is down: a stop that follows the price, several
+// targets with a stop behind each part, and a large order in pieces that each bring their own. After each step the exchange is asked what it holds. Every figure is TEST.
 const SYMBOL = 'ETH-PERP';
 const { run, exchange, pace, trader, around, quiet } = nextOnHyperliquid('hl-exits', () =>
   hyperliquidForThisFile(test, 'next-hl-exits-venue'),
@@ -38,11 +39,11 @@ test('on Hyperliquid’s test network a stop follows the price from the entry on
   await exchange.holds(owner, stands('stop_loss follows 5%'), 'the trade with one stop, which the exchange moves');
 
   await quiet();
-  await reviewedAndSent(page, await anotherTrail(page, SYMBOL, '8'), ['8']);
+  await reviewedAndSent(page, await anotherTrail(page, SYMBOL, '8'), ['8'], { wider: true });
   await exchange.holds(owner, stands('stop_loss follows 8%'), 'one stop, at its new distance');
 
   await quiet();
-  await reviewedAndSent(page, await standingStop(page, SYMBOL, stop), [stop]);
+  await reviewedAndSent(page, await standingStop(page, SYMBOL, stop), [stop], { wider: true });
   await exchange.holds(owner, stands(`stop_loss ${stop}`), 'one stop, which stands at its price');
 
   await quiet();
@@ -86,4 +87,47 @@ test('on Hyperliquid’s test network one entry has two targets and a stop behin
   await exchange.holds(owner, {}, 'nothing is open and nothing rests');
   await madeAndCost(page, owner, { before, began, exchange });
   await honestAccount(page, owner, exchange);
+});
+
+// Catches: a piece that leaves without its stop or twice, and an order that buys back in after somebody closed the whole trade.
+test('on Hyperliquid’s test network a large order goes in by pieces, each with its own stop, and ends with the trade', async ({ page }) => {
+  test.setTimeout(900_000);
+  await pace.ready();
+  const { privateKey, owner } = await trader();
+  const { under, halfAt } = await around(SYMBOL);
+  const piece = halfAt(under(100));
+  const times = (n) => fromUnits(toUnits(piece) * BigInt(n));
+  const [size, stop] = [times(10), under(85)];
+  const before = await exchange.account(owner);
+  const began = Date.now() - 1_000;
+  await quiet();
+  // An order that goes on by itself asks for more than a single one does.
+  await verify(page, run.read().person, 'Basic');
+  await openToTrade(page, run.read().person, privateKey);
+
+  await quiet();
+  await fillTicket(page, { market: SYMBOL, side: 'long', size, stop, minutes: 5 });
+  await reviewedAndSent(page, theTrade(page), [size, stop]);
+  const pieces = async () => {
+    const all = (await exchange.fills(owner, began)).filter((one) => one.opens);
+    return new Set(all.map((one) => one.order)).size;
+  };
+  await expect.poll(pieces, { timeout: 150_000, intervals: [3_000], message: 'three pieces have filled' }).toBe(3);
+  await exchange.holds(
+    owner,
+    { positions: [`long ${times(3)} ${SYMBOL}`], exits: Array(3).fill(`stop_loss ${stop} covers a part`) },
+    'three pieces, each once and with its own stop at the exchange',
+  );
+  await expect(await spreadShown(page, SYMBOL)).toContainText(`/ ${size} filled`);
+
+  await reviewedAndSent(page, closeAll(page, SYMBOL), [times(3)]);
+  await exchange.holds(owner, {}, 'nothing is open and nothing rests');
+  const sent = await pieces();
+  const closed = Date.now();
+  await expect
+    .poll(() => Date.now() - closed, { timeout: 60_000, message: 'longer than the next piece would have waited' })
+    .toBeGreaterThan(45_000);
+  expect(await pieces(), 'no piece follows a closed trade').toBe(sent);
+  await exchange.holds(owner, {}, 'still nothing is open');
+  await madeAndCost(page, owner, { before, began, exchange });
 });

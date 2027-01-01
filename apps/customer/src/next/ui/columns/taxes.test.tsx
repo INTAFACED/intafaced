@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { add } from '../../base/dec.ts';
 import { still } from '../../base/still.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
-import type { Money, Statement, Year } from '../../plug/money.ts';
+import type { Money, Statement, TaxAs, Year } from '../../plug/money.ts';
 import { asked } from '../glass/asked.tsx';
 import { Months } from '../glass/money-lately.tsx';
 import { createRoomCommand } from '../room-command.ts';
@@ -130,6 +130,43 @@ it.each([true, false])('opens from Money on a laptop, and each year gives its ow
     expect(file.mock.calls).toEqual([[{ year: '2026' }], [{ year: '2025' }]]);
     // It says so where the file didn't come.
     expect(buttons('No file here')).toHaveLength(2);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+// Catches: a choice that changes only what the page says, or that takes the other one back.
+it('keeps how the files are made, one choice beside the other', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    { plug } = plugOf(live([YEAR])),
+    set = vi.fn(),
+    show = (now: TaxAs) =>
+      act(() => {
+        const money = { ...plug.money!, taxAs: { ...live(now), set } };
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug: { ...plug, money }, open: vi.fn() })}>
+            {<PageOf page={{ k: 'taxes' }} />}
+          </HouseIs.Provider>,
+        );
+      }),
+    pick = (label: string, value: string) => {
+      const field = [...box.querySelectorAll('label')].find((one) => one.textContent!.startsWith(label))!.querySelector('select')!;
+      field.value = value;
+      act(() => void field.dispatchEvent(new Event('change', { bubbles: true })));
+    };
+  try {
+    show({ method: 'fifo', currency: 'USD' });
+    expect(box.textContent).not.toContain('European Central Bank');
+    pick('Currency', 'EUR');
+    expect(set).toHaveBeenLastCalledWith({ method: 'fifo', currency: 'EUR' });
+    show({ method: 'fifo', currency: 'EUR' });
+    expect(box.textContent).toContain('European Central Bank');
+    pick('Cost of coins', 'average');
+    expect(set).toHaveBeenLastCalledWith({ method: 'average', currency: 'EUR' });
   } finally {
     act(() => root.unmount());
     box.remove();

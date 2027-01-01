@@ -3,12 +3,19 @@ import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { venueClientOrderId, type UserVenue, type UserVenueFill, type UserVenueMarket } from '@intafaced/venue-contracts';
 import { partial } from '@intafaced/service-kit/testing';
 import { fillNotices } from './fill-notices.js';
-import { venueAlgoKey } from './spread.js';
+import { pieceKeys, venueAlgoKey } from './spread.js';
 import { piecesOf } from './spread-fills.js';
 
 const account = { venueId: 'practice', owner: '0x00000000000000000000000000000000000000a6', subAccount: null };
 const NOW = new Date('2026-12-31T10:00:00.000Z');
-const row = (id: string, client_key: string, next_slice: number) => ({ id, client_key, total_qty: '3.000', pieces: 3, next_slice });
+const row = (id: string, client_key: string, next_slice: number) => ({
+  id,
+  client_key,
+  total_qty: '3.000',
+  spread_stop: null,
+  pieces: 3,
+  next_slice,
+});
 const nameOf = (key: string, i: number) => venueClientOrderId(account.venueId, venueAlgoKey({ owner: account.owner, clientKey: key }, i));
 const fill = (fillId: string, venueClientOrderId: string | null, at = 0) =>
   partial<UserVenueFill>({
@@ -61,5 +68,13 @@ describe('the fills of an order over time', () => {
   it('are known from the moment a piece goes out, before it is written down', () => {
     expect(piecesOf([row('one', 'k-1', 0)], account).get(nameOf('k-1', 0))).toEqual({ id: 'one', total: '3', last: false });
     expect(piecesOf([row('one', 'k-1', 3)], account).size).toBe(3);
+  });
+
+  // Catches: one message for each piece, where every piece leaves with a stop of its own and so under another name.
+  it('are known where each piece brings its own stop', () => {
+    const there = { ...account, venueId: 'hyperliquid' };
+    const { entry } = pieceKeys({ owner: there.owner, clientKey: 'k-1' }, 1);
+    const pieces = piecesOf([{ ...row('one', 'k-1', 1), spread_stop: '2850' }], there);
+    expect(pieces.get(venueClientOrderId(there.venueId, entry))).toEqual({ id: 'one', total: '3', last: false });
   });
 });

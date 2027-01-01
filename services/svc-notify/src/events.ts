@@ -79,8 +79,9 @@ function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   return `notify.trade.urgent.${payload.danger}.title_${payload.side}`;
 }
 
-/** The page of one idea that trades by itself. `visitAt` in the app reads this address. */
-const ideaPage = (runId: string): string => `/lab?run=${runId}`;
+/** The page of one idea that trades by itself, or of a copied trader, which trades in every market (`*`). `visitAt` in the app reads these addresses. */
+const runPage = ({ runId, symbol }: { readonly runId: string; readonly symbol: string }): string =>
+  symbol === '*' ? `/follow?copy=${runId}` : `/lab?run=${runId}`;
 /** "Is being closed" only while a trade of it is. Where nobody could say, the message sends them to look. */
 function runEndedBodyKey({ reason, exposure }: PayloadOf<'strategyRunEnded'>): MessageKey {
   const body = `notify.trade.strategy_run.ended.body_${reason}` as const;
@@ -158,6 +159,9 @@ const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['chan
   password_changed: 'notify.identity.security.password_changed.title',
   new_device: 'notify.identity.security.new_device.title',
   api_key_revoked: 'notify.identity.security.api_key_revoked.title',
+  wallet_recovery_started: 'notify.identity.security.wallet_recovery_started.title',
+  wallet_recovery_stopped: 'notify.identity.security.wallet_recovery_stopped.title',
+  wallet_recovery_done: 'notify.identity.security.wallet_recovery_done.title',
 };
 
 type AgentActionKind = PayloadOf<'agentActionCompleted'>['kind'];
@@ -530,7 +534,13 @@ export async function subscribeNotificationEvents(
                 ? 'notify.identity.security.new_device.body'
                 : payload.change === 'api_key_revoked'
                   ? 'notify.identity.security.api_key_revoked.body'
-                  : 'notify.identity.security.factor_changed.body',
+                  : payload.change === 'wallet_recovery_started'
+                    ? 'notify.identity.security.wallet_recovery_started.body'
+                    : payload.change === 'wallet_recovery_stopped'
+                      ? 'notify.identity.security.wallet_recovery_stopped.body'
+                      : payload.change === 'wallet_recovery_done'
+                        ? 'notify.identity.security.wallet_recovery_done.body'
+                        : 'notify.identity.security.factor_changed.body',
           params: { noticeKey: payload.noticeKey },
           href: '/uc/safe',
           severity: 'action',
@@ -1175,7 +1185,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.trade.strategy_run.ended.title',
           bodyKey: runEndedBodyKey(payload),
           params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
-          href: ideaPage(payload.runId),
+          href: runPage(payload),
           severity: 'action',
           sourceSubject: strategyRunEnded.subject,
           sourceIdempotencyKey: payload.endKey,
@@ -1194,7 +1204,7 @@ export async function subscribeNotificationEvents(
           titleKey: `notify.trade.strategy_run.permission.title_${payload.when}`,
           bodyKey: `notify.trade.strategy_run.permission.body_${payload.when}`,
           params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
-          href: ideaPage(payload.runId),
+          href: runPage(payload),
           severity: 'action',
           sourceSubject: strategyPermissionEnds.subject,
           sourceIdempotencyKey: payload.noticeKey,

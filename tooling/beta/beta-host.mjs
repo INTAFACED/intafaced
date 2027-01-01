@@ -2446,6 +2446,7 @@ WantedBy=default.target
 
 const FRONT_SERVICE = 'intafaced-beta-front.service';
 export const FRONT_FILES = Object.freeze([
+  'beta-door.mjs',
   'beta-felt.mjs',
   'beta-film.mjs',
   'beta-front.mjs',
@@ -2818,6 +2819,27 @@ async function main(argv) {
     console.log(`leaders-part: ${want} from the next round, which restarts the stack`);
     return;
   }
+  if (cmd === 'ten') {
+    if (!rest[0]) throw new Error('ten <private file with one address on a line> [--link <the link they get>]');
+    const r = spawnSync(
+      process.execPath,
+      [path.join(HERE, 'beta-testers.mjs'), '--root', paths.root, '--people', path.resolve(rest[0]), ...rest.slice(1)],
+      { env: stackEnv(paths), stdio: 'inherit' },
+    );
+    process.exit(r.status ?? 1);
+  }
+  if (cmd === 'door') {
+    const { doorCommand, doorPaths } = await import('./beta-door.mjs');
+    const out = doorCommand(rest, { paths: doorPaths(paths.root) });
+    // Their way in is closed at once. Their sign-ins end as they do for any tester, where they had got that far.
+    if (out !== null)
+      spawnSync(
+        process.execPath,
+        [path.join(HERE, 'beta-invited.mjs'), 'revoke', viewerToken(out), '--root', paths.root, '--checkout', paths.checkout],
+        { env: stackEnv(paths), stdio: 'inherit' },
+      );
+    return;
+  }
   if (cmd === 'revoke') {
     const token = TOKEN_RE.test(rest[0] ?? '') ? rest[0] : viewerToken(rest[0]);
     if (!token) throw new Error("revoke needs the tester's Access email: beta-host.mjs revoke <email>");
@@ -2848,7 +2870,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | leaders-part [on|off] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | leaders-part [on|off] | revoke <email> | door [make <how many> | until <number|all> <day> | back <number> | open | shut] | ten <file>',
   );
   process.exit(2);
 }

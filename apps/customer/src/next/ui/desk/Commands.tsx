@@ -5,7 +5,7 @@ import { runDeskLinePress } from './one-line.tsx';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { suggestionFor } from '../../base/command/suggestion.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
-import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { aheadAt, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
@@ -129,7 +129,7 @@ function Effect({ draft }: { draft: Draft }) {
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
   const v = p.preview(asMeant(draft)),
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     ahead = aheadAt(v, 'stop') !== null,
     since = sinceAt(v, 'stop'),
     openPos = val(positions)?.find((pos) => pos.market === draftMarket),
@@ -159,9 +159,9 @@ function Effect({ draft }: { draft: Draft }) {
           <span className={tone(since)}>{makes(since)}</span>
         </Pair>
       )}
-      {stop.near && (
-        <Pair name={STOP_SAYS.opened(price(v.price))}>
-          <span className={tone(stop.near)}>{makes(stop.near)}</span>
+      {stop.other && (
+        <Pair name={stop.other.label(price(stop.other.price))}>
+          <span className={tone(stop.other.makes)}>{makes(stop.other.makes)}</span>
         </Pair>
       )}
       {stop.reach && (
