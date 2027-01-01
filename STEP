@@ -1,1 +1,7 @@
-print((await page.locator('body').innerText()).slice(0,2500))
+print(await t.long('BTC', 2000, { stop: false }));
+print(await t.long('ETH', 500, {}));
+await kit.price('BTC', 66000);
+await page.waitForTimeout(3000);
+print(await t.close('BTC'));
+await t.go('/money'); await page.waitForTimeout(6000); await t.snap('a2-money-after-win');
+const s = await page.locator('body').innerText(); print(s.slice(0,700)); print((s.match(/Pay yourself[\s\S]{0,300}/)||[''])[0]);
