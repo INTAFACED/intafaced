@@ -1,18 +1,35 @@
-await kit.price('ETH', 1600)
-for(const screen of [t,await home('phone')]){
- for (const [kind,q] of [['sell','sell stop eth 1500 $500 stop 2%'],['split','long eth $1500 stop 2% over 30 minutes']]){
-  await screen.go('/home')
-  const p=screen.page
-  try{
-   const response=await screen.ask(q)
-   const box=p.getByRole('combobox').filter({visible:true}).last()
-   await box.press('Enter',{timeout:2000})
-   const pane=p.locator('.form.review,.sure').filter({visible:true}).last()
-   await pane.waitFor({timeout:3500}).catch(()=>{})
-   await p.waitForTimeout(550)
-   const text=await pane.innerText({timeout:1000}).catch(()=>null)
-   print({kind,answer:response.slice(0,150),shown:text?.slice(0,680)??(await p.locator('body').innerText()).slice(-490)})
-   await screen.snap('entry-'+kind)
-  }catch(e){ print({kind,error:e.message.slice(0,155)}); await screen.snap('problem-'+kind) }
+await kit.price('BTC',96000)
+await kit.price('ETH',3000)
+await t.go('/trade/futures?symbol=BTC-PERP')
+print(['empty', (await t.ask('my worst coin')).slice(0,175)])
+await page.keyboard.press('Escape')
+await t.long('BTC',1000,{stop:false})
+await kit.price('BTC',97000)
+await page.waitForTimeout(900)
+await t.close('BTC')
+await t.short('ETH',600,{stop:false})
+await kit.price('ETH',3020)
+await page.waitForTimeout(900)
+await t.close('ETH')
+print(await t.book())
+const phone=await home('phone')
+for(const [view,screen,path] of [['desk',t,'/trade/futures'],['home',t,'/home'],['phone',phone,'/home']]){
+ const p=screen.page, box=p.getByRole('combobox').filter({visible:true}).last()
+ await screen.go(path)
+ await p.waitForTimeout(900)
+ const asks=['what do I earn by','which coin makes me money','pnl by coin','my worst coin','am I better long or short','what costs me the most','win rate this month','what do I earn by']
+ for(const [j,q] of asks.entries()){
+  if(!j) await screen.ask(q)
+  else {await box.fill(q); await p.waitForTimeout(550)}
+  const a=p.locator('.found, .inkbody').filter({visible:true}).last()
+  const text=(await a.innerText({timeout:4500}).catch(()=>''))|| (await p.locator('body').innerText()).slice(-305)
+  print([view,q,text.replace(/\s+/g,' ').slice(0,309)])
  }
+ await screen.snap(view+'-answer')
+ await box.press('Enter')
+ await p.waitForTimeout(1500)
+ const full=(await p.locator('body').innerText())
+ const at=full.lastIndexOf('Closed trades')
+ print([view,'history',at>=0?full.slice(at,at+353):full.slice(-318)])
+ await screen.snap(view+'-trades')
 }
