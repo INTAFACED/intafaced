@@ -1,11 +1,11 @@
-globalThis.F = t.page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-globalThis.flat = (s) => s.replace(/\s+/g, ' ').slice(0, 700);
-globalThis.vals = async () => (await F.locator('input[type=text],input:not([type]),input[inputmode]').evaluateAll((l) => l.map((e) => (e.getAttribute('aria-label') || e.closest('[data-label]')?.dataset.label || '?') + '=' + e.value))).join(' / ');
-globalThis.unit = async (u) => { await F.getByRole('combobox', { name: 'Size in', exact: true }).click(); const l = F.getByRole('listbox', { name: 'Size in', exact: true }); print('units', flat(await l.innerText())); await l.locator(`[role=option][data-unit="${u}"]`).click(); };
-await t.page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await t.settle(); await t.page.waitForTimeout(1500);
-await unit('risk').catch(async (e) => { print(String(e).slice(0, 200)); await t.page.keyboard.press('Escape'); });
-await F.getByRole('textbox').first().fill('50'); await t.page.waitForTimeout(400); print('0', await vals(), flat(await F.innerText()));
-print('pick buttons', (await F.getByRole('button').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') || e.innerText))).join(' / ').slice(0, 700));
+await F.getByRole('button', { name: 'Start again' }).click().catch(() => {}); await F.getByRole('button', { name: 'Market', exact: true }).click();
+await unit('loss'); await t.page.waitForTimeout(400);
+const box = F.getByRole('textbox').first(); await box.fill('50'); await t.page.waitForTimeout(600); print('loss 50:', await vals(), flat(await F.innerText()).slice(0, 420));
+const pick = F.getByRole('button', { name: /chart/i }); print('chart button', await pick.allInnerTexts());
 const b = await t.page.locator('canvas').first().boundingBox();
-for (const fy of [0.72, 0.8]) { await t.page.mouse.move(b.x + b.width * 0.5, b.y + b.height * fy, { steps: 5 }); await t.page.waitForTimeout(500); await t.page.mouse.click(b.x + b.width * 0.5, b.y + b.height * fy); await t.page.waitForTimeout(900); print('click', fy, await vals(), flat(await F.innerText())); }
+for (const fy of [0.72, 0.8]) { await pick.first().click().catch((e) => print(String(e).slice(0, 100))); await t.page.waitForTimeout(300); await t.page.mouse.click(b.x + b.width * 0.5, b.y + b.height * fy); await t.page.waitForTimeout(900); print('click', fy, await vals(), flat(await F.innerText()).slice(0, 520)); }
 await t.snap('risk-click');
+// share
+await t.page.keyboard.press('Escape');
+print('ASK', String(await t.ask('share btc').catch(String)).replace(/\n+/g, ' | ').slice(0, 400)); await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(2500);
+print('share', flat((await t.page.getByRole('dialog').allInnerTexts()).join(' // ')), (await t.page.getByLabel('Trade link').inputValue({ timeout: 3000 }).catch(() => 'no link')).replace(/[A-Za-z0-9_-]{16,}/g, '…')); await t.snap('share');
