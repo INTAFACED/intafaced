@@ -124,3 +124,16 @@ it('never empties a form whose bill the bank has not answered for', async () => 
   await press('Check the same bill again');
   expect(schedule.mock.calls[1]).toEqual(schedule.mock.calls[0]);
 });
+// Catches: a shop paid at its till read "Checking recipient · ••••" for good, because the bank keeps shops out of the saved accounts (#22250).
+it.each([
+  ['a saved account', paid, home, 'Test Apartment · •••• 0001'],
+  ['a shop', { ...paid, payee: 'till', shop: 'Test Warung' }, home, 'Test Warung'],
+  ['an account the bank doesn’t name', { ...paid, payee: 'gone' }, home, 'Recipient details unavailable'],
+  ['a bill the list doesn’t have yet', { ...paid, payee: 'gone' }, { ...home, orders: [] }, 'Checking recipient'],
+])('says who got a bill: %s', async (_, order, of, words) => {
+  const el = document.body.appendChild(document.createElement('div'));
+  await act(async () =>
+    createRoot(el).render(<BankLine desk={{ bank: {} as BankPart, home: of, open: true }} order={order} refresh={async () => {}} />),
+  );
+  expect(el.querySelector('p')?.textContent).toBe(words);
+});

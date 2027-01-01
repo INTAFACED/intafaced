@@ -2,10 +2,8 @@ import { createHash } from 'node:crypto';
 import {
   actionApprovalConsumeInputSchema,
   actionApprovalSchema,
-  founderAttestationVerdict,
   type ActionApproval,
   type ActionApprovalConsumeInput,
-  type FounderApprovalSubject,
 } from './action-approval.js';
 import { serviceCallSigner, type ServiceAuthMode } from './service-auth-http.js';
 import type { ServiceName, ServiceSigner } from './service-keys.js';
@@ -110,17 +108,6 @@ export function readApprovalIds(cmd: { readonly approvalId?: string | null; read
     );
   }
   return { approvalId, operationId };
-}
-
-export function assertFounderAudienceAttestation(consumed: ActionApproval, subject: FounderApprovalSubject): void {
-  const verdict = founderAttestationVerdict(consumed, subject);
-  if (verdict.ok) return;
-  throw new ActionApprovalConsumeError(
-    verdict.reason === 'missing'
-      ? 'a founder-audience action needs identity to attest that the proposer and the approver are both founders'
-      : 'the founder attestation does not match a distinct founder pair for this action',
-    ACTION_APPROVAL_NOT_FOUNDERS,
-  );
 }
 
 export const MISSING_OPERATOR = 'missing_operator' as const;

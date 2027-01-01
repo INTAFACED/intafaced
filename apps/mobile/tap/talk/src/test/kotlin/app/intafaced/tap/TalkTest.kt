@@ -7,13 +7,14 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 private const val ORIGIN = "https://beta.intafaced.com"
+private const val TO = "#to=0x00000000000000000000000000000000000000a1"
 
 class TalkTest {
     private var onScreen: String? = null
     private var reads = 0
     private val till = TillTag({ onScreen }, { reads++ })
 
-    private fun bill(n: Int) = "$ORIGIN/pay/sale_number_%04d".format(n)
+    private fun bill(n: Int) = "$ORIGIN/pay/sale_number_%04d$TO".format(n)
 
     @Test
     fun `fifty sales, and each phone gets the one on the screen, also after the phones came apart at any word`() {
@@ -64,7 +65,8 @@ class TalkTest {
 
     @Test
     fun `only a bill of ours opens`() {
-        assertEquals("$ORIGIN/my/till/pay/sale_number_0001", Bill.of(bill(1), ORIGIN)?.inApp)
+        assertEquals("$ORIGIN/my/till/pay/sale_number_0001$TO", Bill.of(bill(1), ORIGIN)?.inApp)
+        assertEquals("$ORIGIN/my/till/pay/sale_number_0001", Bill.of("$ORIGIN/pay/sale_number_0001", ORIGIN)?.inApp)
         for (other in listOf(
             "https://beta.intafaced.com.evil.example/pay/sale_number_0001",
             "https://beta.intafaced.com@evil.example/pay/sale_number_0001",
@@ -72,6 +74,8 @@ class TalkTest {
             "$ORIGIN/pay/sale_number_0001?for=somebody",
             "$ORIGIN/pay/../my/protected/out",
             "$ORIGIN/pay/short",
+            "$ORIGIN/pay/sale_number_0001#to=somebody",
+            "$ORIGIN/pay/sale_number_0001#mine=a.b",
             "$ORIGIN/login",
             "javascript:alert(1)",
         )) assertNull(other, Bill.of(other, ORIGIN))

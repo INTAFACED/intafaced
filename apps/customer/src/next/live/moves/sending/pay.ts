@@ -5,7 +5,7 @@ import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../featu
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
-import type { Became, Landed, Next, Node, Paid, Pay, Waits } from './send';
+import type { Became, Landed, Next, Node, Paid, Pay, Stays, Waits } from './send';
 
 /** The wallet we made for them, or the one that was made before it: both are ours, and both go the same way. */
 const ours = (address: string) => {
@@ -90,6 +90,11 @@ export const became: Became = async (call, owner, asked) => {
 export const landed: Landed = async (owner, chainId, hash) => {
   const [node, place] = [nodeFor(owner, chainId), await later()];
   return node && place ? place.fateByHash(asksOf(node), hash) : { is: 'waits', hash, words: null };
+};
+
+export const stays: Stays = async (owner, chainId, hash) => {
+  const [node, place] = [nodeFor(owner, chainId), await later()];
+  return !!node && !!place && place.staysIn(asksOf(node), hash);
 };
 
 export const pay: Pay = async (call, owner, count, how) => {

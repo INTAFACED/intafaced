@@ -147,12 +147,3 @@ export const IDENTITY_KYC_PROFILE_GET = defineProcedure({
     { verdict: 'refuse', input: { recordId: 'not-a-uuid' } },
   ],
 });
-
-export const IDENTITY_KYC_PROFILE_PROCEDURES = [
-  IDENTITY_KYC_DOCUMENT_TYPES_READ,
-  IDENTITY_KYC_PROFILE_READ,
-  IDENTITY_KYC_PROFILE_START,
-  IDENTITY_KYC_PROFILE_UPLOAD,
-  IDENTITY_KYC_PROFILE_SUBMIT,
-  IDENTITY_KYC_PROFILE_GET,
-] as const;

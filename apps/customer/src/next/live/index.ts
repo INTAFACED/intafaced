@@ -531,6 +531,7 @@ let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
   get(overTime);
+  if (get(venueStatus).up?.spreads) get(spreads.orders);
   const activeBills = get(reviewBills);
   const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
   const hasSafeTarget =
@@ -1290,6 +1291,7 @@ const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const soldFrom = { fills: account.readFills, quote: market.quote, markets: market.markets };
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
+  whose: account.whose,
   account: money.ownAccount,
   positions: account.positions,
   orders: account.orders,

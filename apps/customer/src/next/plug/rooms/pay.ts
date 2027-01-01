@@ -25,6 +25,12 @@ export interface ShopCode {
   name: string | null;
   recipient:string;
   amount: string | null;
+  /** What the shop adds to its bill, in its own money or as a part of it. */
+  charge?: { readonly fixed: string } | { readonly percent: string } | null;
+  asksTip?: boolean;
+  bill?: string | null;
+  /** The last day it may be paid on, as 2027-01-31. */
+  until?: string | null;
 }
 export interface PayTarget {
   kind:'bank'|'bill'|'person'|'address'|'shop'|'checkout'|'unknown';

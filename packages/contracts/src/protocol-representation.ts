@@ -5,7 +5,6 @@ export const PROTOCOL_REPRESENTATION_REFUSALS = [
   'compliance.representation_version_stale',
   'compliance.representation_signature_not_owner',
 ] as const;
-export type ProtocolRepresentationRefusal = (typeof PROTOCOL_REPRESENTATION_REFUSALS)[number];
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 
@@ -31,4 +30,3 @@ export const protocolRepresentationAcceptOutputSchema = z.object({
   version: z.string().min(1),
   acceptedAt: z.string().datetime(),
 });
-export type ProtocolRepresentationAccept = z.infer<typeof protocolRepresentationAcceptOutputSchema>;

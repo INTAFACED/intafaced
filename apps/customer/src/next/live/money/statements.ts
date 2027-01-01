@@ -20,8 +20,8 @@ import { answer, overBy, pastFor, usesSpending } from './then';
 /** A correction that is gone again a moment later was a list that came late. So a new one waits this long, and until then what was told last stays. */
 const STANDS_MS = 20_000;
 /**
- * A coin that no list explains counts at its price of now, so a correction with one in it moves by cents at every price. That is no news of a list: a
- * month that waited for it stood still nearly always, and what the prices did meanwhile was called "Not listed yet" (1 Jan 2027, the beta).
+ * A coin that no list explains and whose past prices nobody has counts at its price of now, so a correction with one in it moves by cents at every price.
+ * That is no news of a list: a month that waited for it stood still nearly always, and what the prices did meanwhile was called "Not listed yet" (1 Jan 2027, the beta).
  */
 const BY_PRICE = dec('0.05')!;
 const isNear = (a: Dec, b: Dec): boolean => {
@@ -69,11 +69,14 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
     return past.missing === 'loading' || !own?.months?.months.length
       ? past
       : { value: keptAlone(own.months, past.why).statements, at: Date.now() };
-  const began = Date.parse(own?.months?.opening?.at ?? '') || (past.value.moments[0]?.t ?? Date.now());
-  const last = own?.months?.months.at(-1);
-  const counted = savingsIn(get, past.value, { opening: began, from: last ? Date.parse(last.to) : began });
+  const moves = get(listed);
+  const counted = savingsIn(get, past.value, {
+    opening: Date.parse(own?.months?.opening?.at ?? '') || (past.value.moments[0]?.t ?? Date.now()),
+    months: own?.months?.months ?? [],
+    moved: has(moves) ? moves.value.moved : [],
+  });
   if (!has(counted)) return LOADING;
-  const { statements: told, next, corrected } = monthsNow({ past: counted.value, months: own?.months ?? null });
+  const { statements: told, next, corrected } = monthsNow({ past: counted.value.past, months: own?.months ?? null });
   const value = standingNow(`${whichOne(get)} ${own?.months?.months.at(-1)?.id ?? ''}`, corrected, told);
   const lies = past.value.lies ?? past.value.moments.at(-1)?.worth;
   if (value !== told) return { ...past, value: endsOn(value, lies), late: true };
@@ -87,7 +90,7 @@ const paper = live(account.whose, (get): Answer<readonly Statement[]> => {
   // nor whoever has money and no month yet: the exchange's record of a new account begins half a minute later
   if (told.length === 0 && (past.value.moments.at(-1)?.worth ?? ZERO) > ZERO)
     return { missing: 'unread', why: past.value.stopped ?? 'Your first month has only just begun.', ...overBy(past.value.stopped ?? '') };
-  if (own?.months && next && !past.late && !counted.value.partial) keep(own.whose, next);
+  if (own?.months && next && !past.late && !past.value.partial && !counted.value.lacks) keep(own.whose, next);
   return { ...past, value: endsOn(value, lies) };
 });
 const whole = kept(withSpendingOf);

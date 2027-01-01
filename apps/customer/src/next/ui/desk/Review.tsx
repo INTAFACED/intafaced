@@ -87,6 +87,7 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/shared-link';
 import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
+import { useKept } from '../columns/kept.ts';
 import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
@@ -1130,7 +1131,17 @@ function Receipt({
     return () => clearTimeout(t);
   }, []);
   const covers = !!(status?.full || status?.all);
-  const reads = early && (!status || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
+  /** The account as it stood when the answer came. An entry and its stop can be two orders, and this may have been read between them. */
+  const before = useKept([answer], () => (positions.is === 'known' ? positions.at : 0)),
+    between =
+      early &&
+      since > 0 &&
+      out.result === 'accepted' &&
+      out.protected &&
+      !!status?.none &&
+      positions.is === 'known' &&
+      positions.at <= before;
+  const reads = early && (!status || between || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
@@ -1271,7 +1282,7 @@ function Receipt({
     sealed.preview.effect !== 'closes';
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
   const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
-  if (missing && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
+  if (missing && !between && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
     return (
       <Bare
         pos={pos}
@@ -1661,7 +1672,9 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
     { review } = useShell(),
     bare = memory(p).bare,
     again: Draft = { do: 'protect', market: pos.market, stop, target: 'keep' };
-  useEffect(() => bare.set({ market: pos.market, stop }), [bare, pos.market, stop]);
+  useEffect(() => {
+    bare.set({ market: pos.market, stop });
+  }, [bare, pos.market, stop]);
   // A move that goes well past where the stop would have stood: before that, the two say the same.
   const run = pos.mark ? Math.abs(+stop / toPixel(pos.mark) - 1) * 2 : 0,
     by = [10, 20, 30, 50].find((x) => x / 100 >= run) ?? 50;
@@ -2243,6 +2256,14 @@ export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) 
     </Window>
   );
 }
+/** An Enter that came before the figures: it opens the review of exactly that amount as soon as they stand, and a refusal ends it. */
+function Early({ answer, open, forget }: { answer: 'stands' | 'refused' | null; open: () => void; forget: () => void }) {
+  const end = useEffectEvent(() => (answer === 'stands' ? open() : forget()));
+  useEffect(() => {
+    if (answer) end();
+  }, [answer]);
+  return null;
+}
 export function EditMargin({ r }: { r: Position }) {
   const p = usePlug(),
     { review } = useShell(),
@@ -2251,7 +2272,9 @@ export function EditMargin({ r }: { r: Position }) {
     current = currentPosition(positions, r.market);
   const [change, setChange] = useState<'add' | 'take'>('add'),
     [amount, write] = useState(''),
-    [max, follow] = useState(false);
+    [max, follow] = useState(false),
+    /** The change and amount that an Enter asked for while its figures were still on their way. */
+    [early, press] = useState<string | null>(null);
   const setAmount = (value: string, useMax = false) => {
     follow(useMax);
     write(value);
@@ -2286,6 +2309,8 @@ export function EditMargin({ r }: { r: Position }) {
     shares = adding ? ['0.25'] : ['0.25', '0.5'],
     maxText = own && usd(noBetter(own.most));
   if (max && own && valid(own.most) && own.most !== amount) write(own.most);
+  const asked = change + ' ' + amount,
+    refused = v.problems.some((problem) => problem.weight === 'stops' && !problem.reading);
   const chip = (label: string, pick: string, title = cash(pick)) => (
     <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick, label === 'Max')}>
       {label}
@@ -2298,11 +2323,24 @@ export function EditMargin({ r }: { r: Position }) {
         className="marginEdit"
         // Even a decimal point that leaves the amount unchanged ends Max.
         onInput={() => follow(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.repeat && !after && !refused && amount && e.target instanceof HTMLInputElement) press(asked);
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           if (after) review(draft);
         }}
       >
+        {early === asked && (
+          <Early
+            answer={after ? 'stands' : refused ? 'refused' : null}
+            open={() => {
+              press(null);
+              review(draft);
+            }}
+            forget={() => press(null)}
+          />
+        )}
         <Tabs
           label="Margin change"
           kind="segment"

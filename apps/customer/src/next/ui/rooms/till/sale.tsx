@@ -5,7 +5,7 @@ import { cmp, plain, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Page, Payment } from '../../../plug/rooms/get-paid.ts';
-import type { TillPart } from '../../../plug/rooms/till.ts';
+import type { TillChoice, TillPart } from '../../../plug/rooms/till.ts';
 import type { Plug } from '../../../plug.ts';
 import { readDollars } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
@@ -14,6 +14,9 @@ import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
+import { asksSix, isTheirs, isSwapped, linkSays, rememberLink, scannedWith } from '../../../get-paid/whose.ts';
+import { PaysTo, Six } from '../pays-to.tsx';
+import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
 import { HeldOut } from './tap.tsx';
 import { Ticket } from './ticket.tsx';
@@ -63,12 +66,15 @@ function Receipt({
             ? say('Refund on the way')
             : extra
               ? say('{amount} more came', { amount: money(cash(line.amount)) })
-              : say('Paid')}
+              : say(line.final || byCard ? 'Paid' : 'Received')}
       </h2>
       {(at && !returned && !going) || byCard ? (
         <p>{[at && !returned && !going ? clock(at) : null, byCard ? say('by card') : null].filter(Boolean).join(' · ')}</p>
       ) : null}
       {line.final ? null : <p>{say(MAY_BE_UNDONE)}</p>}
+      {line.final || byCard || buyer || extra ? null : (
+        <p>{say('Something small you can hand over now. For something valuable, wait until this says Paid.')}</p>
+      )}
       {children}
       {extra && !returned && !going ? <p>{say('It didn’t pay for this sale. Give it back.')}</p> : null}
       {line.backAt && cmp(line.back, '0') > 0 ? (
@@ -235,7 +241,9 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
       <Ticket title={offer.title} amount={offer.amount} />
       {line ? (
         <>
-          <Receipt line={line} at={line.at} />
+          <Receipt line={line} at={line.at}>
+            {line.final ? <ReceiptFile className="till-back" get={() => sales.receipt({ sold: line.id })} /> : null}
+          </Receipt>
           <button className="press" onClick={() => to('')}>
             {say('Take another payment')}
           </button>
@@ -257,7 +265,7 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
       ) : unread ? (
         <>
           <Unread at={status.at}> {say('It may have been paid since: don’t take it a second time.')}</Unread>
-          {!line && !offer.paid && !expired && offer.state === 'open' ? <HeldOut url={sales.urlOf(code)} /> : null}
+          {!line && !offer.paid && !expired && offer.state === 'open' ? <HeldOut url={sales.urlOf(offer)} /> : null}
         </>
       ) : offer.paid ? (
         <p role="status">{say('Confirming payment…')}</p>
@@ -267,7 +275,8 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
         <>
           <h2 role="status">{say('Waiting for payment')}</h2>
           <p>USDC · {say('Expires at {time}', { time: clock(offer.dueAt) })}</p>
-          <HeldOut url={sales.urlOf(code)} />
+          <HeldOut url={sales.urlOf(offer)} />
+          <PaysTo of={offer} wallet={sales.wallet} />
         </>
       )}
       {!unread && !gone && !line && !offer.paid && (expired || offer.state !== 'open') ? (
@@ -292,7 +301,6 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
   );
 }
 
-type How = 'card' | 'wallet';
 /** Two ways to pay, each with what it leaves them, and one yes for the one they chose. */
 function Pay({
   sales,
@@ -311,9 +319,14 @@ function Pay({
     speech = useSpeech(),
     { say, money, no } = speech,
     doing = useKnown(sales.doing),
-    [sent, send] = useState(false);
+    [sent, send] = useState(false),
+    [six, type] = useState('');
   const offered = useAsked(
-    useCallback(() => sales.cards?.offer(page.amount, page.shop ?? 'Shop') ?? Promise.resolve(null), [sales.cards, page.shop, page.amount]),
+    useCallback(async () => {
+      if (!sales.cards) return [];
+      const options = await Promise.all([sales.cards.walletOffer?.(page.amount), sales.cards.offer(page.amount, page.shop ?? 'Shop')]);
+      return options.filter((one): one is TillChoice => !!one);
+    }, [sales.cards, page.shop, page.amount]),
     15000,
   );
   const read = useLive(plug.spend?.now ?? NOT_YET),
@@ -326,29 +339,57 @@ function Pay({
       const one = spend.parts.find((part) => part.pocket === pocket);
       return one ? one.amount : '0';
     },
-    [picked, pick] = useState<How | null>(null),
+    [selected, pick] = useState<string | null>(null),
+    picked = selected === null ? null : selected === 'wallet' ? 'wallet' : 'card',
+    [confirmed, confirm] = useState<string | null>(null),
     /** The card may have paid, and nobody has said so yet: until somebody does, the wallet can't pay it as well. */ [unsure, wonder] =
       useState(false),
-    card = offered.is ?? null,
+    options = offered.is ?? [],
+    card = options.find((one) => one.id === selected),
+    preferred = options[0],
+    after = (one?: TillChoice) => afterSays(lies(one?.wallet ? 'wallet' : 'spending'), page.amount, speech),
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
-    of = { card: afterSays(lies('spending'), page.amount, speech), wallet: afterSays(lies('wallet'), page.amount, speech) };
+    confirmation = card?.wallet && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
+    of = {
+      card: after(card),
+      wallet: afterSays(lies('wallet'), page.amount, speech),
+    };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
-  if (!picked && !asking && !reading) pick(card && (!of.card.short || of.wallet.short) ? 'card' : 'wallet');
-  const off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card);
+  if (!picked && !asking && !reading) pick(preferred && (!after(preferred).short || of.wallet.short) ? preferred.id : 'wallet');
+  const compares = asksSix(page),
+    off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card) || (compares && six.trim().length < 6);
   if (sent) return <p role="status">{say('Checking payment… Don’t pay again.')}</p>;
   return (
     <>
       <div className="rk-pick" role="radiogroup" aria-label={say('Pay with')}>
-        {sales.cards && (card || asking || picked === 'card') ? (
-          <button type="button" role="radio" aria-checked={picked === 'card'} disabled={!card || !!busy} onClick={() => pick('card')}>
+        {options.map((one) => (
+          <button
+            key={one.id}
+            type="button"
+            role="radio"
+            aria-checked={selected === one.id}
+            disabled={!!busy || (unsure && selected !== one.id)}
+            onClick={() => pick(one.id)}
+          >
             <i className="rk-dot" aria-hidden>
               <Sign of="card" />
             </i>
             <span>
-              <b>{card ? say('Card •• {tail}', { tail: card.tail }) : say('Card')}</b>
+              <b>{say('Card •• {tail}', { tail: one.tail })}</b>
               <small>
-                {card ? `Spending · ${of.card.words}` : say(asking ? 'Reading your card' : 'This card can’t pay this right now')}
+                {one.frozen ? say('Wallet card frozen') : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
               </small>
+            </span>
+          </button>
+        ))}
+        {sales.cards && (asking || (picked === 'card' && !card)) ? (
+          <button type="button" role="radio" aria-checked={picked === 'card'} disabled>
+            <i className="rk-dot" aria-hidden>
+              <Sign of="card" />
+            </i>
+            <span>
+              <b>{say('Card')}</b>
+              <small>{say(asking ? 'Reading your card' : 'This card can’t pay this right now')}</small>
             </span>
           </button>
         ) : null}
@@ -362,6 +403,12 @@ function Pay({
           </span>
         </button>
       </div>
+      {picked === 'card' && confirmation && !card?.frozen ? (
+        <p className="rk-note">
+          {confirmed === confirmation ? say('Confirmed. Hold again to pay.') : say('Your wallet card needs a second confirmation.')}
+        </p>
+      ) : null}
+      {compares ? <Six className="till-six" value={six} type={type} /> : null}
       <Hold
         off={off}
         go={() =>
@@ -369,7 +416,28 @@ function Pay({
             if (Date.now() >= until) throw new Error(say('This code has expired.'));
             if (picked === 'card') {
               if (!card || !sales.cards) throw new Error(say('This card can’t pay this right now'));
-              const came = await sales.cards.send(card.id, page.code, page.amount, 'pay');
+              if (await isSwapped(page, scannedWith(page.code)))
+                throw new Error(
+                  no(
+                    'next.swapped',
+                    'This page names another address than the seller gave. Nothing was signed. Ask the seller for a new code.',
+                  ),
+                );
+              if (compares && !isTheirs(page.leader.wallet, six))
+                throw new Error(
+                  no(
+                    'next.six',
+                    'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.',
+                  ),
+                );
+              if (confirmation && confirmed !== confirmation && !card.frozen) {
+                confirm(confirmation);
+                return;
+              }
+              if (card.wallet && !sales.cards.payWalletCard) throw new Error(say('This card can’t pay this right now'));
+              const came = card.wallet
+                ? await sales.cards.payWalletCard!(page, card, !!confirmation && confirmation === confirmed)
+                : await sales.cards.send(card.id, page.code, page.amount, 'pay');
               if (came === 'unanswered') {
                 wonder(true);
                 throw new Error(say('No answer yet. Don’t pay another way. Hold again to check: your card pays only once.'));
@@ -378,7 +446,7 @@ function Pay({
               if (came === 'declined') throw new Error(say('The card was declined. Check the sale before trying another way.'));
             } else {
               // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
-              const result = await sales.buy(page, { months: 1, opened: until });
+              const result = await sales.buy(page, { months: 1, opened: until, ...(compares ? { six } : {}) });
               if ('refused' in result) throw new Error(no(result.refused, result.words));
             }
             send(true);
@@ -389,7 +457,9 @@ function Pay({
           ? picked !== 'card' && doing
             ? speech.heard(doing, 'One moment…')
             : say('Checking…')
-          : say('Hold to pay {amount}', { amount: money(cash(page.amount)) })}
+          : picked === 'card' && confirmation && !card?.frozen && confirmed !== confirmation
+            ? say('Hold to confirm {amount}', { amount: money(cash(page.amount)) })
+            : say('Hold to pay {amount}', { amount: money(cash(page.amount)) })}
       </Hold>
       {bad ? <p role="alert">{bad}</p> : null}
     </>
@@ -404,6 +474,8 @@ function Left({ plug, byCard }: { plug: Plug; byCard: boolean }): JSX.Element | 
   ) : null;
 }
 export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.Element {
+  // A till's phone hands the seller's address over in the link, as a scanned code does.
+  useState(() => linkSays(location.hash) !== undefined && rememberLink(code, location.hash));
   const read = useLive(sales.page(code)),
     mine = useLive(sales.morning),
     { say, money } = useSpeech(),
@@ -412,7 +484,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
   const page = read.value;
   if (page.code !== code || page.kind !== 'sale' || !page.dueAt || !cents(page.amount))
     return (
-      <a className="press" href={sales.urlOf(code)}>
+      <a className="press" href={sales.urlOf({ code })}>
         {say('Review this link in Get paid')}
       </a>
     );
@@ -420,6 +492,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
     until = Date.parse(page.dueAt),
     paid = 'value' in mine ? mine.value.buys.filter((b) => b.code === code).flatMap((b) => b.payments) : [],
     line = paid.find((p) => ((p.final && p.state === 'paid') || p.state === 'arrived') && p.why !== 'stray'),
+    theirs = 'value' in mine ? mine.value.buys.find((b) => b.code === code && b.payments.some((p) => p === line)) : undefined,
     gone = paid.find((p) => p.undone),
     short = paid.find((p) => p.why === 'money'),
     held = paid.some((p) => p.why === 'paused'),
@@ -442,6 +515,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
       ) : line ? (
         <Receipt line={line} at={line.paidAt} buyer>
           {line.final ? <Left plug={plug} byCard={'how' in line && line.how === 'card'} /> : null}
+          {line.final && theirs ? <ReceiptFile className="till-back" get={() => sales.receipt({ bought: theirs.id })} /> : null}
         </Receipt>
       ) : unread !== null && !payable ? null : short ? (
         <p role="status">
@@ -472,7 +546,8 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
         <summary>{say('Details')}</summary>
         <p>
           {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
-          {page.leader.wallet}
+          {/* For a large sum the seller reads its end to them, so it doesn't stand here. */}
+          {asksSix(page) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
         </p>
         <p>{say('{coin} on {network}', { coin: page.network.coin, network: page.network.name })}</p>
       </details>

@@ -707,14 +707,15 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
                     : null,
     byRisk = (by === 'risk' || byLoss) && !against,
     free = useFreeIn(account, m, same, lever, side, mode);
-  // Its book, for what an order now would pay. It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
-  useLive(byLoss ? plug.book(market) : NOT_YET);
+  const canSpread = !!plug.spreads && plug.replayAt === undefined && m?.kind === 'perp' && kind === 'now' && !against && !plug.borrowed;
+  // Its book, for what an order now would pay, whichever way the amount is counted: without Pro nobody else here reads it, and then no slippage is known.
+  // It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
+  useLive(byLoss || canSpread ? plug.book(market) : NOT_YET);
   // A close ending elsewhere must not put the default risk back on the button.
   useEffect(() => {
     if (less) count('worth');
   }, [less]);
   const [schedule, scheduleTo] = useState<import('../../plug').SpreadTerms | null>(was?.spread ?? null);
-  const canSpread = !!plug.spreads && plug.replayAt === undefined && m?.kind === 'perp' && kind === 'now' && !against && !plug.borrowed;
   const spread = canSpread && !byRisk ? schedule : null;
   const [typed, put] = useState<string | null>(was ? was.stop : (page.stop ?? null)),
     /** The stop that was offered for a loss, and the price of the order it was worked out for. Nobody typed it, so it counts for that price alone. */
@@ -895,7 +896,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
       access ??
       blocked ??
       // Nothing waits for the exchange while nobody has said an amount.
-      (byLoss && text === '' && !share ? LOSS_EMPTY : null) ??
+      (byLoss && text === '' && !share ? (account && free ? `${LOSS_EMPTY} ${youCanUse(account, free)}.` : LOSS_EMPTY) : null) ??
       waiting ??
       (byLoss && text !== '' && !risk ? 'Enter a loss above zero.' : null) ??
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??

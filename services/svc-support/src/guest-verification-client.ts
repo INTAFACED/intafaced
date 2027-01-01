@@ -12,7 +12,6 @@ import {
   guestVerificationCodeSchema,
   guestVerificationEraseInputSchema,
   guestVerificationEraseReceiptSchema,
-  guestVerificationGetInputSchema,
   guestVerificationReceiptSchema,
   guestVerificationSendInputSchema,
 } from '@intafaced/contracts/guest-verification';
@@ -28,7 +27,6 @@ export class GuestVerificationRefusal extends Error {
 export interface GuestVerificationDoor {
   readonly configured: boolean;
   send(input: GuestVerificationSendInput): Promise<GuestVerificationReceipt | null>;
-  get(businessKey: string): Promise<GuestVerificationReceipt | null>;
   erase(guestRequestId: string): Promise<GuestVerificationEraseReceipt | null>;
 }
 
@@ -95,12 +93,6 @@ export function createGuestVerificationClient(options: {
     async send(raw) {
       const input = guestVerificationSendInputSchema.parse(raw);
       const parsed = guestVerificationReceiptSchema.safeParse(await call(GUEST_VERIFICATION_PROCEDURES.send, input));
-      return parsed.success && parsed.data.businessKey === input.businessKey ? parsed.data : null;
-    },
-    async get(businessKey) {
-      const input = guestVerificationGetInputSchema.parse({ businessKey });
-      const answer = await call(GUEST_VERIFICATION_PROCEDURES.get, input);
-      const parsed = guestVerificationReceiptSchema.safeParse(answer);
       return parsed.success && parsed.data.businessKey === input.businessKey ? parsed.data : null;
     },
     async erase(guestRequestId) {

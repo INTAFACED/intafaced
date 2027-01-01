@@ -348,9 +348,24 @@ if (!available) {
       const down = await openClean();
       now = new Date('2026-10-25T00:00:00.000Z');
       tradeResult = { ok: false };
+      expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 0 });
+      expect(await closure.status(down.user.userId)).toMatchObject({ status: 'requested' });
+      now = new Date('2026-10-26T00:00:00.000Z');
       expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 1 });
       const alive = await db.sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${down.user.userId}`;
       expect(alive[0]?.status).toBe('active');
+    });
+
+    // Catches: a service that restarts in the minute an account is due ending the whole request, so that the person has to ask and wait again.
+    it('a service that is down on the day is asked again, and the account closes when it answers', async () => {
+      const { user } = await openClean();
+      now = new Date('2026-10-25T00:00:00.000Z');
+      bankResult = { ok: false };
+      expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 0 });
+      bankResult = { ok: true, blockers: [], balances: [] };
+      now = new Date('2026-10-25T00:01:00.000Z');
+      expect(await closure.finalize(10)).toEqual({ closed: 1, blocked: 0 });
+      expect(await closure.status(user.userId)).toMatchObject({ status: 'closed' });
     });
 
     it('closes once after the date, refuses sign-in, refresh, and API keys, and keeps the user row', async () => {

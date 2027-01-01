@@ -130,6 +130,36 @@ test('outsideAddresses: loopback passes, any other host is named by key and host
   assert.ok(!JSON.stringify(found).includes('KEYVALUE'), 'a credential in the value is never returned');
 });
 
+test('outsideAddresses: a host that is allowed is reached sealed and for its own network, and no spelling hides another one', () => {
+  const node = new URL(HL_TESTNET_WALLET_NODE.url).host;
+  const allow = new Set([node]);
+  const at = (value) => outsideAddresses([['ANY_NAME', value]], allow).map((one) => `${one.scheme} ${one.host}`);
+  for (const fine of [
+    `https://${node}/rpc`,
+    `wss://${node}`,
+    JSON.stringify({ 421614: `https://${node}/rpc`, 1: 'http://127.0.0.1:1' }),
+    JSON.stringify([{ chainId: 421614, rpcUrl: `https://${node}`, coin: { rpcUrl: `https://${node}` } }]),
+    'https: is what it needs',
+  ])
+    assert.deepEqual(at(fine), [], fine);
+  assert.deepEqual(at(`http://${node}/rpc`), [`http ${node}`]);
+  assert.deepEqual(at(`ftp://${node}/rpc`), [`ftp ${node}`]);
+  assert.deepEqual(at(JSON.stringify({ 1: `https://${node}/rpc` })), [`https ${node} for network 1`]);
+  assert.deepEqual(at(JSON.stringify([{ chainId: 42161, coin: { rpcUrl: `https://${node}` } }])), [`https ${node} for network 42161`]);
+  for (const hidden of [
+    String.raw`{"421614":"https:\/\/rpc.live.net"}`,
+    String.raw`{"421614":"\u0068ttps://rpc.live.net"}`,
+    String.raw`{"421614":"https://rpc\u002elive.net"}`,
+    String.raw`https:\rpc.live.net`,
+    'https:/rpc.live.net',
+  ])
+    assert.deepEqual(
+      at(hidden).filter((one) => one === 'https rpc.live.net'),
+      ['https rpc.live.net'],
+      hidden,
+    );
+});
+
 test('fundsCheck passes a stack whose every route stays on this machine and whose page carries the TEST banner', () => {
   const envs = { 11: environ({ EDGE_URL: 'http://127.0.0.1:17500' }), 12: environ({ X: 'nats://127.0.0.1:1' }) };
   const r = fundsCheck({
@@ -858,8 +888,8 @@ test("a tester's signed venue connection on the beta lasts a day, not the journe
   assert.throws(() => venueConnectionTtl('a day'), /whole seconds/);
 });
 
-// Catches: a tester signed out on every device after a short network gap, because svc-identity's recovery window is off
-// unless a number is set and nothing on the beta set one (#16488).
+// Catches: a tester signed out on every device after a short network gap, because the beta set no recovery window
+// (#16488). Where nobody sets one, svc-identity takes the same ten minutes by itself (refresh-cookie.test.ts).
 test('the beta keeps a sign-in whose renewal reply was lost for 10 minutes, and a journeys stack sets no window (#16488)', () => {
   const identityEnvWith = (stack) => {
     const prev = { ...process.env };

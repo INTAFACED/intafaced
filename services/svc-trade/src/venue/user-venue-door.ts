@@ -3513,13 +3513,19 @@ export class UserVenueDoor {
 
   /**
    * New orders are switched off for everybody. What only closes goes on, and so does the sale of a coin somebody holds: on spot an order has no
-   * "only closes", and the exchange sells nobody more than they have.
+   * "only closes", and the exchange sells nobody more than they have. A loan, money into a vault and an entry brought closer to the price open
+   * something too, and no order says so.
    */
-  private async assertNewOrdersAllowed(intent: VenueIntent): Promise<void> {
-    if (!this.deps.newOrders || !addsExposure(intent)) return;
+  private async assertNewOrdersAllowed(intent: VenueIntent, account?: UserVenueAccount): Promise<void> {
+    const puts = intent.kind === 'borrow' || (intent.kind === 'vault_transfer' && intent.direction === 'deposit');
+    if (!this.deps.newOrders || !(addsExposure(intent) || puts || intent.kind === 'move_trigger')) return;
     if (!(await this.deps.newOrders.stands())) return;
+    if (intent.kind === 'move_trigger' && account) {
+      const moved = (await (await this.venue()).orderByClientId(account, intent.venueClientOrderId)).value;
+      if (!moved || !waitsToEnter(moved)) return;
+    }
     const opening = ordersIn(intent).filter((order) => !order.reduceOnly);
-    const venue = opening.every((order) => order.side === 'sell') ? await this.venue() : null;
+    const venue = opening.length > 0 && opening.every((order) => order.side === 'sell') ? await this.venue() : null;
     const kinds = venue ? await Promise.all(opening.map((order) => this.marketKind(venue, order.symbol))) : [];
     if (venue && kinds.every((kind) => kind === 'spot')) return;
     throw new UserVenueDoorError(
@@ -3534,7 +3540,7 @@ export class UserVenueDoor {
     { intent, account }: { readonly intent: VenueIntent; readonly account?: UserVenueAccount },
     caller?: DoorCaller,
   ): Promise<IdentityOrderGates | null> {
-    await this.assertNewOrdersAllowed(intent);
+    await this.assertNewOrdersAllowed(intent, account);
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);

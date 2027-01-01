@@ -1,7 +1,7 @@
 // Fifty payments in a row between the two phones, most of them with something going wrong. Each has to be paid once.
 import { setTimeout as wait } from 'node:timers/promises';
-import { ORIGIN, hold, until } from './phones.mjs';
-import { billOf, sell } from './together.mjs';
+import { hold, until } from './phones.mjs';
+import { billOf, inApp, isBill, sell } from './together.mjs';
 
 /** What happens in a payment. Every ten payments each comes once. */
 export const KINDS = [
@@ -17,7 +17,6 @@ export const KINDS = [
   'the yes is sent again after it was paid, and the old bill opened again',
 ];
 const SIGN = /\/get-paid\/v1\/(open\/)?buys\/[^/]+\/sign$/;
-const inApp = (link) => link.replace(`${ORIGIN}/pay/`, `${ORIGIN}/my/till/pay/`);
 const receipt = (text) => /Receipt (…\S+)/.exec(text)?.[1] ?? null;
 /** What Android does with a till's link while another app is in front. */
 const heldBy = (link) => `am start -a android.nfc.action.NDEF_DISCOVERED -d '${link}' app.intafaced.pay`;
@@ -25,7 +24,7 @@ const offline = (phone, is) => phone.shell(`cmd connectivity airplane-mode ${is 
 /** Between $0.01 and $9.97, never the same twice. */
 export const priceOf = (i) => ((1 + i * 199) % 997) / 100;
 const tabs = async ({ browser }, link) =>
-  (await (await fetch(`http://127.0.0.1:${browser}/json`)).json()).filter((one) => one.type === 'page' && one.url === inApp(link));
+  (await (await fetch(`http://127.0.0.1:${browser}/json`)).json()).filter((one) => one.type === 'page' && isBill(one.url, link));
 
 export async function payment(W, i, snap = async () => {}) {
   const kind = i % KINDS.length;

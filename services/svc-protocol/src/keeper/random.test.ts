@@ -21,6 +21,7 @@ import {
   type Address,
   type Hex,
   type TransactionSerialized,
+  zeroAddress,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { z } from 'zod';
@@ -87,7 +88,8 @@ const SEEDS = storySeeds({
   // Each found something: a word to somebody who was out by then, a payment that went twice, and an heir who was back and heard no more.
   // The third: the main key and the everyday wallet each sent the same payment, once an answer had got lost.
   // The fourth: our service knew an account by an older main key only, and the page said nothing.
-  failed: [18, 23, 2_900_200, 3_300_148, 62_230_290_059],
+  // The last: a request that was settled, and its time was over too.
+  failed: [18, 23, 2_900_200, 3_300_148, 62_230_290_059, 232_797_793],
   about: [
     'services/svc-protocol/src/keeper',
     'services/svc-protocol/contracts/keeper',
@@ -2189,7 +2191,13 @@ class Story {
       const { now } = await net.head();
       const state = await net.state(getAddress(request.account));
       const over = now >= request.until;
-      expect(seen.over === 'too late', 'whether a request is over').toBe(over);
+      // What they ask for was handed in, or that key has the account and no claim of friends stands. That stays so after its time as well.
+      const claimed = state.byGuardians && state.next !== nobody && now < state.nextFrom + 14 * DAY;
+      const settled = same(state.owner, request.newKey)
+        ? !claimed
+        : claimed && same(state.next, request.newKey) && (state.overrules || !request.overrules);
+      expect(seen.over === 'settled', 'whether what a request asks for is done').toBe(settled);
+      expect(seen.over === 'too late', 'whether a request is over').toBe(over && !settled);
       if (!over && seen.over === null) {
         expect([seen.owner, seen.claim]).toEqual([state.owner, String(state.claims)]);
         expect(seen.for).toBe(same(state.owner, request.newKey) ? 'stand with' : 'bring back');
@@ -2246,6 +2254,26 @@ class Story {
         if (told.args.safe !== row.account || fact.block <= since || fact.block > block - 3n) continue;
         if (!warningOf(told)) continue;
         const before = await net.state(getAddress(row.account), fact.block - 1n);
+        // A recovery names the everyday wallet again or leaves it out. Only another one is news, and that there is none the word about the new key says.
+        if (told.name === 'DailySet') {
+          const earlier = all.findLast(
+              (one, i) =>
+                i < all.findIndex((x) => x.told === told) &&
+                one.fact.block === fact.block &&
+                one.told.name === 'DailySet' &&
+                one.told.args.safe === told.args.safe,
+            ),
+            was = text(earlier ? earlier.told.args.daily : before.daily),
+            now = text(told.args.daily),
+            isNone = now === zeroAddress && fact.told.some((one) => one.name === 'OwnerChanged');
+          if (was === now || isNone) {
+            expect(
+              this.heard.some((one) => one.warningKey.includes(told.key)),
+              `told of another everyday wallet in block ${fact.block}, and it is the same one`,
+            ).toBe(false);
+            continue;
+          }
+        }
         if (isIn(before, [...this.store.shownBy(row.userId, fact.block), ...this.walletsOf(row)]))
           expect(
             this.heard.some((one) => one.userId === row.userId && one.warningKey.includes(told.key)),

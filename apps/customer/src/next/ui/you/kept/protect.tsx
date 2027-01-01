@@ -8,16 +8,16 @@ import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
 import { Ends } from './ends.tsx';
 import { FindKey } from './main-key.tsx';
-import { DAY, long, proposed, type Choice } from './ends.ts';
+import { DAY, friendsWords, GOOD, long, ONE_MORE, proposed, type Choice } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { Reaches } from './reach.tsx';
 import { short } from './said.ts';
 
 export const DAILY: readonly Dec[] = ['200', '500', '2000'],
   MANY: readonly number[] = [3, 4, 5, 7];
-/** Said before anything is made: with only two, one who can't help would close the way back. */
-const THREE = 'Three are needed and two of them bring you back, so you can lose one and still get in.';
-export const first = (friends = 5, dollarsADay: Dec = '500'): Choice => ({ dollarsADay, friends, ...proposed(friends) });
+/** Said before anything is made. */
+const FOUR = `Four are best, three the fewest. ${friendsWords(GOOD)}`;
+export const first = (friends = GOOD, dollarsADay: Dec = '500'): Choice => ({ dollarsADay, friends, ...proposed(friends) });
 
 export function Square({ of, label }: { of: string; label: string }): JSX.Element | null {
   const rows = useMemo(() => squareCode(of), [of]);
@@ -105,7 +105,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
         <h1>A stolen everyday wallet gets {cash(choice.dollarsADay, false, 0)} a day, not everything</h1>
         <p>
           Your money moves to an address of its own. Your everyday wallet pays out of it, up to your limit. The main key stays on your
-          phone. If you lose it, your friends bring you back: name three or more, and two of three are enough.
+          phone, and your friends bring you back. {friendsWords(choice.friends)} {choice.friends < GOOD ? ONE_MORE : ''}
         </p>
       </div>
       <div className="k-choose">
@@ -120,7 +120,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
           />
         </label>
         <label>
-          <small>Friends, three or more</small>
+          <small>Friends, four or more are best</small>
           <Chips
             all={MANY}
             on={choice.friends}
@@ -165,8 +165,8 @@ export function OnPhone({ link, offer }: { link: string; offer: Offer | null }):
           <small>asked twice, so that it is sure to come back</small>
         </li>
         <li>
-          <b>Name three friends or more, and hold to protect</b>
-          <small>by @name or wallet address. What you chose here comes along</small>
+          <b>Name your friends, and hold to protect</b>
+          <small>four are best, three the fewest, by @name or wallet address. What you chose here comes along</small>
         </li>
       </ol>
       <p className="y-say k-wait">
@@ -189,7 +189,7 @@ export interface Begins {
 }
 export const startFrom = (account: Account, { dollar }: Offer): Begins => ({
   dollarsADay: account.coins.find((one) => one.asset === dollar)?.aDay ?? '500',
-  friends: account.guardians.length || 5,
+  friends: account.guardians.length || GOOD,
   people: account.guardians,
   heir: account.heir?.who ?? null,
   noEveryday: account.everyday === null,
@@ -220,6 +220,7 @@ export function Setting({
     [people, setPeople] = useState(typed?.guardians ?? start.people),
     [dollarsADay, setDollars] = useState(typed?.aDay ?? start.dollarsADay),
     [heir, setHeir] = useState<readonly Someone[]>(typed?.heir ? [typed.heir] : []),
+    /** After a recovery only on purpose: the phone they lost still holds that wallet. */ [isPaying, letPay] = useState(false),
     many = people.length || start.friends,
     choice: Choice = { dollarsADay, friends: many, ...proposed(many) },
     /** The limit is said in dollars, so it stands on the coin that is one. Without one nothing is guessed. */
@@ -242,7 +243,8 @@ export function Setting({
     );
   if (!key && !heirOf) return <KeyFirst />;
   // One that can't send is never named, or it would stand there and pay nothing.
-  const everyday = heirOf || offer.notYet || start.noEveryday ? null : (offer.everyday ?? '');
+  const named = heirOf || offer.notYet || start.noEveryday ? null : offer.everyday,
+    everyday = take ? (isPaying ? named : null) : offer.notYet ? null : (offer.everyday ?? '');
   const order: ProtectedOrder = {
     ...(take ? { do: 'take' as const, ...take } : { do: 'protect' as const }),
     everyday,
@@ -274,9 +276,14 @@ export function Setting({
       </div>
       <div className="k-part">
         <h3>
-          Friends <small>{people.length < 3 ? `${people.length} of 3 needed` : `${choice.need} of ${people.length} bring you back`}</small>
+          Friends{' '}
+          <small>
+            {people.length < 3 ? `${people.length} named, at least 3` : `${choice.need} of ${people.length} if you lose your key`}
+          </small>
         </h3>
-        {people.length < 3 ? <p className="y-say">{THREE}</p> : null}
+        <p className="y-say">
+          {people.length < 3 ? FOUR : friendsWords(people.length)} {people.length === 3 ? ONE_MORE : ''}
+        </p>
         <Friends all={people} set={(to) => typing({ people: to })} />
         <p className="y-say">Two friends mustn’t be one person, and none of them you.</p>
       </div>
@@ -299,6 +306,21 @@ export function Setting({
           </p>
         ) : null}
       </div>
+      {take && named ? (
+        <div className="k-part">
+          <h3>
+            Everyday wallet <small>optional, off until you name it</small>
+          </h3>
+          <label className="k-check">
+            <input type="checkbox" checked={isPaying} onChange={(e) => letPay(e.target.checked)} />
+            <span>
+              Let {short(named)} withdraw up to {cash(dollarsADay, false, 0)} a day
+            </span>
+          </label>
+          <p className="y-say">{STILL_SIGNS(cash(dollarsADay, false, 0))}</p>
+          <Elsewhere />
+        </div>
+      ) : null}
       {people.length >= 3 ? <Ends of={{ ...choice, everyday: everyday !== null }} waits={offer.waits} /> : null}
       {heirOf ? (
         offer.everydayHere ? null : (
@@ -313,7 +335,7 @@ export function Setting({
         <p className="y-say">
           No everyday wallet was left, so none is named now. You can name one here afterwards, and never one that was stolen.
         </p>
-      ) : offer.everyday ? null : (
+      ) : offer.everyday || take ? null : (
         <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>
       )}
       {dollar ? null : <p className="y-say">This network has no dollar coin we know, so no limit can be set in dollars.</p>}
@@ -328,6 +350,32 @@ export function Setting({
       {/* Whoever made a second key by mistake: the first one has the account. */}
       {take ? null : <There small />}
     </div>
+  );
+}
+/** Signing a phone out ends what it does here. The wallet on it asks nobody of us before it signs, so nothing else is promised. */
+const STILL_SIGNS = (aDay: string): string =>
+  `Whoever holds your lost phone and unlocks it could then take up to ${aDay} a day. Signing it out isn’t enough: the wallet on it still signs.`;
+/** Every other device of theirs, in one press and on this page: nothing that they filled in is lost. */
+function Elsewhere(): JSX.Element | null {
+  const { person } = usePlug(),
+    others = useKnown(person?.devices)?.list.filter((one) => one.signedIn && !one.here) ?? [],
+    [said, say] = useState<string | null>(null);
+  if (said) return <p role="status">{said}</p>;
+  if (!person || !others.length) return null;
+  return (
+    <Press
+      quiet
+      small
+      press={() => {
+        say('Signing out…');
+        void person.do({ do: 'sign out the others' }).then(
+          (out) => say('words' in out ? out.words : 'Not signed out. Open your account to try again.'),
+          () => say('No answer yet. Your account shows who is signed in.'),
+        );
+      }}
+    >
+      {others.length === 1 ? `Sign out ${others[0]!.name}` : `Sign out your ${others.length} other devices`}
+    </Press>
   );
 }
 export const KeyLine = ({ of, both }: { of: MainKey; both?: boolean }): JSX.Element => (
@@ -362,7 +410,7 @@ function KeyFirst(): JSX.Element {
         Your main key is made with your face or finger on this phone. We never see it, and nobody can bring you back but your friends.
       </p>
       <p className="y-say">
-        <b>Have three friends ready</b>, by @name or wallet address. {THREE}
+        <b>Have four friends ready</b>, by @name or wallet address. {FOUR}
       </p>
       {said ? <Heard of={said} /> : null}
       <Press off={busy} press={() => void make()}>

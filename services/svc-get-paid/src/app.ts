@@ -8,9 +8,11 @@ import type { Head, Network } from './network.js';
 import type { Directory, People, WhoOf } from './people.js';
 import type { Practice } from './practice.js';
 import type { Promises } from './promises.js';
+import type { MoneyGate } from './real-money.js';
 import type { Trading } from './trading.js';
 
 export interface App {
+  readonly spends?: import('@intafaced/personal-pay-contract/spend-door').SpendDoor | null;
   readonly sql: Sql;
   readonly network: Network;
   readonly directory: Directory;
@@ -26,6 +28,8 @@ export interface App {
   readonly chats: ReadonlyMap<Chat, ChatAdapter>;
   /** What every part of the app has promised out of the wallets it gave people. Null: nobody is asked, and this service counts its own. */
   readonly promises: Promises | null;
+  /** Where money is real, two founders have to have opened it. */
+  readonly gate: MoneyGate;
   /** What leaders made with the wallets they trade with. Null: nobody reads the exchange here. */
   readonly trading: Trading | null;
   /** Null: the money is real enough not to be given away. */

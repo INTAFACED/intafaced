@@ -49,6 +49,7 @@ const WHY: Record<NonNullable<Payment['why']>, Plain> = {
   stray: 'Sent without a purchase',
   funds: 'Awaiting funds',
   frozen: 'Not paid: the account was frozen',
+  yours: 'Waiting for the wallet to send it',
 };
 /** Signed for a later day, and nobody has agreed to it yet. */
 const isUnchecked = ({ state, why }: Pick<Payment, 'state' | 'why'>): boolean => state === 'planned' && why === 'paused';
@@ -72,7 +73,7 @@ export function paymentSays({ state, why }: Pick<Payment, 'state' | 'why'>, { sa
     held: 'On hold',
     planned: 'Scheduled',
     sending: 'Sending',
-    arrived: 'Paid',
+    arrived: 'Received',
     paid: 'Paid',
     stopping: 'Canceling',
     stopped: 'Canceled, not charged',

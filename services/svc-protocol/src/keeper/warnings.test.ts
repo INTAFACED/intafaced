@@ -296,6 +296,51 @@ describe('who is told', () => {
       ['daily_changed', true],
     ]);
   });
+  // Catches: "Everyday wallet changed" after a recovery that named the same one again, and a second alarm for what the new main key did (1 Jan 2027).
+  it('tells of another everyday wallet only when it is another one', async () => {
+    const { world, warnings, happens } = setup();
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    const taken = (block: bigint, daily: Address) =>
+      (['OwnerChanged', 'DailySet'] as const).forEach((name, i) =>
+        world.logs.push({ name, args: { safe: MINE, daily }, block, key: `0xtake${block}:${i}` }),
+      );
+    // The account has at(8) all the while, as far as this chain tells.
+    taken(110n, at(8));
+    taken(120n, zeroAddress);
+    world.block = 130n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['owner_changed', 'owner_changed']);
+    // Another one is told, also when it goes back within one block, and so is none at all outside a recovery.
+    happens('DailySet', { safe: MINE, daily: at(66) }, 140n);
+    world.logs.push({ name: 'DailySet', args: { safe: MINE, daily: at(8) }, block: 140n, key: '0xback:0' });
+    happens('DailySet', { safe: MINE, daily: zeroAddress }, 150n);
+    taken(160n, at(67));
+    world.block = 170n;
+    await w.tick();
+    expect(world.said.slice(2).map((one) => one.warning)).toEqual([
+      'daily_changed',
+      'daily_changed',
+      'daily_changed',
+      'owner_changed',
+      'daily_changed',
+    ]);
+  });
+  // Catches: a thief who gives an allowance and nobody hears of it, and two alarms for one press of the stop.
+  it('tells of an allowance and of the stop of everything, once each, and not of an allowance that ended', async () => {
+    const { world, warnings, happens } = setup();
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE });
+    const at_ = (key: string, block: bigint, ...logs: readonly (readonly [string, Record<string, unknown>])[]) =>
+      logs.forEach(([name, args], i) => world.logs.push({ name, args: { safe: MINE, ...args }, block, key: `${key}:${i}` }));
+    happens('Allowed', { safe: MINE, who: at(5), perDay: 7n }, 140n);
+    happens('Allowed', { safe: MINE, who: at(5), perDay: 0n }, 141n);
+    at_('0xnamed', 142n, ['DailySet', { daily: at(66) }], ['Allowed', { who: at(66), perDay: 7n }]);
+    at_('0xstop', 143n, ['DailySet', { daily: zeroAddress }], ['StoppedAll', {}], ['Stopped', { until: 0n }]);
+    world.block = 150n;
+    await w.tick();
+    expect(world.said.map((one) => one.warning)).toEqual(['allowance_given', 'daily_changed', 'all_stopped']);
+  });
   it('says nothing about what happened before somebody began to follow', async () => {
     const { world, store, warnings, happens } = setup();
     happens('DailySet', { safe: MINE }, 100n);

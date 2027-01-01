@@ -100,13 +100,17 @@ export async function open({ kit, mailed }) {
 
 const shown = (amount) => `$${Number(amount).toFixed(2)}`;
 /** Types a sale at the till and waits until its code stands there. Gives back the sale's link. */
-export async function sell({ counter }, amount, title) {
+export async function sell({ counter, shop }, amount, title) {
   await counter.fill('Amount in dollars', amount);
   await counter.fill('What for?', title);
   await counter.press(`Show code for ${shown(amount)}`);
   await counter.says('Hold their phone to the back of this one');
-  return counter.run(() => `${location.origin}/pay/${location.pathname.split('/').at(-1)}`);
+  const code = await counter.run(() => location.pathname.split('/').at(-1));
+  return `${ORIGIN}/pay/${code}#to=${shop.wallet.toLowerCase()}`;
 }
+/** The same sale in our own app, where the customer's phone opens it. */
+export const inApp = (link) => link.replace(`${ORIGIN}/pay/`, `${ORIGIN}/my/till/pay/`);
+/** Whether a page shows this sale, whatever stands behind the #. */
+export const isBill = (url, link) => url.split('#')[0] === inApp(link).split('#')[0];
 /** The bill that the tap has opened in the customer's browser, and not the one of an earlier tap. */
-export const billOf = ({ browser }, link, before) =>
-  Page.open(browser, (url, id) => url === link.replace(`${ORIGIN}/pay/`, `${ORIGIN}/my/till/pay/`) && id !== before);
+export const billOf = ({ browser }, link, before) => Page.open(browser, (url, id) => isBill(url, link) && id !== before);

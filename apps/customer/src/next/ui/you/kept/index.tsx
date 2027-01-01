@@ -13,7 +13,7 @@ import { HandOver } from './hand-over.tsx';
 import { Helping } from './helping.tsx';
 import { Kept, State } from './money.tsx';
 import { DAILY, first, MANY, NotCovered, OnPhone, Setting, Trying } from './protect.tsx';
-import { DAYS, Rescue, Road, sum, type Old } from './rescue.tsx';
+import { DAYS, movedOn, Rescue, Road, sum, type Old } from './rescue.tsx';
 import { calledOf } from './said.ts';
 import { alarmed, isEmpty, requestFor, usePicked } from './which.tsx';
 import './kept.css';
@@ -87,6 +87,12 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           </div>
         ) : !old ? (
           <Trying offer={offer} choice={choice} set={set} />
+        ) : account && movedOn(account, mine) ? (
+          <div className="k-say">
+            <small>{DAYS[old].title}</small>
+            <h1>This account has another main key now</h1>
+            <p>What you asked your friends for is over. Beside this stands what you can do.</p>
+          </div>
         ) : account ? (
           <Road old={old} account={account} offer={offer} asked={asked} hasKey={!!mine} />
         ) : (

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type ComponentProps, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Progress as ProgressPrimitive } from '@base-ui/react/progress';
 import { motion, useReducedMotion } from 'motion/react';
 
@@ -150,6 +150,3 @@ export function HaloProgress({
     </ProgressPrimitive.Root>
   );
 }
-
-export type HaloProgressLabelProps = ComponentProps<typeof ProgressPrimitive.Label>;
-export type HaloProgressValueProps = ComponentProps<typeof ProgressPrimitive.Value>;

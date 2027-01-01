@@ -144,7 +144,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const restored = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'BTC long', exact: true }) });
   for (const [label, value] of [
     ['Now', '0.01 BTC'],
-    ['SL covers', 'all 0.01 BTC, at 57,000'],
+    ['Stop loss covers', 'all 0.01 BTC, at 57,000'],
     ['Take profit', 'all of it, at 63,000'],
   ]) {
     const line = restored.getByText(label, { exact: true }).locator('..');
@@ -242,7 +242,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await close(true);
   await state(size / 2n, '58000', '64000');
   const half = page.getByRole('dialog', { name: 'BTC position reduced', exact: true });
-  await expect(half.getByText('SL covers', { exact: true }).locator('..')).toContainText('all 0.005 BTC, at 58,000', wait);
+  await expect(half.getByText('Stop loss covers', { exact: true }).locator('..')).toContainText('all 0.005 BTC, at 58,000', wait);
   await expect(half.getByText('Take profit', { exact: true }).locator('..')).toContainText('all of it, at 64,000', wait);
   await show(page, '58000', '64000', size / 2n);
   await closeSheets();
