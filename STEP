@@ -1,3 +1,5 @@
-// real trades on the desk and on the phone, with an address
-const ps = t.ctx.pages(); const rec = ps.at(-1); await kit.wait(1500); print('RECORD PAGE', rec.url(), await sq(rec, 900)); print(await kit.pressable(rec));
-await at2(page, '/trade/futures'); print(await t.ask('my real trades')); await page.keyboard.press('Enter'); await kit.wait(2000); print('REAL', await sq(page, 1200)); print(await kit.pressable(page)); await t.snap('real');
+await page.getByRole('textbox', { name: 'Public address' }).fill('not an address'); await press(page, 'Show my trades').catch((e) => print(kit.why(e))); await kit.wait(1200); print('WRONG', (await sq(page, 500)));
+const src = await page.evaluate(async () => (await (await fetch('/api/follow/random', {})).text()).slice(0, 200)).catch((e) => String(e)); print(src);
+await at2(page, '/follow'); const full = await page.evaluate(() => document.documentElement.innerHTML.match(/0x5fc0[0-9a-fA-F]{36}/)?.[0]); print('full', full);
+await press(page, /^0x5fc0/, false).catch((e) => print(kit.why(e))); for (let i = 0; i < 20; i++) { await kit.wait(2000); if (!/Reading/.test(await sq(page, 1500))) break; } print('TRADER', await sq(page, 2600)); print((await kit.pressable(page)).slice(-700)); await t.snap('trader');
+globalThis.addr = full ?? (await page.getByRole('textbox', { name: /public address/ }).first().inputValue()); print(addr);
