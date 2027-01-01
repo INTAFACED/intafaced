@@ -1,6 +1,15 @@
 t = await open('phone'); const p = t.page;
-if (!p.url().includes('/coin/BTC')) { await p.getByRole('button', { name: /BTC.*Long/ }).first().click(); await t.draws(20); }
-await p.getByRole('button', { name: 'Set take profit' }).click(); await t.draws(20);
-await p.getByRole('textbox').first().fill('54000'); await p.keyboard.press('Tab'); await t.draws(10);
-await t.snap('p-tp1');
-return [p.viewportSize(), (await kit.pressable(p)).slice(-900)];
+const add = () => p.getByRole('button', { name: '+ Add take profit' }).click();
+const vals = async () => (await p.getByRole('textbox').evaluateAll(els => els.map(e => e.value)));
+await add(); await t.draws(10); await add(); await t.draws(10);
+const three = await vals();
+await p.getByRole('button', { name: 'Remove take profit 2' }).click(); await t.draws(10);
+const two = await vals();
+await add(); await t.draws(10);
+const again = await vals();
+await t.snap('p-tp-readd');
+const dis = await p.getByRole('button', { name: /^Review/ }).isDisabled();
+await p.getByRole('button', { name: /^Review/ }).click(); await t.draws(20);
+await t.snap('p-tp-review');
+const txt = (await p.locator('body').innerText()); const i = txt.indexOf('Set take profits');
+return [three, two, again, 'reviewDisabled ' + dis, txt.slice(i, i+700)];
