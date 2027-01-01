@@ -14633,11 +14633,11 @@ live/pay/pay.feature.ts → 0 | 1
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
-live/protected/index.ts → 66 | 17
+live/protected/index.ts → 66 | 16
 live/protected/later.ts → 0 | 1
 live/protected/stop-all.ts → 7 | 11
 live/protected/view.ts → 1 | 1
-live/protected/words.ts → 5 | 19
+live/protected/words.ts → 5 | 20
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0
 live/reading/index.ts → 29 | 17

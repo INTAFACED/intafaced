@@ -148,6 +148,13 @@ export const NO_ALLOWANCE = no(
   'protected.no_allowance',
   'The wallet that is open here has no allowance from this account any more. Nothing was sent.',
 );
+/** What came of something that went in, where that isn't simply done. The random stories judge by these very words what has to be in the chain then. */
+export const WENT_IN = {
+  already: 'This already went through.',
+  asked: 'Requested. It takes effect after the waiting period, once you confirm it.',
+  anew: 'The earlier request was no longer pending, so a new one was made. It takes effect after the waiting period, once you confirm it.',
+  unseen: 'It went through, but the result can’t be read right now. Check back in a moment.',
+} as const;
 /** For a friend whose page is older than the account. */
 export const ASKED_ANEW = no(
   'protected.asked_anew',
