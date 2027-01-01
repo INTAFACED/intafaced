@@ -1,1 +1,3 @@
-print((await op.locator('.k-in').innerText()).replace(/\n+/g,' / ').slice(0,600), JSON.stringify(await op.locator('.k-in button').allInnerTexts())); await op.screenshot({path: kit.here.out + '/dep.png'}).catch((e)=>print(String(e).slice(0,100)));
+const p = op; globalThis.tap = (l) => l.evaluate((e) => e.click()); globalThis.box = (q = op) => k(q).locator('.k-in');
+await tap(box().getByRole('button',{name:'Add dollars'})); for (let i = 0; i < 12 && !(await k(p).getByLabel('Amount to deposit').count()); i++) await p.waitForTimeout(3000); print((await box().innerText()).replace(/\n+/g,' / ').slice(0,300));
+await k(p).getByLabel('Amount to deposit').fill('250'); await tap(box().getByRole('button',{name:'Review'})); await p.waitForTimeout(7000); for (const c of await box().locator('input[type=checkbox]').all()) await c.check(); await hold(p, /Hold to deposit/); await p.waitForTimeout(16000); print('IN', (await say(p, 1500)).match(/\$\d[\d,.]*/)?.[0]);
