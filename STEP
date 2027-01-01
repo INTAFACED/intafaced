@@ -1,9 +1,9 @@
 const S = kit.wait; const q = Q, v = q.page;
 await v.getByRole('button', { name: /^Send in/ }).last().click(); await S(1000);
-await v.getByLabel('How much to send in').fill('50'); await S(600);
-const n = v.locator('.k-set, .k-part, .k-order').getByRole('button'); print((await n.allInnerTexts()).join(' | '));
-await v.getByRole('button', { name: /^(Look at it|Send it|Review|Look)/ }).last().click().catch((e) => print('not pressed')); await S(3000);
-print('IN REVIEW ' + await X.text(v, 1000)); await q.snap('p-in');
-const h = v.getByRole('button', { name: /^Hold/ }); if (await h.count()) { print(await h.last().innerText()); await X.hold(v, /^Hold/); await S(9000); print('IN AFTER ' + await X.text(v, 1000)); await q.snap('p-in2'); }
-await v.getByRole('button', { name: /^A day out of it/ }).last().click(); await S(1000); print('LIMIT ' + await X.text(v, 900));
-const a = v.getByLabel('How much a day'); if (await a.count()) { await a.fill('900'); await S(500); print((await v.locator('.k-order').getByRole('button').allInnerTexts()).join(' | ')); }
+await v.getByLabel('How much to send in').fill('50'); await S(500);
+await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(2500);
+const c = v.getByRole('checkbox', { name: /not located/ }).last(); if (await c.count()) await c.check().catch(() => v.getByText(/I am not located in/).last().click()); await S(500);
+await X.hold(v, /^Hold to send it in/); await S(9000); print('IN ' + (await X.text(v, 1000)).slice(0, 420)); await q.snap('p-in3');
+await v.getByRole('button', { name: /^A day out of it/ }).last().click(); await S(1000);
+await v.getByLabel('How much a day').fill('900'); await S(500);
+await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(3000); print('LIMIT ' + (await X.text(v, 1100)).slice(0, 600));
