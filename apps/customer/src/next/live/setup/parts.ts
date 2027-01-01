@@ -163,7 +163,7 @@ const wordsOnly = list(SETUP_SETTINGS_NAMESPACE, 'word'),
   };
 
 /** How the ticket opens. On a page that somebody works on it never changes by itself: the 100 they typed would be another amount, or have another leverage. */
-export const TICKET: ReadonlySet<string> = new Set(['desk:order-preferences', 'desk:order-unit', 'phone:order-unit']);
+export const TICKET: ReadonlySet<string> = new Set(['desk:order-preferences', 'desk:order-unit', 'phone:order-unit', 'phone:pro']);
 /** `order-margins` isn't here: the leverage somebody picked in a market is a part of the trade they were thinking of on that computer.
  * By the name it is kept under (`live/kept.ts`). A `*` at the end stands for anything after it. */
 const FOLLOWS: Readonly<Record<string, Way>> = {
@@ -182,6 +182,7 @@ const FOLLOWS: Readonly<Record<string, Way>> = {
   'desk:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
   'desk:tape-from': whole(SETUP_SETTINGS_NAMESPACE),
   'phone:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
+  'phone:pro': whole(SETUP_SETTINGS_NAMESPACE),
   // Where they were when an iPhone sent them to its home screen: the app there is another browser to it (`ui/alerts`).
   'tell-place': whole(SETUP_SETTINGS_NAMESPACE),
   command: words,
