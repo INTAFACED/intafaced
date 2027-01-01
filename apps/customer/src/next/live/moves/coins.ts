@@ -42,7 +42,7 @@ import {
   bothFirst,
   clock,
   feeFirst,
-  NOTHING_NEW,
+  frozenFirst,
   notSent,
   refusedAs,
   shown,
@@ -247,7 +247,7 @@ export function createCoins(deps: CoinsDeps) {
     const { refused, words } = fee ? bothFirst(status(), deps.asksThem()) : TRADING_FIRST;
     return { refused, words: words + (deps.makesRoom?.('trading') ?? ''), next: offer(fee ? 'trading and fee' : 'trading') };
   }
-  function allowed(side: CoinSide): Problem[] {
+  function allowed(side: CoinSide, market: string): Problem[] {
     const { owner } = acting();
     if (owner && unconfirmed === owner) return [{ field: 'account', words: CONFIRM_WALLET.words, weight: 'stops', next: confirm(owner) }];
     const lacks = missing();
@@ -257,7 +257,10 @@ export function createCoins(deps: CoinsDeps) {
       return [{ field: 'account', words: 'Checking that you can trade.', weight: 'stops', reading: true }];
     const fee = side === 'sell' && lacks.includes('fee');
     if (!lacks.includes('trading') && !fee) return [];
-    if (lacks.includes('trading') && deps.isFrozen()) return [{ field: 'account', words: NOTHING_NEW.words, weight: 'stops' }];
+    if (lacks.includes('trading') && deps.isFrozen()) {
+      const { words } = frozenFirst({ do: side === 'sell' ? 'close' : 'open', market }, status());
+      return [{ field: 'account', words, weight: 'stops' }];
+    }
     const first = lacks.includes('trading') ? tradingFirst(fee) : { words: feeFirst(status()).words, next: offer('fee') };
     return [{ field: 'account', words: first.words.replace(' Nothing was sent.', ''), weight: 'stops', next: first.next }];
   }
@@ -326,7 +329,7 @@ export function createCoins(deps: CoinsDeps) {
     const now = ask.at === undefined ? swapOf(ask, way, { around: aroundHere(way.pair, way.side), have, join }) : swapAt(ask, way, have);
     const said = new Set(now.problems.map((one) => one.field));
     // The orders say themselves that a sale has a fee to agree to.
-    const why = [...heldNow(way.pair.symbol), ...allowed(way.side).filter((one) => !said.has(one.field) || !one.next)];
+    const why = [...heldNow(way.pair.symbol), ...allowed(way.side, way.pair.symbol).filter((one) => !said.has(one.field) || !one.next)];
     return why.length > 0 ? { ...now, problems: [...now.problems, ...why], draft: null } : now;
   }
 
@@ -384,7 +387,7 @@ export function createCoins(deps: CoinsDeps) {
     const sized = sizeOf(draft, pair, { around, have });
     if (isRefusal(sized)) return stopped(sized.words, 'size');
     const now = estimate(side, sized.size, around);
-    const why = [...heldNow(pair.symbol), ...allowed(side)];
+    const why = [...heldNow(pair.symbol), ...allowed(side, pair.symbol)];
     return now ? asPreview(now, have, pair, around.slip, why) : stopped('What it costs isn’t known right now.', 'price');
   }
 
@@ -537,7 +540,7 @@ export function createCoins(deps: CoinsDeps) {
     if (small) return small;
     // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
     if ('needs' in chooseSigner('place_order', owner, session()))
-      return (await deps.frozenNow()) ? NOTHING_NEW : tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
+      return (await deps.frozenNow()) ? frozenFirst(draft, up) : tradingFirst(draft.do === 'close' && missing()?.includes('fee') === true);
     const listed = await convert().pairs();
     if (!listed.ok) return refusedHere(listed);
     const pairs = listed.data;
