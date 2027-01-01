@@ -88,7 +88,7 @@ export function MonthsPage(): JSX.Element {
     s = all?.find((x) => x.id === id) ?? all?.[0];
   return (
     <>
-      <Head face={<Sign of="line" />} name="Month by month" sub={s?.name} />
+      <Head face={<Sign of="between" />} name="Month by month" sub={s?.name} />
       <div className="body">
         {s && all && all.length > 1 ? (
           <label className="field tax-pick">

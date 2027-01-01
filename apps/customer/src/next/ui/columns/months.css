@@ -1,17 +1,21 @@
-/* A month line by line, on the phone and on the laptop's page. A name that is long goes on in a second line; an amount is never broken or cut: the bar gives way first. */
+/* A month line by line, on the phone and on the laptop's page. A name that is long goes on in a second line; an amount is never broken or cut: the bar gives way first.
+   One grid for all lines, so that every bar is drawn to the same measure and begins where the one above it ended. */
 .month-lines {
+  display: grid;
+  grid-template-columns: fit-content(116px) minmax(0, 1fr) auto;
+  column-gap: 12px;
   margin: 0;
   padding: 2px 16px 8px;
   & > div {
-    display: flex;
+    display: grid;
+    grid-column: 1/-1;
+    grid-template-columns: subgrid;
     align-items: center;
-    gap: 12px;
     min-height: 32px;
     padding-block: 3px;
     white-space: normal;
   }
   & dt {
-    flex: 0 1 116px;
     min-width: 0;
     line-height: 16px;
     color: var(--w3);
@@ -25,8 +29,6 @@
   }
   & i {
     position: relative;
-    flex: 1 1 0;
-    min-width: 0;
     height: 7px;
   }
   & i b {
@@ -37,9 +39,7 @@
     opacity: 0.72;
   }
   & dd {
-    flex: none;
     margin: 0;
-    margin-inline-start: auto;
     white-space: nowrap;
     text-align: end;
     font-variant-numeric: tabular-nums;
@@ -53,7 +53,7 @@
   & .ends {
     min-height: 40px;
     & dt {
-      flex: 1 1 0;
+      grid-column: span 2;
       color: var(--w1);
       font-weight: 540;
     }
