@@ -78,12 +78,12 @@ test('the daily wallets are three different ones, and the first is the one whose
     assert.throws(() => hlLiveKey({ HL_TESTNET_TRADER_KEY: stored, HL_DAILY_WALLET: wallet }), /HL_DAILY_WALLET/);
 });
 
-test('a run of only some files, of the first trade or of the wallets alone, never touches the red-run issue: their green says nothing about the others', () => {
+test('a run of only some files, of the first trade, of the wallets or of the way back alone, never touches the red-run issue: their green says nothing about the others', () => {
   const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
   const issue = daily.slice(daily.indexOf('\n  issue:'));
   assert.match(
     issue,
-    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets \}\}/,
+    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets && !inputs\.only_return \}\}/,
   );
 });
 
@@ -183,4 +183,18 @@ test('each job that trades looks at its wallet before it builds or starts anythi
     const look = job.indexOf('run: node apps/customer/tests/real-app/hl-daily-needs.mjs');
     assert.ok(look > 0 && look < job.indexOf(then), then);
   }
+});
+
+// Catches: a walk, a trade or the red-run issue started along with it, or the key used anywhere but on main.
+test('the way back by hand does nothing else, on main alone and never beside another run', () => {
+  const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
+  assert.match(daily, /\nconcurrency:\n {2}group: hl-venue-daily\n {2}cancel-in-progress: false\n/);
+  const jobs = daily
+    .slice(daily.indexOf('\njobs:'))
+    .split(/\n(?= {2}[a-z-]+:\n)/)
+    .slice(1);
+  const conditions = Object.fromEntries(jobs.map((job) => [job.trim().split(':')[0], /\n {4}if: (.*)/.exec(job)[1]]));
+  assert.deepEqual(Object.keys(conditions).sort(), ['first-trade', 'issue', 'live', 'way-back']);
+  assert.equal(conditions['way-back'], "github.ref == 'refs/heads/main' && inputs.only_return");
+  for (const other of ['first-trade', 'issue', 'live']) assert.match(conditions[other], /&& !inputs\.only_return\b/);
 });

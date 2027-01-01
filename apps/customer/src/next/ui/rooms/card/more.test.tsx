@@ -23,12 +23,24 @@ const card = (name: string, more: Partial<HeldCard>): HeldCard => ({
     name,
     state: 'ready',
     limit: '120.5',
+    left: null,
+    sharedWith: null,
     purchases: [],
     createdAt: '2027-01-01T10:00:00.000Z',
   },
   ...more,
 });
-const view = (cards: HeldCard[]): HeldCards => ({ owner: '0x1', chainId: 1, token: '0x2', guard: '0x3', time: '1', cards });
+const view = (cards: HeldCard[]): HeldCards => ({
+  owner: '0x1',
+  chainId: 1,
+  token: '0x2',
+  guard: '0x3',
+  time: '1',
+  cards,
+  lent: [],
+  asks: [],
+  leave: null,
+});
 
 async function show(cards: HeldCard[], once = vi.fn()) {
   const host = document.createElement('div'),

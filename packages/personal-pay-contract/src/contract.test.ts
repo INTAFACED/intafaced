@@ -12,7 +12,9 @@ import { splitBill, splitEqually } from './split.js';
 
 it('every call is on the list, is somebody’s, and can be written down for another language', () => {
   const ofSpends = [spends, abroad, passes, cards].flatMap((all) =>
-    Object.keys(all).filter((name) => /^(?:SPENDS?|ABROAD|PASS(?:ES)?|HELD_CARDS?(?=_(?:LIST|MAKE|END)$))_/.test(name)),
+    Object.keys(all).filter((name) =>
+      /^(?:SPENDS?|ABROAD|PASS(?:ES)?|HELD_CARDS?(?=_(?:LIST|MAKE|END|SHARE)$)|SHARED_CARDS|CARD_ASK)_/.test(name),
+    ),
   );
   expect(PERSONAL_PAY_PROCEDURES).toHaveLength(Object.keys(procedures).length + ofSpends.length);
   // What our own services may ask lies apart from what somebody signed in can, and each names who.

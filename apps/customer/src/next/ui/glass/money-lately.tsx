@@ -24,7 +24,7 @@ import {
   useSize,
   when,
 } from '../columns/kit.tsx';
-import { booked, listed } from '../columns/cents.ts';
+import { booked, listedLine } from '../columns/cents.ts';
 import { everywhere } from '../columns/locale.ts';
 import { MONTH_FILE, NO_MONTH, stepsOf } from '../columns/months.tsx';
 import { keep } from '../columns/paper.tsx';
@@ -135,7 +135,7 @@ export function Lately(): JSX.Element {
                 )}
               </span>
               <span className={`n ${l.what === 'deposit' && l.state === 'done' ? 'up' : ''}`}>
-                {c?.usd ? cash(c.usd) : (inCoin(l) ?? (l.amount ? listed(l.what, l.amount, l.what !== 'transfer') : ''))}
+                {c?.usd ? cash(c.usd) : (inCoin(l) ?? (l.amount ? listedLine(l, l.amount, l.what !== 'transfer') : ''))}
               </span>
               <span className="n far">{when(l.at) === hour(l.at) ? hour(l.at) : day(l.at)}</span>
             </button>
