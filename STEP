@@ -1,2 +1,17 @@
-const { execFileSync } = await import('node:child_process');
-print(execFileSync('bash', ['-c', 'sed "s/\\x1b\\[[0-9;]*m//g" /tmp/r-stop.log | grep -E "✓|×|Error|Tests " | head -20 | cut -c1-220; tail -2 /tmp/rust-build.log | cut -c1-200; true']).toString());
+const { execFileSync, spawn } = await import('node:child_process');
+const fs = await import('node:fs');
+fs.writeFileSync('/tmp/m2.sh', `
+export PATH=/usr/lib/postgresql/16/bin:$PATH
+export ANVIL="$LOCAL_STACK_ANVIL_BIN"
+git fetch -q --depth 1 origin pay/one-question && git checkout -q -f FETCH_HEAD -- services/svc-personal-pay/test/stop.test.ts
+(cd services/svc-personal-pay && npx vitest run test/stop.test.ts > /tmp/r-stop.log 2>&1; echo END >> /tmp/r-stop.log)
+`);
+spawn('bash', ['/tmp/m2.sh'], { detached: true, stdio: 'ignore' }).unref();
+await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay'); await page.waitForTimeout(4000); await t.snap('pay-open');
+const ph = await home('phone'); globalThis.__ph = ph;
+const press = (on) => { try { return execFileSync('node', ['tooling/scripts/local-test-gates.mjs', 'posting-freeze', on], { encoding: 'utf8', timeout: 90000 }).slice(-260); } catch (e) { return 'ERR ' + String(e.stdout).slice(-300) + String(e.stderr).slice(-500); } };
+globalThis.__press = press;
+print('ON ' + press('on'));
+const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+await page.reload(); await page.waitForTimeout(6000); await t.snap('pay-stopped');
+print('PAGE ' + (/.{0,120}paused for everybody.{0,120}/.exec(await txt(page))?.[0] ?? (await txt(page)).slice(0, 700)));
