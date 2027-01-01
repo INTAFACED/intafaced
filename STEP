@@ -27,4 +27,10 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-await everywhere('SOL', 'c1-spread');
+// what walking away says while a spread is still buying, whole
+await L.page.goto(kit.PUBLIC + '/home'); await L.settle();
+print(await held('SOL'));
+for (const q of ['can I walk away', 'can I sleep', 'am I safe', 'what am I waiting for', 'my spread orders']) { print(`"${q}" → ` + (await L.ask(q).catch((e) => kit.why(e)))); await L.snap('c3-' + q.replace(/\W+/g, '-')); await L.page.keyboard.press('Escape'); }
+await T.visit(P, '/home');
+for (const q of ['can I walk away', 'am I protected']) { print(`PHONE "${q}" → ` + (await P.ask(q).catch((e) => kit.why(e)))); await P.snap('c3-p-' + q.replace(/\W+/g, '-')); }
+print(await held('SOL'));
