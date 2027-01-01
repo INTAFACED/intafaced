@@ -1,6 +1,7 @@
 t = await open('phone'); const p = t.page;
 globalThis.stopPage = async (coin, name) => {
-  for (let i=0;i<3;i++) await p.getByRole('button',{name:/^(Close this page|Close)$/}).first().click({timeout:1500}).catch(()=>{});
+  await p.keyboard.press('Escape'); await t.draws(20); await p.keyboard.press('Escape'); await t.draws(20);
+  await p.getByRole('button',{name:'Close this page'}).first().click({timeout:1500}).catch(()=>{});
   await p.keyboard.press('Escape');
   await p.getByRole('tab',{name:'Home'}).or(p.getByRole('button',{name:'Home',exact:true})).first().click({timeout:4000}).catch(()=>{});
   await t.draws(30);
@@ -9,8 +10,8 @@ globalThis.stopPage = async (coin, name) => {
   await t.snap(name);
   return (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
 };
-const a = await stopPage('SOL','p5-sol-stop');
+const book = await t.book();
 const b = await stopPage('BTC','p6-btc-stop');
 await p.getByRole('button',{name:'3%',exact:true}).click(); await t.draws(60);
 await t.snap('p7-btc-changed');
-return [a,b,(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500)]
+return [book,b,(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500)]
