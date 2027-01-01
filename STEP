@@ -1,12 +1,11 @@
 const body = async (p = page) => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-const address = JSON.stringify({ endpoint: 'https://push.example.invalid/stand-in', keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } });
-for (let go = 0; go < 3; go++) {
-  let bearer = null; const on = (r) => { if (/\/api\//.test(r.url())) bearer = r.headers().authorization ?? bearer; };
-  page.on('request', on); await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(9000); page.off('request', on);
-  const call = (name, input) => page.evaluate(async ([b, n, i]) => { const r = await fetch('/api/notify/trpc/' + n, { method: 'POST', headers: { 'content-type': 'application/json', ...(b ? { authorization: b } : {}) }, body: JSON.stringify(i) }); return [r.status, (await r.text()).slice(0, 200)]; }, [bearer, name, input]);
-  const r = await call('notify.registerTarget', { channel: 'push', address }); print('REGISTER', r[0], !!bearer);
-  if (r[0] !== 200) continue;
-  await page.waitForTimeout(3000);
-  const code = /\b(\d{6})\b/.exec(kit.phone().map((m) => m.title + ' ' + m.body).join(' '))?.[1];
-  print('VERIFY', (await call('notify.verifyTarget', { channel: 'push', code }))[0], !!code); break;
-}
+const said = async (p = page) => { const s = await body(p); const i = s.indexOf('Needs you'); return i < 0 ? 'no line' : s.slice(i, i + 190); };
+const from = kit.phone().length;
+const tell = () => JSON.stringify(kit.phone().slice(from).map((m) => m.title + ' / ' + m.body + ' / ' + m.href));
+const until = async (n, ms) => { const end = Date.now() + ms; while (kit.phone().length < from + n && Date.now() < end) await page.waitForTimeout(2000); return tell(); };
+const go = async (to) => { await page.goto(new URL(to, page.url()).href); await page.waitForTimeout(5000); };
+await kit.price('BTC', 16300); print('16300 PHONE', await until(1, 220000));
+await kit.price('BTC', 15900); print('15900 PHONE', await until(2, 130000)); await page.waitForTimeout(65000); print('a minute later', tell());
+await go('/my/borrow'); let s = await body(); print('BORROW', s.slice(s.indexOf('Amount owed'), s.indexOf('Amount owed') + 520)); print('LINE', /Liquidated.{0,120}/.exec(s)?.[0]); await t.snap('borrow-sold');
+await go('/activity'); s = await body(); const i = s.indexOf('pay back your loan'); print('ACTIVITY', s.slice(Math.max(0, i - 200), i + 200)); await t.snap('activity-sold');
+await go('/home'); s = await body(); const w = s.indexOf('In the last 24 hours'); print('HOME CARD', w < 0 ? s.slice(60, 800) : s.slice(w, w + 300)); await t.snap('home-sold');
