@@ -1,4 +1,2 @@
-const b=page.context().browser(); const c=await b.newContext({viewport:{width:1710,height:980}}); const p=await c.newPage();
-const t0=Date.now(); try{await p.goto('https://app.hyperliquid.xyz/trade/BTC',{waitUntil:'domcontentloaded',timeout:20000});await kit.wait(12000);print(Date.now()-t0,p.url(),(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));}catch(e){print(String(e).slice(0,200));}
-await p.screenshot({path:'/tmp/hl.png'}).catch(e=>print('shot',String(e).slice(0,80)));
-const fs=await import('node:fs'); try{print('size',fs.statSync('/tmp/hl.png').size);}catch{} globalThis.__hl=p;
+let p=globalThis.__hl; if(!p||p.isClosed()){const c=await page.context().browser().newContext({viewport:{width:1710,height:980}});p=await c.newPage();await p.goto('https://app.hyperliquid.xyz/trade/BTC',{waitUntil:'domcontentloaded',timeout:20000});await kit.wait(12000);globalThis.__hl=p;}
+const s=await p.context().newCDPSession(p); const r=await Promise.race([s.send('Page.captureScreenshot',{format:'jpeg',quality:60}),kit.wait(15000)]); print('TEXT '+(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(900,2600)); print('IMG'+(r?.data??'none'));
