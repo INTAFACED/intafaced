@@ -312,6 +312,7 @@ async function lost({ note, fail, people, told }) {
     note(
       `our own money that moved after the chosen minute is found at the exchange: fees on orders nobody here remembered, their claim, and ${found.unknown} transfers to our wallet our books had forgotten; each is booked once, none left again, and both sides agree to the last digit`,
     );
+    note(found.inWallet);
   }
 
   // Planted: one post of the ledger is gone.
