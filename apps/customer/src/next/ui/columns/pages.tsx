@@ -95,7 +95,7 @@ export function titleOf(plug: Plug, p: Page): string {
     case 'place':
       return NAME[p.where];
     case 'next':
-      return 'What comes next';
+      return 'Upcoming';
     case 'away':
       return 'Since you left';
     case 'activity':
