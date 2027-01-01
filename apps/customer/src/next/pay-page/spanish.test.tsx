@@ -132,6 +132,7 @@ test.each([
   ['the service is away', null, 'No podemos cargar esta página'],
   ['already paid', page({ shut: 'paid' }), 'Ya está pagado'],
   ['somebody else pays', page({ shut: 'busy' }), 'Pago en curso'],
+  ['somebody signed it', page({ shut: 'busy', busyUntil: AT }), '¿Fuiste vos?'],
   ['too late', page({ shut: 'overdue' }), 'El enlace de pago venció'],
   ['ended', page({ shut: 'ended' }), 'Este enlace ya terminó'],
   ['their own wallet sends it', page({ sends: 'buyer' }), 'menos de un centavo'],
