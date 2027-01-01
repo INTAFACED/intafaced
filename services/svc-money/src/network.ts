@@ -92,8 +92,9 @@ const MOST_PAGES = 400;
 export class Network {
   /** The only contracts that put money into savings, the newest first: each address follows from its code and these dollars. */
   readonly savings: readonly Address[];
-  /** The contract of the cards that their owner shares. */
+  /** The contract of the cards that their owner shares, and the one that pays shops. */
   readonly cards: Address;
+  readonly pay: Address;
   private readonly blocks: Blocks;
   private constructor(
     private readonly client: PublicClient,
@@ -101,7 +102,8 @@ export class Network {
     private readonly token: Address,
   ) {
     this.savings = [savingsPlace(token), firstSavingsPlace(token)].map(({ address }) => lowerHex(address));
-    this.cards = lowerHex(moreCardsAddress(payOnceAddress(token)));
+    this.pay = lowerHex(payOnceAddress(token));
+    this.cards = lowerHex(moreCardsAddress(this.pay));
     const header = async (which: { blockNumber: bigint } | { blockHash: Hex }): Promise<Header> => this.client.getBlock(which);
     this.blocks = new Blocks({ byNumber: (blockNumber) => header({ blockNumber }), byHash: (blockHash) => header({ blockHash }) });
   }

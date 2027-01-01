@@ -17,7 +17,9 @@ export interface Had {
 }
 type Whose = Pick<PersonRow, 'wallet' | 'pool'>;
 
-async function asked({ network }: App, { wallet, pool }: Whose, at: Block): Promise<Had> {
+async function asked({ network, borrower }: App, { wallet, pool }: Whose, at: Block): Promise<Had> {
+  // Our practice network begins empty: its dollars and its pools are made in later blocks. So its first one is known also once it has forgotten what stood there.
+  if (borrower !== null && at.number === 0n) return { has: 0n, position: NOTHING };
   const [has, isMade] = await Promise.all([network.hadThen(wallet, at), network.isThere(pool, at)]);
   return { has, position: isMade ? await network.position({ pool, savings: network.savings }, wallet, at) : NOTHING };
 }

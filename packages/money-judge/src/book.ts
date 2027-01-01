@@ -87,6 +87,14 @@ export type Ending = { readonly why: string } & (
       readonly seconds: number;
       readonly since?: bigint;
     }
+  | {
+      /**
+       * It cost less than they had signed for, from `since` or its first second on until its time was over, and they never signed that lower price. So at no
+       * moment anybody could take it. `costs`: every price that its seller can have had in force, by the network's seconds.
+       */ readonly by: 'price';
+      readonly since: bigint;
+      readonly costs: Setting<bigint>;
+    }
   | { /** Nobody had to take it any more from this second on. */ readonly by: 'time'; readonly second: bigint }
 );
 
@@ -528,6 +536,12 @@ export class Book {
       }
       case 'short':
         return this.wasShort(deal, ending.since) >= ending.seconds;
+      case 'price': {
+        const begins = ending.since > deal.validAfter ? ending.since : deal.validAfter;
+        const least = lowest(deal.amounts) ?? deal.units;
+        const costs = ending.costs.between(Number(begins), Number(deal.validBefore));
+        return begins < deal.validBefore && this.isPast(deal) && costs.every((units) => units < least);
+      }
       case 'time':
         return ending.second <= this.calmAt;
     }

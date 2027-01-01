@@ -13,7 +13,7 @@ use crate::{
         door::{BILL, OVER_THE_DAY, TRANSFER},
         payouts_account,
     },
-    transfers::notices::BillExpired,
+    transfers::{notices::BillExpired, ports::Pauses},
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
@@ -629,34 +629,53 @@ impl Order {
                 if load()? != *self || !checks.observed.current() {
                     return Err(unavailable());
                 }
-                let decision = checks.status(self.set_up.0, self.due, self.reviewed, d.now().0);
-                if decision == Decision::Unknown {
-                    return Err(unavailable());
+                let history = checks.history.as_ref().ok();
+                match self.verdict(d, history, allowed.and(checks.send.clone()))? {
+                    Verdict::Goes => Ok(()),
+                    Verdict::RanOut => self.expire(d),
+                    Verdict::Stops => self.save(d, "cancelling"),
                 }
-                // A stopped plan can still have a handoff that never reached
-                // this book. Only its confirmed cancel can release that debit.
-                if self.ran_out(decision) {
-                    self.expire(d)?;
-                } else if decision != Decision::Ready
-                    || self.too_late(d.now().0)
-                    || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
-                {
-                    self.save(d, "cancelling")?;
-                } else if let Err(reason) = allowed.and(checks.send.clone()) {
-                    // Only a definite refusal ends this instruction. Keep the
-                    // original reference for the next lookup after a lost read.
-                    if !is_sure_no(&reason) {
-                        return Err(reason);
-                    }
-                    self.save(d, "cancelling")?;
-                }
-                Ok(())
             })?;
         }
         if self.stage == "cancelling" {
             return self.confirm_stop(d, bank, &answer, head, None);
         }
         self.hand_over(d, bank, &answer, head, None)
+    }
+    /// Whether the partner may be asked to pay this now. The one rule for every way of paying, and it is asked right before the partner is.
+    /// An error: it can't be said right now, so nothing goes out and nothing is given up. The next round asks again.
+    fn verdict(
+        &self,
+        d: &Deps<'_>,
+        history: Option<&Pauses>,
+        allowed: Result<(), Refusal>,
+    ) -> Result<Verdict, Refusal> {
+        let history = history.ok_or_else(unavailable)?;
+        // The dates come from another clock, which can be a little ahead of ours.
+        let now = d.now().0.max(history.observed);
+        let decision = dated::decide(Some(history), self.set_up.0, self.due, self.reviewed, now);
+        let has_ended = history.periods.iter().all(|(_, end)| end.is_some());
+        if decision == Decision::Unknown || decision == Decision::Wait && has_ended {
+            return Err(unavailable());
+        }
+        // A stopped plan can still have a handoff that never reached
+        // this book. Only its confirmed cancel can release that debit.
+        if self.ran_out(decision) {
+            return Ok(Verdict::RanOut);
+        }
+        if decision != Decision::Ready
+            || self.too_late(d.now().0)
+            || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
+        {
+            return Ok(Verdict::Stops);
+        }
+        match allowed {
+            Ok(()) => Ok(Verdict::Goes),
+            // Only a definite refusal ends this instruction. Keep the
+            // original reference for the next lookup after a lost read.
+            Err(reason) if is_sure_no(&reason) => Ok(Verdict::Stops),
+            Err(reason) => Err(reason),
+        }
     }
     /// What the partner has under this number. Its book has to be the one that had it first.
     fn look_up(&self, d: &Deps<'_>, bank: &Bank) -> Result<(Json, Option<i64>), Refusal> {
@@ -890,6 +909,13 @@ impl Order {
     }
 }
 
+/// What `Order::verdict` says of a payment that the partner hasn't got.
+enum Verdict {
+    Goes,
+    Stops,
+    /// Nobody could send it in its time.
+    RanOut,
+}
 /// They may not pay: frozen, locked or not allowed to. Anything else is an answer that got lost.
 fn is_sure_no(reason: &Refusal) -> bool {
     matches!(reason, Refusal::Bank(b) if matches!(b.row.code,

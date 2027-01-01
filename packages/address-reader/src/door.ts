@@ -19,6 +19,7 @@ const ABOUT_ACCOUNT = {
   volume: 'userFees',
   total: 'portfolio',
   others: 'subAccounts',
+  loans: 'borrowLendUserState',
   fills: 'userFills',
   slices: 'userTwapSliceFills',
   fillsWindow: 'userFillsByTime',
