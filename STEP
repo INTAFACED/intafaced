@@ -1,1 +1,0 @@
-print((/More cards.{0,420}/.exec(await txt(page))?.[0]));
