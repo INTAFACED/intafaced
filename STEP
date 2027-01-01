@@ -1,7 +1,7 @@
-const lines = ['how do i set a stop loss','how to close a trade','how does leverage work','how do i pay a friend','how do i get paid','what are fees','where is my money','how can i freeze my account','what is liquidation','how much can i spend','what are order types','what is a desk','what is the scanner','what is protected money','can i walk away'];
-for (const l of lines) {
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type(l); await page.waitForTimeout(1300);
-  const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ').split(/ \| (?:Live \| Your account|Your account)/)[0];
-  print(l, ' => ', s.slice(0,200), /Read more|Help/.test(s)?'  [manual]':'  [no manual]');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(150);
-}
+const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const say = async (l) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type(l); await page.waitForTimeout(1300); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); };
+await say('notifications'); let s = await body(); print('NOTIF', ['Alerts on this device','Yes, tell me','Allow'].map(w=>w+':'+s.includes(w)).join(' '), s.slice(0,600)); await t.snap('d29-notifications'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await say('alert btc rsi above 70'); s=await body(); print('ALERT Set the alert:', s.includes('Set the alert'), (await page.getByRole('dialog').allInnerTexts()).map(x=>x.replace(/\n+/g,' | ').slice(0,300))); await t.snap('d30-alert'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.go('/money'); await say('protected money'); s=await body(); print('PROT', ['A day out of it','Friends who bring you back','Make my main key'].map(w=>w+':'+s.includes(w)).join(' ')); await t.snap('d31-protected'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await say('get paid'); s=await body(); print('GETPAID', ['Create link','Take a payment','every week','Your dollars and suppliers','Telegram'].map(w=>w+':'+s.includes(w)).join(' ')); await t.snap('d32-getpaid'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.go('/pay').catch(e=>print(e.message)); await page.waitForTimeout(1500); s=await body(); print('PAY', page.url(), ['Send by link','Scan','Request money','Split a bill','Recent payments','Get paid','Take a payment'].map(w=>w+':'+s.includes(w)).join(' ')); await t.snap('d33-pay');
