@@ -261,6 +261,8 @@ export default {
   'Frozen. No new purchases. {canUse} in Spending.': 'Congelada. No hay compras nuevas. {canUse} en Spending.',
   'This card can’t be used.': 'Esta tarjeta no se puede usar.',
   'No money in Spending.': 'No hay dinero en Spending.',
+  'No money in Spending. Your wallet card pays from your wallet.':
+    'No hay dinero en Spending. Tu tarjeta de billetera paga desde tu billetera.',
   '{why} {canUse} in Spending.': '{why} {canUse} en Spending.',
   '{canUse} in Spending.': '{canUse} en Spending.',
   'The available amount can’t be read right now. {canUse} in Spending.':

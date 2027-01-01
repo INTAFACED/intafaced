@@ -3,7 +3,7 @@ import { act, type ComponentProps, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import type { Plug } from '../../../plug.ts';
-import type { CardPart, HeldCards, PocketCard } from '../../../plug/rooms/card.ts';
+import type { CardPart, HeldCards, PocketCard, WalletCardView } from '../../../plug/rooms/card.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Card } from './laptop.tsx';
@@ -70,6 +70,47 @@ it.each<[string, ComponentType<ScreenProps<CardPart>>]>([
   expect(host.textContent).toContain('4821');
   expect(host.querySelector('[aria-label="Waiting for your answer"]')?.textContent).toContain('@rio asks for $50.00');
   expect(host.querySelector('[aria-label="Cards shared with you"]')?.textContent).toContain('Kitchen');
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+// Catches: Card opening on an empty Spending with "Add money", after the person's dollars went home into their own wallet.
+it.each<[string, ComponentType<ScreenProps<CardPart>>]>([
+  ['laptop', Card],
+  ['phone', CardPhone],
+])('opens on the wallet card once nothing lies in Spending, and the old card is one press away: %s', async (_, Room) => {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    plug = partial<Plug>({}),
+    house = partial<NonNullable<ComponentProps<typeof HouseIs.Provider>['value']>>({ plug, leave: vi.fn(), open: vi.fn() }),
+    to = vi.fn(),
+    empty: CardPart = {
+      ...engine,
+      report: async () => ({ available: '0', spending: '0', held: '0', limit: '100', why: '', notices: [] }),
+      walletCard: partial<NonNullable<CardPart['walletCard']>>({
+        first: true,
+        read: async () => partial<WalletCardView>({ cardId: '0xabcd', current: null, pending: false }),
+      }),
+    },
+    show = async (at: string) => {
+      await act(async () =>
+        root.render(
+          <HouseIs.Provider value={house}>
+            <Room plug={plug} engine={empty} at={at} to={to} door={vi.fn()} />
+          </HouseIs.Provider>,
+        ),
+      );
+      await act(async () => undefined);
+    };
+  await show('');
+  expect(host.textContent).toContain('Create wallet card');
+  expect(host.textContent).not.toContain('Spending');
+  const other = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Other cards')!;
+  await act(async () => other.click());
+  expect(to).toHaveBeenLastCalledWith('c-1');
+  await show('c-1');
+  expect(host.textContent).toContain('No money in Spending. Your wallet card pays from your wallet.');
+  expect([...host.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Add money');
   await act(async () => root.unmount());
   host.remove();
 });
