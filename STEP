@@ -1,8 +1,6 @@
-print(await t.out(500));
-await t.go('/money');
-await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/^Savings/}).filter({visible:true}).first().click();
-await page.waitForTimeout(4000);
-print(page.url());
-const b=await page.locator('body').innerText(); const i=b.indexOf('Keep in wallet'); print(b.slice(Math.max(0,i-1200),i+700));
-await t.snap('savings');
+const b=()=>page.locator('body').innerText();
+for(let i=0;i<20 && !/Wallet balance \$4\d\d|Wallet balance \$5/.test(await b());i++) await page.waitForTimeout(2000);
+const on=page.getByRole('button',{name:'Turn on savings'}); await on.click();
+for(let i=0;i<25;i++){ await page.waitForTimeout(2000); if(/Done|earning|Earning/.test(await b()) && !/Turn on savings/.test(await b())) {if(i>12)break;} }
+const x=await b(); print(x.slice(x.indexOf('Desk'),x.indexOf('Desk')+1200));
+await t.snap('savings-on');
