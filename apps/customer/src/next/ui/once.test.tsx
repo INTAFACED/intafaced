@@ -1122,7 +1122,7 @@ test.each(['[data-main]', '.f-when input'])('Enter in %s reviews only after comp
   expect(sent).toEqual([]);
 });
 
-// Catches: an order sized by its risk whose size became another one while somebody read its review, without a word (project-state#6129).
+// Catches: an order sized by its risk whose size became another one while somebody read its review, without a word.
 test.each<(typeof PAGES)[number]>([
   [
     'the desk',
