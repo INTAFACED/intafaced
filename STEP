@@ -1,7 +1,5 @@
-const put = (label, v) => t.js(({ label, v }) => { const e = [...document.querySelectorAll('input,select')].find((x) => ((x.labels?.[0]?.innerText ?? '') + ' ' + (x.getAttribute('aria-label') ?? '') + ' ' + (x.placeholder ?? '')).includes(label)); if (!e) return 'none ' + label; const P = e.tagName === 'SELECT' ? HTMLSelectElement : HTMLInputElement; Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return label + ' ok'; }, { label, v });
-globalThis.put = put; const press = (name) => t.js((name) => { const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === name); b?.click(); return name + ' ' + !!b; }, name); globalThis.press = press;
-const j = await t.journey(print); await j.invited(); print(await press('Create an account to join')); await kit.wait(1500);
-t.who.email = 'x' + t.who.email; print(await put('Email', t.who.email)); await kit.wait(500); print(await press('Send code'));
-const code = await kit.mailedCode(t.who.email, 'signup-code'); await kit.wait(1500); print(await put('6-digit', code)); await kit.wait(700); print(await press('Verify email')); await kit.wait(3000);
-print(await put('Full legal name', 'TEST Walk Person'), await put('Birth date', '01051990'), await put('Nationality', 'DE'), await put('Country', 'DE'), await press('No'), await put('Choose a password', t.who.password)); await kit.wait(800);
-print(await press('Create account')); await kit.wait(6000); print(await t.js(() => location.href), (await t.text()).slice(0, 300)); print(await t.snap('e-account'));
+const { put, press } = globalThis; print(await press('Change email')); await kit.wait(1500); print(JSON.stringify(await t.names()).slice(0, 300));
+t.who.email = 'y' + t.who.email; print(await put('mail', t.who.email)); await kit.wait(600); print(await press('Send code'));
+const code = await kit.mailedCode(t.who.email, 'signup-code'); await kit.wait(1500); print(await put('6-digit', code)); await kit.wait(900); print(await press('Verify email')); await kit.wait(3000);
+for (const [l, v] of [['Full legal name', 'TEST Walk Person'], ['Birth date', '01051990'], ['Nationality', 'DE'], ['Country', 'DE'], ['Choose a password', t.who.password]]) { print(await put(l, v)); await kit.wait(300); }
+print(await press('No')); await kit.wait(800); print(await press('Create account')); await kit.wait(7000); print(await t.js(() => location.href), (await t.text()).slice(0, 300)); print(await t.snap('e-account'));
