@@ -1,9 +1,4 @@
-const ph = await open('phone'), pg = ph.page;
-await pg.goto(pg.url().replace(/\.invalid\/.*$/,'.invalid/home')); await pg.waitForTimeout(8000);
-for (const line of ['can i afford long btc 5000 stop 2%','can i afford this?','can i afford this','remind me to pay rent 9500 on friday','note a bill','long btc 5000 stop 2%','is the market up today','how much can i withdraw','am i safe', 'liquidation price eth']) {
- await ph.ask(line); await pg.waitForTimeout(2200);
- const s = (await kit.squash(pg.locator('body')));
- const i = s.lastIndexOf('Upcoming');
- print('>>', line, '=>', (await pg.locator('body').innerText()).replace(/\n+/g,' / ').split(/Moving most|Coins you can own/).pop().slice(-420));
- await ph.snap('z-ph-'+line.replace(/\W+/g,'-').slice(0,24));
-}
+await page.goto(page.url().replace(/\.invalid\/.*$/,'.invalid/home')); await page.waitForTimeout(7000);
+try { await t.short('HYPE', 100, {stop:false}); } catch(e) { print('H', String(e).slice(0,300)); }
+for (const c of ['BTC','SOL','DOGE','TSLA']) { try { await t.long(c, 100, {stop:false}); } catch(e) { print(c, String(e).slice(0,200)); } }
+print(kit.bookLine(await kit.venueBook(user)));
