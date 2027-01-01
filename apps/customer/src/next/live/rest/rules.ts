@@ -223,6 +223,11 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
     const mode = to?.hard ? 'blocking' : 'advisory';
     const set = to?.from === 'tomorrow' ? DAILY_LOSS_SET_FOR_TOMORROW : DAILY_LOSS_SET;
     const asked = to ? await api.call(set, { owner, limit: to.most, mode }) : await api.call(DAILY_LOSS_OFF, { owner });
+    // The exchange is away, and the service says so before it changes anything.
+    if (!asked.ok && asked.code === 'trade.daily_loss_unavailable') {
+      deps.again();
+      return { result: 'refused', code: asked.code, words: UNREAD };
+    }
     // Setting the same thing twice changes nothing, so what stands now is the answer that was lost.
     const now = asked.ok || turnedDown(asked) ? asked : await api.call(DAILY_LOSS_GET, { owner });
     deps.again();

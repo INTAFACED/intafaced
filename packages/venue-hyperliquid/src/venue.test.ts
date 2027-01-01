@@ -6023,6 +6023,26 @@ it('a claim is the owner’s own signature on an action without any amount: the 
   );
 });
 
+// Catches: somebody's referral asked for again after they have one, a different code than the one they said yes to, or another shape than the exchange reads.
+it('names who brought them once, by the owner, and reads who it is', async () => {
+  const fake = fakeVenue();
+  let by: unknown = null;
+  fake.info.referral = (body) => (body.user === account.owner ? { referredBy: by } : {});
+  fake.exchange.push(ok({ type: 'default' }));
+  const venue = venueWith(fake);
+  expect((await venue.referral(account)).value).toEqual({ referredBy: null, takesOff: a('0.04'), pays: a('0.1') });
+  const prepared = await venue.prepare(account, ownerSigner, { kind: 'set_referrer', code: 'TESTCODE' });
+  expect((prepared.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(
+    createL1ActionHash({ action: { type: 'setReferrer', code: 'TESTCODE' }, nonce: NOW }).toLowerCase(),
+  );
+  expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+  expect(fake.exchangeBodies).toMatchObject([{ action: { type: 'setReferrer', code: 'TESTCODE' }, vaultAddress: null }]);
+
+  by = { referrer: `0x${'C0'.repeat(20)}`, code: 'SOMEBODY' };
+  expect((await venue.referral(account)).value.referredBy).toEqual({ address: `0x${'c0'.repeat(20)}`, code: 'SOMEBODY' });
+  await refusedWith(venue.prepare(account, ownerSigner, { kind: 'set_referrer', code: 'TESTCODE' }), 'venue_rejected');
+});
+
 describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and subAccounts list (#14496, J-derivatives-05 #6 #7)", () => {
   const SUB = '0x1d9470d4b963f552e6f671a81619d395877bf409';
   const open = { kind: 'create_sub_account', name: 'TEST desk', subAccountKey: 'own:sub-account:test-user:desk' } as const;

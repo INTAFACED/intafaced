@@ -17,6 +17,7 @@ export type BuiltIntentKind =
   | 'set_account_mode'
   | 'approve_builder_fee'
   | 'claim_rewards'
+  | 'set_referrer'
   | 'approve_agent'
   | 'revoke_agent'
   | 'create_sub_account'

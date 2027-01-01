@@ -1038,6 +1038,12 @@ const liveMoney: typeof allMoney = {
   ...allMoney,
   send: (...one) => lastPicture.sends(() => allMoney.send(...one)),
   reply: (...one) => lastPicture.sends(() => allMoney.reply(...one)),
+  async refer() {
+    const no = await access.refer();
+    const { owner: mine } = access.acting();
+    if (mine) for (const key of [account.referralKey(mine), account.tierKey(mine)]) reloadVenueReads(key);
+    return no;
+  },
   ...(allMoney.sale ? { sale: { ...allMoney.sale, send: (one) => lastPicture.sends(() => allMoney.sale!.send(one)) } } : {}),
 };
 const tradingWithdrawable = (get: Get): Dec | null => {

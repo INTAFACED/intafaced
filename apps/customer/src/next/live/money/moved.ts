@@ -495,6 +495,9 @@ export function movedOf(all: Lists): Moved[] {
     const from = one.kind === 'deposit' ? byHash(hash, 'out') : undefined;
     if (one.kind === 'deposit') landed.add(hash);
     if (from) used.add(from.id);
+    // what was kept on the way, as Circle does
+    const less = from ? sub(of(from.amount), amount) : ZERO;
+    const kept = from && less > ZERO ? { fee: { where: 'wallet' as const, asset: from.asset, amount: less } } : {};
     const own = from !== undefined || (one.kind === 'deposit' && TX.test(hash) && Date.parse(one.arrivedAt) > (all.walletTo ?? Infinity));
     out.push({
       ...plain,
@@ -516,6 +519,7 @@ export function movedOf(all: Lists): Moved[] {
         ...(own ? [{ where: 'wallet' as const, asset: from?.asset ?? asset, amount: from ? -of(from.amount) : -amount }] : []),
       ),
       ...net(from),
+      ...kept,
       ...proof(from, one.kind === 'deposit' ? hash : undefined),
       ...(own && !from ? { likely: true as const } : {}),
     });

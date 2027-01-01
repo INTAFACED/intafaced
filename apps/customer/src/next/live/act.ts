@@ -228,7 +228,7 @@ const distance = (a: string, b: string): bigint => {
 /** The stop that is met first. */
 function nearestStop(one: Row): string | null {
   const stops = one.guards
-    ? one.guards.filter((x) => x.kind === 'stop' && x.state === 'armed').map((x) => x.trigger)
+    ? one.guards.filter((x) => x.kind === 'stop' && x.state === 'armed' && x.rests !== 'ours').map((x) => x.trigger)
     : [one.stop?.trigger ?? ''];
   const [first] = stops.filter(Boolean).sort((a, b) => compare(dec(a)!, dec(b)!) * (one.side === 'long' ? -1 : 1));
   return first ?? null;
