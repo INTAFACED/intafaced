@@ -1,6 +1,8 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-await page.goto(new URL('/pay/shop', page.url()).href);
-await page.waitForTimeout(6000);
-await t.snap('l-shop');
-return await text(2000) + '\n---\n' + await buttons();
+await page.goBack().catch(()=>{});
+await page.waitForTimeout(4000);
+await t.ask('pay a shop');
+await page.waitForTimeout(1500);
+await t.snap('l-ask-shop');
+return page.url() + '\n' + await text(900) + '\n---\n' + await buttons();
