@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","20","Now it says Join Night Shift and I agree to an app fee. Percent numbers, 0.025, 0.1... I don't really follow. Somebody sent me this link so I guess this is how I start. But where is the trading? I only see this group page. I will join, the person who sent it said so."]);
