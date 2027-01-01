@@ -1,8 +1,6 @@
-R.print = print; await t.draws(30);
-await R.desk('BTC'); const b = (n) => R.form().getByRole('button', { name: n, exact: true });
-if (await b('− Ladder').count()) await b('− Ladder').click();
-const allow = R.form().getByRole('button', { name: /^Allow stops/ });
-await b('limit').click(); await R.form().locator('[data-label="Size"] input').fill('60'); await page.waitForTimeout(500);
-if (await allow.count()) { await allow.click(); await page.waitForTimeout(5000); }
-await R.away(); print(await t.long('BTC', 60, { limit: 59500, stop: 58000 }).catch((e) => 'limit: ' + String(e.message).slice(0, 200))); await R.away();
-await R.desk('BTC'); await page.waitForTimeout(2000); await t.snap('chart-before'); print(await t.book());
+R.print = print; await t.draws(30); await R.away();
+const settle = (ms = 3500) => page.waitForTimeout(ms);
+const yes = async () => { await R.yes().waitFor({ timeout: 8000 }); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book()); };
+await R.do('J15', async () => { await R.drag([826, 374], [826, 400], 'drag order'); await t.snap('j15'); return yes(); });
+await R.do('J04', async () => { await R.drag([826, 297], [826, 260], 'drag stop'); await t.snap('j04'); return yes(); });
+await t.snap('drags-after');
