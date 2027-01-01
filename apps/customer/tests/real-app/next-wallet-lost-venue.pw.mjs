@@ -4,7 +4,7 @@ import * as viem from 'viem';
 import * as accounts from 'viem/accounts';
 import { standInHost, standInOwnerProvider, standInService } from '../../../../tooling/scripts/stand-in-owner-provider.mjs';
 import { test, expect, devices } from './journey.mjs';
-import { mailedLines, nextMailedCode, pause, restartService, signUpInBrowser } from './stack.mjs';
+import { mailedLines, nextMailedCode, restartService, signUpInBrowser } from './stack.mjs';
 import { device, recorded } from './embedded-wallet.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { emptyIfThere, expectFront, expectSignedIn, fillTicket, readyToTrade, review, send, theTrade } from './next-front.mjs';
@@ -166,12 +166,11 @@ test('a phone with the only passkey is lost, and a laptop trades on with the sam
   await expect(card(first.page).getByText(/^Stopped\. No new passkey opens your wallet\./)).toBeVisible(wait);
   await picture(first.page, 'phone-4-stopped');
   await expect.poll(() => notices(who, 'wallet_recovery_stopped'), wait).toBe(1);
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- longer than the wait that was stopped, and still no code may go out
-  await pause(22_000);
   await thief.page.reload();
   await expectFront(thief.page, 'next');
-  await expect(button(await openCard(thief.page), 'Email me the code')).toHaveCount(0);
-  expect(provider.mailed).toEqual([]);
+  const after = await openCard(thief.page);
+  await expect(after.getByRole('button', { name: /^Get a new passkey by email/ })).toBeVisible(wait);
+  await expect(after.getByText(ASKED)).toHaveCount(0);
   expect(atProvider.passkeys).toHaveLength(1);
   await thief.gone();
 
@@ -184,7 +183,10 @@ test('a phone with the only passkey is lost, and a laptop trades on with the sam
   await box.getByRole('button', { name: /^Get a new passkey by email/ }).click(wait);
   await expect(box.getByText(ASKED)).toBeVisible(wait);
   await picture(laptop.page, 'laptop-1-the-wait');
-  await button(box, 'Email me the code').click({ timeout: 60_000 });
+  const mails = button(box, 'Email me the code');
+  await expect(mails).toBeVisible({ timeout: 60_000 });
+  expect(provider.mailed, 'the wait that was stopped is over by now as well, and no code went out').toEqual([]);
+  await mails.click();
   const code = box.getByLabel(/^Code from the email/);
   await expect(code).toBeVisible(wait);
   expect(provider.mailed.map((one) => one.to)).toEqual([who.email]);

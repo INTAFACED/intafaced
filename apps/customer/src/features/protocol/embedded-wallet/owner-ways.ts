@@ -26,6 +26,7 @@ export interface Machines {
   readonly takesCodes?: string;
 }
 
+const as0x = (bytes: Uint8Array): `0x${string}` => `0x${toHex(bytes)}`;
 /** External: how the provider writes the ways a passkey can be reached. */
 const transportOf = (way: string): string => `AUTHENTICATOR_TRANSPORT_${way.toUpperCase().replace('-', '_')}`;
 const newPasskey = ({ credentialId, registration }: EmbeddedWalletPasskey, ownerId: string): Asked | null =>
@@ -94,7 +95,7 @@ export function ownerWays(deps: {
       if (!answer.ok) return answer;
       const result = answer.data.exportWalletAccountResult as { exportBundle?: unknown } | undefined;
       try {
-        const privateKey = `0x${toHex(await comes.open(result?.exportBundle, wallet.organizationId))}` as const;
+        const privateKey = as0x(await comes.open(result?.exportBundle, wallet.organizationId));
         if (privateKeyToAccount(privateKey).address.toLowerCase() !== wallet.address.toLowerCase()) return no('refused');
         return visitNow() === visit ? { ok: true, data: { privateKey } } : LEFT;
       } catch {
