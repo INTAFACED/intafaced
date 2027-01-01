@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","58.70"]);
+await globalThis.nc.do(print, ["say","10","What? It says '.40658.70'. It was highlighted, I typed over it, and it glued my number onto the old one. Annoying. Clear it and type again."]);
