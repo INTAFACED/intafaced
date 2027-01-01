@@ -1,3 +1,8 @@
-await page.getByText('Pay somebody',{exact:true}).first().click(); await page.waitForTimeout(2000);
-const inputs = await page.locator('input:visible,textarea:visible').evaluateAll(els=>els.map(e=>[e.tagName,e.getAttribute('aria-label'),e.placeholder]));
-return JSON.stringify(inputs);
+const to = page.getByPlaceholder('Their @handle');
+await to.click();
+const invoice = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 160.00\nDue: 2027-01-15\nReference: WATER-9';
+await page.evaluate((text)=>{ const el=document.activeElement; const dt=new DataTransfer(); dt.setData('text/plain',text); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); }, invoice);
+await page.waitForTimeout(3000);
+await t.snap('l-invoice-paste');
+const body = await page.locator('body').innerText();
+return body.slice(Math.max(0,body.indexOf('Pay an invoice')-100), body.indexOf('Pay an invoice')+1200);
