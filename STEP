@@ -1,8 +1,6 @@
-const seen=[]; const on=async r=>{ if(/\/api\//.test(r.url()) && r.request().method()!=='OPTIONS' && /find|resolve|handle|lookup|people|payee|person|who/i.test(r.url())){ let b=''; try{ b=(await r.text()).slice(0,200).replace(/0x[0-9a-fA-F]{8,}/g,'0x…'); }catch{} seen.push([r.request().method(), r.url().replace(/^https?:\/\/[^/]+/,'').split('?')[0], r.status(), b]); } };
+const seen=[]; const on=async r=>{ if(/\/api\//.test(r.url()) && !/outcomes|overview|spends|candles|prices|ticker/.test(r.url()) && r.request().method()!=='OPTIONS'){ let b=''; try{ b=(await r.text()).slice(0,160).replace(/0x[0-9a-fA-F]{8,}/g,'0x…'); }catch{} if(/3bef|handle|resolve|lookup|find/i.test(r.url()+b+(r.request().postData()||''))) seen.push([r.request().method(), decodeURIComponent(r.url().replace(/^https?:\/\/[^/]+/,'')).slice(0,120), r.status(), b]); } };
 page.on('response',on);
-await page.getByRole('button',{name:/Choose somebody el/}).first().click(); await page.waitForTimeout(1500);
-const who=page.getByRole('button',{name:/^T @trader_3bef/}); const n=await who.count(); await who.last().click(); await page.waitForTimeout(1500);
-const box=page.getByRole('textbox',{name:/They get/}).first(); await box.click(); await box.fill('300'); await page.waitForTimeout(6000);
-await t.snap('z3b-again');
+await page.getByRole('button',{name:'trader_3bef784a0b07',exact:true}).first().click(); await page.waitForTimeout(8000);
+await t.snap('z3c-picked');
 page.off('response',on);
-return [n,(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/They get.{0,400}/)?.[0], seen.slice(-8)];
+return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/They get.{0,400}/)?.[0], seen.slice(-8)];
