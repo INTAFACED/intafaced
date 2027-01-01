@@ -1191,6 +1191,8 @@ export default {
     '{said} La corrección lo incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
   '{said} The correction includes them and everything else from before {everywhere} that was found later.':
     '{said} La corrección los incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
+  'Came in includes funds with an unknown date, at their latest price.':
+    'Lo que entró incluye fondos de fecha desconocida, a su último precio.',
   'The correction is for the time before {everywhere} and was found later. Closed months stay as shown.':
     'La corrección es del tiempo anterior a {everywhere} y se encontró después. Los meses cerrados quedan como se mostraron.',
   'From us. Not real money': 'De nosotros. No es dinero real',

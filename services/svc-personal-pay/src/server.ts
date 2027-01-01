@@ -43,7 +43,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   // In practice nobody has to keep a key: a new one gets its coins from the network at each start.
   const key = settings.relayerKey ?? (practice ? generatePrivateKey() : null);
   const relayer = key === null ? null : privateKeyToAccount(key);
-  if (practice && relayer !== null) await network.practise(relayer.address);
+  if (practice && relayer !== null) await network.practise(relayer);
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
   const { money } = settings;
   const parts = {

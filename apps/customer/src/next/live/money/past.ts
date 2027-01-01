@@ -8,6 +8,7 @@ import { add, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../da
 import { centsNear, centsTo } from '../../base/cents.ts';
 import type { Change, CoinChange, Dec, Point, Time } from '../../plug';
 import { perKey, perObject } from '../store';
+import type { Unseen } from './coins';
 import type { Leg, Moved } from './moved';
 
 /** What trading futures made, fees and funding included, from a moment until the last one the exchange recorded. */
@@ -113,6 +114,8 @@ export interface Past {
   readonly lies?: Scaled;
   /** What savings made since the beginning. Every moment but the last one has all of it in its worth, as if it had lain there already. */
   readonly grown?: Dec;
+  /** Everything that lies there now and that no list explains, as it counts now. Only on paper. */
+  readonly unlisted?: readonly Unseen[];
   /** When the wallet paid a network fee that nobody can say. It is in no sum here, so each moment before it is too low by that fee. Left out: never. */
   readonly feesUnsaid?: readonly Time[];
 }
