@@ -1,5 +1,10 @@
 const ph = await open('phone'), p = ph.page;
-await new Promise(r=>setTimeout(r,3000)); await ph.draws(60); await new Promise(r=>setTimeout(r,1500));
-const v = await p.evaluate(()=>(d=>[getComputedStyle(d).opacity,getComputedStyle(d).translate, getComputedStyle(d).transition, d.className, document.querySelector('.ph').outerHTML.slice(0,200)])(document.querySelector('.ph .dock')));
-await ph.snap('p-colours-off2');
-return v;
+const bars = (pg) => pg.evaluate(()=>[...document.querySelectorAll('.tellme-bar')].map(b=>({vis:getComputedStyle(b).visibility, w:b.textContent.slice(0,60)})));
+const out = { phoneNow: await bars(p), laptopNow: await bars(page) };
+await page.keyboard.press('Escape'); await t.go('/home'); await t.draws(20);
+await page.getByRole('button', { name: /Open the desk/ }).last().click(); await t.draws(40);
+await t.long('BTC', 100); await t.draws(30); out.deskBar = await bars(page); await page.getByRole('button', { name: /^Done/ }).first().click().catch(()=>{});
+await t.draws(30); out.deskBar2 = await bars(page); await t.snap('desk-bar');
+await page.keyboard.press('Control+k'); await t.draws(20); out.deskBarUnderSearch = await bars(page); await t.snap('desk-bar-under-search'); await page.keyboard.press('Escape'); await t.draws(20); out.after = await bars(page);
+await t.close('BTC'); await page.getByRole('button', { name: /^Done/ }).first().click().catch(()=>{});
+return out;
