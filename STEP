@@ -1,7 +1,1 @@
-const over=(P)=>P.evaluate(()=>{const out=[];for(const c of document.querySelectorAll('dt,th,td,dd')){const r=c.getBoundingClientRect();if(!r.width)continue;const g=document.createRange();g.selectNodeContents(c);for(const q of g.getClientRects())if(q.right>r.right+1){out.push(c.innerText.slice(0,40));break;}}if(document.documentElement.scrollWidth>innerWidth)out.push('SIDEWAYS');return out.join(' ; ')});
-const B='https://app.local-test.invalid';
-globalThis.ph??=await home('phone');
-let n=0;
-for(const id of ['ask','borrow','buy-a-coin','card','chart','close','desk','fees','find','first-trade','follow','help','home','leaders','leverage','money','move-money','order-types','own-limits','pay-a-shop','pay-yourself','pay','phone','protected','read-a-market','results','savings','sell','settings','share-and-replay','shop-pass','sign-in','stop','test-an-idea','try-it','waiting-order','walk-away','wallets','what-can-leave']){for(const [k,P] of [['laptop',page],['phone',ph]]){await P.goto(B+'/manual/'+id);await P.locator('article h1, article h2').first().waitFor({timeout:15000}).catch(()=>print('NO PAGE '+k+' '+id));const o=await over(P);n++;if(o)print(k+' '+id+': '+o);}}
-print('looked at '+n);
-for(const id of ['sign-in','settings']){await page.goto(B+'/manual/'+id);await page.locator('article h2').first().waitFor();await t.snap('n-'+id);}
+const q=await home('phone'); print(Object.keys(q).slice(0,40).join(','), typeof q.page)
