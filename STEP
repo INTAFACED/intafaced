@@ -14,8 +14,7 @@ const left = async (p, name) => {
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
 const lp = globalThis.lap, p = lp.page;
-await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1500);
-await p.getByRole('button', { name: /^Stop loss \d/ }).last().click(); await p.waitForTimeout(1500); await lp.snap('stop'); await left(p, 'laptop stop'); print((await esnames(p)).slice(-16));
-await p.getByRole('button', { name: '5%', exact: true }).last().click(); await p.waitForTimeout(900);
-await p.getByRole('button', { name: /^(Revisar|Ver)/ }).last().click(); await p.waitForTimeout(2000); await lp.snap('stop-review'); await left(p, 'laptop stop review'); print((await esnames(p)).slice(-5));
-const h = p.getByRole('button', { name: /^(Mantén pulsado|Hold)/ }).last(); await eshold(p, h); await p.waitForTimeout(3500); await lp.snap('stop-moved'); await left(p, 'laptop stop moved'); print((await esnames(p)).slice(-5));
+await p.goto('https://app.local-test.invalid/coin/BTC'); await lp.settle(); await p.waitForTimeout(1000);
+await p.getByRole('button', { name: 'Cerrar', exact: true }).last().click(); await p.waitForTimeout(1800); await lp.snap('close'); await left(p, 'laptop close'); print((await esnames(p)).slice(-5));
+await eshold(p, p.getByRole('button', { name: /^Mantén pulsado para cerrar/ }).last()); await p.waitForTimeout(4000); await lp.snap('closed'); await left(p, 'laptop closed');
+await p.goto('https://app.local-test.invalid/money/activity'); await lp.settle(); await p.waitForTimeout(1200); await lp.snap('activity-after'); await left(p, 'laptop activity after');
