@@ -28,6 +28,71 @@ export default {
   'Paid from Trading. Your collateral is released as you repay.': 'Pagado desde Trading. Tu garantía se libera a medida que devuelves.',
   'Loan repaid. Your collateral is released.': 'Préstamo devuelto. Tu garantía está liberada.',
   'Borrow more': 'Pedir más',
+  'Loan at checkout': 'Préstamo al pagar',
+  'Off. Turn it on, and a shop payment you can’t cover offers a loan. Your wallet, savings and free dollars in Trading go first, and you sign each loan.':
+    'Desactivado. Actívalo, y un pago en una tienda que no puedas cubrir ofrece un préstamo. Primero van tu billetera, tus ahorros y los dólares libres en Trading, y firmas cada préstamo.',
+  'On, up to {cash} owed in total. Your wallet, savings and free dollars in Trading go first, and you sign each loan.':
+    'Activado, hasta {cash} de deuda en total. Primero van tu billetera, tus ahorros y los dólares libres en Trading, y firmas cada préstamo.',
+  'Most you want to owe': 'Lo máximo que quieres deber',
+  'Change limit': 'Cambiar límite',
+  'This browser can’t keep that. It holds until you close the page.':
+    'Este navegador no puede guardarlo. Vale hasta que cierres la página.',
+  'Loan for this bill': 'Préstamo para este pago',
+  'Borrow against your {coin}': 'Pide prestado con tus {coin}',
+  'You borrow': 'Pides prestado',
+  'Free in Trading': 'Libre en Trading',
+  'Transfer fee': 'Comisión de transferencia',
+  'You pay back': 'Devuelves',
+  '{share} a year, about {day} a day per $100. Variable rate, charged hourly. {many} as collateral. Locked until repayment or liquidation.':
+    '{share} al año, unos {day} al día por cada $100. Tasa variable, se cobra cada hora. {many} como garantía. Bloqueado hasta que devuelvas el préstamo o haya liquidación.',
+  '{share} a year, about {day} a day per $100. Variable rate, charged hourly. {many} as collateral. Locked until repayment or liquidation. {min} is the minimum, so {rest} of it stays in Trading.':
+    '{share} al año, unos {day} al día por cada $100. Tasa variable, se cobra cada hora. {many} como garantía. Bloqueado hasta que devuelvas el préstamo o haya liquidación. {min} es el mínimo, así que {rest} se quedan en Trading.',
+  '{share} a year, about {day} a day on your loan. Variable rate, charged hourly. {many} as collateral. Locked until repayment or liquidation.':
+    '{share} al año, unos {day} al día por tu préstamo. Tasa variable, se cobra cada hora. {many} como garantía. Bloqueado hasta que devuelvas el préstamo o haya liquidación.',
+  '{share} a year, about {day} a day on your loan. Variable rate, charged hourly. {many} as collateral. Locked until repayment or liquidation. {min} is the minimum, so {rest} of it stays in Trading.':
+    '{share} al año, unos {day} al día por tu préstamo. Tasa variable, se cobra cada hora. {many} como garantía. Bloqueado hasta que devuelvas el préstamo o haya liquidación. {min} es el mínimo, así que {rest} se quedan en Trading.',
+  '{cash} plus interest': '{cash} más intereses',
+  '{min} is the minimum, so {rest} of it stays in Trading.': '{min} es el mínimo, así que {rest} se quedan en Trading.',
+  '{cash} borrowed. Move it to your wallet, then pay.': '{cash} prestados. Muévelos a tu billetera y luego paga.',
+  'A {cash} loan would go over your limit of {most}. You set it in Borrow.':
+    'Un préstamo de {cash} superaría tu límite de {most}. Lo fijas en Préstamos.',
+  'A {cash} loan would go over your limit of {most}, and you owe {owed} already. You set it in Borrow.':
+    'Un préstamo de {cash} superaría tu límite de {most}, y ya debes {owed}. Lo fijas en Préstamos.',
+  'Your loan changed after you opened this. Review it again. Nothing was sent.':
+    'Tu préstamo cambió después de abrir esto. Revísalo de nuevo. No se envió nada.',
+  'No loan for this bill: your open trades hold all that is in Trading.':
+    'Sin préstamo para este pago: tus operaciones abiertas retienen todo lo que hay en Trading.',
+  'No loan for this bill: Interest rate unknown. New loans are paused.':
+    'Sin préstamo para este pago: tasa de interés desconocida. Los préstamos nuevos están en pausa.',
+  'No loan for this bill: {coin} price unknown right now. Try again in a moment.':
+    'Sin préstamo para este pago: ahora no se conoce el precio de {coin}. Inténtalo de nuevo en un momento.',
+  'No loan for this bill: Not enough free {coin} for the minimum loan of {cash}.':
+    'Sin préstamo para este pago: no hay bastante {coin} libre para el préstamo mínimo de {cash}.',
+  'No loan for this bill: Minimum {cash}.': 'Sin préstamo para este pago: mínimo {cash}.',
+  'No loan for this bill: Maximum {cash} against your {coin}.': 'Sin préstamo para este pago: máximo {cash} con tus {coin}.',
+  'After this loan: liquidation if {coin} falls below ${price}, less than 1% from here. The exchange can sell some or all of your {coin2} collateral, up to {lost} below market price.':
+    'Después de este préstamo: liquidación si {coin} cae por debajo de ${price}, a menos de 1% de aquí. El exchange puede vender parte o toda tu garantía en {coin2}, hasta {lost} por debajo del precio de mercado.',
+  'After this loan: liquidation if {coin} falls below ${price}, {falls} from here. The exchange can sell some or all of your {coin2} collateral, up to {lost} below market price.':
+    'Después de este préstamo: liquidación si {coin} cae por debajo de ${price}, a {falls} de aquí. El exchange puede vender parte o toda tu garantía en {coin2}, hasta {lost} por debajo del precio de mercado.',
+  'After this loan: liquidation if your collateral falls less than 1% together. The exchange can sell some or all of it, up to {lost} below market price.':
+    'Después de este préstamo: liquidación si tu garantía cae en conjunto menos de 1%. El exchange puede vender una parte o toda, hasta {lost} por debajo del precio de mercado.',
+  'After this loan: liquidation if your collateral falls {falls} together. The exchange can sell some or all of it, up to {lost} below market price.':
+    'Después de este préstamo: liquidación si tu garantía cae en conjunto {falls}. El exchange puede vender una parte o toda, hasta {lost} por debajo del precio de mercado.',
+  'After this loan: liquidation threshold reached. The exchange can sell your collateral to repay the loan.':
+    'Después de este préstamo: se alcanzó el umbral de liquidación. El exchange puede vender tu garantía para devolver el préstamo.',
+  'After this loan: liquidation price unknown: the coin’s price can’t be read right now.':
+    'Después de este préstamo: precio de liquidación desconocido: ahora no se puede leer el precio de la moneda.',
+  'This bill can’t be paid from your wallet right now.': 'Ahora esta factura no se puede pagar desde tu billetera.',
+  'One bill from your wallet can be {cash} at most.': 'Una factura desde tu billetera puede ser de {cash} como máximo.',
+  'It hasn’t left your wallet yet. After about 10 minutes it ends by itself.':
+    'Aún no ha salido de tu billetera. Tras unos 10 minutos termina por sí solo.',
+  'The bank has paid it. This is being written down.': 'El banco lo ha pagado. Se está registrando.',
+  'Not paid. The money is on its way back to your wallet.': 'No se pagó. El dinero vuelve a tu billetera.',
+  'Set aside for them. We’re waiting to hear that it arrived. Don’t pay it a second time.':
+    'Apartado para ellos. Esperamos la confirmación de que llegó. No lo pagues otra vez.',
+  'Trading doesn’t have enough either. Move money from savings to your wallet, or add some.':
+    'En Trading tampoco alcanza. Mueve dinero de tus ahorros a tu billetera, o añade más.',
+  'Trading doesn’t have enough either. Add money first.': 'En Trading tampoco alcanza. Primero añade dinero.',
   'Interest rate unknown. New loans are paused.': 'Tasa de interés desconocida. Los préstamos nuevos están en pausa.',
   '{cents} a day on your loan': '{cents} al día por tu préstamo',
   '{cents} a day per $100': '{cents} al día por cada $100',
