@@ -312,3 +312,28 @@ it('lists the shops that give something for a first bill, with their hours', asy
   expect(page.text()).toContain('Kopi Satu, UbudNow · 14:00 to 17:00, Bali time · bills up to Rp 5,000,000');
   page.end();
 });
+
+it('shows both refunds on the open receipt and stops asking after the last cent returns', async () => {
+  vi.useFakeTimers();
+  let now = order('arrived');
+  const orders = vi.fn(async () => [now]);
+  try {
+    const page = await draw({ orders }, 'sent');
+    try {
+      expect(page.text()).toContain('$2.43 left Spending. No fee.');
+      now = { ...now, backCents: '81' };
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(page.text()).toContain('The shop gave back $0.81');
+      now = { ...now, backCents: '243' };
+      await act(async () => vi.advanceTimersByTimeAsync(5_000));
+      expect(page.text()).toContain('The shop gave back $2.43');
+      orders.mockClear();
+      await act(async () => vi.advanceTimersByTimeAsync(15_000));
+      expect(orders).not.toHaveBeenCalled();
+    } finally {
+      await page.end();
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
