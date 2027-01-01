@@ -11,7 +11,7 @@ const numberSchema = z.string().regex(/^0x[0-9a-f]{64}$/, 'not a number in small
 const wholeSchema = z.string().regex(/^(0|[1-9]\d{0,18})$/);
 
 /** What its owner calls it. It stands on a card, so it is short. */
-export const cardNameSchema = titleSchema.refine((name) => name.trim() === name && name.length <= 40, 'at most 40 letters');
+export const cardNameSchema = titleSchema.max(40).regex(/^\S(?:.*\S)?$/, 'no space at its ends');
 
 /**
  * - `making`: signed, and not on the network yet.
@@ -98,6 +98,7 @@ export const HELD_CARD_MAKE = defineProcedure({
     { verdict: 'refuse', input: { ...made, limit: 120 } },
     { verdict: 'refuse', input: { ...made, name: '' } },
     { verdict: 'refuse', input: { ...made, name: 'x'.repeat(41) } },
+    { verdict: 'refuse', input: { ...made, name: ' Concert' } },
   ],
 });
 /** Over for good. Also for an account that is frozen. */

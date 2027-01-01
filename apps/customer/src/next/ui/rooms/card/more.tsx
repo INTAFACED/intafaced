@@ -9,18 +9,21 @@ import { goodMost } from './parts.tsx';
 
 const newSlot = (): string => `0x${[...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 const isOpen = (card: HeldCard): boolean => card.state === 'making' || card.state === 'ready' || card.state === 'ending';
+/** The purchase that is on its way right now. One that never got there leaves the card free again. */
+const payingOf = (card: HeldCard) => card.purchases.find((one) => !['paid', 'missed', 'returned'].includes(one.state));
 const moves = (card: HeldCard): boolean =>
-  card.state === 'making' || card.state === 'ending' || (card.state === 'ready' && card.purchases.length > 0);
+  card.state === 'making' || card.state === 'ending' || (card.state === 'ready' && !!payingOf(card));
 
 function saysOf(card: HeldCard): string {
-  const [last] = card.purchases;
+  const paid = card.purchases.find((one) => one.state === 'paid'),
+    paying = payingOf(card);
   switch (card.state) {
     case 'making':
       return 'Creating';
     case 'ready':
-      return last ? `Paying ${last.payee}` : `One purchase, up to ${cash(card.limit)}`;
+      return paying ? `Paying ${paying.payee}` : `One purchase, up to ${cash(card.limit)}`;
     case 'used':
-      return last ? `Used · ${last.payee}` : 'Used';
+      return paid ? `Used · ${paid.payee}` : 'Used';
     case 'ending':
       return 'Ending';
     case 'ended':
