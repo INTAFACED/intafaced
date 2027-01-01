@@ -1,6 +1,1 @@
-const {checkTwaps}=await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs');
-const mobile=await home('phone');
-await Promise.all([t,mobile].map(async screen=>{
-  try{print(await checkTwaps(screen.page,screen.size,async name=>{print(screen.size+' '+name);await screen.snap(name.replaceAll(' ','-'))}))}
-  catch(e){print([screen.size,String(e.message).slice(0,250),e.stack.split('\n').find(l=>l.includes('twap-fixture.mjs:'))]);await screen.snap('stopped')}
-}))
+await Promise.all([t, await open('phone')].map(async one=>{const p=one.page;const hits=[];p.on('response',async r=>{const url=new URL(r.url()),paths=url.pathname.endsWith('/together')?url.searchParams.getAll('ask'):[url.pathname]; for(const [i,k] of paths.entries()){if(!/\/(status|orders\/over-time)(\?|$)/.test(k)||!k.includes('/venue/'))continue; const json=await r.json().catch(()=>null),body=json?.answers?.[i]?.body??json;hits.push([k.split('?')[0],r.status(),body?.test,body?.venue?.practice,body?.venue?.proofLevel,body?.value?.length,body?.value?.[0]?.venueOrderId==='7'])}});await p.reload();await one.settle();print([one.size,await one.ask('what do i have open'),hits]);await one.snap('answer')}))
