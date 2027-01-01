@@ -25,14 +25,20 @@ fn place(asset: &str) -> Result<(&'static str, i128), Refusal> {
 /// Books what isn't in the ledger yet. Its key is the payment or refund itself, so a lost answer or a crash books nothing twice.
 pub(super) fn book(d: &Deps<'_>) -> Result<(), Refusal> {
     let due = with(d.store(), |c| c.query(DUE, &[]).map_err(|e| pg(&e)))?;
-    let mut all = Ok(());
+    let (mut all, mut failed) = (Ok(()), 0);
     for row in due {
-        all = all.and(one(
+        let said = one(
             d,
             (row.get(0), row.get(1), row.get(2)),
             row.get(3),
             row.get(4),
-        ));
+        );
+        failed = if said.is_ok() { 0 } else { failed + 1 };
+        all = all.and(said);
+        // A ledger that is away holds up no payment. The next round asks again.
+        if failed == 3 {
+            break;
+        }
     }
     all
 }
