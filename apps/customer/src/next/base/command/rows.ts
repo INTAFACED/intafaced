@@ -1206,9 +1206,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     return [];
   const question = accountQuestion(s, names, raw);
   // Said aloud there is one answer, and nothing beside it to press.
-  const sleep = questionOf(raw);
-  const any = sleep?.intent === 'sleep' && !s.spoken?.() ? [anyAccount(s)] : [];
-  if (question || (sleep?.direct && any.length > 0)) return [{ title: 'Answer', rows: [...(question ? [question] : []), ...any] }];
+  const any = questionOf(raw)?.intent === 'sleep' && !s.spoken?.() ? [anyAccount(s)] : [];
+  if (question) return [{ title: 'Answer', rows: [question, ...any] }];
   // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
   if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))
     return searchAll(s, `tax file ${/\b20\d\d\b/.exec(raw)?.[0] ?? ''}`.trim());
@@ -1511,6 +1510,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
       hit(p.kind === 'scan' ? 'scans' : p.kind === 'manual' ? 'help' : 'go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
+  for (const r of any) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
   for (const x of offers)
     hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, x.about && !speaksOf(q, x.about) ? null : fits(q, x.names));
