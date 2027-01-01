@@ -1,25 +1,2 @@
-const { spawn } = await import('node:child_process');
-const fs = await import('node:fs');
-fs.writeFileSync('/tmp/m.sh', `
-export PATH=/usr/lib/postgresql/16/bin:$PATH
-export ANVIL="$LOCAL_STACK_ANVIL_BIN"
-cd /tmp/w1 && git fetch -q --depth 1 origin pay/what-became-of-it && git checkout -q -f FETCH_HEAD
-rm -rf /tmp/w1/services/zz-*
-rm -f /tmp/r-*.log
-(cd services/svc-personal-pay && pnpm run typecheck > /tmp/r-types.log 2>&1; echo END >> /tmp/r-types.log) &
-run() { # name file
-  (cd services/$1 && npx vitest run test/$2.test.ts -t "$3" > /tmp/r-$1-$2.log 2>&1; echo END >> /tmp/r-$1-$2.log)
-}
-for m in a b c; do cp -a services/svc-personal-pay services/zz-$m; done
-sed -i 's/one.wasTold ? await one.found() : null/null/' services/zz-a/src/freeze.ts
-sed -i 's/if (!one.wasTold) await one.tells();//' services/zz-b/src/freeze.ts
-sed -i -E 's/CASE WHEN ([ap]).ordered_at IS NULL THEN ceil\\(s.open_for \\/ 3.0\\) ELSE 0 END/ceil(s.open_for \\/ 3.0)/' services/zz-c/src/abroad/index.ts services/zz-c/src/passes/index.ts
-(cd services && diff -rq svc-personal-pay/src zz-a/src; diff -rq svc-personal-pay/src zz-b/src; diff -rq svc-personal-pay/src zz-c/src) > /tmp/r-diff.log
-(run svc-personal-pay abroad ""; run svc-personal-pay passes "") &
-(run zz-a abroad "before its answer got lost"; run zz-a passes "before its answer got lost") &
-(run zz-b abroad "before its answer got lost"; run zz-b passes "before its answer got lost"; run zz-c abroad "before its answer got lost"; run zz-c passes "before its answer got lost") &
-wait
-echo ALL > /tmp/r-all.log
-`);
-spawn('bash', ['/tmp/m.sh'], { detached: true, stdio: 'ignore' }).unref();
-print('started');
+const { execFileSync } = await import('node:child_process');
+print(execFileSync('bash', ['-c', 'cat /tmp/r-diff.log; tail -4 /tmp/r-types.log | cut -c1-300; for f in /tmp/r-*-*.log; do echo "== $f"; sed "s/\\x1b\\[[0-9;]*m//g" $f | grep -E "^ FAIL|^(Assertion)?Error|Tests  |✓|×|error" | sort -u | head -14 | cut -c1-200; tail -1 $f | cut -c1-80; done; cat /tmp/r-all.log 2>/dev/null']).toString());
