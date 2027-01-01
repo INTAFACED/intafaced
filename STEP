@@ -1,22 +1,6 @@
-const press=async(pg,b)=>{await b.scrollIntoViewIfNeeded();const r=await b.boundingBox();await pg.mouse.move(r.x+r.width/2,r.y+r.height/2);await pg.mouse.down();await pg.waitForTimeout(2600);await pg.mouse.up();};
-const log=[];let traded=false;
-await page.route(/strategyRuns\.start/,async route=>{
- const body=route.request().postData()||'',signed=/"signed":\{/.test(body),step=(body.match(/"actionKey":"([^"]*)"/)||[])[1];
- if(signed&&!traded){traded=true;
-  await press(ph.page,ph.page.getByRole('button',{name:/^Hold to long/i}).last());
-  await ph.page.waitForTimeout(4000);
-  log.push('phone trade: '+kit.bookLine(await kit.venueBook(user)));}
- const res=await route.fetch();const text=await res.text();
- log.push(`start signed=${signed} ${step?'key':''} -> ${res.status()} ${text.slice(0,230)}`);
- await route.fulfill({response:res,body:text});
-});
-page.on('request',r=>{if(/start_refused/.test(r.postData()||''))log.push('reason passed on');});
-try{
-await page.getByRole('button',{name:'Review trading limits'}).click({timeout:9000});
-const h=page.getByRole('button',{name:/^Hold to (trade|start)/}).last();await h.waitFor({timeout:12000});
-await press(page,h);
-await page.waitForTimeout(16000);
-}catch(e){print('stopped',e.message.slice(0,200));}
-print(log.join('\n'));
-print('laptop:',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(-1500));
-await t.snap('05-refused');
+print('laptop:',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(0,60),'...',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(560,1250));
+print('phone:',(await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500));
+const {person}=await import(process.cwd()+'/tooling/life/world.mjs');
+const s=await t.me.module('trade','read')('strategyRuns.list',{});print('runs',s.runs.length,s.runs.map(r=>r.state),'canStart',s.canStart);
+const a=await t.me.module('identity','read')('assistant.list');print('job',JSON.stringify(a.jobs.map(j=>[j.state,j.reviewedTest?.length,j.refused])));
+await t.snap('06-now');await ph.snap('06-phone');
