@@ -1217,6 +1217,18 @@ export const REFUSED = {
     'La tarjeta cambió o venció la solicitud. Volvé a abrir Tarjeta.',
   ],
   'personal_pay.card_over': ['This card is over. It pays nothing any more.', 'Esta tarjeta ya terminó. No paga nada más.'],
+  'personal_pay.card_asks': [
+    'This is more than the card pays today without asking. Ask its owner.',
+    'Esto es más de lo que la tarjeta paga hoy sin preguntar. Preguntale a su dueño.',
+  ],
+  'personal_pay.card_cant': [
+    'This card can’t pay this right now. Nothing was sent. Ask its owner.',
+    'Esta tarjeta no puede pagar esto ahora. No se envió nada. Preguntale a su dueño.',
+  ],
+  'personal_pay.leave_needed': [
+    'Your wallet has to allow shared cards first. Nothing was made. Try again.',
+    'Primero tu billetera tiene que permitir las tarjetas compartidas. No se creó nada. Probá de nuevo.',
+  ],
   'personal_pay.passes_closed': [
     'Shop passes can’t be bought right now. Nothing was paid. Pay another way.',
     'Ahora no se pueden comprar pases de tiendas. No se pagó nada. Pagá de otra forma.',

@@ -20,8 +20,7 @@ const SCALE = toUnits('1');
  * TEST: what the wallet keeps beside its trades, and what trading needs for one day. Every withdrawal takes dollars out of trading, and what stays of it
  * on the way lies with the coins. Four days ran red because trading was short while the same wallet held enough there.
  */
-const [COINS_KEEP, TRADING_NEEDS] = [toUnits(NEEDS.COINS_KEEP), toUnits(NEEDS.TRADING_NEEDS)];
-const WORTH_A_MOVE = toUnits('1');
+const [COINS_KEEP, TRADING_NEEDS, WORTH_A_MOVE] = [NEEDS.COINS_KEEP, NEEDS.TRADING_NEEDS, NEEDS.WORTH_A_MOVE].map(toUnits);
 const AS_HYPERLIQUID = {
   tradesSignedBy: 'session_key',
   exitsWithEntry: true,
