@@ -26,7 +26,6 @@ const REAL = {
     '046b4f88421f76b6ba418afc2ea1d8ced671337d7db6b80478a60d8531bf8f17fa9a512f0fef96fc0c9b4cd9dff70b34992e520ce04c79d931f6ff6296b547d201',
 };
 let host;
-venueForThisFile(test, 'on', { ready: asHyperliquid });
 test.beforeAll(async () => {
   test.setTimeout(300_000);
   host = await standInHost(provider);
@@ -36,9 +35,9 @@ test.beforeAll(async () => {
     LOCAL_STACK_TEST_OWNER_PROVIDER: host.url,
     LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: '400',
   });
-  // The restart may have begun the exchange anew, and then it has forgotten how it takes orders.
-  await asHyperliquid();
 });
+// After the restart above, which begins the exchange anew: it would have forgotten how it takes orders.
+venueForThisFile(test, 'on', { ready: asHyperliquid });
 test.afterAll(async () => {
   test.setTimeout(180_000);
   await restartService(['identity', 'protocol'], { LOCAL_STACK_USER_VENUE: 'on' });
