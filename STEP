@@ -14,7 +14,7 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-await run(()=>at('/home',1500),()=>press('Leave this account'),()=>press('Leave'),()=>at('/home',900)); await t.snap('d1');
-await run(()=>at('/trade/futures',10),()=>press('Add a box')); 
-for (const x of ['Depth','Trade flow','Technicals','Exposure']) { await run(async()=>{ await page.keyboard.press('Escape'); await page.keyboard.press('Alt+n'); await page.waitForTimeout(500); return ''},async()=>{await page.getByRole('button',{name:new RegExp('^'+x)}).filter({visible:true}).first().click({timeout:3000}); return x+': '+await diff(900)}); }
-await t.snap('d2');
+const P=ph.page; globalThis.PB=async()=>'PHB '+(await P.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,40)))).join(' ¦ ');
+globalThis.PT=async(n=900)=>'PH '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,n);
+await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); await P.getByRole('button',{name:'Your account'}).first().tap(); await P.waitForTimeout(2000); print(P.url()); print(await PT(2200)); await ph.snap('acct');
+await P.goto('https://app.local-test.invalid/coin/ETH'); await P.waitForTimeout(3000); print(await PB()); await ph.snap('coin');
