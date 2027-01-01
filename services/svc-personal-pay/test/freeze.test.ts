@@ -142,7 +142,7 @@ it('what fell due meanwhile is kept, goes once with a new yes, and the later day
 
   await w.wait(DAY + 60n);
   const second = await until('the second to be kept back', () => at(2), { good: (p) => p?.heldBack === true });
-  expect(second).toMatchObject({ state: 'to_sign', can: ['sign'], waitsFor: null, final: false });
+  expect(second).toMatchObject({ state: 'to_sign', can: ['sign', 'stop'], waitsFor: null, final: false });
   const own = second?.id ?? '';
   expect(await w.no(cleo, call.PAYMENT_WORDS, { at: { id: own }, body: {} })).toBe('409 personal_pay.frozen');
   expect(await w.ok(cleo, call.OUTCOME_READ, { at: { id: own } })).toMatchObject({ answer: 'not_paid', final: false });
@@ -211,7 +211,7 @@ it('the first signature comes late, or its page is left: it stays kept back', as
   expect(await w.no(oda, call.PAYMENT_SIGN, pay)).toBe(HELD);
   await w.ok(oda, call.REVIEW_LEAVE, { at: { id: pay.id } });
   await both();
-  expect(await w.payment(oda, pay.id)).toMatchObject({ heldBack: true, can: ['sign'] });
+  expect(await w.payment(oda, pay.id)).toMatchObject({ heldBack: true, can: ['sign', 'stop'] });
   expect(await got(oda, pim)).toEqual([]);
 
   // What somebody asked for is an ask again, and only the one who pays reads why.
@@ -222,7 +222,7 @@ it('the first signature comes late, or its page is left: it stays kept back', as
   asked = 0;
   w.freezeAsked = (id) => void (id === oda.id && ++asked === 2 && w.frozen.add(id));
   await w.ok(oda, call.PAYMENT_SIGN, { at: { id: its }, body: await w.sign(oda, toSign) });
-  expect(await kept(its, oda)).toMatchObject({ state: 'asked', can: ['pay', 'decline'] });
+  expect(await kept(its, oda)).toMatchObject({ state: 'asked', can: ['pay', 'stop'] });
   const theirs = await w.payment(pim, ask.id);
   expect([theirs.state, 'heldBack' in theirs, theirs.waitsFor]).toEqual(['asked', false, null]);
 });

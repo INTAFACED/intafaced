@@ -427,6 +427,8 @@ test('a practice network counts as another one when its own code, its files or i
   write('package.json', '{}');
   const library = (version) => {
     write(`libraries/.pnpm/lib@${version}/node_modules/lib/package.json`, '{"name":"lib"}');
+    // Its part for another system isn't installed here, and its link leads nowhere: with that, three rooms never started (#22102).
+    fs.symlinkSync('../../lib-musl@1/node_modules/lib-musl', path.join(dir, `libraries/.pnpm/lib@${version}/node_modules/lib-musl`));
     fs.mkdirSync(path.join(dir, 'services/svc-x/node_modules/@intafaced'), { recursive: true });
     fs.rmSync(path.join(dir, 'services/svc-x/node_modules/lib'), { force: true });
     fs.symlinkSync(path.join(dir, `libraries/.pnpm/lib@${version}/node_modules/lib`), path.join(dir, 'services/svc-x/node_modules/lib'));

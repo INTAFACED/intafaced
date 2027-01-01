@@ -227,7 +227,8 @@ export function unsignedOf(o: Overview, now: number): PayItem[] {
     ),
     each = o.repeats.flatMap((r) =>
       r.state === 'to_sign' && r.from.me
-        ? [{ ...r, kind: 'repeat' as const, ends: Math.max(...r.payments.map((p) => time(p.payment.payBefore))) }]
+        ? // All of its times are signed at once, so after the end of the first one none of them can be.
+          [{ ...r, kind: 'repeat' as const, ends: Math.min(...r.payments.map((p) => time(p.payment.payBefore))) }]
         : [],
     ),
     links = o.links.flatMap((l) =>
@@ -253,7 +254,7 @@ export function unsignedOf(o: Overview, now: number): PayItem[] {
             waits: null,
             ends: x.ends,
             // The secret of a link is only in the browser that made it, and went with a sign-out. So another one is made instead.
-            may: x.kind === 'payment' ? (['finish'] as const) : [],
+            may: x.kind === 'payment' ? (['finish', 'drop'] as const) : (['drop'] as const),
             proof: null,
             ...('every' in x ? { every: x.every, each: [] } : {}),
           },
