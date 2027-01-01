@@ -1,9 +1,15 @@
-const say = async (p, n) => print(n, p.url().replace(/^https?:\/\/[^/]+/, ''), (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1100));
-await t.page.goto(kit.PUBLIC + '/home'); await t.page.waitForTimeout(3000);
-await t.page.getByRole('button', { name: 'Begin', exact: true }).first().click(); await t.page.waitForTimeout(3000);
-await say(t.page, 'AFTER BEGIN'); await t.snap('l-begin');
-await t.page.goto(kit.PUBLIC + '/coin/BTC'); await t.page.waitForTimeout(2500);
-await t.page.getByRole('button', { name: 'Long', exact: true }).last().click(); await t.page.waitForTimeout(2000); await t.snap('l-trade');
-const ctx = await t.page.context().browser().newContext({ viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
-const v = await ctx.newPage(); await v.goto(kit.PUBLIC + '/'); await v.waitForTimeout(5000); await say(v, 'VISITOR');
-await v.screenshot({ path: '/tmp/two-ways/before/visitor.png' }).catch((e) => print(String(e).slice(0, 200)));
+const W = { timeout: 4000 };
+const say = async (p, n) => print(n, p.url().replace(/^https?:\/\/[^/]+/, ''), (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+const own = async () => {
+  await t.page.goto(kit.PUBLIC + '/home'); 
+  await t.page.getByRole('button', { name: /^Make a first trade/ }).first().click(W).catch((e) => print('no begin'));
+  await t.page.waitForTimeout(2000); await say(t.page, 'AFTER BEGIN'); await t.snap('l-begin');
+  await t.page.goto(kit.PUBLIC + '/coin/BTC');
+  await t.page.getByRole('button', { name: 'Long', exact: true }).last().click(W).catch(() => print('no Long'));
+  await t.page.waitForTimeout(1500); await t.snap('l-trade');
+};
+const visitor = async () => {
+  const ctx = await t.page.context().browser().newContext({ viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
+  const v = await ctx.newPage(); await v.goto(kit.PUBLIC + '/'); await v.waitForTimeout(3500); await say(v, 'VISITOR'); await ctx.close();
+};
+await Promise.all([own().catch((e) => print('own', String(e).slice(0, 200))), visitor().catch((e) => print('visitor', String(e).slice(0, 200)))]);
