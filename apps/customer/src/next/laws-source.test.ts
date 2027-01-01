@@ -9604,6 +9604,7 @@ ui/glass/found.tsx
   The whole trade at its stop losses# → whole
   Trigger price → waitsFor
   Week → week
+  What this can mean → face | cost
   Worth → value
   at # → at
   bare=<Makes → bare.stop | bare ×2 | bare.target
@@ -9625,6 +9626,7 @@ ui/glass/found.tsx
   title=<DraftLook → plain#0:title
   title=<Plain → plain#0:title
   words=<Plain → plain#0:note
+  …Finish the review first Price scenario → face
   …Nothing is sent yet. You see the review first. → plain#0:words | other.makes | other | reach.makes | reach | limit.makes | limit
   …Try again Download Not now → plain#0:title | plain#0:x | sum
 ui/glass/gains.ts
