@@ -1,0 +1,31 @@
+const spanish = async (size) => {
+  const t2 = await open(size), p = t2.page;
+  let held = 0;
+  await p.route('**/api/**', async (route) => {
+    const r = route.request();
+    if (!decodeURIComponent(r.url() + (r.postData() ?? '')).includes('money.safe')) return route.fallback();
+    held++;
+    await new Promise((ok) => setTimeout(ok, 100000));
+    return route.abort().catch(() => {});
+  });
+  await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  return { t2, p, held: () => held };
+};
+const look = async (p, what) => {
+  const notice = p.getByText(/Otras operaciones y facturas|Other trades and bills/).filter({ visible: true }).last();
+  await notice.waitFor({ timeout: 20000 }).catch(async () => { print(what + ' NO NOTICE: ' + (await p.locator('body').innerText()).slice(0, 1500)); });
+  if (!(await notice.count())) return;
+  await notice.scrollIntoViewIfNeeded();
+  print(what + ': ' + (await notice.innerText()));
+  print(JSON.stringify(await notice.evaluate((e) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, cut: e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight, wide: innerWidth, high: innerHeight, sideways: document.documentElement.scrollWidth > innerWidth }; })));
+};
+const { t2, p, held } = await spanish('laptop');
+await p.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+const form = p.getByRole('form').filter({ visible: true }).last();
+await form.getByRole('button', { name: /\$100\.00/ }).click();
+const notice = p.getByText(/Otras operaciones y facturas|Other trades and bills/).filter({ visible: true }).last();
+const came = await notice.waitFor({ timeout: 10000 }).then(() => true, () => false);
+await t2.snap('desk');
+if (came) await look(p, 'desk');
+else print('no notice: ' + (await form.innerText({ timeout: 5000 })).slice(0, 900));
+print('held ' + held());
