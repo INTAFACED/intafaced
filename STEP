@@ -1,14 +1,6 @@
-await page.getByRole('button',{name:'Bring $509 from trading first Enter'}).click()
-await t.draws(20)
-const s = async () => { const a = await page.locator('body').innerText(); const i = a.indexOf('Save it as a file'); return a.slice(i, i+700) }
-await t.snap('13-move-form')
-const form = await s()
-await page.getByRole('button',{name:/^Review/}).click()
-await t.draws(40)
-const rev = await s()
-await t.snap('14-move-review')
-await hold(page, /^Hold/)
-await t.draws(30)
-const under = await s()
-await t.snap('15-move-under-way')
-return {form, rev, under}
+for (let n=0;n<30;n++){ await page.waitForTimeout(3000); if (await page.getByRole('textbox',{name:'In the link $'}).count()) break }
+const a = await page.locator('body').innerText(); const i = a.indexOf('Save it as a file')
+await t.snap('16-back-at-payment')
+const amt = await page.getByRole('textbox',{name:'In the link $'}).inputValue().catch(()=>null)
+const note = await page.getByRole('textbox',{name:'For'}).inputValue().catch(()=>null)
+return {amt, note, s:a.slice(i, i+500)}
