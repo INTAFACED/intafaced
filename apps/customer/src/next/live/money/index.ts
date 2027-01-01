@@ -505,7 +505,7 @@ export const coinsBehind: Store<false | 'waits' | 'late' | 'over'> = derive((get
   const waits = isBehind([whose, ...silent].join('\n'), lies, told, coinsReadAt(get), cash.at);
   if (!waits || told === null) waiting = null;
   else if (waiting?.whose !== whose) waiting = { whose, since: Date.now() };
-  if (!waits || !waiting) return waits && 'waits';
+  if (!waits || !waiting) return waits ? 'waits' : false;
   if (get(reached(waiting.since + WAIT_MS))) return 'over';
   return get(reached(waiting.since + SOON_MS)) ? 'late' : 'waits';
 });

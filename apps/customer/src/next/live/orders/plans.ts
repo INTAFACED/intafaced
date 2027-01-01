@@ -4,6 +4,7 @@
  */
 import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
+import { atRate } from '../../base/aside';
 import { percentOf } from '../../base/cents.ts';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once, partOf } from './aside';
@@ -144,7 +145,8 @@ function accountIn(plans: readonly Plan[], rest: (behind: Behind) => Scaled | nu
 /** What the orders in every other market keep of the same money. */
 const restOf = (orders: Whole['orders'], going: readonly string[], status: VenueUp | undefined, behind: Behind): Scaled | null => {
   const others = orders?.filter((o) => !going.includes(o.symbol) && (!behind || partOf(o.symbol) === behind.part));
-  return others && status ? kept({ summary: null, orders: others, positions: [], status }) : null;
+  const coins = others && status ? kept({ summary: null, orders: others, positions: [], status }) : null;
+  return coins === null || behind?.rate === undefined ? coins : dec(atRate(str(coins), behind.rate));
 };
 
 /** An order for a coin opens no position. */

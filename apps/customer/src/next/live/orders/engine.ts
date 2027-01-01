@@ -95,6 +95,8 @@ import { partsOf } from './targets';
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageFor, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
+import { otherDollar, planInDollars, previewInDollars, type RateOf } from './in-dollars';
+import { paidIn } from './names';
 import {
   cents,
   ANOTHER_ACCOUNT,
@@ -158,6 +160,8 @@ export interface OrdersDeps {
   readonly locks?: Pick<LockManager, 'request'>;
   /** Called when something of ours may have changed the account, and in which market, so that what is on the screen is read again. */
   readonly moved?: (market: string) => void;
+  /** What one of the dollar coin that this market's list counts in is worth, at the rate the account was converted with. Null: not known. Not there: nobody does. */
+  readonly rate?: RateOf;
   /** What the account stands at in front of this market, or of several, for the moment before one was read. */
   readonly standing?: (market: string | null) => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
@@ -893,7 +897,7 @@ export function createOrders(deps: OrdersDeps) {
       status ??= facts.status;
       // One market may have been read a while before the other: what is open and what rests is the same moment for all.
       const planned = planOf(one, withSums({ ...facts, positions: now.positions ?? facts.positions, orders: now.orders ?? facts.orders }));
-      if (planned.ok) plans.push(planned.plan);
+      if (planned.ok) plans.push(shownPlan(planned.plan, facts.market));
       else turned.push({ market: one.market, why: planned.refusal });
     }
     if (draft.do === 'cancel' && plans.length === 1 && turned.length === 0) return plans[0]!.preview;
@@ -975,7 +979,7 @@ export function createOrders(deps: OrdersDeps) {
     if (isBare) {
       const [before, after] = [plan.preview.before.free, plan.preview.after.free].map((one) => dec(one));
       const back =
-        before && after && after > before ? `About ${cents(str(sub(after, before)))} ${facts.market.quoteAsset} comes free again. ` : '';
+        before && after && after > before ? `About ${cents(str(sub(after, before)))} ${paidIn(facts.market)} comes free again. ` : '';
       const words = `${plan.words} ${back}${onlyThis()}`;
       plan = { ...plan, words, steps: plan.steps.filter((step) => step.do === 'order' || step.do === 'sweep') };
     }
@@ -1149,6 +1153,15 @@ export function createOrders(deps: OrdersDeps) {
     return { ...made, plan, words: plan.words };
   }
 
+  /** What a market's review shows in dollars where its list counts in another coin. What is sent stays as it was reckoned. */
+  const rateIn = (market: Facts['market']): string | null | undefined => {
+    const coin = otherDollar(market);
+    return coin === null ? undefined : (deps.rate?.(market.symbol, coin) ?? null);
+  };
+  const shownPlan = (plan: Plan, market: Facts['market']): Plan => {
+    const rate = rateIn(market);
+    return rate === undefined ? plan : planInDollars(plan, rate);
+  };
   /** What the person reads and confirms. Only what this makes can be sent. */
   function seal(
     draft: Draft,
@@ -1181,10 +1194,13 @@ export function createOrders(deps: OrdersDeps) {
     const name = `${wide ? 'all' : each[0]!.made.plan.market}-${PAGE}-${Date.now().toString(36)}-${++reviews}`;
     const said = from === null ? words : `${words} Your account can't be read right now: this is how it was at ${clock(from)}.`;
     const until = Date.now() + REVIEW_MS;
+    const rate = wide ? undefined : rateIn(each[0]!.facts.market);
+    const figures = wide ? preview : atMost(draft, preview);
+    const shownFigures = rate === undefined ? figures : previewInDollars(figures, rate);
     const reviewed = frozen({
       id: name,
       draft,
-      preview: structuredClone(wide ? preview : atMost(draft, preview)),
+      preview: structuredClone(shownFigures),
       words: said,
       // Counted from here, where it is shown, and not from when its reading began: a slow answer took that time from whoever reads it.
       until,
@@ -1307,7 +1323,7 @@ export function createOrders(deps: OrdersDeps) {
     const said = together(
       draft,
       now,
-      ready.map((one) => one.made.plan),
+      ready.map((one) => shownPlan(one.made.plan, one.facts.market)),
       turned,
       quote,
       ready[0]?.facts.status,

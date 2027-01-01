@@ -318,6 +318,8 @@ export function withdrawable(get: Get, now: VenueAccountSummary): string | null 
 }
 
 const markIn = (one: Known<Quote>) => ('value' in one ? one.value.mark : null);
+/** What one of a dollar coin trades for here. Null: nobody knows, and then nobody takes it for 1. */
+export const dollarRate = (get: Get, asset: string): string | null => (asset === 'USDC' ? '1' : markIn(get(quote(`${asset}-USDC`))));
 /**
  * The same three figures of every list of markets that has money of its own, and of all of them together, in dollars. Undefined: one balance is behind all of them.
  * A list that lies in another dollar coin counts at what that coin trades for here.
@@ -331,9 +333,11 @@ export function listsOf(get: Get, now: VenueAccountSummary): Account['together']
     ...now.dexEquity.value.map(({ dex, asset, equity, usedMargin }) => {
       const own = [equity, now.freeOn?.find((one) => one.dex === dex)?.free, usedMargin].map((one) => dec(one));
       const nothing = own.every((one) => one === ZERO);
-      const price = asset === 'USDC' || nothing ? '1' : markIn(get(quote(`${asset}-USDC`)));
+      // An empty list has nothing to convert, and the first order into it still has to know the rate.
+      const rate = dollarRate(get, asset);
+      const price = nothing ? '1' : rate;
       const [is, free, used] = own.map((one) => (one === null || dec(price) === null ? null : str(times(one, dec(price)!))));
-      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate: nothing && asset !== 'USDC' ? null : price };
+      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate };
     }),
   ];
   const all = (of: 'equity' | 'free' | 'marginUsed'): string | null => {
@@ -441,7 +445,7 @@ const comesSoon = (market: string): boolean => performance.now() - (sentAfter.ge
 const BPS = dec('10000')!;
 
 /** Only where a trade counts in another coin than USDC. The practice exchange names none, because everything there lies in the one balance. */
-function dollarOf(symbol: string, market: VenueMarket | undefined): Pick<Position, 'dollar'> {
+export function dollarOf(symbol: string, market: Pick<VenueMarket, 'marginAccount'> | undefined): Pick<Position, 'dollar'> {
   if (!market) return symbol.includes(':') ? { dollar: null } : {};
   const coin = market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
   return coin === 'USDC' ? {} : { dollar: coin };

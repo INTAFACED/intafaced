@@ -6,7 +6,7 @@
 import { add, compare, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Time } from '../../plug';
 
-/** After this long both were read again more than once. What still doesn't agree then is news of the past, and counts, if a list could tell of it at all. */
+/** After this long both were read again more than once. What still doesn't agree then, nobody waits for any more. */
 export const WAIT_MS = 60_000;
 /** Every list was read again by now, if it is read at all (`MOVES_MS`). What was known before a change is no news any more. */
 export const SOON_MS = 30_000;
@@ -68,6 +68,10 @@ function createSince() {
  * the place, or whoever tells what is on its way there, doesn't answer now, and what lies there is what it said last. Then such a move is waited for on
  * the first look too. So it is when one more list or network answers for somebody who is here already: they begin anew, but not at a moment when
  * everything was asked at once.
+ *
+ * True: they don't agree yet. A time: a minute went by, and something moved until then that the list still doesn't show. So what lay there before isn't
+ * known, and everything since is. What lay there before any list begins never changes, so a list that is whole brings the same figure back, and with it
+ * the whole past. With `readAt` nobody is told a time: then the lists themselves say when they were read.
  */
 export function createBehind(
   little: Scaled,
@@ -79,7 +83,7 @@ export function createBehind(
   seenAt?: Time,
   isOld?: boolean,
   seenOn?: ReadonlyMap<string, Time>,
-) => boolean {
+) => boolean | Time {
   let person: string | null = null;
   let isLater = false;
   /** What lay there before any list begins, as it came out lately. No move changes that, so while it comes out new, one of the two is behind. */
@@ -87,6 +91,8 @@ export function createBehind(
   /** The first balance, or the one that was believed after a wait. What moved until `from` is in it for certain, and what moved after `until` isn't. */
   let start: { readonly here: Amounts; readonly from: Time; readonly until: Time } | null = null;
   let since: number | null = null;
+  /** Until when something moved that no list shows, since when they didn't agree, and what had lain there before any list begins. Null: not comparable any more. */
+  let hole: { readonly at: Time; readonly since: Time; readonly was: Amounts | null } | null = null;
   let [lay, told] = [createSince(), createSince()];
   const prices = new Map<string, Scaled>();
 
@@ -97,11 +103,17 @@ export function createBehind(
       const each = prices.get(asset);
       return each !== undefined && compare(times(by < ZERO ? -by : by, each), little) < 0;
     });
+  /** The same for a coin with a price. Nothing is said of one without: many a list tells of coins that nobody looks for in the wallet. */
+  const isSamePriced = (a: Amounts, b: Amounts): boolean => {
+    const priced = (all: Amounts) => new Map([...all].filter(([asset]) => prices.has(asset)));
+    return isSame(priced(a), priced(b));
+  };
 
   return (whose, lies, listed, readAt, seenAt = Date.now(), isOld = false, seenOn) => {
     const now = Date.now();
     if (person !== whose) {
       isLater = person?.split('\n')[0] === whose.split('\n')[0];
+      hole = isLater && hole ? { ...hole, was: null } : null;
       [person, before, since, start] = [whose, [], null, null];
       [lay, told] = [createSince(), createSince()];
       prices.clear();
@@ -129,17 +141,22 @@ export function createBehind(
       toldAt > layAt &&
       isSame(new Map([...rest].map(([asset, amount]) => [asset, amount === ZERO ? (was.get(asset) ?? ZERO) : amount])), was);
     const believed = () => (first ? readAt === undefined || isSame(rest, NOTHING) : start !== null && agrees(start));
-    if (!known && !believed() && !before.some(explained)) {
+    // the one that was behind has to have told something since then: two moves that no list shows can also cancel each other out
+    const isWhole = !!hole?.was && toldAt >= hole.since && isSamePriced(hole.was, rest);
+    if (isWhole) hole = null;
+    if (!known && !isWhole && !believed() && !before.some(explained)) {
       since ??= now;
       const waits =
         readAt === undefined
           ? isOld || isMissed || now - since < WAIT_MS
           : readAt < layAt - (first ? AT_ONCE_MS : 0) || (!first && now - toldAt < READ_AGAIN_MS);
       if (waits) return true;
+      const was = before[0]?.rest;
+      if (readAt === undefined && was && !isSamePriced(was, rest)) hole = { at: Math.max(layAt, since), since, was: hole ? hole.was : was };
       start = begins();
     }
     since = null;
     before = [{ rest, at: now }, ...before.filter((one) => one !== known && now - one.at < WAIT_MS)];
-    return false;
+    return hole?.at ?? false;
   };
 }
