@@ -44,7 +44,7 @@ const view = (cards: HeldCard[]): HeldCards => ({
 });
 
 const rio = { handle: 'rio', address: '0xa1', changed: null };
-async function show(cards: HeldCard[], once = vi.fn(), more: Partial<HeldCards> = {}) {
+async function show(cards: HeldCard[], once = vi.fn(), more: Partial<HeldCards> = {}, shares = false) {
   const host = document.createElement('div'),
     root = createRoot(host);
   const moreCards = {
@@ -52,7 +52,7 @@ async function show(cards: HeldCard[], once = vi.fn(), more: Partial<HeldCards> 
     ...{ find: vi.fn(async () => rio), share: vi.fn(async () => view([])), answer: vi.fn(async () => view([])) },
   };
   const engine = { moreCards, finish: async () => null } as Partial<CardPart> as CardPart;
-  await act(async () => root.render(<More engine={engine} Pane={Pane} />));
+  await act(async () => root.render(<More engine={engine} Pane={Pane} shares={shares} />));
   const press = (name: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name))?.click());
   return { host, press, moreCards, end: () => act(async () => root.unmount()) };
 }
@@ -130,6 +130,15 @@ it('a shared card says who pays with it and what is left today, and one press ta
   await press('Team');
   expect(host.textContent?.match(/Approved by @ada/g)).toHaveLength(1);
   expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Stop @ada')).toBe(false);
+  await end();
+});
+// Catches: Search saying "Share a card" and leaving them to look for the button (#22939).
+it('opens on the form for whoever came to share one, and shares nothing by itself', async () => {
+  const { host, press, moreCards, end } = await show([], undefined, {}, true);
+  expect(host.querySelector('input')?.getAttribute('aria-label')).toBe('Who pays with it');
+  expect(moreCards.share).not.toHaveBeenCalled();
+  await press('Cancel');
+  expect(host.querySelector('form')).toBeNull();
   await end();
 });
 // Catches: a yes that is given by a brush of the hand, or a no that needs more than one press.

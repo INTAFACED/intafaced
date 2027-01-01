@@ -17,8 +17,10 @@ export interface MoreRoom {
   readonly under: 'trade' | 'pay' | 'keep';
   /** It runs, and there is nothing in it for this person yet: no list offers it, and its own address still opens it. */
   readonly closed?: true;
+  /** What people look for by a name of its own and do on a part of it. Search offers each wherever it offers the room. */
+  readonly parts?: readonly Held[];
 }
-/** One thing of theirs inside a room, by the name they would look for. */
+/** One thing inside a room, by the name they would look for. */
 export interface Held {
   readonly id: string;
   readonly title: string;
