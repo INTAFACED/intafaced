@@ -1,0 +1,3 @@
+t = await home('phone'); page = t.page; page.setDefaultTimeout(6000);
+print(await t.long('BTC', 1000, { stop: '46200' }).then(() => 'ok').catch((e) => 'long: ' + e.message.slice(0, 250)));
+print(page.url()); print(await t.snap('p0'));
