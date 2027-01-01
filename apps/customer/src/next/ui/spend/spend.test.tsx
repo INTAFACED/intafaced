@@ -200,7 +200,9 @@ it('puts what can go now in the figure, says the limit or the stop that keeps th
   }
   // What could go an hour ago says nothing about now.
   const old = { is: 'old', value: { ...NOW, today: '100' }, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>;
-  expect(draw(old)).not.toContain('limit');
+  const then = draw(old);
+  expect(then).toMatch(/^You could spend .*\$100\.00\$1,516\.40 was there in all\. Your limit for 24 hours kept the rest\. /);
+  expect(then).not.toMatch(/You can spend|keeps the rest|can go/);
 });
 // Catches: "You can spend $1,516.40" and "Transfer from Trading" on an account whose owner has frozen it, where every press is then refused.
 it('promises nothing while the account is frozen, and still says where the money is', async () => {

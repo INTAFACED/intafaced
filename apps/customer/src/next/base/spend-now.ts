@@ -34,7 +34,8 @@ export interface Goes {
   readonly held: 'frozen' | 'stopped' | 'limit' | null;
   says(shown: (amount: Dec) => string): string | null;
 }
-export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean): Goes {
+/** `then`: it is an earlier reading, and its words say what was. */
+export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then = false): Goes {
   if (frozen) return { sum: '0', held: 'frozen', says: () => FROZEN };
   const some = of.today ?? of.now,
     stopped = of.stopped ?? pay?.stopped ?? false,
@@ -47,10 +48,13 @@ export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean): Goes
       sum,
       held: 'limit',
       // The wallet's own limit knows when more fits. Where Spending has one of its own, nobody says when.
-      says: (shown) => limitSays({ all: of.now, now: sum, more: day && shown(day.left) === shown(sum) ? day.more : null }, shown),
+      says: (shown) =>
+        then
+          ? `${shown(of.now)} was there in all. Your limit for 24 hours ${isZero(sum) ? 'was used up' : 'kept the rest'}.`
+          : limitSays({ all: of.now, now: sum, more: day && shown(day.left) === shown(sum) ? day.more : null }, shown),
     };
   const why = !stopped ? pay!.off! : isZero(sum) ? STOPPED : 'You stopped payments from your wallet, so only Spending pays.';
-  return { sum, held: 'stopped', says: (shown) => `${shown(of.now)} is there in all. ${why}` };
+  return { sum, held: 'stopped', says: (shown) => `${shown(of.now)} ${then ? 'was' : 'is'} there in all. ${why}` };
 }
 
 /** An older reading says nothing about what can go at this moment. */
@@ -58,7 +62,8 @@ const LATE_MS = 60_000;
 export type CanSpendNow =
   | { readonly is: 'reading' }
   | { readonly is: 'unknown'; readonly why: string }
-  | { readonly is: 'late'; readonly at: Time; readonly of: SpendNow }
+  /** `sum`: what could go then, without what a stop or the limit kept. */
+  | ({ readonly is: 'late'; readonly at: Time; readonly of: SpendNow } & Goes)
   | ({ readonly is: 'now'; readonly of: SpendNow } & Goes);
 /** Null: whoever looks has no account of their own here. */
 export function spendNow(
@@ -72,9 +77,11 @@ export function spendNow(
   if (spend.is === 'loading' || standing?.is === 'loading') return { is: 'reading' };
   if (spend.is === 'unknown') return { is: 'unknown', why: spend.why };
   const of = spend.value!,
+    paying = pay && 'value' in pay ? pay.value : null,
     frozen = !!standing && 'value' in standing && standing.value.is === 'frozen';
-  if (!frozen && spend.is === 'old' && at - spend.at >= LATE_MS) return { is: 'late', at: spend.at, of };
-  return { is: 'now', of, ...goesNow(of, pay && 'value' in pay ? pay.value : null, frozen) };
+  if (!frozen && spend.is === 'old' && at - spend.at >= LATE_MS)
+    return { is: 'late', at: spend.at, of, ...goesNow(of, paying, false, true) };
+  return { is: 'now', of, ...goesNow(of, paying, frozen) };
 }
 export function useSpendNow(plug: Plug): CanSpendNow | null {
   const spend = useLive<SpendNow | null>(plug.spend?.now ?? NOT_YET),

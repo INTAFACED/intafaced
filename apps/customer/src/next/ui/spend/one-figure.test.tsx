@@ -23,6 +23,9 @@ const partial = <T,>(one: Partial<T>): T => one as T,
       { pocket: 'wallet', amount: '564' },
     ],
   });
+const old = (value: SpendNow): Known<SpendNow> => ({ is: 'old', value, at: NOON - 600_000 }),
+  NOON = new Date(2027, 0, 1, 12).getTime(),
+  CHECKED = 'What you can spend is being checked';
 interface World {
   readonly spend?: Known<SpendNow>;
   readonly pay?: Partial<PayNow>;
@@ -46,10 +49,12 @@ function Money(): JSX.Element {
   );
 }
 
+// Catches: "You could spend at 21:20 $1,731.66" while payments were stopped and $533.82 could go: an old reading without the stop or the limit in it (#22413).
 // Catches: a screen that works "You can spend" out itself. After a stop that was just pressed, Money, Pay and Search said $981.51 while the statement of the
 // day said $417.51; Money and the phone said it to somebody whose freeze wasn't read yet; and Pay told a figure of ten minutes ago as what can go now.
 it('tells the same of what can be spent in Money, in Pay and in Search, in every state of the account', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.setSystemTime(NOON);
   const worlds: readonly (readonly [World, says: string, search?: string])[] = [
     [{}, 'You can spend $981.51'],
     [{ pay: { stopped: true } }, 'You can spend now $417.51', 'You can spend $417.51 now'],
@@ -57,7 +62,10 @@ it('tells the same of what can be spent in Money, in Pay and in Search, in every
     [{ spend: known({ ...HAS, today: '100' }) }, 'You can spend now $100.00', 'You can spend $100.00 now'],
     [{ standing: known(partial<Standing>({ is: 'frozen' })) }, 'You can spend $0.00'],
     [{ standing: { is: 'loading' } }, 'You can spend', 'Reading what you can spend'],
-    [{ spend: { is: 'old', value: HAS, at: Date.now() - 600_000 } }, 'You could spend at ~ $981.51', 'What you can spend is being checked'],
+    [{ spend: old(HAS) }, 'You could spend at ~ $981.51', CHECKED],
+    [{ spend: old({ ...HAS, today: '100' }) }, 'You could spend at ~ $100.00', CHECKED],
+    [{ spend: old({ ...HAS, today: '417.51', stopped: true }) }, 'You could spend at ~ $417.51', CHECKED],
+    [{ spend: old(HAS), pay: { stopped: true } }, 'You could spend at ~ $417.51', CHECKED],
   ];
   const told: string[][] = [];
   for (const [world] of worlds) {
@@ -86,5 +94,21 @@ it('tells the same of what can be spent in Money, in Pay and in Search, in every
     await act(async () => root.unmount());
   }
   expect(told).toEqual(worlds.map(([, says, search = says]) => [says, says, search]));
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+// Catches: a smaller sum with its parts under it and no word on what kept the rest, and "can go from 14:05" out of a reading that is over.
+it('says what an old reading had in all and what kept the rest of it, in Search too', () => {
+  vi.setSystemTime(NOON);
+  const says = (world: World): string => canSpend(plugOf(world), cash)!.words.replace(/\d\d:\d\d/, '~');
+  expect(says({ spend: old({ ...HAS, today: '100' }) })).toBe(
+    'You could spend at ~: $100.00. $981.51 was there in all. Your limit for 24 hours kept the rest.',
+  );
+  expect(says({ spend: old({ ...HAS, today: '0' }) })).toMatch(/: \$0\.00\. .* was used up\.$/);
+  expect(says({ spend: old({ ...HAS, today: '417.51', stopped: true }) })).toBe(
+    'You could spend at ~: $417.51. $981.51 was there in all. You stopped payments from your wallet, so only Spending pays.',
+  );
+  expect(says({ spend: old(HAS) })).toBe('You could spend at ~: $981.51.');
+  vi.useRealTimers();
 });

@@ -5422,10 +5422,10 @@ ui/columns/again.ts
   .result → net
 ui/columns/all-ends.tsx
   .share → share
-  =figures → ahead
+  =drawn → sum
+  =made → target.ahead | target
   =partial → share ×2
-  AllEnds() cash#0 → sum
-  at #, # open#one ### #s# one stays# stay#at every ## .sum → add#0:a | add#1:b
+  =whole → target ×2 | target.covers
   …Close all → sum
 ui/columns/alone.ts
   =reading → value
@@ -6050,6 +6050,7 @@ ui/columns/state.tsx
   =n → add#0:n | add#1:effect
   =usePastComes → made
   =whole → everything
+  useSellUnread() → money.sale
 ui/columns/sure.tsx
   # # at ### , from now → makes
   # of → pct·2 | share
@@ -12856,7 +12857,8 @@ ui/rooms/pay/laptop.tsx
 ui/rooms/pay/parts.tsx
   # more than your wallet ba → lack
   .amount → saved ×2 | sub#0:most | sub#1:saved | besides
-  =besides → amount
+  =all → spend
+  =besides → amount | spend
   =heldToday → today
   =lack → asked.amount
   =none → most ×2 | amount
@@ -12864,6 +12866,7 @@ ui/rooms/pay/parts.tsx
   =take → to | amount
   =useHasCard → closed
   Bill Cancel Done → amount
+  Confirming payment Hold to retry the same paymentHold to ret .off → ready
   Formerly @# → was
   Hold to pay # → amount
   Hold to retry # → amount
@@ -13364,10 +13367,9 @@ ui/spend/said.ts
   # is promised already → promised
   # is set aside for → amount
   # now# .figure → sum
-  .figure → of.now
   .stop → stop
   =from → value
-  =told → spend.trading
+  =told → spend.trading | spend
   From Trading # · Fee → most
   at # → stop
   on # → due
@@ -13989,10 +13991,10 @@ ui/around/index.tsx → 3 | 0
 ui/around/says.ts → 1 | 0
 ui/columns/afford.tsx → 7 | 2
 ui/columns/again.ts → 1 | 0
-ui/columns/all-ends.tsx → 1 | 2
+ui/columns/all-ends.tsx → 3 | 5
 ui/columns/alone.ts → 7 | 3
 ui/columns/asks-trading.tsx → 0 | 1
-ui/columns/below.tsx → 4 | 2
+ui/columns/below.tsx → 4 | 3
 ui/columns/can.ts → 10 | 14
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
@@ -14284,7 +14286,7 @@ ui/rooms/pay/abroad.tsx → 1 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 30 | 15
+ui/rooms/pay/parts.tsx → 29 | 17
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15

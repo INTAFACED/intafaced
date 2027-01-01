@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { NOT_YET, still } from '../../base/known.ts';
+import { hadWords } from '../../base/locale.ts';
 import { gapLine, lacks } from '../../base/total.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
@@ -10,11 +11,12 @@ import type { Gap, Move } from '../../plug/money.ts';
 import { isUnread, unreadHere } from './can.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { listed } from './cents.ts';
-import { day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
+import { seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { countedOf, type Counted } from '../sheet/rows.ts';
 import { useKept } from './kept.ts';
 import { known } from './trail.ts';
 
+export { hadWords };
 type Source = Live<unknown> | undefined;
 const LONG = 9000;
 /** The engine's reason where it is a sentence for a person. The name of a call that failed tells nobody anything. */
@@ -165,8 +167,6 @@ export function useHad(): string | null {
   if (now.is !== 'old' || (out === null && Date.now() - now.at < VISIT_MS)) return null;
   return hadWords(now.at);
 }
-export const hadWords = (at: number, what = 'What you had'): string =>
-  `${what} ${new Date(at).toDateString() === new Date().toDateString() ? `at ${hour(at)}` : `on ${day(at)}`}`;
 /**
  * From when the amounts are that stand in the list of what somebody owns while a place couldn't be read: "as it was at 14:30". Null: all of them are of
  * now. Where the list itself is of now, only what lies in the place that fell silent is from before.

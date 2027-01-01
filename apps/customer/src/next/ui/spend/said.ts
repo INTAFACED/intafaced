@@ -53,11 +53,9 @@ const LABEL = 'You can spend';
 function nowSaid(now: CanSpendNow): Omit<Said, 'trading'> {
   if (now.is === 'reading') return { label: LABEL, figure: '…', limit: null, parts: [] };
   if (now.is === 'unknown') return { label: LABEL, figure: '–', limit: null, parts: [now.why] };
-  if (now.is === 'late')
-    return { label: hadWords(now.at, 'You could spend'), figure: cash(now.of.now), limit: null, parts: partsOf(now.of, false) };
   const limit = now.says(cash);
   return {
-    label: limit && now.held !== 'frozen' ? `${LABEL} now` : LABEL,
+    label: now.is === 'late' ? hadWords(now.at, 'You could spend') : limit && now.held !== 'frozen' ? `${LABEL} now` : LABEL,
     figure: cash(now.sum),
     limit,
     parts: partsOf(now.of, limit !== null),
