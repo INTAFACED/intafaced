@@ -4,7 +4,7 @@ const body = async (n=1500) => (await p.locator('body').innerText()).slice(0,n);
 const btns = async () => (await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(0,900);
 const cut = [];
 await p.route('**/api/people-pay/**', (r) => { if (r.request().method() === 'POST') { cut.push(new URL(r.request().url()).pathname.replace(/[0-9a-f-]{20,}/g,'ID')); return r.abort('connectionreset'); } return r.fallback(); });
-await p.getByRole('button', { name: 'Sign it' }).click(); await p.waitForTimeout(9000);
+await p.getByRole('button', { name: 'Sign it', exact: true }).click(); await p.waitForTimeout(9000);
 await t.snap('p-pay-signed-cut');
 await p.unroute('**/api/people-pay/**');
 const s = await body(20000);
