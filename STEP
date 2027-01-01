@@ -1,8 +1,7 @@
-print(await t.long('BTC', 600, { stop: 58800, target: 63000 }));
-await t.go('/follow');
-await page.getByText('Return breakdown').first().scrollIntoViewIfNeeded().catch(()=>{});
-const way = page.locator('.fo-way').first();
-await way.scrollIntoViewIfNeeded();
-print(await way.innerText());
-print((await page.locator('.fo-answer').first().innerText()).slice(0, 900));
-await t.snap('follow-laptop');
+t = await home('phone');
+await t.ask('reverse btc');
+await page.getByRole('button', { name: 'Review', exact: true }).filter({visible:true}).last().click();
+await page.waitForTimeout(3500);
+const d = page.locator('.sure').filter({visible:true}).last();
+print(await d.innerText());
+await t.snap('reverse-phone');
