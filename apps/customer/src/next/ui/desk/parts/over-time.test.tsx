@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
-import type { Known, Market, Order, OverTime, Plug, Position, Quote } from '../../../plug';
+import type { Known, Market, Order, OverTime, Plug, Position, Quote, Spread } from '../../../plug';
 import { asked, useAskedTime } from '../../glass/asked';
 import { useKept } from '../../columns/kept';
 import { soon } from '../../columns/home';
@@ -146,4 +146,42 @@ test('all three show the same remainder and restrictions', async () => {
     expect(text).toContain('Starts below');
     expect(text).toContain('Reduce only');
   }
+});
+
+// Catches: Search saying nothing waits while an in-app spread still trades, or leaving a previous fill on Home.
+test.each(['my orders', 'what do i have open'])('%s follows in-app spreads independently of exchange orders', async (text) => {
+  const orders = cell<readonly Spread[]>();
+  const row = partial<Spread>({ id: RUNS.id, symbol: RUNS.market, status: 'active', side: 'buy', totalQty: '1', filled: '0.25' });
+  const plug = { ...account(known([])), holdings: cell(known([])), spreads: { orders, change: async () => true } };
+  function Question() {
+    const current = useAskedTime(plug, text);
+    const answer = useKept([current], () => asked(plug, text, false));
+    return <output>{[answer?.title, answer?.foot, ...answer!.lines.map((line) => line.words + ' ' + line.text)].join(' ')}</output>;
+  }
+  expect(await shown(plug, <Question />)).toContain('Spread orders are still being read');
+  act(() => orders.set(known([row, { ...row, filled: '1' }, { ...row, status: 'failed' }])));
+  expect(document.body.textContent).toContain('1 order');
+  expect(document.body.textContent).toContain('Buy BTC spread 0.75 left');
+  act(() => orders.set(known([{ ...row, filled: '0.999999999999999999', paused: true }])));
+  for (const words of [document.body.textContent!, soon(plug)[0]!.name]) {
+    expect(words).toContain('0.000000000000000001 left');
+    expect(words).toContain('Paused');
+  }
+  const both = { ...plug, overTime: cell(known([RUNS])) };
+  expect(asked(both, text, false)!.title).toContain('2 orders');
+  const incomplete = asked({ ...plug, positions: cell(UNREAD), orders: cell(UNREAD) }, text, false)!;
+  expect(incomplete.lines[0]?.words).toContain('Buy BTC spread');
+  expect(incomplete.foot).toContain('orders can’t be read');
+  expect(new Set(soon(both).map((x) => x.id)).size).toBe(2);
+  for (const hidden of [{ borrowed: {} as never }, { replayAt: AT }]) {
+    expect(soon({ ...both, ...hidden })).toEqual([]);
+    expect(asked({ ...both, ...hidden }, text, false)!.lines).toEqual([]);
+  }
+  act(() => orders.set({ is: 'old', at: AT, value: [row] }));
+  expect(document.body.textContent).toContain('Spread orders are being checked');
+  expect(document.body.textContent).not.toContain('0.75 left');
+  expect(soon(plug)[0]?.name).toContain('Last read · Buy BTC spread');
+  act(() => orders.set(UNREAD));
+  expect(document.body.textContent).toContain('Spread orders couldn’t be read');
+  expect(soon(plug)[0]?.name).toContain('Spread orders couldn’t be read');
 });

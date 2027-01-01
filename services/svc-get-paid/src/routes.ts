@@ -8,6 +8,7 @@ import type { App } from './app.js';
 import type { Doorman } from './doorman.js';
 import type { Example } from './example.js';
 import * as backs from './backs.js';
+import { bookOf } from './book.js';
 import * as address from './address.js';
 import * as buys from './buys.js';
 import * as cards from './cards.js';
@@ -77,6 +78,7 @@ export function registerRoutes(
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
   serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
   serve(call.SALE_READ, ({ req, params }) => offers.readSale(app, who(req.headers), codeOf(params)));
+  serve(call.BOOK_READ, ({ req, params }) => bookOf(app, who(req.headers).id, params));
   serve(call.MOVED_READ, ({ req }) => movedOf(app, who(req.headers).id));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));

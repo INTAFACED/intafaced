@@ -4,7 +4,7 @@ import { noLess, usd } from '../../base/cents';
 import { cmp, mul } from '../../base/dec';
 import { NOT_YET, still } from '../../base/known';
 import { useLive, usePart } from '../../base/use-live';
-import { FIRST_SPREAD, ownTwaps } from '../../base/spread';
+import { FIRST_SPREAD, ownSpreads, ownTwaps } from '../../base/spread';
 import { later } from './later';
 // With the checkbox, not with the settings behind it: before the tick its words stood against the box.
 import '../../base/spread-field.css';
@@ -46,8 +46,7 @@ export function SpreadField({ slips = null, ...props }: ComponentProps<View['Spr
 const Rows = later<ComponentProps<View['Rows']>>(() => screen().then((m) => m.Rows));
 
 export function useSpreads(plug: Plug) {
-  const available = plug.replayAt === undefined && !plug.borrowed ? plug.spreads : undefined;
-  return useLive(available?.orders ?? NOT_YET);
+  return useLive(ownSpreads(plug) ?? NOT_YET);
 }
 const NOTHING_RUNS = still<readonly OverTime[]>({ is: 'known', value: [], at: 0 });
 /**

@@ -1,6 +1,7 @@
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import { z } from 'zod';
 import {
+  bookSchema,
   addressSchema,
   amountSchema,
   backSchema,
@@ -233,6 +234,17 @@ export const SALE_READ = defineProcedure({
   access: signedIn,
   refusals: { ...WHO, ...NOT_FOUND },
   output: saleSchema,
+});
+/** Every payment that came and every refund that went between two moments, in Unix seconds; the second one isn't in it any more. */
+export const BOOK_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.book.read',
+  method: 'GET',
+  path: '/v1/book/:from/:to',
+  params: z.object({ from: z.string(), to: z.string() }),
+  access: signedIn,
+  refusals: { ...WHO, ...INPUT },
+  output: bookSchema,
 });
 /** What their newest transactions were, sold and bought, however long ago. */
 export const MOVED_READ = defineProcedure({
