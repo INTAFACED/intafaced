@@ -11,7 +11,7 @@ import { paydayTo } from '../../../base/payday-bills.ts';
 import type { Dec } from '../../../plug.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { figureOf, leftOver, moneyOf, readyOf, type Told, type UnderWay } from './first.ts';
-import { underWay, useFollowed, useWalletFee } from './on-its-way.tsx';
+import { useFollowed, useUnderWay, useWalletFee } from './on-its-way.tsx';
 import './payday.css';
 
 const ReadyNow = lazy(() => import('./ready.tsx').then((m) => ({ default: m.ReadyNow })));
@@ -86,21 +86,14 @@ function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   const current = useLive(from);
   const plug = usePlug();
   const halted = useKnown(plug.person?.standing)?.is === 'frozen';
-  const followed = useFollowed();
+  const going = useUnderWay(current.is === 'known' ? readyOf(current.value).move?.moveKey : undefined);
   const spending = useLive(plug.spend?.now ?? NOT_YET);
   const trading = useLive(plug.spend?.trading ?? NOT_YET);
   const fee = useWalletFee();
   const money = current.is === 'known' ? moneyOf(current.value, spending, trading, halted, fee) : undefined;
   const left = money && current.is === 'known' ? leftOver(money, current.value.bills) : undefined;
   const now = Date.now();
-  const line = paydayLine(
-    current,
-    now,
-    left,
-    halted,
-    underWay(followed, current.is === 'known' ? readyOf(current.value).move?.moveKey : undefined),
-    money?.to === 'wallet' ? money.fromPayday : undefined,
-  );
+  const line = paydayLine(current, now, left, halted, going, money?.to === 'wallet' ? money.fromPayday : undefined);
   return <span>{useCovered(line)} ›</span>;
 }
 

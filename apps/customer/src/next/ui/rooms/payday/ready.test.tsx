@@ -141,6 +141,10 @@ it('follows it on its way instead of asking for it again, and leads on to paying
   await draws({ moves: [on('moving', null)] });
   expect(el.textContent).toContain('On its way to your wallet');
   expect(el.textContent).not.toContain('is ready');
+  // Catches: a payday that has landed offered a second time, while the bank still has it on its plan.
+  await draws({ moves: [on('arrived', Date.now())] });
+  expect(el.textContent).not.toContain('is ready');
+  expect(buttons()).toEqual(['Pay']);
   await draws({ moves: [on('arrived', Date.now())], of: { ...plan, moves: [] } });
   expect(el.textContent).toContain('In your wallet now');
   expect(buttons()).toEqual(['Pay']);

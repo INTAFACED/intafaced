@@ -12,7 +12,7 @@ import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
 import { booked } from '../../columns/cents.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { dayOf, readyOf } from './first.ts';
-import { OnItsWay, underWay, useFollowed, useWalletFee } from './on-its-way.tsx';
+import { OnItsWay, useFollowed, useUnderWay, useWalletFee } from './on-its-way.tsx';
 import './history.css';
 import './ready.css';
 
@@ -35,7 +35,7 @@ export function ReadyNow({ plan, children }: { plan: PaydayPlan; children?: Reac
     spend = paydayLimit(plug),
     followed = useFollowed(),
     { move, may } = readyOf(plan),
-    going = underWay(followed, move?.moveKey);
+    going = useUnderWay(move?.moveKey);
   return (
     <>
       <OnItsWay of={followed} />

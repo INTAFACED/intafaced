@@ -17,9 +17,14 @@ const TITLE: Partial<Record<Move['state'], string>> = {
 const INTO_WALLET: typeof TITLE = { ...TITLE, moving: 'On its way to your wallet', arrived: 'In your wallet now' };
 const titleOf = (m: Move): string =>
   m.unread ? 'Being checked' : ((m.to.where === 'wallet' ? INTO_WALLET : TITLE)[m.state] ?? 'Not moved');
-/** This week's payday, when it got its yes and isn't there yet: for every line that would otherwise ask for that yes again. */
-export function underWay(moves: readonly Move[] | null, week: string | undefined): UnderWay | undefined {
-  const m = moves?.find((one) => one.endedAt === null && one.payday === week);
+/**
+ * This week's payday, when it got its yes: for every line that would otherwise ask for that yes again. Also once it's there, because the bank takes it off
+ * the plan up to a minute later.
+ */
+export function useUnderWay(week: string | undefined): UnderWay | undefined {
+  const m = useKnown(usePlug().money?.moves)?.find(
+    (one) => one.payday !== undefined && one.payday === week && (one.endedAt === null || one.state === 'arrived'),
+  );
   return m && { sum: m.arrives ?? m.amount, words: titleOf(m) };
 }
 

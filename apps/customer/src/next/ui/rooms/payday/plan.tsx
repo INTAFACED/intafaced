@@ -11,7 +11,7 @@ import type { BillEstimate, DueBill, PaydayEdit, PaydayPlan } from '../../../plu
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
-import { OnItsWay, underWay, useFollowed, useWalletFee } from './on-its-way.tsx';
+import { OnItsWay, useFollowed, useUnderWay, useWalletFee } from './on-its-way.tsx';
 import { ReadyNow } from './ready.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
@@ -105,7 +105,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const followed = useFollowed();
-  const going = underWay(followed, pending?.moveKey);
+  const going = useUnderWay(pending?.moveKey);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
   const canReserve =
     name.trim() !== '' &&
