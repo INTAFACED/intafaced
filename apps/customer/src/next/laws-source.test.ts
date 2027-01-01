@@ -4881,15 +4881,16 @@ ui/columns/can.ts
   =out → from | to
   =payers → to | most ×3 | from
   =placesOf → from ×2 | to
+  =placesWith → amount
   =sells → amount
   =sendable → to
   =stay → amount
-  =walletSells → have
   =ways → off.closed
   You can use # → free
   Your wallet needs # → lacks
   leads() some#0 → to ×3 | from ×3
   unreadHere() unreadOf#0 → value
+  walletHas() → value
 ui/columns/cents.ts
   .closed → closed
   .fees → fees
@@ -5123,7 +5124,7 @@ ui/columns/home.tsx
   Your idea’s # ## .brings → neg#0:stop.loss | neg#0:stop
   Your idea’s # ## .near → stop
   shareText() tenthsText#2 → whole
-  soon() known#0 → waits
+  soon() someRead#0 → waits
   soon() sort#0 → near ×2
   split() → add#0:asset | value | cents
   stop → stop
@@ -5295,12 +5296,13 @@ ui/columns/money.tsx
   =why → deposits | withdrawals | trading | funding | fees
   You can send up to # from your trading accoun → most
   You have now → now.all
-  Your coins → ahead ×3 | ahead.change | ahead.byIdeas
-  Your trades, exits inside → ahead ×2
+  Your coins → ahead ×4 | ahead.change | ahead.byIdeas
+  Your trades and ideas, exits inside Your trades, exits insid → ahead ×3 | ahead.byIdeas
   a=Dollars → amount
   b=<Fact → end | amount
   b=<Part → amount
   b=<Row → value ×2 | amount | result
+  b=Can be paid by name now, free → amount
   b=Dollars → most ×2
   c=Dollars → change24h
   className=<span → change24h | result
@@ -5360,6 +5362,9 @@ ui/columns/outcome.ts
 ui/columns/outside.ts
   =crossing → add#0:effect | add#1:fee
   useOutside() map#0 → amount
+ui/columns/ready-here.tsx
+  =drop → waits
+  =here → waits
 ui/columns/record.tsx
   # of → many·8 | sub#0:size | sub#1:size
   # to → from
@@ -5403,6 +5408,8 @@ ui/columns/record.tsx
 ui/columns/rest.tsx
   =coming → value
   =gaps → value
+ui/columns/scan-here.tsx
+  Your scan “ ” found it at . → plain#0:no
 ui/columns/sell.tsx
   Dollars in your wallet → dollars
   Fee inside it → fee
@@ -5492,7 +5499,7 @@ ui/columns/taken.ts
   .stopAt → stop.price | stop
   =draft → shared
   =goal → trigger
-  =link → shared ×2
+  =link → shared
   =mark → mark
   =offOf → round·3·half-up | sub#0:div·half-up | div#0:price | div#1:entry
   =out → shared
@@ -5503,18 +5510,18 @@ ui/columns/taken.ts
   =useCame → shared
   =waits → toStep#0:entry | toStep#1:entry
   takenIn() known#0 → shared
-  useArrives() useEffect#0 → shared
   useTakenIn() useLive#0 → shared
 ui/columns/times.tsx
   () Number#0 → profit | entry
   () cash#0 → where
   () coinsThere#0 → now.each
   () coinsThere#1 → ahead
+  () comesTo#1 → ahead
   () many#0 → asset
   () moveWord#0 → move
-  () once#1 → max·0 | ahead ×2
+  () once#1 → max·0
   () set#1 → many
-  () toPixel#0 → mul·half-up | mul#0:div·half-up | div#0:value | div#1:amount | add#1:toFixed·12 | add#1:move | cash | size
+  () toPixel#0 → mul·half-up | mul#0:div·half-up | div#0:value | div#1:amount | add#1:toFixed·12 | add#1:move | size
   () → add#0:worth | add#0:f | engine.added | engine.ahead | ahead.change | ahead ×2 | min·1 | worth | value | move
   .added → add#0:deposits ×2 | add#1:withdrawals ×2
   .many → size
@@ -5553,6 +5560,7 @@ ui/columns/times.tsx
   =was → many | worth
   Not known → dollars·0 | c | pct·1
   Stretch() size#0 → current
+  comesTo() toPixel#0 → cash
   leftFor() → max·0 | max#1:left
   onPointerMove=The time, or a move of every price → moved
 ui/columns/to-entry.tsx
@@ -8382,7 +8390,6 @@ ui/glass/hero-ink.ts
 ui/glass/hero.tsx
    your trading account Value of your copy Everything you have → figure
   # fills~~~ → price
-  .amount → abs#0:amount | amount
   .change → change | move
   .move → min#0:REACH | price | move
   .v → result
@@ -8772,12 +8779,15 @@ ui/glass/money-picture.tsx
   Held() cash#0 → amount ×2
   Held() map#0 → many·5
   Move $# from your wallet to spending# → x
+  On ## → value
   One coin# coins# . Only dollars can leave → amount
   Send to # → address
   Vessel() cash#0 → value
+  You can pay it by name, free → amount ×2
   amount=<Held → amount
   aside=<Vessel → amount ×2
   size=<Coin → size ×2
+  title=<p → needs
   …What lies here can’t be read right now. It is still yours: o → needs
   …in 24h → made
   …nothing yet once# times# , ## → address
@@ -8808,10 +8818,11 @@ ui/glass/money-routes.tsx
   =takes → takes
   =tell → says
   =there → move
-  =to → to ×2
+  =to → to ×3
   =waits → needs ×2
   Sending from # → from
   Words() costs#0 → road
+  Words() costs#1 → byName
   Words() secs#0 → takes
   costs # → fee
   d=<path → to
@@ -8823,21 +8834,30 @@ ui/glass/money-routes.tsx
   takes=<Line → takes
   to # → to
 ui/glass/money.tsx
+  # can leave now, → amount
+  # of it can be paid by nam → kept.left | amount
   # of it can leave now → amount
+  # of it can move between y → amount
   .amount → amount
   .flexGrow → amount
   .leaves → mayLeave | amount
+  .mayLeave → amount
+  .paying → amount ×2
   =m → to
-  =says → leaves
+  =says → leaves ×2
   =share → amount
   =tenths → amount
   =total → add#0:n | add#1:amount
   =waits → needs
   =worth → mayLeave
   Everything you have → amount
+  Paid by name .amount → part
   Total() cash#0 → everything
+  You can pay it to somebody by name. # → needs
+  can leave now, # more by name → amount
   onClick=<button → to
   useSlices() filter#0 → value
+  useSlices() takeOff#0 → amount
   useSlices() toPixel#0 → amount
   …not counted , → amount
 ui/glass/palette.tsx
@@ -8905,13 +8925,15 @@ ui/glass/since.ts
   .trades → sub#0:made | sub#1:coins
   .unread → value ×2
   =away → daily.away
-  =cents → round·2·half-up | round#0:v
   =checking → everything
   =coins → made | nearest#0:coins
   =each → abs#0:made ×2 | each
   =had → had
   =is → value
   =isBlank → from | value
+  =isIn → by | nearest#0:exact
+  =made → nearest#0:exact
+  =out → value
   =own → value | each
   =sum → add#0:a | add#1:b
   becameOf() → by
@@ -9571,6 +9593,7 @@ ui/glass/sums.tsx
   =at → price
   =bare → value
   =before → add#0:n | add#1:amount
+  =byIdeas → round·0·half-up | round#0:byIdeas
   =coins → sub#0:all | sub#1:trades | sub#1:byIdeas
   =leverage → leverage ×2
   =rest → from | neg#0:amount
@@ -9585,11 +9608,13 @@ ui/glass/sums.tsx
   Fee → fee ×2
   It brings → earns.amount
   Leaves → amount
+  Limit price → price
   MoneySum() → plain#0:problem | plain#0:words
   Price now → many·6 | price
   Size → many·5 | size
-  Takes about → takes
   Take profit # → at
+  Takes about → takes
+  Trigger price → waitsFor
   Whole trade, stopped → whole
   Worth → value
   You get → arrives | gets
@@ -9597,11 +9622,14 @@ ui/glass/sums.tsx
   You sell → many·5 | amount
   Your price Price now → price
   at # → price ×2
+  at target # → at
   bare=<Makes → bare.stop | bare ×2 | bare.target
   moveOf() → abs#0:n
+  name=# # at target ### , from now → many·5 | size
   name=<Pair → at ×2 | price | reach ×2 | reach.price | limit.price | limit
   name=Take profit ## → at
-  of=<Makes → makes ×2
+  of=<Makes → makes ×3
+  t=# # at target ### , from now → makes
   t=<Pair → makes | bare.stop | bare | near | reach.makes | reach | limit.makes | limit
   t=It brings → earns.amount
   t=Take profit ## → makes | bare.target | bare
@@ -9622,6 +9650,8 @@ ui/glass/tiles.tsx
   Chart unavailable Waiting for history → price
   Ten() cash#0 → v
   choose() toPixel#0 → volume ×3
+  data-least=<b → least
+  least=<Fits → least
   many=<Waits → many
   …Chart unavailable Waiting for history → change
 ui/glass/tone.ts
@@ -9968,6 +9998,7 @@ ui/pay/all-between.ts
   usePayForm() useState#0 → amount
 ui/pay/between.tsx
   .flexGrow → amount
+  =shown → needs ×2 | cut | done
   was @# → was
 ui/pay/form.ts
   # each → same
@@ -10006,6 +10037,9 @@ ui/pay/glass.tsx
   …For → x.amount
   …Your wallet asks times, once for each payment. → waits | most
   …of # is in# They ask for this → got | amount
+ui/pay/here.ts
+  useAsksMe() filter#0 → cut
+  useAsksMe() useSomeRead#0 → elsewhere
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/phone.tsx
@@ -11741,6 +11775,10 @@ ui/rooms/shop/shop.tsx
   onChange=<input → target.value ×3 | target ×3
   onChange=Amount in rupiah → target.value | target
   received# given back# cancelled not paid yet → by
+ui/rooms/things.ts
+  =goes → more.goes
+  useThings() useLive#0 → protected.here
+  useThings() → add#0:under | add#1:name | add#2:title ×2 | add#3:sign | add#1:id | add#5:go | add#2:FOLLOW_TITLE | add#2:REPLAY_TITLE | add#2:RECORDED_TITLE
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -12073,6 +12111,20 @@ ui/you/kept/rescue.tsx
   …nothing leaves → waits
   …signed not yet → address
   …yours → inside
+ui/you/kept/send-in.tsx
+  =isSafe → inside
+  =much → most
+  =ready → agreed
+  =send → move
+  =way → from | to
+  How much, # in your wallet → most
+  The network takes about # → gas.amount
+  You can fill your wallet up to $ → upTo
+  onChange=<input → target
+  onChange=How much to send in → target.value | target
+  upTo=<Fill → walletFill
+  your account → address
+  …from your wallet into → preview.arrives
 ui/you/kept/which.tsx
   =comesHere → next.by
   =friendsBring → next.by
@@ -12388,7 +12440,7 @@ ui/columns/all-ends.tsx → 1 | 2
 ui/columns/alone.ts → 7 | 3
 ui/columns/asks-trading.tsx → 0 | 1
 ui/columns/below.tsx → 4 | 2
-ui/columns/can.ts → 0 | 5
+ui/columns/can.ts → 10 | 14
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
 ui/columns/closed-list.ts → 2 | 1
@@ -12411,7 +12463,7 @@ ui/columns/made.ts → 2 | 0
 ui/columns/margin.ts → 0 | 1
 ui/columns/mine.tsx → 3 | 1
 ui/columns/money-asked.ts → 0 | 2
-ui/columns/money.tsx → 5 | 11
+ui/columns/money.tsx → 5 | 12
 ui/columns/nearest.ts → 1 | 0
 ui/columns/no-stop.ts → 0 | 2
 ui/columns/one-line.ts → 6 | 2
@@ -12549,9 +12601,9 @@ ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
 ui/glass/money-form.tsx → 2 | 18
 ui/glass/money-lately.tsx → 0 | 4
-ui/glass/money-picture.tsx → 0 | 9
+ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 1
-ui/glass/money.tsx → 15 | 5
+ui/glass/money.tsx → 16 | 5
 ui/glass/palette.tsx → 0 | 8
 ui/glass/parts.tsx → 5 | 5
 ui/glass/reach.ts → 1 | 4
@@ -12567,7 +12619,7 @@ ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
 ui/glass/stage-told.ts → 76 | 98
 ui/glass/stage.tsx → 1 | 4
-ui/glass/sums.tsx → 5 | 5
+ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
 ui/glass/way-back.ts → 5 | 0
 ui/glass/would.ts → 4 | 0
@@ -12683,6 +12735,7 @@ ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
 ui/you/kept/rescue.tsx → 8 | 4
+ui/you/kept/send-in.tsx → 0 | 1
 ui/you/kept/which.tsx → 4 | 0
 ui/you/left.ts → 25 | 10
 ui/you/letters.tsx → 4 | 2

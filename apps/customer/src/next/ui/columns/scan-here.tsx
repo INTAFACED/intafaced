@@ -2,14 +2,14 @@
 import { useState, type JSX } from 'react';
 import type { MarketId } from '../../plug.ts';
 import type { WatchedScan } from '../../plug/scans.ts';
-import { Sign, plain, useKnown, usePlug } from './kit.tsx';
+import { Sign, plain, useKnown, usePlug, useSomeRead } from './kit.tsx';
 import { timeWords } from './locale.ts';
 import './ready-here.css';
 
 /** After a day nobody asks any more why it was told. */
 const TOLD_FOR_MS = 86_400_000;
 export function ScanHere({ markets }: { markets: readonly MarketId[] }): JSX.Element {
-  const here = (useKnown(usePlug().scanAlerts) ?? []).filter(
+  const here = useSomeRead(usePlug().scanAlerts).filter(
     ({ rang, paused }) => rang && !paused && Date.now() - rang.at < TOLD_FOR_MS && rang.markets.some((one) => markets.includes(one)),
   );
   return (

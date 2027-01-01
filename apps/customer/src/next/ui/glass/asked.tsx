@@ -2,6 +2,7 @@
  * A question typed into the one line, answered from the person's own account: "why am i down", "what did i pay in fees this month", "how far to
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
+import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -357,7 +358,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     rows = known(plug.daily?.board?.read())?.rows,
     all = known(plug.daily?.assets?.read()) ?? [];
   if (!rows) return null;
-  const mine = /\b(mine|own|my)\b/i.test(t) ? new Set((known(plug.holdings.read()) ?? []).map((h) => h.asset)) : null,
+  const mine = /\b(mine|own|my)\b/i.test(t) ? new Set(someRead(plug.holdings.read()).map((h) => h.asset)) : null,
     /** With a place unread, one of theirs that did more could lie there. */ part = !!mine && unreadHere(plug).length > 0,
     span = /\bmonth\b/i.test(t) ? 'month' : /\bweek\b/i.test(t) ? 'week' : 'day',
     only = /\b(coins?|crypto\w*|tokens?)\b/i.test(t)

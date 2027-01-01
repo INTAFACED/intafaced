@@ -32,6 +32,7 @@ import {
   useStep,
   when,
   type Step,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
@@ -519,7 +520,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     v = d ? money.preview(d) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
     ok = !!d && bad?.weight !== 'stops' && !way?.off,
-    places = useKnown(money.places) ?? [],
+    places = useSomeRead(money.places),
     m = useMarket(v?.risk?.market),
     frozen = useFrozen(plug),
     safeOn = oneLineOn() && Boolean(plug.safeMoney);
