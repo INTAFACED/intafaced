@@ -38,6 +38,7 @@ import {
   val,
 } from './rows.ts';
 import { answered } from './words.ts';
+import { openReview } from '../warm-review.ts';
 import { closeBy } from './close-by.ts';
 import { lacking } from './over-time.ts';
 import { asksHeld } from './which.ts';
@@ -999,7 +1000,7 @@ export class Command {
         review: 'refused' in r ? { ...v, state: 'refused', words: r.words } : { ...v, state: 'ready', reviewed: r, words: r.words },
       });
     };
-    this.plug.review(draft).then(got, () => got({ refused: 'failed', words: 'This can’t be checked right now. Nothing was sent.' }));
+    openReview(this.plug, draft).then(got, () => got({ refused: 'failed', words: 'This can’t be checked right now. Nothing was sent.' }));
   }
   /** The review stands on the screen since this moment. The hook says it, after the picture was painted. */
   drawn(id: string): void {

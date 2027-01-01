@@ -572,7 +572,7 @@ export const isDone = (run: Pick<AloneRun, 'state' | 'closing' | 'leaving'>): bo
 /** When it looks at the price for the first time: as the next candle closes after it began. Until then nothing can happen, and the page says so. */
 export const firstLook = (began: Time, candleMs: number): Time => (Math.floor(began / candleMs) + 1) * candleMs;
 /**
- * How the headline of one begins that made or lost something, and its colour. `closed`: how many trades it closed, and null while that isn't read. A gain is
+ * How the headline of one begins that made or lost something, and its colour. `total`: as it is written beside it (`madeCents`). `closed`: how many trades it closed, and null while that isn't read. A gain is
  * green only once there are enough of them, and until then the doubt comes first. A loss is red from its first dollar.
  */
 export function madeOf(total: Dec, closed: number | null, isOver: boolean): { readonly tone: '' | 'up' | 'down'; readonly begins: string } {
@@ -832,13 +832,6 @@ export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonl
     closes: left.some((one) => one.kind === 'strategy'),
   };
 }
-/**
- * What an idea made, in the whole cents that are written: cut toward less, as the money it brings back is. So a loss never reads smaller than it is, and
- * what it got, what it made and what comes back always add up.
- */
-
-export const madeZero = (of: Dec): boolean => isZero(noBetter(of));
-
 /** The line of a trade that the exchange closed by force. What it covered or kept is in what the trade made, and no price explains it. */
 export const forcedWords = (settled: Dec): string =>
   sign(settled) > 0

@@ -118,6 +118,8 @@ export interface Past {
   readonly unlisted?: readonly Unseen[];
   /** When the wallet paid a network fee that nobody can say. It is in no sum here, so each moment before it is too low by that fee. Left out: never. */
   readonly feesUnsaid?: readonly Time[];
+  /** What came in or went out in a coin whose price at that moment isn't final yet, so its worth still moves. Only on paper. Left out: none. */
+  readonly estimated?: readonly { readonly at: Time; readonly way: 'in' | 'out' }[];
 }
 const SMALL = dec('1')!;
 export const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };

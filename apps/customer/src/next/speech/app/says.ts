@@ -86,7 +86,10 @@ export interface Said {
   (text: string): string;
   /** Like it, and null where a word of it isn't on the list. */
   whole(text: string): string | null;
-  /** A word that means something else on a button: "Ask" beside "Pay" asks somebody for money, and in an order book it is a price. */
+  /**
+   * A word that means something else on a button: "Ask" beside "Pay" asks somebody for money, and in an order book it is a price.
+   * Where such a word stands in an element inside the button, that element says so with `data-verb`.
+   */
   press(text: string): string | null;
   /** For what is written past React: what was said already is left alone. */
   late(text: string): string;
@@ -378,7 +381,8 @@ export function propsSaid(type: unknown, props: Record<string, unknown>, said: S
   // A choice without a value has its text as its value: what the app is told stays what it was.
   if (type === 'option' && props.value === undefined && (typeof children === 'string' || Array.isArray(children)))
     put('value', Array.isArray(children) ? children.filter((it) => it !== null && typeof it !== 'boolean').join('') : children);
-  if (typeof children === 'string') put('children', (type === 'button' ? said.press(children) : null) ?? said(children));
+  if (typeof children === 'string')
+    put('children', (type === 'button' || props['data-verb'] ? said.press(children) : null) ?? said(children));
   else if (Array.isArray(children)) {
     // Words that were handed on by a component stand among the others as a list of their own.
     const inner = children.map((it) => (Array.isArray(it) ? same(it, childrenSaid(it, said)) : it));

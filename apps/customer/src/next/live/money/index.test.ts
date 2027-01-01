@@ -4907,6 +4907,34 @@ describe('protected money', () => {
     expect(value<{ v: number }[]>(worth('1W', 'everything')).map((one) => one.v)).toEqual([207, 1207, 1220.5]);
   });
 
+  // Catches: "Everything you have" too high by the whole amount, for as long as the exchange takes, on a page that was opened after money from trading had
+  // arrived there. What went in from their own wallet is no answer to it, and where no account can tell, the sum leaves it out and says so.
+  it.each([
+    ['there, and the account lists it', '549', [{}], '1549', 0],
+    ['not there yet', '50', [], '1549', 1],
+    ['not there yet, and as much came from the wallet', '549', [{ from: '0xANN' }], '2048', 1],
+    ['there, and nobody can read what came in', '549', null, '1549', 0],
+  ] as const)('counts what trading pays straight into it once: %s', async (_, holds, came, total, flying) => {
+    const readNow = (value: unknown) => ({ ...ok(value), at: Date.now() });
+    account('0xann', 'ann', '1000');
+    w.answers.set('b:0xann', readNow([{ asset: 'USDC', free: '1000', locked: '0', total: '1000' }]));
+    const [now, asked] = [Date.now(), Date.now() - 40_000];
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.answers.set('wallet', readNow({ block: '20', rows: [], unread: [] }));
+    w.answers.set('passage', readNow({ network: 'Test', chainId: 84532, from: 1, whole: 20, coins: null, costs: [], rows: [] }));
+    const fees = { fee: { known: true, value: '0' }, networkFee: { known: true, value: '1' } };
+    const row = { nonce: '7', asset: 'USDC', amount: '500', destination: SAFE, status: 'pending', askedAt: new Date(asked).toISOString() };
+    w.answers.set('next-withdrawals:0xann', readNow([{ ...row, ...fees }]));
+    const paidIn = { asset: 'USDC', amount: '499', from: '0xbridge', at: now - 20_000, tx: '0xin', block: 12 };
+    const list = came && { came: { since: now - 500_000, assets: ['USDC'], all: came.map((one) => ({ ...paidIn, ...one })) } };
+    await joins(says(kept({ chainId: 84532, block: 20, ...list }, holds)));
+    const money = await load('./index');
+    onTestFinished(money.ownAccount.watch(() => undefined));
+    expect(value<{ everything: string }>(money.ownAccount).everything).toBe(total);
+    expect(value<{ onItsWay?: true }[]>(money.holdings).filter((one) => one.onItsWay)).toHaveLength(flying);
+  });
+
   // Catches: a withdrawal straight to it as money that left, the coins for its key's fees as a payment to somebody, and a list that calls the address a
   // stranger's until its engine answers.
   it('knows its address and its main key wherever something goes to them', async () => {
@@ -5544,6 +5572,52 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(value(money.gaps)).toEqual([]);
     is.set({ missing: 'unread', why: '' });
     expect(value(money.gaps)).toMatchObject([{ id: 'orders', why: 'It was empty at the last check.' }]);
+  });
+  // Catches: "Came in" told as a fact at +$28,022.39, then .33, .26 and .07, while nothing was pressed (beta, 1 Jan 2027, #22804): what an ETH cost when it
+  // came is counted on the way through that day's candle, whose last price moves until the day is over.
+  it('calls what came in an estimate while the candle of that day still forms, and a fact once it has ended', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      const at = Date.parse('2026-12-24T06:30:00Z');
+      const ESTIMATE = 'Came in is an estimate until today’s prices are final.';
+      /** What the month says at `now`, when an ETH has gone from 2000 to `last` on the 24th. */
+      const read = async (now: string, last: string, asset = 'ETH') => {
+        vi.setSystemTime(Date.parse(now));
+        reload();
+        w.readings.clear();
+        account('0xann', 'ann', '1000');
+        history('0xann');
+        const line = (value: string) => ({ known: true, value: ['2026-12-24T06:23:00.000Z', now].map((one) => ({ at: one, value })) });
+        const record = ok({ pnl: line('0'), accountValue: line('1000') });
+        for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+        const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '1000', arrivedAt: '2026-12-24T06:00:00.000Z' };
+        w.answers.set('next-arrivals:0xann', ok([came]));
+        w.answers.set('wallet', ok({ rows: [], unread: [] }));
+        w.answers.set('months', ok({ opening: { at: '2026-12-24T06:23:00.000Z', value: '1000', made: '0', prices: [] }, months: [] }));
+        w.tickers = { 'ETH-USDC': { mark: last, last, changePct: '0', change24h: '0' } };
+        alwaysAt('ETH-USDC', '2000');
+        const days = w.answers.get('next-past:ETH-USDC 1d') as { data: { value: Row[] } };
+        for (const one of days.data.value)
+          if (one['openAt'] === '2026-12-24T00:00:00.000Z') Object.assign(one, { closePrice: last, highPrice: last });
+        const told = { value: { list: [], more: false, given: [{ asset, amount: '5', at }] }, at: 1 };
+        await orders(desk({ have: { [asset]: '5' }, fuel: '0' }), undefined, told);
+        const [month] = value<Row[]>((await openStatements()).moneyWith().statements);
+        return [month!['in'], String(month!['note'] ?? '').includes(ESTIMATE)];
+      };
+      // 6.5 of the 12 hours that were read, and then of 13: the same arrival at another price
+      const [noon, later] = [await read('2026-12-24T12:00:00.000Z', '2012'), await read('2026-12-24T13:00:00.000Z', '2012')];
+      expect([noon, later]).toEqual([
+        ['10032.5', true],
+        ['10030', true],
+      ]);
+      // the day is over: 6.5 of 24 hours, now and for good
+      for (const now of ['2026-12-25T00:30:00.000Z', '2026-12-25T12:00:00.000Z'])
+        expect(await read(now, '2012')).toEqual(['10016.25', false]);
+      // dollars are worth what they are
+      expect(await read('2026-12-24T12:00:00.000Z', '2012', 'USDC')).toEqual(['5', false]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   // Catches: "Correction +$19,616.72 … is of the time before 1 Jan, 06:23 UTC and was found only later", about money that somebody had put into the wallet
   // for orders minutes after that (beta, 1 Jan 2027, #21959).

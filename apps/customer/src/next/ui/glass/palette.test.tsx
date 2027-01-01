@@ -145,6 +145,22 @@ test('letters typed before the answers are here stay in the field, in their orde
   expect(lines()).toEqual(['BTCX']);
 });
 
+// Catches: the security page's own title answered on Home with what a trade could lose, or with an account that isn't read yet.
+test.each(['what protects my money', 'What protects my money?'])(
+  '"%s" opens the security page, before the account is read',
+  async (words) => {
+    const opens = vi.fn();
+    vi.stubGlobal('open', opens);
+    await comes();
+    type(words);
+    await passes(1000);
+    expect(lines()[0]).toBe('What protects my money');
+    key('Enter');
+    expect(opens).toHaveBeenCalledWith('/security', '_blank', 'noopener');
+    expect(open).not.toHaveBeenCalled();
+  },
+);
+
 // Catches: "$100 ETH" that arrives as "ETH" because it was typed on Home's first picture, a change in the middle of it that is forgotten, and words kept twice.
 test('what was typed before the page stood is in the line, with the place they write at', async () => {
   leaves();
