@@ -1,15 +1,21 @@
 const W = { timeout: 4000 };
-const say = async (p, n) => print(n, p.url().replace(/^https?:\/\/[^/]+/, ''), (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
-const own = async () => {
-  await t.page.goto(kit.PUBLIC + '/home'); 
-  await t.page.getByRole('button', { name: /^Make a first trade/ }).first().click(W).catch((e) => print('no begin'));
-  await t.page.waitForTimeout(2000); await say(t.page, 'AFTER BEGIN'); await t.snap('l-begin');
-  await t.page.goto(kit.PUBLIC + '/coin/BTC');
-  await t.page.getByRole('button', { name: 'Long', exact: true }).last().click(W).catch(() => print('no Long'));
-  await t.page.waitForTimeout(1500); await t.snap('l-trade');
+const lap = async () => {
+  const p = t.page;
+  await p.goto(kit.PUBLIC + '/coin/BTC');
+  await p.getByRole('button', { name: 'Long', exact: true }).last().click(W);
+  await p.getByRole('button', { name: '$100', exact: true }).first().click(W); await p.waitForTimeout(800);
+  await p.locator('.form button.press').last().click(W); await p.waitForTimeout(2500); await t.snap('l-review-1');
+  const step = p.getByRole('button', { name: /^(Allow|Agree)/ }).last();
+  if (await step.isVisible()) { print('STEP', await step.innerText()); await step.click(W); await p.waitForTimeout(4000); }
+  await t.snap('l-review-2'); print((await p.locator('.side').last().innerText()).replace(/\s+/g, ' '));
 };
-const visitor = async () => {
-  const ctx = await t.page.context().browser().newContext({ viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
-  const v = await ctx.newPage(); await v.goto(kit.PUBLIC + '/'); await v.waitForTimeout(3500); await say(v, 'VISITOR'); await ctx.close();
+const ph = await home('phone');
+const phone = async () => {
+  const p = ph.page;
+  await p.goto(kit.PUBLIC + '/coin/BTC');
+  await p.getByRole('button', { name: 'Long', exact: true }).last().tap(W);
+  await p.getByRole('button', { name: /^\$100/ }).last().tap(W); await p.waitForTimeout(800);
+  await p.getByRole('button', { name: /^Review/ }).last().tap(W); await p.waitForTimeout(2500); await ph.snap('p-review-1');
+  print('PHONE', (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
 };
-await Promise.all([own().catch((e) => print('own', String(e).slice(0, 200))), visitor().catch((e) => print('visitor', String(e).slice(0, 200)))]);
+await Promise.all([lap().catch((e) => print('lap', String(e).slice(0, 300))), phone().catch((e) => print('phone', String(e).slice(0, 300)))]);
