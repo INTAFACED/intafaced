@@ -185,6 +185,14 @@ export class World {
             : say(200, { userId: about, now: frozen, changedAt: since ?? this.thawed.get(about)?.toISOString() ?? null });
         return void Promise.resolve(service === 'svc-personal-pay' && this.freezeAsked?.(about)).then(answer, answer);
       }
+      const [, account] = /^\/internal\/open-account\/([^/]+)$/.exec(req.url ?? '') ?? [];
+      if (account !== undefined) {
+        const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
+        if (!this.secrets.some((one) => verifyServiceHeaders(req.headers, one, signed).service === 'svc-personal-pay'))
+          return void say(401, {});
+        const theirs = [...this.names.values()].find((c) => c.human.id === account);
+        return void (theirs ? say(200, { userId: account, handle: theirs.handle }) : say(404, {}));
+      }
       const me = read({ headers: req.headers }).principal?.userId;
       const card = [...this.names.values()].find((c) => c.human.id === me);
       if (me === undefined || card === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });

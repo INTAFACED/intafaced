@@ -48,6 +48,7 @@ import { problemOf, readAddress } from './check';
 import { accountOf, coinsBy, low, NATIVE, ofUnits, same, smallest, unitsOf, type Mine, type Reads, type Token } from './view';
 import {
   ASKED_ANEW,
+  WENT_IN,
   NO_ALLOWANCE,
   EVERYDAY_OVER,
   toldTo,
@@ -719,7 +720,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (state === 'done') {
       land(one);
       refresh();
-      return one.data === data ? { result: 'done', words: 'This already went through.' } : null;
+      return one.data === data ? { result: 'done', words: WENT_IN.already } : null;
     }
     if (state === 'over') {
       land(one);
@@ -1364,10 +1365,6 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     take: 'The account is yours. Only the settings you just made apply.',
     inherit: 'Claim requested. If the owner doesn’t respond, you can take the account after the notice period.',
   };
-  const ASKED = 'Requested. It takes effect after the waiting period, once you confirm it.';
-  const ANEW =
-    'The earlier request was no longer pending, so a new one was made. It takes effect after the waiting period, once you confirm it.';
-  const UNSEEN = 'It went through, but the result can’t be read right now. Check back in a moment.';
   /**
    * The same call asks for something and, after the wait, does it. Which of the two it was the network says and not the review, because what waited can
    * have been stopped in between, and what is asked for can have waited already.
@@ -1436,7 +1433,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (order.do === 'inherit') return { result: 'done', words: DONE.inherit };
     if (order.do !== 'protect' && TWICE.has(order.do) && (order.do !== 'pay' || order.slowly)) {
       const asked = await askedOnly(s, order.account);
-      if (asked !== false) return heard(asked === null ? UNSEEN : order.do === 'finish' ? ANEW : ASKED);
+      if (asked !== false) return heard(asked === null ? WENT_IN.unseen : order.do === 'finish' ? WENT_IN.anew : WENT_IN.asked);
     }
     return heard(DONE[order.do]);
   }

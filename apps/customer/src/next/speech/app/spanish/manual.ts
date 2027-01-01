@@ -637,8 +637,8 @@ export default {
   'is your own address. Coins and dollars there can be sent to anybody.':
     'es tu propia dirección. Los dólares y monedas que hay ahí se pueden enviar a cualquiera.',
   'pays your card and your bills.': 'paga tu tarjeta y tus facturas.',
-  'earn until you need them. What can come back at once counts as spendable.':
-    'rinden hasta que los necesitas. Lo que puede volver al momento cuenta como gastable.',
+  'earn until you need them. What can come back at once counts as spendable, and pays what your wallet lacks at a shop.':
+    'rinden hasta que los necesitas. Lo que puede volver al momento cuenta como gastable y paga lo que le falta a tu billetera en un comercio.',
   'A place you have never used may not be shown.': 'Un lugar que nunca usaste puede no aparecer.',
   'An example': 'Un ejemplo',
   'Spending, with $50 set aside for a bill': 'Spending, con $50 apartados para una factura',

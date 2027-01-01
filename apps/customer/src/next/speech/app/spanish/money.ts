@@ -1081,7 +1081,7 @@ export default {
   'Save this link to manage or cancel your membership.': 'Guarda este enlace para gestionar o cancelar tu membresía.',
   'Save this link to see your purchase again.': 'Guarda este enlace para volver a ver tu compra.',
   'Save this month': 'Guardar este mes',
-  'Saved. Checking the bank for the latest amounts.': 'Guardado. Comprobando con el banco los últimos importes.',
+  'Saved. Reading the latest amounts.': 'Guardado. Leyendo los últimos importes.',
   'Saved in Downloads.': 'Guardado en Descargas.',
   'Savings balance': 'Saldo de ahorros',
   'Savings is off. No more deposits. Your balance is withdrawn automatically.':
@@ -1408,7 +1408,7 @@ export default {
   'Two steps on this computer': 'Dos pasos en esta computadora',
   'Type the PIN that the shop’s owner gave you. It lasts twelve hours on this phone.':
     'Escribe el PIN que te dio el dueño de la tienda. Vale doce horas en este teléfono.',
-  '{name} on {name2}': '{name} en {name2}',
+  '{coin} on {name}': '{coin} en {name}',
   'Until {n} of {n2} have signed, everything stays as it is. Then nothing leaves for {n3} days, so that there is time to stop somebody who shouldn’t do this.':
     'Hasta que firmen {n} de {n2}, todo queda como está. Después no sale nada durante {n3} días, para que haya tiempo de detener a quien no debería hacer esto.',
   'Up to that much of your {coin} may be taken, and only for orders you confirmed. Takes a network fee.':

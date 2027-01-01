@@ -95,7 +95,7 @@ it('the same form pressed again is the same card, and another form another one',
 // Catches: the wallet's money beside a single-use card, read as what that card can still pay.
 it.each([
   ['English', ENGLISH, 'Limit $12.50 · Closes after this payment', 'Your wallet: $299.00 now, $289.60 after'],
-  ['Spanish', SPANISH, 'Límite US$ 12,50 · Se cierra después de este pago', 'Tu billetera: US$ 299,00 ahora, US$ 289,60 después'],
+  ['Spanish', SPANISH, 'Límite US$ 12,50 · Se cierra con este pago', 'Tu billetera: US$ 299,00 ahora, US$ 289,60 después'],
 ] as const)(
   'at the till a card says its own limit and that it closes, and the balance is the wallet’s: %s',
   async (_, speech, own, wallet) => {

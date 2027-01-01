@@ -482,7 +482,7 @@ export default {
   'worst day {far}': 'peor día {far}',
   'falls 10%': 'cae 10%',
   'rises 10%': 'sube 10%',
-  Enter: 'Entrar',
+  Enter: 'Enter',
   'Filling now': 'Ejecutándose ahora',
   'for a part': 'para una parte',
   'Each line shows what you have today, at the price of then.': 'Cada línea muestra lo que tienes hoy, al precio de entonces.',
