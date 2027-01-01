@@ -1,7 +1,7 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.waitForTimeout(1500);
-await page.getByText('Stop Entry',{exact:true}).first().click();
+const loc = page.getByText('Stop Entry',{exact:true});
+const n = await loc.count(); let done=false;
+for (let i=0;i<n;i++) if (await loc.nth(i).isVisible()) { await loc.nth(i).click(); done=true; break; }
 await page.waitForTimeout(1500);
 const inputs = await page.locator('input').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label')||e.closest('label')?.textContent,e.type,e.value]));
 await t.snap('34-ticket-stop-entry');
-return JSON.stringify(inputs);
+return JSON.stringify({n,done,inputs});
