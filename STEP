@@ -1,5 +1,3 @@
-await bp.goto(new URL('/my/pay', page.url()).href); await until(bp, /Pay to|Pay a shop/); await kit.wait(1200); await bp.getByLabel('Pay to').first().fill(shopCode); print('BEFORE', await until(bp, /Back to you/), (await words(bp)).slice(0, 700)); await kit.wait(500); await b.snap('2-before');
-await hold(bp, /^Hold to pay/); print('PAID', await until(bp, /Paid\s*\d/), (await words(bp)).slice(0, 500)); await kit.wait(500); await b.snap('3-paid');
-await page.goto(new URL('/my/shop/guests', page.url()).href); print('OWNER', await until(page, /New guest ·/), (await words(page)).slice(0, 900)); await kit.wait(500); await t.snap('3-came');
-await page.goto(new URL('/my/shop/book', page.url()).href); print('BOOK', await until(page, /New guest ·/), (await words(page)).slice(0, 700)); await kit.wait(500); await t.snap('4-book');
-await bp.goto(new URL('/my/pay/shop', page.url()).href); await kit.wait(3000); print('AGAIN', /first bill comes back/.test(await words(bp)));
+await kit.clock('2027-01-08T10:00:00Z'); await kit.wait(25000);
+await bp.goto(new URL('/my/pay', page.url()).href); await kit.wait(3000); print('GUEST', (await words(bp)).slice(0, 200));
+await page.goto(new URL('/my/shop/guests', page.url()).href); print('TAKEN', await until(page, /Taken on/, 60), (await words(page)).slice(0, 900)); await kit.wait(500); await t.snap('5-taken');
