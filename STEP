@@ -1,7 +1,4 @@
 const p = await open('phone'), pg = p.page;
-for (let i=0;i<3;i++){ const c = pg.getByRole('button',{name:'Close this page'}).last(); if (await c.count() && await c.isVisible()) { await c.click(); await pg.waitForTimeout(800);} }
-const box = pg.getByRole('combobox',{name:'Search or say what to do'}).first();
-await box.click(); await pg.waitForTimeout(1500); await p.snap('x-how-ph-list');
-const first = (await pg.getByRole('option').allInnerTexts()).slice(0,6);
-await pg.getByRole('option',{name:'How am I trading?'}).click(); await pg.waitForTimeout(3000); await p.snap('x-how-ph');
-return { first, ans: (await pg.locator('body').innerText()).slice(-700) };
+await p.snap('x-how-ph-list');
+await pg.getByRole('button',{name:/^How am I trading\?/}).click(); await pg.waitForTimeout(3000); await p.snap('x-how-ph');
+return (await pg.locator('body').innerText()).slice(-450);
