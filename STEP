@@ -1,6 +1,4 @@
-const W = await import(process.cwd()+'/tooling/life/world.mjs'); S.W = W;
-const P = S.pOwner = W.person(S.owner, 'owner'); await S.net(S.owner,false); await S.owner.page.reload(); await S.wait(6000);
-print('id', !!P.id); for (const r of ['bankPay.home','bankPay.tillSales']) await P.read(r).then(x=>print(r, JSON.stringify(x).slice(0,300)), e=>print(r, e.message));
-print('standing', JSON.stringify(await W.tool('/standing',{owner:P.id})));
-print(JSON.stringify(await W.tool('/set',{owner:P.id,custody:'off'}))); print(JSON.stringify(await W.tool('/standing',{owner:P.id,open:true})));
-await P.read('bankPay.tillSales').then(x=>print('sales', JSON.stringify(x).slice(0,300)), e=>print('sales', e.message));
+const fs=await import('node:fs'); const W=S.W; const {execFileSync:x}=await import('node:child_process');
+const pid=x('pgrep',['-f','svc-bank'],{encoding:'utf8'}).trim().split('\n'); print(pid);
+for (const q of pid) { try { const e=fs.readFileSync('/proc/'+q+'/environ','utf8').split('\0').filter(l=>/^(RAIL|BANK)_/.test(l)).map(l=>l.split('=')[0]); print(q, fs.readFileSync('/proc/'+q+'/cmdline','utf8').slice(0,80), e.join(' ')); } catch {} }
+print(Object.keys(JSON.parse(fs.readFileSync(W.STATE+'/run/processes.json','utf8'))).join(' '));
