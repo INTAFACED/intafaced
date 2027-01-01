@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
-import type { Account, Asked, Offer, Protected, ProtectedOrder, ProtectedReviewed, Request } from '../../../plug/protected.ts';
+import type { Account, Allowance, Asked, Offer, Protected, ProtectedOrder, ProtectedReviewed, Request } from '../../../plug/protected.ts';
 import type { Live, Plug } from '../../../plug.ts';
 import type { Devices } from '../../../plug/person.ts';
 import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
@@ -16,6 +16,7 @@ import { AccountSheet } from '../sheet.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
 import { endsOf, linkHelp, linkTo, proposed, requestOf } from './ends.ts';
+import { orderWords } from './said.ts';
 
 const partial = <T,>(one: Partial<T>): T => one as T,
   is = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 }),
@@ -51,6 +52,7 @@ const account = (more: Partial<Account> = {}): Account =>
     next: null,
     restsUntil: null,
     waiting: [],
+    allowances: [],
     heir: null,
     whole: true,
     ...more,
@@ -284,7 +286,7 @@ it('says to whoever helps that it reaches them only while the app is open', asyn
     address = `0x${'a'.repeat(40)}`,
     offer = is(partial<Offer>({ waits })),
     heir = { who: friends[0]!, from: 0, silence: 60, opens: null },
-    helps = is([{ guardian: true, heir: true, who: { address, name: 'Nora' }, account: account({ address, heir, now: 1 }) }]);
+    helps = is([{ guardian: true, heir: true, may: [], who: { address, name: 'Nora' }, account: account({ address, heir, now: 1 }) }]);
   // Before they say yes and after, and for the heir.
   expect(await show({ helps: is([]), offer }, 'helped', vi.fn(), address)).toContain(closed);
   const helped = await show({ helps, offer }, 'helped');
@@ -325,7 +327,9 @@ it('opens no door while nothing can begin, and says why at each of them', async 
       ),
     helps = (opens: number | null) => {
       const heir = { who: friends[0]!, from: 0, silence: 60, opens };
-      return is([{ guardian: false, heir: true, who: { address: kept, name: 'Nora' }, account: account({ address: kept, heir, now: 9 }) }]);
+      return is([
+        { guardian: false, heir: true, may: [], who: { address: kept, name: 'Nora' }, account: account({ address: kept, heir, now: 9 }) },
+      ]);
     },
     one = (more: Partial<Account> = {}) => some(account({ address: kept, network: 'Base', ...more })),
     open = (name: string) =>
@@ -1069,8 +1073,8 @@ it('says that it is still reading who has signed', async () => {
 });
 describe('whom one helps', () => {
   const address = `0x${'e'.repeat(40)}`,
-    friend = (more: Partial<Account>, as: { guardian: boolean; heir: boolean }) =>
-      is([{ ...as, who: { address, name: 'Nora' }, account: account({ address, ...more }) }]),
+    friend = (more: Partial<Account>, as: { guardian: boolean; heir: boolean; may?: readonly Allowance[] }) =>
+      is([{ may: [], ...as, who: { address, name: 'Nora' }, account: account({ address, ...more }) }]),
     heir = { who: friends[0]!, from: 100, silence: 60, opens: null };
   it('opens from the link of a friend and first asks whose it is', async () => {
     const at = pageAt(visitAt(new URL(linkHelp(address))));
@@ -1234,6 +1238,53 @@ describe('several accounts', () => {
     const said = document.querySelector('.k-order .k-what')?.textContent;
     expect(said).toContain('Nora, 0xbbbb…bbbb');
     expect(said).toContain('Everyday wallet: none');
+  });
+  // Catches: an allowance that somebody confirms without its end or its shops, and one that nobody can find again to end it.
+  it('gives an allowance with every term said before it is signed, and lists it with a way to end it', async () => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'main key',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: null,
+        }),
+      ),
+      shop = { address: `0x${'5'.repeat(40)}`, name: 'Bakery' },
+      until = new Date(2027, 1, 3, 23, 59, 59).getTime(),
+      one: Allowance = { who: shop, asset: 'USDC', aDay: '20', total: '600', left: '20', until, only: [shop] },
+      coins = [partial<Account['coins'][number]>({ asset: 'USDC', aDay: '200', left: '200', caps: [] })],
+      button = (words: string) => [...document.querySelectorAll('button')].find((x) => x.textContent?.includes(words))!,
+      offer = is(partial<Offer>({ waits, dollar: 'USDC' })),
+      open = async (allowances: Account['allowances'], more: Partial<Account> = {}) => {
+        await show({ accounts: all({ key: 'main', allowances, coins, ...more }), review, offer }, 'kept money', vi.fn(), hers);
+        if (!document.querySelector('.k-in')) await act(async () => button('Allowances').click());
+        return document.querySelector('.k-in')!.textContent!;
+      };
+    const listed = await open([one]);
+    expect(listed).toContain('20 USDC a day, 600 USDC left in all, until 3 February 2027. Only to Bakery.');
+    expect(listed).toContain('takes at most $200 a day');
+    await act(async () => button('End it').click());
+    expect(review).toHaveBeenCalledWith({ do: 'end allowance', account: hers, who: shop, asset: 'USDC' });
+    // What ran out takes nothing, and the row says none.
+    await open([one], { now: until + 1 });
+    expect(button('Allowances').textContent).toContain('none');
+    expect(await open(null)).toContain('can’t be read right now');
+    const order: ProtectedOrder = {
+      do: 'allow',
+      account: hers,
+      who: shop,
+      asset: 'USDC',
+      aDay: '20',
+      total: '600',
+      until,
+      only: [friends[0]!],
+    };
+    const words = orderWords(order, null, null);
+    for (const part of ['Bakery 0x5555…5555', '20 USDC a day', '600 USDC in all', '3 February 2027', friends[0]!.name!])
+      expect(words).toContain(part);
+    expect(orderWords({ ...order, only: [] }, null, null)).toContain('To any address');
   });
   // Catches: a thief's change that reads shorter when it is finished than it was when it was asked for: one friend is enough, all of it to one address.
   it.each([

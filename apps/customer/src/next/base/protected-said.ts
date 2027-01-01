@@ -1,6 +1,6 @@
 /** What is said of protected money in one line, by every screen and every refusal: only about an amount that is in there, and which date ends what. */
 import type { Dec } from '../plug.ts';
-import type { Account } from '../plug/protected.ts';
+import type { Account, Allowance } from '../plug/protected.ts';
 import { cmp } from './dec.ts';
 
 /** `sum`: how that screen writes dollars. Without friends somebody who loses the key loses the money, and that is no protection. */
@@ -126,8 +126,12 @@ export function restsWords(
 }
 
 /** Something is in it, and somebody else than its owner's key can take it out now, or soon. That is what the one stop ends on the network. */
-export const toStop = ({ inside, everyday, waiting, next }: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'next'>): boolean =>
-  (inside === null || cmp(inside, '0.01') >= 0) && (everyday !== null || waiting.length > 0 || next?.by === 'main key');
+export const toStop = (one: Pick<Account, 'inside' | 'everyday' | 'waiting' | 'next' | 'allowances' | 'now'>): boolean =>
+  (one.inside === null || cmp(one.inside, '0.01') >= 0) &&
+  (one.everyday !== null || one.waiting.length > 0 || one.next?.by === 'main key' || running(one).length > 0);
+/** The allowances that can still take something, today or later. */
+export const running = ({ allowances, now }: Pick<Account, 'allowances' | 'now'>): readonly Allowance[] =>
+  allowances?.filter((one) => one.until > now && cmp(one.total, '0') > 0) ?? [];
 /** What this device can stop it with: the key that owns it, or the everyday wallet itself. Null: with nothing. `onlySigns`: the wallet here can't send. */
 export function stopsWith(one: Pick<Account, 'key' | 'everydayHere'>, onlySigns: boolean): 'main key' | 'wallet' | null {
   if (one.key === 'main') return 'main key';

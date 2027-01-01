@@ -23,9 +23,10 @@ import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
 import { TellOfIt } from './reach.tsx';
 import { NotMine, Unwarned } from './unwarned.tsx';
-import { CantSend, Friends, NotCovered, NotYet, Square } from './protect.tsx';
+import { CantSend, Chips, Friends, NotCovered, NotYet, Square } from './protect.tsx';
 import { at, claimAgainst, Letters, sum } from './rescue.tsx';
-import { calledOf, deedWords, named, short } from './said.ts';
+import { Allowances, allowanceWords, endOf, LASTS } from './allow.tsx';
+import { calledOf, dayOf, deedWords, named, short } from './said.ts';
 import { SendIn } from './send-in.tsx';
 import { alarmed, comesHere, friendsBring, isEmpty, requestFor, useUnread, Which, type Picked } from './which.tsx';
 
@@ -184,8 +185,16 @@ export function State({ go }: { go: Go }): JSX.Element | null {
     <button type="button" className={`press quiet k-door${worried ? ' alarm' : ''}`} onClick={() => go({ do: 'helped' })}>
       <Mark of={worried ? 'alarm' : 'person'} />
       <span>
-        {helps.some((one) => one.guardian || one.heir) ? 'People you help' : 'Accounts on your list'}
-        <small>{worried ? helpedNow(worried).head : helps.map(({ who }) => named(who)).join(', ')}</small>
+        {helps.some((one) => one.guardian || one.heir)
+          ? `People you help${helps.some((one) => one.may.length) ? ', and your allowance' : ''}`
+          : helps.some((one) => one.may.length)
+            ? 'Your allowance'
+            : 'Accounts on your list'}
+        <small>
+          {worried
+            ? helpedNow(worried).head
+            : helps.map(({ who, may }) => `${named(who)}${may[0] ? `: ${many(may[0].left)} ${may[0].asset} left today` : ''}`).join(', ')}
+        </small>
       </span>
     </button>
   ) : null;
@@ -268,7 +277,7 @@ function Frozen({ account }: { account: Account }): JSX.Element | null {
   );
 }
 
-const PARTS = ['Deposit', 'Withdraw', 'Daily limit', 'Friends', 'Heir', 'Everyday wallet', 'Main key'] as const;
+const PARTS = ['Deposit', 'Withdraw', 'Daily limit', 'Friends', 'Heir', 'Everyday wallet', 'Allowances', 'Main key'] as const;
 export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go: Go }): JSX.Element {
   const part = usePlug().protected,
     offer = useKnown(part?.offer) ?? null,
@@ -295,7 +304,12 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
         ? `${account.need} of ${account.guardians.length} if you lose your key`
         : 'nobody can bring you back',
       Heir: account.heir ? named(account.heir.who) : 'none',
-      'Everyday wallet': account.everyday ? short(account.everyday) : 'none',
+      'Everyday wallet': account.everyday
+        ? account.everydayUntil !== undefined && account.everydayUntil <= account.now
+          ? `ended on ${dayOf(account.everydayUntil)}`
+          : short(account.everyday)
+        : 'none',
+      Allowances: allowanceWords(account),
       'Main key':
         account.key === 'main'
           ? 'on this device'
@@ -352,6 +366,13 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
               <div className="k-in">
                 {one === 'Main key' && !friendsBring(account) ? (
                   <MainKey account={account} phone={phone} />
+                ) : one === 'Allowances' ? (
+                  <Allowances
+                    account={account}
+                    offer={offer}
+                    phone={phone}
+                    signs={signs && !(offer.onlySigns && account.key === 'wallet')}
+                  />
                 ) : one !== 'Deposit' && !(one === 'Withdraw' && account.everydayHere) && !signs ? (
                   <p className="y-say">
                     {account.key === 'wallet, closed'
@@ -381,7 +402,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
             quiet
           />
           <p className="y-say">
-            Ends the everyday wallet and everything pending, on the network itself. Only{' '}
+            Ends the everyday wallet, every allowance and everything pending, on the network itself. Only{' '}
             {account.key === 'wallet' ? 'the wallet that owns it' : 'your main key'} names a wallet again.
           </p>
         </div>
@@ -405,6 +426,79 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       )}
       {phone ? <NotCovered waits={offer?.waits} account={account} /> : null}
     </div>
+  );
+}
+const NO_END = 0;
+/** The wallet that pays every day. With an end it is over by itself one day, also when everybody has forgotten it. */
+function Everyday({ account, offer, phone }: { account: Account; offer: Offer; phone: boolean }): JSX.Element {
+  const [other, setOther] = useState(''),
+    [lasts, last] = useState<number>(90),
+    of = { account: account.address },
+    // Terms are of one coin. Where another one has a limit too, an end would take that away without a word.
+    alone = offer.dollar !== null && account.coins.every((one) => one.asset === offer.dollar || cmp(one.aDay, '0') === 0),
+    until = endOf(account.now, lasts),
+    ends = alone && lasts !== NO_END && offer.dollar !== null ? { ends: { asset: offer.dollar, until } } : {},
+    theirs = account.key === 'wallet' ? other : (offer.everyday ?? ''),
+    same_ = theirs !== '' && theirs.toLowerCase() === account.everyday?.toLowerCase(),
+    over = account.everydayUntil !== undefined && account.everydayUntil <= account.now;
+  return (
+    <>
+      {account.everyday ? (
+        <>
+          <p className="y-lead">
+            {over
+              ? `It withdraws nothing since ${dayOf(account.everydayUntil!)}. Give it a new end below, or switch it off.`
+              : `${account.everydayUntil === undefined ? 'It has no end.' : `It withdraws until ${dayOf(account.everydayUntil)}.`} Stolen? Switch it off. Then only your main key can withdraw, until it names another.`}
+          </p>
+          <Order order={{ do: 'everyday', ...of, wallet: null }} look="Switch it off" hold="Hold to switch it off" phone={phone} red />
+        </>
+      ) : (
+        <p className="y-lead">
+          No everyday wallet. {account.key === 'wallet' || offer.everyday ? 'Name one here' : 'Open the one you want here to name it'}, and
+          never one that was stolen or is still on a phone you lost.
+        </p>
+      )}
+      {account.key === 'wallet' ? (
+        <input
+          className="k-field"
+          value={other}
+          onChange={(e) => setOther(e.target.value.trim())}
+          placeholder="Another wallet of yours, 0x…"
+          aria-label="The address of another wallet of yours"
+          spellCheck={false}
+        />
+      ) : null}
+      {account.key !== 'wallet' && !offer.everyday ? null : account.key !== 'wallet' && offer.notYet ? (
+        same_ ? null : (
+          <NotYet why={offer.notYet} />
+        )
+      ) : (
+        <>
+          {alone ? (
+            <>
+              <Chips<number>
+                all={[...LASTS.slice(1), NO_END]}
+                on={lasts}
+                set={last}
+                say={(days) => (days === NO_END ? 'No end' : days === 365 ? '1 year' : `${days} days`)}
+                label="How long it withdraws"
+              />
+              <p className="y-say">
+                {lasts === NO_END ? 'It withdraws until you switch it off.' : `It withdraws until ${dayOf(until)}, then you name it again.`}
+              </p>
+            </>
+          ) : null}
+          <Order
+            order={{ do: 'everyday', ...of, wallet: theirs, ...ends }}
+            look={account.key === 'wallet' ? 'Use this one' : same_ ? 'Set this end' : `Use ${short(theirs)}`}
+            hold={same_ ? 'Hold to set this end' : 'Hold to use this one'}
+            phone={phone}
+            quiet
+            off={!theirs || (same_ && !alone)}
+          />
+        </>
+      )}
+    </>
   );
 }
 function Change({
@@ -444,54 +538,7 @@ function Change({
         ) : null}
       </>
     );
-  if (what === 'Everyday wallet')
-    return (
-      <>
-        {account.everyday ? (
-          <>
-            <p className="y-lead">Stolen? Switch it off. Then only your main key can withdraw, until it names another.</p>
-            <Order order={{ do: 'everyday', ...of, wallet: null }} look="Switch it off" hold="Hold to switch it off" phone={phone} red />
-          </>
-        ) : (
-          <p className="y-lead">
-            No everyday wallet. {account.key === 'wallet' || offer.everyday ? 'Name one here' : 'Open the one you want here to name it'},
-            and never one that was stolen or is still on a phone you lost.
-          </p>
-        )}
-        {account.key === 'wallet' ? (
-          <>
-            <input
-              className="k-field"
-              value={other}
-              onChange={(e) => setOther(e.target.value.trim())}
-              placeholder="Another wallet of yours, 0x…"
-              aria-label="The address of another wallet of yours"
-              spellCheck={false}
-            />
-            <Order
-              order={{ do: 'everyday', ...of, wallet: other }}
-              look="Use this one"
-              hold="Hold to use this one"
-              phone={phone}
-              quiet
-              off={!other}
-            />
-          </>
-        ) : offer.everyday && offer.everyday.toLowerCase() !== account.everyday?.toLowerCase() ? (
-          offer.notYet ? (
-            <NotYet why={offer.notYet} />
-          ) : (
-            <Order
-              order={{ do: 'everyday', ...of, wallet: offer.everyday }}
-              look={`Use ${short(offer.everyday)}`}
-              hold="Hold to use this one"
-              phone={phone}
-              quiet
-            />
-          )
-        ) : null}
-      </>
-    );
+  if (what === 'Everyday wallet') return <Everyday account={account} offer={offer} phone={phone} />;
   if (what === 'Friends') {
     const { need, overrule } = proposed(people.length),
       order: ProtectedOrder = people.length

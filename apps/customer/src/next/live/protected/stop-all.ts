@@ -49,7 +49,7 @@ export function stopsToo(part: Part, most = MOST_MS): StopsToo {
         ...([...stopped.keys()].some(isStopped) ? ['Protected money is stopped on the network already.'] : []),
         ...(mine.length
           ? [
-              `Protected money stops on the network too: the everyday wallet and everything pending.${key ? ' Your main key signs it, so this device asks for your face, finger or code.' : ''} Only your main key names a wallet for it again.`,
+              `Protected money stops on the network too: the everyday wallet, every allowance and everything pending.${key ? ' Your main key signs it, so this device asks for your face, finger or code.' : ''} Only your main key names a wallet for it again.`,
             ]
           : []),
         ...(others.length

@@ -9,6 +9,7 @@ import { useKnown, usePlug, useSomeRead } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
+import { Draw } from './allow.tsx';
 import { Copy } from './copy.tsx';
 import { addressIn, GOOD, linkBad, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
@@ -18,12 +19,18 @@ import { short } from './said.ts';
 import { TakeOff } from './unwarned.tsx';
 
 /** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
-export function helpedNow({ who, account, guardian, heir }: Helped): {
+export function helpedNow({ who, account, guardian, heir, may }: Helped): {
   readonly head: string;
   readonly words: string;
   readonly worry: boolean;
 } {
   const name = who.name ?? 'your friend';
+  if (!guardian && !heir && may.length)
+    return {
+      head: `${name} gives you an allowance`,
+      words: 'You take it yourself, and nobody has to say yes each time. They can end it at any moment.',
+      worry: false,
+    };
   if (!guardian && !heir)
     return {
       head: 'We don’t know this as yours',
@@ -81,7 +88,7 @@ export function Helping({ id, phone, go }: { id: string | undefined; phone: bool
       {all.map((one) => (
         <One key={one.who.address} of={one} phone={phone} go={go} />
       ))}
-      <p className="y-say">{ONLY_OPEN_FRIEND}</p>
+      {all.some((one) => one.guardian || one.heir) ? <p className="y-say">{ONLY_OPEN_FRIEND}</p> : null}
     </div>
   );
 }
@@ -100,8 +107,8 @@ function Named({ account }: { account: string }): JSX.Element {
   return (
     <div className="k-set">
       <p className="y-lead">
-        Somebody named you for their protected money: as a friend who helps to bring them back if they lose their key, or as the one who
-        gets it when they are gone. It costs you nothing, and nobody gets into your wallet by it.
+        Somebody named you for their protected money: as a friend who helps to bring them back if they lose their key, as the one who gets
+        it when they are gone, or with an allowance that you take yourself. It costs you nothing, and nobody gets into your wallet by it.
       </p>
       <p className="y-say">{ONLY_OPEN_FRIEND}</p>
       <dl className="k-what">
@@ -131,23 +138,32 @@ function One({ of, phone, go }: { of: Helped; phone: boolean; go(act: Act): void
       <h3>
         {who.name ?? short(who.address)}{' '}
         <small>
-          {of.heir ? (of.guardian ? 'you help, and you are the heir' : 'you are the heir') : of.guardian ? 'you help' : 'on your list'}
+          {of.heir
+            ? of.guardian
+              ? 'you help, and you are the heir'
+              : 'you are the heir'
+            : of.guardian
+              ? 'you help'
+              : of.may.length
+                ? 'your allowance'
+                : 'on your list'}
         </small>
       </h3>
       <p className={now.worry ? 'k-key copied' : 'k-key'}>
-        <Mark of={now.worry ? 'alarm' : of.guardian || of.heir ? 'check' : 'what'} />
+        <Mark of={now.worry ? 'alarm' : of.guardian || of.heir || of.may.length ? 'check' : 'what'} />
         <span>
           <b>{now.head}</b>
           <small>{now.words}</small>
         </span>
       </p>
+      {of.may.length ? <Draw of={of} phone={phone} /> : null}
       <p className="k-address">{who.address}</p>
       {of.guardian || of.heir ? <Copy of={linkBad('key lost', who.address)}>Copy the link they need if they lose everything</Copy> : null}
       {of.heir && account.heir ? <Heir of={of} phone={phone} go={go} /> : null}
       <TakeOff
         address={who.address}
         asks="Don’t you know whose account this is?"
-        then="You get no more warnings about it. If you do help them, their link brings it back."
+        then={`You get no more warnings about it. ${of.may.length ? 'Your allowance stays, and' : 'If you do help them,'} their link brings it back.`}
       />
     </div>
   );

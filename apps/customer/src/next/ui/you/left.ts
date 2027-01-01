@@ -14,12 +14,11 @@ import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
 import type { LeftStanding, Wallets } from '../../plug/person.ts';
-import { passkeyReach } from '../../base/protected-said.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { Room } from '../../base/house.ts';
 import type { Page } from '../columns/trail.ts';
 import { kindsOf, namedOf } from '../lab/alone/words.ts';
-import { stopsWith, toStop } from '../../base/protected-said.ts';
+import { passkeyReach, running, stopsWith, toStop } from '../../base/protected-said.ts';
 import { alarmed, isEmpty } from './kept/which.tsx';
 import { EVERY, fullDay, short, sum, withOf } from '../pay/words.ts';
 import { savedCents } from '../rooms/savings/words.ts';
@@ -183,6 +182,19 @@ function keptOf(
     });
   // From a claim until it is settled nothing leaves by any key.
   if (one.restsUntil !== null || isEmpty(one)) return out;
+  const given = running(one);
+  if (given.length > 0)
+    out.push({
+      asks: true,
+      line: {
+        id: `kept gives ${one.address}`,
+        face: 'alarm',
+        name: given.length === 1 ? 'An allowance from your protected money' : `${given.length} allowances from your protected money`,
+        more: `A freeze doesn’t stop ${given.length === 1 ? 'it' : 'them'}: whoever has one takes what is left of it today without us. Stop it on the network too.`,
+        at,
+        ...(here && (frozen ? { off: one.address } : { ends: true as const })),
+      },
+    });
   const most = one.everyday === null ? one.byMainKey.today : one.canTake,
     today = most === null ? 'up to your limit a day' : `up to ${sum(most)} today`;
   out.push(

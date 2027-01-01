@@ -139,6 +139,10 @@ export const CLAIMED = no(
   'protected.claimed',
   'Somebody else’s claim stands on this account, and only more of your friends can overrule it. Go on under “Somebody else has my main key”.',
 );
+export const NO_ALLOWANCE = no(
+  'protected.no_allowance',
+  'The wallet that is open here has no allowance from this account any more. Nothing was sent.',
+);
 /** For a friend whose page is older than the account. */
 export const ASKED_ANEW = no(
   'protected.asked_anew',
@@ -213,9 +217,11 @@ export function whyNot(
   if (now.why === 'not yours')
     return no(
       'protected.not_yours',
-      order.do === 'pay'
-        ? 'The wallet that is open here isn’t the everyday wallet of this account any more.'
-        : 'This key has no say over the account any more.',
+      order.do === 'draw'
+        ? NO_ALLOWANCE.words
+        : order.do === 'pay'
+          ? 'The wallet that is open here isn’t the everyday wallet of this account any more.'
+          : 'This key has no say over the account any more.',
     );
   if (now.why === 'frozen') return no('protocol.protected_account_frozen', FROZEN);
   if (now.why === 'still out') return STILL_OUT;

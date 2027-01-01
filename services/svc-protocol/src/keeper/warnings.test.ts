@@ -159,6 +159,32 @@ describe('what each event says', () => {
   });
 });
 
+// Catches: somebody with an allowance who loses it from their list after a round, and one who reads what its owner does there.
+it('keeps an account on the list of whoever has an allowance there, tells them nothing, and says it once when it ends', async () => {
+  const { world, store, warnings, happens } = setup();
+  world.wallets[BOB] = [at(77)];
+  const w = warnings();
+  await expect(w.follow(BOB, { chainId: CHAIN, account: MINE })).rejects.toThrow('not_in_it');
+  world.state = { ...world.state, allowed: [at(77)] };
+  world.block += 1n;
+  await w.follow(BOB, { chainId: CHAIN, account: MINE });
+  world.block += 1n;
+  happens('DailySet', { safe: MINE, daily: at(5) }, world.block);
+  happens('Asked', { safe: MINE, from: T0, call: '0xdeadbeef' }, world.block);
+  world.block += 1n;
+  await w.tick();
+  await w.tick();
+  expect([world.said, (await store.of(BOB)).length]).toEqual([[], 1]);
+  world.state = { ...world.state, allowed: [] };
+  world.block += 1n;
+  happens('StoppedAll', { safe: MINE, by: at(9) }, world.block);
+  world.block += 1n;
+  await w.tick();
+  await w.tick();
+  expect(world.said.map(({ userId, warning }) => [userId, warning])).toEqual([[BOB, 'left_out']]);
+  expect(await store.of(BOB)).toEqual([]);
+});
+
 describe('who is told', () => {
   it('tells everybody who follows the account, once each, and nobody else', async () => {
     const { world, warnings, happens } = setup();
