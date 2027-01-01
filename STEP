@@ -1,2 +1,4 @@
-// Somebody who reads only Spanish, on a phone, by the leader's link
-const r = L.page; await at2(r, '/group', 2500); const href = await r.evaluate(() => { const t = document.body.innerText; return /app\.local-test\.invalid\/\S+|\/join\/\S+|\/with\/\S+/.exec(t)?.[0] ?? [...document.querySelectorAll('input')].map((i) => i.value).join('|'); }); print('LINK', href, r.url()); print((await sq(r, 900)));
+// A Spanish reader on a phone (browser in Spanish), by the leader's link
+const { chromium } = {}; const s = (globalThis.S = await kit.openTester({ size: 'phone', shotName: (x) => `es-${x}.webp` })); const p = s.page, who = (globalThis.Swho = kit.freshTester()); await p.addInitScript(() => { Object.defineProperty(navigator, 'language', { get: () => 'es-ES' }); Object.defineProperty(navigator, 'languages', { get: () => ['es-ES', 'es'] }); });
+const go2 = async (n, x = false) => { const b = p.getByRole('button', { name: n, exact: x }).filter({ visible: true }).last(); await b.tap({ timeout: 8000 }); await kit.wait(1200); }; globalThis.go2 = go2;
+await at2(p, '/join/7mj-yTq7AlgjsYLs', 2500); print('LINK', await sq(p, 900)); await s.snap('link'); print(await kit.pressable(p));
