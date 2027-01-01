@@ -1,21 +1,10 @@
-// A MetaMask owner from the start, with the walk's own tool.
-const mm = (globalThis.mm = await kit.metamask()); const p = mm.t.page, a = mm.t;
-mm.text = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-mm.home = async () => (await mm.text()).match(/(What could be read|Everything you have|Your money).{0,200}/)?.[0];
-await kit.signUp(a, kit.freshTester()); await kit.wait(2000);
-await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500);
-await p.getByRole('button', { name: /^Your wallet/ }).last().click();
-const card = p.getByRole('dialog', { name: 'Your wallet' });
-await card.getByRole('button', { name: /^MetaMask/ }).click();
-print('1 connect:', String(await mm.yes()).slice(0, 90)); await kit.wait(2000);
-mm.address = await p.evaluate(() => new Promise((r) => { addEventListener('eip6963:announceProvider', (e) => e.detail.info.rdns === 'io.metamask' && e.detail.provider.request({ method: 'eth_accounts' }).then((x) => r(x[0])), { once: true }); dispatchEvent(new Event('eip6963:requestProvider')); }));
-mm.ready(mm.address);
-await a.go('/home'); await kit.wait(2000);
-const allow = p.getByRole('button', { name: 'Allow trading' }).first();
-await allow.click(); await kit.wait(1000); await a.snap('home-asked');
-print('2 network:', String(await mm.yes()).slice(0, 40), '| again connect:', String(await mm.yes()).slice(0, 60));
-print('3 signature, no:', String(await mm.no()).slice(0, 60)); await kit.wait(2000);
-print('  home after no:', await mm.home(), '| card open:', await kit.vis(card)); await a.snap('home-after-no');
-if (await kit.vis(card)) await card.getByRole('button', { name: 'Close' }).click();
-await p.getByRole('button', { name: 'Allow trading' }).first().click(); print('4 signature, yes:', String(await mm.yes()).slice(0, 60)); await kit.wait(4000);
-print('  home:', await mm.home()); await a.snap('home-after-yes');
+const p = mm.t.page, a = mm.t;
+await a.go('/trade/futures'); await kit.wait(2500);
+const ask = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
+for (let i = 0; i < 4 && (await kit.vis(ask)); i++) { await ask.click(); const said = await mm.yes(); print('5 asks:', said?.match(/Kind: \w+|sign in with/)?.[0]); await kit.wait(2500); }
+print('6 trade:', await a.long('BTC', 1000)); await a.snap('trade');
+// Money to MetaMask: first a no, then a yes.
+const out = (n) => a.out(n).then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e));
+let went = out(150); await kit.wait(5000); print('7 withdrawal, no:', String(await mm.no()).match(/Payload: .{0,60}/)?.[0]); await kit.wait(1500);
+print('  page:', (await mm.text()).match(/[^.]{0,80}(said no|declined|Nothing (left|was|changed|moved))[^.]{0,80}\./i)?.[0]); await a.snap('withdraw-no');
+print('  ', await Promise.race([went, kit.wait(22000).then(() => 'waits')]));
