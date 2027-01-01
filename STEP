@@ -1,7 +1,5 @@
 t = await open('phone'); const p = t.page;
-await p.addInitScript(() => { const off = 10*60*1000, R = Date; const D = class extends R { constructor(...a) { if (a.length === 0) super(R.now() + off); else super(...a); } static now() { return R.now() + off; } }; window.Date = D; });
-await p.goto(new URL('/coin/ETH', p.url()).href); await p.waitForTimeout(5000); await t.draws(30);
-const skew = await p.evaluate(() => Date.now()) - Date.now();
-await p.getByRole('button', { name: /^Long$|^Buy$/ }).first().click(); await t.draws(30);
+await p.getByRole('button', { name: 'Long', exact: true }).last().click(); await t.draws(30);
 await t.snap('p-note-form');
-return [skew, (await kit.pressable(p)).slice(-1200)];
+const skew = await p.evaluate(() => Date.now()) - Date.now();
+return [skew, p.url(), (await kit.pressable(p)).slice(-900)];
