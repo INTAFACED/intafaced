@@ -1,0 +1,5 @@
+print(new Date().toISOString(), user);
+await t.go('/trade');
+await page.getByRole('tab', { name: 'Markets', exact: true }).click().catch((e) => print(String(e).slice(0, 200)));
+await t.snap('markets');
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
