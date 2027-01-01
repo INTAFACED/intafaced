@@ -1,3 +1,0 @@
-const line=t.page.getByText(/Sell BTC TWAP/).first();
-print(await line.evaluate(n=>{let a=[];for(let el=n;el;el=el.parentElement){const s=getComputedStyle(el);a.push([el.className,el.clientWidth,el.scrollWidth,el.clientHeight,el.scrollHeight,s.whiteSpace,s.overflow,s.textOverflow,s.lineHeight,el.getBoundingClientRect().width]);if(a.length>=6)break;}const r=document.createRange();r.selectNodeContents(n);return [a,r.getBoundingClientRect().toJSON(),n.getBoundingClientRect().toJSON()]}));
-await t.snap('check');
