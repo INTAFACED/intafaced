@@ -59,25 +59,6 @@ it.each([true, null])('nobody is paid while the answer is %s, and it goes once t
   await until('it to arrive', () => got(ada, ben), { good: (all) => all.length === 1 });
 });
 
-// Catches: what was signed before going out all the same, twice afterwards, or never.
-it('what was signed before waits, and goes once afterwards', async () => {
-  const [cleo, dan] = [await w.person('cleo', { dollars: 50 }), await w.person('dan')];
-  const body = { id: randomUUID(), to: 'dan', amount: '10', note: '', every: 'day', times: 3 };
-  const { toSign } = await w.ok(cleo, call.REPEATS_CREATE, { body });
-  await w.ok(cleo, call.REPEAT_SIGN, { at: { id: body.id }, body: await w.sign(cleo, toSign) });
-  await until('the first to arrive', () => got(cleo, dan), { good: (all) => all.length === 1 });
-  const second = async () => (await w.repeat(cleo, body.id)).payments[1]?.payment;
-  w.halted = true;
-  await w.wait(DAY + 60n);
-  await until('it to wait', second, { good: (p) => p?.waitsFor === 'service' });
-  await w.rounds(4);
-  expect([await got(cleo, dan), (await second())?.state]).toEqual([[usd(10)], 'sending']);
-  w.halted = false;
-  await until('the second to arrive', () => got(cleo, dan), { good: (all) => all.length === 2 });
-  await w.rounds(4);
-  expect(await got(cleo, dan)).toEqual([usd(10), usd(10)]);
-});
-
 // Catches: somebody kept from their own money by a stop that is about payments.
 it.each([true, null])('what stays their own goes on while the answer is %s', async (halted) => {
   const one = halted === null ? 'x' : 'y';
@@ -99,6 +80,26 @@ it.each([true, null])('what stays their own goes on while the answer is %s', asy
   await until('it to be stopping', () => w.payment(eve, planned), { good: (p) => p.state === 'stopping' || p.state === 'stopped' });
   await w.rounds(3);
   expect(await got(eve, fay)).toEqual([usd(10)]);
+});
+
+// The network's clock goes on by a day here, so whatever plans for tomorrow comes before it.
+// Catches: what was signed before going out all the same, twice afterwards, or never.
+it('what was signed before waits, and goes once afterwards', async () => {
+  const [cleo, dan] = [await w.person('cleo', { dollars: 50 }), await w.person('dan')];
+  const body = { id: randomUUID(), to: 'dan', amount: '10', note: '', every: 'day', times: 3 };
+  const { toSign } = await w.ok(cleo, call.REPEATS_CREATE, { body });
+  await w.ok(cleo, call.REPEAT_SIGN, { at: { id: body.id }, body: await w.sign(cleo, toSign) });
+  await until('the first to arrive', () => got(cleo, dan), { good: (all) => all.length === 1 });
+  const second = async () => (await w.repeat(cleo, body.id)).payments[1]?.payment;
+  w.halted = true;
+  await w.wait(DAY + 60n);
+  await until('it to wait', second, { good: (p) => p?.waitsFor === 'service' });
+  await w.rounds(4);
+  expect([await got(cleo, dan), (await second())?.state]).toEqual([[usd(10)], 'sending']);
+  w.halted = false;
+  await until('the second to arrive', () => got(cleo, dan), { good: (all) => all.length === 2 });
+  await w.rounds(4);
+  expect(await got(cleo, dan)).toEqual([usd(10), usd(10)]);
 });
 
 // Catches: a shop that is paid all the same, dollars that don't come back or come back twice, and the code of a paid pass kept from its owner.
