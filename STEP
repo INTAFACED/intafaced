@@ -1,0 +1,24 @@
+await t.long("BTC", 1000); await t.close("BTC");
+await page.addInitScript(() => {
+  const f = window.fetch;
+  window.fetch = async (...a) => {
+    const r = await f(...a); const u = String(a[0]?.url ?? a[0]);
+    if (/history/i.test(u)) { const x = await r.clone().text().catch(() => ''); const ats = [...x.matchAll(/"at":"([^"]+)"/g)].map((m) => m[1]).sort(); (window.__h ??= []).push([u.slice(-90), x.slice(0, 260)]); if (ats[0]) localStorage.setItem('walk-at', ats[0]); }
+    if (!/keptMonths\.list/.test(u)) return r;
+    const j = await r.clone().json(); const at = localStorage.getItem('walk-at'); const d = j.result.data;
+    if (!at || d.months.length) return r;
+    d.opening = { at, value: '9995', made: '0', prices: [] };
+    return new Response(JSON.stringify(j), { status: r.status, headers: r.headers });
+  };
+});
+for (let i = 0; i < 2; i++) { await page.goto('/money'); await t.settle(); await new Promise((d) => setTimeout(d, 8000)); }
+print(await page.evaluate(() => JSON.stringify((window.__h ?? []).slice(0, 3)) + ' ' + localStorage.getItem('walk-at')));
+print(await page.evaluate(() => document.querySelector('.mo-in')?.innerText));
+await page.waitForFunction(() => /stays as it was told/.test(document.querySelector('.mo-foot .words')?.textContent ?? ''), null, { timeout: 60000 });
+const g = (more) => page.evaluate(async (more) => { const L=document.querySelector('.mo-lines'); document.querySelectorAll('.mo-extra').forEach((e)=>e.remove());
+  for(let i=0;i<more;i++){const c=L.children[1].cloneNode(true); c.classList.add('mo-extra'); L.insertBefore(c,L.lastChild);}
+  await new Promise(d=>setTimeout(d,300)); const q=(s)=>document.querySelector(s), b=q('.mo-in'),w=q('.mo-foot .words'),f=q('.mo-foot'),last=L.lastElementChild.getBoundingClientRect(); const P=q('.months').getBoundingClientRect(); const cut=(e)=>e.scrollHeight-e.clientHeight;
+  const out={low:f.classList.contains('low'),pane:P.height,note:cut(w),box:cut(b),lines:cut(L),n:L.children.length,lastIn:last.bottom<=L.getBoundingClientRect().bottom+.6,btnIn:f.getBoundingClientRect().bottom<=P.bottom}; document.querySelectorAll('.mo-extra').forEach((e)=>e.remove()); return JSON.stringify(out); }, more);
+for (const [w,h] of [[1440,900],[1440,840],[1280,800],[1280,740],[1366,700],[1440,960],[1710,980],[1100,900]]) { await page.setViewportSize({width:w,height:h}); await new Promise(d=>setTimeout(d,500)); print(w,h, await g(0), await g(3), await g(6)); }
+await page.setViewportSize({width:1440,height:900});
+await t.snap('after'); await t.both('/money');
