@@ -166,7 +166,9 @@ export function reachOf({ studies, iv }: Pick<Setup, 'studies' | 'iv'>): number 
   if (was?.iv === iv) return was.far;
   const far = studies.reduce((most, u) => {
     if (u.hidden) return most;
-    const n = Math.max(0, ...u.p.filter(Number.isFinite));
+    const n = Math.max(0, ...u.p.filter(Number.isFinite)),
+      own = studyOf(u.id)?.needs;
+    if (own !== undefined) return Math.max(most, Math.min(MOST, own));
     return Math.max(most, Math.min(MOST, u.id === 'vwap' ? Math.ceil((n * DAY) / lasts(iv)) : n > 40 ? n * 3 : 0));
   }, 0);
   reached.set(studies, { iv, far });

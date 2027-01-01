@@ -9,7 +9,7 @@ import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { priced, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
-import { alike, onto, setsOf, words } from '../desk/chart/chart-sets.ts';
+import { alike, isOn, ownIn, pressed, setsOf, words } from '../desk/chart/chart-sets.ts';
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark as Line } from '../desk/chart/marks.ts';
 import type { Setup } from '../desk/chart/stage.ts';
@@ -287,9 +287,9 @@ export function StudyMenu({ choice, set }: MenuProps): JSX.Element {
           <p>Your sets</p>
           <div className="st-sets">
             {sets.map((one) => {
-              const on = alike(one.studies, now);
+              const on = isOn(one, now);
               return (
-                <button key={one.id} type="button" aria-pressed={on} onClick={() => put(on ? [] : onto(one))}>
+                <button key={one.id} type="button" aria-pressed={on} onClick={() => put(on && !ownIn(one) ? [] : pressed(one, now))}>
                   <b>{one.name}</b>
                   <small>{words(one)}</small>
                 </button>

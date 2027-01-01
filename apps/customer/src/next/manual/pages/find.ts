@@ -86,6 +86,24 @@ export default {
       ],
     },
     {
+      title: 'An indicator of your own',
+      has: [
+        'On a chart, open **Indicators**, choose **Write a formula** and give it a name. Search takes a formula too: `ema(close, 20) - ema(close, 50) as EMA gap`.',
+        {
+          facts: [
+            ['Prices', '`open`, `high`, `low`, `close`, `hl2`, `hlc3`, `ohlc4` and `volume`. `close[1]` is the candle before.'],
+            [
+              'Over a length',
+              '`sma`, `ema`, `rma`, `wma`, `rsi`, `stdev`, `highest`, `lowest`, `change`, as in `rsi(close, 14)`. Also `atr(14)` and `supertrend(10, 3)`.',
+            ],
+            ['Joined', '`+ - * /`, `max`, `min`, `abs`, `crossover`, `crossunder`, `and`, `or`, `not`, and `close > open ? 1 : 0`.'],
+            ['Where it stands', 'on the price when it is a price itself, else below the chart.'],
+          ],
+        },
+        'It is one line of numbers, not a whole script. An alert can’t follow it yet.',
+      ],
+    },
+    {
       title: 'What can surprise you',
       has: [
         {

@@ -12,6 +12,7 @@ import { groups, ids, type Id } from './boxes/layout';
 import type { Store } from './boxes/store';
 import { SORTS, type Sort } from './parts/scanner-rules';
 import { movedBy } from '../../base/command/moved-by';
+import { ownOff, ownWish } from './own-wishes';
 import { setWish } from './set-wishes';
 import { conditionWords, settled, type Condition, type Metric, type ScannerChosen } from './parts/scans';
 
@@ -561,8 +562,12 @@ export function deskWish(typed: string, w: Wishes, ways: DeskWays): Place | null
     .replace(/[’]/g, "'")
     .replace(/[?!.]+$/, '')
     .replace(/\s+/g, ' ');
+  // A formula can be longer than any request, and keeps the name as it was typed.
+  const own = ownWish(w, typed);
+  if (own) return own;
   if (text.length < 3 || text.length > 90) return null;
   return (
+    ownOff(w, text) ??
     setWish(w, text) ??
     study(w, text) ??
     traded(w, text) ??
@@ -572,6 +577,7 @@ export function deskWish(typed: string, w: Wishes, ways: DeskWays): Place | null
     panel(w, text) ??
     drawn(w, text) ??
     draws(w, text) ??
+    ownWish(w, typed, true) ??
     whole(w, ways, text)
   );
 }
