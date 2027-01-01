@@ -1,6 +1,5 @@
-await page.getByRole('button',{name:'Buy',exact:true}).last().click();
-await page.waitForTimeout(5000);
-await t.snap('l-eth-ticket');
-print((await page.locator('body').innerText()).split('Review bills and reminders in Pay yourself.')[1]?.slice(0,2500));
+await page.getByRole('radio',{name:'From my wallet'}).click();
+await page.waitForTimeout(6000);
+await t.snap('l-eth-wallet');
+const txt=(await page.locator('body').innerText()); print(txt.slice(txt.indexOf('Buy ETH'), txt.indexOf('How it moves')));
 print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').split('Keep separate')[1]?.slice(0,800));
-print((await page.getByRole('radio').allInnerTexts()).join(' | '), '/', (await page.getByRole('tab').allInnerTexts()).join(' | '));
