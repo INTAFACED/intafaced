@@ -188,7 +188,7 @@ export async function answerAsk(deps: CardDeps, ask: CardAsk, yes: boolean): Pro
     });
     check();
     if (!answer.ok) {
-      const known = ['not_enough', 'over', 'over_day', 'wallet_off', 'card_over', 'frozen'].some(
+      const known = ['not_enough', 'over', 'over_day', 'wallet_off', 'card_over', 'frozen', 'stopped'].some(
         (why) => answer.code === `personal_pay.${why}`,
       );
       throw new Error(known ? answer.message : 'No answer yet. Press again: it pays once.');

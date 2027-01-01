@@ -60,6 +60,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   // Urgent and about their own account (project-state decision PR #6092).
   'bank.bill.missed',
   'bank.shop.other_number',
+  'money.card_asks',
   // Only to the owner of the account (project-state decision PR #6092). A friend's or an heir's warning has another name and is refused here (project-state#5944).
   'protocol.protected_account.own.payment_asked',
   'protocol.protected_account.own.leave_asked',

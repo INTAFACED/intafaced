@@ -8,7 +8,7 @@ const AT_ONCE = 50;
 interface NoticeRow {
   readonly key: string;
   readonly user_id: string;
-  readonly kind: 'got' | 'came_back' | 'higher_limit' | 'payments_on';
+  readonly kind: 'got' | 'came_back' | 'higher_limit' | 'payments_on' | 'card_asks';
   readonly units: string | null;
   readonly holds_from: Date | null;
   readonly at: Date;

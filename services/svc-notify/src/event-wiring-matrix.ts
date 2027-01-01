@@ -78,7 +78,7 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-money-notice',
     subject: 'intafaced.money.notice.created',
     effect:
-      'Inbox row for whoever got money in their wallet or had some come back, and for the owner when a higher limit was asked for or stopped payments go again, once per notice. No phone is told',
+      'Inbox row for whoever got money in their wallet or had some come back, and for the owner when a higher limit was asked for, stopped payments go again or a payment with a card they shared waits for their yes, once per notice. Only the last one reaches a phone',
   },
   {
     event: 'payDepositCreditPosted',
