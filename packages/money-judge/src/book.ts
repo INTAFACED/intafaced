@@ -398,6 +398,10 @@ export class Book {
       .reduce((sum, d) => sum + d.units, 0n);
   }
   /** Money from nowhere. The network of the story has it at every block from then on, those that are long there included. */
+  /** All of it, to anybody. */
+  get given(): bigint {
+    return this.gifts.reduce((sum, { units }) => sum + units, 0n);
+  }
   gives(who: Human, units: bigint): void {
     this.gifts.push({ who, units, at: Date.now(), top: this.world.chain.top });
     this.usdc.give(who.address, units);
