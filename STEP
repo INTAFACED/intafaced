@@ -1,0 +1,10 @@
+for (const size of ['laptop','phone']) {
+  const x = await home(size);
+  await x.go('/money'); await kit.wait(3000);
+  print(size, 'MONEY', (await x.page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,1500), await x.snap('money'));
+  await x.page.getByRole('button', { name: /^Pay yourself/ }).first().click({timeout:8000});
+  await kit.wait(3000);
+  print(size, 'PAY', (await x.page.evaluate(() => document.body.innerText)).replace(/\s+/g,' ').slice(0,1800), await x.snap('payyourself'));
+  print(size, 'buttons', await kit.pressable(x.page));
+  print(size, 'bill', await x.page.getByText('Set aside a bill').count());
+}
