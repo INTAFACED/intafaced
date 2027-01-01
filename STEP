@@ -1,3 +1,18 @@
-const { shop } = globalThis.all; const p = shop.page;
-const got = []; p.on('response', async (r) => { if (/bank|till/i.test(r.url()) && !/\.(js|css|webp|png|svg)/.test(r.url())) got.push(r.status() + ' ' + r.url().slice(0, 140) + ' ' + (await r.text().catch(() => '')).slice(0, 160)); });
-await p.goto('/my/till'); await kit.wait(5000); print(got.join('\n'));
+const a = globalThis.all, { friend, shop, sale, hold } = a, f = friend.page;
+const till = async (s) => (await s.page.evaluate(() => [...document.querySelectorAll('.till')].map((e) => e.innerText).join(' | '))).replace(/\s+/g, ' ').slice(0, 260);
+a.till = till;
+const ask = async (sum, what) => {
+  const code = await sale(sum, what);
+  await f.goto('/my/till/pay/' + code); await kit.wait(4500);
+  await f.getByRole('radio').filter({ hasText: 'Kitchen' }).click(); await kit.wait(400);
+  await hold(friend, new RegExp('Hold to ask for \\$' + sum));
+  return code;
+};
+a.ask = ask;
+const code = await ask('33.00', 'Coat');
+for (let i = 0; i < 8; i++) { print(i, '|', (await till(friend)).slice(-170)); await kit.wait(1000); }
+await f.reload(); await kit.wait(5000); print('after reload |', (await till(friend)).slice(-170));
+print('shop |', await till(shop));
+print(await friend.snap('ask-waits'));
+await page.goto('/my/card'); await kit.wait(4000);
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter((x) => /yes|no|pay|allow|approve|33/i.test(x))));
