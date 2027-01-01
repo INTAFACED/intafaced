@@ -263,6 +263,39 @@ export class Judge {
     return is ?? true;
   }
 
+  /**
+   * `misses`: so much of what was promised to somebody is nowhere any more, neither in the wallet nor inside. Below zero: it is all there, and more. `lost`:
+   * their own part of the loans that their pool lost. Null: nobody can say. Whoever reads a red story sees by it whether the money is gone or was left inside.
+   */
+  async missing({ who, paid }: Told, seen: Overview): Promise<{ readonly misses: bigint; readonly lost: bigint } | null> {
+    const { read, has, used } = this.w.chain;
+    const [, pool] = seen.at;
+    if (pool === undefined) return null;
+    const { address } = who.wallet;
+    const it = { address: lowerHex(pool), abi: PRACTICE_POOL_ABI } as const;
+    const sum = (all: readonly bigint[]) => all.reduce((a, b) => a + b, 0n);
+    const all = async () => {
+      const { number, hash: blockHash } = await read.getBlock();
+      const [shares, inWallet, owed, loans] = await Promise.all([
+        read.readContract({ ...it, functionName: 'balanceOf', args: [address], blockHash }),
+        has(address),
+        Promise.all([...paid].map(async ([nonce, { amount }]) => ((await used(address, nonce)) ? 0n : toUnits(amount)))),
+        read.getContractEvents({ ...it, eventName: 'LoanLost', strict: true, fromBlock: 0n, toBlock: number }),
+      ]);
+      const worth = await read.readContract({ ...it, functionName: 'convertToAssets', args: [shares], blockHash });
+      // A loss takes as much from every share, and changes the number of none.
+      const parts = loans.map(async ({ args, blockHash: then }) => {
+        const [own, every] = await Promise.all([
+          read.readContract({ ...it, functionName: 'balanceOf', args: [address], blockHash: then }),
+          read.readContract({ ...it, functionName: 'totalSupply', blockHash: then }),
+        ]);
+        return every === 0n ? 0n : (args.amount * own) / every;
+      });
+      return { number, misses: sum(owed) - inWallet - worth, lost: sum(await Promise.all(parts)) };
+    };
+    return this.of(({ number }) => number, all);
+  }
+
   /** Once the weather is calm and nothing is on its way. */
   async atRest(told: Told, seen: Overview): Promise<string[]> {
     const wrong = await this.always(told, seen);
