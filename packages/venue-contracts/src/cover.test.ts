@@ -39,20 +39,38 @@ describe('what protects a trade', () => {
     expect(at('short')).toEqual([a('120'), a('110')]);
   });
 
-  it('never closes more than the trade, and always says what is left', () => {
-    const sizes = [0n, 1n, 4n, 9n, 20n];
-    const triggers = [1n, 80n, 95n];
-    const one = sizes.flatMap((size) => triggers.flatMap((trigger) => [false, true].map((limit) => ({ size, trigger, limit }))));
-    for (const size of [1n, 5n, 13n]) {
-      for (const first of one) {
-        for (const second of one) {
-          const { covered, bare, parts, weak } = coverOfStops({ side: 'long', size, end: 80n }, [first, second]);
-          expect(covered + bare).toBe(size);
-          expect(bare >= 0n && parts.every((part) => part.size > 0n)).toBe(true);
-          expect(parts.length + weak.length).toBeLessThanOrEqual(2);
-        }
-      }
-    }
+  // Catches: any change after which a screen or a notice calls a trade protected that isn't: a stop that doesn't count is counted, a part is counted twice,
+  // or "the exchange doesn't say" passes for "in time". Every answer of the app and the service comes from here, so no other test would see it.
+  it('never covers more than the trade, and calls nothing protected that one doubt is left about', () => {
+    const SIZES = [0n, 1n, 4n, 9n, 20n];
+    const one = SIZES.flatMap((size) =>
+      [1n, 80n, 95n].flatMap((trigger) =>
+        [{}, { limit: true }, { ours: true }].map((more): StandingExit => ({ size, trigger, limit: false, ...more })),
+      ),
+    );
+    const sorted = (all: readonly StandingExit[]) => all.map((x) => `${x.trigger}:${x.size}:${x.limit}:${x.ours}`).sort();
+    for (const side of ['long', 'short'] as const)
+      for (const end of [80n, 'none', null] as const)
+        for (const size of [1n, 5n, 13n])
+          for (const first of one)
+            for (const second of one) {
+              const trade = { side, size, end };
+              const { kind, covered, bare, parts, weak } = coverOfStops(trade, [first, second]);
+              expect(covered + bare).toBe(size);
+              expect(bare >= 0n && parts.every((part) => part.size > 0n)).toBe(true);
+              expect(kind).toBe(bare === 0n ? 'whole' : covered === 0n ? 'none' : 'part');
+              // What covers it rests at the exchange, closes at the market, and is known to come before the forced close.
+              if (end === null) expect(covered).toBe(0n);
+              for (const { exit } of parts) {
+                expect(exit.limit || exit.ours === true).toBe(false);
+                if (typeof end === 'bigint') expect(side === 'long' ? exit.trigger > end : exit.trigger < end).toBe(true);
+              }
+              // Every stop is told of once: it covers a part, it doesn't count, or those before it left nothing open.
+              if (bare > 0n) expect(sorted([...parts, ...weak].map(({ exit }) => exit))).toEqual(sorted([first, second]));
+              // One more stop never leaves more open, and it is the same answer whichever was read first.
+              expect(covered >= coverOfStops(trade, [first]).covered).toBe(true);
+              expect(coverOfStops(trade, [second, first]).covered).toBe(covered);
+            }
   });
 
   it('takes no exit for one that stands before its entry filled, after it fired, or on another trade', () => {

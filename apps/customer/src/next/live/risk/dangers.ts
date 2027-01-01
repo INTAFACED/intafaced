@@ -3,6 +3,7 @@
  * which stop counts and what goes together is worked out by the sums today's desk answers with (`features/trade/risk/hurt.ts`).
  * What nobody can tell is said, and has no cost.
  */
+import { closedBy } from '@intafaced/venue-contracts';
 import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   coverOf,
@@ -12,6 +13,7 @@ import {
   marketOf,
   moveBy,
   percentMove,
+  standingOf,
   stopToOffer,
   weekendOf,
   type Cover,
@@ -114,23 +116,19 @@ function mend(
  */
 function toStops(around: Around, one: VenuePosition, bps = around.leaveBps(one.symbol)): Scaled | null {
   if (bps === null) return null;
-  let left = dec(one.size) ?? ZERO;
-  const parts: Scaled[] = [];
   const mark = dec(one.markPrice) ?? ZERO;
-  const far = ({ price }: { readonly price: string }): Scaled => bare(sub(dec(price) ?? ZERO, mark));
   // One the price has passed already should have fired. Counted, it would look like a gain and make the loss smaller than it is.
   const ahead = ({ price }: { readonly price: string }): boolean =>
     one.side === 'long' ? (dec(price) ?? ZERO) < mark : (dec(price) ?? ZERO) > mark;
   const stops = exitsOf(one, around.account).filter((exit) => exit.by === 'stop' && exit.worth === 'counts' && ahead(exit));
-  for (const exit of stops.sort((a, b) => compare(far(a), far(b)))) {
-    const size = dec(exit.size) ?? ZERO;
-    if (left <= ZERO || size <= ZERO) continue;
-    const part = size < left ? size : left;
-    const now = times(part, sub(mark, dec(one.entryPrice) ?? ZERO));
-    parts.push(sub(leaves(one, str(part), exit.price, bps), one.side === 'long' ? now : -now));
-    left = sub(left, part);
-  }
-  return left > ZERO ? null : sumOf(parts);
+  const met = closedBy({ side: one.side, size: dec(one.size) ?? ZERO }, 'stop', stops.map(standingOf));
+  if (met.bare > ZERO) return null;
+  return sumOf(
+    met.parts.map(({ exit, size }) => {
+      const now = times(size, sub(mark, dec(one.entryPrice) ?? ZERO));
+      return sub(leaves(one, str(size), exit.price, bps), one.side === 'long' ? now : -now);
+    }),
+  );
 }
 
 /** The same in a few words, for a list. */
