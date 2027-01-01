@@ -2470,15 +2470,20 @@ live/orders/as-it-stands.ts
 live/orders/aside.ts
   .equity → equity
   .free → free
+  .price → price
+  .sent → amount
   =closes → add#0:sum | size
   =counts → part ×2
+  =here → trigger
   =inFull → price
   =liesApart → whole
   =list → part
+  =more → heldMore
   =mostAside → sub#0:worth
+  =needs → add#0:margin | add#1:own
   =oneBalance → whole
   =opens → trigger
-  =own → value
+  =own → value | unrealisedPnl
   =reckoned → remaining | amount
   =results → add#0:sum | add#1:unrealisedPnl
   =said → sub#0:worth | sub#1:free
@@ -2488,6 +2493,8 @@ live/orders/aside.ts
   belowZero() dec#0 → equity
   besideMargin() dec#0 → margin
   besideMargin() map#0 → sub#0:all
+  exitsHold() dec#0 → size | markPrice | margin
+  exitsHold() larger#0 → sub#1:more
   freed() map#0 → sub#0:now | sub#1:then
   keptIn() → add#0:least | add#1:closing
   needed() → add#0:margin | add#1:waits | add#1:beside
