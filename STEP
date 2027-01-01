@@ -1,8 +1,8 @@
-await t.snap('loss-review');
-const btns=await page.locator('button:visible').evaluateAll(e=>e.map(x=>x.innerText.replace(/\n/g,' ')).filter(x=>/confirm|hold|buy|back|again|edit/i.test(x)));
-await page.locator('button:visible',{hasText:/confirm/i}).first().click(); await page.waitForTimeout(6000);
-await t.snap('loss-receipt');
-const b=await page.locator('body').innerText();
-const i=b.search(/Receipt|filled|Filled at|Order /);
-const j=b.indexOf('follow');
-return {btns, near:b.slice(Math.max(0,j-700),j+400)};
+await page.locator('button:visible',{hasText:/^Done/}).first().click(); await page.waitForTimeout(1000);
+await page.locator('button:visible',{hasText:/^Edit exits/}).first().click(); await page.waitForTimeout(3000);
+await t.snap('exits-edit');
+const inputs=await page.locator('input:visible:not([type=checkbox])').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.closest('label')?.innerText||'?')+'='+x.value));
+const cbs=await page.locator('input[type=checkbox]:visible').evaluateAll(e=>e.map(x=>(x.closest('label')?.innerText||x.getAttribute('aria-label'))+':'+x.checked));
+const a=await page.locator('body').innerText();
+const i=a.search(/follows/i);
+return {inputs,cbs,near:a.slice(Math.max(0,i-500),i+600)};
