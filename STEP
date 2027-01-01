@@ -1,6 +1,4 @@
-globalThis.ph = await home('phone'); print(await spanish(ph)); const q = ph.page;
-await q.goto(new URL('/my/till', page.url()).href); await until(q, /Cobrar|comercio/); await kit.wait(600); const later = q.getByRole('button', { name: 'Ahora no' }); if (await later.count()) await later.click(); await kit.wait(500);
-await q.getByLabel('Importe en dólares').fill('1,500'); await kit.wait(500); print((await words(q)).slice(0, 500)); await ph.snap('es-1-which');
-await q.getByLabel('Importe en dólares').fill('1.500,50'); await kit.wait(400); await ph.snap('es-2-form');
-await q.getByRole('button', { name: 'Tus dólares y proveedores' }).click(); await until(q, /Proveedores pagados/); await kit.wait(600); print((await words(q)).slice(0, 400)); await ph.snap('es-3-dollars');
-await q.getByRole('button', { name: 'Pagar a un proveedor' }).click(); print(await until(q, /Recibe/)); await kit.wait(700); await q.getByLabel('Recibe').last().fill('1.020'); await kit.wait(500); print((await words(q)).slice(0, 700)); await ph.snap('es-4-supplier'); print(await kit.pressable(q));
+const q = ph.page; await q.getByRole('textbox', { name: 'Recibe' }).fill('1,200'); await kit.wait(400); await ph.snap('es-4-which'); await q.getByRole('textbox', { name: 'Recibe' }).fill('20,50'); await kit.wait(300);
+await q.getByRole('button', { name: /trader_096d/ }).last().click(); await kit.wait(600); await q.getByRole('textbox', { name: 'Factura' }).fill('INV-204'); await kit.wait(700); print('AGAIN', (await words(q)).slice(0, 700)); await ph.snap('es-5-paid-before');
+await q.getByRole('textbox', { name: 'Factura' }).fill('INV-205'); await kit.wait(600); await q.getByRole('button', { name: /^Revisar/ }).last().click(); print(await until(q, /Mantené apretado para pagar/)); await kit.wait(600); print((await words(q)).slice(0, 800)); await ph.snap('es-6-review');
+await holdIt(q, /^Mantené apretado para pagar/); print(await until(q, /Llegó/, 60)); await kit.wait(600); print((await words(q)).slice(0, 600)); await ph.snap('es-7-paid');
