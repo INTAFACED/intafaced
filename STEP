@@ -1,6 +1,5 @@
-await page.getByRole('button', { name: /← Get paid/ }).first().click().catch(() => {}); await kit.wait(1500);
-print('HOME', (await words(page)).slice(60, 900));
-const bal = (w) => page.evaluate(async (w) => { const r = await fetch('/api/get-paid/v1/open/practice/dollars', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wallet: w, amount: '1' }) }); return r.text(); }, w);
-print('SELLER +1 (and fee coins)', F, await bal(F));
-print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 1200));
-await t.snap('own-8-home');
+await page.getByRole('button', { name: /Somebody/ }).first().click(); await kit.wait(1500);
+await until(page, /Paid|final/, 5);
+print('RECEIPT', page.url(), (await words(page)).slice(60, 1200)); await t.snap('own-9-receipt');
+print('BTN', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 900));
+print('IN', JSON.stringify(await page.locator('input').evaluateAll((l) => l.map((i) => [i.getAttribute('aria-label'), i.placeholder, i.value, i.disabled]))));
