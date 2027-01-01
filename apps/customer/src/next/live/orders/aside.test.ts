@@ -37,6 +37,8 @@ const waits = (market: string, amount: string, price: string, stop: string): Dra
 function counting() {
   const x = exchange();
   x.state.counts = true;
+  // Its 80,000 of shared money isn't the sum counted here, so it says no place where a trade would be closed.
+  x.state.tiers = false;
   return { x, tab: x.tab() };
 }
 /** Reads the review, compares it with the exchange, sends it, and compares again. */

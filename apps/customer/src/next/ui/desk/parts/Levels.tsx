@@ -4,17 +4,17 @@ import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
 import { cash, makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
-import { winsAt } from '../../../base/exits';
+import { losesAt, winsAt } from '../../../base/exits';
 import { stopCap } from '../../../base/stop-words';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
 
-// Both count a new trade from the book price, as the review leads with. The review also says the loss at the worst entry.
+// Both count a new trade as its review leads with: a typed risk from the worst entry, every other size from the book price.
 // On an addition, filled covers only the new order and cannot stand for the whole trade.
 function studyExits(t: Plan, v = t.preview) {
   if (v?.effect !== 'opens' || !v.filled) return v;
-  return { ifStop: v.filled.ifStop, ifTarget: winsAt(v) };
+  return { ifStop: losesAt(t.draft, v), ifTarget: winsAt(v) };
 }
 
 /** Ask the account at each price. It can hit a stop or liquidation on the way there. The whole trade counts, as in the review and beside the size. */

@@ -807,13 +807,6 @@ export function createOrders(deps: OrdersDeps) {
       : facts;
   };
 
-  function depthFor(draft: Draft, market: string) {
-    // A live Loss order must wait for its book. Other units use depth for display only.
-    if (depth && draft.do === 'open' && draft.kind === 'market' && draft.size.in === 'risk' && draft.size.atReach === false)
-      return depth(market, true) ?? { bids: [], asks: [] };
-    return depth?.(market);
-  }
-
   /** The last step before a screen: the parts of several targets come to the figure for all of them, also once they were brought to dollars. */
   const inCents = (then: Preview): Preview => (then.targets ? { ...then, targets: partsInCents(then.targets) } : then);
   /** What a draft would do, as a person reads it: every amount in dollars. */
@@ -891,7 +884,7 @@ export function createOrders(deps: OrdersDeps) {
       }
       return judged(draft, withMargin(facts));
     }
-    return atMost(draft, judged(draft, summed, depthFor(draft, market)));
+    return atMost(draft, judged(draft, summed, depth?.(market)));
   }
 
   function judged(asked: Draft, read: Facts, seen?: Depth | null): Preview {
@@ -1061,7 +1054,7 @@ export function createOrders(deps: OrdersDeps) {
     const planned = planOf(
       draft,
       isBare ? { ...facts, status: { ...facts.status, severalTargets: false } } : takesBack ? { ...facts, setsNone: true } : facts,
-      depthFor(draft, market),
+      depth?.(market),
     );
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;

@@ -8,7 +8,8 @@ import type { Bill, Danger, Dec, Draft, DraftImpact, MarketId, Position, Preview
 import type { SpendNow } from '../plug/spend.ts';
 import { rateIn } from './aside.ts';
 import { atStops } from './at-stops.ts';
-import { add, cmp, isDec, neg, round, sign, sub } from './dec.ts';
+import { noBetter, noLess, usd } from './cents.ts';
+import { add, cmp, isDec, neg, sign, sub } from './dec.ts';
 import { firstShort } from './draft-impact-words.ts';
 import { reviewStop, wholeAhead } from './exits.ts';
 import { owedTo } from './owed-to.ts';
@@ -44,11 +45,8 @@ export interface Afford {
 const DAY = 86_400_000,
   /** By the calendar. `live/risk/bills.ts` counts 45 begun days, so each of these is among them at any hour. */
   AHEAD = 44;
-const dollars = (x: Dec, way: 'ceil' | 'floor'): string => {
-  const places = cmp(x, '100') >= 0 ? 0 : 2,
-    [full = '0', cents = ''] = round(x, places, way).split('.');
-  return `$${full.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${places && sign(cents || '0') ? `.${cents.padEnd(2, '0')}` : ''}`;
-};
+/** To the cent, so that a loss reads the same here as in the figure beside it. */
+const dollars = (x: Dec, way: 'ceil' | 'floor'): string => usd(way === 'ceil' ? noLess(x) : noBetter(x), { bare: true });
 const listed = (all: readonly string[]): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)!}`);
 const dueIn = (days: number): string =>
   days < 0 ? 'overdue' : days === 0 ? 'due today' : days === 1 ? 'due tomorrow' : `due in ${days} days`;

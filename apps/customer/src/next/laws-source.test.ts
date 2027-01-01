@@ -2868,14 +2868,10 @@ live/orders/coin.ts
 live/orders/cost.ts
   .total → add#0:spread | add#1:slippage | add#1:fees
   =fees → add#0:paid | add#1:paid
-  =fits → average
   =left → sub#0:left | sub#1:take
   =off → sub#0:paid
   =paid → add#0:paid
-  =price → price
-  =size → size
   =slippage → sub#0:paid | sub#1:paid | sub#1:spread
-  =visible → add#0:visible | add#1:size
   inAndOut() dec#0 → price ×2
   taken() dec#0 → price
   walk() dec#0 → price | size
@@ -3229,8 +3225,6 @@ live/orders/plan.ts
   # at → trigger
   # of → size ×2
   , for a loss of about # → makes
-  , you can lose more than # → noBetter#0:size.amount | noBetter#0:size | size.amount | size
-  , you could lose more, about # → makes
   .again → price | size.amount | size
   .amount → size ×3
   .by → by
@@ -3247,14 +3241,14 @@ live/orders/plan.ts
   =at → ask | bid
   =bare → stop | sub#0:of | sub#1:closes
   =brings → made ×3
-  =byRisk → size ×2
+  =byRisk → size
   =cancelled → remaining
   =close → size
   =entry → size ×2
   =even → exits.stop
   =exit → trigger.price | trigger ×3
   =follows → cover.taken
-  =itemized → effect | exits.stop | ifStop | stopReach.makes | size ×2
+  =itemized → effect | exits.stop | ifStop | stopReach.makes
   =leftovers → trigger ×2
   =leverage → leverage
   =leverageBps → leverage
@@ -3290,7 +3284,6 @@ live/orders/plan.ts
   at # or better → price ×2
   at # then has no → price
   at # → trigger.price ×2 | trigger ×2 | price ×2 | triggerPrice
-  at #. → price
   bareWords() dec#0 → covers
   from # to → trigger.price ×2 | order.trigger ×2
   it, the exchange closes the trade near # → price
@@ -3410,12 +3403,11 @@ live/orders/rules.ts
   =alone → sub#0:got | sub#1:paid | add#0:got | add#1:paid
   =also → trigger
   =asMuch → remaining
-  =at → size.amount | size | sub#1:least | add#1:least | add#1:step | bid | ask | markPrice | trigger.price | trigger
+  =at → sub#1:least | add#1:least | add#1:step | bid | ask | markPrice | trigger.price | trigger
   =atReach → size
   =band → priceBand.value ×2 | tickSize
   =behind → sub#0:at | sub#1:now | sub#0:now | sub#1:at
   =behindThen → sub#0:behind | sub#1:gone
-  =buffered → size
   =cap → slip ×2 | slips.open | slips ×2
   =change → sub#0:brings
   =closed → add#0:closed | add#1:closes
@@ -3442,12 +3434,9 @@ live/orders/rules.ts
   =legs → size
   =leverageBps → leverage
   =likely → average
-  =limit → size.amount | size
   =liquidation → liquidationPrice.value ×2 | liquidationPrice ×2
-  =lossEntry → average
   =lost → add#0:paid | add#1:above
   =lot → lotSize
-  =lots → size ×2
   =maker → makerFeeBps.value | makerFeeBps
   =makes → whole | part | size
   =marginMode → leverage
@@ -3508,7 +3497,7 @@ live/orders/rules.ts
   guardedAt() leaves#1 → size
   is worth less than the smallest order, # → least
   judgeOpen() dec#0 → price
-  judgeSized() at#0 → price
+  judgeSized() riskAt#4 → size.amount | size
   judgeSized() shown#0 → price
   mostThatFits() dec#0 → lotSize
   mostThatFits() → leverage
@@ -5073,6 +5062,17 @@ live/waits/index.ts
   =when → targetPrice
   Its time is over. From # to → unread.from
   to # nobody could read the pr → unread.to
+live/waits/keep.ts
+  .held → size
+  .price → stop | price
+  .risk → amount
+  .size → amount
+  .stopAway → stop
+  .targetAway → target
+  .targetPrice → price | targetPrice
+  .value → amount
+  =plan → away
+  =share → share
 live/waits/plan.ts
   .amount → risk | size | value
   .held → size
@@ -7676,7 +7676,6 @@ ui/desk/parts/Ledger.tsx
 ui/desk/parts/Levels.tsx
   .--visible-levels → min·5 | min#1:length
   .amount → preview.size
-  .ifStop → filled.ifStop | filled
   .moveOnly → whole
   .profit → profit
   =checkpoints → trigger ×2 | pos.liquidation | profit
@@ -8002,7 +8001,7 @@ ui/desk/parts/Ticket.tsx
   =ifStop → ownIfStop
   =ifTarget → makes ×2
   =linkKey → size | price | worst | ifStop | ifTarget | ownIfStop | ownIfTarget | aheadIfStop | aheadIfTarget | liquidation | effect | average
-  =loss → filled.ifStop | filled | ifStop | ownIfStop
+  =loss → makes
   =none → stop
   =of → noBetter#0:mul·floor | mul#0:equity | mul#1:share
   =own → ownIfStop
@@ -8163,6 +8162,7 @@ ui/desk/parts/plan.ts
   =best → bid ×2 | ask ×2
   =beyond → mark
   =blocked → closed
+  =canSpread → borrowed
   =current → limit
   =fits → fits
   =from → from
@@ -11226,7 +11226,7 @@ ui/phone/forms.tsx
   =hasSafeTarget → target ×4
   =inDollars → mul·floor | mul#0:amount
   =lever → leverage
-  =loss → filled.ifStop | filled | ifStop | ownIfStop
+  =loss → makes
   =lossIs → sum
   =m → risk
   =mark → mark ×5
@@ -11319,10 +11319,12 @@ ui/phone/forms.tsx
   note=<GoBar → many·8 | have | most ×2
   of # → many·8 | size
   of=<Chips → x ×2 | abs#0:x
+  off=<GoBar → ready
   onBlur=<input → left ×3
   onChange=<input → target ×3 | target.value ×2
   onClick=<button → safeQuote
   open, #× → leverage
+  press=<GoBar → ready
   says=<Finger → many·5 | size | s | t | brings
   set=How much of the trade → div·floor
   size=<LossLine → many·8 | size
@@ -13794,7 +13796,7 @@ live/orders/over-time.ts → 7 | 3
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 4
 live/orders/record.ts → 1 | 0
-live/orders/rules.ts → 4 | 11
+live/orders/rules.ts → 4 | 10
 live/orders/spread.feature.ts → 0 | 1
 live/orders/still-trades.ts → 0 | 2
 live/orders/trailing-stop.feature.ts → 0 | 2
@@ -13870,6 +13872,7 @@ live/trades-of.ts → 1 | 2
 live/waits/drop.ts → 2 | 4
 live/waits/happens.ts → 1 | 0
 live/waits/index.ts → 17 | 14
+live/waits/keep.ts → 5 | 2
 live/waits/plan.ts → 2 | 2
 live/waits/read.ts → 1 | 0
 live/waits/words.ts → 2 | 0
