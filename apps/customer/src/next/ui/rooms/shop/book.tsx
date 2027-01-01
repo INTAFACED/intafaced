@@ -31,10 +31,16 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
 }
 /** "…b94afc": the end of the number that stands on the receipt. */
 function Unexplained({ gap }: { gap: Gap }): JSX.Element {
-  const side = (whole: string | null): string => (whole === null ? 'nothing' : signed(whole));
+  // A missing line contributes nothing. Refunds already carry a minus sign in both books.
+  const diff = BigInt(gap.ours ?? '0') - BigInt(gap.theirs ?? '0'),
+    amount = rupiah(String(diff < 0n ? -diff : diff)),
+    kind = (gap.ours ?? gap.theirs)?.startsWith('-') ? 'Refund' : 'Sale';
   return (
     <li>
-      <b>…{gap.receipt.slice(-6)}</b> Your book says {side(gap.ours)}, the partner says {side(gap.theirs)}.
+      <b>
+        {kind} …{gap.receipt.slice(-6)}
+      </b>{' '}
+      {diff > 0n ? `${amount} is missing at the partner.` : `The partner shows ${amount} more than your book.`}
     </li>
   );
 }
