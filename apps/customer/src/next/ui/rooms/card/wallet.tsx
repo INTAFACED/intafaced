@@ -83,8 +83,8 @@ export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; ba
         ) : null}
       </Pane>
       <Pane className="cd-tells" label="Wallet card limits">
-        <h2>Pay from your wallet</h2>
-        <p className="rk-note">Use this virtual card at an INTAFACED till. You approve each purchase in your wallet.</p>
+        <h2>Wallet card limits</h2>
+        <p className="rk-note">Set limits or freeze this card. You approve each change in your wallet.</p>
         {view ? <Limits key={current?.version ?? 'new'} view={view} busy={waiting} apply={apply} /> : null}
         {error ? (
           <p role="alert" className="rk-warn">
