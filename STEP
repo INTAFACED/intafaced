@@ -6,5 +6,4 @@ const deposit=async(amount)=>{ await P.goto('/home'); await P.waitForTimeout(300
  await P.getByLabel('Amount to deposit').fill(amount); await P.waitForTimeout(800); print('rev', await press('^Review')); await P.waitForTimeout(3000); print((await tail(600)));
  await P.evaluate(()=>[...document.querySelectorAll('input[type=checkbox]')].filter(x=>!x.closest('[inert]')&&!x.checked&&/located/.test(x.closest('label')?.textContent??'')).forEach(x=>x.click())); await P.waitForTimeout(800);
  await P.getByRole('button',{name:/^Hold to deposit/}).last().click({delay:2000,timeout:5000}).catch(e=>print(String(e).slice(0,200))); await P.waitForTimeout(12000); print('after', (await tail(700))); };
-await kit.clock(new Date(Date.now()+26*3600e3).toISOString()); await P.waitForTimeout(60000);
-await limits('2'); await deposit('1500'); await p.snap('after-1500');
+await P.goto('/home'); await P.waitForTimeout(3000); await press('^(Protect your money|Protected money)'); await P.waitForTimeout(6000); const b=await P.locator('body').innerText(); print('ACCOUNT', b.slice(b.lastIndexOf('Protected money')).slice(0,420)); await p.snap('now-1500'); await limits('3');
