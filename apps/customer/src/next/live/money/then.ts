@@ -407,6 +407,8 @@ const turns = derive((get): number => {
 const walletIn = ({ places }: Pick<Have, 'places'>) => places.find((one) => one.where === 'wallet');
 /** The wallet had answered and doesn't now, so what lies there is what it said last. */
 const isOld = (one: Pick<Have, 'places'>): boolean => walletIn(one)?.read === 'old';
+/** What is on its way into the wallet can't be read, so it can be missing beside a list that has it already. */
+const isBlind = ({ gaps }: Pick<Have, 'gaps'>): boolean => gaps.some((one) => one.id === 'between');
 /** The wallet and the lists of what moved in it don't agree yet: one of them knows of a move before the other. */
 const behind = derive((get): boolean => {
   const [lists, seen] = [get(listed), answer(get(have))];
@@ -414,20 +416,22 @@ const behind = derive((get): boolean => {
   // A network that isn't in the total is left out on both sides, as in the past itself, and the others are compared all the same. One that had answered
   // still stands there with what it said (`stands.ts`).
   const dark = darkOf(get, new Set(hiddenIn(seen.value).map((one) => one.id)));
+  const lines = inWallet(lit({ moved: lists.value.moved, dark }));
   const lies = seen.value.holdings.flatMap(({ where, asset, amount, value }) => {
     const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
-    if (where !== 'wallet' || worth === null) return [];
-    return [{ asset, amount: much, each: isDollar(asset) ? ONE : much > ZERO ? ratio(worth, much) : null }];
+    // a coin whose price isn't here right now still lies there, and one that no list follows needs no comparing
+    if (where !== 'wallet' || (worth === null && !lines.some((one) => one.asset === asset))) return [];
+    return [{ asset, amount: much, each: isDollar(asset) ? ONE : worth !== null && much > ZERO ? ratio(worth, much) : null }];
   });
   // a list that answers for the first time brings its whole past along, and that is no move
   const silent = lists.value.gaps.map((one) => one.words);
   return isBehind(
     [get(turns), dark, ...silent].join('\n'),
     lies,
-    inWallet(lit({ moved: lists.value.moved, dark })),
+    lines,
     undefined,
     walletIn(seen.value)?.at,
-    isOld(seen.value),
+    isOld(seen.value) || isBlind(seen.value),
     // each network that answers now is as new as its own answer, however long ago another one last said something
     new Map(wallet(get).flatMap(({ name, coins }): [string, Time][] => (has(coins) ? [[name, coins.at]] : []))),
   );
@@ -618,11 +622,12 @@ function groundFor(key: string, firstOnly = false) {
     // the next read may be minutes away, so nobody is told that it is on its way
     const seen = lags ? answer(get(have)) : LOADING;
     const isSilent = has(seen) && isOld(seen.value);
+    const isLate = coins === 'late' || isSilent || (has(seen) && isBlind(seen.value));
     // what was known before something moved is still true of every moment before it
     if (waits && last?.whose !== whose) return isSilent ? { missing: 'unread', why: SILENT } : LOADING;
     if (waits) {
       const was = last!.is;
-      return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(coins === 'late' || isSilent ? { late: true } : {}) };
+      return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(isLate ? { late: true } : {}) };
     }
     last = has(is) ? { whose, is } : null;
     return is;

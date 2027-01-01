@@ -91,6 +91,17 @@ describe('a wallet that is read more often than the list of what moved in it', (
     // the other one last answered long ago, and this one just now
     expect(behind('ann\n', lies('118'), sent, undefined, other - 10_000, true, new Map([['Base', Date.now()]]))).toBe(false);
   });
+  // Catches: "It was $10,685.13" for $10,745.63 on a page whose services were silent: $60.50 was on its way into the wallet, and nobody could say so.
+  it('waits as long as what is on its way can’t be read', () => {
+    const behind = createBehind(dec('1')!);
+    const sent = [...came, of('USDC', '60.5', Date.now() - 20_000)];
+    behind('ann', lies('183.5'), sent);
+    for (const seconds of [10, 61, 400]) {
+      later(seconds);
+      expect(behind('ann', lies('123'), sent, undefined, Date.now(), true)).toBe(true);
+    }
+    expect(behind('ann', lies('183.5'), sent)).toBe(false);
+  });
   it('waits a minute at most, and for nobody else', () => {
     const behind = createBehind(dec('1')!);
     behind('ann', lies('123'), came);

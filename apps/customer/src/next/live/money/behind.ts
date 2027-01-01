@@ -65,8 +65,9 @@ function createSince() {
  * time of the payment says which of the two it was. So nobody waits once both of them tell the same.
  *
  * What moved after the place was read can't be in what lies there, however long ago that was: while the place can't be read, no minute is enough. `isOld`:
- * the place doesn't answer now, and what lies there is what it said last. Then such a move is waited for on the first look too. So it is when one more list
- * or network answers for somebody who is here already: they begin anew, but not at a moment when everything was asked at once.
+ * the place, or whoever tells what is on its way there, doesn't answer now, and what lies there is what it said last. Then such a move is waited for on
+ * the first look too. So it is when one more list or network answers for somebody who is here already: they begin anew, but not at a moment when
+ * everything was asked at once.
  */
 export function createBehind(
   little: Scaled,
@@ -132,7 +133,7 @@ export function createBehind(
       since ??= now;
       const waits =
         readAt === undefined
-          ? isMissed || now - since < WAIT_MS
+          ? isOld || isMissed || now - since < WAIT_MS
           : readAt < layAt - (first ? AT_ONCE_MS : 0) || (!first && now - toldAt < READ_AGAIN_MS);
       if (waits) return true;
       start = begins();
