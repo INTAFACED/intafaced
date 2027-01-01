@@ -181,7 +181,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   const reading = ready && home ? inspect(fields, home) : null;
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
   // A message about a bill that didn’t go out opens the one month it is about.
-  const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
+  const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : false)) ?? answer;
   const busy = action.busy !== null;
   function paste(text: string) {
     serial.current++;

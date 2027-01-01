@@ -1088,9 +1088,9 @@ fn recover_cancelled(d: &Deps<'_>) -> Result<(), Refusal> {
 /// have left, and nobody should think of paying again. A notice that couldn't be sent is sent the next time around, under the same key.
 fn tell_expired(d: &Deps<'_>) -> Result<(), Refusal> {
     let rows = with(d.store(), |c| {
-        c.query("SELECT o.id::text,p.user_id,o.due_ms,o.expired_ms,floor(extract(epoch from b.set_up_at)*1000)::int8
+        c.query("SELECT o.id::text,p.user_id,o.due_ms,COALESCE(o.expired_ms,o.due_ms),floor(extract(epoch from b.set_up_at)*1000)::int8
         FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.dated_bills b ON b.id=o.id AND b.user_id=p.user_id
-        WHERE o.expired_ms IS NOT NULL AND NOT o.expiry_told AND o.stage='cancelled' ORDER BY o.expired_ms,o.id LIMIT 50",&[]).map_err(|e|pg(&e))
+        WHERE NOT o.expiry_told AND o.stage='cancelled' ORDER BY o.expired_ms,o.id LIMIT 50",&[]).map_err(|e|pg(&e))
     })?;
     let mut out = Ok(());
     // One notice that doesn't get through holds up no other.

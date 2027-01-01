@@ -679,7 +679,7 @@ export async function subscribeNotificationEvents(
           titleKey: scheduled ? 'notify.bank.bill_missed.title' : 'notify.bank.bill_missed.now.title',
           bodyKey: 'notify.bank.bill_missed.body',
           params: {},
-          href: `/my/pay/invoice/${billId}`,
+          href: `/my/pay/bill/${billId}`,
           severity: 'action',
           sourceSubject: billExpired.subject,
           sourceIdempotencyKey: billId,
