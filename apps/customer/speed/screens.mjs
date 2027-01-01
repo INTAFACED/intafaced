@@ -97,7 +97,8 @@ export const SCREENS = {
 /** Bench only: the three-month account that bench/full.walk.mjs records. */
 if (process.env.FULL) {
   const of = (size, name) => SCREENS[size].find((one) => one.name === name);
-  const step = (screen, name, what, which) => (screen.presses[screen.presses.findIndex((one) => one[0] === name)] = [name, what, ...(which ? [which] : [])]);
+  const step = (screen, name, what, which) =>
+    (screen.presses[screen.presses.findIndex((one) => one[0] === name)] = [name, what, ...(which ? [which] : [])]);
   const [home, desk, phone] = [of('laptop', 'home'), of('laptop', 'desk'), of('phone', 'home')];
   home.stands = [/Dollars in trading\s+\$\d/, /BTC\s+Long/, /What you own/, /Open positions/];
   step(home, 'a coin', button(/^Bitcoin\s*2\.2/), 'first');
@@ -110,6 +111,8 @@ if (process.env.FULL) {
   step(desk, 'another market', button(/^ETH\s+1,[56]/), 'first');
   step(desk, 'back to BTC', button(/^BTC\s+4/), 'first');
   phone.stands = [/Everything you have\s+\$\d/, /Open positions/, /BTC\s*10×\s*Long/];
+  // A dot for what is new stands in its name.
+  step(phone, 'Home', button(/Home$/));
   step(phone, 'a trade', button(/^BTC\s*10×\s*Long/), 'first');
   of('phone', 'money').stands = [/You can spend/];
   of('phone', 'activity').stands = [/Activity/];

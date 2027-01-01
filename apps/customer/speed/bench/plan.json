@@ -5,6 +5,7 @@
   },
   "rounds": 3,
   "machines": [1, 2],
-  "what": ["hand", "busy", "trace"],
-  "recording": "apps/customer/speed/bench/recording-full.txt"
+  "what": ["hand", "busy"],
+  "recording": "apps/customer/speed/bench/recording-full.txt",
+  "only": ["phone home"]
 }
