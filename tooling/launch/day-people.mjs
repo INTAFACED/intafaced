@@ -253,7 +253,16 @@ export function crowd(from, count, window) {
       ];
     // Each piece of a spread order has to be worth ten dollars, and goes out every half minute.
     if (kind === 'spread') Object.assign(plan, { over: 5 + Math.floor(roll() * 15), notional: 1_500 + plan.notional });
-    return { n: i, kind, plan, at: roll() * window, cash: between(50, 2_000).toFixed(2) };
+    // As the app sends it: 260, never 260.00. The confirmation is for that very text.
+    return {
+      n: i,
+      kind,
+      plan,
+      at: roll() * window,
+      cash: between(50, 2_000)
+        .toFixed(2)
+        .replace(/\.?0+$/, ''),
+    };
   });
 }
 
