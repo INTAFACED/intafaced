@@ -1,5 +1,4 @@
-await t.snap('07-filled');
-const out={};
-for (const f of ['venueBook','venueMoney']) { try{ out[f]=await kit[f](t.user||t.me||t); }catch(e){out[f]=String(e.message)} }
-out.keys=Object.keys(t);
-return JSON.stringify(out).slice(0,3000);
+const b = await t.book().catch(e=>String(e.message));
+const w = typeof t.wallet==='function'? await t.wallet().catch(e=>String(e.message)) : t.wallet;
+const um = await kit.venueBook(w?.address||w).catch(e=>String(e.message));
+return JSON.stringify({b, um, sq: kit.bookLine?.(b)}).slice(0,3000);
