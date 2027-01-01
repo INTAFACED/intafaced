@@ -1,5 +1,6 @@
-await t.long('BTC', 100, {send:false}).then(()=>0); await page.keyboard.press('Escape'); await page.waitForTimeout(500); await page.setViewportSize({width:1710,height:980});
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type('max slippage'); await page.waitForTimeout(900); await page.keyboard.press('Enter'); await page.waitForTimeout(700);
-await page.getByLabel('Market orders').fill('0.1'); await page.getByRole('button',{name:'Save'}).click(); await page.waitForTimeout(700);
-await page.getByRole('button',{name:'Find a market'}).first().click(); await page.waitForTimeout(700); await page.keyboard.type('ETH'); await page.waitForTimeout(1200);
-print(await page.getByRole('option').allInnerTexts()); await t.snap('find');
+await page.getByRole('option').nth(1).click(); await page.waitForTimeout(2000);
+const ticket = page.locator('[class*=ticket]').first(); await ticket.getByText('Market',{exact:true}).first().click().catch(()=>{}); await page.waitForTimeout(500);
+const box = ticket.getByRole('textbox').first(); await box.fill('500'); await page.waitForTimeout(1500);
+print(await ticket.innerText()); await t.snap('coin');
+const go = ticket.getByRole('button',{name:/^Review/}); print(await go.allInnerTexts());
+await go.first().click(); await page.waitForTimeout(3000); print((await page.locator('body').innerText()).match(/Review ·[\s\S]{0,700}/)?.[0]); await t.snap('coin-review');
