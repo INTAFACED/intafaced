@@ -1678,6 +1678,7 @@ live/money/moved.ts
   .gross → amount | add#0:lands | add#1:inside
   .lands → sub#0:amount | sub#1:networkFee.value
   =amount → amount ×3
+  =behind → to
   =both → left | amount
   =by → proof.value
   =diff → sub#0:lands | sub#1:amount
@@ -1685,6 +1686,8 @@ live/money/moved.ts
   =eligible → to ×2
   =elsewhere → elsewhere
   =i → amount
+  =ideaOf → net | fee
+  =interest → interest
   =isLinks → other ×3
   =kept → sub#0:amount | sub#1:amount
   =known → value
@@ -1700,15 +1703,18 @@ live/money/moved.ts
   =signed → left
   =spent → to
   =swap → size
-  To # → to
+  =toWallet → to
+  To # → to ×2
   at # → price
   fee .amount → amount
   funding .amount → amount
   funding .funding → amount
-  movedOf() of#0 → amount ×5
+  movedOf() isProtected#0 → to
+  movedOf() of#0 → amount ×6
   movedOf() set#0 → value
   movedOf() → add#0:hash | add#0:id ×3 | add#0:line.id | apart
   trade .amount → realisedPnl ×2 | add#0:net | add#1:cost
+  trade .closed → add#0:net | add#1:cost
   transfer .amount → sub#0:amount | sub#1:paid
   transfer .more → place
   transfer deposit .amount → amount ×2
@@ -1716,7 +1722,7 @@ live/money/moved.ts
   transfer deposit withdrawal .more → with
   transfer deposit withdrawal .words → amount
   transfer withdrawal .amount → cost
-  transfer withdrawal .other → to
+  transfer withdrawal .other → to ×2
   transfer withdrawal .words → gross
 live/money/moves.ts
   .address → other ×4
