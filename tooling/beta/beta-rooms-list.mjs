@@ -240,6 +240,7 @@ const EVERY_ROOM = [
       PERSONAL_PAY_TOKEN: '0x000000000000000000000000000000000000d011',
       PERSONAL_PAY_COIN: 'USDC',
       PERSONAL_PAY_MONEY_URL: here(4062),
+      PERSONAL_PAY_ADDRESSES: 'on',
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
@@ -259,7 +260,6 @@ const EVERY_ROOM = [
     heapMb: 256,
     reaches: [],
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
-    waitsOnBeta: 'it decides what can be sent, and has to pass on a test machine first',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',
