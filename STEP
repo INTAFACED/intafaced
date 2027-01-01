@@ -1,5 +1,5 @@
 const out=[]; page.on('response', async r=>{ if(/payYourself.summary/.test(r.url())) { try{out.push(JSON.parse(await r.text()).result.data)}catch{} }});
-await page.goto('/money'); await page.waitForTimeout(3500);
+await page.goto('/money'); for(let i=0;i<30&&!out.length;i++) await page.waitForTimeout(500);
 const {payIn:pay,realised} = out.at(-1);
 const fs = await import('node:fs'), path = await import('node:path');
 const chain = JSON.parse(fs.readFileSync(path.join(kit.here.state,'test-chain.json'),'utf8'));
