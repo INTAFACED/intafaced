@@ -682,7 +682,7 @@ it.each([false, true])('finds a later room by what people call it, and the page 
       under: 'pay',
     } as const,
     more = (rooms: Live<readonly (typeof room)[]>) => ({
-      more: { rooms, goes: live([]), part: () => Promise.reject(new Error('Search asked for a room')) },
+      more: { rooms, goes: live([]), holds: live([]), part: () => Promise.reject(new Error('Search asked for a room')) },
     });
   const { c, visit } = boxOf('person', phone, more(live([room])));
   for (const words of ['card', 'debit card', 'visa']) {

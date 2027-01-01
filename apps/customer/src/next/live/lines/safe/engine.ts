@@ -276,7 +276,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
     const ask = offer.coversAll ? 'Move the rest out?' : `Move ${offerStr} out now?`;
     words = `${remStr} ${bills ? 'for your bills' : 'of your safe money'} is still short (${transitStr} is on its way out). ${ask}`;
   } else {
-    words = `${bills ? 'Your bills are' : 'Your safe money is'} ${shortStr} short. Move ${offerStr} out of trading?`;
+    words = `${bills ? `Money outside trading is ${shortStr} short for your bills` : `Your safe money is ${shortStr} short`}. Move ${offerStr} out of trading?`;
   }
 
   return {

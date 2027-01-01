@@ -18,7 +18,7 @@ import { dueIn } from '../afford.ts';
 import { coverOf, shareCovered, unsureSays, type Cover } from '../cover.ts';
 import { abs, cmp, isDec, mul, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
-import { amount, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
+import { amount, billsShortWords, cents, grouped, safeShortWords, valid } from '../safe-short.ts';
 import { askNoStopButton, askNoStopReason, stopDe, stopsDe, stopNoun } from '../stop-words.ts';
 import { shrinkButton, tightenButton } from './shared-words.ts';
 
@@ -613,14 +613,39 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'stops': {
       if (!ps) return unknown;
       if (!ps.length) return none();
-      const [missing, ...others] = ps.filter((p) => p.guardsRead === 'known' && coverOf(p).is !== 'whole');
-      const names = [...new Set(others.map((p) => coin(p.market)))];
-      /** "Which trades have no stop" is asked of all of them. */
-      const also = names.length
-        ? say(`. Also not fully covered: ${names.join(', ')}`, `. Auch nicht ganz gedeckt: ${names.join(', ')}`)
-        : '';
+      const known = ps.filter((p) => p.guardsRead === 'known');
+      const open = known.filter((p) => coverOf(p).is !== 'whole');
+      const bare = open.filter((p) => coverOf(p).is === 'none');
+      const unread = ps.filter((p) => p.guardsRead !== 'known');
+      /** "Which trades have no stop" is asked of all of them, and one that couldn't be read is never passed over. */
+      const besides = (rest: readonly Position[]) => {
+        const [weak, dark] = [rest, unread].map((some) => [...new Set(some.map((p) => coin(p.market)))].join(', '));
+        return (
+          (weak ? say(`. Also not fully covered: ${weak}`, `. Auch nicht ganz gedeckt: ${weak}`) : '') +
+          (dark ? say(`. Stop loss unknown: ${dark}`, `. ${stopDe} unbekannt: ${dark}`) : '')
+        );
+      };
+      if (bare.length) {
+        // The one that is offered its stop is the one that "Am I safe?" offers it for. A cost isn't asked here, and it would change under the reader.
+        const named = dearest(bare[0]!.market, f);
+        const lead = bare.find((p) => sameMarket(p.market, named)) ?? bare[0]!;
+        const name = coin(lead.market);
+        const words = de
+          ? `Ohne ${stopDe}: ${bare.map((p) => coin(p.market)).join(', ')}`
+          : trimEnd(bareTradesLine(bareTradesOf(bare, f), 'own', true)!.words);
+        const set = askNoStopButton(lead.side, de);
+        return reply(
+          words + besides(open.filter((p) => !bare.includes(p))),
+          'no',
+          '',
+          bare.length > 1 ? (de ? `${set}: ${name}` : `${set} for ${name}`) : set,
+          lead.market,
+        );
+      }
+      const [missing, ...others] = open;
+      const also = besides(others);
       if (!missing)
-        return ps.every((p) => p.guardsRead === 'known')
+        return !unread.length
           ? besideThem(
               reply(
                 say('Every open trade has a stop for the full size', 'Jeder offene Trade hat einen Stopp für die ganze Position'),
@@ -793,15 +818,15 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           'cant tell',
         );
       const next = c.next && !de ? `Next: ${c.next.name}, ${cents(c.next.amount, de, 'ceil')}, ${dueIn(c.next.days)}` : '';
-      if (sign(c.short) > 0)
-        return reply(
-          say(
-            `You’re ${cents(c.short, de, 'ceil')} short for the bills you entered`,
-            `Für deine eingetragenen Rechnungen fehlen ${cents(c.short, de, 'ceil')}`,
-          ),
-          'no',
-          next,
-        );
+      if (sign(c.short) > 0) {
+        const words = billsShortWords(c.short, de),
+          offer = f.safe?.moveOffer?.amount,
+          move = valid(offer) ? cents(offer, de, 'floor') : null;
+        if (!move) return reply(words, 'no', next);
+        // The offer Home makes for the same bills.
+        const why = [say(`You can move ${move} out now`, `${move} kannst du jetzt herausnehmen`), next].filter(Boolean).join('. ');
+        return { ...reply(words, 'no', why, say(`Move ${move}`, `${move} verschieben`)), safe: true };
+      }
       const date = c.through;
       if (!date) return unknown;
       return reply(

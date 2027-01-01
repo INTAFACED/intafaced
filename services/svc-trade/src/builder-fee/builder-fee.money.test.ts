@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, venueBuilderFeeReceivable } from '@intafaced/ledger-client';
-import { type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { splitBuilderFee, type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue } from '../venue/http-user-venue.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
@@ -360,6 +360,41 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
     expect(await found(over, back)).toMatchObject({ late: 0, forgotten: fills.length - ledgerBefore(fills, first!.venueClientOrderId) });
     expect(ledger.journal()).toHaveLength(fills.length);
     expect(await found(over, back)).toMatchObject({ forgotten: 0, read: { matched: true } });
+  });
+
+  // Catches: after a comeback nothing of our fee booked at all as soon as one forgotten order was of a leader's group, because the exchange
+  // credited us only our part; or the leader's part booked as ours.
+  it('after a comeback the fee on a forgotten order of a leader’s group is booked without the leader’s part, once', async () => {
+    const fills = await venueFees();
+    const shares = [{ address: '0x00000000000000000000000000000000000000c7', perHundredThousand: 20_000 }];
+    const kept = fills.map((fill) => splitBuilderFee(fill.builderFee, shares).kept);
+    const all = kept.reduce((sum, one) => sum + one, 0n);
+    const credited = async () => {
+      const real = await door.venue();
+      return new Proxy(real, {
+        get: (own, name) => {
+          const value = Reflect.get(own, name, own);
+          if (name !== 'builderTotals') return typeof value === 'function' ? value.bind(own) : value;
+          return async (builder: string) => {
+            const read = await own.builderTotals!(builder);
+            if (!read.value.known) return read;
+            const assets = read.value.value.assets.map((one) => ({ ...one, earned: all, unclaimed: all }));
+            return { ...read, value: { known: true, value: { ...read.value.value, assets } } };
+          };
+        },
+      });
+    };
+    const over = { ourOrders: async () => new Map(), venue: credited };
+    const back = new Date(TEST_NOW_MS + 1);
+    await postBuilderFees({ ...deps(), ...over });
+    expect(await found(over, back)).toMatchObject({ late: 0, forgotten: 0, read: { verdict: 'break' } });
+    const asks = { ...over, forgottenShares: async () => shares };
+    expect(await found(asks, back)).toMatchObject({ late: 0, forgotten: fills.length });
+    const asset = fills[0]!.feeAsset;
+    expect((await ledger.balance(houseFees('builder', asset))).amount).toBe(all);
+    expect([...store.rows.values()].map((row) => row.amount)).toEqual(kept);
+    expect(await found(asks, back)).toMatchObject({ late: 0, forgotten: 0, read: { matched: true } });
+    expect(ledger.journal()).toHaveLength(fills.length);
   });
 
   // Catches: two workers, or one that starts while the old one still runs, that each book the same fee.

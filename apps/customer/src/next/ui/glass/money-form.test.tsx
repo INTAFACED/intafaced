@@ -287,6 +287,64 @@ test('pasting a complete address moves Send to Amount and the stranger can still
   }
 });
 
+// Catches: ⇧W opening Send with the cursor nowhere, so that typing went nowhere (#22563), also where the people are read only after that.
+test.each([
+  ['the room', () => <MoneyRoom {...partial<RoomProps>({ trail: [{ k: 'people' }] })} />],
+  ['the sheet', () => <MoneyIn trail={[{ k: 'people' }]} />],
+])('Send opens in %s with the cursor in To, and in Amount once saved people stand there', async (_, page) => {
+  type People = ReturnType<Money['people']['read']>;
+  const heard = new Set<() => void>(),
+    frame = () => act(() => new Promise<void>((done) => void requestAnimationFrame(() => done())));
+  let now: People = { is: 'known', value: [], at: 0 };
+  const activity = Object.assign(
+      live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0' }) })),
+      {
+        older: async () => false,
+      },
+    ),
+    money = partial<Money>({
+      ways: live([]),
+      moves: live([]),
+      gaps: live([]),
+      places: live([]),
+      statements: live([]),
+      years: live([]),
+      activity: () => activity,
+      people: { read: () => now, watch: (tell) => (heard.add(tell), () => heard.delete(tell)) },
+    }),
+    plug = partial<Plug>({
+      who: signedIn,
+      money,
+      markets: live([]),
+      holdings: live([]),
+      positions: live([]),
+      account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+    }),
+    box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  try {
+    act(() => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{page()}</HouseIs.Provider>));
+    await frame();
+    const to = box.querySelector('input[placeholder="0x…"]');
+    expect(to).not.toBeNull();
+    expect(document.activeElement).toBe(to);
+    now = {
+      is: 'known',
+      at: 1,
+      value: [
+        partial<Extract<People, { is: 'known' }>['value'][number]>({ id: 'p', address: `0x${'5'.repeat(40)}`, name: 'Ana', times: 1 }),
+      ],
+    };
+    act(() => heard.forEach((tell) => tell()));
+    await frame();
+    expect(box.querySelector('input[placeholder="0x…"]')).toBeNull();
+    expect(document.activeElement).toBe(box.querySelector('.m-amount input'));
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
 // Catches: a withdrawal that knows only the person's own wallet, so that whoever wants their dollars somewhere else searches for it; and one to an
 // address that leaves from the wallet, or keeps the address when its person goes back to their own wallet.
 test('whoever presses Withdraw finds both ways out, and to an address it leaves trading', async () => {

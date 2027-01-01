@@ -58,7 +58,7 @@ function atAllTargets(all: readonly Position[], account: Account | null): AllEnd
   const whole = all.filter((p) => p.target && p.target.covers === undefined),
     made = whole.flatMap((p) => (p.target!.ahead == null ? [] : (inDollars(p, p.target!.ahead, account) ?? [])));
   if (all.some((p) => p.guardsRead !== 'known') || made.length < whole.length) return { sum: null, words: 'Take profits not known' };
-  if (!whole.length) return { sum: null, words: 'No take profit' };
+  if (!whole.length) return { sum: null, words: all.some((p) => p.targetFired) ? 'Take profit still filling' : 'No take profit' };
   return { sum: add('0', ...made.map(noBetter)), words: at(whole.length, 'take profit', [staysOpen(all.length - whole.length)]) };
 }
 export const allEnds = (all: readonly Position[], dangers?: Dangers, account: Account | null = null): readonly [AllEnd, AllEnd] => [

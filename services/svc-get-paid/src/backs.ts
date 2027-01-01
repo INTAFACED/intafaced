@@ -143,8 +143,8 @@ export async function sendBack(app: App, who: Who, id: string): Promise<{ back: 
   if (isIn(back)) return said(null);
   if (!isSigned(back)) throw over('There is nothing to send here.');
   if (!isToSend(back) || pay.outcome !== 'paid') throw over('This refund is over. Nothing was sent. Start it again.');
-  // Signed, and nobody has said yet whether their wallet has promised this money to something else.
-  if (back.asks) throw unseen();
+  // Signed, and there is no yes yet that this money is free. Where the last answer was a no that can still change, they read which one.
+  if (back.asks) throw (back.problem === null ? null : saidNo(back.no_code)) ?? unseen();
   await notFrozen(app, [who.id]);
   // Whoever got into an account may have signed it. What was signed before a freeze ended never goes afterwards.
   const pause = await app.freeze.paused(who.id).catch(() => {

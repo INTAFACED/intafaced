@@ -9,8 +9,8 @@ const sum = (lines: readonly BuilderFeeReconLine[]): Amount => lines.reduce((tot
 
 /**
  * The fees that the exchange charged on orders a restored database has forgotten. Nobody here knows those orders any more, and the exchange
- * doesn't say which app sent one. But it says what it owes us in all. Only when the unknown fees of one coin come to exactly what our books
- * lack in it are they ours. By any other figure nothing is booked, and the difference stays a break that a person is told of.
+ * doesn't say which app sent one. But it says what it owes us in all. Only when the unknown fees of one coin, each without what a leader got
+ * of it, come to exactly what our books lack in it are they ours. By any other figure nothing is booked, and the difference stays a break that a person is told of.
  */
 function forgotten(venue: ReadVenue, late: readonly BuilderFeeReconLine[], cameBackAt: Date): BuilderFeeReconLine[] {
   if (venue.venueTotals.state !== 'known') return [];

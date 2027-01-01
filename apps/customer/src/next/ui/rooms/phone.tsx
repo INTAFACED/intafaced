@@ -14,6 +14,7 @@ const SCREENS: Screens = {
   till: screen(() => import('./till/phone.tsx').then((m) => m.Till)),
   shop: screen(() => import('./shop/phone.tsx').then((m) => m.YourShop)),
   pay: screen(() => import('./pay/phone.tsx').then((m) => m.PayPhone)),
+  passes: screen(() => import('./passes/phone.tsx').then((m) => m.PassesPhone)),
   savings: screen(() => import('./savings/phone.tsx').then((m) => m.SavingsPhone)),
   card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),
   'get-paid': screen(() => import('./get-paid/phone.tsx').then((m) => m.GetPaidPhone)),
