@@ -391,13 +391,13 @@ fn a_new_guest_without_spending_pays_once_and_gets_back_to_the_cent() {
             "done"
         );
     }
-    assert_eq!(wallet.gone(&id), 1101);
+    assert_eq!(wallet.gone(&id), 1102);
     // After seven days the shop gives its tenth, and half of it comes into the wallet.
     days_later(&k, 8);
     for _ in 0..3 {
         tick(&k);
     }
-    assert_eq!(wallet.gone(&id), 1047);
+    assert_eq!(wallet.gone(&id), 1048);
     let mine = order(&k, &id);
     assert_eq!(text(mine.get("newGuest").unwrap(), "state"), "came");
     assert_eq!(rupiah(&k), "49820000");

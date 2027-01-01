@@ -1,5 +1,6 @@
 import { isFresh, judgeRate, type Abroad, type Rate, type RateQuote } from '@intafaced/rail-kit';
 import { messageOf, Refusal } from '@intafaced/feature-kit';
+import { z } from 'zod';
 import type { App } from '../app.js';
 import type { RateSource } from './partner.js';
 
@@ -16,13 +17,13 @@ interface Row {
   readonly per_dollar: string;
   readonly sources: string;
 }
+const quotesSchema = z.array(
+  z.object({ source: z.string(), origin: z.string(), perDollar: z.string().regex(/^\d+$/).transform(BigInt), at: z.number() }),
+);
 const textOf = (from: readonly RateQuote[]): string => JSON.stringify(from.map((q) => ({ ...q, perDollar: String(q.perDollar) })));
 const rateOf = ({ at, per_dollar, sources }: Row): Rate => ({
   ...{ perDollar: BigInt(per_dollar), at: Number(at) },
-  from: (JSON.parse(sources) as (Omit<RateQuote, 'perDollar'> & { perDollar: string })[]).map((q) => ({
-    ...q,
-    perDollar: BigInt(q.perDollar),
-  })),
+  from: quotesSchema.parse(JSON.parse(sources)),
 });
 
 /** The rates that people pay by. What is taken is written down, so that somebody pays by exactly the one they saw, and so that a jump is one after a restart too. */

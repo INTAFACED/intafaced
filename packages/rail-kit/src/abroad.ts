@@ -5,12 +5,12 @@ import { readCode, type Charge } from './scan.js';
 /** Their smallest units are hundredths, in all five. */
 export const ABROAD = ['SGD', 'THB', 'MYR', 'BRL', 'INR'] as const;
 export type Abroad = (typeof ABROAD)[number];
-export const isAbroad = (currency: string): currency is Abroad => (ABROAD as readonly string[]).includes(currency);
+export const isAbroad = (currency: string): currency is Abroad => ABROAD.some((one) => one === currency);
 
 /** "45", "45.5" and "45.50" in hundredths. Null: it isn't an amount above nothing that this money has. */
 export function hundredths(text: string): bigint | null {
-  const [, whole, part = ''] = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text) ?? [];
-  const minor = whole === undefined ? 0n : BigInt(whole) * 100n + BigInt(part.padEnd(2, '0'));
+  const [, whole = '0', tenths = '0', last = '0'] = /^(\d{1,9})(?:\.(\d)(\d)?)?$/.exec(text) ?? [];
+  const minor = BigInt(whole) * 100n + BigInt(tenths) * 10n + BigInt(last);
   return minor > 0n ? minor : null;
 }
 export interface Parts {
@@ -84,7 +84,7 @@ export const agreedText = ({ code, shop, currency, parts, rate, price }: Agreed)
     },
   });
 type Said = Readonly<Record<string, unknown>>;
-const said = (value: unknown): Said => (value !== null && typeof value === 'object' ? (value as Said) : {});
+const said = (value: unknown): Said => (value !== null && typeof value === 'object' ? { ...value } : {});
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 const whole = (value: unknown): bigint => (/^\d{1,40}$/.test(textOf(value)) ? BigInt(textOf(value)) : -1n);
 /** Null: it isn't exactly such a text. */

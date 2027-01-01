@@ -4227,7 +4227,7 @@
         ["shopCode", 527],
         ["warned", 549],
         ["back", 553],
-        ["from", 555]
+        ["from", 561]
       ]
     },
     {
@@ -4514,10 +4514,32 @@
         ["minor", 529]
       ]
     },
-    { "t": "string", "checks": [{ "k": "regex", "src": "/^[1-9]\\d{0,8}$/" }] },
-    { "t": "optional", "in": 543 },
-    { "t": "string", "checks": [{ "k": "regex", "src": "/^\\d{1,15}$/" }] },
-    { "t": "optional", "in": 545 },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[1-9]\\d{0,8}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 543
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{1,15}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 545
+    },
     {
       "t": "object",
       "shape": [
@@ -4526,10 +4548,32 @@
         ["toMs", 546]
       ]
     },
-    { "t": "string", "checks": [{ "k": "regex", "src": "/^[0-9A-Z]{4}$/" }] },
-    { "t": "optional", "in": 548 },
-    { "t": "string", "checks": [{ "k": "regex", "src": "/^(?:[01]\\d|2[0-3]):[0-5]\\d$/" }] },
-    { "t": "enum", "values": ["420", "480", "540"] },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[0-9A-Z]{4}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 548
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^(?:[01]\\d|2[0-3]):[0-5]\\d$/"
+        }
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["420", "480", "540"]
+    },
     {
       "t": "object",
       "shape": [
@@ -4540,9 +4584,62 @@
         ["most", 529]
       ]
     },
-    { "t": "optional", "in": 481 },
+    {
+      "t": "optional",
+      "in": 481
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^(?:0|[1-9]\\d{0,11})$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 554
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 555],
+        ["last", 480]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 554],
+        ["staff", 480]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529],
+        ["what", 530],
+        ["given", 529],
+        ["split", 541],
+        ["staff", 480]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["counted", 554],
+        ["last", 3],
+        ["sure", 8],
+        ["staff", 480]
+      ]
+    },
     { "t": "enum", "values": ["wallet"] },
-    { "t": "optional", "in": 554 }
+    { "t": "optional", "in": 560 }
   ],
   "inputs": {
     "addMoney.methods": 10,
@@ -4663,11 +4760,14 @@
     "bankPay.tillShop": 534,
     "bankPay.tillHire": 537,
     "bankPay.tillVoid": 538,
-    "bankPay.tillClose": 538,
+    "bankPay.tillClose": 556,
     "bankPay.tillBook": 547,
     "bankPay.tillFire": 538,
     "bankPay.tillEnter": 539,
     "partnerPast": 517,
-    "cards.sale": 520
+    "cards.sale": 520,
+    "bankPay.tillDrawer": 557,
+    "bankPay.tillCash": 558,
+    "bankPay.tillCount": 559
   }
 }

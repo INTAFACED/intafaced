@@ -16,7 +16,7 @@ import {
   type Rate,
   type ScannedShop,
 } from '@intafaced/rail-kit';
-import type { Hex } from 'viem';
+import { formatUnits, type Hex } from 'viem';
 import type { z } from 'zod';
 import type { App } from '../app.js';
 import { toAmount } from '../money.js';
@@ -99,7 +99,11 @@ export class ShopsAbroad {
     return {
       ...{ total: plain(totalOf(parts)), bill: plain(parts.bill), charge: plain(parts.charge), tip: plain(parts.tip) },
       ...{ amount: toAmount(price.amount), ours: toAmount(price.ours) },
-      ...{ perDollar: eighteen(rate.perDollar), rateAt: rate.at, goodUntil: new Date(rate.at + RATE_LIMITS.oldAfterMs).toISOString() },
+      ...{
+        perDollar: formatUnits(rate.perDollar, 18),
+        rateAt: rate.at,
+        goodUntil: new Date(rate.at + RATE_LIMITS.oldAfterMs).toISOString(),
+      },
     };
   }
 
@@ -190,10 +194,3 @@ export class ShopsAbroad {
     }
   }
 }
-/** 18 decimals as they are written, without the zeros at the end. */
-const eighteen = (value: bigint): string => {
-  const part = String(value % 10n ** 18n)
-    .padStart(18, '0')
-    .replace(/0+$/, '');
-  return `${value / 10n ** 18n}${part ? `.${part}` : ''}`;
-};

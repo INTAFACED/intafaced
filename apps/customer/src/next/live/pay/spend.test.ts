@@ -13,6 +13,7 @@ const hex = (byte: string) => `0x${byte.repeat(20)}` as const,
   ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11',
   CODE = 'upi://pay?pa=store@simulated&pn=Simulated%20Dosa&cu=INR&am=450&tr=T-1',
   E18 = 10n ** 18n;
+const partial = <T>(some: Partial<T>): T => some as T;
 type Body = z.input<(typeof ABROAD_PAY)['input']>;
 /** Our service as it is, with one thing in it that isn't what the person read. */
 interface Lie {
@@ -82,7 +83,7 @@ function service(lie: Lie = {}) {
     address = { read: () => ME as string | null, watch: () => () => undefined };
   const pay = () =>
     abroadPay({
-      ...{ api: () => ({ scopedRest }) as unknown as ApiClient, userId: user, address, sign, moved: () => undefined },
+      ...{ api: () => partial<ApiClient>({ scopedRest: scopedRest as never }), userId: user, address, sign, moved: () => undefined },
       alone: async (_, work) => ({ done: await work() }),
     }).pay(ID, { code: CODE, shop: lie.shown ?? 'Dosa Ek' }, price);
   return { pay, sign, bodies, signatures };
