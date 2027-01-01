@@ -1,2 +1,3 @@
-const p = t.page; await p.goto(B + '/my/pay'); await p.getByRole('button', { name: /Scan a shop/ }).first().click({ timeout: 8000 }); await p.waitForTimeout(2500);
-print('SCAN', (await bodyOf(p)).split('| Desk |').pop().slice(0, 900)); print('BTN', (await p.getByRole('button').allInnerTexts()).map((x) => x.replace(/\n/g, ' ').slice(0, 40)).join(' ; ')); await t.snap('scan');
+const p = t.page; await p.getByRole('button', { name: /^Show all/ }).click({ timeout: 8000 }); await p.waitForTimeout(600); const open = p.getByRole('button', { name: /Enter|type|any amount|sticker|no amount/i }); print('ALL', (await p.getByRole('button').allInnerTexts()).filter((x) => /·/.test(x) || /amount/i.test(x)).map((x) => x.replace(/\n/g, ' ')).join(' ; '));
+const at = globalThis.shopAt = async (name) => { await p.getByRole('button', { name }).first().click({ timeout: 8000 }); await p.waitForTimeout(2500); return (await bodyOf(p)).split('| Desk |').pop().slice(0, 700); };
+if (await open.count()) print('OPEN', await shopAt(/Enter|type|any amount|sticker|no amount/i));
