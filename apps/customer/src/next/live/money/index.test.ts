@@ -2164,6 +2164,7 @@ describe('whose money it is', () => {
     ['lost it', null, [400, 400, 420.5], 'Some dollars left your wallet in a way no list shows, so you may have had more then.'],
   ])('counts nothing back past a payment to an empty wallet whose list %s', async (_what, days, line, why) => {
     // within a week of a new month the month before it is over, and its note also says with which moment it ends
+    onTestFinished(() => void vi.useRealTimers());
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
     account('0xann', 'ann', '420.5');
     history('0xann');
