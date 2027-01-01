@@ -1307,6 +1307,7 @@ const rooms = later(async () => {
     },
     acting: access.acting,
     mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
+    loanToPay: kept<Dec | null>('loan-to-pay', null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,
     fee: {

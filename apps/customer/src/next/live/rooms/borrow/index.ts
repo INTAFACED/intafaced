@@ -26,7 +26,7 @@ const CHANGED = no('next.loan_changed', `Your loan changed after you opened this
 const DIFFERS = no('next.not_what_was_asked', 'The request doesn’t match what you reviewed. Nothing was signed.');
 
 export function createBorrow(
-  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave'> & {
+  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave' | 'loanToPay'> & {
     readonly box?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
     readonly wait?: (ms: number) => Promise<void>;
   },
@@ -189,6 +189,7 @@ export function createBorrow(
         return () => stops.forEach((stop) => stop());
       },
     },
+    toPay: { most: deps.loanToPay, set: (most) => deps.loanToPay.set(most) },
     borrow: ({ amount, coin, behind, changes }) =>
       does(changes, (moveKey, loan) => ({
         kind: 'borrow',

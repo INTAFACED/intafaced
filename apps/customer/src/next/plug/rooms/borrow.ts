@@ -52,6 +52,11 @@ export interface BorrowPart {
   readonly now: Live<BorrowNow>;
   /** Something was signed and nobody knows yet what became of it. Until then nothing else is asked for. */
   readonly open: Store<{ readonly does: 'borrow' | 'repay'; readonly amount: Dec } | null>;
+  /**
+   * The most they want to owe altogether, so that a payment they can't cover may offer a loan. Null: it is off and none is offered, as for everybody at first.
+   * It stays in this browser, like every yes. Each loan is signed by itself.
+   */
+  readonly toPay: { readonly most: Live<Dec | null>; /** False: the browser can't keep it. */ set(most: Dec | null): boolean };
   /** Null: it is done, and the exchange said so. */
   borrow(ask: BorrowAsk): Promise<Refused | null>;
   /** `all`: whatever is owed by then, the hour that is just over included. */
