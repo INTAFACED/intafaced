@@ -1,6 +1,1 @@
-const S = kit.wait; const v = Q.page; const clip = (s) => { const i = s.lastIndexOf('Protected money Protected money'); return s.slice(Math.max(0, i - 420), i + 700); };
-await page.goto('https://app.local-test.invalid/my/limits'); await page.getByRole('button', { name: 'Stop now', exact: true }).waitFor({ timeout: 15000 });
-await X.hold(v, /^Hold to set it/); await S(7000); print('ASKED ' + clip(await X.text(v, 2600))); await Q.snap('p-asked');
-await page.getByRole('button', { name: 'Stop now', exact: true }).click(); await S(2000); print('STOPPED ' + (await X.text(page, 1500)).slice(0, 500)); await t.snap('stopped');
-const s = v.getByRole('button', { name: 'Stop it', exact: true }).last(); print('stop button ' + await s.count()); await s.click(); await S(3000); print('STOP REVIEW ' + clip(await X.text(v, 3000)));
-await X.hold(v, /^Hold to stop it/); await S(8000); print('AFTER STOP ' + clip(await X.text(v, 2600))); await Q.snap('p-stopped');
+const v = Q.page; await Q.snap('p-now'); const b = await X.text(v, 20000); const i = b.lastIndexOf('Protected money Protected money'); print(i < 0 ? 'no panel' : b.slice(i, i + 900)); print(v.url());
