@@ -497,11 +497,12 @@ function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec 
 export function limitWords({ today, keeps }: PayNow, { lang, say, money, date }: Speech): string {
   if (lang === 'en' && keeps) return keeps.words;
   const { left = '0', more = null } = today ?? {},
-    much = (x: Dec): string => money(sum(noBetter(x))),
     next = more && dayIn(more.from) !== dayIn(Date.now()) ? `${date(dayOf(more.from), more.from)}, ` : '';
   return [
-    left === '0' ? say('Your limit lets nothing more go now.') : say('Your limit lets {amount} go now.', { amount: much(left) }),
-    more ? say('More from {when}: {amount}.', { when: next + clockTime(more.from), amount: much(more.amount) }) : '',
+    left === '0'
+      ? say('Your limit lets nothing more go now.')
+      : say('Your limit lets {amount} go now.', { amount: money(sum(noBetter(left))) }),
+    more ? say('More from {when}: {amount}.', { when: next + clockTime(more.from), amount: money(sum(noBetter(more.amount))) }) : '',
   ]
     .filter(Boolean)
     .join(' ');
