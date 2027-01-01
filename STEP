@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","30","Review shows size, fee, worst price, but no stop loss at all. I'm not buying without a stop. This 'Buy a coin' thing seems like the simple buy. The top said 'Trade futures', so the real trading must be somewhere else. Close this and try Markets."]);
