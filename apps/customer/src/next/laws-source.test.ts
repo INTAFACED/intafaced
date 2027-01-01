@@ -13751,7 +13751,7 @@ live/deal/index.ts → 19 | 8
 live/deal/tell.ts → 8 | 4
 live/door/back-in.ts → 1 | 0
 live/door/from-mail.ts → 1 | 0
-live/door/index.ts → 3 | 5
+live/door/index.ts → 3 | 6
 live/door/mail-links.ts → 4 | 1
 live/door/words.ts → 0 | 19
 live/from-wallet/index.ts → 82 | 26
