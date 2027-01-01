@@ -972,9 +972,9 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
     of: m ? [m.id] : [],
     acts,
   });
-  if (!m) return name ? null : make('Tell me at a price', 'alert btc 90000', 'Which market?');
+  if (!m) return name ? null : make('Set price alert', 'alert btc 90000', 'Which market?');
   const could = name ? unsure(s, names, name) : [];
-  if (could.length) return { ...make('Tell me at a price', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
+  if (could.length) return { ...make('Set price alert', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
   if (more.length) return make(`Tell me about ${label(m, names.by)}`, '', 'Which price? An alert takes one.');
   if (!raw) return make(`Tell me about ${label(m, names.by)}`, `alert ${name || m.id} ${markOf(s, m) ?? '90000'}`, 'At which price?');
   const mark = markOf(s, m),

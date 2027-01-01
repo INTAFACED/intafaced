@@ -44,7 +44,7 @@ const TRADING = gap('trading', 'trading', 'Your trading account couldn’t be re
 it.each([
   ['computer', <GlassExit id="SOL" market="SOL-USDC" what="stop" />],
   ['phone', <PhoneExit id="SOL" market="SOL-USDC" what="stop" at={0} />],
-])('the form for a coin’s auto-sell on a %s says that trading couldn’t be read, and not that the coin is gone', (_, form) => {
+])('the form for a coin’s stop loss on a %s says that trading couldn’t be read, and not that the coin is gone', (_, form) => {
   const asset = live(partial<Asset>({ id: 'SOL', symbol: 'SOL', name: 'Solana', main: 'SOL-USDC', markets: ['SOL-USDC'] })),
     quote = live(partial<Quote>({ mark: '100' })),
     says = (gaps: readonly Gap[]) =>
@@ -80,7 +80,7 @@ function feed<T>(value: T) {
   };
   return { put, live: { read: () => now, watch: (f) => (heard.add(f), () => void heard.delete(f)) } satisfies Live<T> };
 }
-// Catches: an answer that is right when it is asked and stays there with its loss, or its "every position has an auto-sell", after the connection is gone,
+// Catches: an answer that is right when it is asked and stays there with its loss, or its "every position has a stop loss", after the connection is gone,
 // because nothing it stands on was listened to.
 test('an answer about risk that stays open is taken back at once, on Home and on the desk', () => {
   const fix = { do: 'protect', market: 'BTC-PERP', stop: '45000', target: 'keep' } as const,
@@ -121,7 +121,7 @@ test('an answer about risk that stays open is taken back at once, on Home and on
       rest: partial<NonNullable<Plug['rest']>>({
         // told.ts itself has its own tests: here it only has to be asked again
         told: () => ({
-          title: positions.live.read().is === 'known' ? 'Every position has an auto-sell' : 'Your current risk can’t be confirmed',
+          title: positions.live.read().is === 'known' ? 'Every position has a stop loss' : 'Your current risk can’t be confirmed',
           lines: [{ words: 'BTC long', text: '' }],
           go: null,
           topic: null,

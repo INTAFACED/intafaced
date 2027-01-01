@@ -307,7 +307,7 @@ describe('one-click trading', () => {
   });
   it('keeps a stop that was typed, at every price', async () => {
     await ready();
-    await type('Auto-sell price', '90');
+    await type('Stop loss price', '90');
     await click(row('99.93'));
     await later(100);
     expect(sent[0]!.draft).toMatchObject({ price: '99.93', stop: '90' });

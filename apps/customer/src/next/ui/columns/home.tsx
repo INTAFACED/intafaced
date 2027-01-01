@@ -141,15 +141,13 @@ export function useSoon(): Soon[] {
   useOtherLines(plug);
   return soon(plug);
 }
-const guardOf = (positions: readonly Position[] | null): string =>
-  positions?.some((p) => p.side === 'short') ? 'auto-close' : 'auto-sell';
 /** An exit that nobody could read may stand there all the same. Null: all of them were read. */
 export function guardsUnread(plug: Plug): string | null {
   const positions = known(plug.positions.read());
   return (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
     positions?.some((p) => p.guardsRead !== 'known') ||
     known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known')
-    ? `Some ${guardOf(positions)}s and targets aren’t known right now.`
+    ? `Some stop losses and targets aren’t known right now.`
     : null;
 }
 /** Every source that can put a row here must have answered before the list can say none. */
@@ -175,7 +173,7 @@ export function waitingFor(plug: Plug, timed = false) {
           ? known(plug.money?.moves.read())?.some((m) => m.unread)
             ? 'Reading what waits…'
             : 'Nothing waits for a time or a price.'
-          : `No ${guardOf(positions)}, target, order or alert waits for a price.`;
+          : `No stop loss, target, order or alert waits for a price.`;
   return { what: 'What waits', of, none };
 }
 
@@ -249,7 +247,7 @@ export function soon(plug: Plug): Soon[] {
         near: far(x.market, x.stop.trigger),
         market: x.market,
         face: face(x.market),
-        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial auto-sell' : 'auto-sell'}`,
+        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial stop loss' : 'stop loss'}`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
         brings: coins?.is === 'known' ? coinAhead(x) : null,
@@ -279,7 +277,7 @@ export function soon(plug: Plug): Soon[] {
         face: <Sign of="bell" />,
         name: isOpen(a)
           ? `Alert ${alertStateShort(a)}: ${baseOf(plug, a.market)}`
-          : `Tells you: ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
+          : `Alert · ${baseOf(plug, a.market)}${a.on ? ` ${a.on.says}` : ''}`,
         page: coinOf(plug, a.market),
         ...(a.on ? {} : { at: a.price }),
         brings: null,

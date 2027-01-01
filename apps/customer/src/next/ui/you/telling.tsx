@@ -37,6 +37,12 @@ const PUSHED: Readonly<Record<string, string>> = {
 };
 const ALWAYS = 'A trade without protection or near a forced close always reaches you here, also with the app closed.';
 const listed = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
+const placesOf = (here: boolean, others: number): string =>
+  here
+    ? `this device${others ? ` and ${others === 1 ? 'your other one' : `${others} others`}` : ''}`
+    : others === 1
+      ? 'your other device'
+      : `${others || 'your'} other devices`;
 /** The sentence at the top: where it stands, and what doesn't reach them. Push and Telegram send only a part of the kinds below, so neither counts as a general way for them. */
 export function reachOf(ways: Told['ways'], canPush = false, about: Told['about'] = []): string {
   const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.way !== 'push'),
@@ -49,7 +55,8 @@ export function reachOf(ways: Told['ways'], canPush = false, about: Told['about'
       'a trade in danger',
       ...DEVICE.flatMap(([id, words]) => (about.some((a) => a.id === id && a.on.includes('push')) ? [words] : [])),
     ],
-    device = ` On ${pushWay?.here === false ? 'your chosen' : 'this'} device you hear of ${listed(told)}, also with the app closed.`,
+    others = pushWay?.others ?? 0,
+    device = ` On ${placesOf(pushWay?.here !== false, others)} you hear of ${listed(told)}, also with the app closed.`,
     chat =
       ' On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.';
   if (on.length)
@@ -75,12 +82,12 @@ export function Telling(): JSX.Element {
     [pushNote, setPushNote] = useState<string | null>(null),
     [pushNeedsCode, setPushNeedsCode] = useState(false),
     [pushCode, setPushCode] = useState('');
-  if (!t) return <Why what="What we tell you" of={[p?.telling]} />;
+  if (!t) return <Why what="Notifications" of={[p?.telling]} />;
   const pushWay = t.ways.find((w) => w.way === 'push');
   const canPush = Boolean(p?.can('tell me by') && pushWay && pushWay.state !== 'off');
-  // Show ON only when this very browser holds the verified subscription; another device's registration offers to switch here instead of deleting it.
+  // Show ON only when this very browser holds the verified subscription. Each device is switched on and off for itself.
   const pushHere = pushWay?.state === 'on' && pushWay.here === true;
-  const pushElsewhere = pushWay?.state === 'on' && !pushHere;
+  const others = (pushWay?.state === 'on' && pushWay.others) || 0;
   const pushStep = !pushHere ? (pushWay?.step ?? null) : null;
   const pushNoteDevice = pushWay?.note ?? null;
 
@@ -132,6 +139,15 @@ export function Telling(): JSX.Element {
       .finally(() => setPushBusy(false));
   };
 
+  const endOthers = (): void => {
+    if (!p || pushBusy) return;
+    setPushBusy(true);
+    void p
+      .do({ do: 'tell me by', way: 'push', to: 'others-off' })
+      .then((answer) => setPushNote('words' in answer ? answer.words : null))
+      .finally(() => setPushBusy(false));
+  };
+
   const submitCode = (): void => {
     if (!p || pushBusy) return;
     const code = pushCode.trim();
@@ -179,8 +195,8 @@ export function Telling(): JSX.Element {
                         : ALWAYS
                       : pushStep
                         ? pushStep
-                        : pushElsewhere
-                          ? 'Alerts currently go to another device. Turn on here to receive them on this browser instead.'
+                        : others
+                          ? 'Your other device hears from us already. Turn it on here, and both do.'
                           : 'Hear of a trade in danger, an order that fills and an alert that rings, also with the app closed.'))
               }
               {...(pushStep
@@ -190,6 +206,15 @@ export function Telling(): JSX.Element {
                     press: togglePush,
                   })}
             />
+            {others ? (
+              <Row
+                face="bell"
+                name={others === 1 ? 'Your other device' : `Your ${others} other devices`}
+                more="Hears the same. Turn it off here if you no longer have it."
+                end={<Switch on />}
+                press={endOthers}
+              />
+            ) : null}
             {kinds('push')}
           </div>
           {pushNeedsCode || pushWay?.state === 'asked' ? (

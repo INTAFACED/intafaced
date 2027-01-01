@@ -118,7 +118,7 @@ export function observePress() {
       const typed = typing && search.value === queries[name];
       if (!typed) return [false, false];
       const words = text(document.body);
-      if (name === 'a question') return [true, /auto-sells would cost/.test(words) && /from its entry/i.test(words)];
+      if (name === 'a question') return [true, /stop losses would cost/.test(words) && /from its entry/i.test(words)];
       if (name === 'Clear Search') return [true, /Buy a coin/.test(text(first('.fline')))];
       if (desk) return [true, /S crypto future/.test(text(first('.cmdPanel')))];
       return [

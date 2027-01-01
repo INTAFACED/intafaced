@@ -24,7 +24,7 @@ const nothing: Live<never> = { read: () => LOADING, watch: () => () => undefined
 const SOLD = partial<Sentence>({
   id: 'sold:0xstop',
   moment: 'sold',
-  words: 'Your auto-sell sold at $49,000. The price is now $240.00 lower for your 1.5 BTC.',
+  words: 'Your stop loss sold at $49,000. The price is now $240.00 lower for your 1.5 BTC.',
   button: 'OK',
   press: { open: 'dismiss' },
   stake: '240',
@@ -35,16 +35,16 @@ const SOLD = partial<Sentence>({
 const BOUGHT_BACK = partial<Sentence>({
   ...SOLD,
   id: 'sold:0xshort',
-  words: 'Your auto-close bought back at $49,000. The price is now $240.00 higher for your 1.5 BTC.',
+  words: 'Your stop loss bought back at $49,000. The price is now $240.00 higher for your 1.5 BTC.',
   side: 'short',
 });
 
-// Catches: "Last trade" over an auto-sell although another trade was closed since, "auto-sell" over a short's, "Needs you" over a sentence that
+// Catches: "Last trade" over a stop loss although another trade was closed since, "stop loss" over a short's, "Needs you" over a sentence that
 // asks for nothing, a sentence that can't be put away, and one that stands where an order without an answer should.
 test.each<[string, JSX.Element]>([
   ['laptop', <GlassHome under={false} dock={null} />],
   ['phone', <PhoneHome under={false} />],
-])('%s: what a stop sold is said under “Last auto-sell”, goes with OK, and waits behind what needs somebody', async (_, page) => {
+])('%s: what a stop sold is said under “Last stop loss”, goes with OK, and waits behind what needs somebody', async (_, page) => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   const line = cell<Sentence | null>({ is: 'known', value: SOLD, at: 0 }),
     holds = cell<readonly Hold[]>({ is: 'known', value: [], at: 0 }),
@@ -88,7 +88,7 @@ test.each<[string, JSX.Element]>([
     }),
     box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
-    said = (title = 'Last auto-sell') => box.querySelector(`[aria-label="${title}"]`)?.textContent ?? null;
+    said = (title = 'Last stop loss') => box.querySelector(`[aria-label="${title}"]`)?.textContent ?? null;
   try {
     await act(async () =>
       root.render(
@@ -103,7 +103,7 @@ test.each<[string, JSX.Element]>([
         </HouseIs.Provider>,
       ),
     );
-    expect(said()).toBe(`Last auto-sell${SOLD.words}OK`);
+    expect(said()).toBe(`Last stop loss${SOLD.words}OK`);
     expect(box.textContent).not.toContain('Needs you');
 
     const lost = partial<Hold>({ market: 'ETH-PERP', since: Date.now() - 60_000, words: 'TEST' });
@@ -117,8 +117,9 @@ test.each<[string, JSX.Element]>([
 
     // A short was bought back, so nothing was sold.
     await act(async () => line.set({ is: 'known', value: BOUGHT_BACK, at: 2 }));
-    expect(said('Last auto-close')).toBe(`Last auto-close${BOUGHT_BACK.words}OK`);
-    expect(said()).toBeNull();
+    expect(said()).toBe(`Last stop loss${BOUGHT_BACK.words}OK`);
+    expect(said()).not.toContain(SOLD.words);
+    expect(said('Last auto-sell')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     box.remove();

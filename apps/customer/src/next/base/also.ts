@@ -142,17 +142,11 @@ const OF_ACCOUNT = 'Nothing of yours waits at the exchange.';
  */
 export function staysBeside(words: string, also: Also): string {
   if (!words.startsWith(OF_ACCOUNT) || (also.ideasRead === 'all' && !also.ideas.some(({ run }) => run.holds?.length))) return words;
-  const exits = also.ideas.flatMap(({ run }) => (run.holds ?? []).filter((one) => one.stop).map((one) => ({ run, side: one.side })));
+  const runs = also.ideas.flatMap(({ run }) => (run.holds ?? []).filter((one) => one.stop).map(() => run));
   const own = `Your account has nothing waiting at the exchange.${words.slice(OF_ACCOUNT.length)}`;
-  if (!exits.length) return own;
-  const word = exits.every((one) => one.side === 'long')
-      ? 'auto-sell'
-      : exits.every((one) => one.side === 'short')
-        ? 'auto-close'
-        : 'auto-exit',
-    runs = exits.map(({ run }) => run),
-    whose = `your ${new Set(runs.map(({ id }) => id)).size === 1 ? kindOf(runs[0]!) : sortsOf(runs)}`;
-  return `${own} ${exits.length === 1 ? `The ${word} of ${whose} stays` : `The ${exits.length} ${word}s of ${whose} stay`} there.`;
+  if (!runs.length) return own;
+  const whose = `your ${new Set(runs.map(({ id }) => id)).size === 1 ? kindOf(runs[0]!) : sortsOf(runs)}`;
+  return `${own} ${runs.length === 1 ? `The stop loss of ${whose} stays` : `The ${runs.length} stop losses of ${whose} stay`} there.`;
 }
 /** What goes on while they are away, and what is stopped with a trade still open, in short sentences without a figure. Empty: nothing of it. */
 export function alsoWords(also: Also): string {

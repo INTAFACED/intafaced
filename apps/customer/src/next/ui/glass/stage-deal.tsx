@@ -132,7 +132,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           <Group name="Now" more={`${many(p.size, 8)} ${b}, ${cash(p.value)}`}>
             <GuardedNow market={market} as={Tell} />
             {t.bare && p.stop ? (
-              <Tell name={`Without an ${stopNoun(p.side)}`}>
+              <Tell name={`Without a ${stopNoun(p.side)}`}>
                 <span className="warn">
                   {many(t.bare, 8)} {b}
                 </span>

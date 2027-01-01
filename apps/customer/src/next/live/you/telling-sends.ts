@@ -5,11 +5,13 @@ import {
   removeTarget,
   setCategoryPref,
   setMute,
+  targets,
   verifyTarget,
 } from '../../../features/notifications/screen/notify-api';
 import {
   browserHost,
   clearPushOwner,
+  currentDeviceEndpoint,
   isBraveBrowser,
   readPermission,
   unsubscribeDevice,
@@ -21,7 +23,7 @@ import { askPermission, deviceAddress, waitForVerifyCode } from '../../../featur
 import type { ApiClient } from '../../../shared/api';
 import type { Answer, Way } from '../../plug/person';
 import { done, failed, refused } from './parts';
-import { enabling, readLocalPushBrave, readLocalPushEndpoint, setLocalPushEndpoint, type Told } from './telling';
+import { enabling, hearers, readLocalPushBrave, readLocalPushEndpoint, setLocalPushEndpoint, type Told } from './telling';
 import { cellOf } from './telling-words';
 
 /** One switch. The service answers with how all of them stand now, so nobody is told "saved" for a choice it didn't take. */
@@ -141,10 +143,22 @@ export async function verifyPushCode(api: ApiClient, code: string, brave = readL
 
 /** Turns off push alerts on this device and removes the browser subscription. */
 export async function disablePushDevice(api: ApiClient, host: PushHost = browserHost()): Promise<Answer> {
-  const removed = await removeTarget(api, 'push');
+  const endpoint = (await currentDeviceEndpoint(host)) ?? readLocalPushEndpoint();
+  const removed = endpoint === null ? null : await removeTarget(api, 'push', endpoint);
   await unsubscribeDevice(host);
   clearPushOwner();
   setLocalPushEndpoint(null);
-  if (!removed.ok) return failed(removed);
+  if (removed && !removed.ok) return failed(removed);
   return done('Alerts are off for this device.');
+}
+
+/** Ends them on every other device, also on one that is lost. */
+export async function disableOtherDevices(api: ApiClient, host: PushHost = browserHost()): Promise<Answer> {
+  const [rows, own] = await Promise.all([targets(api), currentDeviceEndpoint(host)]);
+  if (!rows.ok) return failed(rows);
+  const push = rows.data.find((row) => row.channel === 'push');
+  const ends = hearers(push?.address, push?.devices).filter((endpoint) => endpoint !== own);
+  const answers = await Promise.all(ends.map((endpoint) => removeTarget(api, 'push', endpoint)));
+  const wrong = answers.find((answer) => !answer.ok);
+  return wrong && !wrong.ok ? failed(wrong) : done('Your other devices hear nothing from us any more.');
 }

@@ -49,7 +49,7 @@ export interface Because {
   what: 'trade' | 'order' | 'unread';
   /** Whose trade, or whose waiting orders. Null: more than one market, or the account itself. */
   market: MarketId | null;
-  /** A whole sentence of the exchange, with the most it may need. Those amounts need not add up to what is kept back: "Your BTC trade has no auto-sell, so up to $600.60 stays behind it." */
+  /** A whole sentence of the exchange, with the most it may need. Those amounts need not add up to what is kept back: "Your BTC trade has no stop loss, so up to $600.60 stays behind it." */
   words: string;
 }
 export interface StuckPart {
