@@ -1,5 +1,6 @@
-await page.getByRole('button', { name: 'Allow stops' }).filter({visible:true}).last().click(); await page.waitForTimeout(3500);
-const b = page.locator('.confirmFoot .primary').filter({visible:true}).last();
-await t.snap('ladder2-laptop');
-print(await b.innerText({timeout:5000}), JSON.stringify(await b.evaluate((e)=>({b:e.getBoundingClientRect(), kids:[...e.children].map((c)=>[c.tagName,c.getBoundingClientRect()]), d:getComputedStyle(e).display, sw:e.scrollWidth, cw:e.clientWidth}))));
-await page.keyboard.press('Escape');
+t = await home('phone');
+print(await t.ask('reverse btc'));
+await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+const d = page.locator('.sure').filter({visible:true}).last();
+print(await d.innerText({timeout:5000}));
+await t.snap('reverse-phone');
