@@ -94,6 +94,8 @@ export interface Account {
   readonly everyday: string | null;
   /** It is theirs, and our service doesn't watch it for them: they would hear of no claim. */
   readonly unwarned?: true;
+  /** They showed our service the very key that owns it. Only then does a warning go to their devices with the app closed. */
+  readonly proven?: true;
   /** Whatever gives the account its orders: a main key, or the wallet of whoever inherited it. */
   readonly owner: string;
   /** It is open whose this account is. Until then nothing leaves and nothing is set, by any key. Null: it isn't. */

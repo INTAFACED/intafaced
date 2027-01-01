@@ -17,7 +17,15 @@ export class MemoryFollowStore implements FollowStore {
     }
     if ((await this.of(row.userId)).length >= most) return false;
     this.sinces.push({ chainId: row.chainId, account: row.account, since: sinceBlock });
-    this.rows.push({ ...kept, silenceSaid: null, createdAt: new Date('2026-12-30T00:00:00Z'), keys: keysOf([]), own: null, ownEnded: 0 });
+    this.rows.push({
+      ...kept,
+      silenceSaid: null,
+      createdAt: new Date('2026-12-30T00:00:00Z'),
+      keys: keysOf([]),
+      own: null,
+      ownWas: null,
+      ownEnded: 0,
+    });
     return true;
   }
   async remove(row: Parameters<FollowStore['remove']>[0]): Promise<void> {
@@ -45,7 +53,7 @@ export class MemoryFollowStore implements FollowStore {
   async forget({ userId, chainId, account }: { userId: string; chainId: number; account: string }, key: string): Promise<void> {
     this.rows = this.rows.map((one) =>
       one.userId === userId && one.chainId === chainId && one.account === account && one.own === getAddress(key)
-        ? { ...one, own: null, ownEnded: one.ownEnded + 1 }
+        ? { ...one, own: null, ownWas: one.own, ownEnded: one.ownEnded + 1 }
         : one,
     );
   }

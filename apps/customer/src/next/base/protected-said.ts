@@ -16,9 +16,21 @@ export const protectedWords = (
 
 /** Said where the account is made, and at the account for as long as it is so. */
 export const UNWARNED = 'Our warnings about it aren’t on yet, not even while the app is open.';
-/** How far a warning reaches, said wherever somebody would count on one. */
-export const ONLY_OPEN =
-  'We can warn you only while the app is open. While it is closed nothing reaches you yet, and nothing reaches your friends or your heir.';
+/**
+ * How far a warning about their own reaches with the app closed. `here`: to this device, `elsewhere`: to another one of theirs. `off`: notifications are off.
+ * `cant`: this device or our service has no way to. `unproven`: on, but our service doesn't know by its key that the account is theirs, and tells nobody else.
+ */
+export type Reach = 'here' | 'elsewhere' | 'off' | 'cant' | 'unproven' | 'unread';
+const OTHERS_OPEN = 'Friends and heir hear of it only while their app is open.';
+/** Said wherever somebody would count on a warning. */
+export const REACHES: Readonly<Record<Reach, string>> = {
+  here: `They reach this device with the app closed too. ${OTHERS_OPEN}`,
+  elsewhere: `With the app closed they reach your other device, not this one. ${OTHERS_OPEN}`,
+  off: `Notifications are off on this device, so they reach you only while the app is open. ${OTHERS_OPEN}`,
+  cant: `This device can’t show them while the app is closed, so they reach you only while it is open. ${OTHERS_OPEN}`,
+  unproven: `They reach you only while the app is open until you connect the main key here once. ${OTHERS_OPEN}`,
+  unread: `While the app is open. Whether they reach this device with the app closed can’t be read right now. ${OTHERS_OPEN}`,
+};
 /** The same for whoever helps, or inherits. */
 export const ONLY_OPEN_FRIEND =
   'We can tell you of it only while the app is open. While it is closed nothing reaches you yet, so your friend has to call you.';

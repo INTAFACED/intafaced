@@ -15,11 +15,14 @@ const NEXT = join(import.meta.dirname, '..');
 const GOES = [
   // Which coin they looked at when an iPhone sent them to its home screen. Their account has it too, for the app there.
   'tell-place',
+  // That they were asked about warnings at their protected money: whoever signs in next hasn't been.
+  'tell-protected',
   // The parts of their last morning: a limit in it is an amount of money.
   'morning',
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',
+  'follow-asks',
   // That one press may send an order: whoever signs in next is asked anew.
   'desk:one-click*',
   // Which market and side they last looked at their results of.

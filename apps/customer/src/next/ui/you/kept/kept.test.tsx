@@ -220,23 +220,62 @@ it('says what a freeze does here and what it can’t, and only while everything 
   // Catches: "send money in" while the wallet it would come from gives nothing away.
   expect(said).not.toContain('send money in');
 });
-const CLOSED = 'While it is closed nothing reaches you yet';
-// Catches: somebody who protects their money, or whose friend does, and counts on a warning that reaches a closed app (31 Dec 2026).
-it('says how far a warning reaches, wherever somebody would count on one', async () => {
+const telling = (state: 'on' | 'not set up' | 'off', here: boolean, others = 0) =>
+  partial<NonNullable<Plug['person']>>({
+    can: () => true,
+    telling: is({ ways: [{ way: 'push' as const, state, to: null, words: '', here, others }], about: [] }),
+  });
+// Catches: somebody who protects their money and counts on a warning that never reaches a closed app, or is told that none does while it would.
+it.each([
+  ['on here', telling('on', true), true, 'They reach this device with the app closed too'],
+  ['on at their other device', telling('on', false, 1), true, 'they reach your other device, not this one'],
+  ['off here', telling('not set up', false), true, 'Notifications are off on this device'],
+  ['not offered by our service', telling('off', false), true, 'This device can’t show them while the app is closed'],
+  ['on, and the account isn’t known to be theirs', telling('on', true), false, 'until you connect the main key here once'],
+  ['not read', undefined, true, 'can’t be read right now'],
+] as const)('says how far a warning reaches with notifications %s', async (_, person, proven, words) => {
+  vi.stubGlobal(
+    'Notification',
+    Object.assign(function Notification() {}, { permission: 'default' }),
+  );
+  vi.stubGlobal('PushManager', class {});
+  vi.stubGlobal('navigator', { userAgent: 'Chrome/143.0.0.0', maxTouchPoints: 0, serviceWorker: { addEventListener() {} } });
   const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, byName: false })),
+    at = async (part: Partial<Protected>, what: 'protect' | 'kept money'): Promise<string> => {
+      const base = { here: is(true), key: is(null), mine: is([]), draft: is(null), offer },
+        plug = partial<Plug>({ ...(person ? { person } : {}), protected: partial<Protected>({ ...base, ...part }) });
+      await act(async () =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <KeptSheet act={{ do: what }} go={vi.fn()} />
+          </HouseIs.Provider>,
+        ),
+      );
+      return document.body.textContent ?? '';
+    };
+  const own = account({ key: 'main', ...(proven ? { proven: true as const } : {}) }),
+    there = await at({ accounts: some(own) }, 'kept money');
+  expect(there).toContain(words);
+  // Nobody is promised that a friend's or an heir's phone rings.
+  expect(there).toContain('Friends and heir hear of it only while their app is open');
+  // Before the press that protects it, where nothing is known to be theirs yet.
+  const before = await at({ accounts: some(), key: is({ address: '0xkey', copied: false, made: 0 }) }, 'protect');
+  expect(before.indexOf('Warnings:')).toBeGreaterThan(0);
+  expect(before.indexOf('Warnings:')).toBeLessThan(before.indexOf('Review'));
+  if (proven) expect(before).toContain(words);
+});
+// Catches: a friend or an heir who counts on a message that only the owner gets with the app closed.
+it('says to whoever helps that it reaches them only while the app is open', async () => {
+  const closed = 'While it is closed nothing reaches you yet',
     address = `0x${'a'.repeat(40)}`,
+    offer = is(partial<Offer>({ waits })),
     heir = { who: friends[0]!, from: 0, silence: 60, opens: null },
     helps = is([{ guardian: true, heir: true, who: { address, name: 'Nora' }, account: account({ address, heir, now: 1 }) }]);
-  // Before the press that protects it, and at the account.
-  const said = await show({ accounts: some(), offer, key: is({ address: '0xkey', copied: false, made: 0 }), draft: is(null) }, 'protect');
-  expect(said.indexOf(CLOSED)).toBeGreaterThan(0);
-  expect(said.indexOf(CLOSED)).toBeLessThan(said.indexOf('Review'));
-  expect(await show({ accounts: some(account({ key: 'main' })), offer }, 'kept money')).toContain(CLOSED);
-  // For whoever helps, before they say yes and after, and for the heir.
-  expect(await show({ helps: is([]) }, 'helped', vi.fn(), address)).toContain(CLOSED);
-  const helped = await show({ helps }, 'helped');
-  expect(helped).toContain(CLOSED);
-  expect(helped).toContain('we can tell them only while their app is open');
+  // Before they say yes and after, and for the heir.
+  expect(await show({ helps: is([]), offer }, 'helped', vi.fn(), address)).toContain(closed);
+  const helped = await show({ helps, offer }, 'helped');
+  expect(helped).toContain(closed);
+  expect(helped).toContain('with their app closed only if their notifications are on');
 });
 // Catches: a door that leads in for a wallet that can't get anything out again: an address to pay into, a new key, the last step of a way back (31 Dec 2026).
 it('opens no door while nothing can begin, and says why at each of them', async () => {

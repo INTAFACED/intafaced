@@ -5,10 +5,11 @@
 import type { STRATEGY_RUNS_LIST, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import type { z } from 'zod';
 import { dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
-import type { Dec } from '../../plug';
-import type { AlonePart } from '../../plug/alone';
+import type { Dec, Live } from '../../plug';
+import type { AlsoRun } from '../../plug/also';
+import { atOf, coinOf, holdsOf, isByItself, isLeaving, limitsOf, madeOf, permissionOf } from '../alone/run';
 import { userId, type Reading } from '../services';
-import { derive, has, LOADING, type Answer, type Get, type Store } from '../store';
+import { derive, has, live, LOADING, map, type Answer, type Get, type Store } from '../store';
 import type { Way } from './once';
 import { createPlaceMemory, HAD_NONE, isPast } from './place-memory';
 
@@ -53,6 +54,13 @@ let reads: IdeaReads | null = null;
 /** Said once, where the page is put together (`live/index.ts`). */
 export const asksIdeas = (one: IdeaReads | null): void => void (reads = one);
 
+/** One of theirs, as it was read last. */
+export const ideaRun = (user: string, id: string): Run | undefined =>
+  reads
+    ?.list(user, true)
+    .read()
+    .data?.runs.find((one) => one.runId === id);
+
 /**
  * Money left the trading account, or came there, and no list says why: it can have gone to an idea that was started on their phone. That is asked once a
  * minute here, and until then the money would be in no sum and "what's open" would say nothing.
@@ -66,7 +74,7 @@ export const asksIdeasNow = (): void => {
 const memory = createPlaceMemory('ideas-at');
 const AWAY = { missing: 'unread', why: 'What your ideas trade with can’t be read right now.' } as const;
 /** The part isn't there at all, so there is nothing of it to read. */
-const OFF: ReadonlySet<string> = new Set(['quant.signal_runs_off', 'quant.live_disabled']);
+export const OFF_HERE: ReadonlySet<string> = new Set(['quant.signal_runs_off', 'quant.live_disabled']);
 const NONE: readonly Run[] = [];
 
 /** As the service says it, for every sentence about what they have. "None" is only what an answer of now says, and nothing this browser remembers. */
@@ -81,7 +89,7 @@ const runsNow: Store<Answer<readonly Run[]>> = derive((get) => {
     if (one.data.runs.length === 0 && isPast({ at: one.at, late: !!one.failure })) return AWAY;
     return { value: one.data.runs, at: one.at, ...(one.failure || one.unsure ? { late: true } : {}) };
   }
-  return OFF.has(one.failure?.code ?? '') ? { value: NONE, at: 0 } : one.failure ? AWAY : LOADING;
+  return OFF_HERE.has(one.failure?.code ?? '') ? { value: NONE, at: 0 } : one.failure ? AWAY : LOADING;
 });
 /** By what this browser last knew they had none. That is no answer about now. */
 export const hadNoIdea = (user: string): boolean => memory.last(user)?.length === 0;
@@ -110,7 +118,10 @@ export interface IdeaMade {
   readonly id: string;
   readonly at: number;
   readonly name: string;
-  readonly market: string;
+  /** Null: it is of several markets. */
+  readonly market: string | null;
+  /** It follows a trader, so it is no idea of theirs. */
+  readonly copies?: true;
   /** After its fee. */
   readonly net: Dec;
   readonly fee: Dec;
@@ -123,10 +134,23 @@ const DAY_MS = 86_400_000;
  * its trades. Without that list there are two rows: what it made today, and before. Without that figure only the trades that ended are here.
  */
 export function madeBy(run: Run, all: readonly Run[], result: Result | null): IdeaMade[] {
-  const { runId, name, symbol: market, startedAt } = run;
+  const { runId, name, symbol, startedAt } = run;
   if (startedAt === null) return [];
-  const row = (id: string, at: number, net: Scaled, fee: Dec, open?: true): IdeaMade[] =>
-    net === ZERO ? [] : [{ id: `idea:${runId}:${id}`, at, name, market, net: str(net), fee, ...(open ? { open } : {}) }];
+  const row = (id: string, at: number, net: Scaled, fee: Dec, open?: true, market = symbol): IdeaMade[] =>
+    net === ZERO
+      ? []
+      : [
+          {
+            id: `idea:${runId}:${id}`,
+            at,
+            name,
+            market,
+            ...(run.source === 'trader' ? { copies: true as const } : {}),
+            net: str(net),
+            fee,
+            ...(open ? { open } : {}),
+          },
+        ];
   const total = dec(madeInAll(run, all, result));
   if (!result) {
     if (total === null) return [];
@@ -141,10 +165,41 @@ export function madeBy(run: Run, all: readonly Run[], result: Result | null): Id
   const left = total === null ? ZERO : sub(total, sumOf(over.map((one) => dec(one.net) ?? ZERO)));
   const open = result.trades.findLast((one) => one.closedAt === null)?.openedAt ?? over.at(-1)?.closedAt ?? startedAt;
   return [
-    ...over.flatMap((one) => row(String(one.n), Date.parse(one.closedAt), dec(one.net) ?? ZERO, one.fees)),
+    ...over.flatMap((one) => row(String(one.n), Date.parse(one.closedAt), dec(one.net) ?? ZERO, one.fees, undefined, one.symbol ?? symbol)),
     ...row('open', Date.parse(open), left, '0', true),
   ];
 }
+/** What a run is beside the trades of the account, an idea or a copy. `result`: what its trades made, where the list needs it. */
+export const alsoRunOf = (r: Run, all: readonly Run[], result: Pick<Result, 'net'> | null): AlsoRun => ({
+  id: r.runId,
+  name: r.name,
+  ...(r.source === 'trader' || r.symbol === null ? { coin: null, what: 'copy' as const } : { coin: coinOf(r.symbol) }),
+  state: r.state,
+  closing: r.isClosing,
+  leaving: isLeaving(r),
+  holds: holdsOf(r),
+  limits: limitsOf(r),
+  made: madeOf(r),
+  inAll: madeInAll(r, all, result),
+  began: atOf(r.startedAt),
+  ended: atOf(r.stoppedAt),
+  why: r.ended?.words ?? null,
+  worth: worthOf(r),
+  unread: isUnread(r, all),
+  byItself: isByItself(r),
+  permission: permissionOf(r),
+  needsThem: r.needsThem === true,
+});
+/** Everything that trades by itself for them: their ideas, and each trader they copy. Somebody without one isn't asked every few seconds. */
+export const tradesAlone: Live<readonly AlsoRun[]> = live(
+  (get) => get(userId) ?? '',
+  (get) => {
+    const user = get(userId);
+    return map(get(runsNow), (all) =>
+      all.map((one) => alsoRunOf(one, all, user !== null && asksItsTrades(one, all) ? get(reads!.result(user, one)).data : null)),
+    );
+  },
+);
 /** The accounts beside their own that their ideas trade in, in small letters. What lies there is counted and judged as theirs, by its name. */
 export const ideaAccounts: Store<Answer<readonly string[]>> = derive((get) => {
   const now = get(runsNow);
@@ -200,67 +255,18 @@ export const readsIdeas = (get: Get): boolean => {
 
 // ---------------------------------------------------------------- on its way there and back
 
-/** So long after it left, the account it went to can still be read as it was before. */
-const LATELY_MS = 2 * 60_000;
-type Going = Way & { readonly user: string };
+export type Going = Way & { readonly user: string };
 let going: readonly Going[] = [];
 const told = new Set<() => void>();
 const ways: Store<readonly Going[]> = { read: () => going, watch: (tell) => (told.add(tell), () => void told.delete(tell)) };
-const put = (id: string, one: Going | null): void => {
+/** Null: both places show it by now. What tells of it comes with the file of the part that moves it (`ideas-moves.ts`). */
+export const nowMoves = (id: string, one: Going | null): void => {
   going = [...going.filter((each) => each.id !== id), ...(one ? [one] : [])];
   for (const tell of told) tell();
 };
+export const isMoving = (id: string): boolean => going.some((one) => one.id === id);
 /** What goes to an idea or comes back from one, from the press in this tab until both places surely show it. */
 export const waysOfIdeas = (get: Get): readonly Way[] => {
   const user = get(userId);
   return get(ways).flatMap(({ user: whose, ...way }) => (whose === user ? [way] : []));
 };
-/** The same part, with what each press moves told to whoever counts all their money. */
-export function countsIdeas(part: AlonePart): AlonePart {
-  const moves = (id: string, of: Pick<Way, 'from' | 'to' | 'amount'>) => {
-    const user = userId.read();
-    const way = { id, ...of, asset: 'USDC', takes: of.amount, user: user ?? '' };
-    return {
-      leaves: () => put(id, { ...way, unsaid: true }),
-      // it stands there until both places were read after it
-      ends(arrived: boolean) {
-        if (!going.some((one) => one.id === id)) return;
-        if (arrived) put(id, { ...way, there: true });
-        setTimeout(() => put(id, null), LATELY_MS);
-      },
-    };
-  };
-  return {
-    ...part,
-    async start(ask, step) {
-      let money: ReturnType<typeof moves> | null = null;
-      const end = await part.start(ask, (now, much) => {
-        if (now === 'move_money') {
-          // Some of it can lie in the account already, and only the rest leaves theirs.
-          money = moves(`idea-in:${ask.id}`, { from: 'trading', to: 'ideas', amount: much ?? ask.money });
-          money.leaves();
-        }
-        step(now, much);
-      });
-      (money as ReturnType<typeof moves> | null)?.ends(end.is === 'trades');
-      return end;
-    },
-    async bringBack(id, closes) {
-      const user = userId.read();
-      const run =
-        user === null
-          ? undefined
-          : reads
-              ?.list(user, true)
-              .read()
-              .data?.runs.find((one) => one.runId === id);
-      const worth = run ? dec(worthOf(run)) : null;
-      if (worth === null || worth <= ZERO) return part.bringBack(id, closes);
-      const money = moves(`idea-out:${id}:${Date.now()}`, { from: 'ideas', to: 'trading', amount: str(worth) });
-      money.leaves();
-      const end = await part.bringBack(id, closes);
-      money.ends(end.ok);
-      return end;
-    },
-  };
-}

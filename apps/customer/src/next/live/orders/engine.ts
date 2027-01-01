@@ -1081,7 +1081,10 @@ export function createOrders(deps: OrdersDeps) {
       // Our service and the exchange judge a new order too: limits, freezes and what the exchange itself refuses.
       for (const step of plan.steps) {
         if (step.do !== 'order') continue;
-        const judged = await venue().preview(facts.owner, step.intent);
+        // The parts of one entry are judged as what they are together: where the trade would end is about all of it.
+        if (step.rung && step.rung.index > 1) continue;
+        const whole = step.rung && plan.preview.size ? { ...step.intent, amount: plan.preview.size } : step.intent;
+        const judged = await venue().preview(facts.owner, whole);
         if (!judged.ok)
           return no(
             { ...notSent({ kind: 'refused', code: judged.code, message: judged.message, beforeWallet: true })!, ...unheard(judged) },
@@ -1769,6 +1772,10 @@ export function createOrders(deps: OrdersDeps) {
         says(endedAs(did, { ok: true, facts }));
       }, TOLD_MS);
     };
+    const sized = (step: Step): Step => {
+      const [all, filled] = [step.do === 'exit' && step.ofFilled ? dec(step.size) : null, dec(main?.filled)];
+      return step.do === 'exit' && all !== null && filled !== null ? { ...step, size: str(least(all, filled)) } : step;
+    };
     for (const [i, step] of steps.entries()) {
       const { moves } = step;
       if (step.do === 'keep' && (moves ? moves !== filled : !gone)) continue;
@@ -1807,7 +1814,7 @@ export function createOrders(deps: OrdersDeps) {
       const not = several ? stops() : null;
       const sent = not
         ? turnedDown(not)
-        : await sendStep(step, facts, note, judgedAt, last ? flat : undefined).catch((): Sent =>
+        : await sendStep(sized(step), facts, note, judgedAt, last ? flat : undefined).catch((): Sent =>
             hold.sent.length > before
               ? { is: 'unanswered' }
               : {
@@ -2438,7 +2445,8 @@ export function createOrders(deps: OrdersDeps) {
     }
     if (created.data.restsOn !== 'venue') return { is: 'taken', filled: '0', price: null, ids: [] };
     const { actionKey, prepared } = created.data;
-    const id = prepared.venueClientOrderId;
+    // Where the exchange gives such a stop no name of ours, only our service can say what became of it.
+    const id = step.trail && deps.status()?.trailsStopsAlone ? null : prepared.venueClientOrderId;
     const asked: Asked = { kind: step.role === 'stop_loss' ? 'stop' : 'target', trigger: step.at, covers: step.size, id: id ?? actionKey };
     const onSigned = () => note(id ? { by: 'order', id, key: actionKey } : { by: 'answer', key: actionKey }, [asked]);
     return taken(await actions.sendPrepared(created.data, { intent: null, onSigned }));

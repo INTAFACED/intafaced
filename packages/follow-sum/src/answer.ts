@@ -1,5 +1,5 @@
 import { abs, div, max, min, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { afterOf, DAY_MS, heldAt, HOUR_MS, ready, run, type Ready, type Way } from './run.js';
+import { afterOf, DAY_MS, heldAt, HOUR_MS, leastNew, ready, run, type Ready, type Way } from './run.js';
 import { Counted, HARDLY, type MoneyAs } from './their-money.js';
 import { ALL, type Counts, type Fill, type Run, type Tape, type Terms } from './types.js';
 
@@ -232,7 +232,7 @@ function enoughAlone({ fills, coins, theirMoney }: Ready, terms: Terms): Amount 
     if (fill.atMs < terms.fromMs || fill.atMs >= terms.untilMs || abs(afterOf(fill)) <= abs(fill.before)) continue;
     const had = theirMoney.at(fill.atMs);
     const lot = SCALE / 10n ** BigInt(coins.get(fill.coin)?.market.lotDecimals ?? 0);
-    const least = div(terms.smallestOrder, fill.price, 'ceil');
+    const least = div(leastNew(terms, afterOf(fill)), fill.price, 'ceil');
     const lots = max(1n, (least + lot - 1n) / lot) * lot;
     const part = mul(fill.size, terms.share);
     if (had > ZERO && part > ZERO) needs.push(div(mul(lots, had, 'ceil'), part, 'ceil'));
@@ -397,7 +397,8 @@ export async function answer(
   const margins = inTime.some(({ coin }) => isOwn(coin)) ? [false, true] : [false];
   const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'middle', 'most'] : ['least']);
   /** Where the stops left room for hardly the smallest order, it can have been sent or not. */
-  const aSmallOne = ({ cutByStops }: Run): Amount => (cutByStops > 0 && terms.stop ? mul(terms.smallestOrder, terms.stop, 'ceil') : ZERO);
+  const aSmallOne = ({ cutByStops }: Run): Amount =>
+    cutByStops > 0 && terms.stop ? mul(leastNew(terms, SCALE), terms.stop, 'ceil') : ZERO;
   const leastLeft = (way: Run): Amount =>
     way.forcedPerhapsAtMs === null ? max(ZERO, way.left - way.fundingAtMost - way.hourAfterStop.took - aSmallOne(way)) : ZERO;
   const mostLeft = (way: Run): Amount => way.left + way.fundingAtMost + way.hourAfterStop.brought + aSmallOne(way);

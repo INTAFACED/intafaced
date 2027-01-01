@@ -8,6 +8,7 @@ import { add, neg, round, sign, sub } from '../../base/dec.ts';
 import { goesItself } from '../../base/distance.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
+import { kindOf } from '../../base/also.ts';
 import { useAge } from '../../base/prices.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
@@ -36,7 +37,7 @@ const AT: Record<Where, string> = {
   spending: 'to spend',
   savings: 'in savings',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'in your wallet for orders',
 };
 /**
@@ -294,7 +295,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && sign(byIdeas) ? (
-        <Pair name="Your ideas" t={tone(byIdeas)}>
+        <Pair name="Ideas and copies" t={tone(byIdeas)}>
           {sum(byIdeas)}
         </Pair>
       ) : null}
@@ -334,7 +335,7 @@ export const notCounted = (plug: Plug, { opened }: Pick<If, 'opened'>): string =
 /** The coins that are all sold on the way there: at a stop, or by a sale that waited. */
 export const ownAt = (own: If['own'], e: 'stop' | 'target'): string[] => own.flatMap((c) => (c.ends === e ? [`${c.asset} you own`] : []));
 /** What their ideas hold that is closed at its stop on the way there. */
-export const ideasAtStop = (stopped: If['stopped'] = []): string[] => stopped.map(({ coin }) => `${coin} of your idea`);
+export const ideasAtStop = (stopped: If['stopped'] = []): string[] => stopped.map((one) => `${one.coin} of your ${kindOf(one)}`);
 /** The words for a way down and a way up, as they are typed. */
 export const FALLS =
     'falls?|fell|falling|drops?|dropped|dropping|sinks?|sank|crash(?:es|ed)?|dumps?|dumped|dips?|dipped|tanks?|tanked|plunges?|plunged|goes down|go down|went down|is down|down|loses?|lost',

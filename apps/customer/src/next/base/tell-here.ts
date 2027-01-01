@@ -7,8 +7,9 @@ import type { Telling } from '../plug/person.ts';
 import { still } from './known.ts';
 import { useLive } from './use-live.ts';
 
-/** `danger`: they put off the sentence about a trade without a stop. `home`: they opened the app from the home screen it asked for. */
-export type Moment = 'alert' | 'trade' | 'wait' | 'danger' | 'home';
+/** `danger`: they put off the sentence about a trade without a stop. `home`: they opened the app from the home screen it asked for.
+ * `protected`: at their protected money, where a warning is the whole protection. */
+export type Moment = 'alert' | 'trade' | 'wait' | 'danger' | 'home' | 'protected';
 
 const hears = new Set<(moment: Moment) => void>();
 let places = 0;

@@ -4,7 +4,7 @@ import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
-import { toIdeaPage } from '../../base/lab-of.ts';
+import { AlonePages } from './alone-pages.tsx';
 import type { Change, Dec, Live, Range } from '../../plug.ts';
 import type { Also } from '../../plug/also.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -61,7 +61,7 @@ export const NAME: Record<Where, string> = {
   spending: 'Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Wallet for orders',
 };
 const SIGN: Record<Where, string> = {
@@ -150,7 +150,7 @@ export function Everything(): JSX.Element {
         (t) => money(t.ahead && t.ahead.change - t.ahead.trades - t.ahead.byIdeas, true),
       ])}
       {line('Your trades', (x) => x.trading, false, [
-        hasIdeas ? 'Your trades and ideas, exits inside' : 'Your trades, exits inside',
+        hasIdeas ? 'Your trades, ideas and copies, exits inside' : 'Your trades, exits inside',
         (t) => money(t.ahead && t.ahead.trades + t.ahead.byIdeas, true),
       ])}
       {line('Funding', (x) => x.funding, false, ['Stop losses reached', (t) => ended(t, 'stop')])}
@@ -331,7 +331,11 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           <Row id="send" to={{ k: 'people' }} face={<Sign of="person" />} name={byName ? 'Send to an address' : 'Send money'} />
         ) : null}
         {where === 'ideas' && leave ? (
-          <Row id="ideas" press={() => toIdeaPage(leave)} face={<Sign of="find" />} name="Open your ideas" />
+          <AlonePages
+            plug={plug}
+            leave={leave}
+            row={({ id, sign, name, go }) => <Row key={id} id={id} press={go} face={<Sign of={sign} />} name={name} />}
+          />
         ) : null}
         {where === 'savings' && leave ? (
           <Row id="savings" press={() => leave({ room: 'more', part: 'savings' })} face={<Sign of="go" />} name="Open your savings" />
