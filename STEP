@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:'Dismiss'}).last().click(); await page.waitForTimeout(800);
-await t.snap('p-eth-page');
-const names = await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')));
-return JSON.stringify(names);
+t = await home('phone'); 
+return page.viewportSize() && JSON.stringify(page.viewportSize());
