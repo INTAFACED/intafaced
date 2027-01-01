@@ -1,5 +1,31 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  'Sign-in changes': 'Cambios de inicio de sesión',
+  'Sign-in changes are locked': 'Los cambios de inicio de sesión están bloqueados',
+  'Whether they are locked can’t be read right now.': 'Ahora no se puede leer si están bloqueados.',
+  'You locked them.': 'Los bloqueaste tú.',
+  'You locked them and asked to unlock. The lock ends {dateWords} at {timeWords}.':
+    'Los bloqueaste tú y pediste desbloquearlos. El bloqueo termina el {dateWords} a las {timeWords}.',
+  'You locked them. Unfreeze the account first.': 'Los bloqueaste tú. Primero descongela la cuenta.',
+  'You locked them. Unlocking needs a passkey or an authenticator, and your account has none.':
+    'Los bloqueaste tú. Para desbloquearlos hace falta una llave de acceso o un autenticador, y tu cuenta no tiene ninguno.',
+  'Support locked them. Only Support can unlock them.': 'Los bloqueó Soporte. Solo Soporte puede desbloquearlos.',
+  'Who locked them can’t be read right now.': 'Ahora no se puede leer quién los bloqueó.',
+  'You locked them. Whether you can unlock them can’t be read right now.':
+    'Los bloqueaste tú. Ahora no se puede leer si puedes desbloquearlos.',
+  Unlock: 'Desbloquear',
+  'Unlock sign-in changes': 'Desbloquear los cambios de inicio de sesión',
+  'Confirm that it’s you, and the wait begins. You see when the lock ends. Until then no sign-in change goes through.':
+    'Confirma que eres tú y empieza la espera. Verás cuándo termina el bloqueo. Hasta entonces no se acepta ningún cambio de inicio de sesión.',
+  'The wait has begun. The lock ends {dateWords} at {timeWords}.':
+    'La espera ha empezado. El bloqueo termina el {dateWords} a las {timeWords}.',
+  'Sign-in changes are unlocked.': 'Los cambios de inicio de sesión están desbloqueados.',
+  'Sign-in changes are locked, so nothing changed.': 'Los cambios de inicio de sesión están bloqueados, así que no cambió nada.',
+  'Sign-in changes aren’t locked.': 'Los cambios de inicio de sesión no están bloqueados.',
+  'Whether sign-in changes are locked can’t be read right now.':
+    'Ahora no se puede leer si los cambios de inicio de sesión están bloqueados.',
+  'We haven’t set how long the wait is, so the lock can’t be ended here.':
+    'No hemos fijado cuánto dura la espera, así que el bloqueo no se puede terminar aquí.',
   'Dollars not known now': 'Aún no se conocen los dólares',
   ', and some of it is with your ideas': ', y una parte está con tus ideas',
   ', {gets} of it with your ideas': ', {gets} de ellos con tus ideas',

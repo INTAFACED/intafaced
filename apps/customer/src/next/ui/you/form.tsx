@@ -13,6 +13,7 @@ import { useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
 import { Mark, Press } from './bits.tsx';
+import { LockLine } from './parts.tsx';
 import { BeforeOpening, CantStop } from './left.tsx';
 import { squareCode } from './qr.ts';
 import { deedOf, midway, type Deed, type Field } from './words.ts';
@@ -25,6 +26,8 @@ export interface FormProps {
 }
 const NEW_FIRST = 'identity.self_freeze_lift_new_password',
   /** The proof stood open for too long, and no press can use it any more. */ TOO_LATE = 'next.too_late';
+/** What the lock on sign-in changes answers, also where it changed hands after the page was read. Trying again can't help: its line says what does. */
+const byLock = (code: string | undefined): boolean => !!code?.startsWith('identity.security_lock');
 type Wrong = { words: string; code?: string; field?: string; until?: number } | null;
 
 export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Element {
@@ -43,13 +46,16 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
       'Your account',
       p?.security,
       ...(act.do === 'end key' || act.do === 'end all keys' ? [p?.keys] : []),
+      ...(act.do === 'ask to unlock' ? [p?.standing] : []),
       ...(needsActs ? [p?.ready] : []),
     );
   // What the form is about stays, also when the list it came from changes under it.
   const deed = useRef<Deed | null>(null),
     // An end of keys names them first, so it waits until they are read.
     named = !p?.keys || !!keys || (act.do !== 'end key' && act.do !== 'end all keys'),
-    ready = !!p && named && (!needsActs || actsHere === true) && (!!safe || !!deedOf(act, null, null, null)?.always);
+    // Whose lock it is and whether the account is frozen decide what may be offered, so neither is guessed while it is on its way.
+    lockRead = act.do !== 'ask to unlock' || (!!st && !!safe && safe.lock.is !== 'loading'),
+    ready = !!p && named && lockRead && (!needsActs || actsHere === true) && (!!safe || !!deedOf(act, null, null, null)?.always);
   const speech = useSpeech(),
     said = useRef(speech);
   if (ready && (!deed.current || said.current !== speech)) deed.current = deedOf(act, safe, devices, me ?? null, speech);
@@ -78,6 +84,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     open = useRef<Ask | null>(null),
     on = useRef(true),
     order = useMemo(() => deed.order({}), [deed]),
+    lock = useKnown(p.security)?.lock,
     before = p.before(order),
     { href } = useContext(HouseIs),
     speech = useSpeech(),
@@ -118,7 +125,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     else {
       // Opening it needs a password that was renewed by mail first, or it took too long: the proof waits for nothing any more.
       // And what was typed before the proof and didn't fit is typed again, not proved again.
-      if ((a.code === NEW_FIRST || a.code === TOO_LATE || deed.fields?.some((f) => f.id === a.field)) && open.current) {
+      if ((a.code === NEW_FIRST || a.code === TOO_LATE || byLock(a.code) || deed.fields?.some((f) => f.id === a.field)) && open.current) {
         p.over(open.current);
         setAsk(null);
       }
@@ -162,6 +169,10 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
         ? { words: 'Add a passkey', to: { do: 'add passkey' } }
         : null;
 
+  const locked = byLock(wrong?.code),
+    // Its line says why the unlock can't be asked for, so that isn't said a second time.
+    lineSays = !!before.refused && order.do === 'ask to unlock' && !!lock && lock.is !== 'open',
+    line = <LockLine go={go} asking={order.do === 'ask to unlock'} />;
   if (done)
     return done.once.length ? (
       <Once of={done.once} words={done.words} kept={() => setDone({ ...done, once: [] })} />
@@ -204,7 +215,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
         <CantStop all={!(order.do === 'freeze' && order.why === 'a break')} />
       ) : null}
       {order.do === 'unfreeze' && phone ? <BeforeOpening /> : null}
-      {before.refused ? <p className="y-wrong">{before.refused}</p> : null}
+      {lineSays ? line : before.refused ? <p className="y-wrong">{before.refused}</p> : null}
       {ask ? (
         <Prove
           key={ask.id}
@@ -223,7 +234,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           ))}
           {order.do === 'set idle sign-out' ? <After p={p} on={after} set={setAfter} /> : null}
           {wrong ? <Wrongly of={wrong} /> : null}
-          {before.refused ? null : wrong?.code === NEW_FIRST ? (
+          {locked && !lineSays ? line : null}
+          {before.refused || locked ? null : wrong?.code === NEW_FIRST ? (
             <Press press={() => go({ do: 'renew password' })}>Change password</Press>
           ) : lacks ? (
             <Press press={() => go(lacks.to)}>{lacks.words}</Press>
