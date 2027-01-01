@@ -1,1 +1,12 @@
-const q=ph.page; await ph.snap('g29-state'); const k=await kit.venueBook(ph.user); const foot=await q.locator('[role=dialog]').last().locator('button:visible').allInnerTexts(); return JSON.stringify(foot.filter(s=>/long|short|review|hold|buy|sell|at /i.test(s)))+' DOGE orders '+k.orders.filter(o=>o.symbol.startsWith('DOGE')).length;
+const q=ph.page; const out=[];
+for(let i=0;i<4;i++){ await q.getByRole('button',{name:'Close this page'}).last().click({timeout:1500}).catch(()=>{}); await ph.draws(8); }
+await q.getByRole('button',{name:'Markets',exact:true}).click().catch(()=>{}); await ph.draws(10);
+await q.getByRole('button',{name:/^Ethereum\s*ETH,/}).first().click({timeout:4000}).catch(async()=>{ await q.getByRole('button',{name:/^Ethereum(?! Classic)/}).first().click(); }); await ph.draws(12);
+await q.getByRole('button',{name:'More',exact:true}).last().click(); await ph.draws(10);
+await q.getByRole('button',{name:'Long',exact:true}).last().click(); await ph.draws(20);
+await q.getByRole('button',{name:'Start again'}).click({timeout:2000}).catch(()=>{}); await ph.draws(8);
+await q.getByRole('button',{name:'Limit',exact:true}).click(); await ph.draws(8);
+await q.getByLabel('Size',{exact:true}).fill('100'); await ph.draws(8);
+await q.getByLabel('Limit price').fill('2900'); await ph.draws(10);
+await ph.snap('g30-eth-oneclick'); out.push(JSON.stringify((await q.locator('[role=dialog]').last().locator('button:visible').allInnerTexts()).slice(-5)));
+return out.join('\n');
