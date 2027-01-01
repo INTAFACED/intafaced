@@ -1,0 +1,43 @@
+// TEST only: the machine's exchange can't start a TWAP, so this page's own GET answers carry made-up schedules. Nothing is sent.
+const S = (globalThis.tw = { rows: [], fail: false, slow: 0, reads: 0 });
+const { twapFixture } = await import(process.cwd() + '/apps/customer/tests/real-app/twap-fixture.mjs');
+globalThis.install = async (pg) => {
+  const f = await twapFixture(pg);
+  await pg.exposeFunction('myRows', async () => { S.reads++; if (S.slow) await new Promise((r) => setTimeout(r, S.slow)); return { fail: S.fail, rows: S.rows }; });
+  await pg.addInitScript(() => {
+    const inner = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await inner(input, init);
+      if (!response.ok || (init?.method ?? input.method ?? 'GET') !== 'GET') return response;
+      const url = new URL(response.url || String(input.url ?? input), location.origin);
+      const batch = url.pathname === '/api/v1/together';
+      const asks = url.searchParams.getAll('ask').map((x) => x.split('?')[0]);
+      let json;
+      try { json = await response.clone().json(); } catch { return response; }
+      const at = batch ? (json.answers ?? []).map((a, i) => (a?.body?.value && (asks[i] === '/api/v1/venue/orders/over-time' || a.body.value.some?.((x) => x.venueOrderId && 'reduceOnly' in x && 'startsAt' in x)) ? i : -1)).filter((i) => i >= 0) : [];
+      const single = !batch && url.pathname === '/api/v1/venue/orders/over-time';
+      if (!single && !at.length) return response;
+      const now = await window.myRows();
+      if (now.fail) {
+        if (single) return Response.json({ message: 'TEST: not answering' }, { status: 503 });
+        for (const i of at) json.answers[i] = { status: 503, body: { message: 'TEST: not answering' } };
+      } else if (single) json.value = now.rows;
+      else for (const i of at) json.answers[i].body.value = now.rows;
+      return Response.json(json, { status: response.status, headers: response.headers });
+    };
+  });
+  await pg.goto(new URL(pg.url()).origin + '/home');
+  return f;
+};
+const at = new Date();
+globalThis.row = (id, side, amount, filled, more = {}) => ({
+  venueOrderId: id, symbol: 'BTC-PERP', side, amount, filled, reduceOnly: false,
+  startedAt: at.toISOString(), endsAt: new Date(at.getTime() + 1800000).toISOString(), startsAt: null, ...more,
+});
+globalThis.mixed = () => [
+  row('7', 'sell', '0.015', '0.005000000000000001'),
+  row('8', 'sell', '0.012', null, { reduceOnly: true }),
+  row('9', 'buy', '0.003', '0', { startsAt: { above: false, price: '45000.5' } }),
+  row('10', 'sell', '0.5', '0.5'),
+];
+return 'set';
