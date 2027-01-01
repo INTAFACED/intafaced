@@ -1,5 +1,8 @@
-await page.mouse.click(1306,104);
+const boxes = page.locator('input[type=text]:visible');
+await boxes.nth(1).fill('500');
 await page.waitForTimeout(1500);
-const inputs = await page.locator('input').evaluateAll(els=>els.filter(e=>e.offsetParent&&e.type==='text').map(e=>[e.getAttribute('aria-label')||e.closest('label')?.textContent,e.value]));
-await t.snap('34-ticket-stop-entry');
-return JSON.stringify({inputs});
+await t.snap('35-ticket-stop-entry-filled');
+await page.getByRole('button',{name:/Review/}).first().click();
+await page.waitForTimeout(3000);
+await t.snap('36-ticket-stop-entry-review');
+return (await page.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,900);
