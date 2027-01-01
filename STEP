@@ -1,5 +1,6 @@
-await page.keyboard.press('Escape');
-await page.getByRole('tab',{name:/^Positions/}).first().click().catch(()=>{});
-const names = await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(n=>/argin|ETH|Isol/.test(n)));
-await t.snap('l-positions');
-return JSON.stringify(names);
+await page.getByRole('button',{name:'Edit ETH margin'}).click(); await page.waitForTimeout(2000);
+await page.getByText(/^Remove$|^Take out$|^Reduce$/).last().click().catch(()=>{}); await page.waitForTimeout(500);
+await t.snap('l-margin-edit');
+const names = await page.locator('button:visible, input:visible, [role=tab]:visible, [role=radio]:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText||e.type).replace(/\n/g,' ')));
+const txt = await page.locator('body').innerText();
+return JSON.stringify(names.filter((n,i)=>/argin|Add|Remove|Take|Max|Most|All|Review|text/.test(n))) + '\n' + (txt.match(/[^\n]*[Mm]argin[^\n]*/g)||[]).join(' | ');
