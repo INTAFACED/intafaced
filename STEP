@@ -1,5 +1,7 @@
-globalThis.ph = await open('phone')
 const p = ph.page
-await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(8000)
-await ph.snap('40-pay-after-stop')
-return (await p.locator('body').innerText()).slice(0,900)
+await p.getByRole('button',{name:/every week Being/}).evaluate(e=>e.click()); await p.waitForTimeout(3000)
+await ph.snap('41-being-stopped')
+const s = (await p.locator('dialog[open]').allInnerTexts()).join('|') || (await p.locator('body').innerText()).slice(0,900)
+await p.waitForTimeout(60000)
+await ph.snap('42-stopped')
+return {s, later:((await p.locator('dialog[open]').allInnerTexts()).join('|')||(await p.locator('body').innerText())).slice(0,900)}
