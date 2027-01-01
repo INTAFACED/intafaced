@@ -1,5 +1,6 @@
 const q = globalThis.q;
-const read = async () => { const s = await q.locator('body').innerText(); const i = s.indexOf('Month by month'); return s.slice(i, i+160).replace(/\n+/g,' | '); };
-const out = [];
-for (let n=0;n<4;n++) { await q.waitForTimeout(30000); out.push(await read()); }
-return out;
+const read = async () => { const s = await q.locator('body').innerText(); const i = s.indexOf('Month by month'); return i < 0 ? '' : s.slice(i+14, i+90).replace(/\n+/g,' '); };
+await q.reload(); const t0 = Date.now(); const seen = [];
+let last = null;
+for (let n=0;n<60;n++) { await q.waitForTimeout(1000); const v = (await read()).split(' Tax')[0].trim(); if (v !== last) { seen.push([Math.round((Date.now()-t0)/1000), v.slice(0,80)]); last = v; } }
+return [q.url(), seen];
