@@ -1210,7 +1210,7 @@ function One({
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
   // Of several each speaks for itself: one that stands never reads as new because another is edited.
-  const nearest = targets.fields.findIndex((one) => one.at === price);
+  const met = targets.fields.findIndex((one) => one.at === price);
   useShown({
     lines: [
       ...others(all, what),
@@ -1221,8 +1221,8 @@ function One({
               id: 'new:one',
               price,
               word:
-                nearest >= 0
-                  ? partWord(v, price, nearest, !holds(standing, targets.fields[nearest]!))
+                met >= 0
+                  ? partWord(v, price, met, !holds(standing, targets.fields[met]!))
                   : onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
               kind: what,
               bright: true,
