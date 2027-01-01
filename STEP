@@ -1,1 +1,1 @@
-print((await sq(page, 2400)).slice(200));
+await press(page, 'Randomly selected traders').catch(() => {}); await kit.wait(1500); print(await kit.pressable(page)); print((await sq(page, 1500)).slice(0, 1400));
