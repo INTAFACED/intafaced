@@ -1,1 +1,10 @@
-print(typeof t.user, typeof t.keep, t.user ? Object.keys(Object(t.user)).join(',') : 'none', String(typeof t.user === 'string' ? 'string-len ' + t.user.length : ''));
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(9000);
+await page.getByRole('textbox', { name: 'Pay to' }).fill('@' + globalThis.__fname); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: /@trader_/ }).first().click(); await page.waitForTimeout(5000);
+await page.getByRole('textbox', { name: /They get/ }).fill('5.25'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
+let b = page.getByRole('button', { name: /^Hold to/ }).first(); const extra = await page.locator('body').innerText(); print(extra.slice(extra.indexOf('You can send'), extra.indexOf('You can send') + 600));
+await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(30000);
+const y = await page.locator('body').innerText(); print('AFTER', y.slice(y.indexOf('You can send'), y.indexOf('You can send') + 500));
+await t.snap('paid-friend');
