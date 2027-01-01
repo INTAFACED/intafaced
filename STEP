@@ -1,12 +1,10 @@
-const p = t.page ?? page; const r = [Object.keys(t).join(',')];
-t = await open('phone');
-const ctx = page.context().pages(); r.push(ctx.length);
-const ph = ctx.find(x=>x.viewportSize()?.width<600) ?? t.page;
-r.push(ph?.viewportSize());
-if (ph) {
-  await ph.getByText('Day limit $200').first().click().catch(e=>r.push(e.message.slice(0,200)));
-  await ph.waitForTimeout(3000);
-  await t.snap('daylimit3');
-  r.push((await ph.locator('body').innerText()).match(/When today[\s\S]{0,800}/)?.[0]);
-}
+const r = [];
+const ph = page.context().pages().find(x=>x.viewportSize()?.width<600);
+await ph.locator('body').click({position:{x:190,y:100}}).catch(()=>{});
+await t.go('/lab'); await ph.waitForTimeout(3000);
+await ph.getByRole('button', { name: /Buy SOL on the 5 minute/ }).first().click();
+await ph.waitForTimeout(3000);
+r.push((await ph.locator('body').innerText()).slice(0,900));
+await t.snap('run-holding');
+r.push((await ph.getByRole('button').allInnerTexts()).filter(s=>/stop|close|everything/i.test(s)));
 return r;
