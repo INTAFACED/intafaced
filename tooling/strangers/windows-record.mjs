@@ -48,7 +48,7 @@ for (const [name, exe] of [
     res
       .writeHead(200, { 'content-type': 'text/html', 'permissions-policy': 'camera=(self), microphone=(self), display-capture=(self)' })
       .end(
-        '<!doctype html><meta charset=utf-8><title>desk</title><body style="background:#0b0f0e;color:#fff;font:20px sans-serif"><button data-tell>Feedback</button><button id="stop">Stop loss price</button><h1 id="n">0</h1><script>let i=0;setInterval(()=>n.textContent=++i,50)</script><script src="/tell.js"></script>',
+        '<!doctype html><meta charset=utf-8><title>desk</title><body style="background:#0b0f0e;color:#fff;font:20px sans-serif"><button data-tell>Feedback</button><button id="stop" style="position:fixed;top:400px;left:400px">Stop loss price</button><h1 id="n">0</h1><script>let i=0;setInterval(()=>n.textContent=++i,50)</script><script src="/tell.js"></script>',
       );
   });
   const film = () => Buffer.concat([...[...parts].find(([k]) => k.startsWith('video-'))[1]].sort((a, b) => a[0] - b[0]).map(([, b]) => b));
