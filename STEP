@@ -1,5 +1,11 @@
-await page.getByRole('button', { name: 'Good' }).click(); await page.waitForTimeout(3000);
-print(page.url());
-print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 600));
-await t.snap('till-named');
-print(JSON.stringify(await kit.pressable(page)).slice(0, 900));
+await page.getByRole('button', { name: 'Español' }).click(); await page.waitForTimeout(3000);
+const main = async () => (await page.locator('body').innerText()).split('Which trade needs attention?').pop();
+print((await main()).slice(0, 700));
+const a = page.getByRole('textbox', { name: /dólares/i });
+await a.fill('1,500'); await page.waitForTimeout(1500);
+print('AMBIG', (await main()).slice(0, 700));
+await t.snap('es-ambig');
+await a.fill('1.500'); await page.waitForTimeout(1500);
+print('ESDOT', (await main()).slice(0, 500));
+await a.fill('1.500,50'); await page.waitForTimeout(1500);
+print('BOTH', (await main()).slice(0, 500));
