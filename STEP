@@ -1,10 +1,14 @@
+globalThis.sq = async (p, n = 900) => { const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }).last(); return (await (await d.count() ? d : p.locator('body')).innerText()).replace(/\s+/g, ' ').slice(0, n); };
 const p = o2.page; const who = o.who;
-// wrong code, reload, right code
+const at = async (to) => { await p.goto(`${kit.PUBLIC}${to}`); await o2.settle(); };
+const tryPw = async (who, pw) => { await at('/login?redirect=/home'); await press(p, 'Password'); await p.getByLabel('Email, phone or handle', { exact: true }).fill(who); await p.getByLabel('Password', { exact: true }).fill(pw); await press(p, 'Sign in'); await kit.wait(3500); return `${p.url().replace(kit.PUBLIC,'')} :: ` + await sq(p, 500); };
+print('UNKNOWN', await tryPw('nobody-at-all@local-test.invalid', 'TEST-wrong-pass-123'));
+print('WRONGPW', await tryPw(who.email, 'TEST-wrong-pass-123'));
+print('EMPTY', await tryPw('', ''));
+print('HANDLE', await tryPw(who.handle, who.password)); await o2.snap('newdevice');
 await p.getByLabel('6-digit code', { exact: true }).fill('000000').catch((e) => print('nofield', kit.why(e))); await kit.wait(2500);
-print('WRONGCODE', await sq(p, 500));
-await p.reload(); await o2.settle(); print('RELOAD', p.url().replace(kit.PUBLIC,''), await sq(p, 500)); await o2.snap('reload-in-the-middle');
-// mail code way in
-await p.goto(`${kit.PUBLIC}/login?redirect=/money`); await o2.settle(); print(await kit.pressable(p));
-await p.getByLabel('Email', { exact: true }).fill(who.email);
+print('WRONGCODE', await sq(p, 500)); await o2.snap('wrong-code');
+await p.reload(); await o2.settle(); print('RELOAD', p.url().replace(kit.PUBLIC,''), await sq(p, 300));
+await at('/login?redirect=/money'); await p.getByLabel('Email, phone or handle', { exact: true }).fill(who.email);
 await press(p, 'Send code'); await kit.wait(2500); print('SENT', await sq(p, 500)); print(await kit.pressable(p));
 await o2.snap('code-sent');
