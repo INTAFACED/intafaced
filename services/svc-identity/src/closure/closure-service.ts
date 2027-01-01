@@ -95,6 +95,17 @@ function publishedCoolingOffDays(value: number | undefined): number | undefined 
   return value;
 }
 
+/** Whether people may close their account: once it is settled how long they can change their mind, unless the switch says no. */
+export function closingIsOpen(settings: {
+  readonly IDENTITY_ACCOUNT_CLOSE_ENABLED?: boolean | undefined;
+  readonly IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS?: number | undefined;
+}): boolean {
+  return settings.IDENTITY_ACCOUNT_CLOSE_ENABLED ?? settings.IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS !== undefined;
+}
+
+/** For so long after the day a service that doesn't answer is asked again. Then the person hears that it didn't go through. */
+const ASKED_AGAIN_FOR_MS = 24 * 60 * 60_000;
+
 export function publishedFinalizeLimit(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > CLOSE_LIMIT_MAX) return null;
   return value;
@@ -246,8 +257,8 @@ export class AccountClosureService {
 
   private async finalizeOne(id: string, now: Date): Promise<'closed' | 'blocked' | 'skipped'> {
     return this.deps.sql.begin(async (tx) => {
-      const locked = await tx<Array<{ id: string; user_id: string }>>`
-        SELECT id, user_id FROM account_closures
+      const locked = await tx<Array<{ id: string; user_id: string; effective_at: Date }>>`
+        SELECT id, user_id, effective_at FROM account_closures
         WHERE id = ${id} AND status = 'requested'
         FOR UPDATE SKIP LOCKED
       `;
@@ -271,6 +282,7 @@ export class AccountClosureService {
         SELECT id::text AS id FROM sub_accounts WHERE parent_user_id = ${row.user_id}
       `;
       const checks = await checkClosureDoors(this.deps.doors, { userId: row.user_id, subAccountIds: subs.map((item) => item.id) });
+      if (!checks.ok && now.getTime() - row.effective_at.getTime() < ASKED_AGAIN_FOR_MS) return 'skipped' as const;
       if (!checks.ok || checks.blockers.length > 0) {
         await tx`
           UPDATE account_closures

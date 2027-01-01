@@ -127,7 +127,7 @@ final class Hooks {
 		$settings = (array) get_option( 'woocommerce_' . GATEWAY . '_settings', array() );
 		echo '<p class="form-field form-field-wide"><strong>INTAFACED</strong><br>';
 		/* translators: 1: amount arrived, 2: amount asked for, 3: amount refunded */
-		echo esc_html( sprintf( __( '$%1$s of $%2$s arrived, $%3$s refunded.', 'intafaced-for-woocommerce' ), $record['received'], $record['amount'], $record['returned'] ) ) . '<br>';
+		echo esc_html( sprintf( __( '$%1$s of $%2$s arrived, $%3$s refunded.', 'intafaced-for-woocommerce' ), Amount::dollars( $record['received'] ), Amount::dollars( $record['amount'] ), Amount::dollars( $record['returned'] ) ) ) . '<br>';
 		echo esc_html__( 'You send refunds from your own wallet, in INTAFACED. They show up here by themselves.', 'intafaced-for-woocommerce' );
 		echo ' <a href="' . esc_url( (string) ( $settings['address'] ?? '' ) . '/my/get-paid' ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open INTAFACED', 'intafaced-for-woocommerce' ) . '</a></p>';
 	}

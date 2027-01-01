@@ -37,8 +37,6 @@ export const atLeast = (has: Dec): Dec => round(has, (/^0\.(0*)/.exec(has)?.[1]?
 /** The limit of the coin that is a dollar, whatever was used of it today. Without one, what can still be taken. */
 export const limitOf = (account: Account, { dollar }: Offer): Dec | null =>
   account.coins.find((one) => one.asset === dollar)?.aDay ?? account.canTake;
-/** The fewest friends that can be more than whoever has the key, so that the others are too few to come first. */
-export const leastOver = (friends: number, need: number): number => Math.max(need + 1, friends - need + 1);
 /** What we propose: one friend can be away or on the wrong side. With three it takes all of them. */
 export const proposed = (friends: number): Pick<Choice, 'need' | 'overrule'> => ({
   need: friends > 4 ? 3 : 2,

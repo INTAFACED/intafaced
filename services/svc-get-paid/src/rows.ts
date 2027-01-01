@@ -39,6 +39,8 @@ export interface OfferRow {
   readonly lines: NonNullable<Offer['invoice']>['lines'] | null;
   readonly due_at: Date | null;
   readonly shop: string | null;
+  /** An order of a web shop. Only where it is read with its payments (`wholes`). */
+  readonly web?: boolean;
   readonly signed: Hex | null;
   readonly state: Offer['state'];
   readonly request_hash: string;
@@ -81,6 +83,7 @@ export interface PaymentRow {
   readonly back_of: string | null;
   readonly n: number;
   readonly how: How;
+  readonly wallet_card?: boolean;
   /** Of a card: the number that whoever keeps the cards gave it. */
   readonly ref: string | null;
   /** Null: it was paid by card. */
@@ -157,6 +160,7 @@ export function termsOf(p: PaymentRow): Terms {
     validAfter: p.valid_after,
     validBefore: p.valid_before,
     nonce: p.nonce,
+    ...(p.wallet_card ? { walletCard: true } : {}),
   };
 }
 /** Whoever pays has said yes: with their wallet, at the till with their card, or in another part of the app. */
@@ -167,6 +171,10 @@ export const said = (db: Db) => db`(p.signature IS NOT NULL OR p.how = 'card' OR
 /** Signed, and their own wallet can still send it. */
 export const isToSend = (p: PaymentRow): boolean => p.own_send && p.signature !== null && isIdle(p);
 export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.how === 'card');
+/** Only a payment submitted here can be stopped here. A wallet card is submitted by
+ * the payment service, even while the till has no receipt or local signature. */
+export const canStopHere = (w: Pick<Whole, 'payments'>): boolean => !isByCard(w) && !w.payments.some((p) => p.wallet_card);
+
 /** Paid by one, and then by nobody else. */
 export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** The name of a buyer who said none. */
@@ -342,7 +350,9 @@ export async function wholes(db: Db, where: ReturnType<Db>, most = 500): Promise
     SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id WHERE ${where} ORDER BY m.created_at DESC, m.id LIMIT ${most}`;
   if (members.length === 0) return [];
   const [offers, all] = await Promise.all([
-    db<OfferRow[]>`SELECT * FROM offers WHERE id IN ${db([...new Set(members.map((m) => m.offer_id))])}`,
+    db<OfferRow[]>`
+      SELECT o.*, EXISTS (SELECT 1 FROM shop_orders s WHERE s.offer_id = o.id) AS web FROM offers o
+      WHERE o.id IN ${db([...new Set(members.map((m) => m.offer_id))])}`,
     db<PaymentRow[]>`SELECT * FROM payments WHERE member_id IN ${db(members.map((m) => m.id))} ORDER BY n, created_at`,
   ]);
   const ids = [...new Set(offers.flatMap((o) => o.group_id ?? []))];

@@ -29,8 +29,13 @@ final class Gateway extends \WC_Payment_Gateway {
 		return __( 'Digital dollars', 'intafaced-for-woocommerce' );
 	}
 
+	/** The payment page asks for the end of the wallet before a large payment. It counts only if the customer has it from the shop itself. */
 	public static function about(): string {
-		return __( 'You pay from your own wallet or account on the next page.', 'intafaced-for-woocommerce' );
+		$settings = (array) get_option( 'woocommerce_' . GATEWAY . '_settings', array() );
+		$wallet   = (string) ( $settings['wallet'] ?? '' );
+		$text     = __( 'You pay from your own wallet or account on the next page.', 'intafaced-for-woocommerce' );
+		/* translators: %s: the last six characters of the shop's wallet */
+		return '' === $wallet ? $text : $text . ' ' . sprintf( __( 'This shop’s wallet ends in %s.', 'intafaced-for-woocommerce' ), substr( $wallet, -6 ) );
 	}
 
 	public function init_form_fields() {

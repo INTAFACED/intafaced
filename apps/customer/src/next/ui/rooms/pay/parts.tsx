@@ -443,7 +443,7 @@ export function Ways({
           Pay now or on the due date.
         </Go>
       ) : null}
-      {shops !== undefined && !home?.unavailable ? (
+      {(shops !== undefined && !home?.unavailable) || abroad ? (
         <Go press={() => begins.shop(null)} face={mark('wallet')} title="Scan a shop’s code">
           {abroad ? 'Indonesia, Singapore, Thailand, Malaysia, Brazil and India. ' : 'QRIS in Indonesia. '}You pay in dollars, the shop gets{' '}
           {abroad ? 'its own money' : 'rupiah'}.

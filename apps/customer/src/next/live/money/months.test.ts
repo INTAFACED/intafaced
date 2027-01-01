@@ -5,7 +5,8 @@ import type { Statement } from '../../plug/money';
 import { cost, d, fill, iso, none, passed } from './month.testkit';
 import { movedOf, type Lists, type Moved } from './moved';
 import { edgesSince, monthsOf, pinnedIn, pinsOf, withSavings } from './months';
-import { driftOf, madeOf, pastOf } from './past';
+import { atTheirTime } from './months-unseen';
+import { driftOf, madeOf, NOTHING, pastOf } from './past';
 
 /** Everything here is from 2026, and a date from another year is written with its year. */
 beforeEach(() => void vi.setSystemTime(Date.UTC(2026, 11, 31, 12)));
@@ -357,6 +358,49 @@ describe('the months on paper', () => {
     const [january, december] = one.read(NEW_YEAR + DAY, closed, { found: d('0.17') }).statements;
     expect([january!.corrected, december!.corrected]).toEqual([undefined, '0.17']);
     expect(january!.start).toBe(december!.end);
+  });
+
+  // Catches: a market that moves told as a correction, month after month, for whoever holds coins that no list saw come (beta, 1 Jan 2027, #22266).
+  it('keeps how many coins no list saw come and at what price they counted, and then tells their price with the coins', () => {
+    const [opened, newYear, february] = [Date.UTC(2026, 11, 20), NEW_YEAR, Date.UTC(2027, 1, 1)];
+    /** Dollars that never change, and coins that count at the price of now wherever nobody says another one. */
+    const read = (now: number, mark: string, kept: KeptMonths, many = '3'): ReturnType<typeof monthsOf> => {
+      const value = times(d(many), d(mark));
+      const moments = [opened, newYear, february, now]
+        .filter((t) => t <= now)
+        .map((t) => ({ ...NOTHING, t, worth: add(d('1000'), value) }));
+      const costs = (_asset: string, t: number) => (t === newYear ? d('41.5') : t === february ? d('44.25') : null);
+      const unseen = [{ asset: 'HYPE', many: d(many), value }];
+      const past = { moments: atTheirTime(moments, unseen, { price: costs, last: pinsOf(kept).last }), note: null, stopped: null };
+      return monthsOf({ ...past, costs: { coins: ['HYPE'], price: costs } }, kept);
+    };
+    const first = read(opened + DAY, '40', NOTHING_KEPT);
+    addUp(first.statements);
+    expect(first.next!.opening).toMatchObject({ value: '1120', unseen: [{ asset: 'HYPE', amount: '3', price: '40' }] });
+    const kept = keeping(NOTHING_KEPT, first.next);
+    // December ends at the price of its last moment, and January goes on from there, whatever the market does while it runs
+    const december = read(newYear + HOUR, '42', kept);
+    expect(december.next!.months).toMatchObject([{ coins: '4.5', end: '1124.5', unseen: [{ amount: '3', price: '41.5' }] }]);
+    const closed = keeping(kept, december.next);
+    for (const [mark, coins] of [
+      ['42', '1.5'],
+      ['39', '-7.5'],
+      ['50', '25.5'],
+    ] as const) {
+      const now = read(newYear + 5 * DAY, mark, closed);
+      addUp(now.statements);
+      expect(now).toMatchObject({
+        corrected: '0',
+        statements: [
+          { id: '2027-01', start: '1124.5', coins },
+          { id: '2026-12', coins: '4.5' },
+        ],
+      });
+      // one more of them is news of the time before, and it stands still as well
+      const more = read(newYear + 5 * DAY, mark, closed, '4');
+      addUp(more.statements);
+      expect(more.corrected).toBe('41.5');
+    }
   });
 
   // Catches: the money of a place that is silent for a moment told as a correction, or kept in no month for good.

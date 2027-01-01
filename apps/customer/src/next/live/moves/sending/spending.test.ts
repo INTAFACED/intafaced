@@ -469,6 +469,21 @@ describe('a reviewed payday', () => {
     await tab.send(plain);
     expect(w.kept().filter((one) => rowOf(one, {}, Date.now()).move.payday === undefined)).toHaveLength(1);
   });
+  // Catches: a payday for the wallet that lands somewhere else, is paid twice, or goes while the bank still sends paydays to Spending.
+  it('goes into the own wallet once where the bank lets paydays go there, and nowhere else under that name', async () => {
+    const w = start();
+    const asked: string[] = [];
+    const tab = w.paydayTab({ allowed: (_key, _owner, _amount, into) => (asked.push(into), into === 'wallet'), recorded: async () => {} });
+    const home: MoneyDraft = { ...bill, to: 'wallet' };
+    const made = await reviewed(tab, home);
+    expect(made.preview.arrives).toBe('199');
+    await Promise.all([tab.send(made), tab.send(made)]);
+    expect(w.paid).toMatchObject([{ amount: '200', destination: OWNER }]);
+    expect(new Set(asked)).toEqual(new Set(['wallet']));
+    expect(w.kept().map((one) => rowOf(one, {}, Date.now()).move)).toMatchObject([{ payday: key, to: { where: 'wallet' } }]);
+    w.state.outOn = 84_532;
+    expect(await tab.review(bill)).toMatchObject({ refused: 'next.payday' });
+  });
   it('does not send when trades need more after the review, or without a current limit', async () => {
     const w = start();
     w.state.outOn = 84_532;

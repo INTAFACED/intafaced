@@ -202,15 +202,33 @@ export async function allowed(tx: Db, app: App, { userId, wallet, nonces }: { us
   };
 }
 
+// A wallet card purchase and its return belong to different rooms. Only the network's
+// final, matching return to the original wallet joins their receipts.
+const cardReturns = (db: Db) => db`
+  FROM promises sale
+  JOIN refunds r ON r.came_from = sale.wallet AND r.came_nonce = sale.nonce
+  JOIN promises ret ON ret.wallet = r.wallet AND ret.nonce = r.nonce
+  WHERE sale.room = 'people-pay' AND sale.kind = 'purchase' AND sale.key LIKE 'spend:%'
+    AND ret.room = 'get-paid' AND ret.kind = 'refund' AND ret.pay_to = sale.wallet
+    AND r.sure AND r.over_at IS NULL AND r.went = ret.seen_units AND ret.ended = 'final'`;
+
 /** What gave money back of these, by the payment that it gives back. */
 async function receiptsOf(db: Db, app: App, rows: readonly PromiseRow[]): Promise<Receipt[]> {
   const keys = rows.map((row) => row.key);
   const back = keys.length === 0 ? [] : await db<PromiseRow[]>`SELECT * FROM promises WHERE refunds IN ${db(keys)} ORDER BY id`;
+  const ids = rows.filter((one) => one.room === 'people-pay' && one.kind === 'purchase').map((one) => one.id);
+  const card =
+    ids.length === 0
+      ? []
+      : await db<(PromiseRow & { sale_id: bigint })[]>`
+    SELECT ret.*, sale.id AS sale_id ${cardReturns(db)} AND sale.id IN ${db(ids)} ORDER BY ret.id`;
   const time = app.head?.newest.time ?? BigInt(Math.floor(Date.now() / 1000));
   return rows.map((row) =>
     receiptOf(
       keptOf(row, app.network.chainId),
-      back.filter((one) => one.room === row.room && one.refunds === row.key).map((one) => keptOf(one, app.network.chainId)),
+      [...back.filter((one) => one.room === row.room && one.refunds === row.key), ...card.filter((one) => one.sale_id === row.id)].map(
+        (one) => keptOf(one, app.network.chainId),
+      ),
       time,
     ),
   );
@@ -236,6 +254,7 @@ export async function whatFor(app: App, userId: string, transaction: string | un
     SELECT *, ${withBack(sql)} FROM promises WHERE user_id = ${userId} AND (
       id IN (SELECT id FROM its)
       OR (room, key) IN (SELECT room, refunds FROM its)
+      OR id IN (SELECT sale.id ${cardReturns(sql)} AND ret.id IN (SELECT id FROM its))
       OR (room, key) IN (SELECT room, key FROM came_back WHERE tx = ${tx}))`;
   const all = await receiptsOf(sql, app, rows);
   const isIn = (one: Receipt): boolean => one.fact?.id.split(':')[1] === tx;

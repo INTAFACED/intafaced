@@ -8,7 +8,10 @@ import { Asks, Cannot, Costs, FIRST, Join, NoInvite, Sees, useInvite } from './p
 
 export function Group(props: ScreenProps<GroupPart>): JSX.Element {
   const house = useContext(HouseIs),
-    at = useInvite(props, () => house.open('home', 0, '', FIRST), props.door),
+    at = useInvite(props, {
+      start: () => house.open('home', 0, '', FIRST),
+      others: () => house.open('home', 0, '', { k: 'markets' }),
+    }),
     { group } = at;
   return (
     <div className={`gi-mac${group ? '' : ' one'}`}>

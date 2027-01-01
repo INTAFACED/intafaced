@@ -4,8 +4,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { mul, parseAmount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount, VenueRefusalCode } from '@intafaced/venue-contracts';
+import { formatAmount, mul, parseAmount } from '@intafaced/ledger-client/money';
+import {
+  VenueRefusalError,
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type UserVenueAccount,
+  type VenueRefusalCode,
+} from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import { PracticeStore, PracticeVenue, type ListedCoin } from '@intafaced/venue-practice';
 import { HttpUserVenue } from './http-user-venue.js';
@@ -88,6 +94,10 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   let SYM = '';
   let BASE = '';
+  /** What the inbox keeps: the same message under the same key is one. */
+  let inbox = new Map<string, string>();
+  const told = { [Symbol.iterator]: () => inbox.values() };
+  let busDown = false;
   const engine = () =>
     new VenueSpotConditionals({
       door,
@@ -95,6 +105,16 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       keySeed: SEED,
       liveTier: async () => 'basic',
       freeze,
+      notices: {
+        uncovered: async ({ key, symbol, triggerPrice, amount }) => {
+          if (busDown) throw new Error('TEST: the bus is down');
+          if (!inbox.has(key))
+            inbox.set(
+              key,
+              `${key.split(':').at(-1)}: ${formatAmount(amount)} ${symbol.slice(BASE.length)} at ${formatAmount(triggerPrice)}`,
+            );
+        },
+      },
       now: () => new Date(TEST_NOW_MS + engineAhead),
     });
 
@@ -169,6 +189,8 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     } as never);
     doorAhead = 0;
     engineAhead = 0;
+    inbox = new Map();
+    busDown = false;
     freeze = new MemoryFreezeRead();
     store = new InMemorySpotConditionalStore();
     s = engine();
@@ -660,6 +682,89 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect((await balance(BASE)).free).toBe(a('6'));
     });
 
+    // Catches: somebody who thinks they are out, while a part of their coin falls on without a stop.
+    it('says once how much stands without the stop while it goes on, and again when it gives up', async () => {
+      const row = await stopFor('9');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      later(4_000);
+      await pass();
+      expect([...told]).toEqual([]);
+      later(5_000);
+      busDown = true;
+      await pass();
+      busDown = false;
+      await pass();
+      later(9_000);
+      await pass();
+      expect([...told]).toEqual(['open: 5 -USDC at 95']);
+      await buyers('3', '93');
+      later(20_000);
+      await pass();
+      expect(row().status).toBe('firing');
+      vi.spyOn(door, 'marketWorstPrice').mockRejectedValue(
+        new VenueRefusalError({ venueId, code: 'market_delisted', detail: 'TEST: gone' }),
+      );
+      busDown = true;
+      later(40_000);
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'failed', failure: 'it sold 7 of 9, and the rest did not sell: TEST: gone' });
+      busDown = false;
+      for (const worker of [engine(), engine(), s]) await worker.tick();
+      expect([...told]).toEqual(['open: 5 -USDC at 95', 'ended: 2 -USDC at 95']);
+    });
+
+    it('counts only what the person still has', async () => {
+      await stopFor('10');
+      await buyers('4.1', '94');
+      await printAt('94');
+      await pass();
+      await buyers('5', '93');
+      await sale('5', '93', 'IOC');
+      later(6_000);
+      await pass();
+      expect([...told]).toEqual(['open: 1 -USDC at 95']);
+    });
+
+    // Catches: the rest of a stop offered in a size that the exchange never takes, again and again and without a word.
+    it('sells the rest in whole steps after a buyer took an uneven part, and is done with what is less than one', async () => {
+      const venue = await door.venue();
+      const markets = venue.markets.bind(venue);
+      const steps = vi.spyOn(venue, 'markets').mockImplementation(async (who) => {
+        const read = await markets(who);
+        return { ...read, value: read.value.map((one) => (one.symbol === SYM ? { ...one, lotSize: a('0.5') } : one)) };
+      });
+      // They hold a little more than the stop covers, so what they hold does not set the size.
+      const row = await stopFor('9.5');
+      await buyers('4.3', '94');
+      await printAt('94');
+      await pass();
+      await buyers('20', '93');
+      for (const ms of [15_000, 30_000, 45_000]) {
+        later(ms);
+        await pass();
+      }
+      steps.mockRestore();
+      expect(await sales()).toEqual([
+        { key: 'first', filled: a('4.2') }, // The print itself took 0.1 of the 4.3.
+        { key: 'try:2', filled: a('5') },
+      ]);
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+    });
+
+    it('ends at once when the exchange turns the order itself away before it is sent', async () => {
+      const row = await stopFor('10');
+      await buyers('20', '94');
+      await printAt('94');
+      vi.spyOn(door, 'marketWorstPrice').mockRejectedValue(
+        new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'TEST: no such size' }),
+      );
+      await pass();
+      expect(row()).toMatchObject({ status: 'failed', failure: 'TEST: no such size' });
+      expect(await sales()).toEqual([]);
+    });
+
     describe('when the exchange says no', () => {
       let noes: string[] = [];
       let code: VenueRefusalCode = 'venue_rejected';
@@ -712,6 +817,9 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
             { key: 'try:3', filled: a('5') },
           ]);
           expect(await balance(BASE)).toMatchObject({ free: a('5'), locked: a('0') });
+          later(60_000);
+          await pass();
+          expect([...told]).toEqual([]);
         },
       );
 
@@ -748,6 +856,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
         await pass();
         expect(row()).toMatchObject({ status: 'failed', failure: 'TEST: too many requests' });
         expect(heard).toBe(1);
+        expect([...told]).toEqual(['ended: 5 -USDC at 95']);
       });
 
       // Catches: a stop that still sells after its person took it back, froze the account, or sold the coin and bought it again.

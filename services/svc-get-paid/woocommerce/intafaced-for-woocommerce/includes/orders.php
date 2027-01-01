@@ -164,7 +164,7 @@ final class Orders {
 			if ( self::end( $client, $record ) ) {
 				if ( '' !== $record['code'] ) {
 					/* translators: %s: amount */
-					$order->add_order_note( sprintf( __( 'The total changed. The earlier payment request over $%s was ended.', 'intafaced-for-woocommerce' ), $record['amount'] ) );
+					$order->add_order_note( sprintf( __( 'The total changed. The earlier payment request over $%s was ended.', 'intafaced-for-woocommerce' ), Amount::dollars( $record['amount'] ) ) );
 				}
 				return;
 			}
@@ -178,7 +178,7 @@ final class Orders {
 			return;
 		}
 		/* translators: %s: amount */
-		$order->add_order_note( sprintf( __( 'The customer wanted to pay again after the total changed, but the earlier total of $%s is paid or being paid. No second payment was started. Decide in INTAFACED.', 'intafaced-for-woocommerce' ), $record['amount'] ) );
+		$order->add_order_note( sprintf( __( 'The customer wanted to pay again after the total changed, but the earlier total of $%s is paid or being paid. No second payment was started. Decide in INTAFACED.', 'intafaced-for-woocommerce' ), Amount::dollars( $record['amount'] ) ) );
 		throw new \Exception( esc_html__( 'A payment for this order has already arrived or is on its way. Please do not pay again. The shop will contact you.', 'intafaced-for-woocommerce' ) );
 	}
 

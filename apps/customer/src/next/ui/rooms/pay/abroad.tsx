@@ -3,7 +3,7 @@ import { useCallback, useContext, useState, type JSX, type ReactNode } from 'rea
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
-import { usd } from '../../../base/cents.ts';
+import { nearest, noLess, usd } from '../../../base/cents.ts';
 import { cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { useFreeze } from '../../../base/frozen.ts';
@@ -32,6 +32,8 @@ export const receiptOf = (id: string | undefined): string | null => (id?.startsW
 const local = (currency: string, amount: string): string => `${currency} ${money(amount, { places: 2 })}`;
 /** To the cent, and to the last millionth where there are any: what stands here is what leaves. */
 const dollars = (of: string): string => usd(of, { places: Math.max(2, places(of)) });
+/** Our part, to the nearest cent: what stands beside it is exact. Less than a cent is said as it is. */
+const part = (of: string): string => (cmp(of, '0.01') < 0 ? dollars(of) : usd(nearest(of)));
 /**
  * "6.40", "6,40", "1,234.50", and in Brazil "1.234,50". Null: it isn't an amount with at most two decimals, or it could be two: "6.405" in Singapore is
  * nobody's six thousand.
@@ -203,7 +205,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
             <b>{price ? dollars(price.amount) : '…'}</b>
           </Row>
           <Row name="Rate">{price ? `$1 = ${currency} ${money(price.perDollar, { places: 4 })}` : '…'}</Row>
-          <Row name="Our part">{price ? (isZero(price.ours) ? 'None' : `${dollars(price.ours)} of it, at most 2%`) : '…'}</Row>
+          <Row name="Our part">{price ? (isZero(price.ours) ? 'None' : `${part(price.ours)} of it, at most 2%`) : '…'}</Row>
           <Row name="From your wallet">{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
         </dl>
       ) : null}
@@ -218,12 +220,12 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           {bad}
         </p>
       ) : null}
-      {lacks && !stops ? (
+      {lacks && !stops && !over && !today ? (
         <>
           <p className="rk-warn" role="status">
-            Your wallet is {dollars(lacks)} short.{now?.saved && !isZero(now.saved) ? ` ${canUse(now.saved)} more is in Savings.` : ''}
+            Your wallet is {usd(noLess(lacks))} short.{now?.saved && !isZero(now.saved) ? ` ${canUse(now.saved)} more is in Savings.` : ''}
           </p>
-          <Bring goes={bring} />
+          <Bring goes={bring} needs={lacks} />
           <button type="button" className="press quiet" onClick={() => leave?.({ room: 'money', part: 'add' })}>
             Add money
           </button>
@@ -321,7 +323,7 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
       </p>
       <p className="rk-note">
         {isPaid
-          ? `${dollars(one.amount)} left your wallet${one.ours && !isZero(one.ours) ? `, ${dollars(one.ours)} of it for us` : ''}.${
+          ? `${dollars(one.amount)} left your wallet${one.ours && !isZero(one.ours) ? `, ${part(one.ours)} of it for us` : ''}.${
               isZero(one.refunded) ? '' : ` ${dollars(one.refunded)} came back.`
             }`
           : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
