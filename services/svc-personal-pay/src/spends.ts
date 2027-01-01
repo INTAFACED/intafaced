@@ -46,6 +46,7 @@ export interface SpendRow {
   readonly open_for: number;
   readonly request_hash: string;
   readonly only_wallet: Address | null;
+  readonly last_moment: bigint | null;
   readonly from_wallet: Address | null;
   readonly spend_id: Hex | null;
   readonly put_in_before: bigint | null;
@@ -146,7 +147,9 @@ export function stateOfSpend(app: App, s: SpendRow): State {
   if (!sees(app) || app.head === null) return 'unclear';
   if (s.seen === null) return 'sending';
   const { PERSONAL_PAY_BLOCKS_ON_TOP: wanted, PERSONAL_PAY_PRACTICE: practice } = app.settings;
-  return app.head.block - (s.seen_block ?? app.head.block) < (wanted ?? (practice === 'on' ? 0 : 2)) ? 'sending' : s.seen;
+  if (app.head.block - (s.seen_block ?? app.head.block) >= (wanted ?? (practice === 'on' ? 0 : 2))) return s.seen;
+  // Its last step is too new to say. Until then it is where it was: waiting, unless nothing ever waited.
+  return s.seen === 'held' || s.until === 0n ? 'sending' : 'held';
 }
 function wayOf(name: string): WayId {
   if (!isWay(name)) throw new Error(`a way to pay that nobody has described: ${name}`);
@@ -193,6 +196,8 @@ const offeredOf = (app: App, s: SpendRow, refunds: readonly RefundRow[]): Offere
   payer: s.from_wallet,
   partner: s.partner,
   ours: toAmount(BigInt(s.ours)),
+  // The last third of its time is kept for the partner's word to get there, also on a bad day.
+  askBefore: !s.until ? null : iso(s.until - BigInt(Math.ceil(s.open_for / 3))),
   said: s.said,
 });
 async function seenBy(app: App, id: string): Promise<Offered> {
@@ -210,11 +215,12 @@ export async function offer(app: App, input: z.output<(typeof SPEND_OFFER)['inpu
   const openFor = input.openFor ?? way.waits;
   if (openFor > way.waits) throw wrongAmount('It can’t wait for so long this way.');
   const payer = input.payer === undefined ? null : lowerHex(input.payer);
+  const last = input.signBefore === undefined ? null : BigInt(Math.floor(Date.parse(input.signBefore) / 1000));
   const hash = hashOf(['spend', { ...input, openFor }]);
   await app.sql`
-    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, only_wallet, request_hash)
+    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, only_wallet, last_moment, request_hash)
     VALUES (${input.id}, ${input.userId}, ${input.way}, ${input.payee}, ${input.title}, ${lowerHex(input.partner)}, ${lowerHex(input.guard ?? NO_GUARD)},
-      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${hash}) ON CONFLICT (id) DO NOTHING`;
+      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${last}, ${hash}) ON CONFLICT (id) DO NOTHING`;
   const row = await spendById(app.sql, input.id);
   if (row.request_hash !== hash) throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
   if (payer !== null && row.from_wallet === null) await fix(app, row, payer);
@@ -344,8 +350,9 @@ async function fix(app: App, row: SpendRow, wallet: Address): Promise<void> {
   if (wallet === row.partner) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
   const { time } = seenNow(app);
   const until = row.open_for === 0 ? 0n : time + BigInt(row.open_for);
-  const ends = time + BigInt(row.sign_within);
-  const before = until !== 0n && until < ends ? until : ends;
+  const ends = [until === 0n ? null : until, row.last_moment];
+  const before = ends.reduce<bigint>((first, end) => (end !== null && end < first ? end : first), time + BigInt(row.sign_within));
+  if (before <= time) throw tooLate();
   const terms = { payer: wallet, partner: row.partner, guard: row.guard, amount: BigInt(row.units), ours: BigInt(row.ours) };
   const number = spendId(place(app), { ...terms, purpose: purposeOf(row.id, row.agreed), until });
   await app.sql`

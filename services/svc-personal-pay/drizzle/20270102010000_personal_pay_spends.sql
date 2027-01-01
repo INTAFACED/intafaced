@@ -14,6 +14,8 @@ CREATE TABLE personal_pay.spends (
   agreed text NOT NULL,
   sign_within int NOT NULL,
   open_for int NOT NULL CHECK (open_for >= 0),
+  -- Seconds of the network's clock. Nothing of it can go in later than that.
+  last_moment bigint,
   request_hash text NOT NULL,
   -- The one wallet that can sign it, where the service that offered it said so.
   only_wallet text CHECK (only_wallet ~ '^0x[0-9a-f]{40}$'),
@@ -47,6 +49,7 @@ CREATE TABLE personal_pay.spends (
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((spend_id IS NULL) = (from_wallet IS NULL) AND (spend_id IS NULL) = (put_in_before IS NULL) AND (spend_id IS NULL) = (until IS NULL)),
   CHECK (NOT is_signed OR spend_id IS NOT NULL),
+  CHECK (put_in_before <= last_moment),
   CHECK ((said IS NULL) = (said_signature IS NULL)),
   CHECK (asked_signature IS NULL OR (signature IS NULL AND take_no IS NOT NULL))
 );

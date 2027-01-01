@@ -54,6 +54,8 @@ export const offeredSchema = z.object({
   payer: addressSchema.nullable(),
   partner: addressSchema,
   ours: amountSchema,
+  /** After this don't ask the partner to pay any more: their word could reach the network too late, and the dollars would be back with the payer. */
+  askBefore: instantSchema.nullable(),
   /** When the partner said it is made or won't be. */
   said: z.enum(['made', 'not_made']).nullable(),
 });
@@ -99,6 +101,8 @@ export const SPEND_OFFER = defineProcedure({
     /** Only where it names the payer. Nothing is fixed then, and the same call again does it. */
     'personal_pay.yourself': 'BAD_REQUEST',
     'personal_pay.spends_unset': 'SERVICE_UNAVAILABLE',
+    /** Its `signBefore` is over, so it can never go. */
+    'personal_pay.over': 'CONFLICT',
     ...NETWORK,
   },
   input: z
@@ -113,6 +117,8 @@ export const SPEND_OFFER = defineProcedure({
       partner: addressSchema,
       /** The wallet that has to sign, where the service knows it. Its number and `signBefore` then stand at once and stay, so that it ends even if nobody looks. */
       payer: addressSchema.optional(),
+      /** After this nothing of it can go any more, whatever `signWithin` says. By the network's clock. */
+      signBefore: instantSchema.optional(),
       /** A contract that has to agree in the same step, as a card's. */
       guard: addressSchema.optional(),
       amount: amountSchema,
