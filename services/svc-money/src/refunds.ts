@@ -88,7 +88,7 @@ export async function givesBack(app: App, { userId, wallet, nonce, to, amount, d
           OR EXISTS (SELECT 1 FROM signatures s WHERE s.wallet = r.wallet AND s.nonce = r.nonce) AS asked
         FROM refunds r WHERE r.came_from = ${came.from} AND r.came_nonce = ${came.nonce} AND r.over_at IS NULL`,
       // What a friend paid is no purchase, whoever says so.
-      tx`SELECT 1 FROM promises WHERE wallet = ${came.from} AND nonce = ${came.nonce} AND room <> 'get-paid'
+      tx`SELECT 1 FROM promises WHERE COALESCE(by, wallet) = ${came.from} AND nonce = ${came.nonce} AND room <> 'get-paid'
         AND NOT (${brought?.viaCard !== undefined} AND room = 'people-pay' AND kind = 'purchase' AND key LIKE 'spend:%'
           AND pay_to = ${brought?.viaCard ?? ''} AND units = ${brought?.units.toString() ?? '0'})`,
     ]);

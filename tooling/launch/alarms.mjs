@@ -15,36 +15,22 @@ import { ROOT, compose, onHost, pause, run, services } from './stack.mjs';
 const OUTSIDE = ['outside', 'mail'];
 const seconds = (ms) => `${(ms / 1000).toFixed(0)} s`;
 
-export async function alarms({ note, fail, founders }) {
-  const { phone, heard, close } = await phones();
-  const second = await new Person('second-person').signUp();
-  // Their trade gives the ledger its first lines, our fee, so that one can be wrong later.
-  await second.openWallet();
-  const { asks } = (await second.must('GET', `/api/v1/venue/public-book?symbol=${MARKET}`)).value;
-  await second.order({ side: 'buy', amount: '0.001', price: String(Math.round(Number(asks[0].price) * 1.03)) });
-  const lines = () => Number(sql('SELECT count(*) FROM ledger.ledger_entries')[0][0]);
-  for (let tries = 0; tries < 60 && lines() === 0; tries += 1) await pause(1_000);
-  if (lines() === 0) fail('a trade was made and the ledger has no line of it');
-  const [[secondId]] = sql(`SELECT id FROM identity.users WHERE email = '${second.email}'`);
-  for (const [name, user] of [...founders.map(({ userId }, i) => [`founder ${i + 1}`, userId]), ['the second person', secondId]]) {
-    // Each has a phone that is signed in, and an old one that was signed out from elsewhere.
-    for (const [who, signIn] of [
-      [
-        name,
-        sql(`SELECT family_id FROM identity.sessions WHERE user_id = '${user}' AND NOT revoked ORDER BY created_at DESC LIMIT 1`)[0][0],
-      ],
-      [`${name}, signed out`, randomUUID()],
-    ]) {
-      const yes = phone(who);
-      sql(
-        `INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in)
-         VALUES ('${user}', '${yes.endpoint}', '${JSON.stringify(yes)}', 'en', now(), '${signIn}')`,
-      );
-    }
+/** Each has a phone that is signed in, and an old one that was signed out from elsewhere. */
+export function sayYes(phone, name, user) {
+  for (const [who, signIn] of [
+    [name, sql(`SELECT family_id FROM identity.sessions WHERE user_id = '${user}' AND NOT revoked ORDER BY created_at DESC LIMIT 1`)[0][0]],
+    [`${name}, signed out`, randomUUID()],
+  ]) {
+    const yes = phone(who);
+    sql(
+      `INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in)
+       VALUES ('${user}', '${yes.endpoint}', '${JSON.stringify(yes)}', 'en', now(), '${signIn}')`,
+    );
   }
-  if (!onHost('second-person', second.email).ok) return fail('the second person was not taken down');
+}
 
-  // The copy for testing stands on another machine and knows two things about this one: its address and its key.
+/** The copy for testing stands on another machine and knows two things about this one: its address and its key. Answers how to start its watch. */
+export function watchOutside() {
   const own = Object.fromEntries(
     [...readFileSync(`${ROOT}/.env`, 'utf8').matchAll(/^([A-Z_]+)=(.*)$/gm)].map((found) => [found[1], found[2]]),
   );
@@ -60,7 +46,7 @@ export async function alarms({ note, fail, founders }) {
     NODE_EXTRA_CA_CERTS: '/outside.pem',
   };
   const more = Object.keys(settings).flatMap((name) => ['-e', name]);
-  const otherMachine = (...extra) =>
+  return (...extra) =>
     execFileSync(
       'docker',
       [
@@ -77,6 +63,25 @@ export async function alarms({ note, fail, founders }) {
       ].concat(['intafaced/app:dev', 'node', 'tooling/alarm/watch.mjs']),
       { env: { ...process.env, ...settings }, stdio: 'pipe' },
     );
+}
+
+export async function alarms({ note, fail, founders }) {
+  const { phone, heard, close } = await phones();
+  const second = await new Person('second-person').signUp();
+  // Their trade gives the ledger its first lines, our fee, so that one can be wrong later.
+  await second.openWallet();
+  const { asks } = (await second.must('GET', `/api/v1/venue/public-book?symbol=${MARKET}`)).value;
+  await second.order({ side: 'buy', amount: '0.001', price: String(Math.round(Number(asks[0].price) * 1.03)) });
+  const lines = () => Number(sql('SELECT count(*) FROM ledger.ledger_entries')[0][0]);
+  for (let tries = 0; tries < 60 && lines() === 0; tries += 1) await pause(1_000);
+  if (lines() === 0) fail('a trade was made and the ledger has no line of it');
+  const [[secondId]] = sql(`SELECT id FROM identity.users WHERE email = '${second.email}'`);
+  for (const [name, user] of [...founders.map(({ userId }, i) => [`founder ${i + 1}`, userId]), ['the second person', secondId]]) {
+    sayYes(phone, name, user);
+  }
+  if (!onHost('second-person', second.email).ok) return fail('the second person was not taken down');
+
+  const otherMachine = watchOutside();
   otherMachine();
   await pause(45_000); // both watches read the list of phones every half minute
   if (heard.length) fail(`phones rang although nothing was wrong: ${heard.map((one) => one.title).join(', ')}`);

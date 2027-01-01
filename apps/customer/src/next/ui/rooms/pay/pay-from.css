@@ -1,0 +1,56 @@
+/* What a payment leaves from, and its lines: the same at a shop and on a bill. */
+.rm :is(.py-till, .py-invoice) {
+  /* Two equal halves, and the chosen one is marked by its rim and its letters. The rim lies inside: a bill cuts off what stands out. */
+  & .py-from {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    & button {
+      display: grid;
+      gap: 2px;
+      min-height: 52px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      text-align: start;
+      color: var(--w3);
+      box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.18);
+      & span {
+        font-size: 12.5px;
+      }
+      & b {
+        font-size: 15px;
+        font-weight: 570;
+        font-variant-numeric: tabular-nums;
+      }
+      &[aria-checked='true'] {
+        color: var(--w1);
+        background: rgba(var(--g0), 0.42);
+        box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.6);
+      }
+    }
+  }
+  & .py-sums {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--rk-read);
+    line-height: 1.4;
+    & div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    & dt {
+      color: var(--w3);
+    }
+    & dd {
+      margin: 0;
+      color: var(--w1);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    & b {
+      font-weight: 600;
+    }
+  }
+}

@@ -31,9 +31,9 @@ const receipt = (
 ];
 
 it('only a full transfer by our contract to this shop completes the card receipt', () => {
-  expect(walletCardReceipt(token, t, receipt())).toBe(true);
+  expect(walletCardReceipt(token, t, receipt())).toEqual({ cardId: null });
   // A card for one purchase, or one that somebody else holds: our other contract, whatever number it has.
-  expect(walletCardReceipt(token, t, receipt({ policy: moreCardsAddress(pay) }))).toBe(true);
+  expect(walletCardReceipt(token, t, receipt({ policy: moreCardsAddress(pay) }))).toEqual({ cardId: card });
   for (const other of [
     { amount: t.units - 1n },
     { recipient: address(7) },
@@ -42,12 +42,12 @@ it('only a full transfer by our contract to this shop completes the card receipt
     { policy: address(11) },
     { id: toHex(10, { size: 32 }) },
   ])
-    expect(walletCardReceipt(token, t, receipt(other))).toBe(false);
+    expect(walletCardReceipt(token, t, receipt(other))).toBeNull();
   expect(
     walletCardReceipt(
       token,
       t,
       receipt().filter((e) => e.logIndex !== 5),
     ),
-  ).toBe(false);
+  ).toBeNull();
 });

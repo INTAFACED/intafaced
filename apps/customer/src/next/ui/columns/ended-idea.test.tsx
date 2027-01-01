@@ -106,7 +106,8 @@ it.each(PRODUCTS)('names an idea that ended by itself and brings its money back 
   await press('Bring its $998.12 back');
   expect(pressed).toEqual(['r1']);
   // The list is still of a moment before, and no second press may stand there.
-  expect(box.textContent).toContain('$998.12 is back with the rest of your money.');
+  // The button promised no cent that might not be there. What came is a fact, and is written as Home writes it.
+  expect(box.textContent).toContain('$998.13 is back with the rest of your money.');
   expect(buttons()).toEqual(['OK']);
   await one.now(is([run({ worth: '0' })]));
   await press('OK');

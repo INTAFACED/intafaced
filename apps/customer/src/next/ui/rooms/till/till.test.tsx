@@ -16,6 +16,7 @@ import { rememberLink } from '../../../get-paid/whose.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { CHOOSE_SHOP } from '../../pay/my-name.tsx';
 import { Counter, price } from './counter.tsx';
+import { Buyer } from './sale.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -482,6 +483,34 @@ it('says that nobody answered a card, for a payment and a refund, and lets the s
   expect(host.textContent).toContain('Checking the refund…');
   act(() => root.unmount());
   host.remove();
+});
+// Catches: a friend who reads "Don't pay again" for five minutes while nobody has paid anything, also after a reload.
+it('waits for the owner of a shared card by their name, and says a no', async () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    heardOwner = vi
+      .fn<NonNullable<NonNullable<TillPart['sales']['cards']>['heardOwner']>>()
+      .mockRejectedValueOnce(new Error('unread'))
+      .mockResolvedValueOnce({ is: 'waits', by: 'ada' })
+      .mockResolvedValue({ is: 'declined', by: 'ada' }),
+    sent = partial<Payment>({ id: 'p1', amount, state: 'sending', final: false, payBefore: '2027-01-02T10:05:00Z' }),
+    sales = partial<TillPart['sales']>({
+      morning: live(partial<Morning>({ buys: [partial<Morning['buys'][number]>({ code, payments: [sent] })] })),
+      page: () => live(page),
+      urlOf: ({ code: c }) => c,
+      cards: { offer: async () => null, send: vi.fn(), heardOwner },
+    });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await act(async () => root.render(<Buyer code={code} plug={partial<Plug>({})} sales={sales} />));
+  expect(heardOwner).toHaveBeenCalledWith(code, 'p1');
+  expect(host.textContent).toContain('Checking payment…');
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2500)));
+  expect(host.textContent).toContain('Waiting for @ada');
+  expect(host.textContent).not.toContain('Don’t pay again');
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2500)));
+  expect(host.textContent).toContain('@ada didn’t say yes. Nothing was paid.');
+  act(() => root.unmount());
+  vi.useRealTimers();
 });
 it('adds up only what is there for good today, less what goes back, and never calls a part of the day all of it', () => {
   const now = Date.now(),

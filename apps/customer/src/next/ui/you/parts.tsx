@@ -198,7 +198,11 @@ export function Row({
         {name}
         {more ? <small>{more}</small> : null}
       </span>
-      {end !== undefined ? <span className="end">{end}</span> : null}
+      {end !== undefined ? (
+        <span className="end" data-verb={press ? true : undefined}>
+          {end}
+        </span>
+      ) : null}
     </>
   );
   return press ? (
@@ -722,7 +726,8 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
     acting = useActing(),
     language = appLanguage(),
     p = plug.person,
-    telling = useKnown(p?.telling);
+    telling = useKnown(p?.telling),
+    answered = useAnswered();
   return (
     <div className="y-rows">
       <Name go={go} />
@@ -754,7 +759,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       <Row face="tongue" name="Language" end={NAMES[language]} press={() => choose(language === 'es' ? 'en' : 'es', true)} />
       {telling ? <Row face="bell" name="Notifications" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       {p?.letters ? (
-        <Row face="mail" name="Write to us" more="read by our team" end={<Answered />} press={() => go({ do: 'letters' })} />
+        <Row face="mail" name="Write to us" more="read by our team" end={answered} press={() => go({ do: 'letters' })} />
       ) : null}
       {plug.mode === 'watching' ? null : (
         <Row
@@ -784,10 +789,10 @@ function Next({ of }: { of: NonNullable<Plug['nextDoor']> }): JSX.Element {
     </>
   );
 }
-/** How many of their letters wait for them. */
-function Answered(): JSX.Element {
+/** How many of their letters wait for them, or what the row does. */
+function useAnswered(): string {
   const n = useKnown(usePlug().person?.letters?.list)?.filter((x) => x.is === 'answered').length ?? 0;
-  return <>{n ? (n === 1 ? 'we answered' : `${n} answers`) : 'Open'}</>;
+  return n ? (n === 1 ? 'we answered' : `${n} answers`) : 'Open';
 }
 /** The way to close it, or the way back while it closes. */
 function Leaving({ go }: { go: Go }): JSX.Element {

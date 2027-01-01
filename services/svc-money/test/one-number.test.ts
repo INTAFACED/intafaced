@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Terms } from '@intafaced/money-contract';
 import { lowerHex } from '@intafaced/feature-kit';
-import { payOnceAddress } from '@intafaced/personal-pay-vault';
+import { moreCardsAddress, payOnceAddress } from '@intafaced/personal-pay-vault';
 import type { Hex } from 'viem';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Service, USD } from './support/world.js';
@@ -39,8 +39,8 @@ const rich = () => {
     used: async () => (await asks.open()).ward.used,
     pay: (terms: Terms, more: { signedAt?: string } = {}) =>
       s.door('people-pay').take({ userId: me, wallet, takes: [{ ...terms, ...more }] }),
-    signs: ({ nonce, to, amount, validFrom, diesAt }: Terms) =>
-      s.leaves().ask({ userId: me, send: { from: 'signature', coin: DOLLARS, wallet, nonce, to, amount, validFrom, diesAt } }),
+    signs: ({ nonce, to, amount, validFrom, diesAt }: Terms, more: { yes?: true } = {}) =>
+      s.leaves().ask({ userId: me, send: { from: 'signature', coin: DOLLARS, wallet, nonce, to, amount, validFrom, diesAt, ...more } }),
     sends: (nonce: number, amount: string, more: { to?: string } = {}) =>
       s.leaves().ask({ userId: me, send: { from: 'wallet', coin: DOLLARS, wallet, nonce, to: BOB, amount, ...more } }),
   };
@@ -396,4 +396,89 @@ it('returning a verified wallet card purchase does not spend a shop’s daily al
   } finally {
     proof.mockRestore();
   }
+});
+
+// Catches: whoever holds somebody's card signing their own dollars away under that payment's number, past their own limit for a day.
+it('a payment promised out of the card owner’s wallet covers only that payment, and nothing else that its holder signs under the number', async () => {
+  const [owner, holder] = [rich(), rich()];
+  const sale = payment('40', { to: payOnceAddress(USD).toLowerCase(), by: holder.wallet });
+  expect((await owner.pay(sale)).ok).toBe(true);
+  expect((await holder.signs(sale)).no).toBeNull();
+  expect([await owner.used(), await holder.used()]).toEqual(['40', '0']);
+  for (const other of [{ to: ATTACKER }, { amount: '900' }]) expect((await holder.signs({ ...sale, ...other })).no).toBeNull();
+  expect([await owner.used(), await holder.used()]).toEqual(['40', '900']);
+  expect((await holder.asks.open()).signed.map(({ to, amount }) => [to, amount])).toContainEqual([ATTACKER, '40']);
+  expect((await holder.signs({ ...sale, to: ATTACKER, amount: '1500' })).no).toBe('over_day');
+});
+
+// Catches: a card, or a payment with one, that hides behind a number of the token with the same 32 bytes, so that more leaves than the owner's limit.
+it('a shared card and a payment with it count beside a number of the wallet that looks the same', async () => {
+  const [pay, CARDS] = [payOnceAddress(USD).toLowerCase(), moreCardsAddress(payOnceAddress(USD)).toLowerCase()];
+  const [gone, open, held] = [rich(), rich(), rich()];
+  // A card under a number that is used up, and under one that can still go.
+  const paid = payment('600');
+  expect((await gone.signs(paid)).no).toBeNull();
+  await goes(gone.wallet, paid);
+  expect(await gone.used()).toBe('600');
+  expect((await gone.signs({ ...paid, to: CARDS, amount: '500' })).no).toBe('over_day');
+  expect((await gone.signs({ ...paid, to: CARDS, amount: '400' })).no).toBeNull();
+  expect(await gone.used()).toBe('1000');
+  const going = payment('600');
+  expect((await open.signs(going)).no).toBeNull();
+  expect((await open.signs({ ...going, to: CARDS, amount: '500' })).no).toBe('over_day');
+  // And the other way round: the card stands first.
+  const card = payment('600', { to: CARDS });
+  expect((await held.signs(card)).no).toBeNull();
+  expect((await held.signs({ ...card, to: ATTACKER, amount: '500' })).no).toBe('over_day');
+  // A yes to 300 above the limit, and the payment that it is for, are one. What its owner signs for somebody else under that number is another.
+  const friend = rich();
+  const dear = payment('300', { to: pay, by: friend.wallet });
+  expect((await held.signs(dear, { yes: true })).no).toBeNull();
+  expect((await held.pay(dear)).ok).toBe(true);
+  expect(await held.used()).toBe('900');
+  expect((await held.signs({ ...dear, to: ATTACKER, amount: '200' })).no).toBe('over_day');
+  expect((await held.signs({ ...dear, to: ATTACKER, amount: '100' })).no).toBeNull();
+  expect(await held.used()).toBe('1000');
+});
+
+// Catches: an ordinary payment that takes a card, or a yes to a payment with one, out of the count when it goes, because its number has the same 32 bytes.
+it('what goes under a number of the wallet says nothing about a card or a yes that was signed under the same one', async () => {
+  const [pay, CARDS] = [payOnceAddress(USD).toLowerCase(), moreCardsAddress(payOnceAddress(USD)).toLowerCase()];
+  const [card, yes, late, same] = [rich(), rich(), rich(), rich()];
+  const isYes = { yes: true } as const;
+  // All three can still go when the small payment does.
+  for (const [who, to, more] of [
+    [card, CARDS, {}],
+    [yes, pay, isYes],
+  ] as const) {
+    const small = payment('1');
+    expect((await who.signs(small)).no).toBeNull();
+    expect((await who.signs({ ...small, to, amount: '600' }, more)).no).toBeNull();
+    await goes(who.wallet, small);
+    expect(await who.used()).toBe('601');
+    expect((await who.signs({ ...small, to, amount: '1000' }, more)).no).toBe('over_day');
+    expect((await who.signs(payment('400'))).no).toBe('over_day');
+    expect((await who.signs(payment('399'))).no).toBeNull();
+  }
+  // And a yes under a number that is used up already.
+  const small = payment('1');
+  expect((await late.signs(small)).no).toBeNull();
+  await goes(late.wallet, small);
+  expect((await late.signs({ ...small, to: pay, amount: '1000' }, isYes)).no).toBe('over_day');
+  expect((await late.signs({ ...small, to: pay, amount: '999' }, isYes)).no).toBeNull();
+  expect(await late.used()).toBe('1000');
+  // To the same contract and for as much, and still two: one of their own dollars, one out of their wallet by the card.
+  const twin = payment('500', { to: pay });
+  expect((await same.signs(twin)).no).toBeNull();
+  expect((await same.signs(twin, isYes)).no).toBeNull();
+  expect(await same.used()).toBe('1000');
+  await goes(same.wallet, twin);
+  expect(await same.used()).toBe('1000');
+  expect((await same.signs(payment('1'))).no).toBe('over_day');
+  // An own payment through that contract counts once, and no longer than it has to.
+  const own = rich();
+  const mine = payment('600', { to: pay });
+  expect((await own.signs(mine)).no).toBeNull();
+  expect((await own.pay({ ...mine, amount: '700' })).ok).toBe(true);
+  expect(await own.used()).toBe('700');
 });
