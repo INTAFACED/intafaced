@@ -94,6 +94,7 @@ const ownerOf = z.object({ owner: address });
 const PAYS: ReadonlySet<string> = new Set(['pay', 'paySlowly']);
 const payment = z.tuple([address, address, address, z.bigint()]);
 const ownKeys = z.object({ owner: address, daily: address });
+const same = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
 
 const read = (data: Hex): { readonly name: string; readonly args: unknown } | null => {
   try {
@@ -186,24 +187,45 @@ export function whileFrozen({ freeze, stop, peopleOf }: FreezeDeps) {
     return [by, ...(await peopleOf({ chainId: at.chainId, signer: from, account }))];
   }
 
+  /** Null: it may go. `onlyOf`: asked of this person alone, for whoever only tries a call and has shown no key for it. */
+  async function heldFor(at: Keeper & { readonly chainId: number }, call: Call, onlyOf?: string): Promise<Held | null> {
+    const what = read(call.data);
+    if (what && goesAtOnce(what)) return null;
+    let held: Held | null;
+    try {
+      held = await holds(onlyOf === undefined ? await everybody(at, call, what?.args) : [onlyOf]);
+    } catch {
+      held = 'unanswered';
+    }
+    if (held) return what && (await tightens(at, what)) ? null : held;
+    return (await paysSomebody(at, what)) && (await stop.stopped()) ? 'stopped' : null;
+  }
+
   return {
     protects,
     getsThrough,
+    heldFor,
+    /**
+     * The look at what somebody takes with an allowance, out of another person's account. A wallet that they brought hands it in itself, so everybody is
+     * asked here, as at the hand-in. Only whoever is known to have that wallet hears the answer: `unknown` says that they aren't, and nothing else.
+     */
+    async heldForTaker(at: Keeper & { readonly chainId: number }, call: Call): Promise<Held | 'unknown' | null> {
+      const what = read(call.data);
+      if (what?.name !== 'pay') return null;
+      try {
+        const [safe] = payment.parse(what.args);
+        const { owner, daily: everyday } = ownKeys.parse(await ask(at, 'accountOf', [safe]));
+        if (call.from === owner || call.from === everyday) return null;
+        // As if that wallet owned the account: whoever showed it there counts too, and the owner's own people don't.
+        const theirs = await peopleOf({ chainId: at.chainId, signer: call.from, account: { at: safe, owner: call.from } });
+        if (!theirs.some((one) => same(one, call.by))) return 'unknown';
+      } catch {
+        return 'unanswered';
+      }
+      return heldFor(at, call);
+    },
     /** Whether the wallet of this person gives nothing away now. When nobody can say it, that holds too. */
     isHeld: async (person: string): Promise<boolean> => (await holds([person])) !== null,
-    /** Null: it may go. `onlyOf`: asked of this person alone, for whoever only tries a call and has shown no key for it. */
-    async heldFor(at: Keeper & { readonly chainId: number }, call: Call, onlyOf?: string): Promise<Held | null> {
-      const what = read(call.data);
-      if (what && goesAtOnce(what)) return null;
-      let held: Held | null;
-      try {
-        held = await holds(onlyOf === undefined ? await everybody(at, call, what?.args) : [onlyOf]);
-      } catch {
-        held = 'unanswered';
-      }
-      if (held) return what && (await tightens(at, what)) ? null : held;
-      return (await paysSomebody(at, what)) && (await stop.stopped()) ? 'stopped' : null;
-    },
   };
 }
 export type WhileFrozen = ReturnType<typeof whileFrozen>;

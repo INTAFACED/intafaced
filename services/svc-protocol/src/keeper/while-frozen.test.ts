@@ -410,4 +410,26 @@ describe('a freeze at any moment', () => {
     expect(await look(THIEF, daily)).toMatchObject({ is: 'good' });
     expect(await use().check(ANNA, { chainId: CHAIN, from: main.address, data: GOES['stops what waits']! })).toMatchObject({ is: 'good' });
   });
+
+  // Catches: an allowance that still pays after its owner froze everything, because the wallet that takes it hands it in without us.
+  it('by the owner is said at the look to whoever is known to have the wallet with the allowance', async () => {
+    expect(await look(THIEF, thiefs)).toMatchObject({ is: 'good' });
+    frozen.add(ANNA);
+    expect(await look(THIEF, thiefs)).toEqual({ is: 'refused', why: 'frozen' });
+    how = 'fails';
+    expect(await look(THIEF, thiefs)).toEqual({ is: 'refused', why: 'freeze unread' });
+    [frozen, how] = [new Set([THIEF]), 'answers'];
+    expect(await look(THIEF, thiefs)).toEqual({ is: 'refused', why: 'frozen' });
+  });
+  // Catches: a stranger who learns from that look whether somebody else froze their account.
+  it('by the owner is told to nobody who only names the wallet with the allowance', async () => {
+    const said = [await look(HEIR, thiefs)];
+    frozen.add(ANNA);
+    said.push(await look(HEIR, thiefs));
+    expect(said).toEqual([
+      { is: 'refused', why: 'wallet unread' },
+      { is: 'refused', why: 'wallet unread' },
+    ]);
+    expect(log).not.toContain(`asked ${ANNA}`);
+  });
 });

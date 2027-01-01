@@ -609,9 +609,13 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const first = await api().follow({ chainId, account }),
       key = wallet.read();
     if (first.ok || first.code !== 'protocol.protected_account_not_in_it' || key === null || userId.read() !== user) return first;
+    return (await showWallet(user, { chainId, keeper }, account, key)) ?? first;
+  }
+  /** The wallet that is open here signs whose it is, for that one account. Null: it didn't. */
+  async function showWallet(user: string, { chainId, keeper }: Pick<Ready, 'chainId' | 'keeper'>, account: string, key: string) {
     const typedData = (await chain()).warnAsked({ chainId, keeper, person: user }),
       out = await deps.sign({ kind: 'typedData', typedData }, chainId);
-    if (out.status !== 'signed' || userId.read() !== user) return first;
+    if (out.status !== 'signed' || userId.read() !== user) return null;
     return api().follow({ chainId, account, shown: { key, signature: out.signature } });
   }
   function refresh(): void {
@@ -1251,6 +1255,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       data = (await chain()).callData({ ...told.call, number: crypto.getRandomValues(new BigUint64Array(1))[0] ?? 1n });
       now = await api().check({ chainId: ready.chainId, from, data });
     }
+    // Our service says nothing about an account to somebody it doesn't know to have that wallet. So a wallet that they brought says once whose it is.
+    const unknown = order.do === 'draw' && now.ok && now.data.is === 'refused' && now.data.why === 'wallet unread' && !deps.made(from);
+    if (unknown && (await showWallet(user, ready, order.account, from))?.ok)
+      now = await api().check({ chainId: ready.chainId, from, data });
+    if (userId.read() !== user) return OTHER;
     if (!now.ok) return toldTo(order, refusalOf(now));
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
@@ -1277,6 +1286,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
         waits: waitedAlready(order, data) ? null : told.waits,
         ...(isUrgent({ order }) && now.data.ahead > 0 && (told.by === 'main key' || deps.paysAhead(from))
           ? { instead: true as const }
+          : {}),
+        ...(told.by === 'everyday wallet' &&
+        !deps.made(from) &&
+        flying(from, ready.chainId).some((one) => one.hash === null && one.data === data)
+          ? { open: true as const }
           : {}),
         until: Date.now() + REVIEW_MS,
       } satisfies Omit<ProtectedReviewed, symbol>);

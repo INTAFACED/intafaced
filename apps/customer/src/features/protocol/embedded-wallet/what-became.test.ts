@@ -220,6 +220,71 @@ describe('what became of a number, in a wallet that they brought', () => {
     net.finals();
     expect(await asks()).toEqual({ is: 'replaced' });
   });
+  // Catches: "it never went" about one whose number another page had taken a moment before, so that their wallet gave it a later one. Whoever does it again
+  // has done it twice.
+  it('finds it under a later number, which their wallet gave it by itself', async () => {
+    for (const [since, between] of [
+      [3, 0],
+      [5, 1],
+      [700, 4],
+    ] as const) {
+      const net = network();
+      const one = sent(0);
+      const real = sent(1 + between, one);
+      net.mine(sent(0), ...Array.from({ length: between }, (_, n) => sent(n + 1)));
+      net.mine();
+      net.mine(real);
+      net.rests(since);
+      net.mine(sent(2 + between));
+      net.rests(3);
+      const said = await fateOf(brought(net), callOf(one), { nonce: 0, hash: null });
+      expect(said, `${since}`).toEqual({ is: 'done', hash: real.hash, block: 8 });
+      expect(net.asked.length).toBeLessThan(120);
+    }
+  });
+  it('finds it under a later number in the very block of the one that took its own', async () => {
+    const net = network();
+    const one = sent(0);
+    const real = sent(1, one);
+    net.mine(sent(0), real);
+    net.rests(3);
+    expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash: null })).toEqual({ is: 'done', hash: real.hash, block: 6 });
+  });
+  it('isn’t replaced while something after it is on its way, or can still be taken back', async () => {
+    const net = network();
+    const one = sent(0);
+    const asks = () => fateOf(brought(net), callOf(one), { nonce: 0, hash: null });
+    net.mine(sent(0));
+    net.rests(5);
+    expect(await asks()).toEqual({ is: 'replaced' });
+    const other = sent(1);
+    net.queues(other);
+    expect(await asks()).toMatchObject({ is: 'waits' });
+    net.mine(other);
+    expect(await asks()).toMatchObject({ is: 'waits' });
+    net.rests(3);
+    expect(await asks()).toEqual({ is: 'replaced' });
+  });
+  it('says of one under a later number that it was turned down, and only once that is over', async () => {
+    const net = network({ chain: 8453 });
+    const one = sent(0);
+    const real = sent(1, { ...one, fails: true });
+    net.mine(sent(0));
+    net.finals();
+    net.mine(real);
+    net.rests(40);
+    const asks = (final: boolean) => fateOf(brought(net), callOf(one), { nonce: 0, hash: null, final });
+    expect(await asks(true)).toMatchObject({ is: 'waits', isDown: true });
+    net.finals();
+    for (const final of [true, false]) expect(await asks(final)).toEqual({ is: 'turned down', hash: real.hash });
+  });
+  it('says nothing where so many came after it that nobody looks through them', async () => {
+    const net = network();
+    const one = sent(0);
+    net.mine(...Array.from({ length: 70 }, (_, n) => sent(n)));
+    net.rests(5);
+    expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash: null })).toMatchObject({ is: 'waits' });
+  });
   // Catches: "it is in your wallet" about one that waits behind a number which the network forgot. Whoever pays again has paid twice once that is filled.
   it('is not unseen while a number before it is missing', async () => {
     const net = network();
@@ -258,9 +323,10 @@ describe('what became of a number, in a wallet that they brought', () => {
   // Catches: any other word than "nobody can say" where a question gets no answer, whichever of them it is.
   it('never says that it can’t go in where one question had no answer', async () => {
     const [one, other] = [sent(0), sent(0)];
-    for (let at = 1; at <= 40; at += 1) {
+    for (let at = 1; at <= 80; at += 1) {
       const net = network();
       net.mine(other);
+      net.mine(sent(1), sent(2));
       net.rests(6);
       let n = 0;
       const deaf: Asks = async (method, params) => ((n += 1) === at ? undefined : net.ask(method, params));

@@ -52,7 +52,7 @@ export type Fate =
   | { readonly is: 'unseen' }
   /** It never left, and our service closed it. */
   | { readonly is: 'never' }
-  /** Another one has its number, too deep to be taken back. */
+  /** Another one has its number, too deep to be taken back, and of a wallet that they brought none after it does the same. */
   | { readonly is: 'replaced' };
 
 export interface Asked {
@@ -159,6 +159,39 @@ async function ownerOf(ask: Asks, address: string, nonce: number): Promise<Found
   return (await sentIn(ask, address, high))?.find((one) => one.nonce === BigInt(nonce)) ?? null;
 }
 const wordsOf = ({ chainId, to, value, data }: Called): string => callWords({ chainId, to, value: BigInt(value), data });
+/** With more than this after it nobody looks through them all, and then nobody can say. */
+const MANY = 64n;
+/**
+ * The same thing under a later number than the one it was given. A wallet that they brought takes its own number, and another page can have had the first
+ * one a moment before. Every number after that one has to be found, each for good, or nobody can say that it isn't among them: that is null.
+ */
+async function laterOnes(ask: Asks, address: string, first: Found, is: (call: Found['call']) => boolean): Promise<readonly Found[] | null> {
+  const top = await blockAt(ask, 'latest');
+  if (!top) return null;
+  const counted = (height: bigint) => countOf(ask, address, heightOf(height));
+  /** The blocks in which the count grows, and no other one is read. */
+  async function grows(low: bigint, atLow: bigint, high: bigint, atHigh: bigint): Promise<readonly bigint[] | null> {
+    if (atLow === atHigh) return [];
+    if (high - low <= 1n) return [high];
+    const middle = (low + high) / 2n;
+    const count = await counted(middle);
+    if (count === null) return null;
+    const below = await grows(low, atLow, middle, count);
+    const above = below && (await grows(middle, count, high, atHigh));
+    return below && above && [...below, ...above];
+  }
+  const [before, now] = [await counted(first.height), await counted(top.height)];
+  if (before === null || now === null || now - first.nonce > MANY) return null;
+  const heights = await grows(first.height, before, top.height, now);
+  const blocks = heights && (await Promise.all([first.height, ...heights].map((height) => sentIn(ask, address, height))));
+  if (!blocks || blocks.includes(null)) return null;
+  const after = blocks.flatMap((block) => block!).filter(({ nonce }) => nonce > first.nonce);
+  const same = after.filter(({ call }) => is(call));
+  if (same.length > 0) return same;
+  if (BigInt(after.length) !== now - first.nonce - 1n) return null;
+  const last = after.at(-1);
+  return !last || (await isUnder(ask, last.height, last.blockHash)) ? [] : null;
+}
 
 export interface Wallet {
   readonly ask: Asks;
@@ -170,15 +203,22 @@ export interface Wallet {
 /** What became of `call`, which was given that number. */
 export async function fateOf(wallet: Wallet, call: Called, asked: Asked): Promise<Fate> {
   if (!asked.final) return soFar(wallet, call, asked);
+  let nonce = asked.nonce;
   // Read first: what is final by then stays as it is while the rest is asked.
   const settled = await countOf(wallet.ask, wallet.address, 'finalized');
-  const fate = await soFar(wallet, call, asked);
-  const isFinal = settled !== null && asked.nonce !== null && settled > BigInt(asked.nonce);
+  const fate = await soFar(wallet, call, asked, (later) => (nonce = later));
+  const isFinal = settled !== null && nonce !== null && settled > BigInt(nonce);
   if (fate.is === 'waits' && fate.isDown && fate.hash !== null && isFinal) return { is: 'turned down', hash: fate.hash };
   if ((fate.is !== 'turned down' && fate.is !== 'replaced') || isFinal) return fate;
   return fate.is === 'replaced' ? waits(asked.hash ?? null) : { ...waits(fate.hash), isDown: true };
 }
-async function soFar({ ask, address, ours }: Wallet, call: Called, { nonce, hash = null, there, soon }: Asked): Promise<Fate> {
+/** `has`: told the number that it has, where that is a later one than it was given. */
+async function soFar(
+  { ask, address, ours }: Wallet,
+  call: Called,
+  { nonce, hash = null, there, soon }: Asked,
+  has: (nonce: number) => void = () => undefined,
+): Promise<Fate> {
   if (hash !== null) {
     const at = await landed(ask, hash);
     if (!at) return waits(hash);
@@ -212,8 +252,17 @@ async function soFar({ ask, address, ours }: Wallet, call: Called, { nonce, hash
   // Their wallet can have sent it anew by itself, with a higher fee and another hash. So the one that has its number is looked at.
   const it = await ownerOf(ask, address, nonce);
   if (it) {
-    if (wordsOf({ ...it.call, chainId: call.chainId }) === wordsOf(call)) return fateByHash(ask, it.hash);
-    return (await isUnder(ask, it.height, it.blockHash)) ? { is: 'replaced' } : waits(hash);
+    const is = (one: Found['call']): boolean => wordsOf({ ...one, chainId: call.chainId }) === wordsOf(call);
+    if (is(it.call)) return fateByHash(ask, it.hash);
+    if (!(await isUnder(ask, it.height, it.blockHash))) return waits(hash);
+    const later = await laterOnes(ask, address, it, is);
+    // What is still on its way can be this very one, and no network says what that does.
+    if (!later || (later.length === 0 && sent > used)) return waits(hash);
+    const fates = await Promise.all(later.map(async (one) => ({ one, fate: await fateByHash(ask, one.hash) })));
+    const counts = fates.find(({ fate }) => fate.is === 'done') ?? fates.find(({ fate }) => fate.is === 'waits') ?? fates.at(-1);
+    if (!counts) return { is: 'replaced' };
+    has(Number(counts.one.nonce));
+    return counts.fate;
   }
   if (does === false) {
     const settled = await settledOf(ask, address);
