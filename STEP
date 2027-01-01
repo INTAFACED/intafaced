@@ -1,5 +1,9 @@
-await page.getByRole('button', { name: /Open your savings/ }).click(); await page.waitForTimeout(8000); await t.snap('j3-savings-page');
-await page.getByRole('button', { name: 'Turn off and withdraw all' }).click(); await page.waitForTimeout(5000);
-let c = page.getByRole('button', { name: /^(Hold|Confirm|Turn off|Withdraw)/ }).last(); if (await c.count() && await c.isVisible()) { print('confirm: '+await c.innerText()); await c.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
-await page.waitForTimeout(40000); await t.go('/money'); await page.waitForTimeout(8000); await t.snap('j4-after-off');
-print((await page.locator('body').innerText()).split('\n').filter(l=>/correction|arrived|savings|\$324/i.test(l)).join(' | ').slice(0,600));
+await page.getByRole('button', { name: 'Savings', exact: true }).first().click(); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: 'Turn on savings' }).click(); await page.waitForTimeout(35000);
+await t.go('/money'); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /^Savings/ }).first().click(); await page.waitForTimeout(6000); await t.snap('j5-panel-again');
+const els = await page.locator('text=/Withdraw it on its own page/').evaluateAll(es=>es.map(e=>({t:e.textContent, cut:e.scrollWidth>e.clientWidth, sw:e.scrollWidth, cw:e.clientWidth, title:e.title||''}))); print(JSON.stringify(els));
+await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(3000); await t.snap('j6-panel-1710');
+print(JSON.stringify(await page.locator('text=/Withdraw it on its own page/').evaluateAll(es=>es.map(e=>({t:e.textContent, cut:e.scrollWidth>e.clientWidth})))));
+print(JSON.stringify(await page.locator('text=/Only dollars can be withd/').evaluateAll(es=>es.map(e=>({t:e.textContent, cut:e.scrollWidth>e.clientWidth})))));
+await page.setViewportSize({ width: 1440, height: 900 });
