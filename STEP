@@ -1,6 +1,4 @@
 const q = globalThis.__q; await q.bringToFront();
-await q.getByRole('button',{name:'Go on'}).first().dispatchEvent('click'); await q.waitForTimeout(3000);
-await q.goto(new URL(q.url()).origin+'/uc/account'); await q.waitForTimeout(10000);
-print(await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ').slice(0,70)).filter(x=>/protected|key|stop|Go on/i.test(x)).join(' | ')));
-await q.locator('button',{hasText:/is protected|Your protected money/}).first().dispatchEvent('click'); await q.waitForTimeout(12000);
-const s=(await q.evaluate(()=>document.body.innerText)).replace(/0x[0-9a-fA-F]{40}/g,'[a]'); let i=s.lastIndexOf('Protected money\n'); print(s.slice(i, i+1600));
+await q.getByRole('button',{name:'Connect main key'}).first().dispatchEvent('click'); await q.waitForTimeout(20000);
+const s=(await q.evaluate(()=>document.body.innerText)).replace(/0x[0-9a-fA-F]{40}/g,'[a]'); let i=s.lastIndexOf('Protected money\n'); print(s.slice(i, i+1300));
+print(await q.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.trim().replace(/\n/g,' ').slice(0,70)+(b.disabled?'(off)':'')).filter(x=>/stop|key|hold|connect/i.test(x)).join(' | ')));
