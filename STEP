@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: 'I want them that large' }).click(); await page.waitForTimeout(1500);
-await t.snap('lab-approve');
-const snap = await page.locator('body').ariaSnapshot(); const i = snap.indexOf('textbox "It gets'); print(snap.slice(i-300, i+2000));
-const l = page.getByRole('button', { name: 'Let it trade' }); if (await l.getAttribute('aria-disabled') !== 'true' && await l.isEnabled()) { await l.click(); await page.waitForTimeout(8000); await t.snap('lab-running'); print((await page.locator('body').innerText()).slice(-700).replace(/\n+/g,' | ')); }
+t = await open('phone'); page = t.page;
+await page.goto(new URL(page.url()).origin + '/money'); await page.waitForTimeout(9000);
+let b = await page.locator('body').innerText(); print(b.slice(0,250).replace(/\n+/g,' | ')); const i = b.indexOf('Balances'); print(b.slice(i, i+420).replace(/\n+/g,' | '));
+await t.go('/home'); await page.waitForTimeout(3000);
+b = await page.locator('body').innerText(); print('HOME', b.slice(0,200).replace(/\n+/g,' | ')); const c = b.indexOf('What you own'); print(b.slice(c, c+450).replace(/\n+/g,' | '));
+await t.snap('p-home-strategy');
