@@ -1,5 +1,1 @@
-const phone = await home('phone');
-await phone.go('/money'); await phone.page.waitForTimeout(3000);
-const b = phone.page.getByText('Tax reports').first(); await b.scrollIntoViewIfNeeded(); await b.click(); await phone.page.waitForTimeout(3000);
-await phone.snap('taxes');
-print(await phone.page.locator('select').evaluateAll((all) => all.map((s) => [s.value, s.getBoundingClientRect().height])));
+return kit.day('trade', { home, user: () => user, print });
