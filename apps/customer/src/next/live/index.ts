@@ -580,7 +580,7 @@ const pay = payLater(
         address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
         sign,
         asksThem,
-        read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
+        read,
         again: reloadVenueReads,
         moved: askWallet,
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),

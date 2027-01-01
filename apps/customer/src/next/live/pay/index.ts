@@ -79,8 +79,6 @@ import { AWAY, refusalOf } from './words';
 const PATH = 'people-pay';
 const ASK_DAYS = 7;
 const OVERVIEW_MS = 12_000;
-/** A service that isn't there is asked again now and then. */
-const AWAY_MS = 60_000;
 /** A review is of the moment: what is in the wallet changes. */
 const REVIEW_MS = 240_000;
 /** The same amount to the same person within this time is asked about, also when the first one is there for good. */
@@ -99,12 +97,7 @@ export interface PayDeps {
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   /** The wallet they brought shows them each thing it signs. */
   readonly asksThem: () => boolean;
-  readonly read: <T>(
-    key: string,
-    load: (signal: AbortSignal) => Promise<ApiResult<T>>,
-    everyMs: number,
-    retryMs?: number,
-  ) => Store<Reading<T>>;
+  readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
   readonly again: (...keys: string[]) => void;
   /** Money of theirs arrived somewhere or left, so what shows the wallet reads it now and not at its next turn. */
   readonly moved?: () => void;
@@ -208,8 +201,8 @@ export function createPay(deps: PayDeps): Pay {
         }
         return o;
       },
+      // After no answer too: whoever opens this while the service starts again would look at "Loading balance" for a whole minute.
       OVERVIEW_MS,
-      AWAY_MS,
     );
   const whose = (get: Get): string => get(userId) ?? '';
   const overview = (get: Get): Answer<Overview> => {
