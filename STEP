@@ -1,7 +1,9 @@
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
-await page.getByRole('button', { name: /Split a bill/ }).first().evaluate(e => e.click());
+await page.getByLabel(/The whole bill/).first().fill('30.01');
+await page.getByLabel('With', { exact: true }).first().fill('@trader_1d308b4fae8f');
+await page.keyboard.press('Enter');
 await page.waitForTimeout(3000);
-const labels = await page.locator('input:visible').evaluateAll(a=>a.map((i,n)=>n+':'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||i.type)));
+await page.getByLabel('For', { exact: true }).first().fill('dinner');
+await page.waitForTimeout(2000);
+await t.snap('split-form');
 const txt = await page.locator('body').innerText();
-const i = txt.indexOf('Add money');
-return { labels, panel: txt.slice(i, i+500) };
+return { panel: txt.slice(txt.indexOf('To an address'), txt.indexOf('To an address')+450), names: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/ask|split|review|say how/i.test(x)) };
