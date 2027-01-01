@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","727","300"]);
+await globalThis.nc.do(print, ["say","15","'Kept by: Only you', 'Can leave now $10.62', and a Send money button. Good enough for me: the money left trading in 10 seconds and sits in a wallet only I hold. I don't have my Kraken address in hand, so I won't send further now. But top left now says 'Available transfer from Trading unknown. I can't see the account now.' while Trading shows $9,990.00 right under it. Which is it? A bit worrying. Now the trade. Markets on the left."]);
