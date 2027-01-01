@@ -416,6 +416,24 @@ test('"stop everything" and Enter lead to what stops everything, also beside a t
   expect(aloneAsked.read()).toBe(before + 1);
 });
 
+// Catches: the room opening at the trader looked at last, and not at the copy they came to stop.
+test('"stop following" and Enter lead to the copy that runs', async () => {
+  const { followLook } = await import('../../base/follow-of.ts'),
+    run = { id: 'run', name: 'Follows 0xabab…abab', what: 'copy', coin: null, state: 'running', holds: [] };
+  Object.assign(plug, {
+    follow: { copies: {} },
+    also: cell(known({ ideas: [{ run, most: null }], ended: [], ideasRead: 'all', orders: [], pays: [], unread: [], coming: false })),
+  });
+  type('stop following');
+  await comes();
+  await passes(1000);
+  expect(lines()[0]).toContain('Follows 0xabab…abab');
+  expect(said()).not.toContain('no open trade');
+  key('Enter');
+  expect(followLook.read()).toBe('copy:run');
+  followLook.set(null);
+});
+
 // Catches: the page that answers for any other account found by the search and left out of the card, where only an empty strip stood.
 test.each([true, false])(
   '"can I sleep" shows the page for any address, with an answer of its own (%s) above it or not',

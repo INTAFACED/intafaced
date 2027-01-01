@@ -145,10 +145,13 @@ function didWords({ did, why, isPassed, at }: TheirTrade, now: Time): string {
     is = traded ?? (did?.isOnItsWay ? 'your order is on its way' : did?.size === null ? 'your order can’t be read right now' : null),
     // Nobody knows yet whether it opened: then what held it back is said, and not that nothing came of it.
     held = traded ? 'smaller copy: ' : is ? 'held back by your limits: ' : 'nothing opened: ',
+    nothing = now - at < ACTS_MS ? 'no order yet' : 'no change to your position',
     not = did?.words ? held + did.words : why && NOT_COPIED[why];
+  // "Smaller copy" is only true of something that traded.
+  if (!traded && why === 'limited' && !did?.words) return `${is ?? nothing}, held back by your limits`;
   if (is || not) return [is, not].filter(Boolean).join(', ');
   if (isPassed) return 'superseded by their next trade';
-  return now - at < ACTS_MS ? 'no order yet' : 'no change to your position';
+  return nothing;
 }
 /** Why it holds nothing. Somebody whose trader just traded and who reads "it waits for their next trade" thinks it is broken. */
 export const holdsNothing = (c: Pick<FollowCopy, 'state' | 'theirs'>): string =>

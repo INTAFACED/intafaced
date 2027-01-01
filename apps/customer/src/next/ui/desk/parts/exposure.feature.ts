@@ -7,7 +7,7 @@ export default {
   never: [
     'An order that only closes adds no exposure.',
     'Without a fresh rate the sum is left out, not guessed.',
-    'The loss at the stops comes from base/at-stops.ts, as in Search.',
+    'The loss at the stops comes from base/at-stops.ts, as in Search and on Home.',
   ],
   reads: ['position', 'protection', 'price', 'order', 'balance'],
   changes: ['selection'],

@@ -123,6 +123,9 @@ describe('what can be paid with now', () => {
     const unread = { now: '100', parts: [{ pocket: 'savings', amount: null }, { pocket: 'wallet' }] };
     expect(at([wallet, savings], { is: 'unknown', why: '' })).toMatchObject(unread);
     expect(at([wallet, place('savings', '0', { read: 'unknown' })], pays('100'))).toMatchObject(unread);
+    // None lies there, as they say themselves: that needs no second answer.
+    for (const pay of [{ is: 'unknown', why: '' } as const, says({ most: '100', saved: null })])
+      expect(at([wallet, place('savings', '0')], pay).parts).toContainEqual({ pocket: 'savings', amount: '0' });
     expect(at([wallet, savings], says({ most: '100', saved: null }))).toMatchObject(unread);
     // They stand there as they were last read, and no answer of now says how much can come.
     expect(at([wallet, place('savings', '0', { value: '900', read: 'old' })], pays('100'))).toMatchObject(unread);
@@ -364,12 +367,17 @@ describe('what trading could add', () => {
       left = (more: Partial<Move>) =>
         part({
           moves: still(
-            known([partial<Move>({ from: partial<Move['from']>({ where: 'trading' }), state: 'moving', startedAt: now, ...more })]),
+            known([
+              partial<Move>({ from: partial<Move['from']>({ where: 'trading' }), state: 'moving', startedAt: now, steps: [], ...more }),
+            ]),
           ),
         }).trading.read().is;
     own = { ...long(200, [stop]), at: now - 500 };
     expect(left({})).toBe('loading');
     expect(left({ state: 'asking' })).toBe('loading');
+    // Prepared a while ago, and signed just now.
+    const signed = partial<Move['steps'][number]>({ at: now });
+    expect(left({ startedAt: now - 9_000, steps: [signed, { ...signed, at: null }] })).toBe('loading');
     // It was read since, nothing left, or it came from elsewhere.
     expect(left({ startedAt: now - 3_000 })).toBe('known');
     expect(left({ state: 'stopped' })).toBe('known');
@@ -470,4 +478,39 @@ describe('what trading could add', () => {
     expect(visitor.now.read()).toMatchObject({ is: 'known', value: null });
     expect(visitor.trading.read()).toMatchObject({ is: 'known', value: null });
   });
+});
+
+// Catches: "You could spend at 14:02 $0.00" without a connection, where $100 could go at 14:02: an old sum made again without the places that went silent, under
+// the time of the last answer (#22413). And the earlier figure of one person shown to the next one on this device.
+it('keeps what an old reading was before its places went silent, for that person alone', () => {
+  const heard: (() => void)[] = [],
+    store = <T>(value: T) => {
+      const one = { value, read: () => one.value, watch: (tell: () => void) => (heard.push(tell), () => undefined) };
+      return one;
+    },
+    tell = () => heard.forEach((one) => one());
+  const seen = (at: number, read: Place['read']): Known<Have> => ({
+    is: read === 'known' ? 'known' : 'old',
+    at,
+    value: partial<Have>({
+      places: [place('wallet', '800', { read, at }), place('savings', '0')],
+      holdings: [coin('USDC', '800')],
+      copied: false,
+    }),
+  });
+  const limited = { most: '800', saved: '0', chainId: 1, links: false, today: { left: '100', more: null } };
+  const [at, mine] = [Date.now(), store<string | null>('me')];
+  const [have, pay] = [store(seen(at, 'known')), store<Known<PayNow>>(known({ ...limited, off: null }))];
+  const { now } = part({ mine, have, pay, signs: still(known(true)) });
+  const end = now.watch(() => undefined);
+  expect(now.read()).toMatchObject({ is: 'known', value: { now: '800', today: '100' } });
+  const gone = { pay: known<PayNow>({ ...limited, off: 'Away.' }), have: seen(at - 120_000, 'old') };
+  [pay.value, have.value] = [gone.pay, gone.have];
+  tell();
+  expect(now.read()).toMatchObject({ is: 'old', value: { now: '0', earlier: { at, of: { now: '800', today: '100' } } } });
+  mine.value = 'somebody else';
+  tell();
+  const next = now.read();
+  expect('value' in next && next.value?.earlier).toBeUndefined();
+  end();
 });

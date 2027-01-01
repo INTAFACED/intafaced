@@ -20,7 +20,7 @@ import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePl
 import { SaveList } from '../columns/paper.tsx';
 import { Rest, sinceWhen } from '../columns/rest.tsx';
 import { Did, Why, summed, useGap } from '../columns/state.tsx';
-import { WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, tellsWhole } from '../columns/trade-line.ts';
+import { briefTrade, WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, tellsWhole } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
 import { saidOf } from './add.tsx';
@@ -47,15 +47,7 @@ const KIND: Record<string, string> = {
   liquidation: 'warn',
 };
 /** In a list, the short way to say how a trade ended. */
-const brief = (t: string): string =>
-  saidOf(t)
-    .replace('closed at its target', 'hit its target')
-    .replace('closed by its auto-sell', 'hit its stop loss')
-    .replace('closed by its auto-close', 'hit its stop loss')
-    .replace(/closed by its stop(?: loss)?/, 'hit its stop loss')
-    .replace(/^\$[\d.,]+ in transit to/, 'On its way to')
-    .replace(/ at [\d.,]+$/, '')
-    .replace(/ · \d+ h$/, '');
+const brief = (t: string): string => briefTrade(saidOf(t).replace(/^\$[\d.,]+ in transit to/, 'On its way to'));
 const dayName = (t: number): string => {
   const d = new Date(t),
     y = new Date(Date.now() - 86_400_000);

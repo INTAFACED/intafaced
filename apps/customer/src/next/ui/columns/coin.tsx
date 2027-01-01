@@ -273,7 +273,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                     id={`own:${what}`}
                     to={{ k: 'exit', id: a.id, market: coin.market, what }}
                     warn={what === 'stop' && !e}
-                    name={what === 'stop' ? coinStop(coin) : e ? word : `No ${what}`}
+                    name={what === 'stop' ? coinStop(coin) : e ? word : 'No take profit'}
                     a={
                       e
                         ? priced(coinIs, e.trigger)
@@ -464,7 +464,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                       : t.ended === 'stop'
                         ? 'stop'
                         : t.ended === 'target'
-                          ? 'target'
+                          ? 'take profit'
                           : 'liquidated'}
                   </small>
                 </>

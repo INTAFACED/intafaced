@@ -3,6 +3,7 @@ import { dayDate, weekdayShort } from '../../../../shared/time.ts';
 import { add, cmp, isZero, sub } from '../../../base/dec.ts';
 import { noBetter, noLess } from '../../../base/cents.ts';
 import { payable, paydayTo } from '../../../base/payday-bills.ts';
+import { STOPPED } from '../../../base/stopped.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
 import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
@@ -60,6 +61,8 @@ export interface Money {
   readonly beside?: boolean;
   /** The account is frozen: nothing leaves trading, whatever they say yes to. */
   readonly halted?: boolean;
+  /** They stopped payments themselves, and none of it can go. */
+  readonly stopped?: boolean;
 }
 const yes = (halted: boolean | undefined): string => (halted ? 'once your account is unfrozen and you confirm' : 'once you confirm');
 /** What lies free in Spending. Null: it can't be read, or nobody says it here. Undefined: they have no Spending. */
@@ -90,6 +93,7 @@ export function moneyOf(
     fromPayday: out === undefined ? undefined : net !== null && cmp(net, '0') > 0 ? net : null,
     enRoute: spending.is === 'known' ? (spending.value?.stillComing ?? '0') : '0',
     halted,
+    stopped: spending.is === 'known' && !!spending.value?.stopped && isZero(spending.value.today ?? spending.value.now),
   };
 }
 export function comesIn(plan: PaydayPlan, { fromPayday: arriving, halted }: Partial<Money> = {}, going?: UnderWay): Told {
@@ -134,7 +138,7 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
  * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
-export function leftOver({ to, inHand, fromPayday, enRoute, halted, beside }: Money, bills: readonly DueBill[] | undefined): Told {
+export function leftOver({ to, inHand, fromPayday, enRoute, halted, stopped, beside }: Money, bills: readonly DueBill[] | undefined): Told {
   const all = to === 'wallet',
     there = all ? '' : 'in Spending, ';
   if (beside)
@@ -153,7 +157,11 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, beside }: Mo
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
   const free = inHand ?? '0';
   if (!bills)
-    return { sum: free, words: '', under: [all ? 'to spend, without knowing your bills' : 'Free in Spending, without knowing your bills'] };
+    return {
+      sum: free,
+      words: '',
+      under: [all && stopped ? STOPPED : all ? 'to spend, without knowing your bills' : 'Free in Spending, without knowing your bills'],
+    };
   const waits = bills.filter((b) => b.stage === 'waiting'),
     asked = bills.filter((b) => b.stage === 'checking'),
     need = total(waits),
@@ -186,6 +194,7 @@ export function leftOver({ to, inHand, fromPayday, enRoute, halted, beside }: Mo
           : `in Spending${isZero(need) ? '' : `, without ${named(waits)}`}. Frozen until you open your account`,
       ],
     };
+  if (stopped && all) return { sum: after, words: '', under: [STOPPED] };
   return {
     sum: after,
     words: '',

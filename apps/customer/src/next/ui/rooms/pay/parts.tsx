@@ -42,17 +42,17 @@ export function Can(): JSX.Element {
   const plug = usePlug(),
     now = useSpendNow(plug);
   if (!now || now.is === 'unknown') return <CanSend />;
-  const limit = now.is === 'now' ? now.says(canUse) : null;
+  const limit = now.is === 'reading' ? null : now.says(canUse);
   return (
     <div className="py-can" aria-live="polite">
       <h2>
         {now.is === 'late'
           ? hadWords(now.at, 'You could spend')
-          : limit === null || (now.is === 'now' && now.held === 'frozen')
+          : limit === null || now.is === 'reading' || now.held === 'frozen'
             ? 'You can spend'
             : 'You can spend now'}
       </h2>
-      <Sum>{now.is === 'reading' ? NOTHING_YET : canUse(now.is === 'late' ? now.of.now : now.sum)}</Sum>
+      <Sum>{now.is === 'reading' ? NOTHING_YET : canUse(now.sum)}</Sum>
       <p className="rk-note">{now.is === 'reading' ? NOTHING_YET : [limit, splitSays(now.of)].filter(Boolean).join(' ')}</p>
     </div>
   );
