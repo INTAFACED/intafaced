@@ -120,7 +120,7 @@ export function Others({ but, ended = null }: { but: MarketId | null; ended?: Ma
               {n.when ? <small className="under">{n.when}</small> : null}
             </>
           }
-          b={n.cost ? <span className="down">{cash(`-${n.cost}`)}</span> : ''}
+          b={n.cost ? <span className="down">{cash(noBetter(`-${n.cost}`))}</span> : ''}
           c=""
         />
       ))}
