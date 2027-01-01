@@ -1,15 +1,11 @@
 t = await open('phone'); const p = t.page;
 const sheet = p.locator('aside.manual');
 const body = async()=> (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-// back closes the sheet and the room stays
-const before = p.url();
-await p.goBack(); await p.waitForTimeout(900); print('after back sheets', await sheet.count(), before===p.url());
-const openPage = async (title) => { await p.keyboard.press('Escape').catch(()=>{}); await p.getByRole('combobox').first().click({timeout:3000}).catch(async()=>{await p.getByText('Am I safe?').click();}); await p.waitForTimeout(500); await p.keyboard.press('Control+a'); await p.keyboard.type(title); await p.waitForTimeout(1500); await p.getByText('Read more').first().click({timeout:6000}).catch(async()=>{ await p.getByText(/Manual$/).first().click(); }); await p.waitForTimeout(1200); };
-for (const [q,btn] of [['what is a fee','Show what I paid'],['what can i spend',null],['what is protected money','Open my account']]) {
-  await t.go('/home').catch(()=>{}); await p.waitForTimeout(700);
-  await openPage(q); print(q, 'sheet', await sheet.count(), await sheet.locator('h1').innerText().catch(()=>'-'));
-  const act = sheet.locator('.mn-act'); if (await act.count()) { const txt = await act.textContent(); await act.click(); await p.waitForTimeout(2000); print(' act', txt, '->', p.url().replace(/^https:\/\/[^/]+/,''), 'sheets', await sheet.count(), (await body()).slice(0,140)); }
-}
-await t.go('/home').catch(()=>{}); await p.waitForTimeout(700);
-await openPage('how do i get paid'); print('gp', await sheet.locator('h1').innerText().catch(e=>'-'));
-const a = sheet.locator('.mn-act'); if (await a.count()) { await a.click(); await p.waitForTimeout(2500); print(' act ->', p.url().replace(/^https:\/\/[^/]+/,''), (await body()).slice(0,300)); await t.snap('p06-pay'); }
+await p.getByRole('option',{name:/^Pay a person/}).click(); await p.waitForTimeout(1200);
+print(await sheet.locator('h1').innerText());
+await sheet.locator('.mn-act').click(); await p.waitForTimeout(2500); let s=await body(); print('act ->', p.url().replace(/^https:\/\/[^/]+/,''), 'sheets', await sheet.count(), s.slice(0,500)); await t.snap('p06-pay');
+print(['Scan','Send by link','By link','Request money','Split a bill','Recent payments','Payments','Take a payment'].map(w=>w+':'+s.includes(w)).join(' '));
+await t.go('/markets').catch(e=>print(e.message)); await p.waitForTimeout(1200);
+await p.getByText('Bitcoin').first().click(); await p.waitForTimeout(2000); await p.getByRole('button',{name:'Long',exact:true}).first().click(); await p.waitForTimeout(2000);
+await t.snap('p07-form'); print(await p.locator('.manualMark').evaluateAll(a=>a.map(b=>{const r=b.getBoundingClientRect(); return [b.getAttribute('aria-label'),Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]})));
+print((await body()).slice(0,900));
