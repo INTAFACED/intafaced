@@ -2586,7 +2586,7 @@ export default {
   'It can’t be closed right now. Tell us in a reply.': 'Ahora no se puede cerrar. Dínoslo en una respuesta.',
   'No response, so it may have arrived. Send it again. It won’t arrive twice.':
     'Sin respuesta: puede que haya llegado. Envíalo otra vez. No llegará dos veces.',
-  'Too long. 10,000 characters maximum.': 'Demasiado largo. Máximo 10.000 caracteres.',
+  'Too long. 10,000 characters maximum.': 'Demasiado largo. Máximo 10,000 caracteres.',
   'Your messages can’t be read right now.': 'Ahora no se pueden leer tus mensajes.',
   'The replies can’t be read right now.': 'Ahora no se pueden leer las respuestas.',
   'Received. Reference: {numberOf}.': 'Recibido. Referencia: {numberOf}.',
