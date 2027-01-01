@@ -1,0 +1,3 @@
+console.log(page.url())
+await t.snap('home')
+console.log(await page.evaluate(()=>JSON.stringify({fb:[...document.querySelectorAll('button,a')].map(b=>b.textContent.trim()).filter(x=>/feedback/i.test(x)), res: performance.getEntriesByType('resource').map(r=>r.name).filter(n=>/__beta/.test(n))})))
