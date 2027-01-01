@@ -32,13 +32,6 @@ export default {
   'I know that it may be luck': 'Sé que puede ser suerte',
   'Nobody can say whether it was a gain or a loss: {end}.': 'Nadie puede decir si fue una ganancia o una pérdida: {end}.',
   'I know that it may be a loss': 'Sé que puede ser una pérdida',
-  'Copy *new* trades *as soon as they are known*, mostly within seconds. The estimate assumed {late}. Existing positions are excluded.':
-    'Copiar operaciones *nuevas* *en cuanto se conocen*, casi siempre en segundos. La estimación supuso {late}. Las posiciones que ya existen quedan fuera.',
-  'Copy *new* trades *as soon as they are known*, mostly within seconds. Existing positions are excluded.':
-    'Copiar operaciones *nuevas* *en cuanto se conocen*, casi siempre en segundos. Las posiciones que ya existen quedan fuera.',
-  '*No borrowed money.* All copied positions together never cost more than *{dollars}*, even where the trader borrows. At two and a half times that value, a part is sold.':
-    '*Sin dinero prestado.* Todas las posiciones copiadas juntas nunca cuestan más de *{dollars}*, aunque el trader use dinero prestado. Con dos veces y media ese valor, se vende una parte.',
-  'Every order has a stop loss *{percent} away*.': 'Cada orden tiene un stop loss *a {percent}*.',
   'At a loss of *{dollars}*, copying stops permanently and all copied positions close.':
     'Con una pérdida de *{dollars}*, la copia se detiene para siempre y se cierran todas las posiciones copiadas.',
   'A gap past a stop loss can increase losses up to the full *{dollars}* allocation. While they traded, a price in their markets moved by up to *{percent} in one hour* ({coin}, {day}). The next jump can be larger.':
@@ -54,17 +47,17 @@ export default {
   'PnL to date': 'PnL hasta hoy',
   'Copying starts after your final signature.': 'La copia empieza después de tu última firma.',
   'It is over since {when}. {why} What it held is still being closed. It can’t close what it holds any more. Only your own wallet can.':
-    'Terminó {when}. {why} Lo que tenía todavía se está cerrando. Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
-  'It is over since {when}. {why} What it held is still being closed.': 'Terminó {when}. {why} Lo que tenía todavía se está cerrando.',
+    'Fin: {when}. {why} Lo que tenía todavía se está cerrando. Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
+  'It is over since {when}. {why} What it held is still being closed.': 'Fin: {when}. {why} Lo que tenía todavía se está cerrando.',
   'It is over since {when}. {why} It can’t close what it holds any more. Only your own wallet can.':
-    'Terminó {when}. {why} Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
-  'It is over since {when}. {why}': 'Terminó {when}. {why}',
+    'Fin: {when}. {why} Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
+  'It is over since {when}. {why}': 'Fin: {when}. {why}',
   'It is over since {when}. What it held is still being closed. It can’t close what it holds any more. Only your own wallet can.':
-    'Terminó {when}. Lo que tenía todavía se está cerrando. Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
-  'It is over since {when}. What it held is still being closed.': 'Terminó {when}. Lo que tenía todavía se está cerrando.',
+    'Fin: {when}. Lo que tenía todavía se está cerrando. Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
+  'It is over since {when}. What it held is still being closed.': 'Fin: {when}. Lo que tenía todavía se está cerrando.',
   'It is over since {when}. It can’t close what it holds any more. Only your own wallet can.':
-    'Terminó {when}. Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
-  'It is over since {when}.': 'Terminó {when}.',
+    'Fin: {when}. Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
+  'It is over since {when}.': 'Fin: {when}.',
   'It is over. {why} What it held is still being closed. It can’t close what it holds any more. Only your own wallet can.':
     'Terminó. {why} Lo que tenía todavía se está cerrando. Ya no puede cerrar lo que tiene. Solo tu propia billetera puede.',
   'It is over. {why} What it held is still being closed.': 'Terminó. {why} Lo que tenía todavía se está cerrando.',
@@ -83,8 +76,8 @@ export default {
   'Trader activity can’t be read right now. New positions are paused. {stopsWords}':
     'La actividad del trader no se puede leer ahora. Las posiciones nuevas están en pausa. {stopsWords}',
   'Copying active since {when}. The exchange lets it trade only until {when2}.':
-    'Copia activa desde {when}. El exchange solo le permite operar hasta {when2}.',
-  'Copying active since {when}.': 'Copia activa desde {when}.',
+    'Copia activa. Desde: {when}. El exchange solo le permite operar hasta {when2}.',
+  'Copying active since {when}.': 'Copia activa. Desde: {when}.',
   'Copying active. The exchange lets it trade only until {when}.': 'Copia activa. El exchange solo le permite operar hasta {when}.',
   'Copying active.': 'Copia activa.',
   'Open positions can’t be read right now either.': 'Las posiciones abiertas tampoco se pueden leer ahora.',
@@ -646,4 +639,113 @@ export default {
   'This alert rings only while the app is open. Shall we tell you on this {name}?':
     'Esta alerta solo suena mientras la app está abierta. ¿Te avisamos en este {name}?',
   'You are on your home screen now. Shall we tell you on this {name}?': 'Ya estás en tu pantalla de inicio. ¿Te avisamos en este {name}?',
+  '{a} goes into that account': '{a} van a esa cuenta',
+  '{a} seconds later': '{a} segundos después',
+  '{a} second later': '{a} segundo después',
+  'about {a} minutes later': 'unos {a} minutos después',
+  'about {a} minutes': 'unos {a} minutos',
+  'about {a} minute': 'más o menos {a} minuto',
+  '{a} finished trades': '{a} operaciones terminadas',
+  '{a} finished trade': '{a} operación terminada',
+  '{a} by what is known': '{a} según lo que se sabe',
+  '{a} to {b}': '{a} a {b}',
+  '{x}, {many}, {late}, {from} to {to}': '{x}, {many}, {late}, del {from} al {to}',
+  '{x}, {many}, {late}, a stop loss {percent} away, {from} to {to}': '{x}, {many}, {late}, un stop loss a {percent}, del {from} al {to}',
+  '{a}, {b} days, {c} s': '{a}, {b} días, {c} s',
+  '{a}, {b} days, {c} s, stop {d}': '{a}, {b} días, {c} s, stop {d}',
+  ', and what INTAFACED’s fee changed, {a}': ', y lo que cambió la comisión de INTAFACED, {a}',
+  '{percent} in one hour': '{percent} en una hora',
+  'A gap past a stop loss can increase losses up to the full {a} allocation. How far prices jumped in their markets isn’t known.':
+    'Un salto más allá de un stop loss puede aumentar las pérdidas hasta los {a} completos. No se sabe cuánto saltaron los precios en sus mercados.',
+  'A gap past a stop loss can increase losses up to the full {a} allocation. While they traded, a price in their markets moved by up to {b} ({coin}, {day}). The next jump can be larger.':
+    'Un salto más allá de un stop loss puede aumentar las pérdidas hasta los {a} completos. Mientras operaba, un precio en sus mercados se movió hasta un {b} ({coin}, {day}). El próximo salto puede ser mayor.',
+  'All of this has already happened. It doesn’t say what comes next.': 'Todo esto ya pasó. No dice lo que viene después.',
+  'An account of its own, apart from your money': 'Una cuenta propia, aparte de tu dinero',
+  'At a loss of {a}, copying stops permanently and all copied positions close.':
+    'Con una pérdida de {a}, la copia se detiene para siempre y se cierran todas las posiciones copiadas.',
+  'At most all your money in one market and {n} times your money in all, and it ends when {percent} of your money is lost.':
+    'Como máximo todo tu dinero en un mercado y {n} veces tu dinero en total, y termina cuando se pierde el {percent} de tu dinero.',
+  'your {dollars} would have become {end}': 'tus {dollars} se habrían convertido en {end}',
+  'Each new position gets the same part of your money as of theirs, by the money that stood behind their futures at that time.':
+    'Cada posición nueva recibe la misma parte de tu dinero que del suyo, según el dinero que había detrás de sus futuros en ese momento.',
+  'Each of your orders is filled {late} after theirs.': 'Cada una de tus órdenes se ejecuta {late} después de la suya.',
+  'Every order has a stop loss {a}.': 'Cada orden tiene un stop loss {a}.',
+  '{percent} away': 'a {percent}',
+  'For {some} of {all} trades of theirs only the prices of each quarter of an hour or hour are left.':
+    'Para {some} de {all} operaciones suyas solo quedan los precios de cada cuarto de hora o de cada hora.',
+  'Holding costs you what it cost them in the same hour, by your size. Where that isn’t told, the exchange’s public rate of that hour counts.':
+    'Mantener te cuesta lo que le costó en la misma hora, según tu tamaño. Donde eso no se cuenta, vale la tasa pública del exchange de esa hora.',
+  'How deep you were down between two looks. We look every hour, after every order and after every payment. With every price in between at its worst at once it was {percent}.':
+    'Cuánto llegaste a perder entre dos miradas. Miramos cada hora, después de cada orden y después de cada pago. Con todos los precios intermedios en su peor punto a la vez fue un {percent}.',
+  'How much was on offer. A large order, or many people who follow the same trader at once, gets a worse price than this.':
+    'Cuánto había en oferta. Una orden grande, o muchas personas que siguen al mismo trader a la vez, consigue un precio peor que este.',
+  'You stopped it.': 'Lo detuviste tú.',
+  'You reached your own limit for the day, so all your strategies stopped.':
+    'Alcanzaste tu propio límite del día, así que se detuvieron todas tus estrategias.',
+  'It may trade there for {n} days at most, and can never take money out':
+    'Puede operar ahí durante {n} días como máximo, y nunca puede sacar dinero',
+  'No answer came.': 'No llegó respuesta.',
+  'No borrowed money.': 'Sin dinero prestado.',
+  'Once too little money is left behind your positions, the exchange closes all of them, by its rules of today. All your money there stands behind each of them, but for markets where a position has money of its own: there the lower end counts the least the exchange takes.':
+    'Cuando queda muy poco dinero detrás de tus posiciones, el exchange las cierra todas, según sus reglas de hoy. Todo tu dinero ahí respalda cada una, menos en los mercados donde una posición tiene dinero propio: ahí el extremo más bajo cuenta lo mínimo que acepta el exchange.',
+  'Other prices': 'Otros precios',
+  'Our fee comes on top of it.': 'Nuestra comisión se suma a eso.',
+  'Our fee on its trades, as on yours': 'Nuestra comisión en sus operaciones, igual que en las tuyas',
+  'The exchange takes no order below {min}, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.':
+    'El exchange no acepta órdenes de menos de {min}, salvo que cierren la posición entera. Un long con stop necesita un poco más, para que su stop siga siendo lo bastante grande cuando el precio haya caído. Lo que es demasiado pequeño espera hasta ser lo bastante grande.',
+  'The price after the delay lies on the line between their price and the next one that is known: a minute later in the last days, up to an hour later for older trades. The two ends take the worst and the best price of that minute or hour for every single order.':
+    'El precio después del retraso está en la línea entre su precio y el siguiente que se conoce: un minuto después en los últimos días, hasta una hora después en operaciones más antiguas. Los dos extremos toman el peor y el mejor precio de ese minuto u hora para cada orden.',
+  'They trade so often that a copy would always come too late. That can’t be followed.':
+    'Opera tan a menudo que una copia siempre llegaría demasiado tarde. Eso no se puede seguir.',
+  'What is still open at the end is closed at the last price, with its costs.':
+    'Lo que sigue abierto al final se cierra al último precio, con sus costos.',
+  'What they held before you came is left alone until they are out of it.':
+    'Lo que ya tenía antes de que llegaras no se toca hasta que salga de ello.',
+  'Whether they trade with other accounts or on other exchanges. A trade here can be the other half of one there.':
+    'Si opera con otras cuentas o en otros exchanges. Una operación aquí puede ser la otra mitad de una de allí.',
+  'Why they trade. They haven’t agreed to anything and don’t know that somebody follows.':
+    'Por qué opera. No ha aceptado nada y no sabe que alguien lo sigue.',
+  'You buy and sell at once, so each order costs half the gap between buyers and sellers. It is as wide as when we last looked, at most six hours ago.':
+    'Compras y vendes al momento, así que cada orden cuesta la mitad de la distancia entre compradores y vendedores. Es tan ancha como en nuestra última mirada, hace seis horas como máximo.',
+  'You follow them': 'Lo sigues',
+  'You followed them': 'Lo seguiste',
+  'You pay the exchange’s fee of somebody who trades at once and has traded little before.':
+    'Pagas la comisión del exchange de alguien que opera al momento y ha operado poco antes.',
+  'You turned it down.': 'Lo rechazaste.',
+  'Your loss is looked at once an hour, so a fast fall can go past the limit.':
+    'Tu pérdida se mira una vez por hora, así que una caída rápida puede pasar del límite.',
+  'as soon as they are known': 'en cuanto se conocen',
+  'last trade {ago}': 'última operación {ago}',
+  '{n} hours ago': 'hace {n} horas',
+  'since {day}': 'desde el {day}',
+  'the exchange’s fee, higher than theirs, {a}': 'la comisión del exchange, más alta que la suya, {a}',
+  '{a} All copied positions together never cost more than {b}, even where the trader borrows. At two and a half times that value, a part is sold.':
+    '{a} Todas las posiciones copiadas juntas nunca cuestan más de {b}, aunque el trader use dinero prestado. Con dos veces y media ese valor, se vende una parte.',
+  'They made {trades} on {markets} markets since {day}, the last one {ago}.':
+    'Hizo {trades} en {markets} mercados desde el {day}, la última {ago}.',
+  'They made {trades} on {markets} market since {day}, the last one {ago}.':
+    'Hizo {trades} en {markets} mercado desde el {day}, la última {ago}.',
+  'They made {trades} on {markets} markets since {day}.': 'Hizo {trades} en {markets} mercados desde el {day}.',
+  'That took {trades} on {markets} markets since {day}, the last one {ago}.':
+    'Para eso hizo {trades} en {markets} mercados desde el {day}, la última {ago}.',
+  'That took {trades} on {markets} market since {day}, the last one {ago}.':
+    'Para eso hizo {trades} en {markets} mercado desde el {day}, la última {ago}.',
+  'All of that is theirs.': 'Todo eso es suyo.',
+  'How much would have been yours comes next.': 'Ahora viene cuánto habría sido tuyo.',
+  'A gain after every cost, but Bitcoin would have left you more.':
+    'Una ganancia después de todos los costos, pero Bitcoin te habría dejado más.',
+  'A gain after every cost, and Bitcoin would have left you more.':
+    'Una ganancia después de todos los costos, y Bitcoin te habría dejado más.',
+  'A gain after every cost, and more than Bitcoin.': 'Una ganancia después de todos los costos, y más que Bitcoin.',
+  'A gain after every cost, about as much as Bitcoin.': 'Una ganancia después de todos los costos, más o menos lo mismo que Bitcoin.',
+  'A loss after every cost, and Bitcoin would have left you more.':
+    'Una pérdida después de todos los costos, y Bitcoin te habría dejado más.',
+  'A loss after every cost, though less than Bitcoin would have lost you.':
+    'Una pérdida después de todos los costos, aunque menos de lo que habrías perdido con Bitcoin.',
+  'A loss after every cost, about as much as Bitcoin.': 'Una pérdida después de todos los costos, más o menos lo mismo que Bitcoin.',
+  'A gain by what is known, and nobody can say for sure, because {why}.':
+    'Una ganancia según lo que se sabe, y nadie puede asegurarlo, porque {why}.',
+  'Perhaps a gain, perhaps a loss: nobody can say which, because {why}.':
+    'Quizá una ganancia, quizá una pérdida: nadie puede decir cuál, porque {why}.',
+  'Begun on {day}: likely {dollars}, at worst {worst}': 'Empezado el {day}: probable {dollars}, en el peor caso {worst}',
 };
