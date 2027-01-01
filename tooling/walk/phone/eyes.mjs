@@ -3,7 +3,8 @@ export function eyes({ want, pattern, flags, nth = -1, box = false }) {
   const PRESS =
     'button, a[href], input, textarea, select, label, summary, [role=button], [role=tab], [role=option], [role=radio], [role=switch], [role=checkbox], [role=link], [role=menuitem], [role=slider], [role=combobox]';
   const flat = (x) => (x ?? '').replace(/\s+/g, ' ').trim();
-  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('[inert]');
+  // A code is typed into a field that is drawn clear over six boxes.
+  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: !box }) && !e.closest('[inert]');
   const says = (e) =>
     flat(
       (e.getAttribute('aria-labelledby') ?? '')

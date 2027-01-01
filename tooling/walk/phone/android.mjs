@@ -81,6 +81,12 @@ function inspector() {
 }
 
 export async function android({ say, zone, door, spki }) {
+  const boots = async () => {
+    for (const end = performance.now() + 300_000; !up(); await wait(1000)) {
+      if (performance.now() > end)
+        fail(`the phone did not start in 5 minutes: ${readFileSync(path.join(process.env.RUNNER_TEMP, 'boot.log'), 'utf8').slice(-600)}`);
+    }
+  };
   const up = () => {
     try {
       return shell('getprop', 'sys.boot_completed') === '1';
@@ -88,19 +94,15 @@ export async function android({ say, zone, door, spki }) {
       return false;
     }
   };
-  for (const end = performance.now() + 300_000; !up(); await wait(1000)) {
-    if (performance.now() > end)
-      fail(`the phone did not start in 5 minutes: ${readFileSync(path.join(process.env.RUNNER_TEMP, 'boot.log'), 'utf8').slice(-600)}`);
-  }
+  await boots();
   const release = shell('getprop', 'ro.build.version.release');
   const version = /versionName=(\S+)/.exec(shell('dumpsys', 'package', CHROME))?.[1] ?? fail('there is no Chrome on this phone');
   say(`booted: ${shell('getprop', 'ro.product.model')}, Android ${release}, Chrome ${version}`);
-  // The door stands on this machine, and the phone reaches it over its cable.
-  adb('reverse', 'tcp:8443', `tcp:${door.split(':')[1]}`);
   const flags = [
     `--host-resolver-rules=MAP *.${zone}:443 127.0.0.1:8443`,
     `--ignore-certificate-errors-spki-list=${spki}`,
     '--ignore-certificate-errors',
+    '--disable-features=Vulkan',
     '--disable-fre',
     '--no-first-run',
     '--no-default-browser-check',
@@ -111,7 +113,12 @@ export async function android({ say, zone, door, spki }) {
   shell('am', 'set-debug-app', '--persistent', CHROME);
   shell('am', 'force-stop', CHROME);
   shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1');
-  adb('forward', `tcp:${PORT}`, 'localabstract:chrome_devtools_remote');
+  // The door stands on this machine, and the phone reaches it over its cable.
+  const cables = () => {
+    adb('reverse', 'tcp:8443', `tcp:${door.split(':')[1]}`);
+    adb('forward', `tcp:${PORT}`, 'localabstract:chrome_devtools_remote');
+  };
+  cables();
   const open = (url) =>
     shell('am', 'start', '-n', `${CHROME}/com.google.android.apps.chrome.Main`, '-a', 'android.intent.action.VIEW', '-d', quoted(url));
   const [width, height] = /(\d+)x(\d+)/.exec(shell('wm', 'size')).slice(1).map(Number);
@@ -165,6 +172,12 @@ export async function android({ say, zone, door, spki }) {
     pages: reads.pages,
     again: reads.again,
     call: reads.call,
+    /** After the phone ended and started again by itself. */
+    async anew() {
+      await boots();
+      cables();
+      reads.again();
+    },
     /** Dots of the glass for one pixel of the page. */
     per: (view) => view.dpr,
     middle: async () => (sideways ? { x: height / 2, y: width * 0.45 } : { x: width / 2, y: height * 0.4 }),
