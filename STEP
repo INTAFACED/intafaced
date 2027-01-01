@@ -1,8 +1,2 @@
-const { spawn, execSync } = await import('node:child_process'); const fs = await import('node:fs');
-try { execSync('pkill -f /tmp/red.sh; pkill -f vitest; rm -rf /tmp/red; mkdir -p /tmp/red'); } catch {}
-fs.mkdirSync('/tmp/red', { recursive: true });
-const sh = `cd ${process.cwd()}/services/svc-protocol
-go() { RUNS=1 BEHIND=1 FROZEN=$3 SEED=$4 TRACE=1 STORY=/tmp/red/ok-$1-$2.txt REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:950$1 timeout $5 pnpm exec vitest run src/keeper/random.test.ts -t 'a frozen account gives nothing away' > /tmp/red/run-$1-$2.log 2>&1; echo "$1 $2 $?" >> /tmp/red/all.txt; }
-(for n in $(seq 1 60); do go 1 $n 1 5 200; done) & (for n in $(seq 1 9); do go 2 $n 40 $((n*1000+1)) 2400; done) & (for n in $(seq 1 9); do go 3 $n 40 $((n*1000+501)) 2400; done) & wait`;
-fs.writeFileSync('/tmp/red2.sh', sh); spawn('bash', ['/tmp/red2.sh'], { detached: true, stdio: 'ignore' }).unref();
-await new Promise(r => setTimeout(r, 80000)); print(fs.existsSync('/tmp/red/all.txt') ? fs.readFileSync('/tmp/red/all.txt','utf8') : 'none yet'); print(fs.readFileSync('/tmp/red/run-1-1.log','utf8').slice(-1500));
+const fs = await import('node:fs'); await new Promise(r=>setTimeout(r, 100000)); const all = fs.readFileSync('/tmp/red/all.txt','utf8').trim().split('\n').filter((x,i)=>i>113||!/ 1$/.test(x)); print(all.length, all.filter(x=>!x.endsWith(' 0')).join(' ; '));
+for (const f of fs.readdirSync('/tmp/red').filter(x=>/^run-[123]/.test(x))) { const t = fs.readFileSync('/tmp/red/'+f,'utf8').replace(/\x1b\[[0-9;]*m/g,''); const bad = [...new Set([...t.matchAll(/^Error: (seed \d+: .{0,420})/gm)].map(x=>x[1]))]; const ok = (t.match(/✓ seed/g)??[]).length; if (!f.startsWith('run-1') || bad.length) print(f, 'ok', ok, bad.join('\n   ')); }
