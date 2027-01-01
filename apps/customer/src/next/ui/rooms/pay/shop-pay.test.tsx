@@ -264,7 +264,7 @@ it('lets somebody without an answer pay another way, and never shows that paymen
 it('says what the shop adds before the hold, and pays a tip only as the person typed it', async () => {
   scan('a bill with service');
   const withService = await draw({ shop: async () => ({ ...shop, minor: '49500', charge: '4500' }), quote });
-  for (const words of ['Rp 49,500', 'Rp 45,000 and Rp 4,500 the shop adds.']) expect(withService.text()).toContain(words);
+  for (const words of ['Rp 49,500', 'Rp 45,000, and the shop adds Rp 4,500.']) expect(withService.text()).toContain(words);
   expect(withService.text()).not.toContain('Tip');
   withService.end();
 

@@ -282,7 +282,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
         </label>
       )}
       {shop.charge ? (
-        <p className="rk-note">{`${rupiah(String(BigInt(shop.minor!) - BigInt(shop.charge)))} and ${rupiah(shop.charge)} the shop adds.`}</p>
+        <p className="rk-note">{`${rupiah(String(BigInt(shop.minor!) - BigInt(shop.charge)))}, and the shop adds ${rupiah(shop.charge)}.`}</p>
       ) : null}
       {shop.asksTip ? (
         <label className="py-tip">
