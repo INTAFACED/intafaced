@@ -1,13 +1,2 @@
-const grab = async () => { const s = await page.locator('body').innerText(); const m = s.match(/(Reading your account…|No\. Your[^\n]*|Yes[.,][^\n]*)/); return m ? m[0] : '-'; };
-const out = [];
-for (let i = 0; i < 8; i++) {
-  await page.reload();
-  await page.getByText('Which trade needs attention?').first().waitFor({ timeout: 15000 }).catch(()=>{});
-  await t.ask('can I walk away');
-  const first = await grab();
-  if (i === 0) await t.snap('walk4-first');
-  await page.waitForTimeout(5000);
-  out.push([first, await grab()]);
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
-return out;
+await t.snap('walk5-state');
+return { url: page.url(), text: (await page.locator('body').innerText()).slice(0,900) };
