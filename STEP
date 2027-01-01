@@ -2,18 +2,13 @@ const fills = async () => { const ask = async (at, body) => (await fetch(kit.her
  const {venue}=await ask('/venue'); return (await ask('/fills',{account:{venueId:venue.id,owner:user,subAccount:null},since:new Date(0).toISOString()})).value; };
 const sold = async (p) => { const s = p.page.getByText(/Your (stop loss|take profit|limit)[^.]* (sold|bought back)/).first(); return (await kit.vis(s)) ? kit.squash(s) : 'SILENT'; };
 const look = async (p, tag) => { await p.go('/home'); await p.settle(); await kit.wait(1500); print(`${p.size} ${tag}:`, await sold(p)); };
-// A night: a stop fires, the app is closed, nine hours later it is opened again.
-await t.page.keyboard.press('Escape');
-await kit.price('AVAX', 30);
-print(await t.long('AVAX', 1500, { stop: 29 }));
-const ph = await home('phone'); await look(ph, 'before the night');
-await ph.page.goto('about:blank'); await t.page.goto('about:blank');
-await kit.price('AVAX', 28.97); await kit.price('AVAX', 27.13);
-const now = Date.now(); await kit.clock(new Date(now + 9*3600e3).toISOString());
-await kit.wait(20000);
-await kit.price('AVAX', 27.13);
-print(new Date().toISOString());
-await ph.page.goto('https://app.local-test.invalid/home'); await ph.settle(); await kit.wait(4000); print('phone url', ph.page.url()); print('phone after the night:', await sold(ph)); await ph.snap('night');
-await t.page.goto('https://app.local-test.invalid/home'); await t.settle(); await kit.wait(4000); print('laptop after the night:', await sold(t)); await t.snap('night');
-print((await kit.squash(page.locator('main'))).slice(0,900));
-for (const f of (await fills()).filter(f=>f.symbol==='AVAX-PERP')) print(f.symbol, f.side, f.amount, '@', f.price, 'before', f.positionBefore, f.origin ?? '', f.filledAt);
+const ph = await home('phone');
+await look(t,'night, before OK');
+await ph.go('/home'); await ph.settle(); await kit.wait(3000);
+await ph.page.getByRole('button',{name:'OK',exact:true}).first().tap(); await kit.wait(1000);
+print('phone after OK:', await sold(ph)); 
+print('ask after OK on the phone:', (await ph.ask('what did my stop save me')).slice(0,250)); await ph.snap('ask-after-ok');
+await kit.clock(new Date(Date.now()+3.1*3600e3).toISOString()); await kit.wait(15000); await kit.price('AVAX', 26);
+await t.page.goto('https://app.local-test.invalid/home'); await t.settle(); await kit.wait(6000);
+print(new Date().toISOString(),'laptop past twelve hours:', await sold(t));
+print('ask past twelve hours:', (await t.ask('what did my stop save me')).slice(0,250));
