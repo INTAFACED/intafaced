@@ -1,5 +1,4 @@
-await kit.price('BTC', 60400); await page.waitForTimeout(4000);
-const b = page.locator('button', {hasText:/^Close$/}).filter({visible:true}).first();
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(7000);
-await t.snap('u-btc-closed');
-return (await page.locator('body').innerText()).slice(-600);
+const b = page.getByRole('button',{name:'Hold to close BTC'});
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(8000);
+await t.snap('v-btc-receipt');
+return { note: await page.getByText('Write why you took it').count(), end: (await page.locator('body').innerText()).slice(-500) };
