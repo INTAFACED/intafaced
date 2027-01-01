@@ -67,7 +67,7 @@ export default {
     {
       title: 'Know where it is',
       has: [
-        'The amount shows as **On its way** until it has arrived. Press it to see each step and the time it should arrive. **What moved lately** has everything, and Activity has all of the past.',
+        'The amount shows as **On its way** until it has arrived. Press it to see each step and the time it should arrive. Activity keeps all of them.',
       ],
     },
     {
