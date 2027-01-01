@@ -16,6 +16,7 @@ import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
 import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
+import { onlyThePersonLoosens } from '@intafaced/contracts/trpc';
 import { isRecord } from '@intafaced/contracts/guards';
 import { upcomingMaintenanceFor, type UpcomingMaintenance } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
@@ -191,7 +192,10 @@ import {
   type MarketHolder,
 } from './market-claim.js';
 import { assertNotSentAlready, SameOrderSent } from './same-order.js';
+import { takesStopOff } from './stops-by-key.js';
 import { requestLane } from './venue-lane.js';
+
+const TOUCHES_STOPS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'move_trigger', 'schedule_cancel']);
 
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
@@ -3168,6 +3172,43 @@ export class UserVenueDoor {
     }
   }
 
+  /** When the timer that takes every order back goes off. An answer that got lost leaves open which of ours runs, and then it is the latest that may. */
+  private async runningTimer(principal: Principal, venue: UserVenue, account: UserVenueAccount): Promise<Date | null> {
+    const rows = await this.deps.store.signedScheduledCancels(principal.userId, { ...account, subAccount: account.subAccount ?? null });
+    const mayRun: number[] = [];
+    for (const { prepared, lastOutcome } of rows.toReversed()) {
+      if (lastOutcome?.definite === true && !lastOutcome.accepted) continue;
+      if (prepared.intent.kind === 'schedule_cancel' && prepared.intent.time !== null) mayRun.push(Date.parse(prepared.intent.time));
+      if (lastOutcome?.definite === true) break;
+    }
+    const read = await venue.scheduledCancel?.(account, await this.signedScheduledCancels(principal, account)).catch(() => null);
+    const at = read ? (read.value.cancelsAt?.getTime() ?? 0) : Math.max(0, ...mayRun);
+    return at > this.deps.now().getTime() ? new Date(at) : null;
+  }
+
+  /** A program's key may put a stop closer and take back what waits, but never leave less stop than there is. Saying that it is meant changes nothing. */
+  private async assertKeyKeepsStops(
+    principal: Principal,
+    venue: UserVenue,
+    { account, intent }: Pick<PreparedVenueAction, 'account' | 'intent'>,
+  ): Promise<void> {
+    if (!isApiKeyPrincipal(principal) || !TOUCHES_STOPS.has(intent.kind)) return;
+    const [resting, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
+    const looser = await takesStopOff(intent, {
+      resting: resting.value,
+      positions: positions.value,
+      owner: account.owner,
+      idOf: (key) => venueClientOrderId(account.venueId, key),
+      keyOf: async (id) => {
+        const placed = (await this.deps.store.placedOrder(principal.userId, id.toLowerCase()))?.prepared.intent;
+        return placed?.kind === 'place_order' ? placed.clientOrderKey : null;
+      },
+      isSpot: async (symbol) => (await this.marketKind(venue, symbol)) === 'spot',
+      timer: () => this.runningTimer(principal, venue, account),
+    });
+    onlyThePersonLoosens(principal, looser);
+  }
+
   /**
    * Whether a cancel may take no stop and no target of an open trade with it. In a frozen account a yes to that isn't enough: whoever froze it may not be
    * the one who presses. `unread`: what counts where nobody can say whether it is frozen. What our own engine tidies up isn't meant.
@@ -3719,6 +3760,7 @@ export class UserVenueDoor {
       });
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
+    if (!existing?.signature) await this.assertKeyKeepsStops(principal, venue, { account, intent: finalIntent });
     if (existing) {
       if (existing.signature === null) await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent }));
       finalIntent = await this.storedFees(principal, existing, finalIntent);
@@ -4851,6 +4893,8 @@ export class UserVenueDoor {
           }),
           this.assertIdentityAdmits(principal.userId, row.prepared),
           this.assertExitsStay(row, caller ?? {}),
+          // Asked again: another stop can have gone, or have been put closer, since this was made ready.
+          this.assertKeyKeepsStops(principal, venue, row.prepared),
           eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order)),
           Promise.resolve().then(() => assertSignatureMatches(row.prepared, signature)),
           assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread),
