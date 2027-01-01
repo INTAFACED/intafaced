@@ -1,9 +1,6 @@
 const p = t.page;
-await p.keyboard.press('Escape');
-await t.ask('long $900 sol stop 135 over 30 minutes'); await p.waitForTimeout(3000);
-await t.snap('k-spread-search');
-await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
-await t.snap('k-spread-review');
+await p.getByRole('dialog').last().getByRole('button',{name:'Allow stops'}).click(); await p.waitForTimeout(6000);
+await t.snap('k-spread-review2');
 const d = await p.getByRole('dialog').last().innerText().catch(e=>e.message);
 const btn = await p.getByRole('dialog').last().locator('button:visible').allInnerTexts().catch(()=>[]);
 return d.replace(/\n+/g,' | ') + '\n' + JSON.stringify(btn);
