@@ -56,7 +56,10 @@ export function planPartner({ granted, tokens, bankInstance = null, whole = new 
     .map(([userId, g]) => ({ userId, first: !g.partnerAt }));
 }
 
-/** From here on the beta gives the first dollars into somebody's own wallet, and asks nobody who they are. Whoever came before keeps what they have. */
+/**
+ * From here on the beta gives the first dollars into somebody's own wallet, and waits for no ID with them: it asks nobody for one, and it is play money
+ * (project-state decision PR #5589). Whoever came before keeps what they have.
+ */
 export const AT_HOME_FROM = '2027-01-01T15:44:00Z';
 
 export function planPass({ users, approved, pending, tokens, granted, revoked = new Set(), home = false }) {
