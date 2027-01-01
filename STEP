@@ -1,2 +1,1 @@
-const { execSync } = await import('node:child_process');
-print(globalThis.bootedAfter ?? 'starting', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000)); print(execSync('uptime; ps -Ao %cpu,comm -r | head -8; ls /tmp/iphone-hand').toString());
+print(globalThis.bootedAfter ?? 'starting', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000)); print((await import('node:fs')).readFileSync('/tmp/iphone-hand/hand.log', 'utf8').slice(-300));
