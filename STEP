@@ -1,1 +1,1 @@
-await q.waitForTimeout(20000); print((await q.locator('.k-set').last().innerText()).slice(-420)); other.kill();
+const all = await kit.day('next', { home, elsewhere, user, print }); for (const one of all) print(one.row, one.seconds, one.pictures.join(' '))
