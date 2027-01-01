@@ -1,17 +1,11 @@
-globalThis.hold = async (p, name) => {
-  const b = p.getByRole('button', { name }).first();
-  await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  await p.waitForTimeout(600);
-  const r = await b.boundingBox();
-  await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
-  await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-};
-await hold(page, 'Hold to pay');
-await page.waitForTimeout(25000);
-const txt = await page.locator('body').innerText();
 const b = globalThis.B;
-await b.page.goto('https://app.local-test.invalid/money'); await b.page.waitForTimeout(9000);
-const bt = await b.page.locator('body').innerText();
-await t.snap('pay-sent'); await b.snap('b-received');
+await b.page.goto('https://app.local-test.invalid/money'); await b.page.waitForTimeout(8000);
+await b.page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click());
+await b.page.waitForTimeout(2000);
+await b.page.getByRole('tab', { name: 'Ask', exact: true }).or(b.page.getByRole('radio', { name: 'Ask', exact: true })).or(b.page.getByRole('button', { name: 'Ask', exact: true })).first().evaluate(e => e.click());
+await b.page.waitForTimeout(2000);
+await b.page.locator('input:visible').nth(2).waitFor();
+const labels = await b.page.locator('input:visible').evaluateAll(a=>a.map((i,n)=>n+':'+(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||i.type)));
+const txt = await b.page.locator('body').innerText();
 const i = txt.indexOf('Add money');
-return { a: txt.slice(0,250) + ' || ' + txt.slice(i, i+500), b: bt.slice(0,300) + ' || ' + bt.slice(bt.indexOf('Your wallet'), bt.indexOf('Your wallet')+200) + ' || ' + bt.slice(bt.indexOf('Recent transfers'), bt.indexOf('Recent transfers')+300) };
+return { labels, panel: txt.slice(i, i+400) };
