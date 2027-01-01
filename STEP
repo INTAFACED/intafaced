@@ -1,6 +1,5 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3500); await t.snap('what-can-leave');
-o.url=page.url().replace(/https?:\/\/[^/]+/,''); let H=await b(); o.page=H.slice(0,1500);
-o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,30);
+await page.getByRole('button',{name:'Stop now'}).click(); await page.waitForTimeout(5000); await t.snap('stopped'); o.after=(await b()).slice(0,900);
+o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,20);
 return JSON.stringify(o,null,1)
