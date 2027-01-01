@@ -386,6 +386,17 @@ describe('what orders ask for is never more than the exchange holds', () => {
     expect(asideShown(held('3000', '1200', [small, rests('3', '40')]))).toBe('1800');
     expect(asideShown(held('3000', '0', [], '3500'))).toBe('3500');
   });
+  // Catches: $458,208.01 set aside where the exchange holds $458,200.24, and "not known" beside orders that go past an open trade.
+  it('where the exchange says what the orders hold, that is the sum', () => {
+    const sums = held('3000', '1400', [small, { ...rests('3', '2'), symbol: COIN }], '100');
+    const said = (ordersHold?: string): Held => ({ ...sums, summary: { ...sums.summary!, ...(ordersHold ? { ordersHold } : {}) } });
+    expect([asideShown(said('992.25')), asideShown(said())]).toEqual(['1132.25', '1140']);
+    const unsaid = said('992.25');
+    const past = { ...rests('4', '9'), side: 'sell' as const };
+    const trade = { symbol: BTC, side: 'long', size: '1', leverageBps: 50_000 } as VenuePosition;
+    const beyond = { ...unsaid, orders: [past], positions: [trade] };
+    expect([setAside(beyond), asideShown(beyond)]).toEqual([null, '1092.25']);
+  });
   it('and where it doesn’t say what an order may use, what may leave is not held', () => {
     const sums = held('3000', '1400', [
       { ...small, symbol: 'xyz:GOLD-PERP' },

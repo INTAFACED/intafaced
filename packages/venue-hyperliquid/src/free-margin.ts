@@ -30,9 +30,11 @@ export interface OneBalance {
 export interface Resting {
   readonly futures: boolean;
   readonly any: boolean;
+  /** A coin's own market. */
+  readonly coins: boolean;
 }
 
-export type FreeMargin = Pick<UserVenueAccountSummary, 'free' | 'freeIsolated' | 'freeOn'>;
+export type FreeMargin = Pick<UserVenueAccountSummary, 'free' | 'freeIsolated' | 'freeOn' | 'ordersHold'>;
 
 /**
  * External: the venue takes the larger of margin and tenth for each cross position apart and adds them up, so one position's high margin never
@@ -93,6 +95,26 @@ function keptIn(list: string, state: State): Kept {
   return { list, used, extra: sub(cross.kept, cross.used), least, exact: leaves > ZERO || cross.worth === ZERO };
 }
 
+/**
+ * External: what the waiting orders for futures hold, in the venue's own figures. Added up from the orders it is a little else: the venue keeps one sum
+ * and one average price for each side of a market, and once it reckons them anew it cuts that average to the market's last digit. Orders worth 60,358.74
+ * in PUMP, at 0.0015109 on average, then count with 0.00151: $7.64 less. Two of 20 accounts, 1 January 2027, and nothing else it says tells which.
+ * Null: all of the balance is held, and then the venue doesn't say how much more they need. Or a list says too little, and what it leaves open (`open`) is
+ * under a dollar, or buys of coins lie in `hold` too.
+ */
+async function ordersHoldOf(all: readonly Kept[], open: Amount, { one, rests }: Pick<Unified, 'one' | 'rests'>): Promise<Amount | null> {
+  if (one.leaves === ZERO) return null;
+  const whole = all.every(({ exact }) => exact);
+  // Under that the lists aren't asked for their orders.
+  if (!whole && open < mul(CENT, HUNDRED, 'floor')) return null;
+  const waits = await Promise.all(all.map(async ({ list, exact }) => exact || (await rests(list)).futures));
+  const said = all.filter((_, at) => waits[at]);
+  if (said.every(({ exact }) => exact)) return said.reduce((sum, { least }) => add(sum, least), ZERO);
+  if ((await rests(MAIN_LIST)).coins) return null;
+  const margin = all.reduce((sum, { used, extra }) => add(sum, add(used, extra)), ZERO);
+  return div(max(sub(one.hold, margin), ZERO), HELD_FOR_ORDERS, 'floor');
+}
+
 interface Unified {
   /** The venue's own list. */
   readonly state: State;
@@ -135,7 +157,8 @@ export async function freeOfUnified({ state, others, one, rests }: Unified): Pro
   const freeIsolated = await plain(main);
   const free = await cross(freeIsolated);
   const freeOn = await Promise.all(beside.map(async (kept) => ({ dex: kept.list, free: await plain(kept) })));
-  return { free, ...(freeIsolated === free ? {} : { freeIsolated }), freeOn };
+  const ordersHold = await ordersHoldOf(all, open, { one, rests });
+  return { free, ...(freeIsolated === free ? {} : { freeIsolated }), freeOn, ...(ordersHold === null ? {} : { ordersHold }) };
 }
 
 /**

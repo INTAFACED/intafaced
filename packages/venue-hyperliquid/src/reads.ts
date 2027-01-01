@@ -257,10 +257,11 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
 type OrdersIn = (list: string) => Promise<readonly { [key: string]: Json }[] | null>;
 /** Orders that couldn't be read count as resting. */
 function restingOf(orders: Awaited<ReturnType<OrdersIn>>): Resting {
-  if (!orders) return { futures: true, any: true };
+  if (!orders) return { futures: true, any: true, coins: true };
   const opens = orders.filter((one) => one.reduceOnly !== true);
   // External: a coin's market reads "@107", or "PURR/USDC".
-  return { futures: opens.some((one) => !/^@|\//.test(String(one.coin))), any: opens.length > 0 };
+  const coins = opens.filter((one) => /^@|\//.test(String(one.coin))).length;
+  return { futures: opens.length > coins, any: opens.length > 0, coins: coins > 0 };
 }
 
 /** What an account whose lists each have money of their own keeps beside the main one, and what the venue said of each. */
