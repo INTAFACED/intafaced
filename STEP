@@ -1,2 +1,7 @@
-print(await t.long('BTC', 1000, { leverage: 1, stop: false }));
-print(await t.book());
+await page.goto(new URL('/uc/account', page.url()).href);
+await page.getByRole('button', { name: /Notifications/ }).first().click({ timeout: 20000 });
+await page.getByText('Any other trade without a stop sends nothing').waitFor({ timeout: 20000 });
+print((await page.locator('.y-form').first().innerText()).slice(0, 700));
+print(await t.snap('sentence-laptop'));
+await page.waitForTimeout(100000);
+print('after 1x without a stop: ' + JSON.stringify(kit.phone().filter((x) => !/verify/.test(x.kind))));
