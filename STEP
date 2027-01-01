@@ -1,15 +1,13 @@
-const { a } = mm; const p = a.page;
-let n = await mm.ask();
-const all = n.getByTestId('confirm-nav__reject-all'); if (await kit.vis(all)) { await all.click(); await kit.wait(800); const sure = n.getByRole('button', { name: /reject all/i }).last(); if (await kit.vis(sure)) await sure.click(); await kit.wait(1500); }
-await p.reload(); await a.settle(); await kit.wait(2500);
-// One provider, one question at a time.
-mm.raw = (method, params, most = 5000) => p.evaluate(async ([method, params, most]) => { window.__mm ??= await new Promise((r) => { addEventListener('eip6963:announceProvider', function f(e) { if (e.detail.info.rdns !== 'io.metamask') return; removeEventListener('eip6963:announceProvider', f); r(e.detail.provider); }); dispatchEvent(new Event('eip6963:requestProvider')); }); return Promise.race([window.__mm.request({ method, params }).then((x) => ['ok', typeof x === 'string' && x.length > 100 ? 'a signature' : x], (x) => [x.code, String(x.message).slice(0, 200)]), new Promise((r) => setTimeout(r, most, ['waits for an answer']))]); }, [method, params, most]);
-mm.chain = async () => (await mm.raw('eth_chainId', []))[1];
-n = await mm.ask(); print('MM open question:', await mm.ids(n));
-const [, [acc]] = await mm.raw('eth_accounts', []);
-print('network', await mm.chain());
-print('switch', await mm.raw('wallet_switchEthereumChain', [{ chainId: '0x14a34' }]), await mm.chain());
-n = await mm.ask(); print('MM:', (await mm.ids(n)).slice(0, 200));
-print('sign on Base Sepolia', await mm.raw('personal_sign', ['0x68656c6c6f', acc], 3000));
-print('accounts', (await mm.raw('eth_accounts', []))[1].length);
-n = await mm.ask(); print('MM:', (await mm.ids(n)).slice(0, 200), '::', (await mm.words(n)).slice(0, 200));
+const { a } = mm; const [, [acc]] = await mm.raw('eth_accounts', []);
+const sign = async (w) => { const r = await mm.raw('personal_sign', ['0x68656c6c6f', acc], 2500); print(w, r); if (/waits/.test(r[0])) { const n = await mm.ask(); print('   MM asks:', (await mm.words(n)).slice(0, 160)); await n.getByTestId('confirm-footer-cancel-button').click(); await kit.wait(1200); return true; } return false; };
+print('A eth_requestAccounts', await mm.raw('eth_requestAccounts', [], 2500)); 
+if (!(await sign('A sign'))) {
+  const typed = { types: { EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'chainId', type: 'uint256' }], T: [{ name: 'a', type: 'string' }] }, primaryType: 'T', domain: { name: 'x', chainId: 84532 }, message: { a: 'hello' } };
+  const r = await mm.raw('eth_signTypedData_v4', [acc, JSON.stringify(typed)], 2500); print('B typed data', r);
+  if (/waits/.test(r[0])) { const n = await mm.ask(); print('   MM asks', (await mm.words(n)).slice(0, 120)); await n.getByTestId('confirm-footer-cancel-button').click(); await kit.wait(1000); }
+  const q = mm.raw('wallet_requestPermissions', [{ eth_accounts: {} }], 20000); await kit.wait(2500);
+  const n = await mm.ask(); print('C asks', await mm.ids(n), '::', (await mm.words(n)).slice(0, 300)); await n.screenshot({ path: kit.here.out + '/mm-permissions.png' });
+  const ok = n.getByTestId('confirm-btn'); if (await kit.vis(ok)) await ok.click();
+  print('C', JSON.stringify(await q).slice(0, 700)); await kit.wait(1000);
+  await sign('C sign');
+}
