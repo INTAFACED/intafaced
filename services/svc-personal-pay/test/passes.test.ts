@@ -206,14 +206,23 @@ it('a freeze after the signature asks no supplier, and the dollars go back once'
     await w.app.sql`UPDATE shop_passes SET asked_at = NULL WHERE id = ${id}`;
     await w.rounds(4);
     expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
+    // What was signed before it ended needs a new yes, here as everywhere.
+    w.frozen.delete(lea.id);
+    w.thawed.set(lea.id, new Date());
+    await w.app.sql`UPDATE shop_passes SET asked_at = NULL WHERE id = ${id}`;
+    await w.rounds(4);
+    expect([asked, await w.balance(lea)]).toEqual([[], usd(20)]);
     await w.wait(301n);
     await is(lea, id, 'returned');
-    w.frozen.delete(lea.id);
     await w.rounds(3);
     expect([asked, await w.balance(lea), (await listed(lea, id))?.left]).toEqual([[], usd(30), '0']);
+    const next = await buys(lea, chosen('coffee-two', '10'));
+    await is(lea, next, 'paid');
+    expect([asked, await w.balance(lea)]).toEqual([[next], usd(20)]);
   } finally {
     supplier.make = make;
     w.frozen.delete(lea.id);
+    w.thawed.delete(lea.id);
   }
 });
 
