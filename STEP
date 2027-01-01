@@ -1,1 +1,2 @@
-print(1)
+// An idea by itself and My AI on the phone; Everything on the phone; search
+const ph = PH, p = ph.page; for (const r of ['/lab', '/follow', '/my/ai', '/my', '/my/fees', '/my/limits', '/uc/account']) { await at2(p, r, 2500); const s = await sq(p, 420); print(r, /Nothing is here|went wrong/.test(s) ? 'BAD' : 'ok', s); } const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth); print('sideways', wide); await ph.snap('account');
