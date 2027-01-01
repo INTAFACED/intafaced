@@ -1,5 +1,7 @@
-const b = page.getByRole('button',{name:/^Confirm buy ETH/});
-if (!(await b.count())) { await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(2000); }
-await page.getByRole('button',{name:/^Confirm buy ETH/}).click(); await page.waitForTimeout(40000);
-await t.snap('spread-running');
-return (await page.locator('body').innerText()).split('\n').filter(x=>/piece|spread|filled|TWAP|Stop spread|ETH/i.test(x)).slice(0,30).join(' | ');
+const half = await t.close('BTC', { half: true });
+await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
+await page.waitForTimeout(2000);
+await t.snap('after-half');
+await page.getByRole('button',{name:'Stop spread'}).first().click(); await page.waitForTimeout(6000);
+await t.snap('spread-stopped');
+return { half, t: (await page.locator('body').innerText()).split('\n').filter(x=>/piece|spread|filled|stopped|0\.0\d+ (BTC|ETH)/i.test(x)).slice(0,30).join(' | ') };
