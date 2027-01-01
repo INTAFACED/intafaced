@@ -1,0 +1,8 @@
+const t2 = await home('phone');
+print('ladder', await t2.ask('buy sol $600 in 3 steps from 140 to 137 stop 134'));
+print('ladder word', await t2.ask('buy ladder sol $600 3 orders from 140 to 137 stop 134'));
+await t2.ask('buy sol $600 in 3 steps from 140 to 137');
+await t2.page.getByRole('button', { name: 'Go on' }).filter({ visible: true }).last().tap();
+await t2.page.waitForTimeout(3000);
+print('go on', (await t2.page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 900));
+print(await t2.snap('go-on'));
