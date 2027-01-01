@@ -41,7 +41,16 @@ import {
 import { leaderPart, leaderShares } from './domain/early.js';
 import { serviceCalls } from './service-calls.js';
 import { practiceVenue } from './practice.js';
-import { orderView, ownOrder, payerOf, prepareOrder, recentOrders, submitOrder, type AsCaller } from './domain/orders.js';
+import {
+  fairBetweenGroups,
+  orderView,
+  ownOrder,
+  payerOf,
+  prepareOrder,
+  recentOrders,
+  submitOrder,
+  type AsCaller,
+} from './domain/orders.js';
 import { accountOf, endSession, openChallenge, openSession } from './domain/sessions.js';
 import { settleAccount } from './domain/settle.js';
 import { feePercent, sharePercent } from './domain/split.js';
@@ -115,7 +124,7 @@ export async function readiness(ctx: Context): Promise<ReadyView> {
     (d) => d !== 'not set',
   );
   const share = ctx.env.VENUE_WEIGHT_PER_MINUTE;
-  const small = share === undefined ? 'not set' : shareTooSmall(share);
+  const small = share === undefined ? 'not set' : shareTooSmall(share, ctx.env);
   checks.push({ name: 'request share', ok: small === null, detail: small ?? `${share} points a minute` });
   await check("leader's part", async () => {
     const { everybody, own, early, days, most, named } = leaderShares(ctx.env);
@@ -184,9 +193,13 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
     };
   /** The room for orders is for those who can place one: nobody else can use it up. Finding out who that is can already be refused. */
   const placing =
-    (account: string): AsCaller =>
-    async (run) =>
-      onBehalfOf((await isNew(account)) ? { lane: 'stranger', account } : await payerOf(ctx, account), run);
+    (account: string, closes: () => boolean | Promise<boolean>): AsCaller =>
+    async (run) => {
+      const payer = (await isNew(account)) ? ({ lane: 'stranger', account } as const) : await payerOf(ctx, account);
+      const fair = payer.lane === 'order' && !(await closes());
+      return onBehalfOf(payer, () => (fair ? inItsGroupsPart(account)(run) : run()));
+    };
+  const inItsGroupsPart = fairBetweenGroups(ctx);
   /** What a member does in INTAFACED's app alone on the real servers. Leaving and ending the fee stay open here too: nobody is held in a group. */
   const byMembersHere =
     ctx.env.PARTNER_DESK_PRODUCTION === 'on'
@@ -317,20 +330,26 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
     signedIn(async (me, req) => {
       const key = req.headers['idempotency-key'];
       const input = parsed(PARTNER_DESK_PREPARE_ORDER.input, req.body);
-      return prepareOrder(ctx, { account: me, key: typeof key === 'string' ? key : undefined, input, asCaller: placing(me) });
+      return prepareOrder(ctx, {
+        account: me,
+        key: typeof key === 'string' ? key : undefined,
+        input,
+        asCaller: placing(me, () => input.reduceOnly),
+      });
     }),
   );
   app.post(
     '/v1/orders/:id/submit',
     byMembersHere,
-    signedIn(async (me, req) =>
-      submitOrder(ctx, {
+    signedIn(async (me, req) => {
+      const id = idOf(req, 'order.not_found');
+      return submitOrder(ctx, {
         account: me,
-        id: idOf(req, 'order.not_found'),
+        id,
         signed: parsed(PARTNER_DESK_SUBMIT_ORDER.input, req.body),
-        asCaller: placing(me),
-      }),
-    ),
+        asCaller: placing(me, async () => (await ownOrder(ctx, me, id)).reduce_only),
+      });
+    }),
   );
   app.get(
     '/v1/orders/:id',

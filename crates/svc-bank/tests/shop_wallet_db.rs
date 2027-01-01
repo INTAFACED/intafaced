@@ -177,7 +177,11 @@ impl Book {
                     }
                     waits.back.push((refund, cents, "to_sign"));
                 }
-                assert_eq!(waits.back[n].1, cents, "the same number for another amount");
+                assert_eq!(
+                    waits.back.get(n).unwrap().1,
+                    cents,
+                    "the same number for another amount"
+                );
                 (200, self.refund_to_sign(&id, n))
             }
             "/refund-signed" => {
@@ -410,12 +414,20 @@ fn a_new_guest_without_spending_pays_once_and_gets_back_to_the_cent() {
         ),
         0
     );
-    // The rest goes back too.
-    gives_back(&k, &first, &uuid(), "200000");
-    days_later(&k, 1);
-    tick(&k);
-    let gone = wallet.gone(&id);
-    assert!((0..=0).contains(&gone), "{gone} cents stayed away");
+    // A sale given back in three parts leaves nothing behind, not even the cent of a rounding.
+    let second = bill(&k, "300000");
+    let id = uuid();
+    presses(&k, HOLDER, &id, &second).ok();
+    wallet.is(&id, "held");
+    assert_eq!(
+        text(&presses(&k, HOLDER, &id, &second).ok(), "stage"),
+        "arrived"
+    );
+    assert!(is_paid(&k, &second.sale));
+    for _ in 0..3 {
+        gives_back(&k, &second, &uuid(), "100000");
+    }
+    assert_eq!(wallet.gone(&id), 0);
 }
 
 #[test]

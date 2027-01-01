@@ -28,10 +28,13 @@ export function nowBy({ newest }: Head): bigint {
  * One that was given up and can still happen, and that would do as well: it brings no less than is needed and no more than is meant to come. What takes over
  * its number takes over all that was ever sent under it, and our contract takes a number once. So of the two only one happens, whichever it is.
  *
- * With any other amount it stays what it is, and what it could still take of the savings can't come out for something else before it is over.
+ * With any other amount it stays what it is, and what it could still take of the savings can't come out for something else before it is over. So does one
+ * that was signed for another contract of ours: each takes a number once, and both of them would take this one.
  */
 export const heirTo = (picture: Picture, { units, least = units }: Pick<NewMove, 'units' | 'least'>): MoveRow | undefined =>
-  mayCome(picture).find((one) => one.way === 'out' && BigInt(one.least) >= least && BigInt(one.units) <= units);
+  mayCome(picture).find(
+    (one) => one.way === 'out' && one.savings === picture.plan?.savings && BigInt(one.least) >= least && BigInt(one.units) <= units,
+  );
 /** Written down before anything is sent, so a crash at any point leaves a trace that the next round goes by. */
 export async function write(app: App, tx: Db, { picture, move }: { picture: Picture; move: NewMove }): Promise<string> {
   const { plan, person, head } = picture;
@@ -73,7 +76,7 @@ export async function promise(app: App, move: MoveRow): Promise<boolean> {
   if (move.promised_at !== null) return true;
   const { sql, money, network } = app;
   try {
-    const said = await money.take({ userId: move.user_id, wallet: move.wallet, takes: [termsOf(move, network.savings)] });
+    const said = await money.take({ userId: move.user_id, wallet: move.wallet, takes: [termsOf(move, network.of(move))] });
     if (said.ok) {
       const [kept] = await sql`UPDATE moves SET promised_at = now() WHERE id = ${move.id} AND over IS NULL RETURNING id`;
       // They switched it off while it was asked for.
@@ -148,7 +151,7 @@ export async function carry(app: App): Promise<void> {
   if (app.carried) return;
   const { sql, money, network } = app;
   const open = await sql<MoveRow[]>`
-    SELECT m.* FROM moves m LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way
+    SELECT m.*, (SELECT savings FROM plans WHERE id = m.plan_id) AS savings FROM moves m LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way
     WHERE m.way = 'in' AND m.promised_at IS NOT NULL AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`;
   for (let i = 0; i < open.length; i += 100)
     await money.carry({
@@ -156,7 +159,7 @@ export async function carry(app: App): Promise<void> {
         userId: move.user_id,
         wallet: move.wallet,
         signedAt: move.created_at.toISOString(),
-        ...termsOf(move, network.savings),
+        ...termsOf(move, network.of(move)),
       })),
       last: false,
     });
@@ -287,7 +290,8 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
     return person.over_since === null || isHeld(last, { lies: has - keep, least: settings.least }) ? null : { over: 'no' };
   if (person.over_since === null) return { over: 'since' };
   const from = goesInFrom(app, { person, plan, last });
-  return from !== null && from.getTime() <= Date.now() ? { move: { way: 'in', because: 'level', units } } : null;
+  // What waits goes on waiting, and goes in once a dollar is a dollar again.
+  return from !== null && from.getTime() <= Date.now() && picture.dollar.isOne ? { move: { way: 'in', because: 'level', units } } : null;
 }
 
 /** One person's money, brought to where they want it. */

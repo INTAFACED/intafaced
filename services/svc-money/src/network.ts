@@ -1,6 +1,6 @@
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
 import type { Coin, Room } from '@intafaced/money-contract';
-import { savingsPlace } from '@intafaced/savings-pool';
+import { firstSavingsPlace, savingsPlace } from '@intafaced/savings-pool';
 import {
   BaseError,
   ContractFunctionZeroDataError,
@@ -76,21 +76,21 @@ const PAGE = 5_000n;
 const MOST_PAGES = 400;
 
 export class Network {
-  /** The only contract that puts money into savings: its address follows from its code and these dollars. */
-  readonly savings: Address;
+  /** The only contracts that put money into savings, the newest first: each address follows from its code and these dollars. */
+  readonly savings: readonly Address[];
   private readonly blocks: Blocks;
   private constructor(
     private readonly client: PublicClient,
     readonly chainId: number,
     private readonly token: Address,
   ) {
-    this.savings = lowerHex(savingsPlace(token).address);
+    this.savings = [savingsPlace(token), firstSavingsPlace(token)].map(({ address }) => lowerHex(address));
     const header = async (which: { blockNumber: bigint } | { blockHash: Hex }): Promise<Header> => this.client.getBlock(which);
     this.blocks = new Blocks({ byNumber: (blockNumber) => header({ blockNumber }), byHash: (blockHash) => header({ blockHash }) });
   }
 
   /** Who takes the numbers of this part of the app. The transfer is the token's in any case. */
-  private readonly keeper = (room: Room): Address => (room === 'save' ? this.savings : this.token);
+  private readonly keepers = (room: Room): Address[] => (room === 'save' ? [...this.savings] : [this.token]);
 
   /** Whether these are the dollars that are looked at here. What becomes of any others nobody here can see. */
   readonly isOurs = ({ chainId, token }: Coin): boolean => chainId === this.chainId && token === this.token;
@@ -154,21 +154,23 @@ export class Network {
   async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<string>> {
     const said = await Promise.all(
       numbers.map(async ({ room, wallet, nonce }) => {
-        const keeper = this.keeper(room);
         const there = { blockHash: at.hash, requireCanonical: true } as const;
-        try {
-          return await this.client.readContract({
-            address: keeper,
-            abi: TOKEN_ABI,
-            functionName: 'authorizationState',
-            args: [wallet, nonce],
-            ...there,
-          });
-        } catch (err) {
-          if (!saidNothing(err) || (await this.client.getCode({ address: keeper, ...there })) !== undefined) throw err;
-          // As of this block the contract isn't there yet, so it has taken nothing. On a new network, or with new savings, the final block is that old.
-          return false;
-        }
+        const by = async (address: Address): Promise<boolean> => {
+          try {
+            return await this.client.readContract({
+              address,
+              abi: TOKEN_ABI,
+              functionName: 'authorizationState',
+              args: [wallet, nonce],
+              ...there,
+            });
+          } catch (err) {
+            if (!saidNothing(err) || (await this.client.getCode({ address, ...there })) !== undefined) throw err;
+            // As of this block the contract isn't there yet, so it has taken nothing. On a new network, or with new savings, the final block is that old.
+            return false;
+          }
+        };
+        return (await Promise.all(this.keepers(room).map(by))).includes(true);
       }),
     );
     return new Set(numbers.flatMap((one, i) => (said[i] ? nameOf(one) : [])));
@@ -208,7 +210,7 @@ export class Network {
   }
   /** `moved` null: it was cancelled. */
   private async tookIt({ room, wallet, nonce }: Numbered, at: Block, near?: bigint) {
-    const ofIt = { address: this.keeper(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
+    const ofIt = { address: this.keepers(room), abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
     let toBlock = at.number;
     const hint = near !== undefined && near <= at.number ? [{ fromBlock: near, toBlock: near }] : [];
     for (let page = 0; page < MOST_PAGES; page++) {

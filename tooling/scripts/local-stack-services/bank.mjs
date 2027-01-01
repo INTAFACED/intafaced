@@ -62,10 +62,12 @@ function testPayIn(chain) {
 
 /**
  * Who counts what leaves a person's wallet and Spending together. Named only where it runs, so it opens for the bank with its room. From then on no payment
- * leaves Spending without its yes.
+ * leaves Spending without its yes. Beside it who keeps the payments out of people's own wallets, which a shop can be paid from: never without that count.
  */
-function sharedDay({ moneyRooms }, { MONEY_URL } = edgeRooms()) {
-  return MONEY_URL && moneyRooms ? { BANK_MONEY_URL: MONEY_URL, BANK_MONEY_SIGNING: moneyRooms } : {};
+export function sharedDay({ moneyRooms }, { MONEY_URL, PERSONAL_PAY_URL } = edgeRooms()) {
+  if (!MONEY_URL || !moneyRooms) return {};
+  const wallet = PERSONAL_PAY_URL ? { BANK_WALLET_URL: PERSONAL_PAY_URL } : {};
+  return { BANK_MONEY_URL: MONEY_URL, BANK_MONEY_SIGNING: moneyRooms, ...wallet };
 }
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({

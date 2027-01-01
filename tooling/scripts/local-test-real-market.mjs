@@ -2,7 +2,7 @@
  * A TEST stand-in for the real market the play-money exchange reads (packages/market-reader), so a stack can run on that
  * exchange without reaching anything outside this box. Every price here is made up. It answers what the reader asks: the
  * lists of markets, books, trades, prices and candles. Its prices stand still until a test moves one (`POST /test/set-mark`),
- * and a test can cut the line to it for some seconds (`POST /test/cut-line`).
+ * a test can leave fewer people in its book (`POST /test/set-depth`), and it can cut the line to it for some seconds (`POST /test/cut-line`).
  */
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -86,7 +86,10 @@ const text = (price) => String(Number(price.toPrecision(5)));
 
 export function testRealMarket({ now = Date.now } = {}) {
   const coins = new Map(
-    [...OWN, ...STOCKS].map(([name, price], rank) => [name, { price, rank, isStock: name.startsWith('xyz:'), moved: [], paid: [] }]),
+    [...OWN, ...STOCKS].map(([name, price], rank) => [
+      name,
+      { price, rank, isStock: name.startsWith('xyz:'), depth: 50_000, moved: [], paid: [] },
+    ]),
   );
   const born = now();
   const sockets = new Set();
@@ -156,9 +159,9 @@ export function testRealMarket({ now = Date.now } = {}) {
     ctxs(dex),
   ];
   const book = (coin, step = stepOf(coins.get(coin).price)) => {
-    const { price } = coins.get(coin);
+    const { price, depth } = coins.get(coin);
     // The size breathes, because a book in which nothing moves is read as a stream that died.
-    const size = text((50_000 + 100 * (beats % 5)) / price);
+    const size = text((depth * (1 + (beats % 5) / 500)) / price);
     const side = (way) => Array.from({ length: 20 }, (_, i) => ({ px: text(price + way * (i + 1) * step), sz: size, n: 1 }));
     return { coin, time: now(), levels: [side(-1), side(1)] };
   };
@@ -260,6 +263,17 @@ export function testRealMarket({ now = Date.now } = {}) {
     return true;
   };
 
+  /** How many dollars lie at each of the twenty prices on either side of one market's book. */
+  const setDepth = (symbol, dollars) => {
+    const name = String(symbol).replace(/-PERP$/, '');
+    const coin = coins.get(name);
+    const to = Number(dollars);
+    if (!coin || !(to > 0)) return false;
+    coin.depth = to;
+    for (const { wanted, tell } of sockets) for (const one of wanted.values()) if ((one.c ?? one.coin) === name) tell(one);
+    return true;
+  };
+
   /** What a long of one market pays an hour from now on, as a share: "0.0002" is 0.02 %. */
   const setFunding = (symbol, rate) => {
     const coin = coins.get(String(symbol).replace(/-PERP$/, ''));
@@ -292,5 +306,5 @@ export function testRealMarket({ now = Date.now } = {}) {
     connect: () => ({ onopen: null, onmessage: null, onclose: null, send() {}, close() {} }),
   };
 
-  return { reader: { fetch, connect, unpaced: true }, addresses, setPrice, setFunding, cutLine, stop: () => clearInterval(beat) };
+  return { reader: { fetch, connect, unpaced: true }, addresses, setPrice, setDepth, setFunding, cutLine, stop: () => clearInterval(beat) };
 }

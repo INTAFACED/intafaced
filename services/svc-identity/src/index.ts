@@ -643,6 +643,7 @@ const account = new AccountChange({
   maxAttempts: env.IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS,
   now: () => new Date(),
   log: { warn() {} },
+  mailQueued: () => setImmediate(drainRecoveryMail),
 });
 const closureSecret = env.INTERNAL_SERVICE_SECRET;
 const bankClosureCheck = httpClosureChecker({

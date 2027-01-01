@@ -42,7 +42,7 @@ async function pointAt(app: App, person: PersonRow, at: Block): Promise<DayPoint
     network.isThere(person.pool, at),
     flowsOf(sql, person, at.number),
   ]);
-  const position = isMade ? await network.position(person.pool, person.wallet, at) : NOTHING;
+  const position = isMade ? await network.position({ pool: person.pool, savings: network.savings }, person.wallet, at) : NOTHING;
   const gained = earned({ position, flows });
   return {
     block: at.number.toString(),

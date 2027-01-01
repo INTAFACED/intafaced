@@ -6,8 +6,8 @@
 //! the partner's word is on its way to the network. `arrived`: the partner has its dollars too. `cancelling`: it isn't paid and the dollars come back.
 //! `returned`: they are back. `cancelled`: they never left.
 use super::{
-    Bank, Deps, Json, Order, RETRY_MS, Refusal, SHOP_MS, field, invalid, is_sure_no, load, may_pay,
-    pg, unavailable, with,
+    Bank, Deps, Json, Order, RETRY_MS, Refusal, SHOP_MS, SHOP_RETRY_MS, field, invalid, is_sure_no,
+    load, may_pay, pg, unavailable, with,
 };
 use crate::automations::bank::{guests, positive, rail, shop, spends::Said, text};
 use crate::{door::Ctx, spaces::space::in_tx};
@@ -193,13 +193,7 @@ pub(super) fn advance(
             return order.view(d);
         }
         // The timer keeps its hands off it for as long as somebody here is at it.
-        with(d.store(), |c| {
-            c.execute(
-                "UPDATE bank.bank_orders SET retry_ms=$2 WHERE id=$1::text::uuid",
-                &[&order.id, &d.now().0.saturating_add(RETRY_MS)],
-            )
-            .map_err(|e| pg(&e))
-        })?;
+        order.rests(d, RETRY_MS)?;
         let waits = watched && Clock::now() < end;
         match order.step(bank, d, waits) {
             Ok(Next::Again) => {}
@@ -208,6 +202,10 @@ pub(super) fn advance(
             }
             // An answer that got lost: the next round asks again.
             Ok(Next::Later) | Err(Refusal::Bank(_) | Refusal::Trpc(_)) => {
+                // Somebody stands at the till and waits for it.
+                if order.code.is_some() {
+                    order.rests(d, SHOP_RETRY_MS)?;
+                }
                 return load(d, &of.user, &of.plan, of.n)?.view(d);
             }
             Err(ours) => return Err(ours),
@@ -235,6 +233,16 @@ pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
 }
 
 impl Order {
+    fn rests(&self, d: &Deps<'_>, pause: i64) -> Result<(), Refusal> {
+        with(d.store(), |c| {
+            c.execute(
+                "UPDATE bank.bank_orders SET retry_ms=$2 WHERE id=$1::text::uuid",
+                &[&self.id, &d.now().0.saturating_add(pause)],
+            )
+            .map(|_| ())
+            .map_err(|e| pg(&e))
+        })
+    }
     fn is_over(&self, now: i64, watched: bool) -> bool {
         if self.stage == "arrived" && self.code.is_none() {
             // Nobody waits for a bank that may still send it back.

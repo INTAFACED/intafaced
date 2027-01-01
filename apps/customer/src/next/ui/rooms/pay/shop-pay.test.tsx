@@ -6,6 +6,7 @@ import { still } from '../../../base/still.ts';
 import type { Known, Plug } from '../../../plug.ts';
 import type { MoneyProblem, Move } from '../../../plug/money.ts';
 import type { BankOrder, BankPart, TillShop } from '../../../plug/rooms/bank.ts';
+import type { PayNow } from '../../../plug/pay.ts';
 import type { PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { SafeMoneyStatus } from '../../../plug/safe-money.ts';
 import { HouseIs } from '../../columns/kit.tsx';
@@ -505,4 +506,68 @@ it('shows both refunds on the open receipt and stops asking after the last cent 
   } finally {
     vi.useRealTimers();
   }
+});
+
+const PARTNER = `0x${'33'.repeat(20)}`;
+const wallet = (most: string, more: Partial<PayNow> = {}): Partial<Plug> => ({
+  pay: partial<NonNullable<Plug['pay']>>({ now: still({ is: 'known', at: 1, value: partial<PayNow>({ most, saved: '0', ...more }) }) }),
+});
+const ownPrice: BankPart['quote'] = async (payee, minor) => {
+  const price = await quote(payee, minor);
+  return { ...price, preview: { ...price.preview!, wallet: PARTNER, ours: '4', missing: '243' } };
+};
+const chosen = () => document.querySelector('[role=radio][aria-checked=true]')?.textContent;
+it('pays a shop from somebody’s own wallet without any Spending, for exactly the price on the page', async () => {
+  scan('a code for a wallet');
+  const fromWallet = vi.fn<BankPart['fromWallet']>().mockResolvedValue(undefined),
+    schedule = vi.fn<BankPart['schedule']>(),
+    page = await draw({ shop: async () => shop, quote: ownPrice, fromWallet, schedule }, undefined, wallet('100'));
+  expect(chosen()).toContain('Your wallet');
+  expect(page.text()).toContain('From your wallet$100.00 now, $97.57 after');
+  expect(page.text()).not.toContain('short');
+  await act(async () => page.holds()!.click());
+  const [plan, read] = fromWallet.mock.calls[0]!;
+  expect(plan).toMatchObject({ debit: '243', minor: '45000', shopCode: 'a code for a wallet' });
+  expect(read).toEqual({ shop: 'Kopi Satu', ours: '4', partner: PARTNER });
+  expect(schedule).not.toHaveBeenCalled();
+  expect(page.to).toHaveBeenCalledWith(`shop/${plan.id}`);
+  page.end();
+});
+it('says why a wallet can’t pay, and leaves the bill open when it wasn’t signed', async () => {
+  for (const [now, why] of [
+    [wallet('2', { saved: '1' }), 'Your wallet is $1.43 short.'],
+    [wallet('100', { stopped: true }), 'You stopped payments from your wallet'],
+    [wallet('100', { today: { left: '1', more: null } }), 'Your daily limit lets $1.00 go now.'],
+  ] as const) {
+    scan('a code it can’t pay');
+    const page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, now);
+    expect(chosen()).toContain('Your wallet');
+    expect(page.text()).toContain(why);
+    expect(page.holds()!.disabled).toBe(true);
+    page.end();
+  }
+  scan('a code not signed');
+  const no = Object.assign(new Error('Declined in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
+    page = await draw({ shop: async () => shop, quote: ownPrice, fromWallet: vi.fn().mockRejectedValue(no) }, undefined, wallet('100'));
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain('Declined in your wallet. Nothing was sent.');
+  expect(page.to).not.toHaveBeenCalled();
+  page.end();
+});
+// Catches: "Paid" before the shop has it for good, and dollars that are said to be back before they are.
+it('says how far a payment out of the wallet is', async () => {
+  const at = async (stage: BankOrder['stage'], more: Partial<BankOrder> = {}) => {
+    const page = await draw({ orders: async () => [{ ...order(stage), fromWallet: true, ours: '4', ...more }] }, 'sent'),
+      text = page.text();
+    page.end();
+    return text;
+  };
+  for (const stage of ['waiting', 'submitting', 'on_way', 'cancelling'] as const) expect(await at(stage)).toContain('Rp 45,000Paying');
+  for (const stage of ['waiting', 'submitting', 'on_way', 'cancelling', 'returned', 'cancelled'] as const)
+    expect(await at(stage)).not.toMatch(/Rp 45,000Paid/);
+  expect(await at('cancelling')).toContain('$2.43 is on its way back to your wallet.');
+  expect(await at('returned')).toContain('The shop couldn’t be paid. $2.43 is back in your wallet.');
+  expect(await at('cancelled')).toContain('Nothing left your wallet.');
+  expect(await at('arrived')).toContain('$2.43 left your wallet, $0.04 of it for us.');
+  expect(await at('arrived', { backCents: '81' })).toContain('The shop gave back $0.81, and it is in your wallet.');
 });
