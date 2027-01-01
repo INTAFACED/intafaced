@@ -1,6 +1,14 @@
-await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(5000);
-print((await page.locator('.py-main').first().innerText()).slice(0, 1800));
-await t.snap('shop-scan');
-await page.getByRole('button', { name: /Krua Nueng/ }).first().click(); await page.waitForTimeout(4000);
-print('---', (await page.locator('.py-main').first().innerText()).slice(0, 1500));
-await t.snap('thai-bill');
+const hold = async () => { const b = page.getByRole('button', { name: /^Hold to pay \$/ }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); };
+const read = async () => (await page.locator('.py-main').first().innerText()).replace(/\n+/g, ' | ').slice(0, 500);
+await hold(); await page.waitForTimeout(700); print('soon', await read()); await t.snap('thai-soon');
+await page.waitForTimeout(12000); print('later', await read(), page.url()); await t.snap('thai-paid');
+const tries = ['Kedai Satu', 'Padaria Um', 'Dosa Ek', 'Kopitiam One'];
+for (const name of tries) {
+  await page.goto(new URL('/my/pay/shop', page.url()).href);
+  await page.getByRole('button', { name: new RegExp(name + ' ·') }).first().click(); 
+  if (name === 'Kedai Satu') await page.getByLabel('Tip in MYR').fill('3');
+  await page.getByRole('button', { name: /^Hold to pay \$/ }).waitFor(); await page.waitForTimeout(500);
+  print(name, await read()); await hold(); await page.locator('.py-state', { hasText: /^(Paid|Money back)/ }).waitFor({ timeout: 40000 }).catch(() => print('NOT SETTLED'));
+  print('  ->', await read());
+}
+await t.snap('singapore-paid');
