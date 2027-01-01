@@ -1,4 +1,2 @@
 console.log('URL', page.url());
-console.log((await page.locator('body').innerText()).slice(-1500));
-console.log('PHONE', JSON.stringify(kit.phone()));
-await t.snap('lap-after-long');
+return JSON.stringify(kit.phone());
