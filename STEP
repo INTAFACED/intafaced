@@ -1,0 +1,11 @@
+await t.go('/money');
+await t.snap('before-as-is');
+const read = () => page.evaluate(() => {
+  const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.x,b.y,b.width,b.height].map((n)=>Math.round(n*10)/10).join(' ') + ` scroll ${e.scrollHeight}/${e.clientHeight}`; };
+  return { pane: r('.months'), box: r('.mo-in'), lines: r('.mo-lines'), foot: r('.mo-foot'), cls: document.querySelector('.mo-foot')?.className, words: r('.mo-foot .words'), text: document.querySelector('.mo-in')?.innerText };
+});
+print(JSON.stringify(await read(), null, 1));
+// what our service keeps
+page.on('response', async (r) => { if (/keptMonths/.test(r.url())) print('KEPT', r.url().slice(0,200), (await r.text().catch(()=>'')).slice(0,600)); });
+await page.reload(); await t.settle(); await new Promise((d)=>setTimeout(d,4000));
+print(JSON.stringify(await read(), null, 1));
