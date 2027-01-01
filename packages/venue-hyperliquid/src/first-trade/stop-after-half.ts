@@ -1,4 +1,4 @@
-import { add, compare, formatAmount, mulBps, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, div, formatAmount, mulBps, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { venueClientOrderId, type PlaceUserOrderIntent, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
 import { stepAt, worse } from './steps.js';
 import type { RunningVenue } from './venue.js';
@@ -81,7 +81,7 @@ export async function stopAfterHalf({ venue, owner, run, symbol, halfUsd, say, .
     await send({ kind: 'update_leverage', symbol, leverageBps: 50_000, marginMode: 'isolated' }, 'leverage of 5x');
   const began = new Date(Date.now() - 60_000);
   const { bid, ask } = await best();
-  const lots = (halfUsd * 10n ** 18n) / ask / market.lotSize + 1n;
+  const lots = div(halfUsd, ask, 'ceil') / market.lotSize + 1n;
   const half = lots * market.lotSize;
   const whole = add(half, half);
   const from = market.mark.known && compare(market.mark.value, bid) < 0 ? market.mark.value : bid;
