@@ -1,6 +1,9 @@
-await page.getByText('Details',{exact:true}).first().click();
-await page.waitForTimeout(1500);
-await page.getByRole('textbox',{name:/risk/i}).first().fill('100').catch(e=>console.log(e.message.slice(0,300)));
-await page.waitForTimeout(1500);
-await t.snap('03-details');
-return (await page.locator('body').innerText()).split('Order book')[1]?.slice(-1500) + '\n---\n' + await kit.squash(page.locator('body')).catch(()=>'' ).then(s=>String(s).slice(0,100));
+await page.getByRole('checkbox',{name:/trailing/i}).check().catch(async e=>{console.log(e.message.slice(0,200)); await page.getByText('Trailing',{exact:true}).click();});
+await page.waitForTimeout(800);
+await page.getByText('+ Take profit').click();
+await page.waitForTimeout(800);
+const addBtns = await page.getByRole('button').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent||'').trim()).filter(x=>/target|profit|trail|add/i.test(x)));
+console.log(addBtns);
+const inputs = await page.locator('input').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>[e.getAttribute('aria-label'),e.type,e.value,e.placeholder,e.id]));
+console.log(JSON.stringify(inputs));
+await t.snap('04-trail-target');
