@@ -1,8 +1,6 @@
-const p = await open('phone');
-const seen=[]; p.page.on('response',r=>{ const u=new URL(r.url()); if(/\.(js|css)$/.test(u.pathname)) seen.push(u.pathname.split('/').pop()); });
-p.page.on('pageerror',e=>print('page error', String(e.message).slice(0,200)));
-await p.page.goto(new URL(page.url()).origin+'/'); await p.page.waitForTimeout(12000);
-await p.snap('home-phone'); print('loaded on Home:', seen.length, seen.filter(n=>/desk|chart|glass|liquid|desktop/i.test(n)));
-const n=seen.length;
-await p.page.getByRole('button',{name:/^Bitcoin 0\.0/}).click(); await p.page.waitForTimeout(8000);
-await p.snap('home-coin-phone'); print('after coin press:', seen.slice(n)); print((await p.page.locator('body').innerText()).slice(0,500)); print(await p.page.locator('canvas, svg').count());
+await page.goto(new URL(page.url()).origin+'/'); await page.waitForTimeout(12000);
+await t.ask('borrow'); await page.waitForTimeout(3000); await page.getByRole('option',{name:/^Borrow Borrow dollars against/}).click(); await page.waitForTimeout(8000);
+const r=page.getByRole('button',{name:'Repay all'}); if(await r.count()) { await r.click(); await page.waitForTimeout(10000); }
+let x=await page.locator('body').innerText(); print((x.match(/[^\n]*(Loan repaid|Amount owed)[^\n]*/g)||[]).join(' // '));
+await t.go('/money'); await page.waitForTimeout(3000); await page.getByRole('button',{name:/^Bitcoin /}).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Sell',exact:true}).first().click(); await page.waitForTimeout(3000); print(JSON.stringify(await kit.pressable(page)).slice(-500));
