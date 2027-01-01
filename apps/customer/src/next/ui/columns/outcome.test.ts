@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
 import type { Move, Way } from '../../plug/money.ts';
-import { listed } from './cents.ts';
+import { listed, listedLine } from './cents.ts';
 import { dueWords, feeAhead, feeOf, hasLeft, moveAmounts, outcomeOf, sumIn, whenEnded } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
@@ -170,6 +170,15 @@ test('dollars stand to the last digit that moved, and never more of a coin than 
     '−$1,024.01',
   ]);
   expect(listed('deposit', '1023.005', true)).toBe('+$1,023.005');
+  // What a pool gives back is no round sum (#22797). Its line is in cents, never one too many, and no other move loses a digit by it.
+  const saved = { what: 'transfer', savings: true } as const;
+  expect(['93.930772', '1023.009999', '100', '0.004'].map((x) => listedLine(saved, x))).toEqual([
+    '$93.93',
+    '$1,023.00',
+    '$100.00',
+    '$0.004',
+  ]);
+  expect(listedLine({ what: 'transfer' }, '93.930772')).toBe('$93.930772');
   expect(['24', '0.125', '1024.005', '24.000001'].map((x) => sumIn('USDC', x))).toEqual(['$24.00', '$0.125', '$1,024.005', '$24.000001']);
   expect(['0.123456789', '836.965659', '0.000000019'].map((x) => sumIn('BTC', x))).toEqual([
     '0.12345678… BTC',
