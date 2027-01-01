@@ -6,7 +6,9 @@ import { build, defineConfig, loadEnv, minifySync, type Plugin, type PluginOptio
 import { appChunks, pageBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { copyLanguages } from './scripts/copy-languages.mjs';
+import { shopPlugin } from './scripts/shop-plugin.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
+import { oneVoice } from './scripts/one-voice.mjs';
 import { stripContracts } from './scripts/strip-contracts.mjs';
 import { stripJsonSchema } from './scripts/strip-json-schema.mjs';
 
@@ -199,8 +201,10 @@ export default defineConfig(({ mode }) => {
   const fastFront = env.LOCAL_STACK_FAST_FRONT === '1';
   return {
     plugins: [
+      oneVoice(),
       copyLanguages(),
       copyCoins(),
+      shopPlugin(),
       stripContracts(env),
       stripJsonSchema(),
       noNodeBuiltins(),

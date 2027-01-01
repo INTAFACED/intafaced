@@ -1,5 +1,5 @@
 import { Win } from '../rooms/payday/win.tsx';
-import { Payday, useBillsInPayday } from '../rooms/payday/index.tsx';
+import { Payday, PaydayReady, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { Suspense, useContext, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
@@ -648,6 +648,7 @@ export function MoneyRoom(): JSX.Element {
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
+      <PaydayReady on={Pane} />
       <AskReferral plug={plug} on={Pane} />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">

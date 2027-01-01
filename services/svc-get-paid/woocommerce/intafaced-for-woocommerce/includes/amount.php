@@ -24,6 +24,12 @@ final class Amount {
 		return self::trim( $m[1] ) . ( '' === $decimals ? '' : ".$decimals" );
 	}
 
+	/** As people write dollars: "19.9" becomes "19.90". A finer amount keeps every digit. */
+	public static function dollars( string $amount ): string {
+		$places = self::places( $amount );
+		return $places >= 2 ? $amount : ( $places ? $amount . '0' : $amount . '.00' );
+	}
+
 	public static function places( string $amount ): int {
 		$dot = strpos( $amount, '.' );
 		return false === $dot ? 0 : strlen( $amount ) - $dot - 1;
