@@ -1,11 +1,10 @@
-const S = kit.wait; page.setDefaultTimeout(6000); X.log = [];
-X.pay = async (usd, name) => {
-  await page.getByRole('button', { name: /^F Friend 1/ }).last().click().catch(() => page.getByRole('button', { name: /Friend 1/ }).last().click()); await S(500);
-  await page.locator('input[placeholder="0"]:visible').first().fill(usd); await S(2500); await t.snap(name + '-form');
-  const last = async () => (await page.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).filter((x) => !/Pay yourself|Keep separate|Add bill/.test(x)).slice(-3).join(' | '); print('button ' + await last());
-  const go = page.getByRole('button', { name: /^(Review|Look at it|Send \$|Next)/ }).last(); print('off ' + await go.isDisabled().catch(() => 'none')); await go.click().catch(() => print('not pressed')); await S(3000); await t.snap(name + '-review'); print('then ' + await last());
-  for (const c of await page.getByRole('checkbox').all()) await c.check().catch(() => {}); 
-  const r = page.getByText(/I am not located in/); if (await r.count()) await r.last().click().catch(() => {}); await S(400);
-  if (await page.getByRole('button', { name: /^Hold/ }).count()) { await X.hold(page, /^Hold/); await S(7000); }
-  await t.snap(name + '-after'); const x = await X.text(page, 6000); const i = x.indexOf('People Add money'); print(name + ' ' + x.slice(i, i + 700)); print(X.log.join(' ; ')); X.log = []; };
-await X.pay('5', 'goes');
+const S = kit.wait; page.setDefaultTimeout(6000); print('BEFORE ' + (await X.btn(page)).split('What moved lately')[1]?.slice(0, 160));
+// the review stands open first, then payments are stopped on the phone, then the hold
+const v = Q.page; await v.goto('https://app.local-test.invalid/my/limits'); await v.getByRole('button', { name: 'Stop now', exact: true }).waitFor({ timeout: 15000 });
+await page.goto('https://app.local-test.invalid/money'); await S(2500); await page.getByRole('button', { name: /^Your wallet/ }).first().click(); await S(900); await page.getByRole('button', { name: 'Send money' }).last().click(); await S(1200);
+await page.getByRole('button', { name: /Friend 1/ }).last().click(); await S(500); await page.locator('input[placeholder="0"]:visible').first().fill('7'); await S(2500);
+await page.getByRole('button', { name: /^(Review|Look at it|Send \$|Next)/ }).last().click(); await S(2500);
+await v.getByRole('button', { name: 'Stop now', exact: true }).click(); await S(1500); print('phone: ' + await v.getByRole('button', { name: 'Let payments go again' }).count());
+const r = page.getByText(/I am not located in/); if (await r.count()) await r.last().click().catch(() => {});
+await X.hold(page, /^Hold/); await S(6000); await t.snap('held-after'); print('SAID ' + (await page.locator('[role=alert]:visible, [role=status]:visible, .y-wrong:visible').allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, 700)); print(X.log.join(' ; '));
+await page.goto('https://app.local-test.invalid/money'); await S(3000); print('AFTER ' + (await X.btn(page)).match(/Dollars \$1\d\d\.\d\d/g) + ' ' + (await X.btn(page)).split('What moved lately')[1]?.slice(0, 160));
