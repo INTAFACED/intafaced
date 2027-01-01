@@ -1,5 +1,1 @@
-const p = op.page
-await p.getByRole('button',{name:'T trader_e94cbc0f3018 16:07'}).click({timeout:8000}); await p.waitForTimeout(3000)
-await p.getByRole('textbox',{name:/They get|Amount/}).first().fill('200').catch(()=>0); await p.waitForTimeout(3000)
-await op.snap('38-frozen-sheet')
-return {s:(await p.locator('body').innerText()).slice(0,300), dialog: await p.locator('dialog[open]').allInnerTexts(), p:(await kit.pressable(p)).slice(-500)}
+await op.snap('38-frozen-sheet'); return (await op.page.locator('dialog[open]').allInnerTexts())
