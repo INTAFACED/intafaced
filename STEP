@@ -1,3 +1,4 @@
-await page.getByRole('button', { name: 'Back to desk' }).click().catch(()=>{}); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Stop spread' }).first().click(); await page.waitForTimeout(3000);
-print('stopped: ' + kit.bookLine(await kit.venueBook(user))); await page.waitForTimeout(45000); print('45 s later: ' + kit.bookLine(await kit.venueBook(user))); await t.snap('e5-stopped');
+await page.keyboard.press('Escape'); print(await t.close('BTC').catch(e => e.message.slice(0, 100)));
+await t.go('/'); await page.waitForTimeout(800);
+await page.getByRole('tab', { name: 'Money', exact: true }).click(); await page.waitForTimeout(4000); await t.snap('f1-money');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).join(' | ').slice(0, 1600));
