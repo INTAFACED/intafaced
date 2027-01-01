@@ -333,6 +333,15 @@ pub fn principal(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
 }
 /// The same person in another session, as on another phone.
 pub fn principal_in(user: &str, scopes: &[&str], sid: &str) -> Vec<(String, String)> {
+    principal_of(user, scopes, sid, sid)
+}
+/// A session of a sign-in. Loading the page again begins the next session of the same one.
+pub fn principal_of(
+    user: &str,
+    scopes: &[&str],
+    sign_in: &str,
+    sid: &str,
+) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
         (
@@ -342,6 +351,7 @@ pub fn principal_in(user: &str, scopes: &[&str], sid: &str) -> Vec<(String, Stri
         ("tier", Json::str("full")),
         ("mfa", Json::Bool(true)),
         ("sid", Json::str(sid)),
+        ("fam", Json::str(sign_in)),
         ("userId", Json::str(user)),
         ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
     ])

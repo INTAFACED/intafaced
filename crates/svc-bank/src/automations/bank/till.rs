@@ -328,9 +328,10 @@ impl Bank {
             )
             .map_err(|e| pg(&e))
         })?;
-        let staff = match at.staff {
-            None => staff::all(d, user)?,
-            Some(_) => Json::Array(Vec::new()),
+        // What a cashier needs at the till, and nothing of what the owner has.
+        let (staff, held) = match at.staff {
+            None => (staff::all(d, user)?, super::book::held(d, user)?),
+            Some(_) => (Json::Array(Vec::new()), Json::Null),
         };
         let refunds = with(d.store(), |c| {
             c.query(
@@ -346,7 +347,9 @@ impl Bank {
         Ok(Json::obj([
             ("checked", Json::Bool(checked)),
             ("me", at.name.as_ref().map_or(Json::Null, Json::str)),
+            ("link", at.staff.as_ref().map_or(Json::Null, Json::str)),
             ("staff", staff),
+            ("held", held),
             ("shop", shop_of(d, user)?.as_ref().map_or(Json::Null, shop)),
             ("sales", Json::Array(sales)),
         ]))

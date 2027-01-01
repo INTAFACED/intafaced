@@ -6,7 +6,7 @@ use crate::shop_payments_db::{Pay, alarms, code_of, has, open, pay, scan, tick};
 use crate::till_db::{joins, sales, till};
 use service_kit::json::Json;
 
-const SHOP: &str = "Simulated Warung Dua";
+const SHOP: &str = "Warung Dua";
 fn order(k: &Kit, id: &str) -> Json {
     let all = call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok();
     let rows = match all {
@@ -149,7 +149,7 @@ fn two_unknowns_stop_new_payments_until_each_has_its_own_end() {
     let Some(k) = open(&bank) else { return };
     // One is refused and one never arrives. Of both, nobody hears.
     bank.rehearse(&["lose", "submit", "1"]);
-    let refused = pays(&k, "Simulated Toko Empat", "25000", "135");
+    let refused = pays(&k, "Toko Empat", "25000", "135");
     assert!(is_open(&k));
     bank.rehearse(&["deaf", "submit", "1"]);
     let never = pays(&k, SHOP, "50000", "270");

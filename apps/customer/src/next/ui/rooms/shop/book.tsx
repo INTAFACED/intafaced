@@ -8,6 +8,9 @@ import { Sum, useAsked, useOne } from '../family.tsx';
 
 const signed = (whole: string): string => (whole.startsWith('-') ? '−' + rupiah(whole.slice(1)) : rupiah(whole));
 const sales = (n: string): string => (n === '1' ? '1 sale' : `${n} sales`);
+/** Where the shop's rupiah lie. Nothing pays them out, so nothing here says when that would be. */
+export const Held = ({ all }: { all: string | null | undefined }): JSX.Element | null =>
+  all && all !== '0' ? <p>{rupiah(all)} of yours is at the payment partner. Nothing has been paid out to a bank account.</p> : null;
 function Lines({ day }: { day: BookDay }): JSX.Element {
   return (
     <dl className="till-sums">
@@ -31,7 +34,7 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
   const side = (whole: string | null): string => (whole === null ? 'nothing' : signed(whole));
   return (
     <li>
-      <b>…{gap.receipt.slice(-6)}</b> Your book says {side(gap.ours)}, the bank says {side(gap.theirs)}.
+      <b>…{gap.receipt.slice(-6)}</b> Your book says {side(gap.ours)}, the partner says {side(gap.theirs)}.
     </li>
   );
 }
@@ -49,7 +52,7 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
       </header>
       <Lines day={open} />
       {gaps === null ? (
-        <p role="status">The bank doesn’t answer right now, so nobody can check this. It stays open.</p>
+        <p role="status">The payment partner doesn’t answer right now, so nobody can check this. It stays open.</p>
       ) : gaps.length ? (
         <div role="alert">
           <p>Not every rupiah is explained yet, so this day stays open.</p>
@@ -62,7 +65,7 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
       ) : empty ? (
         <p role="status">Nothing has come in since.</p>
       ) : (
-        <p role="status">Every rupiah matches the bank’s statement.</p>
+        <p role="status">Every rupiah matches the partner’s statement.</p>
       )}
       {bad ? <p role="alert">{bad}</p> : null}
       <button
@@ -102,6 +105,7 @@ export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: strin
   return (
     <>
       <Open engine={engine} book={book} again={asked.again} />
+      <Held all={book.held} />
       {book.days.length ? (
         <section aria-label="Closed days">
           <ul className="till-staff">

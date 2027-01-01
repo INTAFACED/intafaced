@@ -53,7 +53,7 @@ export function ShopPay({ engine, id, to, hold }: Props): JSX.Element {
 
 const Top = ({ title, city, press, words }: { title: string; city?: string; press(): void; words: string }): JSX.Element => (
   <header>
-    <Letter of={title.replace(/^Simulated /, '')} />
+    <Letter of={title} />
     <h2>
       {title}
       {city ? <span>{city}</span> : null}
@@ -98,7 +98,7 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
           {codes.map((one) => (
             <div key={one.name}>
               <button type="button" className="py-hit" onClick={() => read(one.code)}>
-                <Letter of={one.name.replace(/^Simulated /, '')} />
+                <Letter of={one.name} />
                 <span>
                   <b>{one.minor ? `${one.name} · ${rupiah(one.minor)}` : one.name}</b>
                   <small>{one.about}</small>
@@ -327,18 +327,20 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
     );
   const { state, means } = says(order),
     amount = bankAmount(order.currency, order.minor),
-    at = Number(order.arrivedMs ?? order.dueMs);
+    at = Number(order.arrivedMs ?? order.dueMs),
+    here = order.stage === 'arrived' && !order.elsewhere;
   return (
     <>
       <Top title={order.shop ?? 'Shop'} press={done} words="Done" />
       <Sum>{amount}</Sum>
       <p className="py-state" role="status">
-        {order.stage === 'arrived' && !order.elsewhere ? (
+        {here ? (
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M3.400 8.400l3 3 6.200-6.800" />
           </svg>
         ) : null}
         {state}
+        {here ? <span>{`${dayDate(at)}, ${clockTime(at)}`}</span> : null}
       </p>
       <p className="rk-note">{means}</p>
       {order.inDoubt ? (
@@ -360,16 +362,6 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
         <p className="rk-warn" role="alert">
           {bad}
         </p>
-      ) : null}
-      {order.stage === 'arrived' && !order.elsewhere ? (
-        <section className="py-they" aria-label="What the shop sees">
-          <small>What the shop sees</small>
-          <strong>{amount} received</strong>
-          <small>
-            {order.shop} · {dayDate(at)}, {clockTime(at)}
-          </small>
-          <TestMoney />
-        </section>
       ) : null}
       <ReceiptNo of={order.id} />
     </>
