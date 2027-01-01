@@ -154,7 +154,7 @@ it.each([
     { trigger: '58800', covers: '0.6', trail: TWO },
     { trigger: '57000', covers: '0.4', trail: { by: 'percent', away: '5' } },
   ]);
-  again.press('At a price');
+  again.press('Fixed price');
   expect(again.asked.at(-1)).toEqual(one('58800'));
   again.done();
 });

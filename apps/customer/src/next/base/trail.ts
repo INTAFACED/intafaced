@@ -22,11 +22,10 @@ export const trailBehind = (trail: Trail, side: Side | 'coin' | null | undefined
 
 /** The two ways a stop stands, where a screen says them in words. */
 export const TRAIL_WAYS = [
-  ['price', 'At a price'],
-  ['follows', 'Follows the price'],
+  ['price', 'Fixed price'],
+  ['follows', 'Trailing'],
 ] as const;
-export const trailLabel = (side: Side | undefined): string =>
-  side === 'short' ? 'How far above the lowest price' : 'How far below the highest price';
+export const trailLabel = (side: Side | undefined): string => (side === 'short' ? 'Distance above the low' : 'Distance below the high');
 
 /** Where it begins, for the picture while somebody types. What is sent and signed the engine works out itself. Null: nowhere. */
 export function trailStart(trail: Trail, side: Side, from: Dec | null | undefined, step: (price: Dec) => Dec): Dec | null {

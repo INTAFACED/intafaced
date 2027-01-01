@@ -52,7 +52,6 @@ export default {
     'Abre la moneda desde Mercados o Buscar, y pulsa **Comprar**. Una moneda sin ese botón no se puede tener aquí. Solo puedes operar su precio.',
   'Type an amount in dollars, or press the coin’s name beside the field to type it in coins.':
     'Escribe un importe en dólares, o pulsa el nombre de la moneda junto al campo para escribirlo en monedas.',
-  'Choose **Now**, or **At a price** to wait for a lower one.': 'Elige **Ahora**, o **A un precio** para esperar uno más bajo.',
   'Press **Review**. It shows the expected price, the worst price it accepts, the fee and what you get.':
     'Pulsa **Revisar**. Muestra el precio esperado, el peor precio que acepta, la comisión y lo que recibes.',
   'Hold the button. Until then nothing is sent.': 'Mantén pulsado el botón. Hasta entonces no se envía nada.',
@@ -149,8 +148,8 @@ export default {
   '`stop btc 2%`, or a price in place of the percent.': '`stop btc 2%`, o un precio en lugar del porcentaje.',
   'Nothing changes until you confirm the review.': 'Nada cambia hasta que confirmas la revisión.',
   'Let it trail': 'Deja que siga al precio',
-  'On the Desk, tick **Trailing** beside **⁠Stop loss**. On Home and the phone, choose **⁠Follows the price**, or tick **Trailing stop** in **Pro**.':
-    'En la Mesa, marca **Trailing** junto a **Stop loss**. En Inicio y en el teléfono, elige **Sigue al precio**, o marca **Trailing stop** en **Pro**.',
+  'On the Desk, tick **Trailing** beside **⁠Stop loss**. On Home and the phone, choose **⁠Trailing**, or tick **Trailing stop** in **Pro**.':
+    'En la Mesa, marca **Trailing** junto a **Stop loss**. En Inicio y en el teléfono, elige **Trailing**, o marca **Trailing stop** en **Pro**.',
   'In Search, `trail btc 2%` is for a trade you have, and `long btc 1000 with a 2% trailing stop` for a new one.':
     'En Buscar, `trail btc 2%` es para una operación que ya tienes, y `long btc 1000 with a 2% trailing stop` para una nueva.',
   'Example: long at $100, trailing by 2%': 'Ejemplo: long a $100, trailing del 2%',

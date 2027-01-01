@@ -110,7 +110,6 @@ export default {
   'Counted in dollars. Count in {to}': 'Contado en dólares. Contar en {to}',
   'Counted in {unit}. Count in dollars': 'Contado en {unit}. Contar en dólares',
   'Counted in {unit}. Count in {to}': 'Contado en {unit}. Contar en {to}',
-  'At a price': 'A un precio',
   'It waits until the price is there. Nothing is traded before that.': 'Espera hasta que el precio llegue. Antes no se opera nada.',
   'The market is already at this price, so it trades at once.': 'El mercado ya está en este precio, así que se ejecuta al instante.',
   'Your open trades aren’t up to date. Check again in a moment.':

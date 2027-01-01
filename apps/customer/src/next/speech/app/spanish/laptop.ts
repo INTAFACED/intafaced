@@ -341,8 +341,6 @@ export default {
   'Which way': 'En qué dirección',
   'How much': 'Cuánto',
   When: 'Cuándo',
-  'At or below': 'En este precio o menos',
-  'At or above': 'En este precio o más',
   '{priced} {a}, or press on the chart': '{priced} {a}, o pulsa en el gráfico',
   'The price is there already, so this goes out at once.': 'El precio ya está ahí, así que sale al instante.',
   '{a}No price liquidates it.{d}': '{a}Ningún precio la liquida.{d}',
