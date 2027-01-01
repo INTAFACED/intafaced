@@ -1,6 +1,5 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.getByRole('button',{name:/^Review/}).click(); await q.waitForTimeout(5000);
-const b=q.getByRole('button',{name:/^Hold/}); const a=(await q.locator('body').innerText()); await lap.snap('g-limit-review');
-const box=await b.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2200); await q.mouse.up(); await q.waitForTimeout(30000);
-await lap.snap('g-limit-placed');
-const x=await q.locator('body').innerText(); return [a.slice(a.indexOf('From my wallet')-100, a.indexOf('From my wallet')+900), '===', x.slice(-900)];
+await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(7000);
+await q.getByRole('button',{name:'Your account'}).click(); await q.waitForTimeout(4000);
+await lap.snap('g-account');
+return [(await q.locator('body').innerText()).slice(-1200), await q.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.innerText||b.getAttribute('aria-label')||'').replace(/\n/g,' ')).filter(s=>/freeze|frozen/i.test(s)).join(' | '))];
