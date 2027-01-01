@@ -1,0 +1,13 @@
+const body = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
+const at = async (from, n) => { const s=await body(); const i=s.indexOf(from); return i<0 ? 'no '+from+': '+s.slice(60,400) : s.slice(i, i+n); };
+await t.out(60);
+await page.goto(new URL('/my/savings', page.url()).href); await page.waitForTimeout(2500);
+print(await at('Keep in wallet', 150));
+const keep = page.getByLabel(/Keep in wallet/).first(); await keep.fill('5').catch((e)=>print('x',String(e).slice(0,100))); await page.waitForTimeout(500);
+print(await at('Savings', 500));
+await page.getByRole('button', { name: /Turn on savings/ }).click();
+for (let i=0;i<12;i++){ await page.waitForTimeout(3000); if(/Arrived/.test(await body())) break; }
+print(await at('Savings balance', 200));
+await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(3500);
+await page.getByRole('button', { name: /Stall Three/ }).first().click(); await page.waitForTimeout(3500);
+print(await at('You pay', 260)); await t.snap('fails-before');
