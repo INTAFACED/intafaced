@@ -1,8 +1,7 @@
-await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
-await P.page.waitForTimeout(8000);
-await P.page.getByRole('button', { name: 'Confirm withdrawal' }).last().click();
-await P.page.waitForTimeout(5000);
-await P.snap('confirm-sheet');
+await hold(P, 'Hold to confirm');
+let second = 'pressed again';
+try { await P.page.waitForTimeout(150); const b = P.page.getByRole('button', { name: /Hold to confirm|Confirm withdrawal|Confirming|Sending/ }).last(); second = (await b.innerText()) + (await b.isDisabled() ? ' (off)' : ''); if (!(await b.isDisabled())) await hold(P, /Hold to confirm|Confirm withdrawal/); } catch (e) { second = 'no button'; }
+await P.page.waitForTimeout(25000);
+await P.snap('confirmed');
 const b = await P.page.locator('body').innerText();
-const btns = await P.page.getByRole('button').filter({ visible: true }).allInnerTexts();
-return { s: b.split('Protected money\n').slice(-1)[0].slice(0, 700).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), h: btns.filter((x) => /Hold|Confirm/.test(x)) };
+return { second, s: b.split('Protected money\n').slice(-1)[0].slice(0, 600).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
