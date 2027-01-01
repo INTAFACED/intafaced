@@ -1,10 +1,22 @@
-const p = await home('phone'), pg = p.page;
-const posts=[]; pg.on('request', r=>{ if(r.method()==='POST') posts.push(new URL(r.url()).pathname)});
-if (!(await pg.locator('button.go').filter({hasText:'Sign it'}).locator('visible=true').count())) { await pg.locator('button.ln-row.need').locator('visible=true').first().click(); await pg.waitForTimeout(2500); }
-const b = pg.locator('button.go').filter({hasText:'Sign it'}).locator('visible=true').first();
-const info = await b.evaluate(e=>e.outerHTML.slice(0,200));
-const r = await b.boundingBox(); await pg.mouse.move(r.x+r.width/2,r.y+r.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
-await pg.waitForTimeout(25000);
-await p.snap('sheet-held');
-const txt = await pg.locator('body').innerText();
-return info + ' ' + JSON.stringify(posts) + '\n' + txt.slice(-700);
+await page.keyboard.press('Escape');
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('textbox',{name:'To',exact:true}).locator('visible=true').first().fill('0x5555555555555555555555555555555555555555');
+await page.getByRole('textbox',{name:/They get \$|Amount/}).locator('visible=true').first().fill('10'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await page.waitForTimeout(5000);
+for (const box of await page.getByRole('textbox').locator('visible=true').all()) { const n = await box.evaluate(e => (e.closest('label')?.innerText || e.getAttribute('aria-label') || '')); if (/last four/i.test(n)) await box.fill('5555'); }
+for (const c of await page.getByRole('checkbox').locator('visible=true').all()) await c.check().catch(()=>{});
+for (const b of await page.getByRole('textbox',{name:/contract|located/}).all()) {}
+const posts=[];
+await page.route('**/payments/*/sign', r => { posts.push('ABORTED after the service got it'); return r.fetch().then(()=>r.abort()); });
+const btn = page.getByRole('button',{name:/^Hold to send/}).locator('visible=true').first();
+const off = await btn.isDisabled();
+await btn.scrollIntoViewIfNeeded(); await t.snap('l-pay-review');
+const b = await btn.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(6000);
+await t.snap('l-pay-lost');
+const early = (await page.locator('body').innerText()).slice(-1100);
+await page.waitForTimeout(40000);
+await page.unroute('**/payments/*/sign');
+await t.snap('l-pay-later');
+const late = await page.locator('body').innerText();
+return 'off '+off+' '+JSON.stringify(posts)+'\nEARLY '+early+'\nLATE '+late.slice(-900)+'\nrows '+JSON.stringify(late.match(/[^\n]*5555[^\n]*/g));
