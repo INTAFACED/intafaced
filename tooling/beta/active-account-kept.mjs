@@ -180,8 +180,12 @@ async function lookAt(chain, wallet, kept, door) {
 
 const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** `partner`: the TEST partner's own door. `bank`: which start of the bank runs now. */
-export async function keepFilled({ state, bank, partner, log = (l) => console.log(l), pause = later }) {
+/**
+ * `partner`: the TEST partner's own door. `bank`: which start of the bank runs now. `forgotten` lets the chain pay what stands on its own list and it has no
+ * more: on a chain that starts from nothing that comes before a wallet is put back. What the wallet held has those payments in it, and after this their
+ * names are used, so none comes on top.
+ */
+export async function keepFilled({ state, bank, partner, forgotten = async () => {}, log = (l) => console.log(l), pause = later }) {
   const all = readJson(keptFile(state), {}),
     wallets = Object.entries(all);
   if (wallets.length === 0) return;
@@ -191,10 +195,12 @@ export async function keepFilled({ state, bank, partner, log = (l) => console.lo
     if (!chain) return;
     // while the bank is away the wallets are still looked after
     const call = bank ? await partner().catch((err) => void log(`filled accounts: ${err.message}`)) : null;
-    let first = null;
+    let first = null,
+      listed = null;
     for (const [i, [wallet, kept]] of wallets.entries()) {
       try {
         if (!kept.lies || (await chain.gas(markOf(wallet))) === 0n) {
+          await (listed ??= forgotten());
           await chain.setHolds(wallet, BigInt(kept.usd));
           await chain.setGas(wallet, BigInt(kept.gas) < LITTLE_GAS ? GAS : BigInt(kept.gas));
           await chain.setGas(markOf(wallet), 1n);
