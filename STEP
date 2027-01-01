@@ -1,2 +1,4 @@
-await page.goto('/uc/notifications').catch(()=>{}); await kit.wait(3500); print(page.url(), (await kit.squash(page.locator('body'))).slice(60, 1100)); await t.snap('notif');
-const b = page.getByText(/Telegram/); print(await b.count());
+await page.getByText('Telegram').first().waitFor({ timeout: 1000 }).catch(()=>{});
+const names = await page.getByRole('button').allInnerTexts(); print(names.filter((n) => /notif|phone|tell/i.test(n)).join('|'));
+await page.keyboard.press('Control+k'); await kit.wait(800); await page.keyboard.type('Connect Telegram'); await kit.wait(1500);
+print((await kit.squash(page.getByRole('dialog').last()).catch(()=>'' )).slice(0,400)); await page.keyboard.press('Enter'); await kit.wait(3000); print(page.url()); await t.snap('notif');
