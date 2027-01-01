@@ -1,6 +1,5 @@
-await page.keyboard.press('Escape'); 
-print(await t.long('BTC', 90000, { leverage: 20, stop: 54020 }));
-await page.waitForTimeout(4000);
 await page.setViewportSize({ width: 1710, height: 980 });
-await t.snap('02-desk-tight');
-print(await page.locator('table.openPositions').innerText());
+await t.snap('02b-desk');
+await t.go('/'); await page.waitForTimeout(3000); await t.snap('03-home-tight');
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('04-money-tight');
+print(await t.ask('can i walk away')); await t.snap('05-walk-tight');
