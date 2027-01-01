@@ -1,0 +1,5 @@
+const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
+const P=page; await P.waitForTimeout(1000);
+await P.getByRole('button',{name:'Desk',exact:true}).first().click().catch(e=>print('desk '+String(e).slice(0,100))); await P.waitForTimeout(6000);
+await t.snap('d1'); print(P.url());
+print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
