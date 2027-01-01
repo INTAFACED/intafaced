@@ -828,6 +828,8 @@ export interface UserVenueAccountHistory {
   readonly asset: string;
   readonly accountValue: MaybeKnown<readonly UserVenueHistoryPoint[]>;
   readonly pnl: MaybeKnown<readonly UserVenueHistoryPoint[]>;
+  /** What all of the account was worth, coins and vaults too, where the venue records that beside the futures. Left out: it doesn't. */
+  readonly whole?: MaybeKnown<readonly UserVenueHistoryPoint[]>;
 }
 
 export interface UserVenueAccountSummary {

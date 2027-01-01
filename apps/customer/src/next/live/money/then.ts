@@ -26,7 +26,6 @@ import {
   changeOf,
   byPrice,
   driftOf,
-  driftSince,
   feesBefore,
   HOLE,
   holed,
@@ -455,8 +454,6 @@ const behind = derive((get): boolean | Time => {
     new Map(wallet(get).flatMap(({ name, coins }): [string, Time][] => (has(coins) ? [[name, coins.at]] : []))),
   );
 });
-const dollarsIn = (holdings: readonly Holding[]): Scaled =>
-  sumOf(holdings.filter((one) => one.where === 'trading' && !one.onItsWay && isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO));
 const openIn = (held: readonly VenuePosition[]): Scaled =>
   sumOf(held.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO))));
 /**
@@ -470,7 +467,9 @@ function driftNow(
   all: VenueAccountHistory,
   { traded = ZERO, interest = '0' }: { readonly traded?: Scaled; readonly interest?: string | undefined } = {},
 ): Scaled | null {
-  const dollars = dollarsIn(holdings);
+  const dollars = sumOf(
+    holdings.filter((one) => one.where === 'trading' && !one.onItsWay && isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO),
+  );
   // no list tells of interest before it is paid, so it is explained and still belongs to what lately came
   const unpaid = dec(interest) ?? ZERO;
   const told = sub(dollars, unpaid);
@@ -511,10 +510,12 @@ function groundNow(key: string, firstOnly: boolean) {
     return madeOf(all.map(pnlOf), pnlOf(whole), (i) => (one ? aheadOf(all[i]!, whole, moved) : ZERO));
   });
   const wrote = kept(({ open, ...rest }: { open: Scaled } & { [of: number]: VenueAccountHistory }): Said => {
-    const lines = Object.values<VenueAccountHistory>(rest).flatMap(({ accountValue }) =>
-      accountValue.known ? [saidIn(accountValue.value)] : [],
-    );
-    return { at: new Map(lines.flatMap((one) => [...one])), within: open };
+    const all = Object.values<VenueAccountHistory>(rest);
+    return {
+      at: new Map(all.flatMap(({ whole }) => (whole?.known ? [...saidIn(whole.value)] : []))),
+      of: new Set(all.flatMap((one) => pnlOf(one).map(({ at }) => Date.parse(at)))),
+      within: open,
+    };
   });
   const seenOnly = kept(readable);
   const dollarsOf = perObject((moved: readonly Moved[]) =>
@@ -554,11 +555,10 @@ function groundNow(key: string, firstOnly: boolean) {
     const known = reached({ moved, passages: lists.value.passages });
     const there = cameIn(moved);
     const here = holdings.filter((one) => one.where === 'trading' && !one.onItsWay);
-    const listedDrift = driftNow(there, holdings, held.value, all.value, { interest: seen.value.interest });
-    // On paper the lists alone say what a month that is over was worth, as on the day it was told. An account whose own worth leaves out some of its
-    // dollars wrote down something else than what lies there.
+    const drift = driftNow(there, holdings, held.value, all.value, { interest: seen.value.interest });
+    // On paper the lists alone say what a month that is over was worth, as on the day it was told.
     const said =
-      of === 'recorded' || now.value.whole !== undefined
+      of === 'recorded'
         ? undefined
         : wrote({ open: byPrice(openIn(held.value)), ...[all, ...written].flatMap((one) => (has(one) ? [one.value] : [])) });
 
@@ -588,9 +588,6 @@ function groundNow(key: string, firstOnly: boolean) {
     const unpriced = seen.value.gaps.flatMap(({ id, where, asset }) =>
       where !== null && asset !== null && /^price-(?!.*-unsure$)/.test(id) ? [{ where, asset }] : [],
     );
-    const last = Date.parse(all.value.pnl.value.at(-1)?.at ?? '');
-    const drift =
-      listedDrift === null ? null : driftSince(listedDrift, dollarsIn(holdings), { has: counts, unpriced, moved: there, said, last });
     const trades = held.value.map((one): Open => ({
       market: one.symbol,
       size: (one.side === 'short' ? -1n : 1n) * positive(dec(one.size) ?? ZERO),

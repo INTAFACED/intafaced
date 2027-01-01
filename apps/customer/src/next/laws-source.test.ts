@@ -1798,7 +1798,6 @@ live/money/past.ts
   =halves → proof.value
   =inTrading → amount
   =inWallet → amount
-  =isOther → amount
   =isPlain → amount | beside
   =isSame → moved ×2 | price ×2 | told ×2 | amount ×2 | from ×2
   =last → value
@@ -1810,9 +1809,8 @@ live/money/past.ts
   =others → sub#0:sum | sub#1:coins | add#1:fees
   =put → add#0:put | add#1:value
   =rest → sub#0:all | sub#1:dollars | add#0:rest | add#1:value
-  =result → add#0:until | add#1:drift | add#1:unlisted
+  =result → add#0:until | add#1:drift
   =rows → each ×2
-  =since → sub#0:dollars | add#0:worth
   =sum → add#0:sum | add#1:amount
   =takes → max·0 | max#1:amount
   =times → sub#1:value | sub#0:end | sub#1:last
@@ -1931,7 +1929,7 @@ live/money/stands.ts
   createStands() → value
 live/money/then.ts
   .asset → value
-  .at → min#0:at | min#1:at | min#2:at | min#3:at
+  .at → value | min#0:at | min#1:at | min#2:at | min#3:at
   .day → made
   .dayExact → exact
   .end → value ×2 | pnl.value
@@ -1964,7 +1962,8 @@ live/money/then.ts
   =counts → value
   =dark → value
   =dayAgo → mark | change24h | add#0:ONE | add#1:change
-  =dollarsIn → amount
+  =dollars → amount
+  =drift → value ×2
   =early → made.size | made
   =empty → value
   =ends → value
@@ -1991,13 +1990,10 @@ live/money/then.ts
   =isUnknown → value ×2
   =joined → value.whole | value
   =known → value ×5
-  =last → pnl.value | value
   =lastDay → value
   =left → value
   =lie → value
   =lies → value ×3
-  =lines → value
-  =listedDrift → value ×2
   =missed → value
   =moved → value
   =near → value ×2
@@ -12146,7 +12142,7 @@ live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
 live/money/once.ts → 11 | 0
 live/money/orders-wallet.ts → 23 | 7
-live/money/past.ts → 5 | 5
+live/money/past.ts → 6 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18

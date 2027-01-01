@@ -47,12 +47,13 @@ export interface PastIn {
   readonly keptAt?: readonly Time[];
 }
 /**
- * What the exchange wrote down as the worth of the trading account at the moments of its record. What its lists leave out (the cents of a rounding, an
- * old payment) grew over the years. Counted as made since the last record, it put every earlier day off by all of it. `within`: more than this is no
- * rounding, and then the lists stand.
+ * What the exchange wrote down as the worth of the whole trading account. Its record of what the futures made leaves cents out at every change, and a
+ * day that is counted from it alone is off by all of them. `of`: the moments of that record, which have to be put right. `within`: more than this is
+ * another thing, and the lists stand.
  */
 export interface Said {
   readonly at: ReadonlyMap<Time, Scaled>;
+  readonly of: ReadonlySet<Time>;
   readonly within: Scaled;
 }
 export interface Parts {
@@ -454,16 +455,16 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
   const dollars = sumOf(all.has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
   const said = isPlain(all.has, unpriced, moved) ? all.said : undefined;
   const inTrading = sumOf(all.has.filter((one) => one.where === 'trading' && isDollar(one.asset)).map((one) => one.amount));
-  let unlisted = ZERO;
+  let off = ZERO;
   const moments = steps.map(({ of, rest, trading, since, futures, each }): Moment => {
     const { at, until } = made[of]!;
     const wrote = said?.at.get(at);
     if (said && wrote !== undefined && trading !== null) {
       const more = sub(sub(add(inTrading, trading), add(until, drift)), wrote);
-      if ((more < ZERO ? -more : more) <= said.within) unlisted = more;
+      if ((more < ZERO ? -more : more) <= said.within) off = more;
     }
-    // A moment between two of the record has what the next one has.
-    const result = add(add(until, drift), unlisted);
+    // A moment between two of the record was counted from now, trade by trade, and lacks no cent.
+    const result = add(add(until, drift), said?.of.has(at) ? off : ZERO);
     return {
       ...since,
       trading: add(sub(result, since.funding), futures),
@@ -501,22 +502,6 @@ export const saidIn = perObject((line: Line): ReadonlyMap<Time, Scaled> => {
   });
   return at;
 });
-/**
- * What the open trades made since the last record alone, without what its lists never told: `drift` counted from what the exchange wrote down there.
- * Left as it is where something else than USDC lies there or came since, or where it says something that no price explains.
- */
-export function driftSince(
-  drift: Scaled,
-  dollars: Scaled,
-  { has, unpriced, moved, said, last }: Pick<PastIn, 'has' | 'unpriced' | 'moved' | 'said'> & { readonly last: Time },
-): Scaled {
-  const worth = said?.at.get(last);
-  const isOther = (one: Pick<Leg, 'where' | 'asset' | 'amount'>) => one.where === 'trading' && one.asset !== 'USDC' && one.amount !== ZERO;
-  if (!said || worth === undefined || !isPlain(has, unpriced, moved) || has.some(isOther)) return drift;
-  if (moved.some((one) => one.at > last && one.legs.some(isOther))) return drift;
-  const since = sub(dollars, add(worth, listedSince(moved)(String(last))));
-  return (since < ZERO ? -since : since) <= said.within ? since : drift;
-}
 
 /** The moments that the exchange recorded. It ends its record with this very moment, which `now` already is. */
 const recordedOf = ({ made, now }: Pick<PastIn, 'made' | 'now'>) => made.filter(({ at }) => at <= now - 30_000);
