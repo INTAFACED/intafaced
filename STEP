@@ -1,0 +1,17 @@
+const PHRASES = ['which trades have no stop loss', 'naked positions', 'am i protected'];
+const phone = await open('phone');
+const askBoth = async (name, phrases) => {
+  for (const one of [t, phone]) {
+    await one.go('/home');
+    for (const words of phrases) {
+      print(`${one.size} | ${name} | ${words} -> ${await one.ask(words)}`);
+      if (words === phrases[0]) print(await one.snap(`${name}-${one.size}`));
+      if (one.size === 'phone') await one.go('/home');
+    }
+  }
+};
+print(await t.long('SOL', 300, { stop: 140 }));
+await askBoth('covered', PHRASES);
+print(await t.long('ETH', 400, { stop: false }));
+print(await t.long('BTC', 500, { stop: false }));
+await askBoth('bare', PHRASES);
