@@ -1,2 +1,5 @@
-await q.getByRole('button', { name: /^Your wallet 0x/ }).click(); await q.waitForTimeout(2500); const y = await txt(q); print(y.slice(y.lastIndexOf('Your wallet') - 200).slice(0, 1200));
-const m = q.getByRole('button', { name: /MetaMask/ }); print('MM buttons ' + (await m.count())); if (await m.count()) { await m.last().click(); await q.waitForTimeout(2500); for (let i = 0; i < 4; i++) { const a = await mm.yes(); print('ASKS ' + String(a).slice(0, 300)); if (!a && i) break; await q.waitForTimeout(1200); } await q.bringToFront(); await q.waitForTimeout(2500); print((await txt(q)).slice(-900)); } await mm.t.snap('connected');
+globalThis.say = async (n = 1000) => { const x = await txt(q); const i = x.indexOf('You can spend'); return x.slice(i < 0 ? 0 : i).slice(0, n); };
+globalThis.yesAll = async (n = 4) => { for (let i = 0; i < n; i++) { const a = await mm.yes(); print('ASKS ' + String(a).slice(0, 160)); if (!a && i) break; await q.waitForTimeout(1200); } await q.bringToFront(); };
+await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(5000); print('MONEY ' + (await say(900))); await mm.t.snap('before-allow');
+print((await q.getByRole('button', { name: /allow|connect|sign/i }).allInnerTexts()).join(' / ').replace(/\n/g, ' '));
+const a = q.getByRole('button', { name: /allow trading|allow|connect/i }); if (await a.count()) { await a.first().click(); await q.waitForTimeout(2500); print('AFTER ' + (await txt(q)).slice(-500)); await yesAll(); await q.waitForTimeout(4000); print('MONEY ' + (await say(700))); await mm.t.snap('after-allow'); }
