@@ -1,2 +1,5 @@
-const p = await home('phone');
-return Object.keys(p).join(',') + ' | ' + (p.page ? JSON.stringify(p.page.viewportSize()) : 'nopage') + ' | pages ' + page.context().pages().map(x=>JSON.stringify(x.viewportSize())).join(' ');
+const p = await home('phone'), pg = p.page;
+await p.go('/money'); await pg.waitForTimeout(3000);
+await p.snap('money-now');
+const txt = await pg.locator('body').innerText();
+return txt.slice(0,1500);
