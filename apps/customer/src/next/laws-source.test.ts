@@ -2787,6 +2787,7 @@ live/orders/aside.ts
   =reckoned → remaining | amount
   =results → add#0:sum | add#1:unrealisedPnl
   =said → sub#0:worth | sub#1:free
+  asideShown() str#0 → add#0:margin | add#1:futures | add#1:coins
   bareMargin() dec#0 → margin | unrealisedPnl | summary.equity | summary.free
   behindTrade() dec#0 → margin | unrealisedPnl
   behindTrade() → add#0:margin | add#1:result
