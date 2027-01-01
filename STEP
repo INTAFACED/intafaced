@@ -1,4 +1,7 @@
-await page.goto(new URL('/my/card/new', page.url()).href); await page.waitForTimeout(6000);
-await t.snap('l-card-bank-new');
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByText('Pay somebody',{exact:true}).first().click(); await page.waitForTimeout(2000);
+await page.getByText('Take a payment',{exact:true}).first().click().catch(async()=>{ await page.goto(new URL('/my/till', page.url()).href) });
+await page.waitForTimeout(5000);
+await t.snap('l-till-new');
 const b = await page.locator('body').innerText();
-return page.url()+'\n'+b.slice(0,1500)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,500);
+return page.url()+'\n'+b.slice(0,1500)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,800)+'\nINPUTS '+JSON.stringify(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder])));
