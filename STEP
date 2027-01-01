@@ -1,3 +1,4 @@
 const ph = await home('phone');
-print(await ph.ask('done 1h'));
-await ph.snap('c3-phone-done');
+await ph.page.getByText(/No new trades until/).first().click(); await ph.page.waitForTimeout(3000);
+await ph.snap('c4-phone-done-review');
+print((await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
