@@ -1,10 +1,11 @@
 /** Every year as a tax form asks for it, each with its file: the same figures on a wide screen's card, on this page and in the answer to "taxes". */
-import { missingCost } from '../../base/tax-words.ts';
+import { DAY_RATE_CURRENCIES } from '@intafaced/contracts/trade-day-rates-procedures';
+import { METHODS, missingCost } from '../../base/tax-words.ts';
 import { nearest } from '../../base/cents.ts';
 import { useState, type JSX } from 'react';
 import { add, isZero, sub } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
-import type { Year } from '../../plug/money.ts';
+import type { TaxAs, Year } from '../../plug/money.ts';
 import { Fact, Head, Part, Row, Sign, Words, cash, tone, useKnown, usePlug } from './kit.tsx';
 import { keep } from './paper.tsx';
 import { Why } from './state.tsx';
@@ -27,6 +28,40 @@ export function yearLines(y: Year): readonly (readonly [string, Dec])[] {
 export const yearLacks = (y: Year | undefined): string =>
   y?.blind?.length ? missingCost(y.blind) : 'Open trades and coins you still hold aren’t included.';
 
+const inWords = new Intl.DisplayNames(['en'], { type: 'currency' });
+/** What the file of every year is made with. Kept with the person, so the next one is made the same way. */
+function MadeWith(): JSX.Element | null {
+  const as = usePlug().money?.taxAs,
+    now = useKnown(as);
+  if (!as || !now) return null;
+  const choose = (next: Partial<TaxAs>): void => as.set({ ...now, ...next });
+  return (
+    <>
+      <label className="field">
+        <span>Cost of coins</span>
+        <select value={now.method} onChange={(e) => choose({ method: e.target.value as TaxAs['method'] })}>
+          {Object.entries(METHODS).map(([k, words]) => (
+            <option key={k} value={k}>
+              {words}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Currency</span>
+        <select value={now.currency} onChange={(e) => choose({ currency: e.target.value })}>
+          {DAY_RATE_CURRENCIES.map((k) => (
+            <option key={k} value={k}>
+              {k === 'USD' ? 'USD' : `USD and ${k}, ${inWords.of(k)}`}
+            </option>
+          ))}
+        </select>
+      </label>
+      {now.currency === 'USD' ? null : <Words>At the European Central Bank’s rate of each day.</Words>}
+    </>
+  );
+}
+
 export function Taxes(): JSX.Element {
   const plug = usePlug(),
     all = useKnown(plug.money?.years) ?? [],
@@ -35,6 +70,7 @@ export function Taxes(): JSX.Element {
     <>
       <Head face={<Sign of="dollar" />} name="Tax reports" sub="Annual gains, fees and funding" />
       <div className="body">
+        {all.length ? <MadeWith /> : null}
         {all.map((y) => (
           <section key={y.id} aria-label={y.id}>
             <Part name={y.id} />

@@ -30,6 +30,7 @@ export const STAYS: readonly string[] = [
   'desk:tape-from',
   'phone:order-unit',
   'order-margins',
+  'tax-as', // Which coins count as sold first and the currency beside the dollar. No amount.
   'had-trades',
   'height-*',
   'first-look-tools',

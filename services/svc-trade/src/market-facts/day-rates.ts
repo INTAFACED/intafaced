@@ -28,12 +28,12 @@ const RATE = /^\d+(\.\d+)?$/;
 
 export const unsetDayRates: DayRatesReader = {
   year: () =>
-    Promise.reject(new FactsError('No source for daily rates is set (TRADE_DAY_RATES_SOURCE)', DAY_RATES_SOURCE_UNSET, 'PRECONDITION_FAILED')),
+    Promise.reject(
+      new FactsError('No source for daily rates is set (TRADE_DAY_RATES_SOURCE)', DAY_RATES_SOURCE_UNSET, 'PRECONDITION_FAILED'),
+    ),
 };
-export const dayRatesReader = (
-  source: DayRatesSourceName,
-  deps: { fetch?: OutsideFetch; now?: () => number } = {},
-): DayRatesReader => (source === 'ecb' ? ecbRates(deps) : unsetDayRates);
+export const dayRatesReader = (source: DayRatesSourceName, deps: { fetch?: OutsideFetch; now?: () => number } = {}): DayRatesReader =>
+  source === 'ecb' ? ecbRates(deps) : unsetDayRates;
 
 const unavailable = (words: string): FactsError => new FactsError(words, DAY_RATES_UNAVAILABLE, 'SERVICE_UNAVAILABLE');
 

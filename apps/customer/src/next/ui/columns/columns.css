@@ -418,6 +418,13 @@
     font-style: normal;
     color: var(--dim);
   }
+  & select {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    text-align-last: end;
+    text-overflow: ellipsis;
+  }
   & input {
     flex: 1;
     min-width: 0;

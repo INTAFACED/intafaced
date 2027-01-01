@@ -182,6 +182,7 @@ const FOLLOWS: Readonly<Record<string, Way>> = {
   'desk:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
   'desk:tape-from': whole(SETUP_SETTINGS_NAMESPACE),
   'phone:order-unit': whole(SETUP_SETTINGS_NAMESPACE),
+  'tax-as': whole(SETUP_SETTINGS_NAMESPACE),
   // Where they were when an iPhone sent them to its home screen: the app there is another browser to it (`ui/alerts`).
   'tell-place': whole(SETUP_SETTINGS_NAMESPACE),
   command: words,

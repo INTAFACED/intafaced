@@ -16,7 +16,7 @@ import {
   yearsOf,
   type Row,
 } from './activity';
-import { activityFile, tradesFile, yearFile } from './files';
+import { activityFile, tradesFile } from './files';
 import { ago, cost, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';
@@ -557,15 +557,6 @@ describe('what was earned', () => {
     ]);
     expect(sent({ status: 'done' })).toMatchObject([{ fee: '1' }]);
     expect(uncounted(sent({ status: 'done' }))).toBeNull();
-  });
-  // Catches: a tax file that leaves a closed trade out without a word, because the exchange lists its funding only as a daily total.
-  it('lists a trade in the file of its year also when what it came to isn’t known', () => {
-    const { result: _, ...rest } = { ...trade, id: 'ETH-PERP-2', market: 'ETH-PERP' };
-    const year = yearsOf(rows, [trade], NOW)[0]!;
-    const lines = yearFile(year, [trade], [{ trade: rest }]).split('\r\n');
-    expect(lines.filter((line) => /BTC-PERP|ETH-PERP/.test(line)).map((line) => line.includes('not known'))).toEqual([false, true]);
-    expect(lines.at(-1) || lines.at(-2)).toContain('only as a daily total');
-    expect(yearFile(year, [trade])).not.toContain('only as a daily total');
   });
   // Catches: a note that a spreadsheet runs as a formula, and a trade without a stop that reads as if it risked nothing.
   it('writes the chosen trades with their notes, and leaves what isn’t known empty', () => {

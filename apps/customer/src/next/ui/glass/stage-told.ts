@@ -65,6 +65,7 @@ import { unreadHere, walletHas } from '../columns/can.ts';
 import { nameOf as walletOrder, underOf, walletSays } from '../from-wallet/words.ts';
 import { EVERY, fullDay, withOf } from '../pay/words.ts';
 import { SOME, hadWords, leftOut, whyNow } from '../columns/state.tsx';
+import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
 import { broughtWords, guardsUnread, sharesOf, shareText, soon, twapName, waitingFor, type Soon } from '../columns/home.tsx';
 import { keptFrom, leavesOf } from '../columns/leaves.ts';
@@ -2251,9 +2252,7 @@ function taxes(plug: Plug, t: string): Asked | null {
     `${y.id} tax report`,
     yearLines(y).map(([name, v]) => made(name, v, 2)),
     page,
-    /\b(owe|due|pay|paid|how much tax(?:es)?)\b/.test(t)
-      ? 'This report doesn’t calculate tax owed. Tax rules vary by location.'
-      : yearLacks(y),
+    /\b(owe|due|pay|paid|how much tax(?:es)?)\b/.test(t) ? NO_TAX_SUM : yearLacks(y),
   );
 }
 
