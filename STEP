@@ -1,6 +1,7 @@
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-await page.getByRole('button', { name: /Send by link/ }).first().click(); await nap(2500);
-print((await page.locator('input').evaluateAll((a) => a.map((x, i) => `${i}:${x.type}:${!!x.offsetParent}:${x.getAttribute('aria-label') ?? ''}:${x.placeholder}`))).join(' | '));
-await t.snap('link-form');
-print((await page.locator('form').allInnerTexts()).join(' || ').slice(0, 900));
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 600));
+await page.getByRole('textbox').nth(-2).fill('50').catch(() => {});
+await page.locator('input[placeholder="0"]').first().fill('50');
+await page.getByPlaceholder('Say what it is for').fill('Lunch');
+await nap(1500);
+await t.snap('link-50');
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 500));
