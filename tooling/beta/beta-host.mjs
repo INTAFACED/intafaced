@@ -67,6 +67,7 @@ export function betaPaths(home = os.homedir()) {
     served: path.join(root, 'served.json'),
     moveNow: path.join(root, 'move-now'),
     wanted: path.join(root, 'wanted.json'),
+    waiting: path.join(root, 'waiting.json'),
     pause: path.join(root, 'pause'),
     backTo: path.join(root, 'back-to.json'),
     hold: path.join(root, 'hold.json'),
@@ -135,7 +136,6 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_TEST_MARKETS: 'off',
     LOCAL_STACK_HOSTS: 'off',
     LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS: 'off',
-    LOCAL_STACK_SUPPORT_MULE_POLICY: 'off',
     LOCAL_STACK_VALUATION_PRICES: 'test',
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
     LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
@@ -146,7 +146,6 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS: BETA_WS_SOCKETS,
     LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
     LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS: BETA_REFRESH_RECOVERY_SECONDS,
-    LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
     BETA_PUSH_GATEWAY: 'on',
     LOCAL_STACK_ROOMS: 'on',
   });
@@ -550,9 +549,11 @@ export function venueReadied(text) {
       answered: String(code ?? '').startsWith('trade.') && code !== 'trade.user_venue_off',
       why: `the venue's prices did not answer (${code ?? 'no value'})`,
     };
-  const priced = rows.filter((t) => Number.isFinite(Number.parseFloat(t?.last)));
-  return priced.length
-    ? { ok: true, answered: true, why: `${priced.length} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }
+  const has = (t, kind) => Number.isFinite(Number.parseFloat(t?.[kind]));
+  // The practice exchange reads the trades of the few busiest markets only; the others have the market's own price, which the app shows.
+  const prices = rows.filter((t) => has(t, 'last') || has(t, 'mark')).length;
+  return rows.some((t) => has(t, 'last'))
+    ? { ok: true, answered: true, prices, why: `${prices} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }
     : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
 }
 
@@ -560,6 +561,9 @@ export async function readiedNow(link) {
   return venueReadied(await getText(`${link}api/v1/venue/tickers`, { refusals: true }));
 }
 
+/** After a switch the door stays shut until the exchange has its prices again, asked for so long: the front holds what the app asks for 8 seconds, and a line that is out must not keep the door shut. */
+export const PRICES_WAIT_MS = 4_000;
+const NEARLY_ALL = 0.95;
 export const READY_WAIT_MS = 5 * 60_000;
 const READY_EVERY_MS = 10_000;
 
@@ -1259,16 +1263,47 @@ export function handsOff(paths, now = Date.now()) {
   }
   return last + HANDS_OFF_MS > now ? last + HANDS_OFF_MS : null;
 }
-const restsUntil = (paths, now) => (readJson(paths.status, {})?.state === 'up' ? handsOff(paths, now) : null);
-/** Whether the beta may leave `from` for a version now. The newest always goes at once; only a restart waits until nobody is in the middle of something, unless somebody asked. */
-export function mayTake(paths, from, { gitWith = git, now = Date.now(), asked = fs.existsSync(paths.moveNow) } = {}) {
-  if (asked || !restsUntil(paths, now)) return () => true;
+/** In % of the last minute that something waited for the disk. At 74 to 77 a switch kept the door shut for 72 seconds instead of 3 to 11 (1 January 2027). */
+export const DISK_BUSY_ABOVE = 50;
+/** The beta is always the newest: so long after a version was ready the box no longer holds it back. */
+export const BOX_WAIT_MOST_MS = 20 * 60_000;
+const diskWaits = () => {
+  try {
+    return Number(/^some .*?\bavg60=([\d.]+)/m.exec(fs.readFileSync('/proc/pressure/io', 'utf8'))?.[1] ?? 0);
+  } catch {
+    return 0; // only Linux tells
+  }
+};
+/** What a version that is ready waits for, in words; null when none waits. */
+export function waitLine(paths) {
+  const wait = readJson(paths.waiting, null);
+  if (!wait) return null;
+  const last = new Date(wait.since + BOX_WAIT_MOST_MS).toISOString().slice(11, 16);
+  return wait.disk === null
+    ? `${wait.sha.slice(0, 9)} waits until nobody has touched the app for ${HANDS_OFF_MS / 60_000} minutes, because it restarts services`
+    : `${wait.sha.slice(0, 9)} waits for the box, because it restarts services: something waited for the disk ${Math.round(wait.disk)} % of the last minute (it goes at ${DISK_BUSY_ABOVE} or less, and at ${last} UTC in any case)`;
+}
+/**
+ * Whether the beta may leave `from` for a version now. The newest always goes at once; only a restart waits, until nobody is in the
+ * middle of something and the box can do it quickly, unless somebody asked. What waits is noted for `status`.
+ */
+export function mayTake(paths, from, { gitWith = git, now = Date.now(), asked = fs.existsSync(paths.moveNow), disk = diskWaits } = {}) {
+  if (asked || readJson(paths.status, {})?.state !== 'up') return () => true;
+  const hands = handsOff(paths, now);
+  const busy = disk();
+  if (!hands && busy <= DISK_BUSY_ABOVE) return () => true;
   const wanted = readJson(paths.wanted, null)?.sha;
   return (sha) => {
     if (sha === from) return true;
     if (gitWith(paths.checkout, 'cat-file', '-e', sha).status !== 0) gitWith(paths.checkout, 'fetch', '--quiet', 'origin', 'main');
     if (wanted && gitWith(paths.checkout, 'merge-base', '--is-ancestor', wanted, sha).status === 0) return true;
-    return restartsNothing(gitWith, paths.checkout, from, sha);
+    if (restartsNothing(gitWith, paths.checkout, from, sha)) return true;
+    const had = readJson(paths.waiting, null);
+    const since = had?.since ?? now;
+    if (!hands && now - since >= BOX_WAIT_MOST_MS) return true;
+    fs.writeFileSync(paths.waiting, `${JSON.stringify({ since, sha, disk: hands ? null : busy })}\n`);
+    if (!hands && typeof had?.disk !== 'number') log(paths, `wait: ${waitLine(paths)}`);
+    return false;
   };
 }
 
@@ -1432,6 +1467,7 @@ const roundIo = {
       log(paths, `front: ${err.message}`);
     }
   },
+  disk: diskWaits,
   newer: (paths) => SELF.startsWith(paths.checkout + path.sep) && selfHash() !== LOADED,
 };
 
@@ -1453,6 +1489,7 @@ export async function round(paths = betaPaths(), io = {}) {
     now,
     front,
     newer,
+    disk,
     paidCeiling,
   } = {
     ...roundIo,
@@ -1467,7 +1504,8 @@ export async function round(paths = betaPaths(), io = {}) {
   if (fetched.status !== 0) log(paths, `fetch failed (${fetched.stderr.trim()}); the round goes on with the last main it has`);
   const mainAt = git(paths.checkout, 'rev-parse', 'origin/main').stdout.trim();
   const head = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
-  const proven = await provenWith(head, { fits: mayTake(paths, head, { gitWith: git, now: now() }) });
+  const proven = await provenWith(head, { fits: mayTake(paths, head, { gitWith: git, now: now(), disk }) });
+  if (!proven.waits) fs.rmSync(paths.waiting, { force: true });
   const judged = proven.sha ?? head;
   // A hold and a refusal end with the newest version that passed, also while that one waits for the services' rest.
   const newest = proven.waits ?? judged;
@@ -1557,7 +1595,10 @@ export async function round(paths = betaPaths(), io = {}) {
     record();
     const wanted = readJson(paths.wanted, null)?.sha;
     if (wanted && good && git(paths.checkout, 'merge-base', '--is-ancestor', wanted, good).status === 0) fs.rmSync(paths.wanted);
-    const rest = proven.waits && !held && proven.waits !== refused?.sha ? (handsOff(paths, now()) ?? now()) : null;
+    const waits = proven.waits && !held && proven.waits !== refused?.sha;
+    const noted = waits ? readJson(paths.waiting, null) : null;
+    const box = typeof noted?.disk === 'number' ? noted.since + BOX_WAIT_MOST_MS : null;
+    const rest = waits ? (handsOff(paths, now()) ?? box ?? now()) : null;
     const until = rest === null ? null : new Date(rest).toISOString();
     const started = underway ? Date.parse(underway.since) : NaN;
     const took = status.state === 'up' && Number.isFinite(started) ? Math.max(1, Math.round((now() - started) / 1000)) : prev.took;
@@ -1589,12 +1630,14 @@ export async function round(paths = betaPaths(), io = {}) {
   const mayServe = prev.state === 'up' && (moves ? !hurt && !chain.fresh : !whole);
   // The version that served until now had no prices either, so the venue is out and not the version that comes next.
   let venueOut = false;
+  let pricesBefore = 0;
   const stillServes = async () => {
     // On a crowded box one answer can take longer than the time it gets.
     for (let tries = 3; tries > 0; tries--) {
       const seen = await readiedWith(BETA_LINK);
       if (seen.ok || seen.answered) {
         venueOut = !seen.ok;
+        pricesBefore = seen.prices ?? 0;
         return true;
       }
       if (tries > 1) await sleep(READY_EVERY_MS);
@@ -1631,6 +1674,8 @@ export async function round(paths = betaPaths(), io = {}) {
   const settle = async () => {
     if (settled) return false;
     settled = true;
+    // The front reads the status once a second.
+    await sleep(1000);
     await stopStack(paths, run, reapAnvil);
     return true;
   };
@@ -1671,7 +1716,11 @@ export async function round(paths = betaPaths(), io = {}) {
       front(paths);
       fs.rmSync(paths.pause, { force: true });
       // Any other answer than 0 (a version from before `switch` has none): the launch below stops and starts, with the beta closed.
-      if ((await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0) {
+      // On new settings it is never asked: `settle` stops the stack whole, and that behind an open door was a 502 for whoever was on.
+      if (
+        settled &&
+        (await run(paths, 'node', [stackCli, 'switch', '--pause', paths.pause], { cwd: paths.checkout, env: buildEnv })) === 0
+      ) {
         switched = true;
         // The switch writes that file when it shuts the door, and leaves it alone when nothing restarts.
         doorShut = fs.existsSync(paths.pause);
@@ -1683,6 +1732,15 @@ export async function round(paths = betaPaths(), io = {}) {
           await stopStack(paths, run, reapAnvil);
           fs.rmSync(paths.pause, { force: true });
           return { state: 'refused', reason: 'the TEST funds check failed, so the stack was stopped', check: lines, ...base };
+        }
+        if (doorShut && pricesBefore) {
+          const until = now() + PRICES_WAIT_MS;
+          let has = (await readiedWith(BETA_LINK)).prices ?? 0;
+          while (has < pricesBefore * NEARLY_ALL && now() < until) {
+            await sleep(250);
+            has = (await readiedWith(BETA_LINK)).prices ?? 0;
+          }
+          log(paths, `switch: the door opens with the prices of ${has} markets (${pricesBefore} before it shut)`);
         }
       } else goingLive(sha);
       fs.rmSync(paths.pause, { force: true });
@@ -2392,6 +2450,7 @@ WantedBy=default.target
 
 const FRONT_SERVICE = 'intafaced-beta-front.service';
 export const FRONT_FILES = Object.freeze([
+  'beta-door.mjs',
   'beta-felt.mjs',
   'beta-film.mjs',
   'beta-front.mjs',
@@ -2536,7 +2595,9 @@ Type=simple
 WorkingDirectory=${paths.checkout}
 ExecStart=/bin/bash -lc 'exec node tooling/beta/beta-rooms.mjs'
 Restart=always
-RestartSec=30
+RestartSec=2
+RestartSteps=4
+RestartMaxDelaySec=30
 TimeoutStopSec=30
 CPUWeight=1000
 CPUQuota=150%
@@ -2660,6 +2721,8 @@ async function main(argv) {
       paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
     });
     console.log(`${limitsLine(limits)}\n${limitsReport(limits)}`);
+    const waits = waitLine(paths);
+    if (waits) console.log(waits);
     console.log(s ? `${statusLine(s)}\n${JSON.stringify(s, null, 2)}` : `no round yet (${paths.status})`);
     return;
   }
@@ -2760,6 +2823,27 @@ async function main(argv) {
     console.log(`leaders-part: ${want} from the next round, which restarts the stack`);
     return;
   }
+  if (cmd === 'ten') {
+    if (!rest[0]) throw new Error('ten <private file with one address on a line> [--link <the link they get>]');
+    const r = spawnSync(
+      process.execPath,
+      [path.join(HERE, 'beta-testers.mjs'), '--root', paths.root, '--people', path.resolve(rest[0]), ...rest.slice(1)],
+      { env: stackEnv(paths), stdio: 'inherit' },
+    );
+    process.exit(r.status ?? 1);
+  }
+  if (cmd === 'door') {
+    const { doorCommand, doorPaths } = await import('./beta-door.mjs');
+    const out = doorCommand(rest, { paths: doorPaths(paths.root) });
+    // Their way in is closed at once. Their sign-ins end as they do for any tester, where they had got that far.
+    if (out !== null)
+      spawnSync(
+        process.execPath,
+        [path.join(HERE, 'beta-invited.mjs'), 'revoke', viewerToken(out), '--root', paths.root, '--checkout', paths.checkout],
+        { env: stackEnv(paths), stdio: 'inherit' },
+      );
+    return;
+  }
   if (cmd === 'revoke') {
     const token = TOKEN_RE.test(rest[0] ?? '') ? rest[0] : viewerToken(rest[0]);
     if (!token) throw new Error("revoke needs the tester's Access email: beta-host.mjs revoke <email>");
@@ -2790,7 +2874,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | leaders-part [on|off] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | leaders-part [on|off] | revoke <email> | door [make <how many> | until <number|all> <day> | back <number> | open | shut] | ten <file>',
   );
   process.exit(2);
 }

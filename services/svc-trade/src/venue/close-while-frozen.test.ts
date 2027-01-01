@@ -64,6 +64,7 @@ let restriction: MemoryTradingRestrictionRead;
 let wallets: MemoryWalletConnectionGate;
 let actions: InMemoryPreparedActionStore;
 let door: UserVenueDoor;
+let stopped: boolean;
 
 const order = (over: Partial<PlaceUserOrderIntent>): PlaceUserOrderIntent => ({
   kind: 'place_order',
@@ -92,7 +93,7 @@ const press = async (intent: PlaceUserOrderIntent, signer: typeof byWallet | typ
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: START });
-  [clock, wire, sent, lose] = [START, 'open', [], false];
+  [clock, wire, sent, lose, stopped] = [START, 'open', [], false, false];
   store = new PracticeStore(':memory:');
   practice = new PracticeVenue({
     id: 'practice',
@@ -174,13 +175,14 @@ beforeEach(async () => {
     slippageCapBps: 500,
     closeSlippageBps: 1000,
     scheduledCancelTimeouts: [30, 60],
+    newOrders: { stands: async () => stopped },
     tradingRestriction: restriction,
     walletConnection: wallets,
   });
   const fee = await door.prepare(principal, {
     owner,
     signer: byWallet,
-    intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+    intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
     actionKey: `builder-fee:${owner}:close-while-frozen`,
   });
   await door.submit(principal, fee.actionKey, await signed(fee.prepared));
@@ -507,6 +509,65 @@ describe('taking an order back in a frozen account', () => {
     expect(await rests()).toEqual(before);
     restriction.down = false;
     expect(await act({ ...moves, triggerPrice: a('2850'), price: a('2700') })).toMatchObject({ accepted: true });
+  });
+});
+
+describe('while new orders are stopped for everybody', () => {
+  const NO = { code: 'trade.new_orders_stopped' };
+  const act = async (intent: VenueIntent, between = () => {}) => {
+    const named = intent.kind === 'move_trigger' ? { actionKey: `move:${owner}:${(made += 1)}` } : {};
+    const { actionKey, prepared } = await door.prepare(principal, { owner, signer: byWallet, intent, ...named });
+    between();
+    return (await door.submit(principal, actionKey, await signed(prepared))).outcome;
+  };
+  // Catches: a loan, or an entry brought right under the price, that goes through the door kept open for closing, also when it was ready before.
+  it('no loan is given and no entry comes closer, while a stop is moved, a debt paid and a trade closed', async () => {
+    const none = { dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null };
+    practice.onBook({ coin: 'BTC', timeMs: clock, bids: [{ px: '60000', sz: '100' }], asks: [{ px: '60010', sz: '100' }] });
+    practice.onPrices({ coin: 'BTC', mark: '60000', oracle: '60000', ...none });
+    practice.onLoanRate('0.05');
+    await press(order({ symbol: COIN, amount: a('0.05'), price: a('60020'), type: 'limit', timeInForce: 'GTC' }));
+    const trigger = (price: string) => ({ trigger: { price: a(price), source: 'mark', role: 'stop_loss' } }) as const;
+    await press(order({ amount: a('1'), price: a('3600'), ...trigger('3500') }));
+    await press(close('2', { price: a('2600'), ...trigger('2800') }));
+    const waiting = async (reduceOnly: boolean) =>
+      (await practice.openOrders(account)).value.find((one) => one.trigger && one.reduceOnly === reduceOnly)!;
+    const moves = async (reduceOnly: boolean, to: string) =>
+      ({
+        kind: 'move_trigger',
+        symbol: ETH,
+        venueClientOrderId: (await waiting(reduceOnly)).venueClientOrderId!,
+        triggerPrice: a(to),
+        price: a(reduceOnly ? '2600' : '3600'),
+      }) as const;
+    const loan = () =>
+      ({
+        kind: 'borrow',
+        asset: 'USDC',
+        amount: a('300'),
+        behind: { asset: 'BTC', amount: a('0.03') },
+        moveKey: `loan:${(made += 1)}`,
+      }) as const;
+    expect(await act(loan())).toMatchObject({ accepted: true });
+    sent = [];
+
+    const stops = () => void (stopped = true);
+    await expect(act(loan(), stops)).rejects.toMatchObject(NO);
+    stopped = false;
+    await expect(act(await moves(false, '3001'), stops)).rejects.toMatchObject(NO);
+    await expect(act(loan())).rejects.toMatchObject(NO);
+    await expect(act(await moves(false, '3002'))).rejects.toMatchObject(NO);
+    await expect(
+      act({ kind: 'vault_transfer', vault: BUILDER, direction: 'deposit', asset: 'USDC', amount: a('10'), moveKey: 'vault:stopped' }),
+    ).rejects.toMatchObject(NO);
+    expect([sent, formatAmount((await waiting(false)).trigger!.price)]).toEqual([[], '3500']);
+
+    expect(await act(await moves(true, '2900'))).toMatchObject({ accepted: true });
+    expect(await act({ kind: 'repay', asset: 'USDC', amount: a('300'), moveKey: `repay:${(made += 1)}` })).toMatchObject({
+      accepted: true,
+    });
+    expect((await press(close('2'))).outcome).toMatchObject({ accepted: true });
+    expect(await held()).toEqual([]);
   });
 });
 

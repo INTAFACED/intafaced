@@ -166,4 +166,35 @@ test('send dollars to the checked address once and reconcile both wallets on the
   expect(y + height).toBeLessThanOrEqual((await spending.boundingBox()).y);
   await heading.click();
   await expect(receipt.getByRole('button', { name: address })).toBeInViewport({ ratio: 1 });
+
+  // Catches: one more part beside the form in half a window leaves the form 11 px high, and prints the parts over each other (#22159).
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click();
+  await expect.poll(async () => (await receipt.boundingBox()).height, wait).toBeGreaterThan(300);
+  await expect(amount).toBeInViewport({ ratio: 1 });
+  const parts = receipt.locator('xpath=following-sibling::*');
+  await expect(parts.nth(1)).toBeVisible(wait);
+  const over = await parts.evaluateAll((all) => {
+    const boxes = all.map((part) => part.getBoundingClientRect()).filter((box) => box.height);
+    return (
+      boxes.slice(1).filter((box, i) => box.top < boxes[i].bottom).length +
+      all.filter((part) => part.scrollHeight > part.clientHeight + 1).length
+    );
+  });
+  expect(over).toBe(0);
+
+  // Catches: Month by month drawn over Savings and Get paid (#22221). They share one line, and this stack runs neither room, so the front door names
+  // one here. The sum above is taller than any we saw, because Spending has no buttons in this stack and leaves 40 px more.
+  await page.route('**/api/rooms', (route) => route.fulfill({ json: { rooms: [{ name: 'get-paid' }], away: [] } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  const place = page.getByRole('region', { name: 'Get paid', exact: true });
+  await expect(place).toBeVisible(wait);
+  await page.addStyleTag({ content: '.money .m-spend { min-height: 225px; }' });
+  const months = page.getByRole('region', { name: 'Month by month', exact: true });
+  const free = async () => {
+    const [above, below] = [await place.boundingBox(), await months.boundingBox()];
+    return below.y - above.y - above.height;
+  };
+  await expect.poll(free, wait).toBeGreaterThanOrEqual(0);
 });

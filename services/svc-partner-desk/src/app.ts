@@ -118,23 +118,25 @@ export async function readiness(ctx: Context): Promise<ReadyView> {
   const small = share === undefined ? 'not set' : shareTooSmall(share);
   checks.push({ name: 'request share', ok: small === null, detail: small ?? `${share} points a minute` });
   await check("leader's part", async () => {
-    const { later, early, days, most, named } = leaderShares(ctx.env);
+    const { everybody, own, early, days, most, named } = leaderShares(ctx.env);
     const [begun] = await ctx.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM partner_desk.early_leaders`;
-    return `up to ${sharePercent(later)}. Early leaders up to ${sharePercent(early)} for ${days} days: ${named.size} named, ${sure(begun).n} begun, at most ${most}`;
+    return `up to ${sharePercent(everybody)}, and ${own.size} leaders have their own. Early leaders up to ${sharePercent(early)} for ${days} days: ${named.size} named, ${sure(begun).n} begun, at most ${most}`;
   });
   if (builder === undefined) checks.push({ name: 'fee account', ok: false, detail: 'not set' });
   else {
     const standing = ctx.venue.builderStanding(builder.toLowerCase());
     let enough = false;
     let standard = false;
+    // Members place their orders in the app, on its practice exchange, and that one asks a fee account for nothing. Ours starts there without a cent.
+    const asksNone = ctx.env.PARTNER_DESK_PRACTICE === 'on' && ctx.env.PARTNER_DESK_APP_URL !== undefined;
     await check(
       'fee account balance',
       async () => {
         const { accountValue } = await standing;
         enough = builderHasEnough(accountValue);
-        return `${formatAmount(accountValue)} USDC (needs 100)`;
+        return `${formatAmount(accountValue)} USDC (${asksNone ? 'the practice exchange asks for none' : 'needs 100'})`;
       },
-      () => enough,
+      () => enough || asksNone,
     );
     await check(
       'fee account mode',
@@ -185,6 +187,15 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
     (account: string): AsCaller =>
     async (run) =>
       onBehalfOf((await isNew(account)) ? { lane: 'stranger', account } : await payerOf(ctx, account), run);
+  /** What a member does in INTAFACED's app alone on the real servers. Leaving and ending the fee stay open here too: nobody is held in a group. */
+  const byMembersHere =
+    ctx.env.PARTNER_DESK_PRODUCTION === 'on'
+      ? {
+          preHandler: async () => {
+            throw new Refusal('member.only_in_the_app', `Members join and trade in INTAFACED’s app: ${ctx.env.PARTNER_DESK_APP_URL}`);
+          },
+        }
+      : {};
   const lastRead = new Map<string, number>();
 
   app.setErrorHandler((error, req, reply) => {
@@ -217,6 +228,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
     // Nobody outside reaches a program on this machine, so there the page asks through here.
     venueUrl: ctx.env.PARTNER_DESK_PRACTICE === 'on' ? '/practice' : ctx.env.HL_API_URL,
     leaderShareMax: ctx.env.PARTNER_DESK_LEADER_SHARE_MAX ?? null,
+    appUrl: ctx.env.PARTNER_DESK_APP_URL ?? null,
     testNetworks: [...BETA_TESTNET_CHAIN_IDS.keys()],
   }));
 
@@ -272,12 +284,14 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
   app.post(
     '/v1/desks/:id/members',
+    byMembersHere,
     signedIn(async (me, req) =>
       join(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_JOIN.input, req.body) }),
     ),
   );
   app.post(
     '/v1/desks/:id/members/me/split',
+    byMembersHere,
     signedIn(async (me, req) =>
       acceptSplit(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_ACCEPT_SPLIT.input, req.body) }),
     ),
@@ -299,6 +313,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
 
   app.post(
     '/v1/orders/prepare',
+    byMembersHere,
     signedIn(async (me, req) => {
       const key = req.headers['idempotency-key'];
       const input = parsed(PARTNER_DESK_PREPARE_ORDER.input, req.body);
@@ -307,6 +322,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   );
   app.post(
     '/v1/orders/:id/submit',
+    byMembersHere,
     signedIn(async (me, req) =>
       submitOrder(ctx, {
         account: me,

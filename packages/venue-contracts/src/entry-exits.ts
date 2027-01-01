@@ -54,6 +54,8 @@ export function entryWithExitsProblem(
 
 const ENTRY_LEG = ':entry';
 
+export const entryKeyOf = (actionKey: string): string => `${actionKey}${ENTRY_LEG}`;
+
 export function actionKeyOfEntry(entryKey: string): string | null {
   return entryKey.endsWith(ENTRY_LEG) ? entryKey.slice(0, -ENTRY_LEG.length) : null;
 }

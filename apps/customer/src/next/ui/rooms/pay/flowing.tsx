@@ -2,12 +2,13 @@
 import { useCallback, useContext, useEffect, useMemo, type JSX } from 'react';
 import { cmp, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
+import { useSpeech } from '../../../speech/speech.ts';
 import { HouseIs, cash, useKnown, usePlug, type House } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { MoveCard, Review } from '../../glass/money-form.tsx';
 import type { PayAsked } from '../../pay/form.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../../pay/glass.tsx';
-import { CanSend } from './parts.tsx';
+import { CanSend, sendsNow } from './parts.tsx';
 import '../../glass/money.css';
 import './pay.css';
 
@@ -35,7 +36,9 @@ export function Flowing({
   take(amount: Dec | null): void;
 }): JSX.Element {
   const house = useContext(HouseIs),
-    most = useKnown(usePlug().pay?.now)?.most ?? null,
+    { say, money } = useSpeech(),
+    now = useKnown(usePlug().pay?.now),
+    most = now ? sendsNow(now) : null,
     { over } = flow,
     here = useMemo<House>(
       () => ({
@@ -64,7 +67,8 @@ export function Flowing({
       else if (flow.bare) end();
       else set({ ...flow, over: null });
     }, [flow, set, end]),
-    after = leaves && most && cmp(leaves, most) <= 0 ? `${cash(sub(most, leaves))} left after this.` : undefined;
+    after =
+      leaves && most && cmp(leaves, most) <= 0 ? say('{amount} left after this.', { amount: money(cash(sub(most, leaves))) }) : undefined;
   // It is here: back to the payment, with everything still filled in.
   useEffect(() => {
     if (moved?.state === 'arrived') goOn();
@@ -78,13 +82,15 @@ export function Flowing({
           className="m-copy"
           onClick={() => (isBringing ? goOn() : over?.k === 'surepay' && !flow.bare ? set({ ...flow, over: null }) : end())}
         >
-          {isBringing && (flow.goesOn || flow.bill || !flow.bare)
-            ? 'Back to the payment'
-            : over?.k === 'surepay' && !flow.bare
-              ? 'Edit'
-              : over?.k === 'paid' || over?.k === 'move'
-                ? 'Done'
-                : 'Cancel'}
+          {say(
+            isBringing && (flow.goesOn || flow.bill || !flow.bare)
+              ? 'Back to the payment'
+              : over?.k === 'surepay' && !flow.bare
+                ? 'Edit'
+                : over?.k === 'paid' || over?.k === 'move'
+                  ? 'Done'
+                  : 'Cancel',
+          )}
         </button>
       </div>
       <div className="money in-sheet py-flow">

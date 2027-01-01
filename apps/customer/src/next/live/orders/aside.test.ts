@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
-import type { VenuePosition } from '../../../features/trade/venue-api';
-import { dec } from './amounts';
-import { bareMargin, belowZero, setAside, type Held } from './aside';
+import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
+import { dec, str } from './amounts';
+import { asideShown, bareMargin, belowZero, freed, setAside, type Held } from './aside';
 import type { Orders } from './engine';
 import { exchange, type Exchange } from './exchange.testkit';
 
@@ -325,6 +325,74 @@ describe('beside a trade with its own margin, free and set aside come to what th
     // Nothing is free: how much more is needed than there is stands in the trades alone.
     expect(setAside(held('0', true))).toBe('69.8');
     expect(setAside(held('900', false))).toBe('100');
+  });
+});
+
+// Catches: "Set aside $974,003" where the exchange holds $960,670 for an order from before the market's highest leverage was lowered, and $5,000 of an
+// account that is worth $100 because its orders ask for that much (59 of 1,064 accounts, 1 January 2027).
+describe('what orders ask for is never more than the exchange holds', () => {
+  const rests = (id: string, amount: string) =>
+    ({
+      venueOrderId: id,
+      symbol: BTC,
+      side: 'buy',
+      amount,
+      remaining: amount,
+      price: '100',
+      locked: str(dec(amount)! * 20n),
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+      trigger: null,
+    }) as VenueOrder;
+  const held = (equity: string, free: string, orders: readonly VenueOrder[], usedMargin = '0'): Held => ({
+    summary: { asset: 'USDC', equity, free, usedMargin } as Held['summary'],
+    orders,
+    positions: [],
+    status: { venue: {} },
+  });
+  const [small, large] = [rests('1', '50'), rests('2', '200')];
+  it('with nothing free it is all there is', () => {
+    const all = held('100', '0', [small, large]);
+    expect(setAside(all)).toBe('100');
+    // the margin of open trades can be more than there is, and is said
+    expect(setAside(held('100', '0', [small], '150'))).toBe('150');
+    expect(str(freed([large], all)!)).toBe('4000');
+  });
+  // Catches: $13,256.55 set aside where the exchange holds $39,741.47, for an exit of 4,000 after all but 919 of them were closed.
+  it('an exit sent for more than twice what is open now holds margin too', () => {
+    const trade = {
+      symbol: BTC,
+      side: 'short',
+      size: '919.03',
+      markPrice: '142.78',
+      margin: '13121.91034',
+      marginMode: 'cross',
+      leverageBps: 100_000,
+    };
+    const exit = { ...rests('4', '4000'), remaining: '919.03', price: '136', locked: '0', reduceOnly: true };
+    const all = (heldMore: string | null, orders = [exit]): Held => {
+      const now = held('97448', '57288', orders, '13121.91034');
+      const summary = { ...now.summary!, heldAt: [{ symbol: BTC, heldMore, side: 'buy' as const }] };
+      return { ...now, summary, positions: [trade as VenuePosition] };
+    };
+    // 54,400 for all it was sent with, less the position twice, less 1,387.735 that only a new order needs
+    expect(setAside(all('1387.73494'))).toBe('39890.35472');
+    expect(setAside(all(null))).toBeNull();
+    expect(setAside(all('0', [{ ...exit, amount: '1838' }]))).toBe('13121.91034');
+  });
+  it('with something free the account shows the rest', () => {
+    const all = held('3000', '1400', [small, rests('3', '40')]);
+    expect([asideShown(all), setAside(all)]).toEqual(['1600', '1800']);
+    expect(asideShown(held('3000', '1200', [small, rests('3', '40')]))).toBe('1800');
+    expect(asideShown(held('3000', '0', [], '3500'))).toBe('3500');
+  });
+  it('and where it doesn’t say what an order may use, what may leave is not held', () => {
+    const sums = held('3000', '1400', [
+      { ...small, symbol: 'xyz:GOLD-PERP' },
+      { ...rests('3', '40'), symbol: 'xyz:GOLD-PERP' },
+    ]);
+    const unsaid = (more: object): Held => ({ ...sums, summary: { ...sums.summary!, free: null, withdrawable: '1400', ...more } });
+    expect([asideShown(unsaid({})), asideShown(unsaid({ part: 'xyz' }))]).toEqual(['1600', '1800']);
   });
 });
 

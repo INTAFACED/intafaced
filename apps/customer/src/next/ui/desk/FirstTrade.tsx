@@ -1,3 +1,4 @@
+import { hourDays } from '../../base/begins.ts';
 import { noBetter } from '../../base/cents.ts';
 import { NOT_YET } from '../../base/known';
 import { dayOf } from '../../base/day';
@@ -17,6 +18,7 @@ import type { Candle, Dec, Live, Market, Side } from '../../plug';
 import type { Moved } from '../../plug/markets';
 import { add, cmp, div, sub, mul, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
+import { lossAtStop } from '../../base/exits';
 import { useLink, useProposal } from './Link';
 import {
   base,
@@ -60,8 +62,9 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
     .map((distance) => {
       const stop = shifted(m, preview.price!, draft.side === 'long' ? sub('1', distance) : add('1', distance));
       const trial = p.preview({ ...draft, stop }, 'comparison');
-      if (trial.ifStop == null || trial.problems.some((x) => x.weight === 'stops')) return null;
-      return { stop, loss: trial.ifStop, distance, chosen: cmp(stop, draft.stop) === 0 };
+      const loss = lossAtStop(trial);
+      if (loss == null || trial.problems.some((x) => x.weight === 'stops')) return null;
+      return { stop, loss, distance, chosen: cmp(stop, draft.stop) === 0 };
     })
     .filter((x) => x !== null);
   if (!rows.length) return <MarketStudy swap={swap} />;
@@ -275,10 +278,8 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
   const periods = useMemo(() => {
     if (!bars?.length) return [];
     const hour = 3600000,
-      day = 24 * hour,
-      last = bars.at(-1)!.t + hour;
-    const today = Math.floor((Date.now() + 8 * hour) / day) * day - 8 * hour;
-    const week = today - ((new Date(today + 8 * hour).getUTCDay() + 6) % 7) * day;
+      last = bars.at(-1)!.t + hour,
+      { days, week, lastWeek, zone } = hourDays(Date.now(), 2);
     const rows: { name: string; low: Dec; high: Dec }[] = [];
     function range(name: string, from: number, to: number) {
       const sample = bars!.filter((b) => b.t >= from && b.t < to);
@@ -287,10 +288,10 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
         high = snapped(m, Math.max(...sample.map((x) => x.h)));
       rows.push({ name, low, high });
     }
-    range('Today', today, last);
-    range('Yesterday', today - day, today);
-    range('This week', week, last);
-    range('Last week', week - day * 7, week);
+    range('Today' + zone, days[0]!, last);
+    range('Yesterday' + zone, days[1]!, days[0]!);
+    range('This week' + zone, week, last);
+    range('Last week' + zone, lastWeek, week);
     for (const n of [1, 4, 12, 24, 48, 72, 168]) range('Last ' + n + 'h', last - n * hour, last);
     return rows;
   }, [bars, m]);
@@ -490,7 +491,7 @@ const FitRow = memo(function FitRow({
         </td>
       )}
       <td className="fitExtra">{price(stop, m)}</td>
-      <td className={tone(trial?.ifStop)}>{waits ? '' : makes(trial?.ifStop)}</td>
+      <td className={tone(lossAtStop(trial))}>{waits ? '' : makes(lossAtStop(trial))}</td>
       <td>
         <button disabled={!ready} aria-label={'Try ' + m.base + ' ' + side + ' at ' + lev + '×'}>
           {waits && !SHORT[bad?.field ?? ''] ? (

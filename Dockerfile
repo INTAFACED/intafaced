@@ -34,7 +34,7 @@
 # X25519MLKEM768 first on every outgoing TLS call, with X25519 beside it for a
 # far end that lacks it, and it reports the group a connection agreed, which
 # services/svc-trade/src/venue/pq-tls.test.ts checks (intafaced#12935).
-FROM node:24-bookworm-slim AS base
+FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
     CI=true
@@ -78,6 +78,7 @@ COPY packages/i18n/package.json              packages/i18n/
 COPY packages/ledger-client/package.json     packages/ledger-client/
 COPY packages/market-data/package.json       packages/market-data/
 COPY packages/money-math/package.json        packages/money-math/
+COPY packages/real-money-lock/package.json   packages/real-money-lock/
 COPY packages/safe-regex/package.json        packages/safe-regex/
 COPY packages/service-kit/package.json       packages/service-kit/
 COPY packages/telemetry/package.json         packages/telemetry/
@@ -169,6 +170,11 @@ COPY --from=build --chown=node:node /app /app
 # /app itself is root's (WORKDIR made it); a service's own state directory, `.data` (svc-edge's kill-switch file,
 # EDGE_KILL_STATE_PATH), is the node user's, or the service could never write it.
 RUN mkdir -p /app/.data && chown node:node /app/.data
+
+# The commit this image was built from, for packages/real-money-lock. Root owns it, so no service can change it, and it is left
+# out of the build's context. Without the argument the file is empty, and nothing in the image can ever move real money.
+ARG BUILT_FROM=
+RUN printf '%s' "$BUILT_FROM" > /app/.built-from && chmod 0444 /app/.built-from
 
 USER node
 

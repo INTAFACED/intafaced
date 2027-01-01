@@ -228,14 +228,16 @@ function exchange() {
         },
         provider: { id: 'turnkey', displayName: 'P', test: false, capabilities: { export: true, recovery: true } },
       };
-    if (path === 'embeddedWallet.read') {
+    if (path === 'embeddedWallet.read' || path === 'embeddedWallet.readAll') {
       const hex = (n: bigint | number) => `0x${n.toString(16)}`;
       const says: Record<string, unknown> = {
         eth_getBlockByNumber: { number: hex(7), timestamp: hex(Math.floor(Date.now() / 1000)) },
         eth_getBalance: hex(0),
         eth_call: hex(IN_WALLET),
       };
-      return { chainId: 84532, result: says[String(input['method'])] ?? null, error: null };
+      const answer = (method: unknown) => ({ result: says[String(method)] ?? null, error: null });
+      if (path === 'embeddedWallet.read') return { chainId: 84532, ...answer(input['method']) };
+      return { chainId: 84532, answers: (input['reads'] as { method: string }[]).map(({ method }) => answer(method)) };
     }
     return null;
   };

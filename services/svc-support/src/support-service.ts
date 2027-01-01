@@ -1,146 +1,52 @@
-import { randomUUID } from 'node:crypto';
-import { MemoryResponseTargetBook, ResponseTargetError, type ResponseTargetBook, type ResponseTargetPolicy } from './response-targets.js';
+import { MemoryResponseTargetBook, type ResponseTargetBook } from './response-targets.js';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
-import { isPersonalText } from '@intafaced/contracts/personal-text';
-import type {
-  SupportCustomerProperty,
-  SupportMyTicketProperties,
-  SupportCategories,
-  SupportAttachmentDownload,
-  SupportAttachmentKey,
-  SupportAttachmentLimits,
-  SupportBulkChange,
-  SupportBulkPolicy,
-  SupportBulkResult,
-  SupportMergePreview,
-  SupportMergeResult,
-  SupportAttachmentStatus,
-  SupportTicketLifecycle,
-  SupportTicketProperties,
-  SupportTicketPropertyChange,
-} from '@intafaced/contracts';
 import {
   SUPPORT_CATEGORY_ROUTES,
-  SUPPORT_CUSTOMER_PROPERTIES_UNSET,
   SUPPORT_FRAUD_REPORT_KEY_REQUIRED,
   SUPPORT_FRAUD_ROUTE_MISSING,
   SUPPORT_FRAUD_ROUTE_UNSET,
-  supportTicketCategorySchema,
-  SUPPORT_KB_AUDIENCES,
-  SUPPORT_LABELS_MAX,
-  kbAudienceVisibleTo,
-  SUPPORT_VIEW_PERSONAL_CAP_KEY,
-  SUPPORT_VIEW_SHARED_CAP_KEY,
   supportLabelSchema,
-  supportTicketPrioritySchema,
-  supportTicketTypeSchema,
+  supportTicketCategorySchema,
+  type SupportTicketCategory,
 } from '@intafaced/contracts/support';
-import { SUPPORT_ATTACHMENT_DOWNLOAD_TYPE, SUPPORT_ATTACHMENT_KEYS } from '@intafaced/contracts/support-attachments';
-import { SUPPORT_BULK_CAP_KEY, supportBulkKey } from '@intafaced/contracts/support-bulk';
 import { supportMacroUnfilled } from '@intafaced/contracts/support-macros';
 import type {
   CreateTicketInput,
-  EscalateTicketInput,
-  SupportAccountGrounding,
-  SupportCaseFile,
-  SupportCitation,
   SupportComment,
   SupportContract,
-  SupportKbArticle,
-  SupportKbAudience,
-  SupportKbViewer,
   SupportTicket,
   SupportTicketEvent,
   SupportTicketStatus,
-  SupportView,
-  SupportViewList,
   SupportViewSort,
 } from '@intafaced/contracts';
-import { DarkAccountState, type AccountStateSource } from './account-state.js';
-import {
-  type AvailabilityLogEntry,
-  MemoryStaffBook,
-  STAFF_AVAILABILITIES,
-  type StaffAvailability,
-  type StaffBook,
-  type StaffMember,
-  type StaffRole,
-} from './desk-staff.js';
-import { IDENTITY_GROUNDING_UNWIRED, IdentityGroundingUnwiredError } from './identity-grounding-honesty.js';
-import { buildCaseFile, citeAccountState, citeComment, citeKbArticle, groundingFor } from './case-file.js';
-import {
-  ATTACHMENT_MAX_COUNT_KEY,
-  UNCONFIGURED_ATTACHMENTS,
-  decodeAttachmentBody,
-  missingAttachmentKey,
-  type AttachmentDesk,
-  type ScanVerdict,
-} from './attachments.js';
-import { MemoryAttachmentSettingsBook, type AttachmentSettingsBook } from './attachment-settings.js';
-import { assertKbArticle, assertKbTopic, getKb, KbCatalogError, relatedPublished, searchKb, toPublicKb } from './kb-catalog.js';
-import { isTerminal } from './lifecycle.js';
+import { MemoryStaffBook, type StaffBook, type StaffMember, type StaffRole } from './desk-staff.js';
 import {
   OperatorQueueLimitUnsetError,
   QUEUE_LIST_LIMIT_UNSET,
   assertOperatorQueueLimit as publishedOperatorQueueLimit,
-  assignNext,
   buildOperatorQueue,
   rankOperatorQueue,
   type QueueEntry,
   type QueueResult,
 } from './operator-queue.js';
 import {
-  MemoryViewBook,
   ViewError,
   filterMatches,
   orderFacts,
   parseDeskFilter,
   parseDeskSort,
-  parseLayout,
   searchHits,
-  viewCapWire,
   type DeskFact,
   type DeskFilter,
-  type ViewBook,
 } from './desk-views.js';
 import { SUPPORT_SETTLE_REFUSE, checkSupportSettlement, type SupportForbiddenSettlementAct } from './settlement-refuse.js';
-import {
-  FEEDBACK_COMMENT_MAX,
-  SEARCH_QUERY_CONTRACT_MAX,
-  SUPPORT_FEEDBACK_RATE_EXCEEDED,
-  SUPPORT_FEEDBACK_RATE_LIMIT_UNSET,
-  SUPPORT_FEEDBACK_REQUEST_INVALID,
-  SUPPORT_SEARCH_QUERY_TOO_LONG,
-} from './kb-feedback.js';
-import {
-  MemorySupportStore,
-  newerByOthers,
-  type AttachmentMeta,
-  type KbFeedbackVote,
-  type KbUse,
-  type SupportStore,
-  type TicketRating,
-} from './store.js';
+import { MemorySupportStore, type SupportStore, type TicketRating } from './store.js';
 import { MemoryLifecycleBook, type LifecycleBook } from './ticket-lifecycle.js';
 import { MemoryRatingRequestBook, RatingRequestOutbox } from './rating-request.js';
-import { MemoryPropertiesBook, normaliseLabels, type PropertiesBook } from './desk-properties.js';
+import { MemoryPropertiesBook, type PropertiesBook } from './desk-properties.js';
 import { MemoryGroupBook, deskCanSee, type DeskGroup, type DeskViewer, type GroupBook, type GroupLogEntry } from './desk-groups.js';
 import { withSupportSpan } from './tracing.js';
 import { findCommentSecret, SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
-
-const INVALID = Symbol('invalid');
-
-function parseEnumField<T extends string>(
-  schema: { safeParse(v: unknown): { success: boolean; data?: T } },
-  value: string | null | undefined,
-): T | null | undefined | typeof INVALID {
-  if (value === undefined || value === null) return value;
-  const parsed = schema.safeParse(value);
-  return parsed.success ? (parsed.data as T) : INVALID;
-}
-
-const heldKey = (storeKey: string): string => `held/${storeKey}`;
-const scanRefused = (): SupportError => new SupportError('attachment did not pass the scanner', 'support.attachment_scan_refused');
 
 const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
 
@@ -232,96 +138,27 @@ function assertListCommentsLimit(limit: number | undefined): number {
   return Math.min(LIST_COMMENTS_LIMIT_MAX, n);
 }
 
-const LIST_ATTACHMENTS_LIMIT_UNSET = 'support.list_attachments_limit_unset' as const;
-
-function assertListAttachmentsLimit(limit: number | undefined): number {
-  if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit) || Math.floor(limit) < 1) {
-    throw new SupportError('ticketAttachments limit unset', LIST_ATTACHMENTS_LIMIT_UNSET);
-  }
-  return Math.min(LIST_COMMENTS_LIMIT_MAX, Math.floor(limit));
-}
-
-const LIST_EVENTS_LIMIT_UNSET = 'support.list_events_limit_unset' as const;
-
-const LIST_EVENTS_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
-
-function assertListEventsLimit(limit: number | undefined): number {
-  if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
-    throw new SupportError('listTicketEvents limit unset', LIST_EVENTS_LIMIT_UNSET);
-  }
-  const n = Math.floor(limit);
-  if (n < 1) {
-    throw new SupportError('listTicketEvents limit unset', LIST_EVENTS_LIMIT_UNSET);
-  }
-  return Math.min(LIST_EVENTS_LIMIT_MAX, n);
-}
-
-const KB_AUDIENCE_INVALID = 'support.kb_audience_invalid' as const;
-
-export function kbViewerOf(principal: Pick<Principal, 'scopes'> | null | undefined): SupportKbViewer {
-  return { signedIn: Boolean(principal), staff: Boolean(principal?.scopes.includes('support:ops')) };
-}
-
-const ANONYMOUS_KB_VIEWER: SupportKbViewer = kbViewerOf(null);
-
-function audiencesFor(viewer: SupportKbViewer): SupportKbAudience[] {
-  return SUPPORT_KB_AUDIENCES.filter((audience) => kbAudienceVisibleTo(audience, viewer));
-}
-
-const LIST_KB_LIMIT_UNSET = 'support.list_kb_limit_unset' as const;
-
-const LIST_KB_LIMIT_MAX = LIST_ALL_LIMIT_MAX;
-
-export function assertListKbLimit(limit: number | undefined): number {
-  if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
-    throw new SupportError('listKb limit unset', LIST_KB_LIMIT_UNSET);
-  }
-  const n = Math.floor(limit);
-  if (n < 1) {
-    throw new SupportError('listKb limit unset', LIST_KB_LIMIT_UNSET);
-  }
-  return Math.min(LIST_KB_LIMIT_MAX, n);
-}
-
 export class SupportService implements SupportContract {
   constructor(
     private readonly store: SupportStore = new MemorySupportStore(),
-    private readonly accounts: AccountStateSource = new DarkAccountState(),
-    private readonly attachments: AttachmentDesk = UNCONFIGURED_ATTACHMENTS,
     private readonly staff: StaffBook = new MemoryStaffBook(),
-    private readonly heartbeatWindowSeconds: number | null = null,
     private readonly now: () => Date = () => new Date(),
     private readonly groups: GroupBook = new MemoryGroupBook(),
     private readonly allGroupsRoles: readonly StaffRole[] = [],
     private readonly properties: PropertiesBook = new MemoryPropertiesBook(),
     private readonly lifecycle: LifecycleBook = new MemoryLifecycleBook(),
     private readonly ratingRequests: RatingRequestOutbox = new RatingRequestOutbox(new MemoryRatingRequestBook(), async () => null),
-    private readonly attachmentSettings: AttachmentSettingsBook = new MemoryAttachmentSettingsBook(),
-    private readonly bulkCap: number | null = null,
-    private readonly kbDesk: {
-      feedbackRateLimit?: number | null;
-      feedbackRateWindowSeconds?: number | null;
-      searchQueryMax?: number | null;
-    } = {
-      feedbackRateLimit: null,
-      feedbackRateWindowSeconds: null,
-      searchQueryMax: null,
-    },
     private readonly commentCap: number | null = null,
-    private readonly views: ViewBook = new MemoryViewBook({ personal: null, shared: null }),
     private readonly fraudGroupName: string | null = null,
-    private readonly customerSees: readonly SupportCustomerProperty[] | null = null,
   ) {}
 
-  async myTicketProperties(input: { userId: string; ticketId: string }): Promise<SupportMyTicketProperties> {
-    const ticket = await this.store.findById(input.ticketId);
-    if (!ticket || ticket.userId !== input.userId) throw ticketNotFound();
-    if (this.customerSees === null) return { status: 'unset', code: SUPPORT_CUSTOMER_PROPERTIES_UNSET };
-    const props = await this.properties.get(ticket.id);
+  async categories(): Promise<{ categories: readonly { id: SupportTicketCategory; refusal: string | null }[] }> {
+    const fraud = await this.fraudRoute();
     return {
-      status: 'ok',
-      priority: this.customerSees.includes('priority') ? { value: props.priority } : null,
-      ticketType: this.customerSees.includes('type') ? { value: props.ticketType } : null,
+      categories: supportTicketCategorySchema.options.map((id) => ({
+        id,
+        refusal: SUPPORT_CATEGORY_ROUTES[id] === 'compliance' && 'refusal' in fraud ? fraud.refusal : null,
+      })),
     };
   }
 
@@ -331,17 +168,6 @@ export class SupportService implements SupportContract {
     if (this.fraudGroupName === null) return { refusal: SUPPORT_FRAUD_ROUTE_UNSET };
     const group = (await this.groups.list()).find((row) => row.name === this.fraudGroupName);
     return group ? { groupId: group.id } : { refusal: SUPPORT_FRAUD_ROUTE_MISSING };
-  }
-
-  async categories(): Promise<SupportCategories> {
-    const fraud = await this.fraudRoute();
-    return {
-      categories: supportTicketCategorySchema.options.map((id) => ({
-        id,
-        routesTo: SUPPORT_CATEGORY_ROUTES[id],
-        refusal: SUPPORT_CATEGORY_ROUTES[id] === 'compliance' && 'refusal' in fraud ? fraud.refusal : null,
-      })),
-    };
   }
 
   private async deskScope(viewerId: string): Promise<{ viewer: DeskViewer; grouped: Map<string, string> } | null> {
@@ -538,22 +364,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  async createdByRequest(input: { userId: string; clientRequestId: string }): Promise<SupportTicket | null> {
-    return withSupportSpan('support.createdByRequest', { op: 'createdByRequest' }, async () => {
-      const receipt = (await this.store.readReceipt('support.create', input.userId, input.clientRequestId)) as {
-        ticket?: { id?: unknown };
-      } | null;
-      const id = receipt?.ticket?.id;
-      if (typeof id !== 'string') return null;
-      try {
-        return await this.getTicket({ userId: input.userId, ticketId: id });
-      } catch (err) {
-        if (err instanceof SupportError && err.code === 'support.not_found') return null;
-        throw err;
-      }
-    });
-  }
-
   private async withCustomerStatus(tickets: SupportTicket[]): Promise<SupportTicket[]> {
     const open = tickets.filter((t) => !isFinished(t.status)).map((t) => t.id);
     const waiting = new Set((await this.lifecycle.awaitingCustomer(open)).map((row) => row.ticketId));
@@ -645,32 +455,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  async addInternalNote(input: { userId: string; ticketId: string; body: string; clientRequestId: string }): Promise<SupportComment> {
-    return withSupportSpan('support.addInternalNote', { op: 'addInternalNote', ticketId: input.ticketId }, async () => {
-      this.requireClientRequestId(input.clientRequestId);
-      const body = input.body.trim();
-      if (body === '') throw new SupportError('an internal note needs words', 'support.note_empty');
-      refuseCommentSecret(body);
-      await this.getTicket({ userId: input.userId, ticketId: input.ticketId, asOperator: true });
-      const result = await this.store.addComment({
-        ticketId: input.ticketId,
-        authorId: input.userId,
-        authorRole: 'operator',
-        visibility: 'internal',
-        body,
-        clientRequestId: input.clientRequestId.trim(),
-      });
-      if (result.status === 'refuse') {
-        if (result.reason === 'not_found') throw ticketNotFound();
-        if (result.reason === 'idempotency_conflict') {
-          throw new SupportError('idempotency key was already used for a different command', 'support.idempotency_conflict');
-        }
-        throw new Error(`an internal note was refused for a reason a note cannot have: ${result.reason}`);
-      }
-      return result.comment;
-    });
-  }
-
   async listComments(input: { userId: string; ticketId: string; asOperator?: boolean; limit?: number }): Promise<SupportComment[]> {
     return withSupportSpan('support.listComments', { op: 'listComments', ticketId: input.ticketId }, async () => {
       const limit = assertListCommentsLimit(input.limit);
@@ -738,292 +522,9 @@ export class SupportService implements SupportContract {
     });
   }
 
-  async listTicketEvents(input: { userId: string; ticketId: string; asOperator?: boolean; limit?: number }): Promise<SupportTicketEvent[]> {
-    return withSupportSpan('support.listTicketEvents', { op: 'listTicketEvents', ticketId: input.ticketId }, async () => {
-      const limit = assertListEventsLimit(input.limit);
-      await this.getTicket(input);
-      return this.store.listEvents(input.ticketId, { limit });
-    });
-  }
-
-  async readAccountState(input: { operatorId: string; ticketId: string }): Promise<SupportAccountGrounding> {
-    return withSupportSpan('support.readAccountState', { op: 'readAccountState' }, async (span) => {
-      await this.assertDeskVisible(input.operatorId, input.ticketId);
-      const ticket = await this.store.findById(input.ticketId);
-      if (!ticket) throw ticketNotFound();
-
-      let state;
-      try {
-        state = await this.accounts.stateOf(ticket.userId);
-      } catch (err) {
-        if (err instanceof IdentityGroundingUnwiredError) {
-          throw new SupportError(err.message, IDENTITY_GROUNDING_UNWIRED);
-        }
-        throw err;
-      }
-      const grounding = groundingFor(state, new Date().toISOString());
-
-      span.setAttribute('intafaced.support.ticket_id', ticket.id);
-      span.setAttribute('intafaced.support.grounding', grounding.status);
-
-      await this.store.appendEvent({
-        ticketId: ticket.id,
-        kind: 'grounding_read',
-        actorId: input.operatorId,
-        actorRole: 'operator',
-        note: grounding.status === 'read' ? `account_state:${grounding.state.status}` : `unread:${grounding.reason}`,
-      });
-
-      return grounding;
-    });
-  }
-
-  async escalate(input: { operatorId: string } & EscalateTicketInput): Promise<SupportCaseFile> {
-    return withSupportSpan('support.escalate', { op: 'escalate' }, async (span) => {
-      refuseCommentSecret(input.summary);
-      await this.assertDeskVisible(input.operatorId, input.ticketId);
-      const ticket = await this.store.findById(input.ticketId);
-      if (!ticket) throw ticketNotFound();
-      if (isTerminal(ticket.status)) {
-        throw new SupportError('escalation refused: ticket is terminal', 'support.escalation.terminal');
-      }
-
-      const readAt = new Date().toISOString();
-      const citations: SupportCitation[] = [];
-
-      let state;
-      try {
-        state = await this.accounts.stateOf(ticket.userId);
-      } catch (err) {
-        if (err instanceof IdentityGroundingUnwiredError) {
-          throw new SupportError(err.message, IDENTITY_GROUNDING_UNWIRED);
-        }
-        throw err;
-      }
-      const grounding = groundingFor(state, readAt);
-      if (grounding.status === 'read') citations.push(citeAccountState(grounding.state, readAt));
-
-      for (const id of input.citedArticleIds ?? []) {
-        const article = await this.store.getPublishedKb(id);
-        if (article) citations.push(citeKbArticle(article, readAt));
-      }
-
-      for (const comment of await this.store.listComments(ticket.id)) {
-        citations.push(citeComment(comment, readAt));
-      }
-
-      const built = buildCaseFile({
-        ticketId: ticket.id,
-        escalatedBy: input.operatorId,
-        reason: input.reason,
-        summary: input.summary,
-        citations,
-        grounding,
-      });
-
-      if (built.status === 'refuse') {
-        throw new SupportError(`escalation refused: ${built.reason}`, `support.case_file.${built.reason}`);
-      }
-
-      const stored = await this.store.putCaseFileWithEscalated({
-        caseFile: built.caseFile,
-        actorId: input.operatorId,
-        note: `reason:${input.reason} citations:${built.caseFile.citations.length}`,
-      });
-      if (stored.status === 'refuse') {
-        if (stored.reason === 'not_found') throw ticketNotFound();
-        throw new SupportError('escalation refused: ticket is terminal', 'support.escalation.terminal');
-      }
-
-      span.setAttribute('intafaced.support.ticket_id', ticket.id);
-      span.setAttribute('intafaced.support.escalation_reason', input.reason);
-      span.setAttribute('intafaced.support.citation_count', stored.caseFile.citations.length);
-
-      return stored.caseFile;
-    });
-  }
-
-  async getCaseFile(input: { operatorId: string; ticketId: string }): Promise<SupportCaseFile | null> {
-    await this.assertDeskVisible(input.operatorId, input.ticketId);
-    const ticket = await this.store.findById(input.ticketId);
-    if (!ticket) throw ticketNotFound();
-    return this.store.latestCaseFile(ticket.id);
-  }
-
-  private readonly pendingSearchMisses = new Set<Promise<void>>();
-
-  async listKb(options: { limit?: number; viewer?: SupportKbViewer } = {}): Promise<SupportKbArticle[]> {
-    const limit = assertListKbLimit(options.limit);
-    const viewer = options.viewer ?? ANONYMOUS_KB_VIEWER;
-    const page = await this.store.listPublishedKb({ limit, audiences: audiencesFor(viewer) });
-    return this.visibleKb(page, viewer).map(toPublicKb);
-  }
-
-  async searchKb(query: string, options: { limit?: number; viewer?: SupportKbViewer } = {}): Promise<SupportKbArticle[]> {
-    const limit = assertListKbLimit(options.limit);
-    const q = query.trim();
-    const max = this.kbDesk.searchQueryMax;
-    if ((max != null && q.length > max) || q.length > SEARCH_QUERY_CONTRACT_MAX) {
-      throw new SupportError('search query is longer than the maximum', SUPPORT_SEARCH_QUERY_TOO_LONG);
-    }
-    if (isPersonalText(q)) return [];
-    const viewer = options.viewer ?? ANONYMOUS_KB_VIEWER;
-    const hits = searchKb(query, this.visibleKb(await this.store.listPublishedKb({ audiences: audiencesFor(viewer) }), viewer));
-    if (q.length > 0 && hits.length === 0) {
-      const write = Promise.resolve(this.store.recordSearchMiss({ query: q, at: this.now().toISOString() }))
-        .catch(() => undefined)
-        .finally(() => {
-          this.pendingSearchMisses.delete(write);
-        });
-      this.pendingSearchMisses.add(write);
-    }
-    return [...hits].slice(0, limit).map(toPublicKb);
-  }
-
-  async getKbArticle(
-    idOrQuery: string | { id: string; version?: number },
-    options: { viewer?: SupportKbViewer } = {},
-  ): Promise<SupportKbArticle | null> {
-    const query = typeof idOrQuery === 'string' ? { id: idOrQuery } : idOrQuery;
-    const viewer = options.viewer ?? ANONYMOUS_KB_VIEWER;
-    if (query.version === undefined) {
-      const article = await this.store.getPublishedKb(query.id);
-      return article && kbAudienceVisibleTo(article.audience, viewer) ? toPublicKb(article) : null;
-    }
-    if (!(await this.store.getPublishedKb(query.id))) return null;
-    try {
-      const history = await this.store.listKbVersions(query.id);
-      const head = history[history.length - 1];
-      if (head && !kbAudienceVisibleTo(head.audience, viewer)) return null;
-      const article = getKb({ id: query.id, version: query.version }, history);
-      return article && kbAudienceVisibleTo(article.audience, viewer) ? toPublicKb(article) : null;
-    } catch (err) {
-      if (err instanceof KbCatalogError) throw new SupportError(err.message, err.code);
-      throw err;
-    }
-  }
-
-  private visibleKb(articles: readonly SupportKbArticle[], viewer: SupportKbViewer): SupportKbArticle[] {
-    return articles.filter((article) => kbAudienceVisibleTo(article.audience, viewer));
-  }
-
-  async setKbAudience(input: {
-    operatorId: string;
-    id: string;
-    baseRevision: number;
-    audience: SupportKbAudience;
-  }): Promise<SupportKbArticle> {
-    return withSupportSpan('support.setKbAudience', { op: 'setKbAudience' }, async () => {
-      if (!(SUPPORT_KB_AUDIENCES as readonly string[]).includes(input.audience)) {
-        throw new SupportError('audience must be public, signed_in or staff', KB_AUDIENCE_INVALID);
-      }
-      const result = await this.store.setKbAudience({
-        id: input.id,
-        baseRevision: input.baseRevision,
-        audience: input.audience,
-        actorId: input.operatorId,
-      });
-      if (result.status === 'refuse') {
-        if (result.reason === 'revision_stale') throw new SupportError('KB revision is stale', 'support.kb_revision_stale');
-        throw new SupportError('KB article refused', 'support.kb_invalid');
-      }
-      return toPublicKb(result.article);
-    });
-  }
-
-  async publishKb(input: {
-    id: string;
-    titleKey: string;
-    bodyKey: string;
-    baseRevision: number;
-    category?: string | null;
-    tags?: readonly string[] | null;
-    text?: { title: string; body: string; language: string; sectionId: string };
-  }): Promise<SupportKbArticle> {
-    let topic: { category: string | null; tags: string[] | null };
-    try {
-      assertKbArticle({ id: input.id, titleKey: input.titleKey, bodyKey: input.bodyKey });
-      topic = assertKbTopic({ category: input.category, tags: input.tags });
-    } catch (err) {
-      if (err instanceof KbCatalogError) throw new SupportError(err.message, err.code);
-      throw err;
-    }
-    const result = await this.store.putKbRevision({
-      id: input.id,
-      titleKey: input.titleKey,
-      bodyKey: input.bodyKey,
-      baseRevision: input.baseRevision,
-      published: true,
-      category: topic.category,
-      tags: topic.tags,
-      ...(input.text ? { text: input.text } : {}),
-    });
-    if (result.status === 'refuse') {
-      if (result.reason === 'revision_stale') {
-        throw new SupportError('KB revision is stale', 'support.kb_revision_stale');
-      }
-      if (result.reason === 'section_unknown') throw new SupportError('KB section is not open', 'support.kb_section_unknown');
-      throw new SupportError('KB article refused', result.reason === 'vendor' ? 'support.kb_vendor_name' : 'support.kb_invalid');
-    }
-    return toPublicKb(result.article);
-  }
-
-  async listKbVisible(viewer: SupportKbViewer = ANONYMOUS_KB_VIEWER): Promise<SupportKbArticle[]> {
-    return this.visibleKb(await this.store.listPublishedKb({ audiences: audiencesFor(viewer) }), viewer).map(toPublicKb);
-  }
-
-  async listKbUse(): Promise<KbUse[]> {
-    return this.store.listKbUse();
-  }
-
-  async unpublishKb(input: { id: string; baseRevision: number }): Promise<SupportKbArticle> {
-    const result = await this.store.putKbRevision({
-      id: input.id,
-      baseRevision: input.baseRevision,
-      published: false,
-    });
-    if (result.status === 'refuse') {
-      if (result.reason === 'revision_stale') {
-        throw new SupportError('KB revision is stale', 'support.kb_revision_stale');
-      }
-      throw new SupportError('KB article refused', 'support.kb_invalid');
-    }
-    return toPublicKb(result.article);
-  }
-
   private responseTargetBook: ResponseTargetBook = new MemoryResponseTargetBook();
   useResponseTargets(book: ResponseTargetBook): void {
     this.responseTargetBook = book;
-  }
-
-  async responseTargets(): Promise<ResponseTargetPolicy> {
-    return this.responseTargetBook.policy();
-  }
-
-  async saveResponseTargets(input: {
-    actorId: string;
-    firstReplyMinutes?: number | null;
-    active?: boolean;
-    expectedRevision: number;
-    reason: string;
-    approval?: { readonly approvedBy: string; readonly approvalId: string };
-  }): Promise<ResponseTargetPolicy> {
-    const actor = await this.staff.get(input.actorId);
-    if (actor?.role !== 'lead') throw new SupportError('only a lead can change response targets', 'support.not_lead');
-    try {
-      return await this.responseTargetBook.save({
-        ...(input.firstReplyMinutes !== undefined ? { firstReplyMinutes: input.firstReplyMinutes } : {}),
-        ...(input.active !== undefined ? { active: input.active } : {}),
-        expectedRevision: input.expectedRevision,
-        by: input.actorId,
-        reason: input.reason,
-        at: this.now().toISOString(),
-        ...(input.approval ? { approval: input.approval } : {}),
-      });
-    } catch (err) {
-      if (err instanceof ResponseTargetError) throw new SupportError(err.code, err.code);
-      throw err;
-    }
   }
 
   private async withResponseDue<T extends QueueEntry>(entries: readonly T[]): Promise<T[]> {
@@ -1089,86 +590,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  async claimForOperator(input: { operatorId: string; ticketId: string }): Promise<SupportTicket> {
-    return withSupportSpan('support.claimForOperator', { op: 'claimForOperator' }, async (span) => {
-      await this.assertDeskVisible(
-        input.operatorId,
-        input.ticketId,
-        () => new SupportError('claim refused: not_found', 'support.claim.not_found'),
-      );
-      const result = await this.store.claimTicket({
-        ticketId: input.ticketId,
-        operatorId: input.operatorId,
-      });
-      if (result.status === 'refuse') {
-        throw new SupportError(`claim refused: ${result.reason}`, `support.claim.${result.reason}`);
-      }
-      span.setAttribute('intafaced.support.ticket_id', result.ticket.id);
-      span.setAttribute('intafaced.support.assignee_id', input.operatorId);
-      return result.ticket;
-    });
-  }
-
-  async claimNext(operatorId: string): Promise<SupportTicket> {
-    return withSupportSpan('support.claimNext', { op: 'claimNext' }, async (span) => {
-      const skipped = new Set<string>();
-      const recovery = await this.recoveryLinks();
-      for (;;) {
-        const tickets = await this.visibleTickets(operatorId, await this.store.listAll());
-        const next = assignNext(tickets, { now: this.now(), excludeTicketIds: skipped, recovery });
-        if (next === null) throw new SupportError('the queue has no request to claim', 'support.claim.queue_empty');
-        const result = await this.store.claimTicket({ ticketId: next.ticketId, operatorId });
-        if (result.status === 'ok') {
-          span.setAttribute('intafaced.support.ticket_id', result.ticket.id);
-          span.setAttribute('intafaced.support.assignee_id', operatorId);
-          return result.ticket;
-        }
-        if (result.reason === 'invalid_operator')
-          throw new SupportError('claim refused: invalid_operator', 'support.claim.invalid_operator');
-        skipped.add(next.ticketId);
-      }
-    });
-  }
-
-  async ratedTicketIds(userId: string): Promise<string[]> {
-    return this.store.listRatedTicketIdsFor(userId);
-  }
-
-  async ratingSummary(input: { viewerId?: string; from: string; to: string }): Promise<{
-    from: string;
-    to: string;
-    solved: number;
-    responses: number;
-    perScore: Record<'1' | '2' | '3' | '4' | '5', number>;
-    ratedShareBasisPoints: number | null;
-  }> {
-    const from = Date.parse(input.from);
-    const to = Date.parse(input.to);
-    if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to) {
-      throw new SupportError('the window must start before it ends', 'support.rating_window_invalid');
-    }
-    const solved = (await this.visibleTickets(input.viewerId, await this.store.listAll())).filter((ticket) => {
-      const at = Date.parse(ticket.updatedAt);
-      return (ticket.status === 'resolved' || ticket.status === 'closed') && at >= from && at < to;
-    });
-    const ids = new Set(solved.map((ticket) => ticket.id));
-    const perScore = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
-    let responses = 0;
-    for (const rating of await this.store.listRatings()) {
-      if (!ids.has(rating.ticketId)) continue;
-      perScore[String(rating.score) as keyof typeof perScore] += 1;
-      responses += 1;
-    }
-    return {
-      from: input.from,
-      to: input.to,
-      solved: solved.length,
-      responses,
-      perScore,
-      ratedShareBasisPoints: solved.length === 0 ? null : Math.floor((responses * 10000) / solved.length),
-    };
-  }
-
   async deskIsRestricted(): Promise<boolean> {
     return (await this.groups.list()).length > 0;
   }
@@ -1189,82 +610,6 @@ export class SupportService implements SupportContract {
       });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
-  }
-
-  async listDeskViews(viewerId: string): Promise<SupportViewList> {
-    return {
-      personalCap: viewCapWire(this.views.caps.personal, SUPPORT_VIEW_PERSONAL_CAP_KEY),
-      sharedCap: viewCapWire(this.views.caps.shared, SUPPORT_VIEW_SHARED_CAP_KEY),
-      views: await this.views.listVisible(viewerId),
-    };
-  }
-
-  async saveDeskView(input: {
-    actorId: string;
-    viewId?: string;
-    name: string;
-    expectedRevision: number;
-    shared: boolean;
-    filter?: unknown;
-    sort?: unknown;
-    layout?: unknown;
-    favourite?: boolean;
-    reason: string;
-  }): Promise<SupportView> {
-    if (input.filter === undefined) throw new SupportError('filter is missing', 'support.filter_invalid');
-    const filter = this.deskFilter(input.filter);
-    const sort = this.deskSort(input.sort);
-    let layout: string | null;
-    try {
-      layout = parseLayout(input.layout);
-    } catch (err) {
-      throw this.viewFailure(err);
-    }
-    if (input.viewId) {
-      const existing = await this.views.get(input.viewId);
-      if (!existing || existing.ownerId !== input.actorId) {
-        throw new SupportError('view not found', existing?.shared ? 'support.view_not_owner' : 'support.not_found');
-      }
-    }
-    if (input.shared) await this.requireLead(input.actorId, 'only a lead can share a view');
-    try {
-      return await this.views.save({
-        ...(input.viewId ? { viewId: input.viewId } : {}),
-        name: input.name,
-        ownerId: input.actorId,
-        expectedRevision: input.expectedRevision,
-        shared: input.shared,
-        filter,
-        sort,
-        layout,
-        favourite: input.favourite === true,
-        reason: input.reason,
-        at: this.now().toISOString(),
-      });
-    } catch (err) {
-      throw this.viewFailure(err);
-    }
-  }
-
-  async deleteDeskView(input: { actorId: string; viewId: string; reason: string }): Promise<SupportView> {
-    const existing = await this.views.get(input.viewId);
-    if (!existing) {
-      const replay = await this.views.deleted({ viewId: input.viewId, actorId: input.actorId, reason: input.reason });
-      if (replay) return replay;
-    }
-    if (!existing || existing.ownerId !== input.actorId) {
-      throw new SupportError('view not found', existing?.shared ? 'support.view_not_owner' : 'support.not_found');
-    }
-    try {
-      return await this.views.remove({ viewId: input.viewId, actorId: input.actorId, reason: input.reason, at: this.now().toISOString() });
-    } catch (err) {
-      throw this.viewFailure(err);
-    }
-  }
-
-  async deskViewCounts(viewerId: string): Promise<{ viewId: string; count: number }[]> {
-    const [views, facts] = await Promise.all([this.views.listVisible(viewerId), this.deskFacts(viewerId)]);
-    return views.map((view) => ({ viewId: view.id, count: facts.filter((fact) => filterMatches(view.filter as DeskFilter, fact)).length }));
   }
 
   private deskQueryAsked(options: { filter?: unknown; sort?: unknown; q?: string }): boolean {
@@ -1317,137 +662,6 @@ export class SupportService implements SupportContract {
     return facts.filter((fact) => (filter === null || filterMatches(filter, fact)) && (needle === '' || searchHits(fact.ticket, needle)));
   }
 
-  async getTicketLifecycle(input: { operatorId: string; ticketId: string }): Promise<SupportTicketLifecycle> {
-    await this.assertDeskVisible(input.operatorId, input.ticketId);
-    if (!(await this.store.findById(input.ticketId))) throw ticketNotFound();
-    return this.lifecycle.get(input.ticketId);
-  }
-
-  async getTicketProperties(input: { operatorId: string; ticketId: string }): Promise<SupportTicketProperties> {
-    await this.assertDeskVisible(input.operatorId, input.ticketId);
-    if (!(await this.store.findById(input.ticketId))) throw ticketNotFound();
-    return this.properties.get(input.ticketId);
-  }
-
-  async listTicketPropertyChanges(input: { operatorId: string; ticketId: string; limit: number }): Promise<SupportTicketPropertyChange[]> {
-    await this.assertDeskVisible(input.operatorId, input.ticketId);
-    if (!(await this.store.findById(input.ticketId))) throw ticketNotFound();
-    return this.properties.changes(input.ticketId, input.limit);
-  }
-
-  async setTicketProperties(input: {
-    operatorId: string;
-    ticketId: string;
-    priority?: string | null;
-    ticketType?: string | null;
-    labels?: string[];
-    reason?: string;
-    clientRequestId: string;
-    expectedSequence?: number;
-  }): Promise<SupportTicketProperties> {
-    this.requireClientRequestId(input.clientRequestId);
-    const priority = parseEnumField(supportTicketPrioritySchema, input.priority);
-    const ticketType = parseEnumField(supportTicketTypeSchema, input.ticketType);
-    if (priority === INVALID || ticketType === INVALID) {
-      throw new SupportError('priority or type is not one of the allowed values', 'support.property_invalid');
-    }
-    if (
-      input.labels !== undefined &&
-      (input.labels.length > SUPPORT_LABELS_MAX || !input.labels.every((l) => supportLabelSchema.safeParse(l).success))
-    ) {
-      throw new SupportError('a label may hold letters, digits, hyphen and underscore only', 'support.label_invalid');
-    }
-    if (priority === undefined && ticketType === undefined && input.labels === undefined) {
-      throw new SupportError('set at least one of priority, type or labels', 'support.property_invalid');
-    }
-    const change = { priority, ticketType };
-    const labels = input.labels === undefined ? undefined : normaliseLabels(input.labels);
-    return this.withIdempotency(
-      `props:${input.operatorId}:${input.clientRequestId}`,
-      JSON.stringify([input.ticketId, change.priority ?? null, change.ticketType ?? null, labels ?? null, input.reason ?? null]),
-      async () => {
-        await this.assertDeskVisible(input.operatorId, input.ticketId);
-        const ticket = await this.store.findById(input.ticketId);
-        if (!ticket) throw ticketNotFound();
-        if (ticket.status === 'closed') throw new SupportError('a closed request takes no further changes', 'support.ticket_closed');
-        if (input.expectedSequence !== undefined) {
-          const newer = newerByOthers(await this.store.listEvents(input.ticketId), input.expectedSequence, input.operatorId);
-          if (newer.length > 0) throw staleTicket(newer);
-        }
-        return this.properties.set({
-          ticketId: input.ticketId,
-          ...change,
-          ...(labels === undefined ? {} : { labels }),
-          by: input.operatorId,
-          reason: input.reason?.trim() ? input.reason.trim() : null,
-          at: this.now().toISOString(),
-        });
-      },
-    );
-  }
-
-  async listStaff(): Promise<StaffMember[]> {
-    return (await this.staff.list()).map((member) => this.withEffectiveAvailability(member));
-  }
-
-  async listStaffDirectory(): Promise<(StaffMember & { groups: { id: string; name: string }[] })[]> {
-    const [members, groups] = await Promise.all([this.listStaff(), this.groups.list()]);
-    const byUser = new Map<string, { id: string; name: string }[]>();
-    for (const g of groups) {
-      for (const userId of g.memberIds) {
-        const list = byUser.get(userId);
-        if (list) list.push({ id: g.id, name: g.name });
-        else byUser.set(userId, [{ id: g.id, name: g.name }]);
-      }
-    }
-    return members.map((member) => ({ ...member, groups: byUser.get(member.userId) ?? [] }));
-  }
-
-  staffAvailabilityPolicy(): { automaticOffline: 'set' | 'not_set'; heartbeatWindowSeconds: number | null } {
-    return {
-      automaticOffline: this.heartbeatWindowSeconds === null ? 'not_set' : 'set',
-      heartbeatWindowSeconds: this.heartbeatWindowSeconds,
-    };
-  }
-
-  private withEffectiveAvailability(member: StaffMember): StaffMember {
-    if (this.heartbeatWindowSeconds === null || member.availability === 'offline') return member;
-    const beat = member.lastHeartbeatAt ? Date.parse(member.lastHeartbeatAt) : Number.NEGATIVE_INFINITY;
-    return this.now().getTime() - beat > this.heartbeatWindowSeconds * 1000 ? { ...member, availability: 'offline' } : member;
-  }
-
-  async setStaffAvailability(input: {
-    actorId: string;
-    userId: string;
-    availability: StaffAvailability;
-    reason?: string | null;
-  }): Promise<StaffMember> {
-    if (!STAFF_AVAILABILITIES.includes(input.availability)) {
-      throw new SupportError('availability must be online, busy or offline', 'support.availability_invalid');
-    }
-    const actor = await this.staff.get(input.actorId);
-    if (!actor) throw new SupportError('only staff can set availability', 'support.not_staff');
-    if (input.userId !== input.actorId && actor.role !== 'lead') {
-      throw new SupportError("only a lead can set someone else's availability", 'support.not_lead');
-    }
-    const at = this.now().toISOString();
-    const stored = await this.staff.setAvailability({
-      userId: input.userId,
-      value: input.availability,
-      by: input.actorId,
-      reason: input.reason?.trim() ? input.reason.trim() : null,
-      at,
-      heartbeat: this.heartbeatWindowSeconds !== null && input.availability !== 'offline',
-    });
-    if (!stored) throw new SupportError('that person is not on the desk staff', 'support.not_staff');
-    return this.withEffectiveAvailability(stored);
-  }
-
-  async staffAvailabilityHistory(input: { actorId: string; userId?: string }): Promise<AvailabilityLogEntry[]> {
-    if (!(await this.staff.get(input.actorId))) throw new SupportError('only staff can read the availability log', 'support.not_staff');
-    return this.staff.availabilityHistory(input.userId);
-  }
-
   async groupHistory(input: { actorId: string; groupId: string }): Promise<GroupLogEntry[]> {
     if (!(await this.staff.get(input.actorId))) throw new SupportError('only staff can read a group log', 'support.not_staff');
     if (!(await this.groups.get(input.groupId))) throw new SupportError('that group does not exist', 'support.group_unknown');
@@ -1472,15 +686,6 @@ export class SupportService implements SupportContract {
     }
   }
 
-  async staffHeartbeat(input: { actorId: string }): Promise<StaffMember> {
-    if (this.heartbeatWindowSeconds === null) {
-      throw new SupportError('automatic offline window is not set', 'support.heartbeat_window_unset');
-    }
-    const stored = await this.staff.heartbeat(input.actorId, this.now().toISOString());
-    if (!stored) throw new SupportError('only staff can send a heartbeat', 'support.not_staff');
-    return this.withEffectiveAvailability(stored);
-  }
-
   async appointStaff(input: { actorId: string; userId: string; role: StaffRole; idempotencyKey: string }): Promise<StaffMember> {
     return this.withIdempotency(`appoint:${input.idempotencyKey}`, `${input.actorId}:${input.userId}:${input.role}`, async () => {
       const existing = await this.staff.list();
@@ -1491,19 +696,6 @@ export class SupportService implements SupportContract {
         throw new SupportError('only a lead can appoint staff', 'support.not_lead');
       }
       return this.staff.appoint({ userId: input.userId, role: input.role, by: input.actorId, at: new Date().toISOString() });
-    });
-  }
-
-  async unclaim(input: { operatorId: string; ticketId: string; idempotencyKey: string }): Promise<SupportTicket> {
-    return this.withIdempotency(`unclaim:${input.idempotencyKey}`, `${input.operatorId}:${input.ticketId}`, async () => {
-      await this.assertDeskVisible(
-        input.operatorId,
-        input.ticketId,
-        () => new SupportError('unclaim refused: not_found', 'support.release.not_found'),
-      );
-      const result = await this.store.releaseTicket({ ticketId: input.ticketId, operatorId: input.operatorId });
-      if (result.status === 'refuse') throw new SupportError(`unclaim refused: ${result.reason}`, `support.release.${result.reason}`);
-      return result.ticket;
     });
   }
 
@@ -1519,161 +711,6 @@ export class SupportService implements SupportContract {
           `support.transition_${result.reason === 'same_status' ? 'same_status' : 'illegal'}`,
         );
       }
-      return result.ticket;
-    });
-  }
-
-  bulkPolicy(): SupportBulkPolicy {
-    return this.bulkCap === null ? { cap: null, missing: SUPPORT_BULK_CAP_KEY } : { cap: this.bulkCap, missing: null };
-  }
-
-  async bulkUpdate(input: {
-    operatorId: string;
-    batchKey: string;
-    ticketIds: readonly string[];
-    change: SupportBulkChange;
-    reason?: string;
-  }): Promise<SupportBulkResult> {
-    return withSupportSpan('support.bulkUpdate', { op: 'bulkUpdate' }, async (span) => {
-      if (this.bulkCap === null) {
-        throw new SupportError('the bulk batch size is not set', 'support.bulk_cap_unset', SUPPORT_BULK_CAP_KEY);
-      }
-      const ticketIds = [...new Set(input.ticketIds)];
-      if (ticketIds.length > this.bulkCap) {
-        throw new SupportError('the batch is larger than the desk allows', 'support.bulk_too_large');
-      }
-      if (input.change.kind === 'assign') {
-        const actor = await this.staff.get(input.operatorId);
-        if (actor?.role !== 'lead') throw new SupportError('only a lead can assign a ticket', 'support.not_lead');
-      }
-      span.setAttribute('intafaced.support.bulk_size', ticketIds.length);
-      const results: SupportBulkResult['results'] = [];
-      for (const ticketId of ticketIds) {
-        const key = supportBulkKey(input.batchKey, ticketId);
-        try {
-          await this.bulkOne({ operatorId: input.operatorId, ticketId, key, change: input.change, reason: input.reason });
-          results.push({ ticketId, outcome: 'changed', code: null });
-        } catch (err) {
-          if (!(err instanceof SupportError)) throw err;
-          const unchanged = input.change.kind === 'status' && err.code === 'support.transition_same_status';
-          results.push({ ticketId, outcome: unchanged ? 'unchanged' : 'refused', code: unchanged ? null : err.code });
-        }
-      }
-      return { batchKey: input.batchKey, results };
-    });
-  }
-
-  private async bulkOne(input: {
-    operatorId: string;
-    ticketId: string;
-    key: string;
-    change: SupportBulkChange;
-    reason: string | undefined;
-  }): Promise<void> {
-    const { operatorId, ticketId, key, change, reason } = input;
-    if (change.kind === 'status') {
-      const stateKey = `bulk-status:${key}`;
-      const fingerprint = `${operatorId}:${ticketId}:${change.status}`;
-      try {
-        await this.staff.begin(stateKey, fingerprint);
-      } catch (err) {
-        if (err instanceof Error && err.message === 'support.idempotency_conflict') {
-          throw new SupportError('idempotency key was already used for a different command', 'support.idempotency_conflict');
-        }
-        throw err;
-      }
-      const prior = await this.staff.read<{ outcome: 'changed' | 'unchanged' }>(stateKey);
-      if (prior?.outcome === 'changed') return;
-      if (prior?.outcome === 'unchanged') {
-        throw new SupportError('the request is already at that status', 'support.transition_same_status');
-      }
-      try {
-        await this.setStatus({ operatorId, ticketId, status: change.status, ...(reason ? { note: reason } : {}) });
-      } catch (err) {
-        if (err instanceof SupportError && err.code === 'support.transition_same_status') {
-          await this.staff.save(stateKey, { outcome: 'unchanged' });
-        }
-        throw err;
-      }
-      await this.staff.save(stateKey, { outcome: 'changed' });
-    } else if (change.kind === 'assign') {
-      await this.assignTo({ operatorId, ticketId, assigneeId: change.assigneeId, idempotencyKey: key });
-    } else {
-      await this.setTicketProperties({
-        operatorId,
-        ticketId,
-        priority: change.priority,
-        ...(reason ? { reason } : {}),
-        clientRequestId: key,
-      });
-    }
-  }
-
-  async mergeTickets(input: { operatorId: string; sourceId: string; survivorId: string; reason: string }): Promise<SupportMergeResult> {
-    return withSupportSpan('support.mergeTickets', { op: 'mergeTickets', ticketId: input.sourceId }, async () => {
-      if (input.sourceId === input.survivorId) {
-        throw new SupportError('a request cannot be merged into itself', 'support.merge_same_ticket');
-      }
-      await this.assertDeskVisible(input.operatorId, input.sourceId);
-      await this.assertDeskVisible(input.operatorId, input.survivorId);
-      const result = await this.store.mergeTickets(input);
-      if (result.status === 'refuse') {
-        if (result.reason === 'not_found') throw ticketNotFound();
-        if (result.reason === 'settle') throw new SupportError('support cannot settle', SUPPORT_SETTLE_REFUSE);
-        throw new SupportError('these requests cannot be merged', 'support.merge_not_allowed');
-      }
-      const { merge } = result;
-      return {
-        sourceId: merge.sourceId,
-        survivorId: merge.survivorId,
-        commentsMoved: merge.commentsMoved,
-        attachmentsMoved: merge.attachmentsMoved,
-        mergedAt: merge.mergedAt,
-      };
-    });
-  }
-
-  async previewMerge(input: { operatorId: string; sourceId: string; survivorId: string }): Promise<SupportMergePreview> {
-    return withSupportSpan('support.previewMerge', { op: 'previewMerge', ticketId: input.sourceId }, async () => {
-      await this.assertDeskVisible(input.operatorId, input.sourceId);
-      await this.assertDeskVisible(input.operatorId, input.survivorId);
-      const same = input.sourceId === input.survivorId;
-      const result = same ? null : await this.store.previewMerge(input);
-      if (result?.status === 'refuse') throw ticketNotFound();
-      const refusal = same
-        ? ('support.merge_same_ticket' as const)
-        : result && (result.allowed || result.alreadyMerged)
-          ? null
-          : ('support.merge_not_allowed' as const);
-      return {
-        sourceId: input.sourceId,
-        survivorId: input.survivorId,
-        refusal,
-        commentsToMove: result?.commentsToMove ?? 0,
-        attachmentsToMove: result?.attachmentsToMove ?? 0,
-        staysOnSource: { rating: result?.ratingStays ?? false, caseFile: result?.caseFileStays ?? false },
-        alreadyMerged: result?.alreadyMerged ?? false,
-      };
-    });
-  }
-
-  async assignTo(input: { operatorId: string; assigneeId: string; ticketId: string; idempotencyKey: string }): Promise<SupportTicket> {
-    return this.withIdempotency(`assign:${input.idempotencyKey}`, `${input.operatorId}:${input.assigneeId}:${input.ticketId}`, async () => {
-      const actor = await this.staff.get(input.operatorId);
-      if (actor?.role !== 'lead') throw new SupportError('only a lead can assign a ticket', 'support.not_lead');
-      const target = await this.staff.get(input.assigneeId);
-      if (!target) throw new SupportError('assignee is not desk staff', 'support.not_staff');
-      await this.assertDeskVisible(
-        input.operatorId,
-        input.ticketId,
-        () => new SupportError('assign refused: not_found', 'support.assign.not_found'),
-      );
-      const result = await this.store.assignTicket({
-        ticketId: input.ticketId,
-        operatorId: input.operatorId,
-        assigneeId: input.assigneeId,
-      });
-      if (result.status === 'refuse') throw new SupportError(`assign refused: ${result.reason}`, `support.assign.${result.reason}`);
       return result.ticket;
     });
   }
@@ -1709,333 +746,6 @@ export class SupportService implements SupportContract {
       });
       if (result.status === 'refuse') throw ticketNotFound();
       return result.rating;
-    });
-  }
-
-  async attach(input: {
-    userId: string;
-    ticketId: string;
-    clientRequestId: string;
-    name?: string;
-    contentType: string;
-    bodyBase64: string;
-  }): Promise<AttachmentMeta> {
-    return this.attachFile(input);
-  }
-
-  async attachAsOperator(input: {
-    operatorId: string;
-    ticketId: string;
-    clientRequestId: string;
-    name?: string;
-    contentType: string;
-    bodyBase64: string;
-  }): Promise<AttachmentMeta> {
-    const ticket = await this.store.findById(input.ticketId);
-    if (!ticket || ticket.assigneeId !== input.operatorId) throw ticketNotFound();
-    const { operatorId, ...rest } = input;
-    return this.attachFile({ ...rest, userId: ticket.userId, operatorId });
-  }
-
-  private async attachFile(input: {
-    userId: string;
-    ticketId: string;
-    clientRequestId: string;
-    name?: string;
-    contentType: string;
-    bodyBase64: string;
-    operatorId?: string;
-  }): Promise<AttachmentMeta> {
-    return withSupportSpan('support.attach', { op: 'attach', ticketId: input.ticketId }, async () => {
-      this.requireClientRequestId(input.clientRequestId);
-      const desk = await this.attachmentDesk();
-      const missing = missingAttachmentKey(desk);
-      if (missing) {
-        throw new SupportError('attachments are not configured', 'support.attachments_unconfigured', missing);
-      }
-      if (desk.maxCount == null) {
-        throw new SupportError('attachment count is not set', 'support.attachment_count_unset', ATTACHMENT_MAX_COUNT_KEY);
-      }
-      const bytes = decodeAttachmentBody(input.bodyBase64);
-      if (!bytes) throw new SupportError('attachment body is not base64', 'support.attachment_body_invalid');
-      const actor = input.operatorId ?? input.userId;
-      const replay = await this.store.readReceipt('support.attach', actor, input.clientRequestId);
-      if (replay && typeof replay === 'object' && replay !== null && 'attachment' in replay) {
-        const first = (replay as { attachment: AttachmentMeta }).attachment;
-        const live = await this.store.readAttachment({ userId: actor, attachmentId: first.id, asOperator: input.operatorId !== undefined });
-        const meta = live.status === 'ok' ? live.attachment : first;
-        if (meta.scanState === 'clean') return meta;
-        if (meta.scanState === 'blocked') throw scanRefused();
-        const kept = (await desk.store?.get(heldKey(meta.storeKey))) ?? (await desk.store?.get(meta.storeKey));
-        if (bytes.byteLength !== meta.byteLength || (kept && !Buffer.from(kept.bytes).equals(Buffer.from(bytes)))) {
-          throw new SupportError('attachment body is not the one first sent', 'support.attachment_body_invalid');
-        }
-        return this.settleScan(desk, meta, bytes);
-      }
-
-      const maxBytes = desk.maxBytes!;
-      if (bytes.byteLength > maxBytes) {
-        throw new SupportError('attachment exceeds the configured size', 'support.attachment_too_large');
-      }
-      const allowed = desk.allowedTypes!;
-      if (!allowed.includes(input.contentType)) {
-        throw new SupportError('attachment type is not in the configured list', 'support.attachment_type_refused');
-      }
-
-      const id = randomUUID();
-      const storeKey = `${input.ticketId}/${id}`;
-      const recorded = await this.store.recordAttachment({
-        id,
-        userId: input.userId,
-        ticketId: input.ticketId,
-        clientRequestId: input.clientRequestId,
-        storeKey,
-        ...(input.name === undefined ? {} : { name: input.name }),
-        contentType: input.contentType,
-        byteLength: bytes.byteLength,
-        maxCount: desk.maxCount,
-        ...(input.operatorId !== undefined ? { operatorId: input.operatorId } : {}),
-      });
-      if (recorded.status === 'refuse') {
-        if (recorded.reason === 'count_reached') {
-          throw new SupportError('the request already holds its limit of files', 'support.attachment_count_reached');
-        }
-        throw ticketNotFound();
-      }
-      if (recorded.attachment.scanState === 'clean') return recorded.attachment;
-      if (recorded.attachment.scanState === 'blocked') throw scanRefused();
-      return this.settleScan(desk, recorded.attachment, bytes);
-    });
-  }
-
-  private async settleScan(desk: AttachmentDesk, meta: AttachmentMeta, bytes: Uint8Array): Promise<AttachmentMeta> {
-    let verdict: ScanVerdict;
-    try {
-      verdict = await desk.scanner!.scan(bytes);
-    } catch {
-      verdict = 'unknown';
-    }
-    const held = heldKey(meta.storeKey);
-    if (verdict === 'infected') {
-      await this.store.setAttachmentScanState({ attachmentId: meta.id, state: 'blocked' });
-      await desk.store!.delete(held);
-      await desk.store!.delete(meta.storeKey);
-      throw scanRefused();
-    }
-    if (verdict !== 'clean') {
-      await desk.store!.put({ key: held, bytes, contentType: meta.contentType });
-      throw new SupportError('the scanner could not say whether the attachment is safe', 'support.attachment_scan_unknown');
-    }
-    await desk.store!.put({ key: meta.storeKey, bytes, contentType: meta.contentType });
-    const settled = await this.store.setAttachmentScanState({ attachmentId: meta.id, state: 'clean' });
-    if (!settled) {
-      await desk.store!.delete(meta.storeKey);
-      throw ticketNotFound();
-    }
-    if (settled.scanState === 'blocked') {
-      await desk.store!.delete(meta.storeKey);
-      await desk.store!.delete(held);
-      throw scanRefused();
-    }
-    await desk.store!.delete(held);
-    return settled;
-  }
-
-  async rescanHeldAttachments(limit: number): Promise<{ clean: number; blocked: number; held: number }> {
-    const out = { clean: 0, blocked: 0, held: 0 };
-    const desk = await this.attachmentDesk();
-    if (missingAttachmentKey(desk)) return out;
-    for (const meta of await this.store.listScanningAttachments(limit)) {
-      const object = (await desk.store!.get(heldKey(meta.storeKey))) ?? (await desk.store!.get(meta.storeKey));
-      if (!object) {
-        out.held += 1;
-        continue;
-      }
-      try {
-        const settled = await this.settleScan(desk, meta, object.bytes);
-        if (settled.scanState === 'clean') out.clean += 1;
-      } catch (err) {
-        if (err instanceof SupportError && err.code === 'support.attachment_scan_refused') out.blocked += 1;
-        else if (err instanceof SupportError && err.code === 'support.attachment_scan_unknown') out.held += 1;
-        else throw err;
-      }
-    }
-    return out;
-  }
-
-  async attachmentDownload(input: { userId: string; attachmentId: string; asOperator?: boolean }): Promise<SupportAttachmentDownload> {
-    return withSupportSpan('support.attachmentDownload', { op: 'attachmentDownload' }, async () => {
-      const result = await this.store.readAttachment({
-        userId: input.userId,
-        attachmentId: input.attachmentId,
-        asOperator: input.asOperator === true,
-      });
-      if (result.status === 'refuse') throw ticketNotFound();
-      const meta = result.attachment;
-      if (meta.scanState === 'blocked') throw scanRefused();
-      if (meta.scanState !== 'clean') {
-        throw new SupportError('the attachment has not been scanned yet', 'support.attachment_scan_unknown');
-      }
-      const desk = await this.attachmentDesk();
-      const missing = missingAttachmentKey(desk);
-      if (missing) throw new SupportError('attachments are not configured', 'support.attachments_unconfigured', missing);
-      const object = await desk.store!.get(meta.storeKey);
-      if (!object) throw ticketNotFound();
-      return {
-        id: meta.id,
-        contentType: SUPPORT_ATTACHMENT_DOWNLOAD_TYPE,
-        disposition: 'attachment',
-        byteLength: object.bytes.byteLength,
-        bodyBase64: Buffer.from(object.bytes).toString('base64'),
-      };
-    });
-  }
-
-  private async attachmentDesk(): Promise<AttachmentDesk & { maxCount: number | null }> {
-    const limits = await this.attachmentSettings.get();
-    return {
-      store: this.attachments.store,
-      scanner: this.attachments.scanner,
-      maxBytes: this.attachments.maxBytes ?? limits.maxBytes,
-      allowedTypes: this.attachments.allowedTypes ?? limits.allowedTypes,
-      maxCount: this.attachments.maxCount ?? limits.maxCount,
-    };
-  }
-
-  async attachmentLimits(): Promise<SupportAttachmentLimits> {
-    const desk = await this.attachmentDesk();
-    const limits = await this.attachmentSettings.get();
-    return {
-      maxBytes: desk.maxBytes,
-      allowedTypes: desk.allowedTypes === null ? null : [...desk.allowedTypes],
-      maxCount: desk.maxCount,
-      missing: (missingAttachmentKey(desk) ??
-        (desk.maxCount == null ? ATTACHMENT_MAX_COUNT_KEY : null)) as SupportAttachmentLimits['missing'],
-      revision: limits.revision,
-      updatedAt: limits.updatedAt,
-    };
-  }
-
-  async attachmentStatus(): Promise<SupportAttachmentStatus> {
-    const limits = await this.attachmentLimits();
-    const desk = await this.attachmentDesk();
-    const set: Record<SupportAttachmentKey, boolean> = {
-      'support.attachment_store': desk.store != null,
-      'support.malware_scanner': desk.scanner != null,
-      'support.attachment_max_bytes': limits.maxBytes !== null,
-      'support.attachment_allowed_types': limits.allowedTypes !== null,
-      'support.attachment_max_count': limits.maxCount !== null,
-    };
-    return { pieces: SUPPORT_ATTACHMENT_KEYS.map((key) => ({ key, set: set[key] })), limits };
-  }
-
-  async listAttachments(input: { userId: string; ticketId: string; asOperator?: boolean; limit?: number }): Promise<AttachmentMeta[]> {
-    return withSupportSpan('support.ticketAttachments', { op: 'ticketAttachments', ticketId: input.ticketId }, async () => {
-      const limit = assertListAttachmentsLimit(input.limit);
-      await this.getTicket({ userId: input.userId, ticketId: input.ticketId, asOperator: input.asOperator });
-      return this.store.listAttachmentsFor(input.ticketId, limit);
-    });
-  }
-
-  async kbFeedback(input: {
-    userId: string;
-    id: string;
-    helpful: boolean;
-    clientRequestId: string;
-    viewer?: SupportKbViewer;
-    comment?: string;
-    openRequest?: boolean;
-  }): Promise<KbFeedbackVote> {
-    return this.recordFeedback({ ...input, rate: this.feedbackRate() });
-  }
-
-  private feedbackRate(): { limit: number; windowSeconds: number } | 'unset' {
-    const limit = this.kbDesk.feedbackRateLimit;
-    const windowSeconds = this.kbDesk.feedbackRateWindowSeconds;
-    return limit != null && windowSeconds != null ? { limit, windowSeconds } : 'unset';
-  }
-
-  async kbNeedsSignIn(id: string, viewer: SupportKbViewer): Promise<boolean> {
-    const article = await this.store.getPublishedKb(id);
-    return article?.audience === 'signed_in' && !kbAudienceVisibleTo(article.audience, viewer);
-  }
-
-  async kbSearchClick(input: {
-    articleId: string;
-    query: string;
-    clientRequestId: string;
-    viewer?: SupportKbViewer;
-  }): Promise<{ recorded: boolean }> {
-    this.requireClientRequestId(input.clientRequestId);
-    const q = input.query.trim();
-    if (
-      q.length === 0 ||
-      q.length > SEARCH_QUERY_CONTRACT_MAX ||
-      (this.kbDesk.searchQueryMax != null && q.length > this.kbDesk.searchQueryMax)
-    ) {
-      throw new SupportError('search query is longer than the maximum', SUPPORT_SEARCH_QUERY_TOO_LONG);
-    }
-    if (await this.store.hasSearchClick(input.clientRequestId)) return { recorded: true };
-    const viewer = input.viewer ?? ANONYMOUS_KB_VIEWER;
-    const article = await this.store.getPublishedKb(input.articleId);
-    if (!article || !kbAudienceVisibleTo(article.audience, viewer)) return { recorded: false };
-    await this.store.recordSearchClick({
-      query: q,
-      articleId: input.articleId,
-      clientRequestId: input.clientRequestId,
-      at: this.now().toISOString(),
-    });
-    return { recorded: true };
-  }
-
-  private async recordFeedback(input: {
-    userId: string;
-    id: string;
-    helpful: boolean;
-    clientRequestId: string;
-    viewer?: SupportKbViewer;
-    comment?: string;
-    openRequest?: boolean;
-    rate?: { limit: number; windowSeconds: number } | 'unset';
-  }): Promise<KbFeedbackVote> {
-    return withSupportSpan('support.kbFeedback', { op: 'kbFeedback' }, async () => {
-      this.requireClientRequestId(input.clientRequestId);
-      if (input.rate === 'unset') throw new SupportError('the feedback rate limit is not set', SUPPORT_FEEDBACK_RATE_LIMIT_UNSET);
-      const comment = input.comment?.trim() ?? '';
-      if (comment.length > FEEDBACK_COMMENT_MAX) {
-        throw new SupportError('feedback comment is too long', 'support.feedback_comment_too_long');
-      }
-      if (comment) refuseCommentSecret(comment);
-      const article = await this.store.getPublishedKb(input.id);
-      if (article && !kbAudienceVisibleTo(article.audience, input.viewer ?? ANONYMOUS_KB_VIEWER)) {
-        throw new SupportError('article is not published', 'support.kb.not_published');
-      }
-      const result = await this.store.recordKbFeedback({
-        userId: input.userId,
-        articleId: input.id,
-        helpful: input.helpful,
-        clientRequestId: input.clientRequestId,
-        comment: comment || null,
-        openRequest: input.openRequest === true,
-        ...(input.rate !== undefined ? { rate: input.rate } : {}),
-        now: this.now().toISOString(),
-      });
-      if (result.status === 'refuse') {
-        if (result.reason === 'rate_unset') throw new SupportError('the feedback rate limit is not set', SUPPORT_FEEDBACK_RATE_LIMIT_UNSET);
-        if (result.reason === 'rate_exceeded') throw new SupportError('the feedback rate limit is reached', SUPPORT_FEEDBACK_RATE_EXCEEDED);
-        if (result.reason === 'request_invalid') {
-          throw new SupportError('an article request needs an unhelpful vote and a comment', SUPPORT_FEEDBACK_REQUEST_INVALID);
-        }
-        throw new SupportError('article is not published', 'support.kb.not_published');
-      }
-      return result.vote;
-    });
-  }
-
-  async kbRelated(input: { id: string; viewer?: SupportKbViewer }): Promise<SupportKbArticle[]> {
-    return withSupportSpan('support.kbRelated', { op: 'kbRelated' }, async () => {
-      const catalog = this.visibleKb(await this.store.listPublishedKb(), input.viewer ?? ANONYMOUS_KB_VIEWER);
-      return relatedPublished(input.id, catalog);
     });
   }
 

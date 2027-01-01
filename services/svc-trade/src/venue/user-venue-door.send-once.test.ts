@@ -133,7 +133,7 @@ describe('UserVenueDoor sends a signed action once', () => {
     }) as UserVenue;
   }
 
-  function door(store: InMemoryPreparedActionStore, plant = false): UserVenueDoor {
+  function door(store: InMemoryPreparedActionStore, plant = false, cameBackAt: Date | null = null): UserVenueDoor {
     const d = new UserVenueDoor({
       connect: () => counted() as never,
       appEnv: 'test',
@@ -145,6 +145,7 @@ describe('UserVenueDoor sends a signed action once', () => {
       ordersPageMax: 50,
       slippageCapBps: null,
       closeSlippageBps: 1000,
+      cameBackAt,
     });
     if (!plant) return d;
     const submit = d.submit.bind(d);
@@ -267,6 +268,40 @@ describe('UserVenueDoor sends a signed action once', () => {
     } finally {
       mode = 'ok';
     }
+  });
+
+  it('a database that came back without the last orders asks the exchange before it sends one again (project-state#6129)', async () => {
+    mode = 'ok';
+    const ordered = async (name: string, store: InMemoryPreparedActionStore, cameBackAt: Date | null, price = a('30000')) => {
+      const d = door(store, false, cameBackAt);
+      const intent = { ...buy(), price };
+      const { actionKey, prepared } = await d.prepare(principal, { owner, signer, intent, idempotencyKey: name });
+      const signature = await sign(prepared);
+      return { again: () => d.submit(principal, actionKey, signature), cloid: prepared.venueClientOrderId! };
+    };
+    const back = new Date(TEST_NOW_MS - 60_000);
+    const first = await ordered('bot-6129:back', new InMemoryPreparedActionStore(), null);
+    const sent = await first.again();
+    expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+
+    const forgotten = await ordered('bot-6129:back', new InMemoryPreparedActionStore(), back);
+    expect(forgotten.cloid).toBe(first.cloid);
+    const before = wire.length;
+    mode = 'down';
+    expect((await forgotten.again()).outcome).toEqual({ definite: false, reason: 'connection_lost' });
+    mode = 'ok';
+    const answer = await forgotten.again();
+    expect(answer.outcome).toMatchObject({ definite: true, accepted: true, order: { venueClientOrderId: first.cloid } });
+    expect(wire).toHaveLength(before);
+
+    const fresh = await ordered('bot-6129:fresh', new InMemoryPreparedActionStore(), back);
+    expect((await fresh.again()).outcome).toMatchObject({ definite: true, accepted: true });
+    expect(wire).toHaveLength(before + 1);
+
+    // Planted: the same without knowing that it came back.
+    const planted = await ordered('bot-6129:back', new InMemoryPreparedActionStore(), null);
+    await planted.again();
+    expect(wire).toHaveLength(before + 2);
   });
 
   type Step = { kind: 'submit'; mode: Mode } | { kind: 'restart' } | { kind: 'read' };
@@ -579,7 +614,7 @@ describe('30s send-claim races against the real practice exchange (project-state
     const feePrep = await door.prepare(principal, {
       owner,
       signer,
-      intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+      intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
       actionKey: `builder-fee:${owner}:claim-race`,
     });
     expect((await door.submit(principal, feePrep.actionKey, await sign(feePrep.prepared))).outcome).toMatchObject({ accepted: true });

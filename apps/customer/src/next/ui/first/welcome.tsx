@@ -3,6 +3,8 @@ import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { offeredOf } from '../../base/first-look.ts';
 import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
 import { later, Waits } from '../columns/later.tsx';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
+import { useWhy } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
 import { What } from './what.tsx';
@@ -223,14 +225,18 @@ export function Balance({ children }: { children?: ReactNode }) {
   const plug = usePlug(),
     account = useKnown(plug.account),
     who = useKnown(plug.who);
+  const shut = useShut(plug),
+    why = useWhy('Your balance', plug.account, plug.holdings);
   return (
     <div className="ft-first ft-balance">
       <div className="ft-row">
         <h2>Your money</h2>
         {children}
       </div>
-      <strong>{account?.everything !== undefined ? cash(account.everything) : 'Loading balance…'}</strong>
-      {who?.next?.wallet ? (
+      <strong>{account?.everything !== undefined ? cash(account.everything) : shut ? '–' : (why ?? 'Loading balance…')}</strong>
+      {shut ? (
+        <ShutWallet next={shut} />
+      ) : who?.next?.wallet ? (
         <div className="ft-row">
           <small>{who.next.words}</small>
           <button type="button" className="press quiet" onClick={() => void who.next?.start()}>
@@ -238,7 +244,7 @@ export function Balance({ children }: { children?: ReactNode }) {
           </button>
         </div>
       ) : (
-        <small>We provide simulated funds for trading at market prices. You can’t withdraw them.</small>
+        <small>We provide simulated funds for trading at market prices. They can’t leave INTAFACED.</small>
       )}
     </div>
   );

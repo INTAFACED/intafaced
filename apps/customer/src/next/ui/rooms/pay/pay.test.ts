@@ -75,6 +75,11 @@ describe('what a frozen account says', () => {
       'Nothing was sent, and it never goes by itself. Once your account is open you can pay it now, or leave it.',
     );
     expect(meansOf(pays({ state: 'never left', final: true, may: [] }))).toBe('Nothing was sent, and it can’t go any more.');
+    // What was kept for it: they read that it becomes theirs again, and while they leave it nobody says that it can still be paid.
+    expect(meansOf(pays({ setAside: true }))).toContain('or leave it. If you leave it, the $5 is yours to spend again.');
+    expect(meansOf(pays({ state: 'stopping', settles: 2, may: [] }))).toBe(
+      'Usually settled within 2 minutes. Once the network confirms it, the $5 is yours to spend again.',
+    );
     // What somebody asked them for says it too, on the side that pays.
     const ask = pays({ kind: 'ask', way: 'in', state: 'asked', may: ['yes', 'no'] });
     expect(saysOf(ask).under).toContain(KEPT);
@@ -153,7 +158,8 @@ describe('the line of the Pay room', () => {
   });
   it('knows an account at a bank when it sees one, and pays nobody with it', () => {
     for (const account of ['UK 00-00-00 00000001', 'US 021000021 12345', 'ID 014 1234567890'])
-      expect(meant(account)).toEqual({ is: 'bank' });
+      expect(meant(account)).toMatchObject({ is: 'bank' });
+    expect(meant('UK 00-00-00 00000001')).toMatchObject({ text: 'Account: 00000001\nBank code: 000000' });
     for (const half of ['GB00 0000', 'US 021000021', 'US 121000358', 'ID 014', 'DE89 3704 0044']) expect(meant(half).is).toBe('unknown');
     expect(meant('id 40')).toMatchObject({ is: 'people', asked: { names: ['id'], amount: '40' } });
   });
@@ -166,6 +172,16 @@ describe('the line of the Pay room', () => {
       ['Recipient', 'test@bank'],
     ]);
     expect(meant('m\u0430ya 40').is).toBe('unknown');
+    const bill = { ways: [], scheme: 'PayNow', currency: 'SGD', name: null, recipient: '200012345K', amount: '45.50', bill: 'T-17' };
+    expect(codeSays({ ...bill, charge: { percent: '10' }, until: '2027-01-02' })).toEqual([
+      ['Amount', 'SGD 45.50'],
+      ['Shop adds', '10%'],
+      ['Recipient', '200012345K'],
+      ['Bill', 'T-17'],
+      ['Pay by', 'Sat 2 Jan'],
+    ]);
+    expect(codeSays({ ...bill, charge: { fixed: '2.50' } })).toContainEqual(['Shop adds', 'SGD 2.50']);
+    expect(codeSays({ ...bill, asksTip: true })).toContainEqual(['Tip', 'You choose']);
   });
   it('opens nothing for the bill of another site, and takes no amount it can’t read whole', () => {
     expect(meant('https://elsewhere.example/my/pay/bill/6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11').is).toBe('unknown');

@@ -623,6 +623,9 @@
   gap: 14px;
   padding: 14px;
 }
+.glass .py-scan span {
+  display: none;
+}
 .ph .py-line {
   height: 52px;
   & input {
@@ -631,6 +634,18 @@
   & > button {
     width: 42px;
     height: 42px;
+  }
+  /* The word that the shop's own screen says. */
+  & > .py-scan {
+    width: auto;
+    height: 44px;
+    padding: 0 12px;
+    grid-auto-flow: column;
+    gap: 7px;
+    color: var(--w1);
+    font-size: 13.5px;
+    font-weight: 560;
+    background: rgba(var(--t3), 0.1);
   }
 }
 .ph .py-people {

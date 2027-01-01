@@ -49,7 +49,7 @@ export default {
       has: [
         {
           steps: [
-            'Open Pay and scan the QRIS code at the till, or press **Pay a shop in Indonesia**.',
+            'Open Pay, press **Scan** and point it at the QRIS code at the till, or paste the code.',
             'Read the price in rupiah and dollars, with any charge or tip. At most 2% of it is ours, nothing on your first $300 a month if you trade here.',
             'Hold the button. The dollars leave Spending and the shop gets rupiah.',
           ],

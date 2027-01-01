@@ -257,6 +257,27 @@ describe('an account that agreed to nothing yet', () => {
     expect(await tab.review(FIRST[1]![1])).toMatchObject({ draft: FIRST[1]![1] });
   });
 
+  // Catches: a coin sold at the fee of a trade in its review, and a yes that names one of our three fees and agrees to another.
+  it('names the fee of a sale in its review, and all of them before the one yes', async () => {
+    const { x, tab } = await newcomer(true);
+    Object.assign(x.state, { ourOther: { saleFeeBps: '9', waitingFeeBps: '0.6', mostFeeBps: '9' }, feeAgreed: '9' });
+    const coin: Draft = { do: 'close', market: 'SOL-USDC', share: '0.5', kind: 'limit', price: '101' };
+    const own = async () => {
+      const review = await tab.review(coin);
+      if ('refused' in review) throw new Error(review.words);
+      return [review.preview.feeParts!.platform, review.preview.value!].map(Number) as [number, number];
+    };
+    const [full, worth] = await own();
+    expect(full).toBeCloseTo(worth * 0.0009, 6);
+    // Who agreed to less sells at that, and is asked for the rest before the next trade of their own.
+    x.state.feeAgreed = '1';
+    expect((await own())[0]).toBeCloseTo(worth * 0.0001, 6);
+    expect(await tab.review(FIRST[1]![1])).toMatchObject({
+      refused: 'next.fee_not_allowed',
+      words: expect.stringContaining('takes 0.01% of each order, 0.006% if it is post only and 0.09% when you sell a coin, on top of'),
+    });
+  });
+
   it('asks for no fee where there is none: a coin that is bought, a stop that is taken away, another leverage', async () => {
     const { x, tab } = await newcomer(false);
     const none: Draft[] = [

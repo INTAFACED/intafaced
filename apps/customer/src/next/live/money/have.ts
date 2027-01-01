@@ -3,6 +3,7 @@
  * that trade by themselves, and what is on its way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { centsDown } from '../../base/cents.ts';
 import { lacks } from '../../base/total';
 import { dayDate } from '../../../shared/time';
 import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
@@ -102,8 +103,10 @@ export interface Between {
 }
 export interface Seen {
   readonly address: string;
-  /** Who keeps the trading account, by name. Null: the exchange hasn't said it yet. */
+  /** Who keeps the trading account, by name. Empty: the practice exchange, which is no name to a person. Null: the exchange hasn't said it yet. */
   readonly exchange: string | null;
+  /** Money leaves that account, and only with a signature of their own wallet. */
+  readonly yours?: boolean | undefined;
   readonly trading: Answer<Trading>;
   readonly wallet: readonly Network[];
   /** Null: there is no such account. */
@@ -165,7 +168,7 @@ const NAMES: Record<Where, string> = {
   spending: 'Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Wallet for orders',
 };
 
@@ -318,6 +321,7 @@ export function haveOf(seen: Seen, now: number): Have {
       ...(on ? { on } : {}),
       ...(because?.length ? { because } : {}),
       ...(day ? { day } : {}),
+      ...(where === 'trading' && seen.yours ? { yours: true as const } : {}),
       ...aside(where),
     });
   };
@@ -340,6 +344,23 @@ export function haveOf(seen: Seen, now: number): Have {
       ...(own.lent ?? []),
       ...(own.owes ?? []).map((one) => ({ ...one, amount: str(sub(ZERO, dec(one.amount) ?? ZERO)) })),
     ]);
+    if (owed !== ZERO) {
+      const loan = { borrowed: { amount: str(owed), cents: str(sub(ZERO, centsDown(sub(ZERO, owed)))) } };
+      const at = holdings.findIndex((one) => one.where === 'trading' && one.asset === 'USDC' && !one.onItsWay);
+      // As much borrowed as lies there comes to nothing, and is still both dollars and a debt.
+      if (at < 0)
+        holdings.push({
+          asset: 'USDC',
+          name: seen.name('USDC'),
+          amount: '0',
+          price: '1',
+          value: '0',
+          change24h: seen.change('USDC', 'trading'),
+          where: 'trading',
+          ...loan,
+        });
+      else holdings[at] = { ...holdings[at]!, ...loan };
+    }
     if (own.separate === null) gap('dex-equity', 'trading', 'Your separate futures balances couldn’t be valued');
     // A coin without a price is missing from the sum by name. A debt without one would make the sum larger than what they have.
     incomplete = own.separate === null || [...separate, ...(own.owes ?? [])].some((one) => seen.price(one.asset, 'trading') === null);
@@ -557,14 +578,22 @@ export function haveOf(seen: Seen, now: number): Have {
       const value = total(lies('ideas', [{ asset: 'USDC', amount: own.worth, sure: true }]));
       const stuck: Stuck = {
         why: 'other',
-        words: 'Your ideas trade with it. It comes back on their own page',
+        words: 'Your ideas and copies trade with it. It comes back on their own pages',
         amount: str(value),
         until: null,
       };
       if (value !== ZERO) place('ideas', keeper, null, value, [stuck], late ? 'old' : 'known', at);
     } else {
       if (seen.ideas.missing === 'unread')
-        gap('ideas', 'ideas', 'What your ideas trade with couldn’t be read', 'USDC', null, undefined, noneBefore(seen.ideas.why));
+        gap(
+          'ideas',
+          'ideas',
+          'What your ideas and copies trade with couldn’t be read',
+          'USDC',
+          null,
+          undefined,
+          noneBefore(seen.ideas.why),
+        );
       place('ideas', keeper, null, ZERO, [], 'unknown', now);
     }
   }

@@ -12,9 +12,19 @@ import { abs, add, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { noLess, usd as written } from '../../base/cents.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { stopAway } from '../../base/offer.ts';
+import { nearId } from '../../base/one-line.ts';
 import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { usualStop } from '../../base/usual-stop.ts';
-import { maxRealLossForPosition, unprotectedLine, offeredStop, standsAlone, worstDayEnds } from '../../base/worst-day.ts';
+import { NEAR_LIQUIDATION_AGAIN } from '@intafaced/contracts/no-stop-gate';
+import {
+  maxRealLossForPosition,
+  nearSteps,
+  nearLiquidationLine,
+  unprotectedLine,
+  offeredStop,
+  standsAlone,
+  worstDayEnds,
+} from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
 import type { Facts, Line, LineFigure, LinePress } from '../../plug/lines.ts';
 
@@ -56,6 +66,8 @@ interface UnprotectedCandidate {
   readonly stake: Dec;
   readonly market: MarketId;
   readonly line: Line;
+  /** The same trade near its liquidation. Null: it isn't, or what it could lose isn't known. */
+  readonly near?: Line | null;
 }
 
 function findMatchingDanger(dangers: readonly Danger[] | null, market: MarketId): Danger | null {
@@ -79,6 +91,8 @@ function fixForPosition(
   worstDay: import('../../plug/lines.ts').WorstDayMove | null,
 ): LinePress {
   if (cover.is === 'fired') return { open: 'desk', market: pos.market };
+  // They chose the price already: what is missing is that the exchange holds it.
+  if (cover.is === 'unsure' && cover.why === 'server') return { do: 'protect', market: pos.market, stop: cover.at, target: 'keep' };
   const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
   const tested = walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market ? walk.fix : null;
   const jointStop = walk?.stops?.[pos.market] ?? facts.stops?.[pos.market] ?? walk?.named?.[pos.market] ?? null;
@@ -262,7 +276,7 @@ function positionCandidate(
     bareSize,
     mark: own?.mark ?? pos.mark,
     // It stands, so nobody says that there is none.
-    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? 'unsure-stop' : kindTag,
+    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? (cover.why === 'server' ? 'server-stop' : 'unsure-stop') : kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,
@@ -290,21 +304,41 @@ function positionCandidate(
   }
 
   const figureName = estimate.source === 'worst-day' ? 'worst_day_cost' : 'ten_pct_move_cost';
+  const line: Line = {
+    id: `leave:${pos.market}:${kindTag}`,
+    moment: 'leave',
+    urgency: 'unprotected',
+    words: estimate.words,
+    button,
+    press,
+    stake: estimate.cost,
+    until: null,
+    figures: [{ name: figureName, amount: estimate.cost, unit: 'USDC' }],
+    market: pos.market,
+  };
+  const near =
+    (kindTag === 'no-stop' && cover.is === 'none') || kindTag === 'late-stop'
+      ? nearLiquidationLine({
+          coin,
+          side: pos.side,
+          bareSize,
+          mark: own?.mark ?? pos.mark,
+          maxLoss,
+          late: kindTag === 'late-stop',
+          room: pos.room,
+        })
+      : null;
   return {
     rank: 0,
     stake: estimate.cost,
     market: pos.market,
-    line: {
-      id: `leave:${pos.market}:${kindTag}`,
-      moment: 'leave',
-      urgency: 'unprotected',
-      words: estimate.words,
-      button,
-      press,
-      stake: estimate.cost,
-      until: null,
-      figures: [{ name: figureName, amount: estimate.cost, unit: 'USDC' }],
-      market: pos.market,
+    line,
+    near: near && {
+      ...line,
+      id: nearId(line.id, near.step),
+      words: near.words,
+      stake: near.cost,
+      figures: [{ name: 'liquidation_cost', amount: near.cost, unit: 'USDC' }],
     },
   };
 }
@@ -332,6 +366,69 @@ function waitingEntryStake(orders: readonly Order[], facts: Facts, rateAt: (orde
   return sign(total) > 0 ? total : null;
 }
 
+interface Told {
+  /** The worst first. */
+  readonly trades: readonly UnprotectedCandidate[];
+  readonly quiet: ReadonlySet<MarketId>;
+  readonly stillRead: ReadonlySet<MarketId>;
+}
+
+/** What is to be said about each open trade that lacks a part of its protection. */
+function toldOf(facts: Facts, positions: readonly Position[]): Told {
+  const dangers = val(facts.dangers);
+  const markets = val(facts.markets);
+  const account = val(facts.account);
+  const usual = val(facts.usualStop);
+  const shared = behindEach(account, positions);
+  const candidates: UnprotectedCandidate[] = [];
+  const quiet = new Set<MarketId>();
+  const stillRead = new Set<MarketId>();
+  for (const pos of positions) {
+    const behind = account && worthBehind(account, pos.market);
+    const candidate = positionCandidate(
+      pos,
+      facts,
+      dangers,
+      markets,
+      behind,
+      rateOf(account, pos),
+      shared[pos.market] ?? null,
+      usual,
+      quiet,
+      stillRead,
+    );
+    if (candidate) candidates.push(candidate);
+  }
+  candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
+  return { trades: candidates, quiet, stillRead };
+}
+
+/**
+ * Every trade that lacks a part of its protection, in the order `leave` names them: whoever puts the first one off hears of the next. `near` is what
+ * is said about the same trade once it comes near its liquidation all the same.
+ */
+export function leaveEach(facts: Facts): readonly Pick<UnprotectedCandidate, 'line' | 'near'>[] {
+  const positions = facts.mode === 'watching' ? null : val(facts.positions);
+  return positions ? toldOf(facts, positions).trades : [];
+}
+
+/**
+ * What is put away together with a sentence about one trade: every step toward liquidation it is past already, so that Later at 4% isn't answered
+ * with "under 5%". The steps it hasn't reached yet stay open.
+ */
+export function nearPast(id: string, room: Dec | null): readonly string[] {
+  const first = /^(leave:.+:(?:no|late)-stop)(?::near-[\d.]+)?$/.exec(id)?.[1];
+  return first && room !== null && isDec(room)
+    ? nearSteps()
+        .filter((step) => cmp(room, step) < 0)
+        .map((step) => nearId(first, step))
+    : [];
+}
+
+/** The steps of a trade that stay put away: until it is well away from liquidation, and as long as nobody knows how far it is. */
+export const nearKept = (line: Line, room: Dec | null): readonly string[] =>
+  room !== null && isDec(room) && cmp(room, NEAR_LIQUIDATION_AGAIN) >= 0 ? [] : nearSteps().map((step) => nearId(line.id, step));
+
 /**
  * Pure speaker for "Before you go" (`leave`).
  * Speaks at any hour when an open trade is unprotected or the walk-away judge flags an issue; silent when calm.
@@ -340,11 +437,8 @@ export function leave(facts: Facts): Line | null {
   if (facts.mode === 'watching') return null;
 
   const positions = val(facts.positions);
-  const dangers = val(facts.dangers);
   const markets = val(facts.markets);
   const account = val(facts.account);
-  const usual = val(facts.usualStop);
-  const shared = behindEach(account, positions ?? []);
 
   // If positions failed to load while the person is explicitly leaving, say so honestly instead of staying falsely quiet.
   if (positions === null) {
@@ -365,30 +459,8 @@ export function leave(facts: Facts): Line | null {
   }
 
   // Evaluate every open position for missing, partial, late, fired, or unreadable stops.
-  const candidates: UnprotectedCandidate[] = [];
-  const quietBareMarkets = new Set<MarketId>();
-  const stillRead = new Set<MarketId>();
-  for (const pos of positions) {
-    const behind = account && worthBehind(account, pos.market);
-    const candidate = positionCandidate(
-      pos,
-      facts,
-      dangers,
-      markets,
-      behind,
-      rateOf(account, pos),
-      shared[pos.market] ?? null,
-      usual,
-      quietBareMarkets,
-      stillRead,
-    );
-    if (candidate) candidates.push(candidate);
-  }
-
-  if (candidates.length > 0) {
-    candidates.sort((a, b) => a.rank - b.rank || cmp(b.stake, a.stake) || (a.market < b.market ? -1 : a.market > b.market ? 1 : 0));
-    return candidates[0]!.line;
-  }
+  const { trades, quiet: quietBareMarkets, stillRead } = toldOf(facts, positions);
+  if (trades[0]) return trades[0].line;
   if (stillRead.size > 0) return null;
 
   // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.

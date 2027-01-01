@@ -295,6 +295,27 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     expect(await waits()).toHaveLength(2);
   });
 
+  // Catches: a practice account that began as a copy of another one, whose waiting orders nobody signed here, filling in the pause; and an order of
+  // theirs at a real exchange that was placed somewhere else and goes with it.
+  it.each(['practice', 'outside'])(
+    'takes back what came with a copied account, and nothing that was placed elsewhere (%s)',
+    async (kind) => {
+      allow();
+      await trading();
+      await kit.onVenue(ethPerp('copy:entry', { amount: a('0.3'), price: a('1900') }));
+      const trigger = { price: a('3900'), role: 'take_profit', source: 'mark' } as const;
+      await kit.onVenue(ethPerp('copy:target', { side: 'sell', amount: a('1'), price: a('3800'), reduceOnly: true, trigger }));
+      if (kind === 'practice') await practice();
+      await later();
+      await later(1000);
+      expect(await waits()).toHaveLength(4);
+      holds = [{ userId: kit.principal.userId, owner: kit.owner, until: new Date(kit.clock + 3_600_000) }];
+      await later();
+      const stays = [...STAYS, 'sell 1 at 3900'];
+      expect(await waits()).toEqual(kind === 'practice' ? stays : ['buy 0.3 at 1900', ...stays]);
+    },
+  );
+
   // Catches: a limit that a waiting order gets past while nobody looks, a way out that goes with it, and a loss that is forgotten once it got smaller.
   it('cancels what waits to open something once the limit is reached, and nothing that gets them out', async () => {
     allow();
@@ -367,6 +388,25 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     await later();
     expect([kit.sends - before, await waits()]).toEqual([3, []]);
     expect(await door.storedByPrefix(kit.principal, 'own-rule-cancel:')).toHaveLength(1);
+  });
+
+  // Catches: the twentieth order of somebody that waits for nineteen answers, a stop taken with them, and an order that stays because its batch got lost.
+  it("takes all of somebody's waiting orders back in one action, also after a lost answer", async () => {
+    allow();
+    await trading();
+    for (const n of [1, 2, 3]) await place(`order:watch:more-${n}`, { price: a(String(1900 + n)) });
+    holds = [{ userId: kit.principal.userId, owner: kit.owner, until: new Date(kit.clock + 3_600_000) }];
+    const before = kit.sends;
+    await later();
+    expect([kit.sends - before, await waits()]).toEqual([1, STAYS]);
+    for (const n of [4, 5]) await place(`order:watch:more-${n}`, { price: a(String(1900 + n)) });
+    kit.wire = 'never arrives';
+    await later();
+    kit.wire = 'through';
+    await later();
+    await later();
+    expect(await waits()).toEqual(STAYS);
+    expect(await door.storedByPrefix(kit.principal, 'own-rule-cancels:')).toHaveLength(2);
   });
 
   // Catches: an order that still waits after every cancel was refused, and a person away who never hears of it. Or hears it every minute.

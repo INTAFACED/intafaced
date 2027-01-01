@@ -63,6 +63,14 @@ export interface VenueTrigger {
   readonly trail?: VenueTrail | null;
 }
 
+/** What tells one stop that follows the price from another, where the venue gives them no name of ours. */
+export interface TrailingStopAsked {
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly amount: Amount;
+  readonly trail: VenueTrail;
+}
+
 export type VenueSelfTradeMode = 'cancel_resting' | 'cancel_new' | 'cancel_both';
 
 export type VenueOrderOrigin = 'user' | 'stop' | 'take_profit' | 'liquidation' | 'adl';
@@ -305,6 +313,20 @@ export interface SpotPerpsTransferIntent {
   readonly moveKey: string;
 }
 
+/**
+ * Everything the exchange owes this address for fees of ours that others paid there, in one payment into its own account. The exchange
+ * decides the amount when it gets this, so a second one finds nothing left and pays nothing twice.
+ */
+export interface ClaimRewardsIntent {
+  readonly kind: 'claim_rewards';
+}
+
+/** Names who brought this account to the exchange. It can be done once and never changed, so nothing of ours sends it without the person's own yes. */
+export interface SetReferrerIntent {
+  readonly kind: 'set_referrer';
+  readonly code: string;
+}
+
 export interface SetAccountModeIntent {
   readonly kind: 'set_account_mode';
   readonly mode: VenueAccountMode;
@@ -424,6 +446,8 @@ export type VenueIntent =
   | WithdrawIntent
   | UsdSendIntent
   | ApproveBuilderFeeIntent
+  | ClaimRewardsIntent
+  | SetReferrerIntent
   | ApproveAgentIntent
   | RevokeAgentIntent
   | CreateSubAccountIntent
@@ -446,6 +470,8 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
   'withdraw',
   'usd_send',
   'approve_builder_fee',
+  'claim_rewards',
+  'set_referrer',
   'approve_agent',
   'revoke_agent',
   'create_sub_account',
@@ -464,6 +490,8 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
 
 export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
   'usd_send',
+  'claim_rewards',
+  'set_referrer',
   'create_sub_account',
   'sub_account_transfer',
   'move_position',
@@ -565,6 +593,8 @@ export type VenueRefusalCode =
   /** Ours, never a venue's: our own service stopped the action, so nothing reached the venue. */
   | 'never_sent'
   | 'test_venue_outside_test'
+  /** Ours, never a venue's: no release of the founders covers this, so nothing was signed or sent. The detail says which part is missing. */
+  | 'real_money_locked'
   | 'invalid_client_order_key'
   | 'nonce_rejected'
   | 'agent_removal_pending'
@@ -637,6 +667,14 @@ export interface VenueBuilderAccountMode {
   readonly builder: string;
   readonly mode: MaybeKnown<string>;
   readonly required: MaybeKnown<string>;
+}
+
+export interface UserVenueReferral {
+  /** Who brought this account there, for good. Null: nobody was named yet. */
+  readonly referredBy: { readonly address: string; readonly code: string } | null;
+  /** What the exchange takes off its own fees for an account that names somebody, and what it pays that one of them. Shares of one. */
+  readonly takesOff: Amount;
+  readonly pays: Amount;
 }
 
 export interface UserVenueBuilderClaim {
@@ -865,9 +903,10 @@ export interface UserVenueAccountSummary {
   readonly freeOn?: readonly { readonly dex: string; readonly free: Amount | null }[];
   /**
    * Markets where the venue holds more for a new order than the figures above say, or less where that is below zero: those with an open
-   * trade and own orders that rest against it. Null: it isn't known. A market that isn't named has nothing apart.
+   * trade and own orders that rest against it. Null: it isn't known. A market that isn't named has nothing apart. `side`: only for a new order
+   * on that side, beside what an entry without one says.
    */
-  readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null }[];
+  readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null; readonly side?: 'buy' | 'sell' }[];
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
@@ -1183,6 +1222,26 @@ export interface UserVenueDepositRoute {
   readonly namesAccount?: true;
 }
 
+/**
+ * Money that goes in over Circle's CCTP and not by a plain transfer: `address` is Circle's contract on that network, and what arrives is the
+ * amount less `circle.fee`. A plain transfer to that address is lost, so this route always travels under a name of its own and never as a
+ * `UserVenueDepositRoute` somebody could take for the usual one.
+ */
+export interface UserVenueCircleRoute extends UserVenueDepositRoute {
+  readonly circle: CircleDepositWay;
+}
+
+export interface CircleDepositWay {
+  /** In the coin itself, as a decimal string. Circle keeps it out of the amount. */
+  readonly fee: string;
+  /** Circle's number for where it arrives, and the contract there that pays it into the account. */
+  readonly domain: number;
+  readonly forwarder: string;
+  /** What the coin's own contract calls itself in a signature. */
+  readonly tokenName: string;
+  readonly tokenVersion: string;
+}
+
 export interface UserVenueAssetRoute {
   readonly asset: string;
   readonly network: string | null;
@@ -1487,7 +1546,7 @@ export interface UserVenueFundingPayment {
   readonly amount: Amount;
   readonly asset: string;
   readonly periodAt: Date;
-  /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
+  /** Number of hourly funding settlements summed into this UTC-day row (`1..24`). Absent on a row of one hour that stands at its own hour. */
   readonly samples?: number;
 }
 
@@ -1833,6 +1892,16 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly movesTriggersInPlace?: boolean;
   /** External: The venue itself holds a stop that follows the price (`trigger.trail`). Read through `trailsStops`. */
   readonly trailsStops?: true;
+  /**
+   * External: such a stop goes out alone, without a client id and without our fee (Hyperliquid's `trailingStop` action). The venue names it by its
+   * own number only, and after a lost answer it is found by what it is (`trailingStopPlaced`).
+   */
+  readonly trailsStopsUnnamed?: true;
+  /**
+   * External: an entry carries one stop and one target, both for all of it, and the stop ends once that target has filled (Hyperliquid's `normalTpsl`).
+   * So an entry with several targets goes out as one entry for each, with a stop of its own: the exchange holds all of it, whatever happens to us.
+   */
+  readonly targetsByPart?: true;
   readonly replacedOrdersPostOnly?: boolean;
   readonly cancelsPerAction?: number;
   readonly scheduledCancel?: { readonly minLeadMs: number; readonly firesPerDay?: number };
@@ -2015,6 +2084,15 @@ export interface UserVenue {
   /** A look that costs less than `balances`, for a job that only has to know whether something moved. */
   balanceGlance?(account: UserVenueAccount): Promise<AsOf<UserVenueBalanceGlance>>;
   openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>>;
+  /**
+   * The stop that follows the price and was placed in this time, where the venue gives it no name of ours (`trailsStopsUnnamed`). One that still waits
+   * goes before one that ended. Null: the venue has none like it.
+   */
+  trailingStopPlaced?(
+    account: UserVenueAccount,
+    stop: TrailingStopAsked,
+    times: { readonly since: Date; readonly until: Date },
+  ): Promise<AsOf<UserVenueOrder | null>>;
   orderByClientId(account: UserVenueAccount, venueClientOrderId: string): Promise<AsOf<UserVenueOrder | null>>;
   /** `past`: with the trades that came along when a public account was copied (`COPIED`). Only what a person reads asks for them. */
   fills(
@@ -2054,6 +2132,7 @@ export interface UserVenue {
   scheduledCancel?(account: UserVenueAccount, signed?: SignedScheduledCancels): Promise<AsOf<UserVenueScheduledCancel>>;
   feeStatus?(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>>;
   builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>>;
+  referral?(account: UserVenueAccount): Promise<AsOf<UserVenueReferral>>;
   builderTotals?(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>>;
   builderClaims?(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>>;
   builderAccountMode?(builder: string): Promise<AsOf<VenueBuilderAccountMode>>;
@@ -2188,6 +2267,8 @@ export function assertBusinessKey(venueId: string, key: unknown, label: string):
   return trimmed;
 }
 
+export const REFERRAL_CODE_RE = /^[A-Za-z0-9]{1,20}$/;
+
 export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): void {
   const venueId = account.venueId;
   if (signer.role === 'owner' && signer.address.toLowerCase() !== account.owner.toLowerCase()) {
@@ -2261,6 +2342,9 @@ export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSign
       throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a margin change must be positive' });
     }
     assertBusinessKey(venueId, intent.changeKey, 'change key');
+  }
+  if (intent.kind === 'set_referrer' && !REFERRAL_CODE_RE.test(intent.code)) {
+    throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a referral code is 1 to 20 letters and digits' });
   }
   if (intent.kind === 'spot_perps_transfer') {
     if (intent.direction !== 'perps_to_spot' && intent.direction !== 'spot_to_perps') {
@@ -2370,6 +2454,20 @@ export function refuseTestVenueOutsideTest(
       detail: `${venue.displayName} is a TEST venue and is refused outside APP_ENV dev or test and the beta posture (APP_ENV: ${appEnv ?? 'unset'})`,
     });
   }
+}
+
+/** The other way round: real money is only ever reached from APP_ENV prod, and never beside the beta posture. */
+export function refuseRealVenueOutsideProd(
+  venue: UserVenueDescriptor,
+  appEnv: string | null | undefined,
+  betaPosture?: string | null,
+): void {
+  if (isTestVenue(venue) || (appEnv === 'prod' && (betaPosture ?? '').trim() === '')) return;
+  throw new VenueRefusalError({
+    venueId: venue.id,
+    code: 'real_money_locked',
+    detail: `${venue.displayName} holds real money and is refused outside APP_ENV prod (APP_ENV: ${appEnv ?? 'unset'})`,
+  });
 }
 
 /** The running practice exchange, distinct from any outside venue. */

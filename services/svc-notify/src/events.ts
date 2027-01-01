@@ -79,8 +79,9 @@ function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   return `notify.trade.urgent.${payload.danger}.title_${payload.side}`;
 }
 
-/** The page of one idea that trades by itself. `visitAt` in the app reads this address. */
-const ideaPage = (runId: string): string => `/lab?run=${runId}`;
+/** The page of one idea that trades by itself, or of a copied trader, which trades in every market (`*`). `visitAt` in the app reads these addresses. */
+const runPage = ({ runId, symbol }: { readonly runId: string; readonly symbol: string }): string =>
+  symbol === '*' ? `/follow?copy=${runId}` : `/lab?run=${runId}`;
 /** "Is being closed" only while a trade of it is. Where nobody could say, the message sends them to look. */
 function runEndedBodyKey({ reason, exposure }: PayloadOf<'strategyRunEnded'>): MessageKey {
   const body = `notify.trade.strategy_run.ended.body_${reason}` as const;
@@ -158,6 +159,9 @@ const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['chan
   password_changed: 'notify.identity.security.password_changed.title',
   new_device: 'notify.identity.security.new_device.title',
   api_key_revoked: 'notify.identity.security.api_key_revoked.title',
+  wallet_recovery_started: 'notify.identity.security.wallet_recovery_started.title',
+  wallet_recovery_stopped: 'notify.identity.security.wallet_recovery_stopped.title',
+  wallet_recovery_done: 'notify.identity.security.wallet_recovery_done.title',
 };
 
 type AgentActionKind = PayloadOf<'agentActionCompleted'>['kind'];
@@ -182,6 +186,11 @@ export interface SubscribeOptions {
 
 const UTC_MINUTE = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' });
 const utcMinute = (iso: string): string => `${UTC_MINUTE.format(new Date(iso))} UTC`;
+
+/** Where the owner sees what was asked for, with the button that stops it. Which of their accounts it is about the page finds itself: an address never travels. */
+const PROTECTED_PAGE = '/uc/account?kept=protect';
+/** The account isn't on that page any more, so the message itself says what to do. */
+const ELSEWHERE: ReadonlySet<string> = new Set(['owner_changed', 'unfollowed', 'left_out']);
 
 /** A person's own agent has a page; a built-in one is on the page of all agents. */
 const agentPage = (agentId: string): string => (z.guid().safeParse(agentId).success ? `/agents/${agentId}` : '/agents');
@@ -530,7 +539,13 @@ export async function subscribeNotificationEvents(
                 ? 'notify.identity.security.new_device.body'
                 : payload.change === 'api_key_revoked'
                   ? 'notify.identity.security.api_key_revoked.body'
-                  : 'notify.identity.security.factor_changed.body',
+                  : payload.change === 'wallet_recovery_started'
+                    ? 'notify.identity.security.wallet_recovery_started.body'
+                    : payload.change === 'wallet_recovery_stopped'
+                      ? 'notify.identity.security.wallet_recovery_stopped.body'
+                      : payload.change === 'wallet_recovery_done'
+                        ? 'notify.identity.security.wallet_recovery_done.body'
+                        : 'notify.identity.security.factor_changed.body',
           params: { noticeKey: payload.noticeKey },
           href: '/uc/safe',
           severity: 'action',
@@ -1083,15 +1098,18 @@ export async function subscribeNotificationEvents(
         nakIfRetryable(
           await notify.create({
             userId: payload.userId,
-            kind: `protocol.protected_account.${payload.warning}`,
+            // Another name for the owner's, because a phone is told of these alone (`PHONE_KINDS`): nobody else's device hears of an account.
+            kind: `protocol.protected_account.${payload.own ? 'own.' : ''}${payload.warning}`,
             titleKey: `notify.protocol.protected_account.${payload.warning}.title`,
             bodyKey: `notify.protocol.protected_account.${payload.warning}.body`,
             params: {
               account: `${payload.account.slice(0, 6)}…${payload.account.slice(-4)}`,
               address: payload.account,
               from: payload.from === null ? '' : utcMinute(payload.from),
+              // The moment itself, which the person's own device writes in its own time. Where it can't, the words above stand.
+              ...(payload.from === null ? {} : { fromAt: payload.from }),
             },
-            href: null,
+            href: payload.own && !ELSEWHERE.has(payload.warning) ? PROTECTED_PAGE : null,
             severity: 'critical',
             sourceSubject: protocolProtectedAccountWarned.subject,
             sourceIdempotencyKey: payload.warningKey,
@@ -1174,7 +1192,7 @@ export async function subscribeNotificationEvents(
           titleKey: 'notify.trade.strategy_run.ended.title',
           bodyKey: runEndedBodyKey(payload),
           params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
-          href: ideaPage(payload.runId),
+          href: runPage(payload),
           severity: 'action',
           sourceSubject: strategyRunEnded.subject,
           sourceIdempotencyKey: payload.endKey,
@@ -1193,7 +1211,7 @@ export async function subscribeNotificationEvents(
           titleKey: `notify.trade.strategy_run.permission.title_${payload.when}`,
           bodyKey: `notify.trade.strategy_run.permission.body_${payload.when}`,
           params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
-          href: ideaPage(payload.runId),
+          href: runPage(payload),
           severity: 'action',
           sourceSubject: strategyPermissionEnds.subject,
           sourceIdempotencyKey: payload.noticeKey,

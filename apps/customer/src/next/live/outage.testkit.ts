@@ -172,6 +172,7 @@ export function services() {
         },
       ]),
     'orders/history': () => ({ status: 200, body: { venueId: 'TEST', orders: [], next: null, asOf: new Date().toISOString() } }),
+    protections: () => ({ status: 200, body: { protections: [] } }),
     fills: () => read([]),
     deposits: () => read([]),
     withdrawals: () => read([]),
@@ -182,66 +183,68 @@ export function services() {
   };
   const ok = (body: unknown): Said => ({ status: 200, body });
   const at = () => new Date().toISOString();
-  const calls: Record<string, (input: { readonly chainId: number; readonly method: string }) => Said> = {
-    'embeddedWallet.read': ({ chainId, method }) =>
-      ok({
-        chainId,
-        result:
-          method === 'eth_getBlockByNumber' ? { number: '0x10', timestamp: `0x${Math.floor(Date.now() / 1000).toString(16)}` } : '0x0',
-        error: null,
-      }),
-    'spaces.list': () =>
-      ok([
-        {
-          id: 'space',
-          assetId: 'USDC',
-          kind: 'primary',
-          name: 'TEST',
-          goalTarget: null,
-          lockedUntil: null,
-          unlocksAt: null,
-          unlockRequestedAt: null,
-          billsPot: null,
-          balance: now.spending,
-          ledgerAccount: null,
-          heldAt: {
-            label: 'TEST',
-            asOf: at(),
-            figure: { state: 'known', source: 'TEST', amount: now.spending, asOf: at(), staleAfterMs: 60_000, reason: null },
+  const calls: Record<string, (input: { readonly chainId: number; readonly method: string; readonly reads: readonly unknown[] }) => Said> =
+    {
+      'embeddedWallet.read': ({ chainId, method }) =>
+        ok({
+          chainId,
+          result:
+            method === 'eth_getBlockByNumber' ? { number: '0x10', timestamp: `0x${Math.floor(Date.now() / 1000).toString(16)}` } : '0x0',
+          error: null,
+        }),
+      'embeddedWallet.readAll': ({ chainId, reads }) => ok({ chainId, answers: reads.map(() => ({ result: '0x0', error: null })) }),
+      'spaces.list': () =>
+        ok([
+          {
+            id: 'space',
+            assetId: 'USDC',
+            kind: 'primary',
+            name: 'TEST',
+            goalTarget: null,
+            lockedUntil: null,
+            unlocksAt: null,
+            unlockRequestedAt: null,
+            billsPot: null,
+            balance: now.spending,
+            ledgerAccount: null,
+            heldAt: {
+              label: 'TEST',
+              asOf: at(),
+              figure: { state: 'known', source: 'TEST', amount: now.spending, asOf: at(), staleAfterMs: 60_000, reason: null },
+            },
           },
+        ]),
+      partnerHolds: () =>
+        ok({
+          held: true,
+          label: 'TEST',
+          reported: true,
+          asOf: at(),
+          balances: [{ assetId: 'USDC', balance: now.spending, balanceAsOf: at(), heldBack: '0', withdrawable: now.spending }],
+          holds: [],
+          released: [],
+        }),
+      // Nothing kept yet: the app has an answer for that.
+      'preferences.get': () => ok({ namespace: 'money.safe', version: now.safe, value: null }),
+      'payYourself.summary': () =>
+        ok({ payIn: { unset: 'TEST' }, partnerFee: null, realised: { unread: 'TEST' }, moves: [], credits: [], rule: null }),
+      'embeddedWallet.status': () => ({
+        status: 200,
+        body: {
+          wallet: {
+            address: WALLET,
+            providerWalletId: 'w',
+            provider: 'turnkey',
+            idempotencyKey: 'k',
+            createdAt: '2026-12-01T00:00:00.000Z',
+            test: false,
+            holdsKey: false,
+          },
+          provider: { id: 'turnkey', displayName: 'P', test: false, capabilities: { export: true, recovery: true } },
+          gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
         },
-      ]),
-    partnerHolds: () =>
-      ok({
-        held: true,
-        label: 'TEST',
-        reported: true,
-        asOf: at(),
-        balances: [{ assetId: 'USDC', balance: now.spending, balanceAsOf: at(), heldBack: '0', withdrawable: now.spending }],
-        holds: [],
-        released: [],
       }),
-    // Nothing kept yet: the app has an answer for that.
-    'preferences.get': () => ok({ namespace: 'money.safe', version: now.safe, value: null }),
-    'payYourself.summary': () =>
-      ok({ payIn: { unset: 'TEST' }, partnerFee: null, realised: { unread: 'TEST' }, moves: [], credits: [], rule: null }),
-    'embeddedWallet.status': () => ({
-      status: 200,
-      body: {
-        wallet: {
-          address: WALLET,
-          providerWalletId: 'w',
-          provider: 'turnkey',
-          idempotencyKey: 'k',
-          createdAt: '2026-12-01T00:00:00.000Z',
-          test: false,
-          holdsKey: false,
-        },
-        provider: { id: 'turnkey', displayName: 'P', test: false, capabilities: { export: true, recovery: true } },
-        gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
-      },
-    }),
-  };
+    };
 
   const partOf = (path: string): Part =>
     /^\/api\/(?:v1\/(?:venue|together)|trade)\b/.test(path)

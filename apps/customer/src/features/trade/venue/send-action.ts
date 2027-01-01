@@ -1,6 +1,8 @@
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import {
+  givesMoneyAway,
+  isForTradingKey,
   matchesOwnerActionTypedData,
   signWithSessionKey,
   type ExpectedOwnerAction,
@@ -205,6 +207,15 @@ const approvalOf = (intent: VenueIntent | SentOrder | null): ExpectedOwnerAction
   intent?.kind === 'approve_builder_fee' && 'builder' in intent
     ? { kind: intent.kind, builder: intent.builder, maxFeeBps: intent.maxFeeBps }
     : undefined;
+/** Whether it is the withdrawal they reviewed: this amount, to this address, on this network. Null: the part that knows couldn't be loaded. */
+const isOwnWithdrawal = async (
+  typedData: unknown,
+  intent: Extract<VenueIntent, { kind: 'withdraw' }>,
+  { on, owner }: Acting,
+): Promise<boolean | null> => {
+  const part = await import('../../protocol/embedded-wallet/own-withdrawal').catch(() => null);
+  return part && !!on && !!owner && part.isOwnWithdrawal(typedData, intent, { owner, ...on });
+};
 /** Whether what the wallet is handed is the reviewed close or cancel and nothing more (`closesByWallet`). Null: the part that knows couldn't be loaded. */
 const isAsReviewed = async (typedData: unknown, intent: VenueIntent | SentOrder, { on, owner }: Acting): Promise<boolean | null> => {
   const part = await import('../../protocol/embedded-wallet/own-close').catch(() => null);
@@ -284,9 +295,17 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       const live = now.session()?.live ?? null;
       if (!live || live.address.toLowerCase() !== signer.address.toLowerCase())
         return { kind: 'refused', code: SESSION_KEY_GONE, message: say('Session key gone'), beforeWallet: true };
+      if (!isForTradingKey(p.typedData, { owner: now.owner ?? '', agent: live.address, on: now.on }))
+        return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
       return signWithSessionKey(live, p);
     }
     if (expects && !(now.on && matchesOwnerActionTypedData(p.typedData, expects, { owner: now.owner ?? '', ...now.on })))
+      return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
+    if (intent?.kind === 'withdraw') {
+      const is = await isOwnWithdrawal(p.typedData, intent, now);
+      if (is === null) return { kind: 'refused', code: PREPARE_UNREAD, message: say('Prepare unread'), beforeWallet: true };
+      if (!is) return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
+    } else if (!expects && givesMoneyAway(p.typedData, now.owner ?? ''))
       return { kind: 'refused', code: NOT_WHAT_WAS_ASKED, message: say('Not what was asked'), beforeWallet: true };
     if (intent && SESSION_SIGNED_KINDS.has(intent.kind) && now.session()?.tradesSignedBy === 'session_key') {
       const is = await isAsReviewed(p.typedData, intent, now);

@@ -101,9 +101,19 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     };
     await actions.insertOnce(USER, key, together, created);
     await actions.signOnce(USER, key, { digest: '0xdigest300', signature: '0xsig', signedBy: owner }, created);
-    expect(await new SqlBuilderFeeStore(sql).accounts('test-venue-together')).toEqual([
-      { userId: USER, account: together.account, since: created },
-    ]);
+    const store = new SqlBuilderFeeStore(sql);
+    expect(await store.accounts('test-venue-together')).toEqual([{ userId: USER, account: together.account, since: created }]);
+
+    // An order placed elsewhere and changed here is signed as a replacement, with our fee on it, and may be all that this account ever sent.
+    const changed = {
+      ...together,
+      venueId: 'test-venue-changed',
+      account: { ...together.account, venueId: 'test-venue-changed' },
+      intent: { kind: 'replace_order' as const, symbol: entry.symbol, venueClientOrderId: '0x0456', order: entry },
+    };
+    await actions.insertOnce(USER, `${key}:changed`, changed, created);
+    await actions.signOnce(USER, `${key}:changed`, { digest: '0xdigest300', signature: '0xsig', signedBy: owner }, created);
+    expect(await store.accounts('test-venue-changed')).toEqual([{ userId: USER, account: changed.account, since: created }]);
   });
 
   it('keeps a posted fill posted, replaces a refused one, and lists a period exactly, amounts to the last digit', async () => {
@@ -301,6 +311,12 @@ describe('SqlPreparedActionStore: orders signed together are ours order by order
       },
       at,
     );
+    const other = { owner: '0x00000000000000000000000000000000000000ee', subAccount: null };
+    expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], other))]).toEqual([]);
+    expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], { ...account, subAccount: other.owner }))]).toEqual(
+      [],
+    );
+    expect((await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], account)).size).toBeGreaterThan(0);
     expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'])).entries()].sort()).toEqual(
       [
         [ids[0], parseAmount('0.5')],

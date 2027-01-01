@@ -63,7 +63,40 @@ export const venueStatusSchema = z.union([
       })
       .nullable()
       .optional(),
-    builder: z.object({ address, feeBps: decimalSchema }).nullable(),
+    /** Money that goes in over Circle. Never a plain transfer: what is sent to `address` that way is lost. What arrives is the amount less the fee. */
+    circleDeposit: z
+      .object({
+        chainId: z.number().int().positive(),
+        network: z.string().nullable(),
+        token: address,
+        tokenDecimals: z.number().int().min(0).max(18),
+        address,
+        asset: z.string().min(1),
+        minimum: decimalSchema,
+        arrivalSeconds: z.number().int().positive().nullable(),
+        circle: z.object({
+          fee: decimalSchema,
+          domain: z.number().int().min(0),
+          forwarder: address,
+          tokenName: z.string().min(1),
+          tokenVersion: z.string().min(1),
+        }),
+      })
+      .nullable()
+      .optional(),
+    /**
+     * Our fee, in hundredths of a percent: on a trade, on a coin that is sold (null: not set, so none is sold), on an order that can only wait,
+     * and the most of them, which somebody agrees to once.
+     */
+    builder: z
+      .object({
+        address,
+        feeBps: decimalSchema,
+        saleFeeBps: decimalSchema.nullable().optional(),
+        waitingFeeBps: decimalSchema.optional(),
+        mostFeeBps: decimalSchema.optional(),
+      })
+      .nullable(),
     walletReads: z
       .object({
         baseUrl: z.string().regex(/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/),
@@ -72,16 +105,26 @@ export const venueStatusSchema = z.union([
       .nullable()
       .optional(),
     builderAddress: address.nullable().optional(),
+    /** Our referral at the exchange. Absent or null: nobody is asked whether we brought them. */
+    referralCode: z.string().nullable().optional(),
     ordersPerAction: z.number().int().positive().optional(),
     reversesTogether: z.boolean().optional(),
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
     movesTriggersInPlace: z.boolean().optional(),
     trailsStops: z.boolean().optional(),
+    /** Such a stop goes out alone, once the trade is open: a plain one leaves with the entry, and it takes that one's place. */
+    trailsStopsAlone: z.boolean().optional(),
     replacedOrdersPostOnly: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     exitsWithEntry: z.boolean().optional(),
     severalTargets: z.boolean().optional(),
+    /** Each target needs an entry of its own, which brings its own stop. */
+    targetsByPart: z.boolean().optional(),
+    /** Our service works a large order off over time there. */
+    spreads: z.boolean().optional(),
+    /** Each piece brings a stop of its own, which the exchange holds. */
+    spreadStopsByPiece: z.boolean().optional(),
     entersOnTrigger: z.boolean().optional(),
     /** Our service keeps the stop and the target of such an entry, and sets them as it fills. */
     exitsOnTriggerEntry: z.boolean().optional(),
@@ -303,7 +346,7 @@ export const venueFundingPaymentSchema = z.object({
   asset: z.string(),
   periodAt: isoTime,
   /** Number of hourly funding settlements summed into this UTC-day row (`>= 2`). Absent on single-hour rows. */
-  samples: z.number().int().min(2).optional(),
+  samples: z.number().int().min(1).optional(),
 });
 export type VenueFundingPayment = z.infer<typeof venueFundingPaymentSchema>;
 
@@ -698,8 +741,10 @@ export const venueAccountSummarySchema = z.object({
   freeIsolated: decimalSchema.nullable().optional(),
   /** For an order in another list of markets. Not there: `free` holds in every list. A list that is missing isn't known. */
   freeOn: z.array(z.object({ dex: z.string().min(1), free: decimalSchema.nullable() })).optional(),
-  /** Markets where a new order may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
-  heldAt: z.array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable() })).optional(),
+  /** Markets where a new order may use this much less than those say, or more where it is below zero. Null: it isn't known there. `side`: only on that side. */
+  heldAt: z
+    .array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable(), side: z.enum(['buy', 'sell']).optional() }))
+    .optional(),
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),
@@ -1083,6 +1128,12 @@ export const venueOtherFeeSchema = z.object({
   rule: z.string(),
 });
 export type VenueOtherFee = z.infer<typeof venueOtherFeeSchema>;
+/** Who brought an account to the exchange, and, in shares of the exchange's own fees, what naming somebody takes off them and pays that one. */
+export const venueReferralSchema = z.object({
+  referredBy: z.object({ address, code: z.string() }).nullable(),
+  takesOff: decimalSchema,
+  pays: decimalSchema,
+});
 export const venueFeeTierSchema = asOf(
   z.object({
     schedule: feeTiersSchema,

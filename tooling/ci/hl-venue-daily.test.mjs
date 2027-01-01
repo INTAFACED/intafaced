@@ -54,10 +54,13 @@ test('a run by hand takes the files it names, and refuses one that does not opt 
   assert.throws(() => chosenFiles('next-front-venue.pw.mjs', all), /next-front-venue\.pw\.mjs is no venue file that opts in/);
 });
 
-test('a run of only some files never touches the red-run issue: their green says nothing about the others', () => {
+test('a run of only some files, or of the first trade alone, never touches the red-run issue: their green says nothing about the others', () => {
   const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
   const issue = daily.slice(daily.indexOf('\n  issue:'));
-  assert.match(issue, /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files \}\}/);
+  assert.match(
+    issue,
+    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade \}\}/,
+  );
 });
 
 // Catches: the browser wallet that holds the daily run's key talking to any network but the one test network its deposit goes over.

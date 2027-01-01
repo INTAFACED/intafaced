@@ -2,9 +2,11 @@
 //! Somebody pays at a shop's till from the code it shows. The pretend partner runs for real, with the answers it loses.
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{
-    Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call, count, text, uuid, with_settings,
+    Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call, count, now, text, uuid, with_settings,
 };
-use service_kit::json::Json;
+use crate::support::partner_of;
+use service_kit::{json::Json, money::parse_amount};
+use svc_bank::partner::Funding;
 use svc_bank::transfers::{
     Wiring,
     ports::{LockState, MemoryIdentity},
@@ -29,15 +31,26 @@ pub fn identity(k: &Kit, frozen: bool) -> Wiring {
     }
 }
 pub fn open(bank: &PretendBank) -> Option<Kit> {
+    open_for(bank, &[HOLDER, OTHER])
+}
+/// Each of these people has $40 in Spending.
+pub fn open_for(bank: &PretendBank, people: &[&str]) -> Option<Kit> {
     let opts = Opts {
         lasts: true,
+        partner: Some(partner_of(people)),
         ..Opts::default()
     };
     let mut k = with_settings(opts, bank.settings())?;
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired);
-    for user in [HOLDER, OTHER] {
-        k.money().fund(user, None, "USDC", "40");
+    // Through the book, as on the beta: a day's statement replays it.
+    for user in people {
+        let forty = Funding {
+            fund_id: "start".into(),
+            asset_id: "USDC".into(),
+            amount: parse_amount("40").unwrap(),
+        };
+        k.money().0.lock().fund(user, &forty, now()).unwrap();
     }
     Some(k)
 }

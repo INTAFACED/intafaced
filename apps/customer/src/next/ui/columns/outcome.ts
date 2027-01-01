@@ -28,7 +28,7 @@ const AT = {
   wallet: 'your wallet',
   spending: 'Spending',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
   savings: 'your savings',
 } as const;
@@ -76,13 +76,15 @@ export function feeAhead({ fee, gas, way }: Pick<MoneyPreview, 'fee' | 'gas' | '
   if (!paysNetwork(way)) return inside ?? 'None';
   // a wallet that sends its network's own coin keeps back more of it than the network takes
   if (gas?.asset === way.asset) return `${inside ?? sumIn(gas.asset, gas.amount)} at most`;
+  const { amount, worth } = gas?.most ?? gas ?? { amount: '0', worth: null };
+  const upTo = gas?.most ? 'at most' : 'about';
   const network = !gas
     ? 'the network’s own'
-    : gas.worth === null
-      ? `about ${sumIn(gas.asset, gas.amount)}`
-      : cmp(gas.worth, '0.01') < 0
+    : worth === null
+      ? `${upTo} ${sumIn(gas.asset, amount)}`
+      : cmp(worth, '0.01') < 0
         ? 'less than $0.01'
-        : `about ${costs(gas.worth)}`;
+        : `${upTo} ${costs(worth)}`;
   return inside ? `${inside} and ${network}` : big(network);
 }
 
@@ -163,6 +165,8 @@ export function outcomeOf(m: Move): Outcome {
       return { lead: 'Waits for you', figure: sum, under: goes, line: `${sum} to ${to}` };
     case 'came back':
     case 'stopped':
+      if (m.returned === 'undone')
+        return { lead: `Back in ${from}`, figure: left, under: m.now.words.replace(/\.$/, ''), line: `${left} for ${to} came back` };
       if (m.returned)
         return {
           lead: m.kind === 'receive' ? 'Taken back' : `${big(to)} gave it back`,

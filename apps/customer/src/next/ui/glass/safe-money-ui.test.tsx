@@ -3,6 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { billAsked } from '../../base/bill-asked.ts';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { safeShortWords } from '../../base/safe-short.ts';
 import { still } from '../../base/still.ts';
@@ -285,6 +286,50 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(open).toHaveBeenCalledWith('home', 0, 'go', { k: 'suremoney', draft: moveDraft }, true);
   });
 
+  // Catches: where Pay yourself keeps the bills, a rent can only be reserved from Spending, and whoever has all their money in trading can't note one.
+  it('lets a bill be noted where Pay yourself keeps them', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const { plug, open } = makePlug({});
+    const set = vi.fn();
+    const managed = partial<Plug>({
+      ...plug,
+      mode: 'practice',
+      editPayday: vi.fn(),
+      readPayHistory: vi.fn(),
+      payPlan: live({ weekly: true, moves: [], rule: null, bills: [] }),
+      bills: { ...live<readonly Bill[]>([]), set },
+    });
+    await render(managed, open, <BillsPane />);
+    expect(box.textContent).toContain('Review bills and reminders in Pay yourself.');
+    const press = (name: string) => [...box.querySelectorAll('button')].find((one) => one.textContent === name)!;
+    await act(async () => press('+ Add reminder').click());
+    const write = async (at: string, value: string) =>
+      act(async () => {
+        const input = box.querySelector<HTMLInputElement>(at)!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await write('input[placeholder="Rent on the 1st"]', 'Rent');
+    await write('input[placeholder="2500"]', '4800');
+    await act(async () => press('Save reminder').click());
+    expect(set).toHaveBeenCalledWith([expect.objectContaining({ name: 'Rent', amount: '4800', dueDays: 7 })]);
+  });
+
+  // Catches: a bill told to Search that Money opens without, or that still lies there for whoever comes later.
+  it('opens the form with what Search was told, once, and saves nothing by itself', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const { plug, open } = makePlug({});
+    const set = vi.fn();
+    billAsked.set({ name: 'Rent', amount: '9500', days: '2' });
+    await render(partial<Plug>({ ...plug, bills: { ...live<readonly Bill[]>([]), set } }), open, <BillsPane />);
+    const values = () => [...box.querySelectorAll<HTMLInputElement>('.mb-form input')].slice(-3).map((one) => one.value);
+    expect(values()).toEqual(['Rent', '9500', '2']);
+    expect([billAsked.read(), set.mock.calls.length]).toEqual([null, 0]);
+    // Another one while it stands open: the sum that isn't said again stays as it was written.
+    await act(async () => billAsked.set({ name: 'Phone', days: '' }));
+    expect(values()).toEqual(['Phone', '9500', '']);
+  });
+
   it('shows WORDS start copy with dimmed Keep separate when unset, honest unread when offline, shortfall when all in trading, and "All of it" when covered', async () => {
     localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
     const unset = makePlug({});
@@ -369,7 +414,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
       some.plug.account = emptyTrading.plug.account;
       await render(some.plug, some.open, <BillsPane />);
       const drawn = /— (\S+) short/.exec(box.textContent!)?.[1];
-      expect(safeShortWords({ shortfall, inTransitToSafe: '0' }, false)).toBe(`Your safe money is ${drawn} short`);
+      expect(safeShortWords({ ...emptyTradingStatus, shortfall }, false)).toBe(`Your safe money is ${drawn} short`);
     }
 
     // Covered -> "All of it is outside trading." + win sentence without repeating the button

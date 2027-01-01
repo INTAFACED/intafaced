@@ -7,15 +7,17 @@ import { useFreeze } from '../../../base/frozen.ts';
 import { hoursSay } from '../../../base/offer-hours.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { BankOrder, TillShop } from '../../../plug/rooms/bank.ts';
+import type { Dec } from '../../../plug.ts';
+import type { Move } from '../../../plug/money.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, usePlug } from '../../columns/kit.tsx';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
-import { Letter, ReceiptNo, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
+import { Letter, ReceiptNo, Sum, afterSays, brief, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
 import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
-import { topUpPage, useTopUp } from './bring.tsx';
+import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
 import { useSpending } from './invoice.tsx';
 import './shop-pay.css';
@@ -52,7 +54,7 @@ export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
       ) : code ? (
         <Bill key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : (
-        <Scan bank={engine.bank} read={take} back={() => to('')} />
+        <Scan engine={engine} read={take} back={() => to('')} />
       )}
     </div>
   );
@@ -70,8 +72,10 @@ const Top = ({ title, city, press, words }: { title: string; city?: string; pres
     </button>
   </header>
 );
-function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back(): void }): JSX.Element {
-  const [camera, look] = useState(false),
+function Scan({ engine, read, back }: { engine: PayPart; read(code: string): void; back(): void }): JSX.Element {
+  const { bank } = engine,
+    [camera, look] = useState(false),
+    [pasted, paste] = useState(''),
     codes = useAsked(
       useCallback(() => bank.shopCodes(), [bank]),
       null,
@@ -103,6 +107,27 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
       <button type="button" className="press" onClick={() => look(!camera)}>
         {camera ? 'Close camera' : 'Scan QRIS code'}
       </button>
+      <label className="py-paste">
+        <span>No camera? Paste the code</span>
+        <input
+          value={pasted}
+          maxLength={512}
+          placeholder="000201…"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(e) => {
+            const code = e.target.value.trim();
+            if (engine.scan(code)?.scheme === 'QRIS') read(code);
+            else paste(e.target.value);
+          }}
+        />
+      </label>
+      {pasted.trim() ? (
+        <p className="rk-note" role="status">
+          This isn’t a whole QRIS code yet.
+        </p>
+      ) : null}
       {offers?.length ? (
         <section className="py-tries py-firsts">
           <h3>5% of your first bill comes back</h3>
@@ -145,7 +170,7 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
               >
                 {shown === one.code ? 'Hide code' : 'Show code to scan'}
               </button>
-              {shown === one.code ? <Code url={one.code} words="Scan it in Pay on your phone." copy="Copy code" /> : null}
+              {shown === one.code ? <Code url={one.code} words="On your phone, open Pay and press Scan." copy="Copy code" /> : null}
             </div>
           ))}
         </section>
@@ -167,6 +192,23 @@ function Terms({ ours, free }: { ours?: string | undefined; free?: string | unde
   return why ? <p className="rk-note">{why}</p> : null;
 }
 
+const comingSays = ({ state, arrives }: Move): string =>
+  state === 'needs you'
+    ? 'Your transfer from Trading waits for you.'
+    : `${arrives === null ? 'Your money' : cash(arrives)} is on its way from Trading. You can pay as soon as it’s here.`;
+/** One move either way, so one fee. What the larger one leaves for the next bill is said before anything is pressed. */
+function MoveCosts({ fee, more }: { fee: Dec; more: More | null }): JSX.Element | null {
+  const isFree = isZero(fee),
+    each = isFree
+      ? ''
+      : more
+        ? `Each includes the same ${sumIn('USDC', fee)} fee.`
+        : `Includes a ${sumIn('USDC', fee)} fee, the same for any amount.`,
+    then = more
+      ? `With ${brief(more.arrives)}, ${isFree ? '' : `${cash(more.leaves)} leaves Trading and `}${cash(more.left)} stays in Spending after this bill.`
+      : '';
+  return each || then ? <p className="rk-note">{[each, then].filter(Boolean).join(' ')}</p> : null;
+}
 interface BillProps {
   readonly engine: PayPart;
   readonly code: string;
@@ -225,10 +267,14 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     extra = /^0*$/.test(more.trim()) ? '0' : wholeRupiah(more),
     minor = bill && extra ? String(BigInt(bill) + BigInt(extra)) : null,
     asked = useAsked(
-      useCallback(async () => (minor ? bank.quote(shop.payee, minor, code) : null), [bank, shop.payee, minor, code]),
+      useCallback(async () => {
+        const at = Date.now();
+        return minor ? { at, price: await bank.quote(shop.payee, minor, code) } : null;
+      }, [bank, shop.payee, minor, code]),
       minor ? 10_000 : null,
     ),
-    price = asked.is?.minor === minor && asked.is.currency === 'IDR' ? asked.is : null,
+    read = asked.is?.price,
+    price = read?.minor === minor && read.currency === 'IDR' ? read : null,
     preview = price?.preview,
     costs = price ? fromMinor(price.debit) : null,
     has = useSpending(),
@@ -242,11 +288,18 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     // Nobody moves money for a bill that can't be paid afterwards either.
     lacks = short && !over && !notNow && !frozen ? missing : null,
     began = useRef(false),
-    { coming, move } = useTopUp(lacks, () => {
+    {
+      coming,
+      settling,
+      move,
+      more: fifty,
+    } = useTopUp(lacks, asked.is?.at ?? null, () => {
       if (began.current) bring(null);
       began.current = false;
       void asked.again();
     }),
+    brings = move && typeof move === 'object' && 'leaves' in move ? move : null,
+    why = move && typeof move === 'object' && 'why' in move ? move.why : null,
     goBring = (page: Page): void => {
       began.current = true;
       bring(page);
@@ -382,11 +435,9 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
       {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
-      {lacks ? (
+      {lacks && !settling ? (
         <p className={coming ? 'rk-note' : 'rk-warn'} role="status">
-          {coming
-            ? `${coming.arrives === null ? 'Your money' : cash(coming.arrives)} is on its way from Trading. You can pay as soon as it’s here.`
-            : `Spending is ${cash(lacks)} short.`}
+          {coming ? comingSays(coming) : `Spending is ${cash(lacks)} short.`}
         </p>
       ) : null}
       {over ? (
@@ -401,23 +452,38 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {bad}
         </p>
       ) : null}
-      {lacks ? (
+      {lacks && !coming && why ? (
+        <p className="rk-warn">{why}</p>
+      ) : lacks ? (
         <>
           <button
             type="button"
             className="press"
-            disabled={!coming && move === undefined}
+            disabled={!coming && (move === null || asked.lost !== null)}
             onClick={() =>
               coming
                 ? goBring({ k: 'move', id: coming.id })
-                : move
-                  ? goBring(topUpPage(move.leaves))
+                : brings
+                  ? goBring(topUpPage(brings.leaves))
                   : leave?.({ room: 'money', part: 'add' })
             }
           >
-            {coming ? 'View transfer' : move ? `Move ${cash(move.leaves)} from Trading` : move === null ? 'Add money' : 'Checking Trading…'}
+            {coming
+              ? 'View transfer'
+              : settling
+                ? 'Checking the bill…'
+                : brings
+                  ? `Move ${cash(brings.leaves)} from Trading`
+                  : move
+                    ? 'Add money'
+                    : 'Checking Trading…'}
           </button>
-          {!coming && move && !isZero(move.fee) ? <p className="rk-note">Includes a {sumIn('USDC', move.fee)} fee.</p> : null}
+          {brings && fifty ? (
+            <button type="button" className="press quiet" disabled={asked.lost !== null} onClick={() => goBring(topUpPage(fifty.leaves))}>
+              Bring {brief(fifty.arrives)} to Spending
+            </button>
+          ) : null}
+          {brings ? <MoveCosts fee={brings.fee} more={fifty} /> : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })

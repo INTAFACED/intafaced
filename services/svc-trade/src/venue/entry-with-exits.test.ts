@@ -31,6 +31,7 @@ import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
 import { VenueProtections } from './protections.js';
 import { InMemoryServerAgentKeyStore, ServerAgentKeys } from './server-agent-keys.js';
+import { requestLane } from './venue-lane.js';
 import { UserVenueDoor, type UserVenueDoorDeps } from './user-venue-door.js';
 import { listedTestStore, MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -110,6 +111,9 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
   const hidden = new Set<string>();
   const venueSays = { why: true };
   const stale = new Map<string, Awaited<ReturnType<UserVenue['orderByClientId']>>>();
+  /** In which lane each look at an order went, and whether the room our own jobs share is used up. */
+  const looks: string[] = [];
+  const others = { spentAll: false };
   const connect = async (): Promise<UserVenue> => {
     const inner = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000, fetch: askDirectly(server) });
     return new Proxy(inner, {
@@ -129,6 +133,9 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
           };
         if (prop === 'orderByClientId')
           return async (...args: Parameters<UserVenue['orderByClientId']>) => {
+            const lane = requestLane() ?? 'background';
+            looks.push(lane);
+            if (others.spentAll && lane === 'background') throw new Error('TEST the room of our own jobs is used up');
             const said = stale.get(args[1].toLowerCase()) ?? (await target.orderByClientId(...args));
             const read = said.value && !venueSays.why ? { ...said, value: { ...said.value, cancelReason: null } } : said;
             return hidden.has(args[1].toLowerCase()) ? { ...read, value: null } : read;
@@ -191,7 +198,7 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
   };
   sim.deposit(account, 'USDC', a('100000'), `chain:entry-with-exits:${tag}`);
   applyUnsigned(sim, account, { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' });
-  applyUnsigned(sim, account, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') });
+  applyUnsigned(sim, account, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
   applyUnsigned(sim, account, { kind: 'approve_agent', agentAddress: agent, agentName: 'desk', validUntil: null });
 
   const base = `order:${owner}:${ETH}:${tag}`;
@@ -238,6 +245,8 @@ async function trader(over: Partial<UserVenueDoorDeps> = {}) {
     hidden,
     venueSays,
     stale,
+    looks,
+    others,
     base,
     bySession,
     byWallet,
@@ -639,6 +648,107 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
       expect([...t.exitStore.rows.values()].map((r) => r.status)).toEqual(['set', 'set']);
       sim.setMark(ETH, a('2840'));
       expect(await t.position()).toBeNull();
+    });
+
+    describe('while many people wait for one address (project-state#5781)', () => {
+      const watched = (t: Awaited<ReturnType<typeof trader>>) => {
+        const heard: Parameters<typeof t.door.watchPublicTrades>[1][] = [];
+        vi.spyOn(t.door, 'watchPublicBook').mockRejectedValue(new Error('TEST no book'));
+        vi.spyOn(t.door, 'watchPublicTrades').mockImplementation(async (_symbol, listener) => {
+          heard.push(listener);
+          return () => undefined;
+        });
+        const trades = (price: string) =>
+          heard
+            .at(-1)
+            ?.onTrades(
+              [{ symbol: ETH, tradeId: price, price: a(price), amount: a('0.4'), takerSide: 'sell', tradedAt: new Date(clock) }],
+              true,
+            );
+        return { trades, heard };
+      };
+      const seconds = async (t: Awaited<ReturnType<typeof trader>>, n: number) => {
+        for (let i = 0; i < n; i += 1) {
+          clock += 1_000;
+          vi.setSystemTime(clock);
+          await t.exits.tick();
+        }
+      };
+
+      // Catches: a part that filled and waits for its stop behind our own looks at accounts.
+      it('a part that fills gets its stop also when our other jobs have used up their room', async () => {
+        const t = await trader();
+        const { trades } = watched(t);
+        await waiting(t);
+        await t.approveEngine();
+        await seconds(t, 1);
+        t.others.spentAll = true;
+        await seconds(t, 35);
+        await sellInto('0.4');
+        trades('3000');
+        await seconds(t, 6);
+        expect(await stopSizes(t)).toEqual([
+          [a('1'), true],
+          [a('0.4'), false],
+        ]);
+      });
+
+      // Catches: a part that stays bare for half a minute because the first look after its trade still got the answer from before it.
+      it('looks again within seconds when the first look was too early to see the fill', async () => {
+        const t = await trader();
+        const { trades } = watched(t);
+        await waiting(t);
+        await t.approveEngine();
+        await seconds(t, 7);
+        const id = venueClientOrderId(sim.venue.id, `${t.base}:entry`).toLowerCase();
+        t.stale.set(id, await sim.orderByClientId(t.account, id));
+        await sellInto('0.4');
+        trades('3000');
+        await seconds(t, 1);
+        t.stale.clear();
+        await seconds(t, 6);
+        expect(await stopSizes(t)).toContainEqual([a('0.4'), false]);
+      });
+
+      // Catches: looking seldom because the book still comes, while nobody hears the trades that fill a part.
+      it('looks as often as before while only the book comes', async () => {
+        const t = await trader();
+        let book: Parameters<typeof t.door.watchPublicBook>[2] | undefined;
+        vi.spyOn(t.door, 'watchPublicTrades').mockImplementation(async (_symbol, listener) => {
+          listener.onRefusal({ venueId: sim.venue.id, code: 'venue_down', detail: 'TEST no room for another stream' });
+          return () => undefined;
+        });
+        vi.spyOn(t.door, 'watchPublicBook').mockImplementation(async (_symbol, _depth, listener) => {
+          book = listener;
+          return () => undefined;
+        });
+        await waiting(t);
+        await seconds(t, 1);
+        const far = await sim.book(ETH, 1);
+        book?.onBook({ ...far, value: { ...far.value, asks: [{ price: a('3050'), amount: a('1') }] }, test: true });
+        t.looks.length = 0;
+        await seconds(t, 30);
+        expect(t.looks.length).toBeGreaterThanOrEqual(6);
+      });
+
+      // Catches: every waiting entry asking every five seconds, which alone filled the minute with a dozen people.
+      it('asks seldom while its price is away, and as often as before when nobody hears the trades', async () => {
+        const t = await trader();
+        const { trades, heard } = watched(t);
+        await waiting(t);
+        await t.approveEngine();
+        await seconds(t, 1);
+        const asked = async () => {
+          t.looks.length = 0;
+          await seconds(t, 60);
+          return t.looks.length;
+        };
+        trades('3050');
+        const quiet = await asked();
+        heard.at(-1)?.onRefusal({ venueId: sim.venue.id, code: 'venue_down', detail: 'TEST the stream is away' });
+        const unheard = await asked();
+        expect([quiet, unheard]).toEqual([2, 12]);
+      });
     });
 
     // Catches: an entry that rests while our engine never learned of its stop, because saving that came after the send and failed:
@@ -1093,6 +1203,26 @@ describe('an entry that waits for its price and brings its stop', { timeout: 60_
     }
   });
 
+  // Catches: looking seldom at an order the mark price sets off, which no trade on this market has to show.
+  it('gets its stop within seconds of firing while nobody traded at its price', async () => {
+    const t = await trader();
+    await t.approveEngine();
+    vi.spyOn(t.door, 'watchPublicBook').mockResolvedValue(() => undefined);
+    vi.spyOn(t.door, 'watchPublicTrades').mockResolvedValue(() => undefined);
+    await t.enter(breakout(t));
+    const seconds = async (n: number) => {
+      for (let i = 0; i < n; i += 1) {
+        clock += 1_000;
+        vi.setSystemTime(clock);
+        await t.exits.tick();
+      }
+    };
+    await seconds(12);
+    sim.setMark(ETH, a('3100'));
+    await seconds(6);
+    expect(await guards(t)).toEqual(['stop_loss 1 at 3000', 'take_profit 1 at 3300']);
+  });
+
   it('closes at the market what a jump carried through both prices', async () => {
     const t = await trader();
     await t.approveEngine();
@@ -1354,7 +1484,7 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
       const feePrep = await door.prepare(person, {
         owner,
         signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
         actionKey: `builder-fee:${owner}:takeback`,
       });
       expect((await door.submit(person, feePrep.actionKey, await signOwner(feePrep.prepared))).outcome).toMatchObject({ accepted: true });
@@ -2340,7 +2470,7 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
       const feePrep = await door.prepare(person, {
         owner,
         signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
         actionKey: `builder-fee:${owner}:takeback-spent`,
       });
       expect((await door.submit(person, feePrep.actionKey, await signOwner(feePrep.prepared))).outcome).toMatchObject({ accepted: true });

@@ -4,6 +4,7 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import type { Db } from './db.js';
 import { FROZEN, pausedNow } from './freeze.js';
+import { goingFrom, heldBy, lies } from './held.js';
 import { sumOf, toAmount } from './money.js';
 import { otherPerson } from './people.js';
 import {
@@ -36,7 +37,7 @@ const personOf = (now: string | null, then: string, me: boolean): Person => ({
 /** What the network says goes first. Only `outcome` is for good; until then nothing here says that something is over. */
 export function stateOf(app: App, p: PaymentView): PaymentState {
   if (p.outcome !== null) return p.outcome;
-  if (!p.is_signed && p.seen === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
+  if (!p.is_signed && p.seen === null && p.stop_asked_at === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
   if (!sees(app)) return 'unclear';
   if (p.seen === 'paid') return 'arrived';
   if (p.seen === 'stopped' || p.stop_asked_at !== null) return 'stopping';
@@ -77,9 +78,11 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
   const needsFee = pays && state === 'sending' && !frozen && p.problem === FEE && waiting(p, app) === null;
   const can: Payment['can'] = [];
   if (state === 'to_sign' && pays && alone) can.push('sign');
-  if (state === 'asked') can.push(...(pays ? (['pay', 'decline'] as const) : (['withdraw'] as const)));
+  // Kept back in a freeze. Somebody may still have its first signature, so leaving it makes that worthless, and only then is its money free again.
+  const isLeft = pays && isHeld(p) && (state === 'to_sign' || state === 'asked');
+  if (state === 'asked') can.push(...(!pays ? (['withdraw'] as const) : isLeft ? (['pay'] as const) : (['pay', 'decline'] as const)));
   if (state === 'asked' && !pays && nextAt !== null && nextAt.getTime() <= Date.now()) can.unshift('remind');
-  if (['sending', 'planned'].includes(state) && pays && alone) can.push('stop');
+  if (isLeft || (['sending', 'planned'].includes(state) && pays && alone)) can.push('stop');
   return {
     id: paymentId(p, me),
     kind: p.kind,
@@ -103,7 +106,7 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
           ? keptFrom(frozen, p, p.asked_signature !== null ? 'service' : null)
           : null,
     ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn'
-      ? { heldBack: true as const, ...(p.kept_no === null ? {} : { setAside: true as const }) }
+      ? { heldBack: true as const, ...(p.kept_no === null || p.outcome !== null ? {} : { setAside: true as const }) }
       : {}),
     ...(pays && p.repeat_id !== null && p.held_at !== null && !isHeld(p) ? { paidLate: true as const } : {}),
     ...(pays && p.repeat_id !== null ? { startsAt: iso(p.valid_after + 1n) } : {}),
@@ -282,35 +285,16 @@ export async function readBy<Row, T extends Payment | Link>(app: App, me: string
   return goes && (await pausedNow(app, me)) === FROZEN ? see(await again(), { me, frozen: true }) : one;
 }
 
-/**
- * Signed away, due and not gone. One that is being stopped counts until the network shows it: it can still be paid. `after`: also what left the wallet
- * after this block, for whoever knows only what it had there.
- */
-export async function heldBy(
-  db: Db,
-  me: string,
-  { before, wallet, after }: { before: bigint | null; wallet?: string; after?: bigint },
-): Promise<bigint> {
-  const from = wallet === undefined ? db`` : db`AND from_wallet = ${wallet}`;
-  const later = (seen: string) => (after === undefined ? db`` : db`OR (seen = ${seen} AND seen_block > ${after})`);
-  const [row] = await db<{ units: string }[]>`
-    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND is_signed
-        AND ((outcome IS NULL AND seen IS NULL) ${later('paid')}) ${from} ${before === null ? db`` : db`AND valid_after < ${before}`})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed
-        AND ((outcome IS NULL AND seen IS NULL) ${later('open')}) ${from}))::text AS units`;
-  return BigInt(row?.units ?? '0');
-}
-
 /** For so long an overview waits for the network. Whoever looks at their payments isn't kept waiting for one figure. */
 const LOOKS_MS = 2_000;
 type Left = Pick<Overview, 'free' | 'freeAt' | 'held' | 'day'>;
 /**
- * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, so a
- * payment is in one of the two and never in both. `free` null: nobody can say right now.
+ * What this wallet can pay with, and what is signed away of it. What it has and what is signed away are both of the newest block that we have read, asked of
+ * that very block, so a payment is in one of the two and never in both or in neither. `free` null: nobody can say right now.
  */
 async function leftOf(app: App, me: string, wallet: Address | null): Promise<Left> {
-  const { sql, network, head, promises } = app;
-  const held = toAmount(await heldBy(sql, me, { before: head?.time ?? null }));
+  const { sql, head, promises } = app;
+  const held = toAmount(await goingFrom(sql, me, head?.time ?? null));
   if (!sees(app) || head === null || wallet === null) return { free: null, held, day: null };
   const tooLong = new Promise<null>((give) => void setTimeout(give, LOOKS_MS, null).unref());
   if (promises !== null) {
@@ -319,12 +303,10 @@ async function leftOf(app: App, me: string, wallet: Address | null): Promise<Lef
     if (purse === null) return { free: null, held, day: null };
     return { free: purse.free, freeAt: purse.asOf, held: purse.promised ?? held, day: purse.day };
   }
-  const [has, going] = await Promise.all([
-    Promise.race([network.balance(wallet, head.block).catch(() => null), tooLong]),
-    heldBy(sql, me, { before: head.time, wallet, after: head.block }),
-  ]);
-  if (has === null) return { free: null, held, day: null };
-  return { free: toAmount(has < going ? 0n : has - going), freeAt: iso(head.time), held, day: null };
+  const at = await Promise.race([lies(app, { id: me, wallet }, head).catch(() => null), tooLong]);
+  if (at === null) return { free: null, held, day: null };
+  const going = await heldBy(sql, { id: me, wallet }, { ...at, before: head.time });
+  return { free: toAmount(at.has < going ? 0n : at.has - going), freeAt: iso(head.time), held, day: null };
 }
 
 /** More than looked at: they pressed, so a signature of theirs can come in, or it has one, or had one. */

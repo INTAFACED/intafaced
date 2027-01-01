@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import { slippageLimit, type VenueOrder } from '../../../features/trade/plain';
 import type { ConvertQuote } from '../../../features/trade/venue-convert-api';
+import { capOf, slipOf, type OwnSlips } from '../../base/slippage';
 import type { Draft, Preview } from '../../plug';
 import type { Allow } from '../access';
 import { createOrders } from '../orders/engine';
@@ -80,6 +81,8 @@ export function world() {
     owner: OWNER as string | null,
     practice: false,
     session: 'none' as 'none' | 'needed',
+    /** `read`: the page knows it. `asked`: only who asks hears it. */
+    frozen: null as 'read' | 'asked' | null,
     missing: [] as Allow[] | null,
     unread: [] as Allow[],
     /** Runs until it is known whether this browser may trade. */
@@ -91,6 +94,9 @@ export function world() {
     onQuote: null as null | (() => void),
     /** How long the person takes to sign. */
     signsIn: 0,
+    slips: { open: null, close: null } as OwnSlips,
+    /** A service from before it took a limit of their own. */
+    old: false,
     onTheWay: null as null | (() => void | Promise<void>),
   };
   const pair = { ...PAIR };
@@ -101,9 +107,11 @@ export function world() {
   const as = <T>(value: T) => ok({ venueId: 'sim', value, asOf: now() });
   const best = () => ({ symbol: pair.symbol, bid: state.bid, ask: state.ask });
 
-  function fix(body: { owner: string; from: string; to: string; amount: string; quoteKey: string }) {
+  function fix(body: { owner: string; from: string; to: string; amount: string; quoteKey: string; slippageBps?: number }) {
     const side = body.from === pair.quote ? 'buy' : 'sell';
-    const limit = dec(slippageLimit(side, best(), state.cap, pair.tickSize))!;
+    // An older service knows nothing of their own limit and answers with its own.
+    const cap = state.old ? state.cap : String(Math.min(body.slippageBps ?? Infinity, Number(state.cap)));
+    const limit = dec(slippageLimit(side, best(), cap, pair.tickSize))!;
     const lot = dec(pair.lotSize)!;
     const amount = dec(body.amount)!;
     const size = side === 'buy' ? (div(amount, limit, 'floor') / lot) * lot : amount;
@@ -129,7 +137,7 @@ export function world() {
       maxCost: side === 'buy' ? str(mul(size, limit, 'ceil')) : str(size),
       bestPrice: { price: str(at), asOf: now() },
       limitPrice: str(limit),
-      slippageBps: Number(state.cap),
+      slippageBps: Number(cap),
       builderFee:
         side === 'buy'
           ? { kind: 'none', reason: 'buy' }
@@ -248,7 +256,7 @@ export function world() {
           signer: state.accept === 'other signer' ? { role: 'owner', address: '0x00000000000000000000000000000000000000ff' } : signer,
           nonce: '1',
           venueClientOrderId: state.accept === 'other order' ? '0xother' : venueClientOrderId('sim', key),
-          typedData: { domain: {}, types: {}, primaryType: 'Agent', message: {} },
+          typedData: { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'Agent', message: {} },
           digest: `0x${'1'.repeat(64)}`,
         },
         reused: false,
@@ -367,6 +375,7 @@ export function world() {
   const tab = () => {
     const orders = createOrders({ api: () => api, venue: () => venue, status, acting, box: storage, locks } as never);
     const coins = createCoins({
+      slips: () => state.slips,
       convert: () => convert,
       venue: () => venue,
       status,
@@ -385,10 +394,11 @@ export function world() {
           pairs: state.mode ? [] : [{ ...pair }],
         }),
         have: () => (state.haveUnread ? { why: 'Your balance is still being read.' } : have()),
-        around: (_: unknown, side: 'buy' | 'sell') => ({
+        around: (_: unknown, side: 'buy' | 'sell', own: string | null) => ({
           bid: state.bid,
           ask: state.ask,
-          limit: slippageLimit(side, best(), state.cap, pair.tickSize),
+          limit: slippageLimit(side, best(), capOf(own, state.cap)!, pair.tickSize),
+          ...slipOf(capOf(own, state.cap), state.cap),
           depth: null,
           venueBps: state.venueBps,
           ownBps: state.ownBps,
@@ -402,6 +412,8 @@ export function world() {
         await state.checking;
         return state.session !== 'needed';
       },
+      isFrozen: () => state.frozen === 'read',
+      frozenNow: async () => state.frozen !== null,
       offer: (what: string) => ({ words: what, start: async () => undefined }),
       turnedDown: (what: string) => state.turnedDown[what] ?? null,
       standing,

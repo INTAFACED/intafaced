@@ -5,6 +5,7 @@ import { add, isZero, sub } from '../../../base/dec.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { Came, Morning, Undone } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
+import { ENGLISH, useSpeech, type Speech } from '../../../speech/speech.ts';
 import { cash } from '../../columns/kit.tsx';
 import { Sum } from '../family.tsx';
 
@@ -45,20 +46,18 @@ export function dayOf({ came, more, since, undone = [] }: Pick<Morning, 'came' |
     partly: more > 0 || dayIn(since) === today,
   };
 }
-const stateOf = (one: Came): string =>
+const stateOf = (one: Came, { say, money }: Speech = ENGLISH): string =>
   !one.final
-    ? 'just paid'
+    ? say('just paid')
     : !isZero(one.backComing)
-      ? 'going back'
+      ? say('going back')
       : isZero(one.back)
         ? one.stray
-          ? 'didn’t pay for a sale, give it back'
-          : one.wallet === null
-            ? 'by card'
-            : 'from a wallet'
+          ? say('didn’t pay for a sale, give it back')
+          : say(one.wallet === null ? 'by card' : 'from a wallet')
         : isZero(one.left)
-          ? 'given back'
-          : `${cash(one.back)} given back`;
+          ? say('given back')
+          : say('{amount} given back', { amount: money(cash(one.back)) });
 
 /** `null` as long as nobody can say what today brought. */
 export function useToday({ sales, owner }: TillPart): Day | null {
@@ -72,25 +71,29 @@ export function useToday({ sales, owner }: TillPart): Day | null {
 export const anyIn = (day: Day): boolean => day.sales.length + day.strays.length + day.undone.length > 0;
 export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.Element {
   const { sales, strays, undone, took, returned, kept, unsure, partly, old } = day,
+    speech = useSpeech(),
+    { say, money } = speech,
     many = sales.length - unsure,
     owed = add('0', ...strays.filter((one) => one.final).map((one) => one.left)),
     lines = strays.length ? [...sales, ...strays].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : sales;
   return (
-    <section className="till-today" aria-label="Today">
+    <section className="till-today" aria-label={say('Today')}>
       <header>
-        <h2>{partly ? 'Newest today' : 'Today'}</h2>
-        <Sum>{cash(kept)}</Sum>
+        <h2>{say(partly ? 'Newest today' : 'Today')}</h2>
+        <Sum>{money(cash(kept))}</Sum>
         <p>
           {!lines.length && !undone.length
-            ? 'Nothing sold yet. Each sale stands here once it’s paid.'
+            ? say('Nothing sold yet. Each sale stands here once it’s paid.')
             : many === 1
-              ? '1 sale'
-              : `${many} sales`}
-          {isZero(returned) ? '' : ` · ${cash(took)} taken, ${cash(returned)} given back`}
-          {unsure ? ` · ${unsure} more just paid` : ''}
+              ? say('1 sale')
+              : say('{n} sales', { n: many })}
+          {isZero(returned)
+            ? ''
+            : ` · ${say('{taken} taken, {returned} given back', { taken: money(cash(took)), returned: money(cash(returned)) })}`}
+          {unsure ? ` · ${say('{n} more just paid', { n: unsure })}` : ''}
         </p>
-        {old ? <p role="status">Couldn’t check just now. A new sale can be missing here.</p> : null}
-        {isZero(owed) ? null : <p>{cash(owed)} more came that isn’t a sale. Give it back.</p>}
+        {old ? <p role="status">{say('Couldn’t check just now. A new sale can be missing here.')}</p> : null}
+        {isZero(owed) ? null : <p>{say('{amount} more came that isn’t a sale. Give it back.', { amount: money(cash(owed)) })}</p>}
       </header>
       <ul>
         {lines.map((one) => (
@@ -99,9 +102,9 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
               <time>{clockTime(one.at)}</time>
               <span>
                 <b>{one.for}</b>
-                <small>{stateOf(one)}</small>
+                <small>{stateOf(one, speech)}</small>
               </span>
-              <strong className={one.stray || isZero(one.left) ? 'dim' : one.final ? undefined : 'open'}>{cash(one.amount)}</strong>
+              <strong className={one.stray || isZero(one.left) ? 'dim' : one.final ? undefined : 'open'}>{money(cash(one.amount))}</strong>
             </button>
           </li>
         ))}
@@ -111,9 +114,9 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
               <time>{clockTime(one.at)}</time>
               <span>
                 <b>{one.for}</b>
-                <small>not paid, the network took it back</small>
+                <small>{say('not paid, the network took it back')}</small>
               </span>
-              <strong className="dim">{cash(one.amount)}</strong>
+              <strong className="dim">{money(cash(one.amount))}</strong>
             </button>
           </li>
         ))}

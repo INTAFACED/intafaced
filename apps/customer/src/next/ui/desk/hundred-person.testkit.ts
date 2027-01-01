@@ -147,7 +147,9 @@ export const plug = partial<Plug>({
     before: () => ({ takes: [], refused: null }) as never,
     do: async () => ({ done: true }) as never,
     told: (t: string) =>
-      (/withdraw/.test(t) ? { title: '$8,000.00 can leave now', lines: [{ words: 'From trading', amount: '8000' }] } : null) as never,
+      (/withdraw/.test(t)
+        ? { title: '$8,000.00 can leave now', lines: [{ words: 'From trading', amount: '8000' }], about: { kind: 'move', id: null } }
+        : null) as never,
     paid: live([]),
     uncounted: () => null,
     find: () => [],

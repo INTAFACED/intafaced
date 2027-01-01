@@ -282,7 +282,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
             </span>
             {isZero(result.parts.byIdeas) ? null : (
               <span>
-                Ideas <b className={tone(result.parts.byIdeas)}>{cash(result.parts.byIdeas, true)}</b>
+                Ideas and copies <b className={tone(result.parts.byIdeas)}>{cash(result.parts.byIdeas, true)}</b>
               </span>
             )}
             <Opened result={result} />
@@ -302,9 +302,9 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
   );
 }
 
-export function cashThere(s: View, where: string, has: Dec | null | undefined) {
-  if (!s.result || !has) return '–';
-  return cash(s.result.dollars.get(where));
+export function cashThere(s: View, where: string, has: Dec | null | undefined, borrowed: Dec = '0') {
+  const own = has ? s.result?.dollars.get(where) : undefined;
+  return own ? cash(add(own, borrowed)) : '–';
 }
 export const exitWord = (end: string | null | undefined, side?: ExitSide | null) =>
   end === 'liquidation'

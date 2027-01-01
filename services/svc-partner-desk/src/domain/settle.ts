@@ -398,6 +398,14 @@ async function noteLook(ctx: Context, account: string, asked: number): Promise<v
 }
 
 /**
+ * Whoever writes to several orders of one account in one step does it alone. Each goes through them in a sequence of its own (by trade, by id,
+ * as the database finds them), so two at once could each hold what the other waits for. Then the database gives one of them up, and that can
+ * be somebody who only wants to place an order.
+ */
+export const ordersAlone = (tx: Tx, account: string) =>
+  tx`SELECT pg_advisory_xact_lock(hashtextextended(${`partner_desk.orders:${account}`}, 0))`;
+
+/**
  * What the account held while nobody knew whether an order of it had arrived. If it had, one of these positions gives it away, whatever it was
  * read for: the client of the venue hands every one of them in here. One from
  * before the order was sent, from a server that is behind, says nothing about it.
@@ -407,6 +415,7 @@ export async function notePositions({ sql }: Pick<Context, 'sql'>, account: stri
     tx`account = ${account} AND NOT settled AND state IN ('signed', 'sent', 'unconfirmed') AND coalesce(submitted_ms, prepared_ms) <= ${held.at}`;
   if ((await sql`SELECT 1 FROM partner_desk.order_intents WHERE ${inDoubt(sql)} LIMIT 1`).length === 0) return;
   await sql.begin(async (tx) => {
+    await ordersAlone(tx, account);
     const open = await tx<Pick<OrderRow, 'id' | 'coin' | 'positions_seen'>[]>`
       SELECT id, coin, positions_seen FROM partner_desk.order_intents
       WHERE ${inDoubt(tx)} ORDER BY id FOR UPDATE`;
@@ -679,6 +688,7 @@ const hidesOrder = (read: FillsRead, order: OrderRow): boolean =>
  */
 async function markComplete(ctx: Context, { account, asked, whole }: { account: string; asked: number; whole: boolean }): Promise<void> {
   await ctx.sql.begin(async (tx) => {
+    await ordersAlone(tx, account);
     const unsure = await tx<{ id: string }[]>`SELECT id FROM partner_desk.order_intents WHERE account = ${account} AND size_unsure`;
     const sums = tx`
       SELECT i.id, coalesce(sum(f.size), 0) AS size, coalesce(bool_or(f.closes_position), false) AS closed
@@ -788,7 +798,9 @@ export const notRuledOut = (ctx: Context, now: number) => ctx.sql`(${hidden(ctx)
 
 /** Writes down since when the venue names more for an order than it lists. If still more goes missing, the time starts again. */
 async function noteUnlisted(ctx: Context, account: string, asked: number): Promise<void> {
-  await ctx.sql`
+  await ctx.sql.begin(async (tx) => {
+    await ordersAlone(tx, account);
+    await tx`
     UPDATE partner_desk.order_intents i
     SET unlisted_size = nullif(m.missing, 0),
         unlisted_since_ms = CASE WHEN m.missing = 0 THEN NULL WHEN m.missing > coalesce(i.unlisted_size, 0) THEN ${asked}::bigint ELSE i.unlisted_since_ms END
@@ -796,6 +808,7 @@ async function noteUnlisted(ctx: Context, account: string, asked: number): Promi
           FROM partner_desk.order_intents x LEFT JOIN partner_desk.fills f ON f.order_id = x.id
           WHERE x.account = ${account} AND NOT x.settled AND x.state <> 'prepared' GROUP BY x.id) m
     WHERE i.id = m.id AND nullif(m.missing, 0) IS DISTINCT FROM i.unlisted_size`;
+  });
 }
 
 /** Whether a trade `f` was stored before this order was made. Told by their numbers; older orders have none, and then by the clock. */
@@ -904,12 +917,13 @@ const atOnce = (order: OrderRow): string | null =>
     : null;
 
 /** A fill with one of our ids is proof of that order. It is stored whatever we thought of the order before. */
-async function storePage(
-  ctx: Context,
+export async function storePage(
+  ctx: Pick<Context, 'sql' | 'stopPoint' | 'venue'>,
   { account, page, seenMs }: { account: string; page: readonly VenueFill[]; seenMs: number },
 ): Promise<string[]> {
   return ctx.sql.begin(async (tx) => {
     const [look] = await tx<{ no: string }[]>`SELECT nextval('partner_desk.look_no') AS no`;
+    await ordersAlone(tx, account);
     const found = new Set<string>();
     let stored = 0;
     for (const f of page) {
@@ -1006,8 +1020,9 @@ export async function searchFor(ctx: Context, address: string, now: number): Pro
   // While others trade, money comes before its trade every minute. An account with long lists is not looked through each time.
   const rest = (account: string): number => ctx.env.LOOK_AGAIN_MS * (prices.of(account, 'trades') > SHORT_LIST ? 10 : 1);
   const soon = waiting.filter((o) => o.state !== 'not_placed' || Number(o.absent_ms ?? 0) + rest(o.account) < now).map((o) => o.id);
-  if (soon.length > 0)
-    await ctx.sql`UPDATE partner_desk.order_intents SET look_again_at = now() WHERE id = ANY (${soon}::uuid[]) AND look_again_at > now()`;
+  // One at a time: they belong to several accounts.
+  for (const id of soon)
+    await ctx.sql`UPDATE partner_desk.order_intents SET look_again_at = now() WHERE id = ${id} AND look_again_at > now()`;
   await ctx.sql`
     UPDATE partner_desk.accounts SET deep_read_ms = -1
     WHERE deep_read_ms > 0 AND deep_read_ms + ${ctx.env.LOOK_AGAIN_MS} < ${now} AND account IN (

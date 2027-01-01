@@ -1,10 +1,12 @@
-# On top of docker-compose.apps.yml, for a rehearsal only: what the launch still lacks (a front that speaks https) and who is
-# outside (the exchange and the mail company, both stand-ins). svc-trade shares the exchange's network, because the simulator
-# answers nobody but its own machine; so svc-trade can die and come back while the exchange goes on, as in real life.
+# On top of docker-compose.apps.yml and tooling/host/host.yml, for a rehearsal only: who is outside, the exchange and the mail company,
+# both stand-ins. svc-trade shares the exchange's network, because the simulator answers nobody but its own machine; so svc-trade can
+# die and come back while the exchange goes on, as in real life.
+x-store: &store ['store.intafaced.test:host-gateway']
 services:
   outside:
     # A name of its own for the same image, so that a new version of ours never replaces the exchange.
-    image: intafaced/app:outside
+    image: intafaced-outside:1
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
     init: true
     restart: unless-stopped
     command: ['node', 'tooling/launch/stand-in.mjs']
@@ -23,18 +25,24 @@ services:
   svc-trade:
     network_mode: service:outside
     expose: !reset []
-  svc-identity:
-    volumes: ['./.env.d/ca.pem:/launch/ca.pem:ro']
+  postgres:
+    extra_hosts: *store
+  backup:
+    extra_hosts: *store
+  # The phones of a rehearsal listen on the machine itself (tooling/launch/phone.mjs).
+  watch:
+    environment: { WATCH_PRACTICE_PHONE: '9443' }
+    extra_hosts: ['phone.intafaced.test:host-gateway']
   front:
+    ports: !override ['127.0.0.1:443:443'] # GitHub's own proxy may listen on 127.0.0.2:443
+  mail:
     image: nginx:1.30.5-alpine
     restart: unless-stopped
     volumes:
-      - ./tooling/launch/front.conf:/etc/nginx/nginx.conf:ro
-      - ./.env.d/site.pem:/launch/site.pem:ro
-      - ./.env.d/site.key:/launch/site.key:ro
-    ports: ['127.0.0.1:443:443'] # GitHub's own proxy may listen on 127.0.0.2:443
+      - ./tooling/launch/mail.conf:/etc/nginx/nginx.conf:ro
+      - ./.env.d/front:/launch:ro
+    ports: ['127.0.0.1:8443:8443']
     networks:
       default: { aliases: [mail.intafaced.test] }
-      front: { ipv4_address: 172.30.0.11 }
     depends_on:
       outside: { condition: service_healthy }

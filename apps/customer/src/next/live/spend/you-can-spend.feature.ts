@@ -7,6 +7,7 @@ export default {
   never: [
     'It is asked again when the payment is made, even if the figure looks the same.',
     'What can’t be read makes it smaller or unknown, never larger.',
+    'What can go now is worked out only in base/spend-now.ts, for every screen.',
     'What is signed away in a link or a due payment is never in it.',
   ],
   reads: ['balance', 'position', 'protection', 'order', 'price'],
@@ -17,11 +18,13 @@ export default {
     'apps/customer/src/next/live/spend/index.ts',
     'apps/customer/src/next/live/spend/follows.ts',
     'apps/customer/src/next/live/spend/plug.ts',
+    'apps/customer/src/next/base/spend-now.ts',
     'apps/customer/src/next/ui/spend/said.ts',
     'apps/customer/src/next/ui/spend/glass.tsx',
     'apps/customer/src/next/ui/spend/phone.tsx',
   ],
   proof: [
+    'apps/customer/src/next/ui/spend/one-figure.test.tsx',
     'apps/customer/src/next/live/spend/spend.test.ts',
     'apps/customer/src/next/live/spend/follows.test.ts',
     'apps/customer/src/next/ui/spend/spend.test.tsx',

@@ -46,9 +46,9 @@ it('every stop: the rows, the parts and the drop are one amount, to the cent', (
     nobody,
     'said',
   );
-  expect(x).toMatchObject({ change: '-155019.6', after: '1082828.74', says: 'If all 3 stop losses are hit' });
-  expect(sum(x)).toBe('-155019.6');
-  expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-155019.6');
+  expect(x).toMatchObject({ change: '-155019.61', after: '1082828.73', says: 'If all 3 stop losses are hit' });
+  expect(sum(x)).toBe('-155019.61');
+  expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-155019.61');
 });
 
 // Catches: "With no stop loss" above a row that shows that very stop with "may not hold".

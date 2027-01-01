@@ -15,11 +15,14 @@ const NEXT = join(import.meta.dirname, '..');
 const GOES = [
   // Which coin they looked at when an iPhone sent them to its home screen. Their account has it too, for the app there.
   'tell-place',
+  // That they were asked about warnings at their protected money: whoever signs in next hasn't been.
+  'tell-protected',
   // The parts of their last morning: a limit in it is an amount of money.
   'morning',
   'alone-asks',
   'real-trades-address',
   'desk:receipt:*',
+  'follow-asks',
   // That one press may send an order: whoever signs in next is asked anew.
   'desk:one-click*',
   // Which market and side they last looked at their results of.
@@ -68,6 +71,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'base/around.ts': 'nobody’s',
   'base/command/mine.ts': 'only without a plug that keeps',
   'base/command/voice.ts': 'nobody’s',
+  'base/invited.ts': 'goes: a leader’s link, nobody’s until somebody signs in and then with their name',
   'base/recorded.ts': 'nobody’s',
   'base/size.ts': 'nobody’s',
   'base/ended-by-freeze.ts': 'nobody’s',
@@ -99,6 +103,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'live/rooms/borrow/index.ts': 'stays with its wallet until it is answered: a loan or a payment back that was signed can’t be done twice',
   'live/setup/index.ts': 'every name that follows them to another computer, each of which is in STAYS, and `setup`',
   'pay-page/calls.ts': 'stays: whoever pays by a link has no account to sign out of, and without it they couldn’t stop it',
+  'speech/lang.ts': 'nobody’s: which language the shop speaks on this device',
   'ui/columns/left.ts': 'stays under a name that says nobody: which advice was put away',
   'ui/desk/core.tsx': 'only without a plug that keeps',
   'ui/glass/tone.ts': 'nobody’s',
@@ -198,7 +203,10 @@ const NEEDED_MS = 15 * 60_000,
 const move = (id: string, more: Partial<Entry>): Entry => ({
   id,
   call: null,
+  raise: null,
+  raisedAt: null,
   by: null,
+  until: null,
   kind: 'deposit',
   to: null,
   into: null,

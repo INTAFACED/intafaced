@@ -2,6 +2,7 @@ import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
+import { pricesOf } from './profile';
 import { useAskAhead } from '../../../base/ask-ahead';
 import { alertStateShort, isOpen } from '../../../base/alerts';
 import {
@@ -45,7 +46,8 @@ import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../p
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
-import { NONE, openKept, SHAPES, together, type Drawing, type Drawings, type Shape, type Shelf } from './drawings';
+import { NONE, SHAPES, type Drawing, type Shape } from './drawings';
+import { useDrawn } from './use-drawn.ts';
 import { FIRST } from './first.ts';
 import { Slot } from './loop';
 import { type Mark } from './marks';
@@ -55,13 +57,14 @@ import { Stage, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, fit, INKS, nameOf, studyOf, type Used } from './studies';
+import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, studyOf, type Used } from './studies';
 import { later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import type { AtPriceProps, ListProps } from './Menus';
+import type { OwnFormProps } from './OwnLine';
 import { useFinish } from '../look/finish';
 import { composing, keys } from '../../../base/keys.ts';
 
@@ -72,6 +75,7 @@ export interface ChartChoice {
   scale: Kind;
   studies: readonly Used[];
   vs: readonly MarketId[];
+  profile?: Setup['profile'];
 }
 const STYLES: readonly [Style, string, string][] = [
   ['candles', 'Candles', 'M6 3v4m0 8v6M3 7h6v8H3zM17 3v8m0 7v3m-3-10h6v7h-6z'],
@@ -86,6 +90,7 @@ const SCALES: readonly [Kind, string][] = [
   ['log', 'Logarithmic'],
   ['percent', 'Percent'],
 ];
+export const PROFILES = { screen: 'Visible range', days: 'Daily' } as const;
 export const label = (iv: Interval) => (/[dw]$/.test(iv) ? iv.toUpperCase() : iv);
 export const useSlot = <T,>(slot: Slot<T>) => useSyncExternalStore(slot.watch, slot.read);
 export const Glyph = ({ d, size = 15 }: { d: string; size?: number }) => (
@@ -208,18 +213,6 @@ export const chartPart: Part<ChartChoice> = {
   view: Boxed,
 };
 
-/** What is drawn on a market, by everybody's charts of it and in every tab of this browser. */
-function useDrawings(market: MarketId) {
-  const shelf: Live<Drawings> & Shelf = useShelf('drawings:' + market, NONE),
-    drawings = openKept(val(useFeed(shelf)) ?? NONE).list,
-    { latest, keep } = useMemo(() => together(shelf), [shelf]);
-  useEffect(() => {
-    latest();
-    window.addEventListener('storage', latest);
-    return () => window.removeEventListener('storage', latest);
-  }, [latest]);
-  return { drawings, latest, keep };
-}
 function View({
   m,
   chosen: raw,
@@ -251,7 +244,7 @@ function View({
         askAlert({ x: r.x, y: r.bottom + 4, on, step: chosen.step });
       }
     : undefined;
-  const { drawings, latest, keep } = useDrawings(m.id);
+  const { drawings, latest, keep } = useDrawn(useShelf('drawings:' + m.id, NONE));
   const [played, play] = useState<Played | null>(null);
   usePlayAsked(m.id, play);
   const iv = played ? fitting(played) : chosen.step;
@@ -262,10 +255,11 @@ function View({
       scale: chosen.vs.length ? 'percent' : chosen.scale,
       studies: chosen.studies,
       vs: chosen.vs,
+      profile: chosen.profile,
       volume: settings.volume,
       mine: settings.levels,
     }),
-    [iv, chosen.style, chosen.scale, chosen.studies, chosen.vs, settings.volume, settings.levels],
+    [iv, chosen.style, chosen.scale, chosen.studies, chosen.vs, chosen.profile, settings.volume, settings.levels],
   );
   useAskAhead(plug.candles(m.id, madeOf(iv), 'chart'));
   const now = useRef({ hands, shell, keep, latest });
@@ -753,6 +747,11 @@ function Today({ m }: { m: Market }) {
     </span>
   ) : null;
 }
+const OwnWay = later<OwnFormProps>(() => import('./OwnLine').then((it) => it.OwnForm));
+function OwnForm(props: OwnFormProps) {
+  const { is } = OwnWay.useWay(true);
+  return is ? createElement(is, props) : null;
+}
 const AskAlert = later<AskedAlert & { m: Market; close: () => void }>(() => import('./AskAlert').then((x) => x.AskAlert));
 type Asks = (el: Element, on: AskedAlert['on']) => void;
 function Legends({
@@ -775,7 +774,8 @@ function Legends({
     const s = studyOf(u.id);
     if (!s) return null;
     const values = u.hidden ? [] : stage.values(u, r.place),
-      alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
+      own = ownOf(u.id),
+      alert = own || DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop
@@ -787,7 +787,7 @@ function Legends({
                 .filter((v) => v.value === v.value)
                 .map((v) => (
                   <span key={v.name} style={{ color: v.ink, marginRight: 7 }}>
-                    {s.big ? short(Math.round(v.value).toFixed(0)) : s.on === 'price' ? stage.words(v.value) : stage.loose(v.value)}
+                    {s.on === 'price' ? stage.words(v.value) : figure(s, v.value)}
                   </span>
                 ))}
             </span>
@@ -796,6 +796,15 @@ function Legends({
           {(close) => (
             <>
               <h4>{s.name}</h4>
+              {own && (
+                <OwnForm
+                  was={own}
+                  done={({ name, text }) => {
+                    change(u, { id: ownId(name, text) });
+                    close();
+                  }}
+                />
+              )}
               {s.inputs.map((input, i) => (
                 <Setting
                   key={input.name}
@@ -868,6 +877,11 @@ function Legends({
             </button>
           </div>
         ))}
+        {chosen.profile && (
+          <div>
+            <Traded stage={stage} how={chosen.profile} set={set} />
+          </div>
+        )}
         {chosen.studies
           .filter((u) => u.hidden || studyOf(u.id)?.on === 'price')
           .map((u) => (
@@ -879,6 +893,70 @@ function Legends({
           {row(chosen.studies.find((u) => u.key === l.used.key) ?? l.used)}
         </div>
       ))}
+    </>
+  );
+}
+/** What a volume profile says, and how fine the candles are that it is worked out from. */
+function Traded({ stage, how, set }: { stage: Stage; how: NonNullable<Setup['profile']>; set: (p: Partial<ChartChoice>) => void }) {
+  const { place } = useSlot(stage.reading),
+    newest = useSlot(stage.profiled),
+    its = newest && (how === 'days' ? stage.profileAt(place) : newest),
+    at = its && pricesOf(its);
+  return (
+    <>
+      <Drop
+        say="Volume profile settings"
+        face={
+          <span>
+            Volume profile · {PROFILES[how]}{' '}
+            {at && its ? (
+              <>
+                <span style={{ color: plotInk.pale, marginInline: 7 }}>POC {stage.words(at.poc)}</span>{' '}
+                <span style={{ marginInlineEnd: 7 }}>
+                  VA {stage.words(at.low)} – {stage.words(at.high)}
+                </span>{' '}
+                <span>{stage.sourceOf(its)}</span>
+              </>
+            ) : (
+              how === 'days' && <span>Zoom in to see the days</span>
+            )}
+          </span>
+        }
+      >
+        {(close) => (
+          <>
+            <h4>Volume profile</h4>
+            {(['screen', 'days'] as const).map((one) => (
+              <button
+                type="button"
+                key={one}
+                aria-pressed={one === how}
+                className={one === how ? 'on' : ''}
+                onClick={() => {
+                  set({ profile: one });
+                  close();
+                }}
+              >
+                {PROFILES[one]}
+                {one === how && (
+                  <small>
+                    <Icon name="check" size={12} />
+                  </small>
+                )}
+              </button>
+            ))}
+            <hr />
+            <p className="pad muted">
+              POC is the price with the most volume. 70% of it is in the value area. Each candle’s volume is spread evenly from its low to
+              its high.
+            </p>
+            <button type="button" onClick={() => set({ profile: undefined })}>
+              Remove
+            </button>
+          </>
+        )}
+      </Drop>
+      <Tool name="close" size={10} label="Remove the volume profile" click={() => set({ profile: undefined })} />
     </>
   );
 }

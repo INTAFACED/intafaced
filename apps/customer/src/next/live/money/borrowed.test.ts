@@ -1,6 +1,7 @@
 /** Dollars borrowed on coins somebody keeps: they can be spent, and no sum of the app takes them for money of theirs. */
 import { describe, expect, it } from 'vitest';
-import { dec, str, sumOf, ZERO } from '../../../data/decimal';
+import { dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
+import { liesThere } from '../../base/total';
 import { written } from './cents';
 import { haveOf, type Seen, type Trading } from './have';
 import { ago, d, iso, none, past } from './month.testkit';
@@ -56,6 +57,32 @@ describe('what somebody has', () => {
     expect(place.mayLeave).toBe('300');
     expect(shown.holdings.filter(({ asset }) => asset === 'BTC').map(({ cents }) => cents)).toEqual(['9000']);
     expect(totalOf(shown.holdings.map(({ cents }) => cents ?? null))).toBe('9100');
+  });
+
+  // Catches: "Dollars in trading $7,505.09" on Home beside $7,605.34 in Money, and no word of the $100.25 between them (#21737). And, where as much is
+  // borrowed as lies there, neither the dollars nor the debt.
+  it('keeps the dollars that lie there and the loan beside each other, to the cent of Money', () => {
+    for (const [lies, owed, there, loan, own] of [
+      ['7605.34', '100.25', '7605.34', '100.25', '7505.09'],
+      ['200', '200', '200', '200', '0'],
+      ['50', '200', '50', '200', '-150'],
+      ['300.004', '100.004', '300.01', '100.01', '200'],
+    ] as const) {
+      const have = haveOf(seen({ coins: coins(lies), leaves: lies, owed }), NOW),
+        shown = written(have),
+        dollars = shown.holdings.filter(({ asset }) => asset === 'USDC');
+      expect(dollars).toHaveLength(1);
+      expect([liesThere(dollars[0]!), dollars[0]!.borrowed, dollars[0]!.value]).toEqual([
+        there,
+        { amount: owed, cents: loan },
+        str(sub(dec(lies)!, dec(owed)!)),
+      ]);
+      expect(dollars[0]!.cents).toBe(own);
+      expect(trades({ ...have, ...shown }).stuck.find(({ why }) => why === 'loan')?.amount).toBe(`-${loan}`);
+      expect(have.everything).toBe(totalOf(have.holdings.map(({ value }) => value)));
+    }
+    const without = written(haveOf(seen({ coins: coins('100'), leaves: '100' }), NOW)).holdings;
+    expect(without.every((one) => !('borrowed' in one))).toBe(true);
   });
 
   // Catches: $1,000.00 written for 1,400 USDC, and $0.00 for the coin of which $400 are owed. Only the total was right.

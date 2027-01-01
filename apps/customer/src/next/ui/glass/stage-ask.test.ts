@@ -279,6 +279,35 @@ const sol = partial<Market>({
     } as SayDeps),
   });
 
+// Catches: three buys from 140 to 137 opening on the phone as one purchase at the price there is now, because no stop was said (#22200).
+it('never makes one purchase of several orders over a range of prices', () => {
+  const coin = { ...solana, own: 'SOL' },
+    mine: Plug = { ...here([]), quotes: live({}), daily: partial<MarketsPart>({ assets: live([coin]), asset: () => live(coin) }) };
+  expect(formsOf(mine, 'buy sol $600')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy', amount: '600' });
+  for (const line of [
+    'buy sol $600 in 3 steps from 59 to 57',
+    'Buy $600 of SOL in three orders between 57 and 59',
+    'buy sol 600 in 3 steps from 59 to 57',
+    'buy sol in 3 steps from 59 to 57',
+    'long sol $600 in 3 steps from 59 to 57',
+    'buy sol $600 in 3 steps 59 to 57',
+    'buy sol $600 3 orders 59-57',
+    'buy sol $600 between 57 and 59',
+    'buy sol $600 from 59 to 57',
+    'buy sol $600 in 3 tranches from 59 to 57',
+    'buy sol $200 at 59, 58 and 57',
+    'buy sol $600 spread over 3 orders',
+    'buy sol 3 times $200 at 59',
+    'buy sol $200 three times',
+  ])
+    expect(formsOf(mine, line), line).toEqual([]);
+  // One price is kept, and a form that leaves one out says so: the phone opens none of those.
+  expect(formsOf(mine, 'buy sol $600 when it falls to 57')[0]).toMatchObject({ page: { amount: '600', at: '57' } });
+  expect(formsOf(mine, 'buy sol $600 at 57')[0]?.leaves).toBeUndefined();
+  for (const line of ['buy sol $300 at 59 and $300 at 57', 'buy sol $600 half at 59 half at 57'])
+    expect(formsOf(mine, line)[0]?.leaves, line).toBe('told');
+});
+
 // Catches: a fallback form still filling a dollar amount after the command asked for clarification. Forms can open independently of the reader.
 it('leaves ambiguous dollar amounts in Search instead of prefilling a form', () => {
   const mine = { ...here([]), money: partial<Money>(nothing) };

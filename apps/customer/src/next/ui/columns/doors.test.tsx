@@ -20,7 +20,14 @@ const live = <T,>(value: T): Live<T> => {
 it('leads to the parts that run for them, says what each does, and puts what goes on first', () => {
   const [leave, open] = [vi.fn(), vi.fn()],
     root = createRoot(document.createElement('div')),
-    show = ({ rooms = [] as readonly string[], sends = true as boolean | null, ideas = 0, orders = 0, kept = null as number | null }) => {
+    show = ({
+      rooms = [] as readonly string[],
+      sends = true as boolean | null,
+      ideas = 0,
+      copies = 0,
+      orders = 0,
+      kept = null as number | null,
+    }) => {
       const plug = partial<Plug>({
         who: live({ as: 'person', name: null, blocked: null }) as Plug['who'],
         nextDoor: live(rooms.map((name) => ({ name }))) as NonNullable<Plug['nextDoor']>,
@@ -42,7 +49,9 @@ it('leads to the parts that run for them, says what each does, and puts what goe
         also: live(
           partial<Also>({
             coming: false,
-            ideas: Array.from({ length: ideas }, () => partial<AlsoIdea>({ run: partial<AlsoIdea['run']>({ state: 'running' }) })),
+            ideas: Array.from({ length: ideas + copies }, (_, n) =>
+              partial<AlsoIdea>({ run: partial<AlsoIdea['run']>({ state: 'running', ...(n < ideas ? {} : { what: 'copy' }) }) }),
+            ),
             orders: Array.from({ length: orders }, () => partial<Also['orders'][number]>({})),
           }),
         ),
@@ -83,6 +92,12 @@ it('leads to the parts that run for them, says what each does, and puts what goe
   ]);
   expect(running[0]!.tells).toBe('2 open orders.');
   expect([1, 2].map((ideas) => show({ rooms: ['lab'], ideas })[0]!.tells)).toEqual(['1 idea is running.', '2 ideas are running.']);
+  // Catches: "1 idea is running." of somebody who only copies a trader, and a lab where nothing runs behind it.
+  const both = show({ rooms: ['lab', 'follow'], copies: 1 });
+  expect(both.map(({ name, on, tells }) => [name, on, on ? tells : ''])).toEqual([
+    ['Follow a trader', true, 'You copy 1 trader.'],
+    ['Backtest an idea', false, ''],
+  ]);
   act(() => root.unmount());
 });
 

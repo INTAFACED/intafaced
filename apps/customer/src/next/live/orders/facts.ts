@@ -15,14 +15,16 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
+import type { OwnSlips } from '../../base/slippage';
 import type { Dec } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
+import { mostOfOurs } from '../our-fee';
 import { metIn } from '../rest/met';
 import { behindMarket, belowZero, keptBy, opens, opposes, reckoned, spareFor, type Money } from './aside';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
-import type { Pieces } from './still-trades';
+import type { Schedules } from './still-trades';
 import { tradesOf } from '../trades-of';
 import { refusedAs, tradesCoins, type Refusal } from './words';
 
@@ -30,7 +32,7 @@ import { refusedAs, tradesCoins, type Refusal } from './words';
 export const PRICE_LIVES_MS = 15_000;
 
 /** Everything a decision about one market rests on, read from the exchange itself and from our own service. */
-export interface Facts {
+export interface Facts extends Schedules {
   readonly owner: string;
   readonly status: VenueUp;
   readonly market: VenueMarket;
@@ -38,6 +40,8 @@ export interface Facts {
   readonly best: VenueBestPrices | null;
   /** How far past the best price a market order may go. Null: not known, so no market order. */
   readonly capBps: string | null;
+  /** The person's own limits, for an order that names none. Their stop keeps its own. */
+  readonly slips?: OwnSlips;
   readonly positions: readonly VenuePosition[];
   readonly orders: readonly VenueOrder[];
   /** Stops and targets our engine still owes a position. Null: not known. */
@@ -67,8 +71,6 @@ export interface Facts {
   readonly setsNone?: true;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
   readonly partial?: true;
-  /** What the exchange works off over time, in every market. Only said beside a close or a stop, and never in its way. */
-  readonly overTime?: Pieces;
   /** Only where this market's list counts in another dollar coin: what one of it was worth then, by which typed dollars become that coin. Null: not known. */
   readonly rate?: Dec | null;
   /** When the exchange said what is open and what rests, by its own clock: the older of the two. */
@@ -103,7 +105,7 @@ function modeOf(f: Facts, mode?: Mode): Mode | null | undefined {
  * may also use what waits on the other side keeps more. Null: it isn't known.
  */
 export function freeFor(f: Facts, mode?: Mode, side?: VenueOrder['side']): string | null {
-  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode));
+  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode), side && (side === 'buy' ? 'long' : 'short'));
   const [spare] = (side && spareFor(side, f.market.symbol, f)) || [ZERO];
   return freeOnce(free, str(-spare));
 }
@@ -368,7 +370,7 @@ export async function readFacts(
       ? venue.builderFeeApproval(owner, signal).then((most) => {
           if (!most.ok) return;
           const { value } = most.data;
-          fee = { feeAllowed: compare(dec(value) ?? ZERO, dec(builder.feeBps) ?? ZERO) >= 0, feeAgreed: value };
+          fee = { feeAllowed: compare(dec(value) ?? ZERO, dec(mostOfOurs(status)) ?? ZERO) >= 0, feeAgreed: value };
         })
       : null,
     // Without a limit the day isn't counted, so an order costs the exchange nothing extra.

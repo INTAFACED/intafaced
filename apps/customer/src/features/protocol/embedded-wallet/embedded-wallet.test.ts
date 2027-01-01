@@ -173,7 +173,7 @@ describe('the TEST provider client', () => {
     expect(calls).toBe(1);
     expect(await readSharedEmbeddedStatus(api)).toMatchObject({ ok: true, data: { provider: TEST, wallet: null } });
     expect(calls).toBe(1);
-    await createEmbeddedWalletApi(api).backedUp();
+    await createEmbeddedWalletApi(api).backedUp({ with: 'key' });
     expect(await readSharedEmbeddedStatus(api)).toMatchObject({ ok: true, data: { backedUpAt } });
     expect(calls).toBe(2);
   });

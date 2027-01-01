@@ -3,6 +3,7 @@
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
 import { ownedOf } from '../../base/owned-of.ts';
+import { ownSpreads, ownTwaps } from '../../base/spread.ts';
 import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
@@ -161,15 +162,19 @@ export function useAskedTime(plug: Plug, text: string): object {
   // A stop, a missing wallet or a fresh position can arrive without changing the search results.
   const time = useLive<unknown>(source ?? NEVER),
     comes = asksNext(t),
+    open = asksOpen(t),
+    schedules = comes || open || /\borders?\b/i.test(t),
+    local = useLive<unknown>(schedules ? (ownSpreads(plug) ?? NEVER) : NEVER),
+    timed = useLive<unknown>(schedules ? (ownTwaps(plug) ?? NEVER) : NEVER),
     // An answer about what can hurt them that stays open hears at once that its sources can't be read any more.
     risk = asksRisk(t) || asksSafe(t) || asksToWalk(t) || EXPOSED.test(t) || comes,
     last = lastNamed(plug, t) !== null,
     deal = dealNamed(plug, t),
     deals = useAll(deal?.lists ?? [], deal?.key ?? ''),
     cut = useLive<unknown>((deal && plug.money?.cut) || NEVER),
-    trade = useLive<unknown>(risk || last || OPEN.test(t) ? plug.positions : NEVER),
+    trade = useLive<unknown>(risk || last || open || OPEN.test(t) ? plug.positions : NEVER),
     /** An idea can hold a trade too. What nobody listens to is never read, and then "none" couldn't be said. */ goes = useLive<unknown>(
-      risk || OPEN.test(t) || asksOpen(t) || /\bfunding\b/i.test(t) ? (plug.also ?? NEVER) : NEVER,
+      risk || OPEN.test(t) || open || /\bfunding\b/i.test(t) ? (plug.also ?? NEVER) : NEVER,
     ),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
@@ -187,7 +192,7 @@ export function useAskedTime(plug: Plug, text: string): object {
     lies = useLive<unknown>((leaves && plug.money?.places) || NEVER),
     held = useLive<unknown>(leaves || asksLeverage(t) ? plug.account : NEVER);
   // What comes next can also be an order, an alert or a transfer, and how near each is follows its price.
-  const orders = useLive<unknown>(comes || risk ? plug.orders : NEVER),
+  const orders = useLive<unknown>(open || risk ? plug.orders : NEVER),
     quotes = useLive<unknown>(comes ? plug.quotes : NEVER),
     alerts = useLive<unknown>((comes && plug.daily?.alerts) || NEVER),
     moves = useLive<unknown>(((comes || needsMe) && plug.money?.moves) || NEVER),
@@ -223,6 +228,8 @@ export function useAskedTime(plug: Plug, text: string): object {
   const all = [
     here,
     time,
+    timed,
+    local,
     trade,
     goes,
     stops,
@@ -242,7 +249,7 @@ export function useAskedTime(plug: Plug, text: string): object {
   ];
   return useKept(
     [...all, orders, quotes, alerts, moves, waiting, unheard, heard, wallet, rates, traded, ways, may, lies, held, aged],
-    () => (aged || waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time),
+    () => (schedules || aged || waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time),
   );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */

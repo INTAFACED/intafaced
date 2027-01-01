@@ -224,7 +224,13 @@ export class World {
     );
   }
 
-  async restart(stopAt?: StopPoint): Promise<void> {
+  /** Until it is started again, only the test itself works on this database. */
+  async stop(): Promise<void> {
+    await this.service.kill();
+  }
+
+  async restart(stopAt?: StopPoint, settings: Record<string, string> = {}): Promise<void> {
+    Object.assign(this.settings, settings);
     this.showErrors();
     await this.service.kill();
     await this.start(stopAt);
@@ -277,10 +283,11 @@ export class World {
     return person;
   }
 
-  /** A leader who gets half the fee, their desk, and one member who can trade. */
+  private desks = 0;
+  /** A leader who gets half the fee, their desk, and one member who can trade. No two leaders go by one name. */
   async desk(share = 50_000): Promise<{ leader: Person; desk: DeskView; member: Person }> {
     const leader = await this.person('0');
-    const desk = await leader.createDesk('Night desk', [{ address: leader.address, share }]);
+    const desk = await leader.createDesk(this.desks++ ? `Night desk ${this.desks}` : 'Night desk', [{ address: leader.address, share }]);
     return { leader, desk, member: await this.member(desk) };
   }
 

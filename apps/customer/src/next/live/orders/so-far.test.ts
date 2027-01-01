@@ -167,14 +167,14 @@ describe('what a trade made so far', () => {
   // Catches hourly funding counted on both sides of a reversal, or carried in full after a partial close.
   it('charges the hour to what was held before a simultaneous fill', () => {
     const opening = fill(0, 'buy', '2', '100', '0', '0');
-    const hourly = [{ ...paid(60, '-2'), samples: 1, side: 'long' as const, size: '2' }];
+    const hourly = [{ ...paid(60, '-2'), side: 'long' as const, size: '2' }];
     const flip = fill(60, 'sell', '3', '100', '2', '0');
     expect(soFar(held('short', '1'), [opening, flip], hourly)).toMatchObject({ funding: '0', carried: '0', net: '0' });
     const half = fill(60, 'sell', '1', '100', '2', '0');
     expect(soFar(held('long', '1'), [opening, half], hourly)).toMatchObject({ funding: '2', carried: '1', net: '-2' });
   });
 
-  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC, samples >= 2) dropped for open positions, misattributed when a prior same-day
+  // Catches: Hyperliquid opening-day daily-aggregated funding (00:00 UTC) dropped for open positions, misattributed when a prior same-day
   // trade existed, or left out without a word: a cost that looks whole and isn't.
   it('attributes unambiguous opening-day daily funding for an open position and knows no figure for an ambiguous same-day row', () => {
     const isoFill = (
@@ -236,21 +236,17 @@ describe('what a trade made so far', () => {
     ];
     expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 15)])).toBeNull();
     expect(soFar(held('long', '1'), priorSameDay, [daily('2026-11-10T00:00:00.000Z', '-5', 7)])).toBeNull();
-    // the other side's row, a day before it, and a day that came to nothing are none of its business
-    const others = [
-      daily('2026-11-10T00:00:00.000Z', '-5', 8, 'short'),
-      daily('2026-11-09T00:00:00.000Z', '-5', 24),
-      daily('2026-11-10T00:00:00.000Z', '0', 15),
-    ];
+    // a day before it, and a day that came to nothing are none of its business
+    const others = [daily('2026-11-09T00:00:00.000Z', '-5', 24), daily('2026-11-10T00:00:00.000Z', '0', 15)];
     expect(soFar(held('long', '1'), priorSameDay, others)?.funding).toBe('0');
-    // a trade the other way round that ended the same day leaves the row to this one alone
+    // External: a trade the other way round that ended the same day is in the day's one row too, with its hours and by its side where it was larger
     const shortBefore = [
       isoFill('2026-11-10T02:00:00.000Z', 'sell', '1', '100', '0', '0'),
       isoFill('2026-11-10T10:00:00.000Z', 'buy', '1', '101', '-1', '0', '-1'),
       isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0'),
     ];
-    const both = [daily('2026-11-10T00:00:00.000Z', '-0.7', 7), daily('2026-11-10T00:00:00.000Z', '0.8', 8, 'short')];
-    expect(soFar(held('long', '1'), shortBefore, both)?.funding).toBe('0.7');
+    expect(soFar(held('long', '1'), shortBefore, [daily('2026-11-10T00:00:00.000Z', '0.1', 15, 'short')])).toBeNull();
+    expect(soFar(held('long', '1'), shortBefore, [daily('2026-11-10T00:00:00.000Z', '0.1', 15)])).toBeNull();
 
     // 3) Sample count mismatch without visible prior fills -> not known
     expect(
@@ -261,14 +257,23 @@ describe('what a trade made so far', () => {
       ),
     ).toBeNull();
 
-    // 4) Hourly rows (no samples or samples: 1) before openedAt remain excluded
+    // 4) An hourly row (no samples) before openedAt is none of its business
     expect(
       soFar(
         held('long', '1'),
         [isoFill('2026-11-10T16:29:00.000Z', 'buy', '1', '100', '0', '0')],
-        [daily('2026-11-10T00:00:00.000Z', '-9'), daily('2026-11-10T00:00:00.000Z', '-8', 1), daily('2026-11-10T17:00:00.000Z', '-0.4', 1)],
+        [daily('2026-11-10T00:00:00.000Z', '-9'), daily('2026-11-10T17:00:00.000Z', '-0.4')],
       )?.funding,
     ).toBe('0.4');
+
+    // 5) Opened in the last hour of a day: its one hour stands at 00:00 as a day's sum does, before the trade began ($100.75 left out, 1 January 2027)
+    expect(
+      soFar(
+        held('long', '1'),
+        [isoFill('2026-11-10T22:44:00.000Z', 'buy', '1', '100', '0', '0')],
+        [daily('2026-11-10T00:00:00.000Z', '-0.8', 1), daily('2026-11-11T00:00:00.000Z', '-2.4', 24)],
+      )?.funding,
+    ).toBe('3.2');
   });
 });
 

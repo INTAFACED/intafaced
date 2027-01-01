@@ -72,6 +72,7 @@ const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
   request: async ({ method, params: [asked] }: { method: string; params: [string] }) => {
     const height = asked === 'latest' ? 9 : Number(asked);
     const hashOf = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+    if (method === 'eth_chainId') return '0x14a34';
     if (method === 'eth_getBlockByNumber')
       return { number: `0x${height.toString(16)}`, hash: hashOf(height), parentHash: hashOf(height - 1) };
     if (method === 'eth_getTransactionCount') return '0x0';

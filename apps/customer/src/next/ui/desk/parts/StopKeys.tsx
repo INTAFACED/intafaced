@@ -17,6 +17,7 @@ import { pulledTo } from '../../../base/trail.ts';
 import type { Draft, Market, Position } from '../../../plug';
 import { base, cash, makes, price, tone, usePlug, useShell, useStored, val } from '../core';
 import { nudge } from '../look/number';
+import { heldByUs } from '../../../base/cover';
 import { coverage, lessAtStop, movable } from '../protection';
 import { stopPrice } from './plan';
 import { cap, ENTER } from '../../../base/keys';
@@ -75,7 +76,11 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean, panel:
   useLayoutEffect(() => {
     if (rows && move && !current) set(null);
   }, [move, current, rows, set]);
-  const check = current ? p.preview(edit(move!)) : null;
+  /** In hand and not moved yet. One that follows began at a better price than the one of now, so a new one from here would be another stop. */
+  const still = (r: Position, to: string) => coverage(r).full && to === coverage(r).trigger;
+  const check = current
+    ? p.preview(still(row, move.price) ? { do: 'protect', market: row.market, stop: 'keep', target: 'keep' } : edit(move))
+    : null;
   const problem = check?.problems.find((i) => i.weight === 'stops')?.words;
   const after = atStop(check);
   const more = move && row && check && lessAtStop(row, move.price, check);
@@ -83,7 +88,12 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean, panel:
   function pickUp(el: HTMLElement | null, r: Position, m: Market, to: 'stop' | 'entry', back?: Element | null) {
     const at = movable(r);
     if (!at && !coverage(r).none) {
-      tell('Check ' + base(r.market) + ' exits before moving the stop.', true);
+      tell(
+        heldByUs(r)
+          ? `Our server holds a stop on ${base(r.market)}, and it can’t be moved here. Edit exits sets one at the exchange.`
+          : 'Check ' + base(r.market) + ' exits before moving the stop.',
+        true,
+      );
       return;
     }
     const from = to === 'entry' ? entryOf(r, m) : (at ?? stopPrice(m, r.mark, r.side));
@@ -156,7 +166,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean, panel:
     }
     if (!current || row !== r) return;
     if (key === 'enter' && !e.repeat) {
-      if (!problem && after != null && onSide(r, move.price) && !(coverage(r).full && move.price === coverage(r).trigger)) {
+      if (!problem && after != null && onSide(r, move.price) && !still(r, move.price)) {
         review(edit(move));
         set(null);
       }

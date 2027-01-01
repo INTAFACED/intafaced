@@ -1,7 +1,7 @@
 import { Win } from '../rooms/payday/win.tsx';
 import { Payday, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
-import { useContext, useState, type JSX } from 'react';
+import { Suspense, useContext, useState, type JSX } from 'react';
 import { add, cmp, isDec, round, sub } from '../../base/dec.ts';
 import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
@@ -9,6 +9,7 @@ import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn, gapLine } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { AskReferral } from '../rooms/referral.tsx';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
@@ -17,11 +18,25 @@ import { shareText, useShares } from '../columns/home.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { HouseIs, Sign, cash, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
+import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
+import { useBillNoted } from '../columns/bill-noted.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
+import {
+  EARNS_HERE,
+  NOT_SAID,
+  freePart,
+  heldName,
+  heldShort,
+  isWayIn,
+  usePlaces,
+  leavesOf,
+  useAllLeaves,
+  useByName,
+} from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
-import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
+import { SIMULATED, useSimulated } from '../columns/simulated.tsx';
+import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { useCountedOn } from '../from-wallet/form.ts';
@@ -42,7 +57,7 @@ const WHERE: Record<Where, readonly [string, string]> = {
   spending: ['Spending', 'card'],
   savings: ['Savings', 'grows'],
   protected: ['Protected money', 'shield'],
-  ideas: ['Your ideas', 'find'],
+  ideas: ['Ideas and copies', 'find'],
   orders: ['Wallet for orders', 'clock'],
 };
 const USABLE: Record<Where, string> = {
@@ -51,7 +66,7 @@ const USABLE: Record<Where, string> = {
   spending: 'to spend',
   savings: 'in savings',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'for orders',
 };
 /** It stands under "Can leave now", so each of them says itself that it can't. */
@@ -61,7 +76,7 @@ const HELD_IN: Record<Where, string> = {
   spending: 'held in Spending',
   savings: 'held in savings',
   protected: 'held in protected money',
-  ideas: 'held with your ideas',
+  ideas: 'held with your ideas and copies',
   orders: 'held for orders from your wallet',
 };
 const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
@@ -111,10 +126,20 @@ function PhoneBills(): JSX.Element | null {
   const [editingSafe, setEditingSafe] = useState(false);
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
-  if (!plug.bills || plug.mode === 'watching' || (managed && !safeEnabled)) return null;
-  const list = bills ?? [];
+  const shown = Boolean(plug.bills) && plug.mode !== 'watching' && !(managed && !safeEnabled);
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
+  const stands = shown && !isUnread && !isLoading;
+  const form = useBillNoted(stands, (bill) => {
+    setAdding(true);
+    setError(null);
+    // What they wrote there already stays, unless Search was told something else.
+    if (bill.name !== undefined) setName(bill.name);
+    if (bill.amount !== undefined) setAmount(bill.amount);
+    if (bill.days !== undefined) setDays(bill.days);
+  });
+  if (!shown) return null;
+  const list = bills ?? [];
   const unreadWords =
     (safeEnabled && safeStatusState.is === 'unknown' ? safeStatusState.why : undefined) ??
     (billsState.is === 'unknown' ? billsState.why : undefined) ??
@@ -207,6 +232,7 @@ function PhoneBills(): JSX.Element | null {
 
   const billsBlock = adding ? (
     <form
+      ref={form}
       className="ph-b-form"
       onSubmit={(e) => {
         e.preventDefault();
@@ -233,7 +259,7 @@ function PhoneBills(): JSX.Element | null {
         </p>
       ) : null}
       <button type="submit" className="ph-b-save">
-        Save bill
+        {managed ? 'Save reminder' : 'Save bill'}
       </button>
     </form>
   ) : list.length === 0 ? (
@@ -455,31 +481,27 @@ function PhoneBills(): JSX.Element | null {
           ) : null}
         </div>
       ) : null}
-      {managed ? (
-        <p className="words">Review bills and reminders in Pay yourself.</p>
-      ) : (
-        <div className="ph-s-sub">
-          <div className="ph-s-sub-head">
-            <span>Upcoming bills</span>
-            <button
-              type="button"
-              className="ph-b-add"
-              onClick={() => {
-                setAdding((v) => !v);
-                setError(null);
-              }}
-            >
-              {adding ? 'Cancel' : '+ Add bill'}
-            </button>
-          </div>
-          {saveError && !adding ? (
-            <p className="words ph-b-err" role="status">
-              {saveError}
-            </p>
-          ) : null}
-          {billsBlock}
+      <div className="ph-s-sub">
+        <div className="ph-s-sub-head">
+          <span>{managed ? 'Bill reminders' : 'Upcoming bills'}</span>
+          <button
+            type="button"
+            className="ph-b-add"
+            onClick={() => {
+              setAdding((v) => !v);
+              setError(null);
+            }}
+          >
+            {adding ? 'Cancel' : managed ? '+ Add reminder' : '+ Add bill'}
+          </button>
         </div>
-      )}
+        {saveError && !adding ? (
+          <p className="words ph-b-err" role="status">
+            {saveError}
+          </p>
+        ) : null}
+        {managed && !adding ? <p className="words">Review bills and reminders in Pay yourself.</p> : billsBlock}
+      </div>
     </Pane>
   );
 }
@@ -509,10 +531,14 @@ function PhoneTaxes(): JSX.Element | null {
 export function MoneyRoom(): JSX.Element {
   const gap = useGap(usePlug().money?.places);
   const plug = usePlug(),
+    simulated = useSimulated(plug),
     none = useNoMoves(),
     open = useOpens(),
     sell = useSells(),
-    pay = usePay();
+    shops = useShops(),
+    pay = usePay(),
+    unkept = useKeptCount(plug) === 0,
+    silentKept = useKeptSilent(plug);
   useLines(plug);
   useLook();
   const { leave } = useContext(HouseIs),
@@ -622,6 +648,7 @@ export function MoneyRoom(): JSX.Element {
       <BecauseOf of={places.find((p) => p.where === 'trading' && !p.aside)?.because} few={2} />
       <KeepUsual plug={plug} />
       <Presses people={!!pay} />
+      <AskReferral plug={plug} on={Pane} />
       {waits.length ? (
         <Pane className="warm" needs label="Needs you">
           <Title>Needs you</Title>
@@ -666,6 +693,7 @@ export function MoneyRoom(): JSX.Element {
       ) : null}
       <Pane className="places" label="Balances">
         <Title to={{ k: 'worth' }}>Balances</Title>
+        {simulated ? <p className="words">{SIMULATED}</p> : null}
         {places.map((p) => (
           <Line
             key={p.where}
@@ -673,7 +701,17 @@ export function MoneyRoom(): JSX.Element {
             {...(p.where === 'savings' && leave ? { press: () => leave({ room: 'more', part: 'savings' }) } : { to: placePage(p.where) })}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? (on ? `On ${on}` : 'Only you') : isWayIn(p) ? EARNS_HERE : p.keptBy}
+            sub={
+              p.where === 'wallet'
+                ? on
+                  ? `On ${on}`
+                  : 'Only you'
+                : isWayIn(p)
+                  ? EARNS_HERE
+                  : p.where === 'protected' && silentKept
+                    ? KEPT_ROW.silent
+                    : heldShort(p)
+            }
             mid={
               <span className="fill">
                 <i
@@ -690,6 +728,15 @@ export function MoneyRoom(): JSX.Element {
             d={p.read === 'unknown' ? '' : <span className="dim">{p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}</span>}
           />
         ))}
+        {unkept ? (
+          <Line
+            to={KEPT_ROW.to}
+            face={<Sign of="shield" />}
+            name={KEPT_ROW.name}
+            sub={KEPT_ROW.does}
+            b={<span className="dim">{KEPT_ROW.press}</span>}
+          />
+        ) : null}
         {silent.length > 1 ? (
           <p className="words">
             <Unread all={silent} />
@@ -705,6 +752,11 @@ export function MoneyRoom(): JSX.Element {
       {sell ? (
         <Pane label={SELLS}>
           <Line press={sell} face={<Sign of="in" />} name={SELLS} sub={SELLS_WHAT} />
+          {shops ? (
+            <Suspense fallback={null}>
+              <ShopRow more={shops} draw={({ name, sub, go }) => <Line press={go} face={<Sign of="wallet" />} name={name} sub={sub} />} />
+            </Suspense>
+          ) : null}
         </Pane>
       ) : null}
       <PhoneFromWallet />

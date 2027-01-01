@@ -530,8 +530,11 @@ body {
     height: 1px;
     background: var(--hair);
   }
-  & button.beside::before {
-    display: none;
+  & button.beside {
+    white-space: nowrap;
+    &::before {
+      display: none;
+    }
   }
   & svg {
     width: 12px;
@@ -566,7 +569,11 @@ body {
 .glass button.beside:hover {
   color: var(--w1);
 }
-/* Under what they own it is one small line with a hairline over it. */
+/* Under what they own it is small, with a hairline over it. A sentence with an amount in it goes on in a second line and is never cut. */
+.home .beside-room {
+  flex: none;
+  display: grid;
+}
 .glass .coins .beside {
   position: relative;
   padding-inline: 18px;
@@ -574,7 +581,7 @@ body {
   overflow: hidden;
   font-size: 10.5px;
   line-height: 14px;
-  white-space: nowrap;
+  text-wrap: pretty;
   animation: here 0.4s;
   &::before {
     content: '';
@@ -1162,17 +1169,22 @@ body {
 }
 /* The price is what it waits for: where it has no room beside the name it stands whole under it. */
 .home .coming .soon {
+  flex: none;
+  max-height: none;
+  padding-block: 3px;
   & .name {
     display: flex;
+    overflow: visible;
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: 7px;
     line-height: 15px;
   }
-  & .name > span {
+  & .name > :is(span, small) {
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   & .name > small {
     flex: none;

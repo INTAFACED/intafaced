@@ -13,6 +13,7 @@ import { useLive } from '../../base/use-live.ts';
 import { useCovered } from '../../base/veil.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
+import { useBillNoted } from '../columns/bill-noted.ts';
 import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { Title } from './parts.tsx';
@@ -73,10 +74,20 @@ export function BillsPane(): JSX.Element | null {
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
 
-  if (!plug.bills || plug.mode === 'watching' || (managed && !safeEnabled)) return null;
-  const list = bills ?? [];
+  const shown = Boolean(plug.bills) && plug.mode !== 'watching' && !(managed && !safeEnabled);
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
+  const stands = shown && !isUnread && !isLoading;
+  const form = useBillNoted(stands, (bill) => {
+    setAdding(true);
+    setError(null);
+    // What they wrote there already stays, unless Search was told something else.
+    if (bill.name !== undefined) setName(bill.name);
+    if (bill.amount !== undefined) setAmount(bill.amount);
+    if (bill.days !== undefined) setDays(bill.days);
+  });
+  if (!shown) return null;
+  const list = bills ?? [];
   const unreadWords =
     (safeEnabled && safeStatusState.is === 'unknown' ? safeStatusState.why : undefined) ??
     (billsState.is === 'unknown' ? billsState.why : undefined) ??
@@ -184,6 +195,7 @@ export function BillsPane(): JSX.Element | null {
 
   const billsContent = adding ? (
     <form
+      ref={form}
       className="mb-form"
       onSubmit={(e) => {
         e.preventDefault();
@@ -210,7 +222,7 @@ export function BillsPane(): JSX.Element | null {
         </p>
       ) : null}
       <button type="submit" className="mb-save">
-        Save bill
+        {managed ? 'Save reminder' : 'Save bill'}
       </button>
     </form>
   ) : list.length === 0 ? (
@@ -433,26 +445,22 @@ export function BillsPane(): JSX.Element | null {
             ) : null}
           </div>
         ) : null}
-        {managed ? (
-          <p className="words">Review bills and reminders in Pay yourself.</p>
-        ) : (
-          <div className="ms-sub">
-            <div className="ms-sub-head">
-              <span>Upcoming bills</span>
-              <button
-                type="button"
-                className="mb-add"
-                onClick={() => {
-                  setAdding((v) => !v);
-                  setError(null);
-                }}
-              >
-                {adding ? 'Cancel' : '+ Add bill'}
-              </button>
-            </div>
-            {billsContent}
+        <div className="ms-sub">
+          <div className="ms-sub-head">
+            <span>{managed ? 'Bill reminders' : 'Upcoming bills'}</span>
+            <button
+              type="button"
+              className="mb-add"
+              onClick={() => {
+                setAdding((v) => !v);
+                setError(null);
+              }}
+            >
+              {adding ? 'Cancel' : managed ? '+ Add reminder' : '+ Add bill'}
+            </button>
           </div>
-        )}
+          {managed && !adding ? <p className="words">Review bills and reminders in Pay yourself.</p> : billsContent}
+        </div>
       </div>
     </Pane>
   );

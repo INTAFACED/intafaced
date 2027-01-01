@@ -2,25 +2,27 @@
 import { noBetter, noLess } from '../../base/cents.ts';
 import { useRef, useState } from 'react';
 import { add, cmp, sub } from '../../base/dec.ts';
-import type { Dec, Refused } from '../../plug.ts';
+import type { Dec } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayDraft, PayItem, PayNow, PayOutcome, PayReviewed } from '../../plug/pay.ts';
+import { ENGLISH, useSpeech, type Plain, type Speech } from '../../speech/speech.ts';
 import { useOn } from '../columns/kept.ts';
 import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
-import { at as nameOf, capital, EVERY, fullDay, ownLinkSays, saysOf, short, sum, withOf } from './words.ts';
+import { at as nameOf, capital, dayOf, EVERY, fullDay, ownLinkSays, saysOf, short, sum, withOf } from './words.ts';
 
-const toOf = (r: PayReviewed): string => withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) });
+const toOf = (r: PayReviewed, speech: Speech = ENGLISH): string => withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) }, speech);
 /** What the review is called before and after the service has answered. */
-export function titleOf(d: PayDraft, r: PayReviewed | null, items: readonly PayItem[] | null): string {
-  if (d.do === 'link') return `A link with ${short(d.amount)}`;
+export function titleOf(d: PayDraft, r: PayReviewed | null, items: readonly PayItem[] | null, { say, money }: Speech = ENGLISH): string {
+  if (d.do === 'link') return say('A link with {amount}', { amount: money(short(d.amount)) });
   if (d.do === 'answer') {
     const x = items?.find((i) => i.id === d.item);
     return r ? `Pay ${toOf(r)} ${short(r.amount)}` : x ? `Pay ${withOf(x)} ${short(x.amount)}` : 'Pay what they ask';
   }
   // Whom the money goes to by now: the name they came with may be somebody's old one.
-  return `Pay ${nameOf(r?.to ?? d.to)} ${short(d.amount)}${d.do === 'repeat' ? ` ${EVERY[d.every]}` : ''}`;
+  const pays = say('Pay {name} {amount}', { name: nameOf(r?.to ?? d.to), amount: money(short(d.amount)) });
+  return d.do === 'repeat' ? `${pays} ${say(EVERY[d.every])}` : pays;
 }
 /** One of them, or a share of a bill among them. */
 const partOf = (items: readonly PayItem[] | null, id: string): PayItem | undefined =>
@@ -44,27 +46,35 @@ export function useComing(): Move | undefined {
     (m) => m.asset === 'USDC' && SOURCES.some(([from]) => m.from.where === from) && m.to.where === 'wallet' && arrives(m),
   );
 }
-export const comes = (m: Move): string =>
-  m.state === 'asking'
-    ? `We are finding out whether your money left ${nameOfSource(m)}. Don’t bring it a second time.`
-    : `${m.arrives === null ? 'Your money' : sum(m.arrives)} is on its way from ${nameOfSource(m)}. You can pay as soon as it is in your wallet.`;
+export const comes = (m: Move, { say, money }: Speech = ENGLISH): string => {
+  const place = nameOfSource(m);
+  return m.state === 'asking'
+    ? say('We are finding out whether your money left {place}. Don’t bring it a second time.', { place })
+    : m.arrives === null
+      ? say('Your money is on its way from {place}. You can pay as soon as it is in your wallet.', { place })
+      : say('{amount} is on its way from {place}. You can pay as soon as it is in your wallet.', { amount: money(sum(m.arrives)), place });
+};
+/** A step that another part of the app offers, which names it in English. */
+export const inWords = (step: Step | undefined, { heard }: Speech): Step | undefined => step && { ...step, words: heard(step.words) };
 /** What the form says instead of "you have too little" while the money for it is coming. */
 export function useOnItsWay(lack: Dec | null): string | null {
-  const coming = useComing();
-  return lack !== null && coming ? comes(coming) : null;
+  const coming = useComing(),
+    speech = useSpeech();
+  return lack !== null && coming ? comes(coming, speech) : null;
 }
 /** A payment leaves from the wallet, and most people's dollars lie elsewhere: the form that brings over just what is missing, its fee included. Once it is on its way, nobody is asked to bring it again. */
 export function useBring(lack: Dec | null, open: (page: Page) => void): Step | undefined {
   const money = usePlug().money,
+    speech = useSpeech(),
     coming = useComing();
   if (lack === null || !money) return undefined;
-  if (coming) return { words: 'See it on its way', start: async () => open({ k: 'move', id: coming.id }) };
+  if (coming) return { words: speech.say('See it on its way'), start: async () => open({ k: 'move', id: coming.id }) };
   for (const [from, name] of SOURCES) {
     const move = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from, to: 'wallet' }) as const,
       all = noLess(add(lack, money.preview(move(lack)).fee ?? '0'));
     if (money.preview(move(all)).problems.some((p) => p.weight === 'stops')) continue;
     return {
-      words: `Bring ${short(all)} from ${name} first`,
+      words: speech.say('Bring {amount} from {place} first', { amount: speech.money(short(all)), place: name }),
       start: async () => open({ k: 'shift', from, to: 'wallet', amount: all }),
     };
   }
@@ -73,14 +83,20 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
 /** What there is, to the cent below: interest comes in smaller parts than anybody pays with. */
 const there = (of: Dec): string => sum(noBetter(of));
 /** What there is to pay with, in one line. */
-export const holds = ({ most, saved }: PayNow): string | null =>
-  most === null ? null : saved ? `${there(most)} to pay with, ${there(saved)} of it earning in savings` : `${there(most)} in your wallet`;
+export const holds = ({ most, saved }: PayNow, { say, money }: Speech = ENGLISH): string | null =>
+  most === null
+    ? null
+    : saved
+      ? say('{amount} to pay with, {saved} of it earning in savings', { amount: money(there(most)), saved: money(there(saved)) })
+      : say('{amount} in your wallet', { amount: money(there(most)) });
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
-export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (readonly [string, string])[] {
-  const [first, last] = [r.times?.[0], r.times?.at(-1)];
+export function factsOf(r: PayReviewed, most: Dec | null = null, speech: Speech = ENGLISH): readonly (readonly [string, string])[] {
+  const [first, last] = [r.times?.[0], r.times?.at(-1)],
+    { say, money } = speech,
+    has = (of: Dec): string => money(there(of));
   return [
-    [r.draft.do === 'link' ? 'In the link' : capital(`${toOf(r)} gets`), sum(r.amount)],
-    ['It costs you', r.fee === null ? 'Not known' : cmp(r.fee, '0') === 0 ? 'Nothing extra' : sum(r.fee)],
+    [r.draft.do === 'link' ? say('In the link') : capital(say('{name} gets', { name: toOf(r, speech) })), money(sum(r.amount))],
+    [say('It costs you'), r.fee === null ? say('Not known') : cmp(r.fee, '0') === 0 ? say('Nothing extra') : money(sum(r.fee))],
     ...(r.times && first && last
       ? ([
           ['First', fullDay(first)],
@@ -88,33 +104,43 @@ export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (read
           [`All ${r.times.length} together`, r.total ? sum(r.total) : '–'],
         ] as const)
       : []),
-    ...(r.draft.do !== 'link' ? [] : ([['Can be collected until', fullDay(r.ends)]] as const)),
+    ...(r.draft.do !== 'link' ? [] : ([[say('Can be collected until'), speech.date(fullDay(r.ends), r.ends, true)]] as const)),
     ...(r.saved
       ? ([
-          ['Comes out of savings', sum(r.saved.out)],
-          [r.times ? 'After the first' : 'After it', `${there(r.saved.cash)} in your wallet, ${there(r.saved.earning)} earning`],
+          [say('Comes out of savings'), money(sum(r.saved.out))],
+          [
+            r.times ? 'After the first' : say('After it'),
+            say('{cash} in your wallet, {earning} earning', { cash: has(r.saved.cash), earning: has(r.saved.earning) }),
+          ],
         ] as const)
       : ([
           [
-            `In your wallet${r.times ? ', after the first' : ''}`,
+            r.times ? 'In your wallet, after the first' : say('In your wallet'),
             r.have
-              ? `${there(r.have.before)} → ${there(r.have.after)}`
+              ? `${has(r.have.before)} → ${has(r.have.after)}`
               : most === null
-                ? 'Not read right now'
-                : `${there(most)} → ${there(cmp(r.amount, most) > 0 ? '0' : sub(most, r.amount))}`,
+                ? say('Not read right now')
+                : `${has(most)} → ${has(cmp(r.amount, most) > 0 ? '0' : sub(most, r.amount))}`,
           ],
         ] as const)),
-    ...(r.note ? ([['For', r.note]] as const) : []),
+    ...(r.note ? ([[say('For'), r.note]] as const) : []),
   ];
 }
 /** In one sentence, what they agree to. For somebody who never used a wallet. */
-export function agreesTo(r: PayReviewed): string {
-  const who = toOf(r);
+export function agreesTo(r: PayReviewed, speech: Speech = ENGLISH): string {
+  const who = toOf(r, speech),
+    what = { amount: speech.money(sum(r.amount)) };
   if (r.times)
     return `You allow ${r.times.length} payments of ${sum(r.amount)} to ${who}, one after the other, and nothing else. You can stop what hasn’t gone yet at any time.`;
   if (r.draft.do === 'link')
-    return `You put ${sum(r.amount)} aside for whoever opens the link first. Send it only to who should have it. Until it is collected you can take it back.`;
-  return `You allow one payment of ${sum(r.amount)} to ${who}, and nothing else. Once it has arrived, only ${who} can give it back.`;
+    return speech.say(
+      'You put {amount} aside for whoever opens the link first. Send it only to who should have it. Until it is collected you can take it back.',
+      what,
+    );
+  return speech.say('You allow one payment of {amount} to {name}, and nothing else. Once it has arrived, only {name} can give it back.', {
+    ...what,
+    name: who,
+  });
 }
 /** All of a repeat isn't there yet. Null: it is, or nobody can say. */
 export const tooLittle = (r: PayReviewed): string | null =>
@@ -132,13 +158,24 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
   const plug = usePlug(),
     pay = plug.pay!,
     step = useStep('wallet'),
+    speech = useSpeech(),
+    { say, money } = speech,
     items = useKnown(pay.items),
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     /** The press ended without an answer, so nobody may say that nothing went out. */ [unsure, wonder] = useState(false),
     [given, give] = useState<readonly string[]>([]),
     once = useRef(false),
-    look = useReview<PayDraft, PayReviewed>(draft, (d) => pay.review(d), state !== 'read', 0),
+    look = useReview<PayDraft, PayReviewed>(
+      draft,
+      // Why it can't be reviewed is said by its code, before it is only words.
+      async (d) => {
+        const is = await pay.review(d);
+        return 'refused' in is ? { ...is, words: speech.no(is.refused, is.words) } : is;
+      },
+      state !== 'read',
+      0,
+    ),
     { r, no, awake, waits } = look,
     missing = r?.must.some((m) => !given.includes(m.id)) ?? false,
     /** Another one to the same person is still open: it comes first, and going on is a press of its own. */
@@ -176,8 +213,13 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         if (item !== null || o.result === 'accepted') return;
         once.current = false;
         put('read');
-        wonder(o.result === 'unanswered');
-        fail(o.words);
+        const unsure = o.result === 'unanswered';
+        wonder(unsure);
+        fail(
+          unsure
+            ? speech.heard(o.words, 'No answer yet. It may be on its way, so look at your payments before you send it again.')
+            : speech.no(o.code, o.words),
+        );
       });
   };
   return {
@@ -188,16 +230,19 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
       (lack === null || most === null || wants === null
         ? no
         : coming
-          ? comes(coming)
-          : `Your wallet has ${there(most)}, and this needs ${sum(wants)}.`),
+          ? comes(coming, speech)
+          : say('Your wallet has {has}, and this needs {needs}.', { has: money(there(most)), needs: money(sum(wants)) })),
     most,
-    waits,
+    waits: speech.heard(waits, 'One moment…'),
     who: r?.to ?? ('to' in draft ? draft.to : (asked?.who ?? null)),
-    step: look.retired
-      ? look.step
-      : bad !== null
-        ? look.afresh
-        : (bring ?? (no ? (step ?? (lack === null ? look.afresh : undefined)) : undefined)),
+    step: inWords(
+      look.retired
+        ? look.step
+        : bad !== null
+          ? look.afresh
+          : (bring ?? (no ? (step ?? (lack === null ? look.afresh : undefined)) : undefined)),
+      speech,
+    ),
     state,
     unsure: bad !== null && unsure,
     ready,
@@ -206,10 +251,10 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     given,
     agree: (id: string, on: boolean) => give((all) => (on ? [...all, id] : all.filter((x) => x !== id))),
     go,
-    title: titleOf(draft, r, items),
+    title: titleOf(draft, r, items, speech),
   };
 }
-export const DOES: Record<Exclude<PayAct, 'yes' | 'again' | 'finish' | 'no for good'>, string> = {
+export const DOES: Record<Exclude<PayAct, 'yes' | 'again' | 'finish' | 'no for good'>, Plain> = {
   no: 'Say no',
   remind: 'Remind',
   hurry: 'Raise the fee',
@@ -217,6 +262,9 @@ export const DOES: Record<Exclude<PayAct, 'yes' | 'again' | 'finish' | 'no for g
   stop: 'Stop',
   drop: 'Leave it',
 };
+/** What a freeze kept back was never on its way, so there is nothing to stop. */
+export const doesOf = (x: Pick<PayItem, 'heldBack'>, what: keyof typeof DOES): Plain =>
+  what === 'stop' && x.heldBack ? DOES.drop : DOES[what];
 /** One press, sent once; what came back stands under it. */
 export function useAct(): {
   busy: string | null;
@@ -226,6 +274,7 @@ export function useAct(): {
   const pay = usePlug().pay!,
     [busy, wait] = useState<string | null>(null),
     [bad, fail] = useState<string | null>(null),
+    speech = useSpeech(),
     once = useRef(false);
   return {
     busy,
@@ -235,15 +284,17 @@ export function useAct(): {
       once.current = true;
       wait(`${item} ${what}`);
       fail(null);
-      const words = await (
+      const no: readonly [code: string, words: string] | null = await (
         what === 'again'
-          ? pay.again(item).then((o) => (o.result === 'accepted' ? null : o.words))
-          : pay.act(item, what).then((o) => ('refused' in o ? o.words : null))
-      ).catch(() => 'No answer yet. Look here again in a moment.');
+          ? pay
+              .again(item)
+              .then((o) => (o.result === 'accepted' ? null : ([o.result === 'refused' ? o.code : 'next.no_answer', o.words] as const)))
+          : pay.act(item, what).then((o) => ('refused' in o ? ([o.refused, o.words] as const) : null))
+      ).catch(() => ['next.no_answer', 'No answer yet. Look here again in a moment.'] as const);
       once.current = false;
       wait(null);
-      fail(words);
-      return words === null;
+      fail(no && speech.no(...no));
+      return no === null;
     },
   };
 }
@@ -268,22 +319,33 @@ export function useCollect(done: (item: string) => void) {
     [busy, wait] = useState(false),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
+    speech = useSpeech(),
+    { say } = speech,
     x = came?.item ?? null,
     // The person of their own link is whoever collected it, and never the one who sends.
     own = x?.way === 'out',
     who = came?.from ?? x?.who ?? null,
     // Whoever isn't signed in reads nothing of the link yet, and has this one thing to do.
-    step = door ?? (x ? wallet : undefined);
+    step = inWords(door ?? (x ? wallet : undefined), speech),
+    /** The engine says it in English, with the time of a link that was collected inside it. */
+    words =
+      speech.lang !== 'en' && came?.words && x?.way === 'in' && x.collectedAt
+        ? say('You collected it: {day}. It is in your wallet.', { day: speech.date(dayOf(x.collectedAt), x.collectedAt) })
+        : came?.words && speech.heard(came.words, 'Nobody can say right now whether it can still be collected.');
   return {
-    title: own ? saysOf(x).title : who ? `${nameOf(who)} sends you` : 'Money for you',
+    title: own ? saysOf(x, speech).title : who ? say('{name} sends you', { name: nameOf(who) }) : say('Money for you'),
     who,
     x,
     can: !!came?.can && !busy,
     busy,
     step,
     /** What stands on the press. Null: there is nothing to press. */
-    press: step ? step.words : x && (busy || came?.can) ? (busy ? 'One moment' : `Take ${short(x.amount)}`) : null,
-    says: bad ?? (own ? ownLinkSays(x) : came?.words) ?? (came ? null : 'Reading the link.'),
+    press: step
+      ? step.words
+      : x && (busy || came?.can)
+        ? say(busy ? 'One moment' : 'Take {amount}', { amount: speech.money(short(x.amount)) })
+        : null,
+    says: bad ?? (own ? ownLinkSays(x, speech) : words) ?? (came ? null : say('Reading the link.')),
     go(): void {
       if (!pay || !came?.can || once.current) return;
       once.current = true;
@@ -296,7 +358,10 @@ export function useCollect(done: (item: string) => void) {
           once.current = false;
           wait(false);
           if (o.result === 'accepted') done(o.item);
-          else fail(o.words);
+          else
+            fail(
+              o.result === 'refused' ? speech.no(o.code, o.words) : speech.heard(o.words, 'No answer yet. Look here again in a moment.'),
+            );
         });
     },
   };

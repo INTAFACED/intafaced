@@ -179,14 +179,14 @@ const DAY_MS = 86_400_000;
 
 /**
  * What one market paid for each trade:
- * - Hourly rows (`(samples ?? 1) <= 1`): prefix-sum rule `openedAt < periodAt <= closedAt`.
- * - Daily-aggregated rows (`samples > 1` at `00:00:00 UTC`): attributed only when a single trade on that side
+ * - Hourly rows (no `samples`): prefix-sum rule `openedAt < periodAt <= closedAt`.
+ * - Daily-aggregated rows (`samples` at `00:00:00 UTC`, one hour's too): attributed only when a single trade on that side
  *   crossed hourly marks on that UTC day and its hourly-mark count equals `samples`. Any other row leaves the funding of
  *   every trade that crossed one of its marks unknown (null): a sum without it would be wrong and look right.
  */
 function fundingOf(payments: readonly VenueFundingPayment[], windows: readonly Window[]) {
   const rows = payments
-    .filter((one) => (one.samples ?? 1) <= 1)
+    .filter((one) => one.samples === undefined)
     .map((one) => ({ at: Date.parse(one.periodAt), amount: dec(one.amount) ?? ZERO }))
     .sort((a, b) => a.at - b.at);
   let sum = ZERO;
@@ -204,7 +204,7 @@ function fundingOf(payments: readonly VenueFundingPayment[], windows: readonly W
   const unclear = new Set<string>();
   for (const one of payments) {
     const samples = one.samples;
-    if (samples === undefined || samples <= 1) continue;
+    if (samples === undefined) continue;
     const amount = dec(one.amount) ?? ZERO;
     if (amount === ZERO) continue;
     const periodAtMs = Date.parse(one.periodAt);

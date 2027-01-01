@@ -154,14 +154,20 @@ export function Ask({ follow: f, phone = false }: { follow: Follow; phone?: bool
           <button
             type="button"
             aria-pressed={t.size === 'theirs'}
-            onClick={() => f.set({ size: t.size === 'theirs' ? 'careful' : 'theirs' })}
+            // With a stop they follow with their own money alone, so the two don't go together.
+            onClick={() => f.set(t.size === 'theirs' ? { size: 'careful' } : { size: 'theirs', stop: null })}
           >
             Match relative size
           </button>
         </span>
         <span className="picks" role="group" aria-label="Stop loss per order">
           {STOPS.map((one) => (
-            <button key={one} type="button" aria-pressed={t.stop === one} onClick={() => f.set({ stop: t.stop === one ? null : one })}>
+            <button
+              key={one}
+              type="button"
+              aria-pressed={t.stop === one}
+              onClick={() => f.set(t.stop === one ? { stop: null } : { stop: one, size: 'careful' })}
+            >
               Stop loss {percent(one)} away
             </button>
           ))}
@@ -384,7 +390,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
               ? [{ says: 'See it with open positions included', set: { atStart: 'join' } as const }]
               : []),
             ...(look.terms.size === 'careful' && why.all.some((one) => one.step === 'limits')
-              ? [{ says: 'See it without these limits', set: { size: 'theirs' } as const }]
+              ? [{ says: 'See it without these limits', set: { size: 'theirs', stop: null } as const }]
               : []),
           ];
   if (a.verdict === 'cannot' || !a.between) {
@@ -736,6 +742,12 @@ export function Looks({ follow: f, copies }: { follow: Follow; copies: FollowCop
     </ul>
   );
 }
+/** Nothing here follows anybody, as long as nobody can begin a copy and none of theirs exists. */
+export function Quiet({ copies }: { copies: FollowCopies | undefined }): JSX.Element {
+  const may = known(useLive(copies?.may ?? NOT_YET)),
+    all = known(useLive(copies?.all ?? NOT_YET));
+  return <p className="fo-quiet">{may || all?.length ? QUIET_FOLLOWS : QUIET}</p>;
+}
 /** So many lines stand there at first, and one press shows the rest. */
 const FIRST_DRAWN = 12;
 /** A press opens the answer about one, or reads it for them where there is none yet. */
@@ -794,7 +806,6 @@ export function useDrawn(part: FollowPart): FollowDrawn | null {
   const drawn = known(useLive(part.drawn ?? NOT_YET));
   return drawn?.lot.length ? drawn : null;
 }
-export const Quiet = ({ follows }: { follows: boolean }): JSX.Element => <p className="fo-quiet">{follows ? QUIET_FOLLOWS : QUIET}</p>;
 /** A list that scrolls begins at its first line when another trader opens. */
 export function useTop(of: string | null): React.RefObject<HTMLElement | null> {
   const top = useRef<HTMLElement>(null);

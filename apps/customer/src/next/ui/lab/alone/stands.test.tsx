@@ -33,7 +33,7 @@ const RUN: AloneRun = {
   stop: '1',
   test: 't',
   limits: { open: '100', times: '1', day: '20', total: '100' },
-  made: { today: '0', total: '12.5', worth: '512.5', at: 1 },
+  made: { today: '0', at: 1 },
   inAll: '12.5',
   worth: '512.5',
   permission: null,
@@ -283,29 +283,25 @@ it('says that it is too early to say while the trades can’t be read', async ()
 
 // Catches: "It lost $0.02", as if that were the end of it, while the trade it held is still being closed and comes to $0.15.
 it('calls no number the last one while it still closes something', async () => {
-  const result = partial<AloneResult>({ money: '1000', net: '0', trades: [] }),
-    made = { ...RUN.made!, total: '-0.02' },
+  const result = partial<AloneResult>({ money: '1000', trades: [] }),
     head = async (run: AloneRun): Promise<string> => (
       await show(<RunHead run={run} result={result} />),
       box.querySelector('h2')!.textContent!
     );
-  expect(await head({ ...RUN, made, inAll: '-0.02', closing: true })).toBe('It has lost $0.02 on $1,000.');
-  expect(await head({ ...RUN, made, inAll: '-0.02' })).toBe('It lost $0.02 on $1,000.');
+  expect(await head({ ...RUN, inAll: '-0.02', closing: true })).toBe('It has lost $0.02 on $1,000.');
+  expect(await head({ ...RUN, inAll: '-0.02' })).toBe('It lost $0.02 on $1,000.');
 });
 
-// Catches: "can't be read right now", for good, over an idea whose empty account went to a newer one, while its own trades say what it made.
-it('says what an older one made from its own trades', async () => {
+// Catches: a page that works out by itself what its idea made, beside a list of the same ideas that says another figure.
+it('says what it made as the list says it, and nothing where that isn’t known', async () => {
   const old = { ...RUN, made: null, inAll: null, worth: null, unread: false },
-    result = partial<AloneResult>({ money: '500', net: '-3.2', trades: [] }),
+    result = partial<AloneResult>({ money: '500', trades: [] }),
     head = async (run: AloneRun): Promise<string> => (
       await show(<RunHead run={run} result={result} />),
       box.querySelector('h2')!.textContent!
     );
-  expect(await head(old)).toBe('It lost $3.20 on $500.');
-  // Our service still knows the last figure of its account, with every trade and all funding in it.
   expect(await head({ ...old, inAll: '-3.35' })).toBe('It lost $3.35 on $500.');
-  // Its own account can't be read, so what stands there may differ from its trades.
-  expect(await head({ ...old, unread: true })).toBe('PnL unavailable.');
+  expect(await head(old)).toBe('PnL unavailable.');
   expect(await head({ ...old, state: 'running' })).toBe('PnL unavailable.');
 });
 
@@ -313,7 +309,7 @@ it('says what an older one made from its own trades', async () => {
 it('says what the exchange covered or kept when it closed a trade by force, and what no trade explains', async () => {
   const trade = { n: 1, side: 'long' as const, inAt: 1, outAt: 2, net: '-14.9649', percent: '-1.5' },
     of = async (more: Partial<AloneResult>): Promise<string> => {
-      const result = partial<AloneResult>({ money: '1000', net: '-14.9649', until: 2, trades: [trade], ...more });
+      const result = partial<AloneResult>({ money: '1000', until: 2, trades: [trade], ...more });
       await show(
         <>
           <RunTrades result={result} isOver />
@@ -352,12 +348,11 @@ it('writes what it made and what it brings back so that both come to what it got
   amounts.push('-2.664', '-0.375', '-0.000001', '0.000001', '-0.004999', '0.009999', '-0.01', '0.01', '-0.005', '0.005', '0', '-2', '3');
   for (const inAll of amounts) {
     const worth = add('1000', inAll),
-      run = { ...RUN, inAll, worth, made: { today: inAll, total: inAll, worth, at: 1 } },
+      run = { ...RUN, inAll, worth, made: { today: inAll, at: 1 } },
       // Three trades that come to it, and none of them in whole cents.
       nets = ['-1.003333', add(inAll, '3.34'), '-2.336667'],
       result = partial<AloneResult>({
         money: '1000',
-        net: inAll,
         until: 2,
         trades: nets.map((net, n) => ({ n, side: 'long' as const, inAt: 1, outAt: 2, net, percent: null })),
       });
@@ -375,7 +370,7 @@ it('writes what it made and what it brings back so that both come to what it got
       partial<FollowCopy>({
         state: 'over',
         began: 1,
-        made: { total: inAll, worth },
+        made: { total: inAll },
         terms: partial<FollowCopy['terms']>({ money: '1000' }),
       }),
     );

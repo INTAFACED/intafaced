@@ -1,5 +1,16 @@
-import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { DAY_MS, HOUR_MS, type Bars, type Funding, type Fill, type Market, type Run, type Tape, type Terms } from '@intafaced/follow-sum';
+import { div, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  DAY_MS,
+  holdsStop,
+  HOUR_MS,
+  type Bars,
+  type Funding,
+  type Fill,
+  type Market,
+  type Run,
+  type Tape,
+  type Terms,
+} from '@intafaced/follow-sum';
 import type { AccountReading, BarReading, MarketReading } from './source.js';
 
 const MINUTE_MS = 60_000;
@@ -159,21 +170,35 @@ export function marketOf({ coin, lotDecimals, exchangeFeeBps, gapBps, margin, st
     })),
   };
 }
-/** What was read, as the sum takes it. `gapsUnknown`: markets without a live book just now, which get the widest gap of the others. */
+/** Whether somebody with a stop so far away can follow in this market. */
+export const canFollowIn = (market: MarketReading, stop: Amount | null | undefined): boolean => {
+  const one = marketOf(market);
+  return one !== null && holdsStop(one, stop ?? null);
+};
+interface Prices {
+  readonly markets: readonly MarketReading[];
+  readonly bars: ReadonlyMap<string, ReadonlyMap<BarName, readonly BarReading[]>>;
+}
+/**
+ * What was read, as the sum takes it. `gapsUnknown`: markets without a live book just now, which get the widest gap of the others. `stopFails`: markets
+ * where a stop so far away wouldn't hold, so nothing is opened there.
+ */
 export function tapeOf(
   reading: AccountReading,
-  markets: readonly MarketReading[],
-  bars: ReadonlyMap<string, ReadonlyMap<BarName, readonly BarReading[]>>,
-): { readonly tape: Tape; readonly gapsUnknown: number } {
+  { markets, bars, stop }: Prices & { readonly stop: Amount | null | undefined },
+): { readonly tape: Tape; readonly gapsUnknown: number; readonly stopFails: ReadonlySet<string> } {
   const gaps = markets.flatMap(({ gapBps }) => (gapBps === null ? [] : [parseAmount(gapBps)]));
   const widest = gaps.reduce((a, b) => (a > b ? a : b), ZERO);
   const known = new Map<string, Market>();
+  const stopFails = new Set<string>();
   for (const market of markets) {
     const one = marketOf(market, widest);
-    if (one) known.set(market.coin, one);
+    if (one && holdsStop(one, stop ?? null)) known.set(market.coin, one);
+    else if (one) stopFails.add(market.coin);
   }
   return {
-    gapsUnknown: markets.filter(({ exchangeFeeBps, gapBps }) => exchangeFeeBps !== null && gapBps === null).length,
+    stopFails,
+    gapsUnknown: markets.filter(({ coin, gapBps }) => known.has(coin) && gapBps === null).length,
     tape: {
       fills: fillsOf(reading.fills),
       knownFromMs: reading.knownFromMs,
@@ -213,6 +238,24 @@ export function tapeOf(
       ),
     },
   };
+}
+
+/** The hour of all these in which a price went farthest, from its lowest to its highest or the other way: 100 to 78 is 0.22, 78 to 100 is 0.282. */
+export function sharpestOf(
+  bars: Tape['bars'],
+  { fromMs, untilMs }: Span,
+): { readonly coin: string; readonly atMs: number; readonly part: Amount } | null {
+  let most: ReturnType<typeof sharpestOf> = null;
+  for (const [coin, lengths] of bars)
+    for (const { barMs, rows } of lengths) {
+      if (barMs !== HOUR_MS) continue;
+      for (const { openMs, open, high, low, close } of rows) {
+        if (openMs < fromMs || openMs >= untilMs || low <= ZERO) continue;
+        const part = div(high - low, close < open ? high : low, 'ceil');
+        if (most === null || part > most.part) most = { coin, atMs: openMs, part };
+      }
+    }
+  return most;
 }
 
 /** What holding cost is read in pieces of so many days at most, and between two of them somebody sees that it goes on. */

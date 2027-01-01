@@ -5,6 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { signedJwt, testLogin } from './beta-login.test-util.mjs';
 import { frontApp, PUBLIC_ORIGIN } from './beta-front.mjs';
 import { actorHash } from './beta-rewind-scrub.mjs';
 import { RewindStore } from './beta-rewind-store.mjs';
@@ -27,8 +28,7 @@ import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
 const own = () => fs.mkdtempSync(path.join(os.tmpdir(), 'beta-tell-'));
-const jwt = (email, service) =>
-  `CF_Authorization=h.${Buffer.from(JSON.stringify({ email, common_name: service })).toString('base64url')}.s`;
+const jwt = (email, service) => `CF_Authorization=${signedJwt({ email, common_name: service })}`;
 const ID = '0123456789abcdef';
 const voice = Buffer.from('a voice, as far as this test needs one');
 const said = (more = {}) => ({
@@ -64,7 +64,7 @@ async function beta(t, options = {}) {
   const dir = own(),
     told = [],
     came = new EventEmitter(),
-    front = frontApp({ dir, rewindEnabled: false, onTold: () => (told.push(1), came.emit('told')), ...options });
+    front = frontApp({ ...testLogin, dir, rewindEnabled: false, onTold: () => (told.push(1), came.emit('told')), ...options });
   await new Promise((r) => front.listen(0, '127.0.0.1', r));
   t.after(() => front.close());
   const { port } = front.address();
@@ -244,6 +244,49 @@ test('nobody speaks for somebody else, and too much is refused', async (t) => {
   assert.equal((await b.send(said({ parts: [], typed: 'from ann' }))).status, 200);
   assert.equal((await b.send(said({ parts: [], typed: 'from bob' }), { as: 'bob@example.com' })).status, 200);
   assert.equal(inboxIn(b.dir).length, 2);
+});
+
+test('whoever sends too much reads that it is too big, and the next thing they send on that line is answered', async (t) => {
+  const root = own(),
+    door = tellDoor({ root, limits: { voice: 1000, body: 1000, free: 0 } }),
+    server = http.createServer((req, res) =>
+      door.handle(req, res, { viewer: 'ann', email: null, version: null, tried: null, origins: [] }),
+    ),
+    // One line for everything, as a browser keeps it.
+    agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => (agent.destroy(), server.closeAllConnections(), server.close()));
+  const call = (url, type, body, sized) =>
+    new Promise((resolve, reject) => {
+      const r = http.request(
+        {
+          agent,
+          host: '127.0.0.1',
+          port: server.address().port,
+          method: 'POST',
+          path: url,
+          headers: { 'content-type': type, ...(sized ? { 'content-length': body.length } : { 'transfer-encoding': 'chunked' }) },
+        },
+        (res) => (res.resume(), res.on('end', () => resolve(res.statusCode))),
+      );
+      r.on('error', reject);
+      r.setTimeout(3000, () => r.destroy(new Error('no answer')));
+      r.end(body);
+    });
+  const big = Buffer.alloc(3_000_000, 'x'),
+    send = [`${TELL_PATH}/send`, 'application/json'],
+    part = [`${TELL_PATH}/part?id=${ID}&name=voice-1`, 'audio/webm'];
+  for (const [where, sized] of [
+    [send, true],
+    [send, false],
+    [part, true],
+    [part, false],
+  ]) {
+    assert.equal(await call(...where, big, sized), 413);
+    assert.equal(await call(...send, Buffer.from('{}'), true), 400, 'the line still works');
+  }
+  const left = fs.readdirSync(path.join(root, 'inbox', '.coming'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
+  assert.deepEqual(left, [], 'nothing of it is kept');
 });
 
 test('a full disk and a flood are answered with "no room", and what is there stays', async () => {

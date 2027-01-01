@@ -13,6 +13,7 @@ import {
   createVenueAccountApi,
   createVenueWalletApi,
   depositCoin,
+  doorIn,
   nativeCurrency,
   networkLabel,
 } from '../../../../features/protocol/plain';
@@ -31,6 +32,7 @@ import { names } from '../../money/named';
 import { isFlying, peopleOf } from '../../money/moves';
 import { isDollar } from '../../money/past';
 import { withPlace } from '../../money/place-dollars';
+import { namedBySent } from '../../money/over-circle';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { wardSays } from '../../pay/limit-says';
@@ -44,9 +46,9 @@ import { became, landed, next, nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
-import { keeperOf, type InFacts, type OutFacts, type TillFacts } from './ways';
+import { keeperOf, READING as BEING_READ, type InFacts, type OutFacts, type TillFacts } from './ways';
 
-const READING: Why = { why: 'Still being read. One moment.' };
+const READING: Why = { why: BEING_READ };
 const why = (one: Answer<unknown>): Why => ('why' in one ? { why: one.why } : READING);
 const hides = (chainId: number): boolean => walletHides(walletNow.read().connected?.info.rdns, chainId);
 /** Whether the wallet that is open here says itself that it is on another network than that one. */
@@ -109,7 +111,7 @@ const inNow = derive((get): InFacts | Why => {
 
 type Told = NonNullable<Extract<ReturnType<typeof till>, { value: unknown }>['value']>;
 function tillFacts({ into, leaves }: Told, rows: readonly Entry[], { takes, mined }: Soon): TillFacts {
-  const { up } = venueStatus.read();
+  const door = doorIn(venueStatus.read().up);
   const may = dec(leaves);
   return {
     coin: into.asset,
@@ -117,7 +119,7 @@ function tillFacts({ into, leaves }: Told, rows: readonly Entry[], { takes, mine
     fee: dec(into.fee),
     door: {
       chainId: into.chainId,
-      network: up?.deposit?.chainId === into.chainId ? networkOf(up.deposit) : networkLabel(into.chainId).name,
+      network: door?.chainId === into.chainId ? networkOf(door) : networkLabel(into.chainId).name,
       token: into.token,
       decimals: into.decimals,
       address: into.address,
@@ -143,8 +145,8 @@ const tillGlance = derive((get): TillFacts | Why => {
 
 type Token = Omit<Purse, 'has'>;
 /** The coins that are known by their contract: each network's own, what the exchange takes in, and what it pays out. */
-function tokensOf({ up }: { up: Pick<VenueUp, 'chainId' | 'deposit' | 'withdrawalNetworks'> | null }): Token[] {
-  const route = up?.deposit ?? null;
+function tokensOf({ up }: { up: Pick<VenueUp, 'chainId' | 'deposit' | 'circleDeposit' | 'withdrawalNetworks'> | null }): Token[] {
+  const route = doorIn(up);
   const dollar = route ? depositCoin(route) : 'USDC';
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].flatMap((chainId): Token[] => {
     const own = nativeCurrency(chainId);
@@ -190,7 +192,7 @@ async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
  * returns `has: null` (unknown) so old balances are never treated as spendable.
  */
 export function pursesFromReads(
-  up: Pick<VenueUp, 'chainId' | 'deposit' | 'withdrawalNetworks'> | null,
+  up: Pick<VenueUp, 'chainId' | 'deposit' | 'circleDeposit' | 'withdrawalNetworks'> | null,
   chains: readonly WalletChainState[],
 ): readonly Purse[] {
   const byChain = new Map(chains.map((one) => [one.chainId, one.state]));
@@ -365,7 +367,12 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   const now = own.filter(
     (one) => !(apart && one.kind === 'withdraw' && one.account === null && one.is === 'left' && one.nonce !== null && !outOf(one)),
   );
-  const came = now.some((one) => one.kind === 'deposit' && one.tx !== null) ? account.arrivals(get) : LOADING;
+  const paid = now.filter((one) => one.kind === 'deposit' && one.tx !== null);
+  const over = paid.flatMap((one) =>
+    one.until === null ? [] : [{ hash: one.tx!, amount: one.amount, at: one.sentAt ?? one.at, fee: one.fee }],
+  );
+  const all = paid.length > 0 ? account.arrivals(get) : LOADING;
+  const came = has(all) ? { ...all, value: namedBySent(all.value, over) } : all;
   const paidIn = (one: Entry) => {
     const seen = depositIn(one.tx, into, came);
     // until it is known what another account of theirs received, nobody can say that one which no list has is still on its way
@@ -422,6 +429,7 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     node: nodeFor,
     elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
+    sign,
     byUs: {
       takes: async (address, coin) => isHandedIn(await soon(handsIn), address, coin),
       load: () =>

@@ -63,7 +63,7 @@ import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standin
 import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { CAN } from './can';
-import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
+import { addPasskey, alone, needsProof, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
@@ -502,7 +502,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const answer = await api().call(IDENTITY_HANDLE_CHANGE, { handle: handle.trim(), fromHandle: was.handle });
       again('handle');
       changed();
-      return told(answer, ({ handle: is }) => `Others see you as ${is} now.`, 'handle');
+      const said = told(answer, ({ handle: is }) => `Others see you as ${is} now.`, 'handle');
+      return answer.ok && said.result === 'done' ? { ...said, named: answer.data.handle } : said;
     },
     'be findable': async ({ on }) => {
       const answer = await api().call(IDENTITY_HANDLE_SET_DISCOVERABLE, { discoverable: on });
@@ -541,11 +542,24 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const wrong = passwordIssue(next, next);
       if (!current) return refused('password', 'Type the password you have now.', { field: 'now' });
       if (wrong) return refused('password', PASSWORD[wrong], { field: 'password' });
-      const answer = await api().call(IDENTITY_AUTH_CHANGE_PASSWORD, { currentPassword: current, newPassword: next });
-      again('sessions', 'broken');
-      const field = !answer.ok && answer.code === 'auth.invalid_credentials' ? 'now' : 'password';
-      if (answer.ok && !(await silenceOthers())) return done(`Your new password works from now on. ${STILL_TOLD}`);
-      return told(answer, 'Your new password works from now on. Your other devices were signed out.', field);
+      // Whoever signed in without their second step shows it here, for this one change.
+      return maybeProved(
+        'Change password',
+        (clientRequestId) => ({
+          scope: 'identity.step_up.password_change_with_second_factor',
+          purpose: 'account.password.change',
+          target: clientRequestId,
+          fields: { clientRequestId },
+        }),
+        async (proof) => {
+          const answer = await api().call(IDENTITY_AUTH_CHANGE_PASSWORD, { currentPassword: current, newPassword: next, ...proof });
+          if (!proof && needsProof(answer)) return 'proof';
+          again('sessions', 'broken');
+          const field = !answer.ok && answer.code === 'auth.invalid_credentials' ? 'now' : 'password';
+          if (answer.ok && !(await silenceOthers())) return done(`Your new password works from now on. ${STILL_TOLD}`);
+          return told(answer, 'Your new password works from now on. Your other devices were signed out.', field);
+        },
+      );
     },
     'renew password': async ({ next }) => {
       const wrong = passwordIssue(next, next),

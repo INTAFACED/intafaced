@@ -266,7 +266,7 @@ function world() {
           digest: `0x${key}`,
           nonce: '1',
           venueClientOrderId: id,
-          typedData: { domain: {}, types: {}, primaryType: 'x', message: {} },
+          typedData: { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'x', message: {} },
           signer: { role: 'owner', address: OWNER },
         },
       });
@@ -1284,7 +1284,7 @@ describe('the stop its owner asked for', () => {
     end('2950');
     expect(await w.tab().review(buy())).toMatchObject({
       refused: 'next.stop_past_liquidation',
-      words: 'The exchange would close this trade near 2,950, before your stop is reached.',
+      words: 'The exchange would close this trade near 2,950, before your stop can fill.',
     });
     end('2850');
     expect((await reviewed(w.tab())).preview.liquidation.after).toBe('2850');

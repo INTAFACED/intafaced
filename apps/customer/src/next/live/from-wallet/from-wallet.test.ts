@@ -66,6 +66,19 @@ import { createFromWallet, type FromWalletDeps, type Going } from './index';
 import { itemsOf, networkOf, permitsOf, tradesOf } from './items';
 import { ofUnits, unitsOf } from './steps';
 
+/**
+ * A stand-in whose round can be forgotten. Vitest keeps every one it ever made until the file ends, with all that its work can reach: a night's 8,000
+ * rounds filled the 4 GB of their worker, which then died without naming a seed.
+ */
+const ofRound: (() => void)[] = [];
+function standIn<A extends unknown[], R>(work: (...args: A) => Promise<R>) {
+  const it = vi.fn<(...args: A) => Promise<R>>().mockImplementation(work);
+  // What is still on its way when a round is over gets no answer any more.
+  ofRound.push(() => void it.mockReset().mockImplementation(NO_ANSWER));
+  return it;
+}
+const NO_ANSWER = (): Promise<never> => new Promise(() => undefined);
+
 const { desk, quote } = EXAMPLES,
   WALLET = EXAMPLES.wallet.empty.wallet,
   ME = WALLET.toLowerCase(),
@@ -349,11 +362,11 @@ function stand(
     mine = box<WalletView | null>(view),
     /** What isn't there didn't answer, instead of being on its way. */ away = box(false),
     linked = box(EXAMPLES.linked.one as { wallets: { wallet: string; provenAt: string }[] }),
-    sign = vi.fn(async (_what: unknown): Promise<SignResult> => (await each(), { status: 'signed', signature: SIG })),
+    sign = standIn(async (_what: unknown): Promise<SignResult> => (await each(), { status: 'signed', signature: SIG })),
     runs = box(true),
     one = box<ApiResult<{ order: OrderView | null }> | null>(null);
   const goesIn = (data: string, to: string): void => void (enters(chain.there, { to, data }), (chain.nonce += 1));
-  const pay = vi.fn(async (sent: { to: string; data: string }, _owner: string, _count: number): Promise<Paid> => {
+  const pay = standIn(async (sent: { to: string; data: string }, _owner: string, _count: number): Promise<Paid> => {
     await each();
     goesIn(sent.data, sent.to);
     return { is: 'sent', hash: `0x${'ab'.repeat(32)}` };
@@ -363,6 +376,7 @@ function stand(
     await each();
     if (deaf && went === 0) return null;
     if (silent?.method === method && quietly < silent.times) return ((quietly += 1), null);
+    if (method === 'eth_chainId') return `0x${(84_532).toString(16)}`;
     if (method === 'eth_getBalance') return chain.gas === null ? null : `0x${chain.gas.toString(16)}`;
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
@@ -3569,10 +3583,12 @@ function dice(seed: number) {
 }
 type Dice = ReturnType<typeof dice>;
 const rounds = async (play: (r: Dice) => Promise<void>, seeds: readonly number[] = SEEDS): Promise<void> => {
-  for (const seed of seeds)
+  for (const seed of seeds) {
     await play(dice(seed)).catch((err: unknown) => {
       throw new Error(`seed ${seed}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     });
+    for (const forget of ofRound.splice(0)) forget();
+  }
 };
 const anyAsk = (r: Dice): WalletAsk =>
   r.one<WalletAsk>([

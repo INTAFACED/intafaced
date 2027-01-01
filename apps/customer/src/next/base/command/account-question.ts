@@ -22,6 +22,7 @@ import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
 import { asksMarkets, asksTaxes } from './question-words.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
+import { asksAfford, ordinary } from './ordinary.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 import { besideTheirs, lookedAtAnswer } from './looked-at.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
@@ -518,6 +519,8 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
         return read(s, names, unknown);
     }
   }
+  // "Can I afford this?": the line asks which trade, and its card says what that one leaves.
+  if (asksAfford(text) && ordinary(text, (w) => names.calls.has(w) || names.said.has(w))) return null;
   if (primary?.intent === 'unknown') return read(s, names, primary);
   if (primary && !scoped(names, text)) {
     const theirs = lookedAtAnswer(s.plug, names, primary, s.now());

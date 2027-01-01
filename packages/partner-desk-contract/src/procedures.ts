@@ -94,6 +94,7 @@ export const PARTNER_DESK_CREATE = defineProcedure({
     'account.not_on_venue',
     'desk.name_taken',
     'desk.name_not_yours',
+    'desk.name_someone_elses',
     'owner.app_fee_unset',
     'owner.leader_share_unset',
     'owner.early_share_unset',
@@ -210,6 +211,7 @@ export const PARTNER_DESK_JOIN = defineProcedure({
   refusals: refusalsOf(
     'request.invalid',
     'session.required',
+    'member.only_in_the_app',
     'invite.not_found',
     'invite.terms_changed',
     'member.earns_from_desk',
@@ -275,6 +277,7 @@ export const PARTNER_DESK_ACCEPT_SPLIT = defineProcedure({
   refusals: refusalsOf(
     'request.invalid',
     'session.required',
+    'member.only_in_the_app',
     'account.not_on_venue',
     'member.not_in_a_desk',
     'invite.terms_changed',
@@ -320,6 +323,7 @@ export const PARTNER_DESK_PREPARE_ORDER = defineProcedure({
   refusals: refusalsOf(
     'request.invalid',
     'session.required',
+    'member.only_in_the_app',
     'idempotency.key_missing',
     'idempotency.key_reused',
     'member.not_in_a_desk',
@@ -357,6 +361,7 @@ export const PARTNER_DESK_SUBMIT_ORDER = defineProcedure({
   refusals: refusalsOf(
     'request.invalid',
     'session.required',
+    'member.only_in_the_app',
     'order.not_found',
     'order.expired',
     'order.signature_wrong',

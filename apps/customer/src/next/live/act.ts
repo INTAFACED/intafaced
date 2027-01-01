@@ -6,7 +6,7 @@ import { inDollars } from '../base/aside';
 import type { Account, Known, MarketId, Short, WhatIf } from '../plug';
 import { account, dollarOf, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars, summary } from './account';
 import { opensWith, standsAt, standsWith, type Standing } from './figures';
-import { behindMarket, liesApart, setAside } from './orders/aside';
+import { asideShown, behindMarket, liesApart } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
 import { marginOnTheWay, opensIn, type MarginThen, type Risked } from './risk/margin';
 import { venueStatus } from './services';
@@ -25,7 +25,7 @@ export function standing(market: MarketId | null): Short {
   return {
     equity: (apart ? own.equity : now?.equity) ?? null,
     free: (apart ? own.free : now?.free) ?? null,
-    marginUsed: orders && open && up ? setAside({ summary: own, orders, positions: open, status: up }) : null,
+    marginUsed: orders && open && up ? asideShown({ summary: own, orders, positions: open, status: up }) : null,
     ...(apart ? { apart } : {}),
   };
 }
@@ -228,7 +228,7 @@ const distance = (a: string, b: string): bigint => {
 /** The stop that is met first. */
 function nearestStop(one: Row): string | null {
   const stops = one.guards
-    ? one.guards.filter((x) => x.kind === 'stop' && x.state === 'armed').map((x) => x.trigger)
+    ? one.guards.filter((x) => x.kind === 'stop' && x.state === 'armed' && x.rests !== 'ours').map((x) => x.trigger)
     : [one.stop?.trigger ?? ''];
   const [first] = stops.filter(Boolean).sort((a, b) => compare(dec(a)!, dec(b)!) * (one.side === 'long' ? -1 : 1));
   return first ?? null;

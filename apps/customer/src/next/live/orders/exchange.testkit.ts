@@ -81,7 +81,7 @@ export function exchange() {
   /** Each change of a margin the exchange took, by its name: the same one again changes nothing. */
   const changed = new Map<string, bigint>();
   /** Which resting one a new one takes the place of, by the new one's key: our service checks that and passes it on. */
-  const replacing = new Map<string, string>();
+  const replacing = new Map<string, string | readonly string[]>();
   const orders = new Map<string, VenueOrder>();
   const fills: Record<string, unknown>[] = [];
   const took: Took[] = [];
@@ -98,7 +98,13 @@ export function exchange() {
     movesInPlace: false,
     /** It lets a stop follow the price. */
     trails: false,
+    /** Such a stop goes out alone once the trade is open, and the exchange knows it by its number only. */
+    trailsAlone: false,
+    /** It takes a large order over time, each piece with its own stop. */
+    spreads: false,
     severalTargets: false,
+    /** It takes one target with an entry, for all of it, and that one takes its stop along when it fills (Hyperliquid's `normalTpsl`). */
+    byPart: false,
     /** It holds an order that opens once a price is reached, and our service sets its stop then. */
     breakouts: true,
     cancelsPerAction: 20,
@@ -115,6 +121,8 @@ export function exchange() {
     stopsAllowed: true,
     /** The most this wallet agreed to as our fee, in hundredths of a percent. */
     feeAgreed: '1',
+    /** Our fee on a sale and on an order that only waits, where they differ from the one on a trade. */
+    ourOther: {} as { saleFeeBps?: string | null; waitingFeeBps?: string; mostFeeBps?: string },
     /** Every order our service was told goes out at one press, without its review. */
     atOnce: [] as { amount: string; price: string; most: string | undefined }[],
     /** What our service answers to such an order. Null: it takes it. */
@@ -294,10 +302,15 @@ export function exchange() {
           amount >= abs(held) &&
           dec(one.remaining)! >= abs(held) &&
           !intent.clientOrderKey.startsWith(`trigger-move:${one.venueClientOrderId}:`) &&
-          !(one.venueClientOrderId && replacing.get(intent.clientOrderKey) === one.venueClientOrderId),
+          ![replacing.get(intent.clientOrderKey) ?? []].flat().includes(one.venueClientOrderId ?? one.venueOrderId ?? ''),
       );
       if (!intent.parentClientOrderKey && second)
         return refusal('trade.venue_whole_close_taken', 'one for the whole position already rests');
+      if (state.trailsAlone && intent.trigger.trail) {
+        const nameless: VenueOrder = { ...o, venueClientOrderId: null };
+        orders.set(o.venueOrderId!, nameless);
+        return accepted(nameless);
+      }
       orders.set(id, o);
       return accepted(o);
     }
@@ -405,6 +418,9 @@ export function exchange() {
     if (intent.kind === 'place_order') return place(intent);
     if (intent.kind === 'place_orders') {
       const [first, ...exits] = intent.orders!;
+      const lone = state.trailsAlone && exits.some((one) => one.trigger?.trail);
+      const several = state.byPart && exits.some((one) => one.amount !== first!.amount);
+      if (lone || several) return refusal('not_offered', lone ? 'a stop that follows goes out alone' : 'a target is for all of the entry');
       const leg = place(first!);
       const rests = leg.order?.status === 'open';
       const nothing = !leg.accepted || (!rests && dec(leg.order!.filled) === ZERO);
@@ -495,7 +511,7 @@ export function exchange() {
         digest: `0x${key}`,
         nonce: '1',
         venueClientOrderId: intent.clientOrderKey ? venueClientOrderId('sim', intent.clientOrderKey) : null,
-        typedData: { domain: {}, types: {}, primaryType: 'x', message: {} },
+        typedData: { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'x', message: {} },
         signer: { role: 'owner', address: OWNER },
       },
     };
@@ -695,13 +711,13 @@ export function exchange() {
       triggerPrice?: string;
       trailingPercent?: string;
       trailingDistance?: string;
-      replaces?: string;
+      replaces?: string | readonly string[];
       clientOrderId: string;
     }) => {
       const key = `protect:${one.clientOrderId}`;
       const follows = one.kind === 'trailing_stop';
       if (one.replaces) replacing.set(key, one.replaces);
-      const gone = one.replaces !== undefined && !orders.has(one.replaces);
+      const gone = [one.replaces ?? []].flat().some((id) => !orders.has(id));
       if (gone)
         return { ok: false as const, reason: 'refused' as const, code: 'trade.trigger_not_resting', message: 'It is no longer there.' };
       const trail = follows
@@ -773,6 +789,8 @@ export function exchange() {
       const terms = ({ intent }: { intent: Intent }) => {
         const one = intent.kind === 'place_orders' ? intent.orders![0]! : intent;
         return JSON.stringify([
+          // The parts of one press are no order sent twice (`same-order.ts`).
+          /:p\d+(:entry)?$/.test(one.clientOrderKey) ? one.clientOrderKey : null,
           one.kind,
           one.symbol,
           one.side,
@@ -840,12 +858,15 @@ export function exchange() {
         venue: { id: 'sim', ...(state.practice ? { practice: true } : {}) },
         chainId: 1,
         tradesSignedBy: 'owner_wallet',
-        builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
+        builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1', ...state.ourOther },
         closeSlippageBps: 1000,
         exitsWithEntry: true,
         ...(state.breakouts ? { entersOnTrigger: true, exitsOnTriggerEntry: true } : {}),
+        ...(state.practice || state.spreads ? { spreads: true, spreadStopsByPiece: !state.practice } : {}),
         ...(state.trails ? { trailsStops: true } : {}),
+        ...(state.trailsAlone ? { trailsStopsAlone: true } : {}),
         ...(state.severalTargets ? { severalTargets: true } : {}),
+        ...(state.byPart ? { targetsByPart: true } : {}),
         cancelsPerAction: state.cancelsPerAction,
       }),
       acting: () => acting(null),
@@ -905,6 +926,9 @@ export function exchange() {
       const falls = (o.side === 'sell') === /stop/.test(o.trigger.role);
       if (o.waitsForEntry || !(falls ? at <= level : at >= level)) continue;
       orders.set(id, { ...trade(o, at, dec(o.remaining)!), status: 'filled', trigger: { ...o.trigger, state: 'triggered' } } as VenueOrder);
+      if (state.byPart && o.parentClientOrderId)
+        for (const [sibling, one] of orders)
+          if (one.parentClientOrderId === o.parentClientOrderId && live(one)) orders.set(sibling, { ...one, status: 'canceled' });
     }
   }
 

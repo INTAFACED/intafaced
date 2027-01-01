@@ -404,9 +404,29 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
   };
 }
 
+/** What is read on while nobody looks, by key: a tab in the background that should ring an alert has to hear of it. Everything else rests there. */
+const readUnseen = new Map<string, number>();
+export function keepsReadingUnseen(...keys: string[]): () => void {
+  for (const key of keys) {
+    readUnseen.set(key, (readUnseen.get(key) ?? 0) + 1);
+    const entry = entries.get(key);
+    if (entry?.pausedHidden && entry.controller !== null) restart(entry);
+  }
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    for (const key of keys) {
+      const left = (readUnseen.get(key) ?? 1) - 1;
+      if (left > 0) readUnseen.set(key, left);
+      else readUnseen.delete(key);
+    }
+  };
+}
+
 function scheduleNext(entry: Entry, waitMs: number) {
   clearTimeout(entry.timer);
-  if (pageAway()) {
+  if (pageAway() && !readUnseen.has(entry.key)) {
     entry.timer = undefined;
     entry.pausedHidden = true;
     return;
@@ -715,9 +735,10 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, tak
     };
     const again = () => {
       timer = setTimeout(() => {
+        // First the next turn: asking sets it anew, and the other way round it would leave one behind that nothing ends.
+        again();
         // out of sight nobody waits for it: what was asked may still answer
         if (!pageAway()) beside(2);
-        again();
       }, HANGS_MS);
     };
     const ask = (send: Load<unknown>, second: boolean) => {
@@ -1008,7 +1029,7 @@ function watchTheLink(): () => void {
     if (pageAway()) {
       hiddenAt ??= Date.now();
       for (const entry of entries.values()) {
-        if (entry.timer !== undefined) {
+        if (entry.timer !== undefined && !readUnseen.has(entry.key)) {
           clearTimeout(entry.timer);
           entry.timer = undefined;
           entry.pausedHidden = true;

@@ -37,7 +37,7 @@ import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
 import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard, type SetStop } from '../columns/one-line.ts';
-import { countedIn, inCents, madeInCents } from '../../base/total.ts';
+import { countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
 import { still as stillLive, someRead } from '../../base/known.ts';
@@ -102,7 +102,7 @@ import {
 } from '../columns/trail.ts';
 import { hasTrades, told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
-import { usePay } from '../pay/here.ts';
+import { usePay, usePayRoom } from '../pay/here.ts';
 import { PhoneAsks } from '../pay/lines.tsx';
 import { Me } from '../glass/me.tsx';
 import { Track } from '../glass/parts.tsx';
@@ -123,7 +123,7 @@ export const PLACE = {
   spending: 'In Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Dollars for orders from your wallet',
 } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
@@ -543,7 +543,19 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open positions" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
-          <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open positions</Title>
+          <Title
+            more={
+              last ? (
+                <span className="dim">{last.from}</span>
+              ) : (
+                <>
+                  <span className="dim">before fees</span> <Sum />
+                </>
+              )
+            }
+          >
+            Open positions
+          </Title>
           {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
             !visits && !first.previewing && !oneLineMode ? (
@@ -716,13 +728,14 @@ export function Presses({ people = false }: { people?: boolean }): JSX.Element {
   const open = useOpens(),
     plug = usePlug();
   useKnown(plug.money?.ways);
-  const pay = usePay();
+  const pay = usePay(),
+    room = usePayRoom();
   return (
     <Pane as="div" className="presses" label="Your money" r={9} edge={12} lift={10}>
       {PRESSES.filter(([, , p]) => leads(plug, p) && !(people && p.k === 'people'))
         .map((one) => (one[2].k === 'people' && pay ? PAY : one))
         .map(([w, s, p]) => (
-          <button key={w} type="button" onClick={() => open(p, -1)}>
+          <button key={w} type="button" onClick={() => (p.k === 'pay' && room ? room() : open(p, -1))}>
             <Sign of={s} />
             <span>{w}</span>
           </button>
@@ -736,7 +749,7 @@ const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   return (
     <Line
       className="need"
-      to={pressOf(plug, n)}
+      {...(n.press ? { press: n.press } : { to: pressOf(plug, n) })}
       face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
       name={n.words}
       sub={<Cost need={n} />}
@@ -1049,7 +1062,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
       useSaid(seenOf(plug).holdings, (l) =>
         l
           .filter(lies)
-          .map((x) => [x.where, x.amount, cash(inCents(x)), cash(x.day), pct(x.change24h)].join('|'))
+          .map((x) => [x.where, x.amount, cash(liesThere(x)), cash(x.day), pct(x.change24h)].join('|'))
           .join(),
       ) ?? []
     ).filter(lies),
@@ -1059,7 +1072,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
     market = useMarket(it?.own ?? it?.main),
     id = it?.id ?? asset,
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
-  const worth = all.length && all.every((x) => x.value) ? all.map((x) => inCents(x)!).reduce((a, b) => add(a, b)) : null,
+  const worth = all.length && all.every((x) => x.value) ? all.map((x) => liesThere(x)!).reduce((a, b) => add(a, b)) : null,
     day = all.length && all.every((x) => x.day) ? all.map((x) => x.day!).reduce((a, b) => add(a, b)) : null;
   const scenario = useScenario(),
     projected = scenario?.result?.coins.get(asset);
@@ -1102,7 +1115,7 @@ const Have = memo(function Have({ asset, where, name }: { asset: string; where: 
       b={
         scenario ? (
           usd ? (
-            cashThere(scenario, where!, worth)
+            cashThere(scenario, where!, worth, h?.borrowed?.cents)
           ) : (
             cash(projected?.value)
           )
@@ -1576,7 +1589,7 @@ export const Tile = memo(function Tile({
 /** One sum for the time they weren't here, and what it is made of. The lines add up to the sum; what went off by itself stands under them. `quiet`: who has no coin and no trade reads it only when there is something to say. */
 export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
   const plug = usePlug(),
-    { from, away, came, is, checking, blank, without, last, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, still, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     ended = useKnown(plug.trades),
     again = useAgainSince(from, came),
@@ -1667,7 +1680,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
           {without ? (
             <p className="words">{without}</p>
           ) : !t.each.length && !moved(t.rest) && !trades && !did.length ? (
-            <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
+            <p className="words">{still}</p>
           ) : null}
         </>
       )}

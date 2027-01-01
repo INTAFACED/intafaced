@@ -2,12 +2,14 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
-import { keepsSays } from '../../../base/spend-day.ts';
+import { useSpendNow } from '../../../base/spend-now.ts';
 import { letThemGo, STOPPED } from '../../../base/stopped.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
+import { ENGLISH, useSpeech, type Speech } from '../../../speech/speech.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { hadWords } from '../../columns/state.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
@@ -26,6 +28,8 @@ export interface Begins {
   bill(id: string): void;
   /** The code at an Indonesian till, as it was scanned. */
   shop(code: string | null): void;
+  /** An invoice from elsewhere, or only the account it is paid to. */
+  invoice(text: string): void;
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
   bring(page: Page): void;
 }
@@ -34,44 +38,55 @@ const NOTHING_YET = '\u00a0';
 /** The first figure of the room: what they can pay with now. What their limit for 24 hours keeps is named under it, and never counted in it. */
 export function Can(): JSX.Element {
   const plug = usePlug(),
-    all = useKnown(plug.spend?.now),
-    day = useKnown(plug.pay?.now)?.today,
-    frozen = useFreeze(plug);
-  if (!all) return <CanSend />;
-  const { now, today } = all,
-    limit = frozen === false ? keepsSays(all, day, canUse) : null;
+    now = useSpendNow(plug);
+  if (!now || now.is === 'unknown') return <CanSend />;
+  const limit = now.is === 'now' ? now.says(canUse) : null;
   return (
     <div className="py-can" aria-live="polite">
-      <h2>{limit === null ? 'You can spend' : 'You can spend now'}</h2>
-      <Sum>{frozen === null ? NOTHING_YET : canUse(frozen ? '0' : (today ?? now))}</Sum>
-      <p className="rk-note">{frozen === null ? NOTHING_YET : [frozen ? FROZEN : limit, splitSays(all)].filter(Boolean).join(' ')}</p>
+      <h2>
+        {now.is === 'late'
+          ? hadWords(now.at, 'You could spend')
+          : limit === null || (now.is === 'now' && now.held === 'frozen')
+            ? 'You can spend'
+            : 'You can spend now'}
+      </h2>
+      <Sum>{now.is === 'reading' ? NOTHING_YET : canUse(now.is === 'late' ? now.of.now : now.sum)}</Sum>
+      <p className="rk-note">{now.is === 'reading' ? NOTHING_YET : [limit, splitSays(now.of)].filter(Boolean).join(' ')}</p>
     </div>
   );
 }
+/** What the day still lets go, only where it is what holds them back. */
+const heldToday = (now: PayNow): PayNow['today'] | null =>
+  now.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
+/** The figure under "You can send now". Whatever counts on from it takes it from here. */
+export const sendsNow = (now: PayNow): Dec | null => heldToday(now)?.left ?? now.most;
 /** What can go to a person or an address now: the wallet's own dollars. It takes the place of the first figure as soon as somebody is typed or chosen, so that nobody reckons with more than can go to them. */
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const plug = usePlug(),
     now = useKnown(plug.pay?.now),
     frozen = useFreeze(plug),
     besides = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
+    speech = useSpeech(),
+    { say, money } = speech,
     { leave } = useContext(HouseIs),
     isOff = frozen === false && now?.stopped === true,
     again = isOff ? letThemGo(leave) : undefined,
-    /** Only where it is what holds them back. */
-    today = frozen === false && !isOff && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
+    today = frozen === false && !isOff && now ? heldToday(now) : null;
   return (
     <div className="py-can" aria-live="polite">
-      <h2>You can send now</h2>
-      <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : canUse(frozen || isOff ? '0' : today ? today.left : now.most)}</Sum>
-      <p className="rk-note">{frozen === null ? NOTHING_YET : frozen ? FROZEN : isOff ? STOPPED : (after ?? canSay(now, besides))}</p>
+      <h2>{say('You can send now')}</h2>
+      <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : money(canUse(frozen || isOff ? '0' : sendsNow(now)))}</Sum>
+      <p className="rk-note">
+        {frozen === null ? NOTHING_YET : frozen ? say(FROZEN) : isOff ? say(STOPPED) : (after ?? canSay(now, besides, speech))}
+      </p>
       {again ? (
         <button type="button" className="m-copy py-add" onClick={() => void again.start()}>
-          {again.words}
+          {speech.heard(again.words)}
         </button>
       ) : null}
       {today ? (
         <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'more', part: 'limits' })}>
-          Daily limit
+          {say('Daily limit')}
         </button>
       ) : null}
     </div>
@@ -98,21 +113,24 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     </button>
   );
 }
-const canSay = (now: PayNow | null, besides: Dec | null): string =>
+const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, heard }: Speech = ENGLISH): string =>
   now === null
-    ? 'Loading wallet balance'
-    : (now.off ??
+    ? say('Loading wallet balance')
+    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : null) ??
       (now.most === null
-        ? 'Wallet balance unavailable. We’ll keep checking.'
-        : now.saved !== undefined
-          ? splitSays({
-              bills: null,
-              parts: [
-                { pocket: 'wallet', amount: sub(now.most, now.saved ?? '0') },
-                { pocket: 'savings', amount: now.saved },
-              ],
-            })
-          : `From your wallet.${besides && !isZero(besides) ? ` ${cash(besides)} more is in Spending.` : ''}`));
+        ? say('Wallet balance unavailable. We’ll keep checking.')
+        : now.saved && lang !== 'en'
+          ? say('{amount} of it is earning in savings.', { amount: money(cash(now.saved)) })
+          : now.saved !== undefined
+            ? splitSays({
+                bills: null,
+                parts: [
+                  { pocket: 'wallet', amount: sub(now.most, now.saved ?? '0') },
+                  { pocket: 'savings', amount: now.saved },
+                ],
+              })
+            : say('From your wallet.') +
+              (besides && !isZero(besides) ? ` ${say('{amount} more is in Spending.', { amount: money(cash(besides)) })}` : '')));
 
 const Go = ({ press, face, title, children }: { press(): void; face: ReactNode; title: ReactNode; children?: ReactNode }): JSX.Element => (
   <button type="button" className="py-hit" onClick={press}>
@@ -160,8 +178,9 @@ export function Line({
       const is = meantBy(next, engine);
       // So does a shop's code: its price and who it pays are read next.
       const shop = is.is === 'shop' && is.code?.scheme === 'QRIS';
-      put(is.is === 'bill' || shop ? '' : next);
+      put(is.is === 'bill' || is.is === 'invoice' || shop ? '' : next);
       if (is.is === 'bill') begins.bill(is.id);
+      if (is.is === 'invoice') begins.invoice(is.text);
       if (shop) begins.shop(next.trim());
     },
     [camera, look] = useState(false),
@@ -182,6 +201,7 @@ export function Line({
       if (one.is === 'people') done(() => begins.people(one.asked));
       else if (one.is === 'address') done(() => begins.address(one.to, one.amount));
       else if (one.is === 'bill') done(() => begins.bill(one.id));
+      else if (one.is === 'bank') done(() => begins.invoice(one.text));
       else if (one.is === 'name' && near[0]) done(() => begins.people({ who: [near[0]!] }));
       else if (one.is === 'name' && whole) done(() => begins.people({ names: [whole] }));
     },
@@ -199,7 +219,6 @@ export function Line({
   return (
     <>
       {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}
-      {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
       <div className="py-line">
         <Sign of="find" />
         <input
@@ -212,6 +231,13 @@ export function Line({
           aria-label="Pay to"
           placeholder="Name, address or link"
           onChange={(e) => type(e.target.value)}
+          onPaste={(e) => {
+            // One line would run an invoice's facts into each other.
+            const lines = e.clipboardData.getData('text').trim();
+            if (!lines.includes('\n') || (meantBy(lines, engine).is === 'unknown' && !/^(?:BCD|SPC)\b/.test(lines))) return;
+            e.preventDefault();
+            type(lines);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) take(meant);
             if (e.key === 'Escape' && text) {
@@ -235,6 +261,7 @@ export function Line({
             <svg viewBox="0 0 16 16" aria-hidden>
               <path d="M2.500 5.500v-2a1 1 0 0 1 1-1h2M10.500 2.500h2a1 1 0 0 1 1 1v2M13.500 10.500v2a1 1 0 0 1-1 1h-2M5.500 13.500h-2a1 1 0 0 1-1-1v-2M4.500 8h7" />
             </svg>
+            <span aria-hidden>{camera ? 'Close' : 'Scan'}</span>
           </button>
         )}
       </div>
@@ -302,11 +329,14 @@ export function Line({
           ) : null}
           {meant.is === 'other money' ? <p className="rk-note">Payments are in US dollars. Enter the amount in dollars.</p> : null}
           {meant.is === 'bank' ? (
-            <p className="rk-note">This is a bank account. Enter a name, wallet address or bill link instead.</p>
+            <Go press={() => take(meant)} face={mark('out')} title="Pay this bank account">
+              Add the name, total and due date
+            </Go>
           ) : null}
           {meant.is === 'unknown' ? <p className="rk-note">{meant.why}</p> : null}
         </div>
       )}
+      {figure && !camera ? <Empty sent={isSent(meant)} begins={begins} /> : null}
     </>
   );
 }
@@ -361,6 +391,11 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
     8000,
   );
   const home = invoices.is;
+  // Any answer means that shops can be paid here, also for somebody whose Spending is still empty.
+  const shops = useAsked(
+    useCallback(() => bank.shopsOpen(), [bank]),
+    null,
+  ).is;
   const plug = usePlug(),
     frozen = useFrozen(plug),
     links = useKnown(plug.pay?.now)?.links,
@@ -409,9 +444,9 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
           Pay now or on the due date.
         </Go>
       ) : null}
-      {home?.directory.length && !home.unavailable ? (
-        <Go press={() => begins.shop(null)} face={mark('wallet')} title="Pay a shop in Indonesia">
-          Scan its QRIS code. You pay in dollars, the shop gets rupiah.
+      {shops !== undefined && !home?.unavailable ? (
+        <Go press={() => begins.shop(null)} face={mark('wallet')} title="Scan a shop’s code">
+          QRIS in Indonesia. You pay in dollars, the shop gets rupiah.
         </Go>
       ) : null}
       {hasTill && leave ? (

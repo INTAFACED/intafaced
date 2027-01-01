@@ -36,7 +36,7 @@ process.env.TMPDIR = ownTemp();
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_PROTECTED_ACCOUNT=on LOCAL_STACK_STRATEGY_RUNS=on LOCAL_STACK_WEEKLY_PAYDAY=on LOCAL_STACK_MONTHLY_BILLS=on PRACTICE_VENUE_LENDS=on`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 BETA_PUSH_GATEWAY=on LOCAL_STACK_ROOMS=on LOCAL_STACK_PROTECTED_ACCOUNT=on LOCAL_STACK_STRATEGY_RUNS=on LOCAL_STACK_FOLLOW_RUNS=on LOCAL_STACK_WEEKLY_PAYDAY=on LOCAL_STACK_MONTHLY_BILLS=on PRACTICE_VENUE_LENDS=on`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -75,6 +75,7 @@ function fakes(
     newer = false,
     pricesMissing = false,
     doorShuts = true,
+    disk = 0,
     at = '2026-11-23T09:00:00Z',
   } = {},
 ) {
@@ -100,6 +101,7 @@ function fakes(
     gate,
     front: () => {},
     newer: () => newer,
+    disk: () => disk,
     git: (_cwd, ...args) => {
       if (args[0] === 'rev-parse') return { status: 0, stdout: `${args[1] === 'HEAD' ? head : target}\n`, stderr: '' };
       if (args[0] === 'checkout') {
@@ -155,8 +157,12 @@ test("readied reads the venue's own prices (#11019)", () => {
   assert.deepEqual(venueReadied(live), {
     ok: true,
     answered: true,
+    prices: 2,
     why: "2 of 2 of the venue's markets (hyperliquid-testnet) have a price",
   });
+  // The practice exchange follows the trades of 16 of its 346 markets, and "16 of 346 have a price" read as an outage (1 January 2027).
+  const marked = { A: { last: '1', mark: '1' }, B: { last: null, mark: '2' }, C: { last: null, mark: null } };
+  assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: marked })).prices, 2);
   assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null } } })).ok, false);
   assert.equal(venueReadied(JSON.stringify({ code: 'trade.user_venue_off' })).ok, false);
   assert.equal(venueReadied(null).ok, false);
@@ -225,6 +231,29 @@ test('a switch that fails closes the beta and starts it whole, and one that fail
     ['up', OLD, NEW],
     'the old version is gone, so it is started again, not called still serving',
   );
+});
+
+// Catches: a desk that opens after a switch with markets that have no price yet, and a line to the prices that is out keeping the door shut.
+test('the door opens after a switch when nearly all prices are back, and after 4 seconds in any case', async () => {
+  for (const [back, waits] of [
+    [[14, 200, 330], 2],
+    [[330], 0],
+    [[14], host.PRICES_WAIT_MS / 250],
+  ]) {
+    const paths = home();
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+    fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
+    const { io } = fakes(paths);
+    const shut = () => fs.existsSync(paths.pause);
+    let slept = 0;
+    let answers = 0;
+    const end = await round(paths, {
+      ...io,
+      sleep: async (ms) => ((slept += shut() ? 1 : 0), io.sleep(ms)),
+      readied: async () => ({ ok: true, answered: true, prices: shut() ? back[Math.min(answers++, back.length - 1)] : 346, why: 'x' }),
+    });
+    assert.deepEqual([end.state, end.sha, slept, shut()], ['up', NEW, waits, false], String(back));
+  }
 });
 
 // Catches: the beta running files the walks never passed on (another version's build, a leftover of the old one, or
@@ -343,6 +372,19 @@ test('a round that finds the old version not answering, or its TEST chain replac
     assert.equal((await round(paths, io)).state, 'up');
     for (const s of seen) assert.equal(s.shown, 'updating', `${s.step} ${JSON.stringify(kind)}`);
   }
+});
+
+// Catches: a stack stopped whole for new start settings behind an open door, a 502 for whoever was on (project-state#6153, 1 January 2027).
+test('a version that brings new start settings is built beside the old one, and the beta says so before it stops', async () => {
+  const paths = home();
+  fs.writeFileSync(paths.settings, 'LOCAL_STACK_USER_VENUE=on\n');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  const { io, seen } = fakes(paths);
+  assert.equal((await round(paths, io)).state, 'up');
+  assert.deepEqual(
+    seen.slice(0, 5).map((s) => `${s.step}: ${s.shown}`),
+    ['checkout: app', 'install: app', 'build: app', 'stop: updating', 'launch: updating'],
+  );
 });
 
 // Catches: the beta down after a version that doesn't build (the exam of project-state#5207, 23 December: it started half of it).
@@ -963,7 +1005,7 @@ test('the newest goes at once; a restart waits three minutes after the last move
     [10, OLD, 'success'],
   ]);
   const takes = async (now, more = {}) => {
-    const fits = host.mayTake(paths, OLD, { gitWith, now, ...more });
+    const fits = host.mayTake(paths, OLD, { gitWith, now, disk: () => 0, ...more });
     const { sha, waits } = await provenHead(runs, OLD, { early: false, jobsOf: async () => [], fits });
     return [sha, waits];
   };
@@ -995,6 +1037,37 @@ test('the newest goes at once; a restart waits three minutes after the last move
   const end = await round(paths, io);
   assert.deepEqual(end.rests, { sha: THIRD, until: new Date(minutes(5)).toISOString() });
   assert.equal(host.nextRoundIn(end, 30, minutes(4)), 60_000, 'the round that takes it starts when their hands are off');
+});
+
+// Catches: a switch on a box that is full, which kept the door shut for 72 seconds and sign-in away (1 January 2027); and a busy box that
+// keeps the beta from ever being the newest.
+test('a restart waits while the box is busy, 20 minutes at most, and says so; a change of the screens, a repair by `move` and a beta that is down never do', async () => {
+  const paths = home();
+  const at = Date.parse('2026-11-23T09:00:00Z');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD }));
+  fs.writeFileSync(paths.served, JSON.stringify({ good: OLD }));
+  const files = { [NEW]: 'services/svc-pay/src/c.ts', [THIRD]: 'services/svc-pay/src/c.ts' };
+  const gitWith = (_cwd, ...args) => ({ status: args[0] === 'merge-base' ? 1 : 0, stdout: files[args.at(-1)] ?? '' });
+  const may = (minute, sha, more = {}) => host.mayTake(paths, OLD, { gitWith, now: at + minute * 60_000, disk: () => 75.4, ...more })(sha);
+  assert.equal(may(0, NEW, { disk: () => 50 }), true, 'a box that can do it');
+  assert.equal(host.waitLine(paths), null);
+  assert.equal(may(0, NEW), false);
+  const words = /^2{9} waits for the box, .* the disk 75 % .* at 09:20 UTC in any case/;
+  assert.match(host.waitLine(paths).replace(NEW.slice(0, 9), '2'.repeat(9)), words);
+  assert.equal(may(1, NEW, { asked: true }), true, '`move`');
+  files[THIRD] = 'apps/customer/src/next/a.tsx';
+  assert.equal(may(1, THIRD), true, 'nothing restarts');
+  files[THIRD] = files[NEW];
+
+  const { io } = fakes(paths, { proven: { sha: OLD, run: 1, why: 'x', waits: NEW }, target: OLD, disk: 75, at: '2026-11-23T09:05:00Z' });
+  const end = await round(paths, io);
+  assert.deepEqual(end.rests, { sha: NEW, until: '2026-11-23T09:20:00.000Z' });
+  assert.equal(may(19, THIRD), false, 'a newer one doesn’t begin the 20 minutes again');
+  assert.equal(may(20, THIRD), true, 'then it goes, however busy the box is');
+  await round(paths, fakes(paths, { at: '2026-11-23T09:20:00Z', disk: 75 }).io);
+  assert.equal(host.waitLine(paths), null, 'nothing waits any more');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'down', sha: OLD }));
+  assert.equal(may(30, THIRD), true, 'a beta that is down has nobody to disturb');
 });
 
 // Catches: a tab somebody left open, which reports by itself every minute, and holds every restart back for hours (1 January 2027).

@@ -447,8 +447,8 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent[1]?.body).toBe('A 10% rise would close your BTC trade, costing $500.');
     expect(push.sent[2]?.title).toBe('BTC stop loss is partial');
     expect(push.sent[2]?.body).toBe('BTC stop loss only covers 40%. Its worst day this year would cost you $320 on the rest.');
-    expect(push.sent[3]?.title).toBe('BTC stop loss comes after liquidation');
-    expect(push.sent[3]?.body).toBe('BTC stop loss comes after liquidation. Its worst day this year would cost you $687.');
+    expect(push.sent[3]?.title).toBe('BTC stop loss doesn’t clear liquidation');
+    expect(push.sent[3]?.body).toBe('BTC stop loss doesn’t clear liquidation. Its worst day this year would cost you $687.');
     // A stop loss on a short buys back the position.
     expect(push.sent[1]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.title.toLowerCase()).not.toContain('auto-sell');
@@ -486,12 +486,15 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
         { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct', side: 'short' },
         'SOL stop loss only covers 40%. A 10% rise would cost you $9,878.88 on the rest.',
       ],
-      [{ danger: 'late_stop' }, 'SOL stop loss comes after liquidation. Its worst day this year would cost you $9,878.88.'],
-      [{ danger: 'late_stop', side: 'short' }, 'SOL stop loss comes after liquidation. Its worst day this year would cost you $9,878.88.'],
-      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL stop loss comes after liquidation. A 10% fall would cost you $9,878.88.'],
+      [{ danger: 'late_stop' }, 'SOL stop loss doesn’t clear liquidation. Its worst day this year would cost you $9,878.88.'],
+      [
+        { danger: 'late_stop', side: 'short' },
+        'SOL stop loss doesn’t clear liquidation. Its worst day this year would cost you $9,878.88.',
+      ],
+      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL stop loss doesn’t clear liquidation. A 10% fall would cost you $9,878.88.'],
       [
         { danger: 'late_stop', basis: 'ten_pct', side: 'short' },
-        'SOL stop loss comes after liquidation. A 10% rise would cost you $9,878.88.',
+        'SOL stop loss doesn’t clear liquidation. A 10% rise would cost you $9,878.88.',
       ],
     ];
 
@@ -851,10 +854,26 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       calm: true,
     });
 
-    // 6. Sign-out removes the push target so subsequent urgent warnings send nothing.
+    // 6. A warning about their protected money brings the moment that it names, for the device to write in its own time.
+    await bus.publish('protocolProtectedAccountWarned', {
+      userId: ALICE,
+      chainId: 84_532,
+      account: '0x00000000000000000000000000000000000A11cE',
+      warning: 'payment_asked',
+      own: true,
+      from: '2027-01-16T08:00:00.000Z',
+      warningKey: 'beta-walk-protected',
+    });
+    expect(delivered[3]?.body).toMatchObject({
+      body: expect.stringContaining('from 16 January 2027 at 08:00 UTC'),
+      moment: { text: '16 January 2027 at 08:00 UTC', at: Date.parse('2027-01-16T08:00:00Z') },
+      data: { href: '/uc/account?kept=protect' },
+    });
+
+    // 7. Sign-out removes the push target so subsequent urgent warnings send nothing.
     expect(await notify.removeTarget(ALICE, 'push')).toBe(true);
     await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:beta-walk:2' }));
-    expect(delivered).toHaveLength(3);
+    expect(delivered).toHaveLength(4);
   });
 });
 
@@ -1217,6 +1236,19 @@ it.each(strategyPermissionEnds.schema.shape.when.options)('tells them once that 
     { titleKey: `notify.trade.strategy_run.permission.title_${when}`, params: { name: 'TEST trend' }, href: `/lab?run=${runId}` },
   ]);
   for (const key of [items[0]!.titleKey, items[0]!.bodyKey]) expect(Object.keys(en)).toContain(key);
+});
+
+// Catches: a message about a copied trader that leads to the page of ideas, which knows no copies.
+it('leads to the copy when what ended, or waits for a signature, follows a trader', async () => {
+  const notify = new NotifyService(new MemoryNotifyStore(), { fanoutEnabled: true });
+  const bus = new MemoryEventBus('svc-trade');
+  await subscribeNotificationEvents(bus, notify);
+  const runId = '0d8d6c1e-1111-4111-8111-111111111111';
+  const copy = { userId: PERSON, runId, name: 'Follows 0xabab…abab', symbol: '*' };
+  await bus.publish('strategyPermissionEnds', { ...copy, when: 'over', endsAt: '2027-03-30T12:00:00.000Z', noticeKey: 'TEST-permission' });
+  await bus.publish('strategyRunEnded', { ...copy, reason: 'trader_over', endedAt: '2027-03-30T12:00:00.000Z', endKey: 'TEST-ended' });
+  const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false });
+  expect(items.map((one) => one.href)).toEqual([`/follow?copy=${runId}`, `/follow?copy=${runId}`]);
 });
 
 // Catches: a strategy that stopped in the night, and a person who only finds out by looking, is told twice, or reads a key instead of a sentence.

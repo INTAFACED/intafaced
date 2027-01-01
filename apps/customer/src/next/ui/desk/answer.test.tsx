@@ -475,10 +475,11 @@ test('"How was my week?" gives Home’s own sum on the desk, and a sum of only t
     expect(says()).toContain(toldOf(plug, 'How was my week?')!.title);
     expect(says()).not.toContain('1.01');
     await type('How did my trades do in the last 3 days?');
-    expect(says()).toContain('Your trades lost $1.26 in 3 days, costs inside');
-    // Home answers this one with the calendar week, which is another time
+    expect(says()).toContain('Your trades lost $1.26 in the last 3 days, costs inside');
+    // Catches: the calendar week on Home and the last 7 days here, for the same words.
     await type('How did my trades do in the last 7 days?');
-    expect(says()).toContain('Your trade lost $1.01 in the last 7 days');
+    expect(says()).toContain('Your trades lost $1.26 in the last 7 days, costs inside');
+    expect(says()).toContain(toldOf(plug, 'How did my trades do in the last 7 days?')!.title);
     // Home has no sum to these words, so both tell of the trades that ended, and say what isn't in it
     await type('my trades this week');
     expect(says()).toContain('Your trade lost $1.01 this week');
@@ -687,6 +688,16 @@ test.each([
     await act(async () => root.unmount());
     root = createRoot(document.getElementById('root')!);
   }
+});
+
+// Catches: "Behind your open positions +$1,493.02" in green, as if money that is held had been won (#22186).
+test('what can leave and what is held stand without a plus and without the colour of a profit', async () => {
+  await withAccount(async () => {
+    await type('how much can i withdraw');
+    expect(says()).toMatch(/Behind positions and orders\s*\$399\.50/);
+    expect(says()).not.toContain('+');
+    expect(document.querySelectorAll('.inkAnswer :is(.pos, .neg)')).toHaveLength(0);
+  });
 });
 
 // Catches: today's available cash presented as the amount withdrawn earlier.

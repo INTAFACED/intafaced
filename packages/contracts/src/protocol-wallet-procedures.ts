@@ -1,9 +1,12 @@
 import { defineProcedure, NO_INPUT, type RefusalStatus, type Refusals } from './procedure.js';
 import {
+  protocolEmbeddedWalletBackedUpInputSchema,
   protocolEmbeddedWalletBackedUpOutputSchema,
   protocolEmbeddedWalletCreateInputSchema,
   protocolEmbeddedWalletOutcomeInputSchema,
   protocolEmbeddedWalletOutcomeOutputSchema,
+  protocolEmbeddedWalletReadAllInputSchema,
+  protocolEmbeddedWalletReadAllOutputSchema,
   protocolEmbeddedWalletReadInputSchema,
   protocolEmbeddedWalletReadOutputSchema,
   protocolEmbeddedWalletSpendInputSchema,
@@ -223,6 +226,23 @@ export const PROTOCOL_EMBEDDED_WALLET_READ = defineProcedure({
   ],
 });
 
+/** Several of those reads on one network in one question. Each is checked as if it came alone. */
+export const PROTOCOL_EMBEDDED_WALLET_READ_ALL = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.readAll',
+  kind: 'query',
+  path: 'embeddedWallet.readAll',
+  access: PERSON,
+  refusals: join(refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET), refuse('NOT_FOUND', WALLET_NODE_NO_WALLET)),
+  input: protocolEmbeddedWalletReadAllInputSchema,
+  output: protocolEmbeddedWalletReadAllOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { chainId: 421614, reads: [{ method: 'eth_getBalance', params: [ADDRESS, 'latest'] }] } },
+    { verdict: 'refuse', input: { chainId: 421614, reads: [{ method: 'eth_sendRawTransaction', params: ['0x00'] }] } },
+    { verdict: 'refuse', input: { chainId: 421614, reads: [] } },
+  ],
+});
+
 export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   ...base,
   name: 'protocol.embeddedWallet.create',
@@ -267,9 +287,15 @@ export const PROTOCOL_EMBEDDED_WALLET_BACKED_UP = defineProcedure({
   path: 'embeddedWallet.backedUp',
   access: PERSON,
   refusals: join(),
-  input: NO_INPUT,
+  input: protocolEmbeddedWalletBackedUpInputSchema,
   output: protocolEmbeddedWalletBackedUpOutputSchema,
-  samples: [{ verdict: 'accept' }],
+  samples: [
+    { verdict: 'accept' },
+    { verdict: 'accept', input: { with: 'key' } },
+    { verdict: 'accept', input: { with: 'passkey', credentialId: 'TEST-credential', synced: null } },
+    { verdict: 'accept', input: { with: 'mail', on: true } },
+    { verdict: 'refuse', input: { with: 'mail' } },
+  ],
 });
 
 export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
@@ -331,6 +357,7 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLETS_OF,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
+  PROTOCOL_EMBEDDED_WALLET_READ_ALL,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,

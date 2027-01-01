@@ -369,7 +369,7 @@ export const fundingOf = (data: Json): RealFunding[] =>
   arr(data, 'the funding').map((raw) => {
     const { time, delta } = obj(raw, 'a funding');
     const paid = obj(delta, 'a funding');
-    const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 1 ? paid.nSamples : undefined;
+    const samples = typeof paid.nSamples === 'number' && Number.isInteger(paid.nSamples) && paid.nSamples > 0 ? paid.nSamples : undefined;
     return {
       coin: str(paid.coin, 'a funding’s market'),
       size: amountOf(paid.szi, 'a funding’s position'),
@@ -633,12 +633,23 @@ export const tokensOf = (data: Json): ReadonlyMap<string, number> =>
   );
 
 const DOLLAR = 0;
+/**
+ * External: a prediction market starts at a half, and that stands as its price until somebody orders or trades there. The exchange leaves such a side
+ * out of what it says the account is worth: 318.96 for that many dollars and 26,042 of them, and for another the sum without them to two dollars, where
+ * they would have made 1,807.50 (1 January 2027). So that half is nobody's price.
+ */
+const START = { markPx: parseAmount('0.5'), prevDayPx: ZERO, dayNtlVlm: ZERO };
+const neverTraded = (price: { readonly [key: string]: Json }): boolean =>
+  typeof price.coin === 'string' &&
+  predictionOf(price.coin) !== null &&
+  price.midPx === null &&
+  Object.entries(START).every(([name, start]) => typeof price[name] === 'string' && amountOf(price[name], 'a price') === start);
 export function coinPricesOf(data: Json): RealCoins {
   const [meta, contexts] = arr(data, 'the coins');
   const marks = new Map(
     arr(contexts, 'the prices').map((raw) => {
       const price = obj(raw, 'a price');
-      return [str(price.coin, 'a price’s pair'), price.markPx] as const;
+      return [str(price.coin, 'a price’s pair'), neverTraded(price) ? undefined : price.markPx] as const;
     }),
   );
   const prices = new Map<number, Amount>([[DOLLAR, parseAmount('1')]]);

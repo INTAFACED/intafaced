@@ -8,14 +8,28 @@ import { expectFront, STEP_WEIGHT } from './next-front.mjs';
 import { onPriceRule, upToLot } from './signing-walk.mjs';
 import { wallet } from './next-venue.mjs';
 import { testVenue, testVenueMinuteHasRoom, venueMinutePassed, venuePace, venueRecord } from './venue.mjs';
-import { signedOnVenue, venueNow } from './venue-door.mjs';
+import { saidOnVenue, signedOnVenue, venueNow } from './venue-door.mjs';
 
 // What every walk of the new front on Hyperliquid's own test network starts from, and what it leaves: one person whose account has the new
 // front, and the funded TEST wallet with nothing open, nothing resting and no permission left of an earlier file.
 /** TEST: what a trade is worth in USDC. Its half is still above the exchange's smallest order (10). */
 const HALF_WORTH = '13';
 const SCALE = toUnits('1');
-const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false };
+/**
+ * TEST: what the wallet keeps beside its trades, and what trading needs for one day. Every withdrawal takes dollars out of trading, and what stays of it
+ * on the way lies with the coins. Four days ran red because trading was short while the same wallet held enough there.
+ */
+const COINS_KEEP = toUnits('20');
+const TRADING_NEEDS = toUnits('40');
+const WORTH_A_MOVE = toUnits('1');
+const AS_HYPERLIQUID = {
+  tradesSignedBy: 'session_key',
+  exitsWithEntry: true,
+  cancelsPerAction: 20,
+  mergesSameId: false,
+  targetsByPart: true,
+  trailsStopsUnnamed: true,
+};
 
 /** `open` calls hyperliquidForThisFile with the file's own name, which the daily run reads in the file itself. */
 export function nextOnHyperliquid(name, open) {
@@ -51,8 +65,10 @@ export function nextOnHyperliquid(name, open) {
     if (!exchange.live) {
       expect((await testVenue('/test/switches', AS_HYPERLIQUID)).body).toMatchObject(AS_HYPERLIQUID);
       // The desk opens on BTC and asks for permission there, so that market looks at the mark price as well.
-      for (const symbol of ['BTC-PERP', 'ETH-PERP'])
+      for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
         expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
+        expect((await testVenue('/test/market-minimum', { symbol, minOrderNotional: '10' })).status).toBe(200);
+      }
     }
     // The wallet's connection to the account lasts the whole walk, as it does for a person on the beta.
     // On the simulator, trade restarts alongside protocol in one stack call so it reloads the switches above.
@@ -62,6 +78,7 @@ export function nextOnHyperliquid(name, open) {
     });
     if (!exchange.live) return;
     await endPermissions(privateKeyToAccount(venue.key));
+    await purse(privateKeyToAccount(venue.key));
     const page = await browser.newPage();
     try {
       await deskOnceRead(page);
@@ -70,13 +87,35 @@ export function nextOnHyperliquid(name, open) {
     }
   });
 
+  /** Live: what lies idle with the coins goes back to trading, and a wallet that can't pay for the day says so before any walk needs it. */
+  async function purse(key) {
+    const owner = key.address.toLowerCase();
+    const spare = toUnits((await exchange.coins(owner, 'PURR')).dollars) - COINS_KEEP;
+    if (spare >= WORTH_A_MOVE)
+      await signedOnVenue(await venueNow(), key, {
+        kind: 'spot_perps_transfer',
+        direction: 'spot_to_perps',
+        asset: 'USDC',
+        amount: fromUnits(spare - (spare % (SCALE / 100n))),
+        moveKey: `test-purse:${Date.now()}`,
+      });
+    const trading = async () => toUnits((await exchange.account(owner)).equity);
+    await expect
+      .poll(async () => (await trading()) >= TRADING_NEEDS, {
+        timeout: 30_000,
+        message: `the TEST wallet ${owner} holds ${fromUnits(TRADING_NEEDS)} test USDC for trading. Else send it some: hl-testnet-send.yml`,
+      })
+      .toBe(true);
+    console.log(`TEST wallet ${owner}: ${fromUnits(await trading())} test USDC for trading. One day costs about 10.`);
+  }
+
   /** Nothing of an earlier run is left: a run that was cut off can leave an order or a position on the funded wallet. */
   async function clear(key) {
     const owner = key.address.toLowerCase();
     const at = await venueNow();
     const left = (await exchange.orders(owner)).filter((one) => !one.waits);
     for (const { symbol, cloid } of left) {
-      expect(cloid, `an order on ${symbol} carries the id it was sent with`).toBeTruthy();
+      expect(cloid, `an order on ${symbol} has a name or a number there`).toBeTruthy();
       await signedOnVenue(at, key, { kind: 'cancel_orders', orders: [{ symbol, venueClientOrderId: cloid }] });
     }
     for (const { symbol, side, size } of await exchange.positions(owner)) {
@@ -106,8 +145,20 @@ export function nextOnHyperliquid(name, open) {
   async function endPermissions(key) {
     const at = await venueNow();
     for (const agentAddress of await exchange.permissions(key.address.toLowerCase())) {
-      await signedOnVenue(at, key, { kind: 'revoke_agent', agentAddress });
-      // It takes some seconds to end one, and refuses every other until then. Nothing it answers says when that is over.
+      // It takes some seconds to end one, and refuses every other until then. Nothing it answers says when that is over, so the next one is
+      // asked for again: a refused one changed nothing, and nothing is signed for an answer that is unknown.
+      let said = null;
+      await expect
+        .poll(
+          async () => {
+            said = await saidOnVenue(at, key, { kind: 'revoke_agent', agentAddress });
+            return said.definite && !said.accepted && said.refusal.code === 'agent_removal_pending';
+          },
+          { timeout: 90_000, intervals: [3_000, 5_000, 10_000], message: 'the exchange has ended the permission before this one' },
+        )
+        .toBe(false);
+      expect(said, JSON.stringify(said).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
+      // The next one to let a key act is the person of a file, and the exchange would refuse them too.
       const ended = Date.now();
       await expect
         .poll(() => Date.now() - ended, { timeout: 20_000, message: 'the exchange has ended that permission' })

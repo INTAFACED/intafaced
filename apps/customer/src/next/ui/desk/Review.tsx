@@ -3,7 +3,7 @@ import { orderEditProblem } from '../../base/order-edit.ts';
 import { moveTitle } from '../../base/command/words.ts';
 import { aboutSize } from '../../base/about-size.ts';
 import { answersTo, answerTo } from '../../base/answer-to.ts';
-import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
+import { coverAll, coversRest, currentPosition, heldByUs } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
@@ -20,6 +20,7 @@ import {
   reviewStop,
   targetOf,
 } from '../../base/exits.ts';
+import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
@@ -86,6 +87,7 @@ import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/shared-link';
 import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
+import { useKept } from '../columns/kept.ts';
 import { useHeard } from '../columns/left.ts';
 import { Field, Leverage } from './look';
 import { missingSays, worthName } from '../../base/aside';
@@ -113,7 +115,7 @@ import { Laddered, placedWords, sizeRead } from './Laddered';
 import { Rungs } from './parts/Ladder';
 
 import { Card, Window } from './card';
-import { begun, NO_TRAILS, sameTrail, trailIn, trailShown, validTrail } from '../../base/trail.ts';
+import { begun, NO_TRAILS, sameTrail, trailShown, validTrail } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
 import { Affords } from '../columns/afford.tsx';
 import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
@@ -759,7 +761,7 @@ function Confirm({
         ) : (
           (priced || v.fee != null) && (
             <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
-              {v.worst && price(v.worst) + ' · '}
+              {v.worst && price(v.worst) + (slipSaid(v) ? ` (${slipSaid(v)})` : '') + ' · '}
               {fee}
             </Pair>
           )
@@ -800,7 +802,7 @@ function Confirm({
         <Details sealed={sealed} sums={sums} />
       </details>
       {current && d.do === 'protect' && valid(d.stop) && tooLate(current, d.stop) && (
-        <p className="warn">Liquidation at {price(current.liquidation)} comes before this stop.</p>
+        <p className="warn">This stop doesn’t clear liquidation at {price(current.liquidation)}.</p>
       )}
       {wider && <p className="warn">{wider.less ? cash(wider.less) + ' more at risk.' : 'This moves your stop further away.'}</p>}
       {!!v.removes?.length && v.effect !== 'closes' && <p className="warn">Removes your {v.removes.join(' and ')}.</p>}
@@ -811,6 +813,11 @@ function Confirm({
         .map((problem, i) => (
           <p key={i} className="warn">
             {dollars(problem.words)}
+            {problem.fits && d.do === 'open' && !busy && !held && (
+              <button type="button" className="impactCut" onClick={() => instead({ size: { in: 'quote', amount: problem.fits! } })}>
+                Use {cash(problem.fits)}
+              </button>
+            )}
           </p>
         ))}
       {hurts && (
@@ -1124,7 +1131,17 @@ function Receipt({
     return () => clearTimeout(t);
   }, []);
   const covers = !!(status?.full || status?.all);
-  const reads = early && (!status || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
+  /** The account as it stood when the answer came. An entry and its stop can be two orders, and this may have been read between them. */
+  const before = useKept([answer], () => (positions.is === 'known' ? positions.at : 0)),
+    between =
+      early &&
+      since > 0 &&
+      out.result === 'accepted' &&
+      out.protected &&
+      !!status?.none &&
+      positions.is === 'known' &&
+      positions.at <= before;
+  const reads = early && (!status || between || UNREAD.test(status.status) || (covers && out.result === 'accepted' && !out.protected));
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
@@ -1265,7 +1282,7 @@ function Receipt({
     sealed.preview.effect !== 'closes';
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
   const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
-  if (missing && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
+  if (missing && !between && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
     return (
       <Bare
         pos={pos}
@@ -1449,7 +1466,13 @@ function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
   const { status, full, all, trigger, none, unsure } = coverage(pos, kind);
   if (UNREAD.test(status)) return 'Checking';
   if (kind === 'stop' ? Boolean(none) : status === 'No take profit') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
-  if (unsure) return <span className="warn">{trigger ? price(trigger) + ', ' : ''}may not hold</span>;
+  if (unsure)
+    return (
+      <span className="warn">
+        {trigger ? price(trigger) + ', ' : ''}
+        {unsure === 'server' ? 'on our server' : 'may not hold'}
+      </span>
+    );
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
   const part = /^Partial · (\S+)/.exec(status)?.[1];
@@ -1649,7 +1672,9 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
     { review } = useShell(),
     bare = memory(p).bare,
     again: Draft = { do: 'protect', market: pos.market, stop, target: 'keep' };
-  useEffect(() => bare.set({ market: pos.market, stop }), [bare, pos.market, stop]);
+  useEffect(() => {
+    bare.set({ market: pos.market, stop });
+  }, [bare, pos.market, stop]);
   // A move that goes well past where the stop would have stood: before that, the two say the same.
   const run = pos.mark ? Math.abs(+stop / toPixel(pos.mark) - 1) * 2 : 0,
     by = [10, 20, 30, 50].find((x) => x / 100 >= run) ?? 50;
@@ -2388,10 +2413,13 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     one: setTarget,
   });
   const trails = val(useFeed(p.trails ?? NO_TRAILS)) === true,
+    // It moves with the price while this window is open.
+    standsNow = coverage(current ?? r),
     follows = useTrail({
       offered: trails,
       side: r.side,
       stop: active.full ? r.stop : null,
+      stands: (sameTrail(current?.stop?.trail, r.stop?.trail) && standsNow.full && standsNow.trigger) || active.trigger,
       mark: (current ?? r).mark,
       step: (x) => m?.priceStep(x) ?? '1',
       pulled: initialStop,
@@ -2470,7 +2498,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
             </label>
             {trail && follows.at && (
               <small>
-                {follows.changed ? 'From' : 'Now'} {price(follows.changed ? follows.at : (active.trigger ?? follows.at), m)}
+                {follows.changed ? 'From' : 'Now'} {price(follows.at, m)}
               </small>
             )}
           </div>
@@ -2500,7 +2528,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           </div>
         )}
       </div>
-      {r.guards?.map((g) => (
+      {(current ?? r).guards?.map((g) => (
         <Pair
           key={g.orderId}
           name={
@@ -2510,10 +2538,17 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           }
         >
           {g.covers} at {price(g.trigger)}
+          {g.rests === 'ours' && g.state === 'armed' && ', on our server'}
           <Trails stop={g} />
         </Pair>
       ))}
+      {heldByUs(r) && <small className="warn">A stop set here goes to the exchange. The one on our server stays as it is.</small>}
       {!active.full && !active.all && !proposed && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
+      {current && active.unsure === 'server' && active.trigger && coverage(current).trigger === active.trigger && (
+        <button className="minor" onClick={() => review({ do: 'protect', market: r.market, stop: active.trigger!, target: 'keep' })}>
+          Set it at the exchange
+        </button>
+      )}
       {rest && coversRest(current, rest) && (
         <button className="minor" onClick={() => review(rest)}>
           Cover all of it
@@ -2521,10 +2556,10 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       )}
       {tooLate(current ?? r, shownStop) && (
         <p role="status" className="warn">
-          Liquidation at {price((current ?? r).liquidation)} comes before this {stopNoun(r.side)}.
+          This {stopNoun(r.side)} doesn’t clear liquidation at {price((current ?? r).liquidation)}.
         </p>
       )}
-      {!trail && !stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
+      {!trail && !stop && active.trigger && !heldByUs(r) && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
       {atStop(trial) != null && (
         <Pair
           name={
@@ -2599,7 +2634,16 @@ function EditOrder({ r }: { r: Order }) {
     m = useMarket(r.market);
   const [value, edit] = useState(r.trigger ?? r.price ?? ''),
     [size, set] = useState(r.size),
-    [trail, follow] = useState(r.trail ?? null);
+    side = r.side === 'sell' ? 'long' : 'short',
+    follows = useTrail({
+      offered: !!r.trail,
+      side,
+      stop: r.trail ? { trail: r.trail } : null,
+      stands: r.trigger,
+      mark: val(quote)?.mark,
+      step: (x) => m?.priceStep(x) ?? '1',
+    }),
+    { trail } = follows;
   function change() {
     const problem = orderEditProblem(orders.read(), r);
     if (problem) return tell(problem);
@@ -2609,7 +2653,7 @@ function EditOrder({ r }: { r: Order }) {
         (val(orders.read()) ?? []).filter((o) => o.market === r.market && o.role === r.role && !o.waitsFor).length < 2 &&
         !(r.role === 'target' && held && cmp(r.size, held.size) < 0);
     if (trail && r.trail && r.role !== 'entry') {
-      if (sameTrail(trail, r.trail)) return tell('Nothing changed yet.');
+      if (!follows.changed) return tell('Nothing changed yet.');
       return review({ do: 'protect', market: r.market, stop: value, target: 'keep', trail });
     }
     if (r.role !== 'entry' && (r.kind === 'stop' || r.kind === 'target'))
@@ -2628,14 +2672,7 @@ function EditOrder({ r }: { r: Order }) {
       {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}
       {r.kind === 'limit' && valid(size) && cmp(size, r.size) > 0 && <p className="warn">Use a new order to increase size.</p>}
       {trail && r.role !== 'entry' ? (
-        <TrailField
-          m={m}
-          side={r.side === 'sell' ? 'long' : 'short'}
-          trail={trail}
-          at={r.trigger}
-          away={(away) => follow({ ...trail, away })}
-          countIn={(by) => follow(trailIn(by, trail, r.side === 'sell' ? 'long' : 'short', val(quote)?.mark, r.trigger))}
-        />
+        <TrailField m={m} side={side} trail={trail} at={follows.at} away={follows.away} countIn={follows.countIn} />
       ) : (
         <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} />
       )}

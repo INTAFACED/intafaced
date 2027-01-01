@@ -31,6 +31,8 @@ export interface Followed {
   readonly keys: readonly Address[];
   /** The key that owns it and that they showed for this very account, so it is theirs. Null: they never said so, or another key owns it by now. */
   readonly own: Address | null;
+  /** The one before it: an account stops being theirs at once, and that it was taken is told only some blocks later. For nothing but the warnings. */
+  readonly ownWas: Address | null;
   /** How often it was theirs and then wasn't any more. */
   readonly ownEnded: number;
 }
@@ -101,6 +103,15 @@ export function isIn(
   const named = new Set([owner, daily, next, heir, ...guardians].filter((one) => one !== zeroAddress).map((one) => one.toLowerCase()));
   return who.some((one) => named.has(one.toLowerCase()));
 }
+
+/**
+ * Whether it is their own, by the key that they showed for this very account and by nothing that the account says: its owner can name anybody's wallet as
+ * the everyday one, a friend or the next owner. `state` null: an older node can't say any more, and then what they showed counts.
+ */
+export const ownedBy = (
+  { own, ownWas }: Pick<Followed, 'own' | 'ownWas'>,
+  state: Pick<AccountState, 'owner'> | null,
+): Pick<Warning, 'own'> => ((state === null ? own !== null : state.owner === own || state.owner === ownWas) ? { own: true } : {});
 
 /** What a key signs so that whoever is signed in as this person hears about its accounts. It can do nothing else, and for nobody else. */
 export const keyIsTyped = ({ chainId, keeper, person }: { chainId: number; keeper: Address; person: string }) =>
@@ -197,6 +208,25 @@ export function isMade(log: KeeperLog, all: readonly KeeperLog[]): boolean {
   return same.some((one) => one.name === 'Made') && same.find((one) => one.name === 'DailySet') === log;
 }
 
+/**
+ * Whoever takes an account over says all of it again, so the network names an everyday wallet that may be the one of before. That there is none any more
+ * the word about the new main key says already. Not known: false, because a word too many is better than none.
+ */
+async function isSameDaily(
+  log: KeeperLog,
+  all: readonly KeeperLog[],
+  before: () => Promise<AccountState | null | undefined>,
+): Promise<boolean> {
+  const { daily } = log.args;
+  if (log.name !== 'DailySet' || typeof daily !== 'string') return false;
+  const here = all.filter((one) => one.block === log.block && String(one.args.safe).toLowerCase() === String(log.args.safe).toLowerCase()),
+    tx = log.key.split(':')[0];
+  if (daily === zeroAddress && here.some((one) => one.name === 'OwnerChanged' && one.key.split(':')[0] === tx)) return true;
+  const last = here.slice(0, here.indexOf(log)).findLast((one) => one.name === 'DailySet'),
+    was = last ? last.args.daily : (await before())?.daily;
+  return typeof was === 'string' && was.toLowerCase() === daily.toLowerCase();
+}
+
 /** How much of the silence has to pass before each word about it, in percent, the last one first. */
 const SILENCE_WORDS = [90, 75, 50];
 
@@ -262,7 +292,7 @@ export class ProtectedAccountWarnings {
     }
   }
 
-  private say(row: Pick<Followed, 'userId' | 'chainId' | 'account'>, key: string, word: Pick<Warning, 'warning' | 'from'>) {
+  private say(row: Pick<Followed, 'userId' | 'chainId' | 'account'>, key: string, word: Pick<Warning, 'warning' | 'from' | 'own'>) {
     const { userId, chainId, account } = row;
     const warningKey = `protected-account:${chainId}:${account.toLowerCase()}:${key}:${userId}`;
     return this.deps.publish({ userId, chainId, account, ...word, warningKey });
@@ -347,7 +377,7 @@ export class ProtectedAccountWarnings {
         if (row.own !== null && row.own !== now.owner) await this.deps.own?.forget(row, row.own);
         const word = isIn(now, await this.held(row)) ? silenceWord(now, head.at) : null;
         if (!word || word.said === row.silenceSaid) continue;
-        await this.say(row, word.said, { warning: 'silence', from: word.from });
+        await this.say(row, word.said, { warning: 'silence', from: word.from, ...ownedBy(row, now) });
         await this.deps.store.saidSilence(row, word.said);
       } catch (why) {
         left.add(one);
@@ -391,9 +421,12 @@ export class ProtectedAccountWarnings {
       about.set(`${account}:${block}`, known);
       return known;
     };
-    const wasIn = async (row: Followed, block: bigint): Promise<boolean> => {
+    /** Null: it was nobody's business of theirs. */
+    const wasIn = async (row: Followed, block: bigint): Promise<Pick<Warning, 'own'> | null> => {
       const [states, held] = await Promise.all([around(row.account, block), this.held(row)]);
-      return states.some((state) => state === null || isIn(state, held));
+      if (!states.some((state) => state === null || isIn(state, held))) return null;
+      // Whoever owned it until that very block lost it there, and it is their word more than anybody's.
+      return states.map((state) => ownedBy(row, state)).find((one) => one.own) ?? {};
     };
     let failed: { readonly why: unknown; readonly block: bigint } | null = null;
     let from = rows.reduce((least, row) => (row.seenBlock < least ? row.seenBlock : least), rows[0]?.seenBlock ?? last) + 1n;
@@ -412,7 +445,8 @@ export class ProtectedAccountWarnings {
           if (row.account.toLowerCase() !== safe || row.seenBlock >= log.block || handed.has(key) || handed.has(nobodys)) continue;
           try {
             const theirs = await wasIn(row, log.block);
-            if (theirs) await this.say(row, log.key, word);
+            const news = theirs && !(await isSameDaily(log, all, async () => (await around(row.account, log.block))[0]));
+            if (news) await this.say(row, log.key, { ...word, ...theirs });
             handed.set(theirs ? key : nobodys, log.block);
           } catch (why) {
             // One word that isn't taken keeps nobody else's back.
@@ -482,7 +516,11 @@ export class ProtectedAccountWarnings {
     const from = new Date(Date.now() + OWN_AFTER_HOURS * HOUR * 1000).toISOString();
     // A key that comes back after another one, or after they said that it isn't theirs, is a new word: under the old name nobody would hear it.
     const { createdAt, ownEnded } = followed;
-    await this.say(at, `own:${owner.toLowerCase()}:${createdAt.getTime()}:${claims}:${ownEnded}`, { warning: 'own_account', from });
+    await this.say(at, `own:${owner.toLowerCase()}:${createdAt.getTime()}:${claims}:${ownEnded}`, {
+      warning: 'own_account',
+      from,
+      own: true,
+    });
     await this.deps.own.note(at, owner);
   }
 
@@ -495,7 +533,8 @@ export class ProtectedAccountWarnings {
   }
   /** Said first and done after: whoever isn't warned any more knows it. What they showed for this one goes with it, and to no other. */
   private async leave(row: Followed, warning: 'left_out' | 'unfollowed'): Promise<void> {
-    await this.say(row, `${warning}:${row.createdAt.getTime()}`, { warning, from: null });
+    // No network is asked here. What they last showed is enough: somebody who got in could silence the warnings before taking the money.
+    await this.say(row, `${warning}:${row.createdAt.getTime()}`, { warning, from: null, ...(row.own === null ? {} : { own: true }) });
     await this.deps.store.remove(row);
     // Their others on that network leaned on what they showed for this one, so somebody looks whether each still names them.
     for (const { chainId, account } of await this.deps.store.of(row.userId))

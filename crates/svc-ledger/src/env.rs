@@ -392,6 +392,7 @@ mod tests {
             ("DATABASE_POOL_MAX", "10"),
             ("INTERNAL_SERVICE_SECRET", secret.as_str()),
             ("INTERNAL_SERVICE_BODY_BIND", "require"),
+            ("S2S_AUTH_MODE", "keypair"),
             ("JWT_ACCESS_SECRET", secret.as_str()),
             ("RECONCILE_CRON_MINUTES", "60"),
         ]

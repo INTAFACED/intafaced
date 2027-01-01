@@ -79,7 +79,7 @@ function Panel({ w, h }: { w: number; h: number }) {
   const list = val(positions),
     /** Only then may a sum or a missing stop be said of now. */ fresh = online && positions.is === 'known';
   const a = online && account.is === 'known' ? account.value : null;
-  const rows = useMemo(() => list?.map((one) => rowOf(fresh ? one : aged(one), dangers)).sort(byDanger), [list, fresh, dangers]);
+  const rows = useMemo(() => list?.map((one) => rowOf(fresh ? one : aged(one), dangers, a)).sort(byDanger), [list, fresh, dangers, a]);
   const markets = useMemo(() => new Map(listed.map((m) => [m.id, m])), [listed]);
   return (
     <section className="panel riskBox">
@@ -436,7 +436,7 @@ function stopSays(r: Row, m: Market | undefined): { words: ReactNode; title: str
         warn: true,
       };
     case 'late':
-      return { words: `Late ${price(risk.at, m)}`, title: `Liquidation comes before this ${noun}`, warn: true };
+      return { words: `Late ${price(risk.at, m)}`, title: `This ${noun} doesn’t clear liquidation`, warn: true };
     case 'fired':
       return { words: `${stopCap(p.side)} fired`, title: `Its ${noun} fired and isn’t filled yet`, warn: true };
     case 'unsafe':

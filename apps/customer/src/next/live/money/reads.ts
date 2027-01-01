@@ -7,7 +7,13 @@ import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yoursel
 import { BANK_SPACES_LIST, type BankSpace } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueStatus } from '@intafaced/contracts/protocol-venue-account';
 import { partnerReadOf } from '../../../features/money/screen/partner-read';
-import { readWallet, walletTokens, type WalletRead, type WalletToken } from '../../../features/money/screen/where-it-sits';
+import {
+  readWallet,
+  walletTokens,
+  type NodeReadAll,
+  type WalletRead,
+  type WalletToken,
+} from '../../../features/money/screen/where-it-sits';
 import {
   APP_CHAIN_ID,
   createEmbeddedWalletApi,
@@ -17,7 +23,8 @@ import {
   embeddedWalletClient,
   nativeCurrency,
   networkLabel,
-  type VenueDepositRoute,
+  doorIn,
+  type DoorIn,
 } from '../../../features/protocol/plain';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiClient, ApiResult } from '../../../shared/api';
@@ -59,10 +66,10 @@ const OTHER_NETWORK_MS = 20_000;
 
 /** The exchange with the terms of a deposit: the smallest one, how long it takes and what to look out for. */
 const terms = mine<VenueStatus>('money-venue', (signal) => createVenueAccountApi(api.read()).status(signal), SLOW_MS);
-export function depositRoute(get: Get): Answer<VenueDepositRoute | null> {
+export function depositRoute(get: Get): Answer<DoorIn | null> {
   const now = terms(get);
   if (!has(now)) return now;
-  return { ...now, value: now.value.enabled && now.value.available ? (now.value.deposit ?? null) : null };
+  return { ...now, value: now.value.enabled && now.value.available ? doorIn(now.value) : null };
 }
 
 // ---------------------------------------------------------------- the wallet
@@ -84,13 +91,18 @@ type Node = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', par
  * Who can read this wallet on this network: the one we made for the person, or else the connected one while it is there itself. Ours is read by the same
  * line whether it is connected already or not, so that a page that opens doesn't begin again when it connects.
  */
-function nodeOf(get: Get, address: string, chainId: number): { via: string; node: Node } | 'loading' | null {
+function nodeOf(get: Get, address: string, chainId: number): { via: string; node: Node; all?: NodeReadAll } | 'loading' | null {
   const user = get(userId);
   const { data, failure } = user === null ? { data: null, failure: null } : get(madeWallet(user));
   const { wallet, provider } = data?.value ?? {};
   if (wallet && wallet.address.toLowerCase() === address && provider?.id === wallet.provider) {
     const client = embeddedWalletClient(provider, wallet, (...asked) => createEmbeddedWalletApi(api.read()).read(...asked));
-    if (client) return { via: 'made', node: (method, params) => client.read(method, params, chainId) };
+    if (client)
+      return {
+        via: 'made',
+        node: (method, params) => client.read(method, params, chainId),
+        all: (asks) => createEmbeddedWalletApi(api.read()).readAll(asks, chainId),
+      };
   }
   const now = get(walletNow);
   if (now.connected && now.address?.toLowerCase() === address && now.chainId === chainId) {
@@ -166,7 +178,7 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
       const now =
         by === null || by === 'loading'
           ? { ok: false as const }
-          : await readWallet(withHead(lineOf(user, address, chainId, by.via), by.node), chainId, address, tokens);
+          : await readWallet(withHead(lineOf(user, address, chainId, by.via), by.node), chainId, address, tokens, by.all);
       // a newer one answered first
       if (now.ok && !signal.aborted) {
         const next = withLast(now, last, tokens);
@@ -193,7 +205,7 @@ export const askWallet = (): void => {
 const same = (a: string | null, b: string | null | undefined) => a !== null && a.toLowerCase() === b?.toLowerCase();
 
 /** The coin that the exchange takes in, by the exchange's own name for it. */
-export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
+export const takenName = (route: Pick<DoorIn, 'asset'> | null | undefined): string => (route ? depositCoin(route) : 'USDC');
 export type WalletChainState =
   | {
       readonly chainId: number;
@@ -215,7 +227,7 @@ export function walletReads(
   }
   const up = has(says) && says.value ? withPlace(get, says.value) : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
-  const route = up?.deposit ?? null;
+  const route = doorIn(up);
   // Asked for beside what the exchange says of itself, and not after it: neither needs the other.
   const onOurs = pools(get);
   const chains = [...new Set([here, APP_CHAIN_ID])].map((chainId): WalletChainState => {

@@ -6,7 +6,7 @@ import { dayGainOf, madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { byForce } from '../../base/activity-amounts.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { drawn } from '../../base/cents.ts';
-import { toIdeaPage } from '../../base/lab-of.ts';
+import { AlonePages } from '../columns/alone-pages.tsx';
 import { stopNoun } from '../../base/stop-words.ts';
 import { type CSSProperties, type JSX, type ReactNode, useContext, useId, useMemo, useRef, useState } from 'react';
 import { useLive } from '../../base/use-live.ts';
@@ -17,7 +17,7 @@ import { inCents } from '../../base/total.ts';
 import { pressedEnter } from '../columns/meant.ts';
 import { buysWith } from '../../base/free-in.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { NOT_SAID, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
+import { NOT_SAID, heldShort, useByName, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, gets, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
@@ -244,7 +244,7 @@ export function Everything(): JSX.Element {
             to={placePage(p.where)}
             face={<Sign of={SIGN[p.where]} />}
             name={NAME[p.where]}
-            more={p.where === 'wallet' ? 'only you hold it' : p.keptBy}
+            more={p.where === 'wallet' ? 'only you hold it' : heldShort(p)}
             a={p.read === 'unknown' ? 'Not read' : cash(p.value)}
             b={p.read === 'unknown' ? '–' : p.aside ? 'not counted' : (byPlace.get(p.where) ?? '–')}
           />
@@ -345,9 +345,15 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {byName ? act('Pay by name', { k: 'pay' }) : null}
         {ways.some((w) => w.from === where && w.to === 'somebody') ? act('Send', { k: 'people' }) : null}
         {where === 'ideas' && leave ? (
-          <button type="button" onClick={() => toIdeaPage(leave)}>
-            Open your ideas
-          </button>
+          <AlonePages
+            plug={plug}
+            leave={leave}
+            row={({ id, name, go }) => (
+              <button key={id} type="button" onClick={go}>
+                {name}
+              </button>
+            )}
+          />
         ) : null}
         {where === 'savings' && leave ? (
           <button type="button" onClick={() => leave({ room: 'more', part: 'savings' })}>
@@ -625,7 +631,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, checking, blank, without, last, why, of } = useSince(),
+    { from, away: was, is, checking, blank, without, last, still, why, of } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
@@ -669,11 +675,7 @@ export function AwayIs(): JSX.Element {
             {trades ? (
               <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" a={sum(is.trades)} b="" />
             ) : null}
-            {without ? (
-              <Say>{without}</Say>
-            ) : !t.each.length && !Number(t.rest) && !trades ? (
-              <Say>{checking ? 'Checking what changed…' : 'Nothing changed.'}</Say>
-            ) : null}
+            {without ? <Say>{without}</Say> : !t.each.length && !Number(t.rest) && !trades ? <Say>{still}</Say> : null}
           </Group>
         </>
       ) : why ? (

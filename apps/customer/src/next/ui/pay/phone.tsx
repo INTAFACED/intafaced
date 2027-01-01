@@ -7,8 +7,14 @@ import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft, PayItem } from '../../plug/pay.ts';
 import { HouseIs, Sign, useCol, useKnown, usePlug, useStep } from '../columns/kit.tsx';
+import { useSpokenField } from '../../speech/field.ts';
+import { InShop } from '../../speech/in-shop.tsx';
+import { Meant } from '../../speech/meant.tsx';
+import { useSpeech, type Speech } from '../../speech/speech.ts';
+import { SpeechSwitch } from '../../speech/switch.tsx';
 import { plainly } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
+import type { Page } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
 import { Amount, Fact, GoBar } from '../phone/forms.tsx';
 import { Title } from '../phone/home.tsx';
@@ -21,6 +27,7 @@ import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
 import {
   answerOf,
+  capital,
   at as nameOf,
   changedOf,
   dayOf,
@@ -29,6 +36,7 @@ import {
   keyOf,
   lastOf,
   meansOf,
+  mustSays,
   NAME_CHANGED,
   namesNow,
   needsMe,
@@ -37,6 +45,7 @@ import {
   stateOf,
   runsSay,
   short,
+  spokenThere,
   sum,
   whoSees,
   withOf,
@@ -46,7 +55,7 @@ import { BillBar, Face, PayLine } from './lines.tsx';
 import {
   agreesTo,
   COLLECTS,
-  DOES,
+  doesOf,
   ASKED_ONCE,
   factsOf,
   holds,
@@ -60,9 +69,11 @@ import {
   useLack,
   usePayItem,
   useSurePay,
+  inWords,
   noWord,
 } from './acts.ts';
 import { Before } from './before.tsx';
+import { usePayRoom } from './here.ts';
 import { MyCode } from './my-code.tsx';
 import { TestMoney } from '../rooms/test-money.tsx';
 import './pay.css';
@@ -78,20 +89,35 @@ const Tick = (): JSX.Element => (
   </svg>
 );
 
+/** The till has no form for the money that is missing: how much was worked out already, its fee included, so its review comes next, in the till's language. */
+function broughtAs(page: Page, shop: unknown): Page {
+  if (!shop) return page;
+  if (page.k === 'shift' && page.amount)
+    return { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to }, shop: true };
+  return page.k === 'move' ? { ...page, shop: true } : page;
+}
 // ---------------------------------------------------------------- the form
 export function PhonePay({ asked, at }: { asked: PayAsked; at: number }): JSX.Element {
   const plug = usePlug();
-  return plug.pay ? <PayFields asked={asked} at={at} /> : <p className="words">Paying people can’t be reached right now.</p>;
+  return plug.pay ? (
+    <InShop is={!!asked.supplier}>
+      <PayFields asked={asked} at={at} />
+    </InShop>
+  ) : (
+    <p className="words">Paying people can’t be reached right now.</p>
+  );
 }
 function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element {
   const f = usePayForm(asked),
     plug = usePlug(),
+    speech = useSpeech(),
+    { say } = speech,
     { leave } = useContext(HouseIs),
     open = useOpens(),
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
-    bring = useBring(lack, (page) => open(page, at)),
+    bring = useBring(lack, (page) => open(broughtAs(page, asked.supplier), at)),
     [asking, wait] = useState(false),
     [refused, refuse] = useState<string | null>(null),
     once = useRef(false);
@@ -126,7 +152,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
       <div className="sh-body pay-form">
         {asked.supplier ? (
           <div className="pay-tabs">
-            <b>Pay a supplier</b>
+            <b>{say('Pay a supplier')}</b>
           </div>
         ) : (
           <div className="pay-tabs" role="tablist" aria-label="What you want to do">
@@ -139,25 +165,29 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
         )}
         {asked.supplier === 'simulated' ? <TestMoney /> : null}
         {f.stopped ? <p className="f-say warn">{f.bad?.words}</p> : null}
-        <Amount
-          label={f.way === 'split' ? 'The whole bill' : f.way === 'ask' ? 'You ask for' : f.link ? 'In the link' : 'They get'}
-          unit="$"
-          text={f.text}
-          set={f.type}
-          share={null}
-          pick={() => {}}
-          shares={[]}
-          wrong={stops && f.bad?.field === 'amount' ? f.bad.words : null}
-        />
+        {speech.lang === 'es' ? (
+          <SpokenAmount f={f} wrong={stops && f.bad?.field === 'amount'} />
+        ) : (
+          <Amount
+            label={f.way === 'split' ? 'The whole bill' : f.way === 'ask' ? 'You ask for' : f.link ? 'In the link' : 'They get'}
+            unit="$"
+            text={f.text}
+            set={f.type}
+            share={null}
+            pick={() => {}}
+            shares={[]}
+            wrong={stops && f.bad?.field === 'amount' ? f.bad.words : null}
+          />
+        )}
         {f.bad?.field === 'amount' ? <p className={`f-say${stops && !onItsWay ? ' warn' : ''}`}>{onItsWay ?? f.bad.words}</p> : null}
         <Who f={f} />
         {f.way === 'split' && f.who.length ? <SharesOf f={f} /> : null}
         <label className="f-amount note">
-          <span>{f.supplier ? 'Invoice' : 'For'}</span>
+          <span>{say(f.supplier ? 'Invoice' : 'For')}</span>
           <input
             value={f.note}
             maxLength={120}
-            placeholder={f.supplier ? 'Its number, or what it is for' : f.way === 'split' ? 'Dinner' : 'Say what it is for'}
+            placeholder={f.supplier ? say('Its number, or what it is for') : f.way === 'split' ? 'Dinner' : 'Say what it is for'}
             autoComplete="off"
             enterKeyHint="done"
             onChange={(e) => f.write(e.target.value)}
@@ -181,29 +211,65 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
       </div>
       <GoBar
         off={off}
-        step={f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined}
+        step={inWords(f.byThem ? letThemGo(leave) : f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined, speech)}
         press={press}
         answer={f.bad ? f.bad.words : f.same && f.way === 'split' ? `${sum(f.same)} each` : null}
-        note={noteOf(f, lack)}
+        note={noteOf(f, lack, speech)}
       >
         {asking ? 'Asking' : f.does}
       </GoBar>
     </>
   );
 }
-function noteOf(f: Form, lack: Dec | null): ReactNode {
+/** In Spanish the amount is read here and not by the app's field, which takes "1,500" for a thousand and a half in every language. */
+function SpokenAmount({ f, wrong }: { f: Form; wrong: boolean }): JSX.Element {
+  const id = useId(),
+    { say, money } = useSpeech(),
+    { value, read, hear } = useSpokenField(f.text, f.type),
+    label = say(f.link ? 'In the link' : 'They get');
+  return (
+    <>
+      <label className={`f-amount${wrong ? ' wrong' : ''}`} htmlFor={id}>
+        <span>{label}</span>
+        <input
+          id={id}
+          aria-label={label}
+          value={value}
+          placeholder="0"
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          enterKeyHint="done"
+          onChange={(e) => hear(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+          }}
+        />
+        <em>{money('$')}</em>
+      </label>
+      {read.is === 'empty' ? null : (
+        <div className="f-say">
+          <Meant of={read} pick={hear} />
+        </div>
+      )}
+    </>
+  );
+}
+function noteOf(f: Form, lack: Dec | null, speech: Speech): ReactNode {
   if (f.way !== 'pay') return `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`;
   // The form says it already.
   if (f.stopped) return null;
-  if (f.now?.off) return <span className="warn">{f.now.off}</span>;
-  if (f.now?.most === null) return 'What you can pay with couldn’t be read right now.';
+  if (f.now?.off) return <span className="warn">{speech.heard(f.now.off, 'Payments can’t go out right now.')}</span>;
+  if (f.now?.most === null) return speech.say('What you can pay with couldn’t be read right now.');
   // Too little is said at the amount, with the same figure.
-  return f.now && lack === null ? holds(f.now) : null;
+  return f.now && lack === null ? holds(f.now, speech) : null;
 }
 
 /** Those who are chosen, those they know as faces to press, and a field for everybody else. */
 function Who({ f }: { f: Form }): JSX.Element {
   const id = useId(),
+    speech = useSpeech(),
+    { say } = speech,
     many = f.way === 'split',
     faces = f.query ? [] : f.people.slice(0, many ? 12 : 8);
   if (f.link)
@@ -213,24 +279,24 @@ function Who({ f }: { f: Form }): JSX.Element {
           <Sign of="link" />
         </span>
         <span>
-          <b>Whoever has the link</b>
-          <small>You send it yourself. It can be taken back until somebody collects it.</small>
+          <b>{say('Whoever has the link')}</b>
+          <small>{say('You send it yourself. It can be taken back until somebody collects it.')}</small>
         </span>
         <button type="button" className="press" onClick={() => f.byLink(false)}>
-          Choose a person
+          {say('Choose a person')}
         </button>
       </div>
     );
   return (
-    <section className="pay-who" aria-label={many ? 'Who shares it' : f.way === 'ask' ? 'Who you ask' : 'Who gets it'}>
+    <section className="pay-who" aria-label={many ? 'Who shares it' : f.way === 'ask' ? 'Who you ask' : say('Who gets it')}>
       <label className="pay-seek" htmlFor={id}>
-        <span>{many ? 'With' : f.way === 'ask' ? 'From' : 'To'}</span>
+        <span>{many ? 'With' : f.way === 'ask' ? 'From' : say('To')}</span>
         {!many && f.who[0] ? (
           <button
             type="button"
             className="pay-one"
             onClick={() => f.drop(f.who[0]!)}
-            aria-label={`${nameOf(f.who[0])}. Choose somebody else`}
+            aria-label={say('{name}. Choose somebody else', { name: nameOf(f.who[0]) })}
           >
             <Face of={f.who[0]} />
             <b>{nameOf(f.who[0])}</b>
@@ -240,7 +306,7 @@ function Who({ f }: { f: Form }): JSX.Element {
           <input
             id={id}
             value={f.query}
-            placeholder={many && f.who.length ? 'Add somebody' : 'Their @handle'}
+            placeholder={many && f.who.length ? 'Add somebody' : say('Their @handle')}
             autoCapitalize="none"
             autoCorrect="off"
             autoComplete="off"
@@ -273,7 +339,7 @@ function Who({ f }: { f: Form }): JSX.Element {
               <span className="pay-face">
                 <Sign of="link" />
               </span>
-              <b>By link</b>
+              <b>{say('By link')}</b>
             </button>
           ) : null}
           {faces.map((p) => (
@@ -290,7 +356,7 @@ function Who({ f }: { f: Form }): JSX.Element {
         </div>
       ) : null}
       {f.who
-        .flatMap((p) => changedOf(p) ?? [])
+        .flatMap((p) => changedOf(p, speech) ?? [])
         .map((words) => (
           <p key={words} className="f-say warn">
             {words}
@@ -298,10 +364,10 @@ function Who({ f }: { f: Form }): JSX.Element {
         ))}
       {f.way === 'pay' && f.who[0]?.noWallet ? (
         <p className="f-say">
-          {nameOf(f.who[0])} has no wallet yet, so nothing can arrive.
+          {say('{name} has no wallet yet, so nothing can arrive.', { name: nameOf(f.who[0]) })}{' '}
           {f.now?.links ? (
             <button type="button" className="f-cut" onClick={() => f.byLink(true)}>
-              Send them a link
+              {say('Send them a link')}
             </button>
           ) : null}
         </p>
@@ -309,21 +375,27 @@ function Who({ f }: { f: Form }): JSX.Element {
     </section>
   );
 }
-const Hit = ({ p, press }: { p: Payee; press(): void }): JSX.Element => (
-  <button type="button" className="pay-hit" onClick={press}>
-    <Face of={p} />
-    <span>
-      <b>{nameOf(p)}</b>
-      <small className={p.other ? 'warn' : ''}>
-        {p.other
-          ? 'Somebody else than last time'
-          : p.was
-            ? `Was @${p.was}`
-            : (lastOf(p) ?? 'you never paid them').replace(/^./, (c) => c.toUpperCase())}
-      </small>
-    </span>
-  </button>
-);
+function Hit({ p, press }: { p: Payee; press(): void }): JSX.Element {
+  const speech = useSpeech(),
+    { say } = speech;
+  return (
+    <button type="button" className="pay-hit" onClick={press}>
+      <Face of={p} />
+      <span>
+        <b>{nameOf(p)}</b>
+        <small className={p.other ? 'warn' : ''}>
+          {capital(
+            p.other
+              ? say('somebody else than last time')
+              : p.was
+                ? say('was {name}', { name: `@${p.was}` })
+                : (lastOf(p, speech) ?? say('you never paid them')),
+          )}
+        </small>
+      </span>
+    </button>
+  );
+}
 const HuntedLine = ({ h, settle }: { h: Hunted; settle(p: Payee | null): void }): JSX.Element => (
   <div className="pay-hunt" role={h.is === 'looking' ? undefined : 'alert'}>
     <span>
@@ -451,6 +523,7 @@ function Often({ f }: { f: Form }): JSX.Element {
 /** Money that comes over for a payment: the payment waits filled in under this sheet, and here is the way back to it. */
 export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element | null {
   const { from } = useCol(),
+    { say } = useSpeech(),
     open = useOpens(),
     moved = useKnown(usePlug().money?.moves)?.find((m) => m.id === id);
   if (from !== 'surepay' && from !== 'pay') return null;
@@ -458,7 +531,7 @@ export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element 
   return (
     <div className="pay-on nodrag">
       <button type="button" className={here ? 'go' : 'go quiet'} onClick={() => open(null, at - 1)}>
-        {here ? 'Go on with your payment' : 'Back to your payment'}
+        {say(here ? 'Go on with your payment' : 'Back to your payment')}
       </button>
     </div>
   );
@@ -467,15 +540,20 @@ export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element 
 // ---------------------------------------------------------------- the review
 export const PhoneSurePay = (p: { draft: PayDraft; at: number; simulated?: true | undefined }): JSX.Element => (
   <Anew>
-    <Sure {...p} />
+    <InShop is={!!p.simulated || p.draft.do === 'link' || ('supplier' in p.draft && !!p.draft.supplier)}>
+      <Sure {...p} />
+    </InShop>
   </Anew>
 );
 function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated?: true | undefined }): JSX.Element {
-  const open = useOpens(),
+  const shop = simulated || ('supplier' in draft && draft.supplier),
+    open = useOpens(),
+    speech = useSpeech(),
+    { say } = speech,
     s = useSurePay(
       draft,
       (id) => afterLift(() => open({ k: 'paid', id }, at)),
-      (page) => open(page, at),
+      (page) => open(broughtAs(page, shop), at),
     ),
     { r } = s;
   return (
@@ -486,12 +564,8 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
           <b>{s.title}</b>
           <small>
             {s.no
-              ? s.unsure
-                ? 'Not certain yet'
-                : 'Not sent'
-              : s.before.length
-                ? 'Look at this one first'
-                : (GOES[s.state] ?? 'Look once, then hold to send')}
+              ? say(s.unsure ? 'Not certain yet' : 'Not sent')
+              : say(s.before.length ? 'Look at this one first' : (GOES[s.state] ?? 'Look once, then hold to send'))}
           </small>
         </span>
       </div>
@@ -501,13 +575,13 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
       ) : s.before.length ? (
         <Before of={s.before} />
       ) : r ? (
-        <p className="lead">{agreesTo(r)}</p>
+        <p className="lead">{agreesTo(r, speech)}</p>
       ) : (
         <p className="lead">{s.waits}</p>
       )}
       {r ? (
         <div className="facts">
-          {factsOf(r, s.most).map(([k, v]) => (
+          {factsOf(r, s.most, speech).map(([k, v]) => (
             <Fact key={k} name={k}>
               {v}
             </Fact>
@@ -517,16 +591,16 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
       {r && tooLittle(r) ? <p className="note warn">{tooLittle(r)}</p> : null}
       {r?.runs?.map((x) => (
         <p key={x.id} className="note warn">
-          {runsSay(x, r.id)}
+          {runsSay(x, r.id, speech)}
         </p>
       ))}
-      {r && r.asks > 1 ? <p className="note">Your wallet asks {r.asks} times, once for each payment.</p> : null}
+      {r && r.asks > 1 ? <p className="note">{say('Your wallet asks {n} times, once for each payment.', { n: r.asks })}</p> : null}
       {r?.must.length ? (
         <div className="s-must nodrag">
           {r.must.map((m) => (
             <label key={m.id} className="check">
               <input type="checkbox" checked={s.given.includes(m.id)} onChange={(e) => s.agree(m.id, e.target.checked)} />
-              {m.words}
+              {mustSays(m, r.to, speech)}
             </label>
           ))}
         </div>
@@ -535,10 +609,10 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
         {s.before[0] ? (
           <div className="pay-before">
             <button type="button" className="go" onClick={() => open({ k: 'paid', id: s.before[0]!.id }, at)}>
-              Check it
+              {say('Check it')}
             </button>
             <button type="button" className="press" onClick={() => s.agree('pay anyway', true)}>
-              Pay again anyway
+              {say('Pay again anyway')}
             </button>
           </div>
         ) : s.no && s.step ? (
@@ -546,8 +620,8 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
             {s.step.words}
           </button>
         ) : (
-          <Hold thumb off={!s.ready || s.state !== 'read'} why={s.missing ? 'Agree to the line above first.' : undefined} go={s.go}>
-            {s.state === 'read' ? (draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay') : GOING[s.state]}
+          <Hold thumb off={!s.ready || s.state !== 'read'} why={s.missing ? say('Agree to the line above first.') : undefined} go={s.go}>
+            {say(s.state === 'read' ? (draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay') : GOING[s.state])}
           </Hold>
         )}
       </div>
@@ -556,33 +630,43 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
 }
 
 // ---------------------------------------------------------------- one thing between people
-export function PhonePaid({ id, at }: { id: string; at: number }): JSX.Element {
+export function PhonePaid(p: { id: string; at: number }): JSX.Element {
+  const x = usePayItem(p.id);
+  return (
+    <InShop is={spokenThere(x)}>
+      <Paid {...p} />
+    </InShop>
+  );
+}
+function Paid({ id, at }: { id: string; at: number }): JSX.Element {
   const x = usePayItem(id),
     open = useOpens(),
     a = useAct(),
+    speech = useSpeech(),
+    { say, money } = speech,
     [no, sayNo] = useState(false);
-  if (!x) return <p className="words">{x === null ? 'This isn’t here any more.' : 'Reading it.'}</p>;
-  const says = saysOf(x),
-    [state, tone] = x.way === 'out' && (x.kind === 'ask' || x.kind === 'bill') ? answerOf(x) : stateOf(x),
-    means = meansOf(x);
+  if (!x) return <p className="words">{say(x === null ? 'This isn’t here any more.' : 'Reading it.')}</p>;
+  const says = saysOf(x, speech),
+    [state, tone] = x.way === 'out' && (x.kind === 'ask' || x.kind === 'bill') ? answerOf(x) : stateOf(x, speech),
+    means = meansOf(x, speech);
   return (
     <div className="sure pay-item">
       <div className="s-head">
         {x.kind === 'link' && !x.who ? <Sign of="link" /> : x.kind === 'bill' ? <Sign of="people" /> : <Face of={x.who} />}
         <span>
           <b>{says.title}</b>
-          <small>{[x.kind === 'bill' ? null : x.note, dayOf(x.at)].filter(Boolean).join(' · ')}</small>
+          <small>{[x.kind === 'bill' ? null : x.note, speech.date(dayOf(x.at), x.at)].filter(Boolean).join(' · ')}</small>
         </span>
       </div>
       <div className="pay-sum">
-        <b>{x.kind === 'bill' ? sum(x.got ?? '0') : sum(x.amount)}</b>
+        <b>{x.kind === 'bill' ? sum(x.got ?? '0') : money(sum(x.amount))}</b>
         <span className={`pay-state ${says.tone}`}>
           {x.kind === 'bill' ? `of ${sum(owedOf(x))} is in` : needsMe(x) ? 'They ask for this' : state}
         </span>
       </div>
       {x.kind === 'bill' ? <BillBar x={x} /> : null}
       {means ? <p className={`note${tone === 'doubt' ? ' warn' : ''}`}>{means}</p> : null}
-      {namesNow(x).map((words) => (
+      {namesNow(x, speech).map((words) => (
         <p key={words} className="note">
           {words}
         </p>
@@ -636,37 +720,36 @@ export function PhonePaid({ id, at }: { id: string; at: number }): JSX.Element {
       {x.may.includes('again') ? (
         <div className="hold-box nodrag">
           <Hold thumb off={!!a.busy} go={() => void a.act(x.id, 'again')}>
-            {a.busy ? GOING.sending : 'Hold to try it again'}
+            {say(a.busy ? GOING.sending : 'Hold to try it again')}
           </Hold>
         </div>
       ) : null}
       <div className="pay-acts nodrag">
         {x.may.includes('no') && !no ? (
           <button type="button" className="press" onClick={() => sayNo(true)}>
-            Say no
+            {say('Say no')}
           </button>
         ) : null}
         {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
             <button key={k} type="button" className="press" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
-              {a.busy === `${x.id} ${k}` ? 'One moment' : DOES[k]}
+              {say(a.busy === `${x.id} ${k}` ? 'One moment' : doesOf(x, k))}
             </button>
           ))}
         {x.proof ? (
           <a className="press" href={x.proof} target="_blank" rel="noreferrer">
-            See it on the network
+            {say('See it on the network')}
           </a>
         ) : null}
         {x.kind === 'payment' && x.final && x.who && !x.may.length ? (
           <button type="button" className="press" onClick={() => open({ k: 'pay', who: [x.who!] }, at)}>
-            Pay {nameOf(x.who)} again
+            {say('Pay {name} again', { name: nameOf(x.who) })}
           </button>
         ) : null}
         {needsMe(x) || x.may.includes('finish') ? (
           <button type="button" className="go" onClick={() => open({ k: 'surepay', draft: { do: 'answer', item: x.id } }, at)}>
-            Pay {short(x.amount)}
-            {x.heldBack ? ' now' : ''}
+            {say(x.heldBack ? 'Pay {amount} now' : 'Pay {amount}', { amount: money(short(x.amount)) })}
           </button>
         ) : null}
       </div>
@@ -720,6 +803,7 @@ function Parts({ x, a }: { x: PayItem; a: ReturnType<typeof useAct> }): JSX.Elem
 /** The link itself: whoever has it can collect the money, so it is handed on and never shown in full. */
 function LinkOf({ x }: { x: PayItem }): JSX.Element {
   const [copied, copy] = useState(false),
+    { say } = useSpeech(),
     url = x.url;
   useEffect(() => {
     if (!copied) return;
@@ -727,17 +811,19 @@ function LinkOf({ x }: { x: PayItem }): JSX.Element {
     return () => clearTimeout(t);
   }, [copied]);
   if (!url)
-    return <p className="note">The link itself is only in the browser it was made in. You can still take the money back from here.</p>;
+    return (
+      <p className="note">{say('The link itself is only in the browser it was made in. You can still take the money back from here.')}</p>
+    );
   const shares = typeof navigator.share === 'function';
   return (
     <div className="pay-link">
       <span>{url.replace(/^https?:\/\//, '').replace(/#.*$/, '#…')}</span>
       <button type="button" className="press" onClick={() => void navigator.clipboard.writeText(url).then(() => copy(true))}>
-        {copied ? 'Copied' : 'Copy'}
+        {say(copied ? 'Copied' : 'Copy')}
       </button>
       {shares ? (
         <button type="button" className="press" onClick={() => void navigator.share({ url }).catch(() => undefined)}>
-          Send it
+          {say('Send it')}
         </button>
       ) : null}
     </div>
@@ -745,21 +831,28 @@ function LinkOf({ x }: { x: PayItem }): JSX.Element {
 }
 
 // ---------------------------------------------------------------- a link that came
-export function PhoneCollect({ at }: { at: number }): JSX.Element {
-  const open = useOpens(),
+export const PhoneCollect = (p: { at: number }): JSX.Element => (
+  <InShop is>
+    <Collect {...p} />
+  </InShop>
+);
+function Collect({ at }: { at: number }): JSX.Element {
+  const { say, money } = useSpeech(),
+    open = useOpens(),
     c = useCollect((id) => afterLift(() => open({ k: 'paid', id }, at)));
   return (
     <div className="sure pay-item">
+      <SpeechSwitch />
       <div className="s-head">
         {c.who ? <Face of={c.who} /> : <Sign of="link" />}
         <span>
           <b>{c.title}</b>
-          <small>{c.x?.note ?? 'By link'}</small>
+          <small>{c.x?.note ?? say('By link')}</small>
         </span>
       </div>
       {c.x ? (
         <div className="pay-sum">
-          <b>{sum(c.x.amount)}</b>
+          <b>{money(sum(c.x.amount))}</b>
         </div>
       ) : null}
       {c.says ? (
@@ -767,7 +860,7 @@ export function PhoneCollect({ at }: { at: number }): JSX.Element {
           {c.says}
         </p>
       ) : (
-        <p className="note">{COLLECTS}</p>
+        <p className="note">{say(COLLECTS)}</p>
       )}
       {c.press ? (
         <div className="pay-acts nodrag">
@@ -785,6 +878,7 @@ export function PhoneCollect({ at }: { at: number }): JSX.Element {
 export function PhonePeople({ address }: { /** The way to an address outside, which stays. */ address: ReactNode }): JSX.Element {
   const pay = usePlug().pay!,
     open = useOpens(),
+    room = usePayRoom(),
     people = useKnown(pay.people) ?? [],
     known = pay.items.read(),
     all = useBetween(pay),
@@ -797,7 +891,7 @@ export function PhonePeople({ address }: { /** The way to an address outside, wh
       <Title more={address}>People</Title>
       <div className="pay-three">
         {TABS.map(([way, w]) => (
-          <button key={way} type="button" className="press" onClick={() => open({ k: 'pay', way }, -1)}>
+          <button key={way} type="button" className="press" onClick={() => (way === 'pay' && room ? room() : open({ k: 'pay', way }, -1))}>
             {w}
           </button>
         ))}

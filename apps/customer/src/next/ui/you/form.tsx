@@ -5,6 +5,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { openAgainAt } from '../../base/open-again.ts';
 import type { Answer, Ask, PersonHere, Proof, Secret } from '../../plug/person.ts';
+import { useSpeech } from '../../speech/speech.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { pressedEnter } from '../columns/meant.ts';
 import { useOn } from '../columns/kept.ts';
@@ -49,9 +50,19 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
     // An end of keys names them first, so it waits until they are read.
     named = !p?.keys || !!keys || (act.do !== 'end key' && act.do !== 'end all keys'),
     ready = !!p && named && (!needsActs || actsHere === true) && (!!safe || !!deedOf(act, null, null, null)?.always);
-  if (ready && !deed.current) deed.current = deedOf(act, safe, devices, me ?? null);
-  if (!p || !ready) return <p className="y-say">{why ?? 'This can’t be done here.'}</p>;
-  if (!deed.current) return <p className="y-say">This can’t be done here.</p>;
+  const speech = useSpeech(),
+    said = useRef(speech);
+  if (ready && (!deed.current || said.current !== speech)) deed.current = deedOf(act, safe, devices, me ?? null, speech);
+  said.current = speech;
+  const cant = speech.say('This can’t be done here.');
+  // In another language one sentence stands for each of the two things that can be the matter.
+  if (!p || !ready)
+    return (
+      <p className="y-say">
+        {why === null ? cant : speech.heard(why, /eading /.test(why) ? 'One moment…' : 'Your account can’t be read right now.')}
+      </p>
+    );
+  if (!deed.current) return <p className="y-say">{cant}</p>;
   return <Doing p={p} deed={deed.current} act={act} phone={phone ?? false} back={back} go={go} />;
 }
 
@@ -67,6 +78,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     order = useMemo(() => deed.order({}), [deed]),
     before = p.before(order),
     { href } = useContext(HouseIs),
+    speech = useSpeech(),
+    { say } = speech,
     broken = useRef(midway(useKnown(p.standing))),
     // Opening it after somebody got in signs every device out once more.
     leaves = deed.leaves ?? (order.do === 'unfreeze' && broken.current ? 'sign in' : null),
@@ -93,15 +106,26 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
       // Still here: a visitor may see this front too, and gets Home, not the page of an account that nobody is in.
       if (leaves === 'home' && door) return openAgainAt(door);
       if (leaves === 'sign in') leaving();
-      setDone({ words: a.words, once: a.once ?? [], sure: true });
-    } else if (a.result === 'unanswered') setDone({ words: a.words, once: [], sure: false });
+      setDone({ words: a.named ? say('Others see you as {name} now.', { name: a.named }) : a.words, once: a.once ?? [], sure: true });
+    } else if (a.result === 'unanswered')
+      setDone({
+        words: speech.heard(a.words, 'No answer came, so it may have happened. The list here is read again and shows how it stands.'),
+        once: [],
+        sure: false,
+      });
     else {
       // Opening it needs a password that was renewed by mail first, or it took too long: the proof waits for nothing any more.
-      if ((a.code === NEW_FIRST || a.code === TOO_LATE) && open.current) {
+      // And what was typed before the proof and didn't fit is typed again, not proved again.
+      if ((a.code === NEW_FIRST || a.code === TOO_LATE || deed.fields?.some((f) => f.id === a.field)) && open.current) {
         p.over(open.current);
         setAsk(null);
       }
-      setWrong({ words: a.words, code: a.code, ...(a.field ? { field: a.field } : {}), ...(a.until ? { until: a.until } : {}) });
+      setWrong({
+        words: speech.no(a.code, a.words),
+        code: a.code,
+        ...(a.field ? { field: a.field } : {}),
+        ...(a.until ? { until: a.until } : {}),
+      });
     }
   };
   const run = (work: Promise<Answer>): void => {
@@ -146,12 +170,12 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           <span>{done.words}</span>
         </p>
         {leaves && done.sure && door ? (
-          <Press press={() => location.assign(door)}>{leaves === 'sign in' ? 'Sign in again' : 'Good'}</Press>
+          <Press press={() => location.assign(door)}>{leaves === 'sign in' ? 'Sign in again' : say('Good')}</Press>
         ) : (
           <>
             {deed.next && done.sure ? <Press press={() => go(deed.next!.to)}>{deed.next.words}</Press> : null}
             <Press quiet={!!deed.next && done.sure} press={back}>
-              {deed.next && done.sure ? 'Not now' : 'Good'}
+              {say(deed.next && done.sure ? 'Not now' : 'Good')}
             </Press>
           </>
         )}
@@ -211,7 +235,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
             </Hold>
           ) : (
             <Press off={busy} press={send}>
-              {busy ? 'One moment…' : deed.go}
+              {busy ? say('One moment…') : deed.go}
             </Press>
           )}
         </>

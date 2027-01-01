@@ -33,5 +33,8 @@ describe('a kept month', () => {
     expect(code(() => goesOn(from, [{ ...december, to: '2027-01-01T00:00:01.000Z' }], JANUARY))).toBe('trade.month_not_over');
     expect(code(() => goesOn(from, [{ ...december, fees: '-0.01' }], JANUARY))).toBe('trade.month_does_not_add_up');
     expect(goesOn(from, [december], JANUARY)).toEqual([december]);
+    const saved = { ...december, savings: '0.89', end: '102.89' };
+    expect(goesOn(from, [saved], JANUARY)).toEqual([saved]);
+    expect(code(() => goesOn(from, [{ ...saved, savings: '0.88' }], JANUARY))).toBe('trade.month_does_not_add_up');
   });
 });

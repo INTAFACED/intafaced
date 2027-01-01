@@ -4,7 +4,7 @@ import type { BANK_SPENDING_LIST } from '@intafaced/contracts/bank-spending-proc
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
 import { exactUnits } from '../../../features/protocol/wallet/transfer';
-import { APP_CHAIN_ID, createExplorerApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
+import { APP_CHAIN_ID, createExplorerApi, doorIn, nativeCurrency, networkLabel, type DoorIn } from '../../../features/protocol/plain';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { still } from '../../base/known';
@@ -29,6 +29,7 @@ import {
   type Passed,
 } from './moved';
 import { names } from './named';
+import { namedBySent, overCircle } from './over-circle';
 import { ideasUnlisted, ideaMoves, readsIdeas } from './ideas';
 import { withPlace } from './place-dollars';
 import { asksWhere, protectedMoves } from './protected';
@@ -114,6 +115,7 @@ export function passedOf(
     network,
     failed: row.status !== 'success',
     link: null,
+    ...(row.from ? { by: low(row.from) } : {}),
   };
   const known = (token: string) => sure.has.has(low(token));
   return [
@@ -192,12 +194,13 @@ function passageKeys(get: Get): { chainId: number; key: string }[] {
   const [{ address }, says] = [get(owner), get(venueSays)];
   if (address === null || !has(says)) return [];
   const up = says.value && withPlace(get, says.value);
+  const door = doorIn(up);
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].map((chainId) => {
     const sure = [
-      ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),
+      ...(door?.chainId === chainId ? [door.token] : []),
       ...(up?.withdrawalNetworks ?? []).filter((one) => one.chainId === chainId).map((one) => one.token),
     ];
-    return { chainId, key: [chainId, address, takenName(up?.deposit), ...new Set(sure.map(low))].join(' ') };
+    return { chainId, key: [chainId, address, takenName(door), ...new Set(sure.map(low))].join(' ') };
   });
 }
 /** What moved in and out of the person's wallet, on each network it uses. */
@@ -340,6 +343,12 @@ const newestFunding = newest<VenueFundingPayment>((one) => one.paymentId);
 const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat(), SIDES);
 const paidThere = kept((all: readonly (readonly Cost[])[]) => all.flat(), SIDES);
 const everyMove = kept(movedOf, SIDES);
+/** What arrived, where money goes in over Circle: named by what left the wallet for it. */
+const carriedOver = kept(
+  ({ came, rows, door }: { came: readonly account.Arrival[]; rows: readonly Passed[]; door: DoorIn }) =>
+    namedBySent(came, overCircle(rows, door)),
+  SIDES,
+);
 const named = kept(
   ({ moved, called, paid }: { moved: readonly Moved[]; called: Names; paid: Between }) => betweenIn(namedIn(moved, called), paid),
   SIDES,
@@ -415,26 +424,28 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
   const traded = newestFills({ all: fills ?? NONE, fresh: has(week) ? week.value : NONE });
   const funding = newestFunding({ all: paid ?? NONE, fresh: has(weekPaid) ? weekPaid.value : NONE });
+  const door = has(says) ? doorIn(says.value) : null;
   const home = has(says) ? wallets.find((one) => one.chainId === says.value?.chainId)?.now : undefined;
   const walletTo = drawn && home && has(home) && !home.late && home.value.from !== null ? home.at - BEHIND_MS : null;
   // asked for only when it matters: with another time the whole list would be made again
   const route = walletTo !== null && came?.some((one) => Date.parse(one.arrivedAt) > walletTo) ? depositRoute(get) : LOADING;
   const newer = has(route) && route.value !== null && route.value.credits !== 'account';
+  const rows = inWallet(passed.map((one) => one.rows));
   const moved = everyMove({
     address: address.toLowerCase(),
     fills: traded,
     funding,
-    arrivals: came ?? NONE,
+    arrivals: came && door?.circle ? carriedOver({ came, rows, door }) : (came ?? NONE),
     landings: coming ?? NONE,
     left: went ?? NONE,
     departed: sent ?? NONE,
     apart: beside ?? NONE,
-    passed: inWallet(passed.map((one) => one.rows)),
+    passed: rows,
     costs: paidThere(passed.map((one) => one.costs)),
     own: own ?? NONE,
     spent: spent?.rows ?? NONE,
     ordered: ordered && has(ordered) ? ordered.value.rows : NONE,
-    door: has(says) ? (says.value?.deposit?.address ?? null) : null,
+    door: door?.address ?? null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
     protected: get(protectedMoves),

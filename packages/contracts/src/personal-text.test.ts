@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { isPersonalText } from './personal-text.js';
+import { BIP39_ENGLISH } from './bip39-english.js';
+import { isPersonalText, QUESTION_WORDS } from './personal-text.js';
 
 // Catches: an address, a key, a recovery phrase, a card number or an email leaving the browser as a help search.
 it.each([
@@ -35,3 +36,9 @@ it.each([
   'wie kann ich mein Geld auszahlen',
   'Auszahlungslimit',
 ])('“%s” is a question', (text) => expect(isPersonalText(text)).toBe(false));
+
+// Catches: a recovery phrase taken for a question because one of its words is thought to be a question's.
+it('takes no word of a recovery phrase for a question', () => {
+  expect(BIP39_ENGLISH.filter((word) => QUESTION_WORDS.has(word))).toEqual([]);
+  for (let at = 0; at + 12 <= BIP39_ENGLISH.length; at += 12) expect(isPersonalText(BIP39_ENGLISH.slice(at, at + 12).join(' '))).toBe(true);
+});

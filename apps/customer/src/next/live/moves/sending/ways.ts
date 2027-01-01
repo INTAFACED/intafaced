@@ -6,7 +6,7 @@ import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../../data
 import { CENT } from '../../../base/cents.ts';
 import type { WithdrawWay } from '../../../../features/money/move/move-flow';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing';
-import { canonicalAmount, networkLabel, type VenueDepositRoute } from '../../../../features/protocol/plain';
+import { canonicalAmount, networkLabel, type DoorIn } from '../../../../features/protocol/plain';
 import type { Dec } from '../../../plug';
 import type { MoneyDraft, MoneyPreview, MoneyProblem, Place, Way, Where } from '../../../plug/money';
 import type { Behind } from '../../../plug/spend';
@@ -55,7 +55,7 @@ export const PLACE: Readonly<Record<Where, string>> = {
   spending: 'Spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 
@@ -111,7 +111,7 @@ export interface PayFacts {
 export interface InFacts {
   readonly coin: string;
   readonly exchange: string;
-  readonly route: VenueDepositRoute;
+  readonly route: DoorIn;
   readonly network: string;
   readonly may: Scaled;
   readonly gas: { readonly coin: string; readonly has: Scaled };
@@ -207,8 +207,8 @@ export function wayIn({ coin, exchange, route, network, may, gas }: InFacts): Wa
     asset: coin,
     most: str(cut(may)),
     least,
-    fee: '0',
-    feeWords: `The network’s own fee is paid in ${gas.coin}, from your wallet`,
+    fee: route.circle?.fee ?? '0',
+    feeWords: `${route.circle ? `${many(route.circle.fee, coin)} to Circle, which carries it over. ` : ''}The network’s own fee is paid in ${gas.coin}, from your wallet`,
     takes: route.arrivalSeconds ?? null,
     needs: ['signature'],
     legs: 1,
@@ -263,8 +263,8 @@ export function fromSpending(till: TillFacts, onward: InFacts | null): Way {
     most: till.may === null ? null : str(cut(till.may)),
     least,
     // the bank pays out all of it
-    fee: till.fee === null ? null : '0',
-    feeWords: onward ? `The network’s own fee is paid in ${onward.gas.coin}, from your wallet` : 'Spending takes nothing for it',
+    fee: till.fee === null ? null : (onward?.route.circle?.fee ?? '0'),
+    feeWords: onward ? wayIn(onward).feeWords : 'Spending takes nothing for it',
     takes: onward ? plus(till.mined, onward.route.arrivalSeconds ?? null) : till.mined,
     needs: ['signature'],
     legs: onward ? 2 : 1,
@@ -274,11 +274,13 @@ export function fromSpending(till: TillFacts, onward: InFacts | null): Way {
   };
 }
 
+/** No answer yet, and that is no refusal: whoever offers a way tells the two apart. */
+export const READING = 'Still being read. One moment.';
 const empty = { amount: null, fee: null, arrives: null, takes: null, from: null, to: null, risk: null } as const;
 export const stopped = (field: MoneyProblem['field'], words: string, way: Way | null = null): MoneyPreview => ({
   ...empty,
   way,
-  problems: [{ field, words, weight: 'stops' }],
+  problems: [{ field, words, weight: 'stops', ...(words === READING ? { reading: true as const } : {}) }],
 });
 
 /** A move this road doesn't take, in one sentence. */

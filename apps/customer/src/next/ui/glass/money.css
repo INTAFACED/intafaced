@@ -22,6 +22,8 @@
   flex-direction: column;
   gap: 11px;
   min-height: 0;
+  /* A page of the manual stands beside this column and never over it (manual.css). */
+  anchor-name: --works;
 }
 
 /* ---- the picture: the sum over the whole width, the trading account under it with the most room, and beside it the wallet and where it leads */
@@ -99,6 +101,31 @@
     font-size: 12px;
     line-height: 17px;
     color: var(--w2);
+  }
+}
+.money .m-kept-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: start;
+  color: var(--w2);
+  & svg {
+    flex: none;
+    width: 13px;
+    height: 13px;
+  }
+  & em {
+    flex: none;
+    font-style: normal;
+    font-weight: 540;
+    color: var(--w1);
+  }
+  &:hover {
+    color: var(--w1);
   }
 }
 .money .m-lies {
@@ -344,6 +371,24 @@
     padding-inline-start: 39px;
   }
 }
+/* What somebody sells and their own shop, on the line of their savings: each as wide as its name, and the rest is for the amount. */
+.money .m-pair:has(.aparts + .aparts) .aparts:has(.sells + .sells) {
+  flex: 0 0 210px;
+  flex-wrap: nowrap;
+  & .vessel {
+    flex: 111 1 0;
+  }
+  & .vessel:first-child {
+    flex-grow: 88;
+  }
+}
+.money .m-pair:has(.sells + .sells) .savings .v-head {
+  gap: 3px;
+  & > button,
+  & strong {
+    padding-inline-end: 0;
+  }
+}
 /* Two on a laptop: beside its sign the longer names would be cut, so the sign goes. */
 @container vessel (max-width: 192px) {
   .money .aparts:has(.vessel + .vessel) .v-head {
@@ -525,7 +570,11 @@
   }
   & .v-bit {
     display: inline-block;
-    white-space: pre;
+    max-width: 100%;
+    white-space: pre-wrap;
+  }
+  & .v-bit:not(:last-child)::after {
+    content: ', ';
   }
   & strong {
     font-size: 20px;
@@ -2225,13 +2274,13 @@
     flex: 1;
   }
 }
-/* A low box with a line for everything, a correction too: the lines move closer, so that what they come to stays in sight. */
+/* A low box with a line for everything, savings and a correction too: the lines share the height there is, so that what they come to stays in sight. */
 .money .mo-in:has(> .mo-foot.low) {
   padding-bottom: 4px;
   & .mo-line {
-    min-height: 13px;
+    min-height: 11px;
     & :is(.name, .n) {
-      line-height: 13px;
+      line-height: 12px;
     }
   }
 }
@@ -2634,6 +2683,15 @@
 @media (max-height: 940px) {
   .money .p-one:nth-child(n + 4):not(:last-child) {
     display: none;
+  }
+}
+/* Three don't fit in a small window: whoever has a shop sells there. */
+@media (max-width: 1400px) {
+  .money .m-pair:has(.aparts + .aparts) .aparts:has(.sells + .sells) {
+    flex-basis: 112px;
+    & .vessel:first-child {
+      display: none;
+    }
   }
 }
 /* Beside a long amount its sign gives way, never its name. */
@@ -3118,22 +3176,37 @@
     display: none;
   }
   .money .hand {
+    /* It lies under the picture here, with the form at its left. */
+    anchor-name: none;
     display: grid;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
-    & .m-waits {
-      grid-column: 1 / -1;
+    /* What waits, over both; then the form at the left over every other row, and at the right one part under another, however many there are. The last of
+       them has what is left. An unused row is nothing high, so the distance belongs to the parts and not to the rows. */
+    grid-template: auto repeat(8, auto) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 0;
+    & > * {
+      grid-column: 2;
+      margin-block-end: 11px;
     }
-    & .m-hand {
-      grid-area: 2 / 1;
+    & > .m-waits {
+      grid-area: 1 / 1 / 2 / -1;
     }
-    & .m-hand + * {
-      grid-area: 2 / 2;
+    & > .m-hand {
+      grid-area: 2 / 1 / -1 / 2;
+      margin-block-end: 0;
+    }
+    &:not(:has(> .m-waits)) > .m-hand {
+      grid-row-start: 1;
+    }
+    & > :last-child:not(.m-hand) {
+      grid-row: -2 / -1;
       min-height: 0;
+      margin-block-end: 0;
     }
-    &:not(:has(.m-waits)) :is(.m-hand, .m-hand + *) {
-      grid-row: 1 / -1;
+    /* One line and a button are as tall as they are, also where nothing stands under them. */
+    & > :is(.m-referral, .pd-pane) {
+      align-self: start;
     }
-    & .m-hand:last-child {
+    & > .m-hand:last-child {
       grid-column: 1 / -1;
     }
   }
@@ -3177,15 +3250,8 @@
 /* What the wallet has going stands under what is between people, beside the form. Rows as tall as what is in them: the column scrolls here as well. */
 @media (max-width: 1160px) {
   .money .hand:has(> :is(.pay-between, .fw-between)) {
-    grid-template-rows: max-content max-content minmax(max-content, 1fr);
-    grid-auto-rows: max-content;
+    grid-template-rows: max-content repeat(8, max-content) minmax(max-content, 1fr);
     overflow-y: auto;
-    & > .pay-between:has(+ .fw-between) {
-      grid-row-end: 3;
-    }
-    & > .pay-between + .fw-between {
-      grid-area: 3 / 2;
-    }
   }
 }
 /* No room for the picture as well: the bar over it says where the money lies. */
@@ -3306,6 +3372,31 @@
   /* The form beside it takes every amount, these three as well. */
   @container places (max-height: 304px) {
     .money .vessel.spending .v-in > :not(.v-head) {
+      display: none;
+    }
+  }
+}
+/* Between the lowest windows and the tall ones the sum above can take several lines more, as it does for whoever has bills, savings and trades. Then the
+   wallet's lower lines give way, and after them the three amounts of spending, so that savings and Get paid stand whole above the months. */
+@media (min-width: 1161px) and (min-height: 861px) {
+  .money .vessel.wallet {
+    min-height: 96px;
+  }
+  @container places (max-height: 398px) {
+    .money .vessel.spending .v-in > :not(.v-head) {
+      display: none;
+    }
+  }
+  /* Not even then: they are in the bar above, as in a low window. */
+  @container places (max-height: 340px) {
+    .money .m-pair:has(.aparts + .aparts) {
+      display: none;
+    }
+  }
+}
+@media (min-width: 1161px) and (min-height: 901px) {
+  @container places (max-height: 356px) {
+    .money .m-pair:has(.aparts + .aparts) {
       display: none;
     }
   }

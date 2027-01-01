@@ -19,9 +19,11 @@ import {
   notSet,
   onLine,
   sinceAt,
+  reviewStop,
   stopOf,
   targetOf,
 } from '../../base/exits.ts';
+import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -138,6 +140,7 @@ const Sentences = ({ of }: { of: readonly (readonly [says: string, amount?: stri
 const partsMake = (all: NonNullable<Preview['targets']>): string => (all.length === 1 ? makes(all[0]!.makes) : `${all.length} parts`);
 /** What it would do at its two ends, in the same two places as in the form. */
 export function Ends({
+  draft,
   v,
   m,
   spot,
@@ -145,6 +148,7 @@ export function Ends({
   old,
   sets,
 }: {
+  /** The order it is about. Absent: what is left of a trade, which is open already. */ draft?: Draft | undefined;
   v: Preview;
   m: ReturnType<typeof useMarket>;
   spot?: boolean;
@@ -154,7 +158,7 @@ export function Ends({
     Pick<Extract<Draft, { do: 'protect' }>, 'stop' | 'target'> | undefined;
 }): JSX.Element | null {
   if (!exitsOf(v) || spot) return null;
-  const stop = stopOf(v),
+  const stop = reviewStop(draft, v),
     target = targetOf(v),
     s = stop.at,
     t = target.at,
@@ -172,7 +176,7 @@ export function Ends({
               of={[
                 [`${far ? 'from now' : 'estimated'}, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`],
                 ...(past.stop ? [[STOP_SAYS.since, makes(past.stop)] as const] : []),
-                ...(stop.near ? [[STOP_SAYS.opened(priced(m, v.price)), makes(stop.near)] as const] : []),
+                ...(stop.other ? [[stop.other.label(priced(m, stop.other.price)), makes(stop.other.makes)] as const] : []),
                 ...(stop.reach ? [[STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), side), makes(stop.reach.makes)] as const] : []),
                 ...(stop.whole ? [['The whole trade', makes(stop.whole)] as const] : []),
               ]}
@@ -388,6 +392,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       </Lead>
       {v && draft.do !== 'cancel' ? (
         <Ends
+          draft={draft}
           v={v}
           m={m}
           spot={m?.kind === 'spot'}
@@ -407,7 +412,9 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
             <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
           ) : null}
-          {v.worst && draft.do !== 'protect' ? <Tell name="Worst price">{priced(m, v.worst)}</Tell> : null}
+          {v.worst && draft.do !== 'protect' ? (
+            <Tell name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Tell>
+          ) : null}
           {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
           {guards && v.size && v.exits?.stop ? (
             <Tell name="It sells">

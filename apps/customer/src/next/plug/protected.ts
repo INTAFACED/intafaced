@@ -94,6 +94,8 @@ export interface Account {
   readonly everyday: string | null;
   /** It is theirs, and our service doesn't watch it for them: they would hear of no claim. */
   readonly unwarned?: true;
+  /** They showed our service the very key that owns it. Only then does a warning go to their devices with the app closed. */
+  readonly proven?: true;
   /** Whatever gives the account its orders: a main key, or the wallet of whoever inherited it. */
   readonly owner: string;
   /** It is open whose this account is. Until then nothing leaves and nothing is set, by any key. Null: it isn't. */
@@ -192,8 +194,8 @@ export interface Asked {
   readonly signed: readonly Someone[];
   /** `not one`: the wallet that is open here isn't a guardian of it. `no wallet`: none is open. */
   readonly me: 'can sign' | 'signed' | 'not one' | 'no wallet';
-  /** Why nobody can sign it any more. */
-  readonly over: 'too late' | 'answered' | null;
+  /** Why nobody can sign it any more. `settled`: it was handed in, or the key it is for has the account and nobody claims it. */
+  readonly over: 'too late' | 'answered' | 'settled' | null;
 }
 
 export interface LimitDraft {

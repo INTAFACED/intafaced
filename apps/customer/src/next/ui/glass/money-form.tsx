@@ -54,6 +54,19 @@ import { sign } from './signs.ts';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
+import {
+  feeSays,
+  lasts,
+  moveSays,
+  NOT_NOW,
+  proofSays,
+  reviewSays,
+  riskSays,
+  stepSays,
+  useBroughtBy,
+  useBroughtIn,
+} from '../pay/brought.ts';
+import { useSpeech } from '../../speech/speech.ts';
 import { ENTER } from '../../base/keys.ts';
 
 export const NAME: Record<Where, string> = {
@@ -62,7 +75,7 @@ export const NAME: Record<Where, string> = {
   spending: 'Spending',
   savings: 'Savings',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Wallet for orders',
 };
 export const SIGN: Record<Where, string> = {
@@ -80,7 +93,7 @@ const AT: Record<Where, string> = {
   spending: 'spending',
   savings: 'savings',
   protected: 'protected money',
-  ideas: 'your ideas',
+  ideas: 'your ideas and copies',
   orders: 'your wallet for orders',
 };
 export type Mode = 'move' | 'send' | 'add';
@@ -226,14 +239,15 @@ function Lands({
   /** It is on its way: what lies there now has it inside already, and it would be counted twice. */ still?: boolean;
 }): JSX.Element | null {
   const plug = usePlug(),
+    { lang, say, money } = useSpeech(),
     all = useStill(useKnown(plug.holdings), still);
   if (!all) return null;
   const line = (where: Where, side: 'from' | 'to'): JSX.Element | null => {
     if (where === 'trading') {
       const e = sure ? v?.[side] : null;
       return e ? (
-        <Fact key={side} name="Your trading account">
-          <i>{cash(e.before)}</i> {cash(e.after)}
+        <Fact key={side} name={say('Your trading account')}>
+          <i>{money(cash(e.before))}</i> {money(cash(e.after))}
         </Fact>
       ) : null;
     }
@@ -242,15 +256,22 @@ function Lands({
       moved = side === 'from' ? v?.amount : v?.arrives,
       after = moved ? (side === 'from' ? sub(before, moved) : add(before, moved)) : null;
     return (
-      <Fact key={side} name={`${usd(d.asset) ? 'Dollars' : d.asset} in ${AT[where]}`}>
+      <Fact
+        key={side}
+        name={
+          lang === 'en'
+            ? `${usd(d.asset) ? 'Dollars' : d.asset} in ${AT[where]}`
+            : say(where === 'wallet' ? 'In your wallet' : 'In Spending')
+        }
+      >
         {!lies.length && isUnread(plug, where, d.asset) ? (
-          'Not read'
+          say('Not read')
         ) : after ? (
           <>
-            <i>{sumOf(d.asset, before)}</i> {sumOf(d.asset, after)}
+            <i>{money(sumOf(d.asset, before))}</i> {money(sumOf(d.asset, after))}
           </>
         ) : (
-          sumOf(d.asset, before)
+          money(sumOf(d.asset, before))
         )}
       </Fact>
     );
@@ -989,6 +1010,8 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
     step = look.retired ? look.step : wallet,
     { waits, retry } = waitsFor(look),
     v = r?.preview,
+    speech = useBroughtBy(draft),
+    { say, heard } = speech,
     asks = useAsked(money, draft, r),
     must = useMust(draft, r),
     asked = !!must.asks,
@@ -997,7 +1020,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
     m = useMarket(v?.risk?.market),
     ask = useRef<HTMLInputElement>(null),
     box = useRef<HTMLDivElement>(null),
-    typed = (x: Dec | null | undefined): string => typedIn(draft, x);
+    typed = (x: Dec | null | undefined): string => speech.money(typedIn(draft, x));
   const go = (): void => {
     if (!r || !ready || once.current || state !== 'read') return;
     once.current = true;
@@ -1042,33 +1065,37 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
         {draft.do === 'send'
           ? `Send to ${who?.name ?? 'this address'}`
           : draft.to === 'wallet'
-            ? 'Withdraw to your wallet'
+            ? say('Withdraw to your wallet')
             : `Move to ${AT[draft.to]}`}
       </h3>
       {/* It stands here until the exchange took it, so it is the amount that its card and its receipt go on with. */}
-      <strong className="m-sum">{amountIs(carried(asks), typed, 'All of it')}</strong>
-      {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{waits ?? plain(r!.words)}</p>}
+      <strong className="m-sum">{amountIs(carried(asks), typed, say('All of it'))}</strong>
+      {no || bad ? (
+        <Trouble>{heard((bad ?? no)!, NOT_NOW)}</Trouble>
+      ) : (
+        <p className="m-lead">{waits ? heard(waits, 'One moment…') : reviewSays(r!, plain(r!.words), speech)}</p>
+      )}
       {retry && !bad && !(step && !r) ? (
         <button type="button" className="press m-again" onClick={() => void retry.start()}>
-          {retry.words}
+          {heard(retry.words)}
         </button>
       ) : null}
       {r?.changed?.map((x) => (
-        <Trouble key={x}>{x}</Trouble>
+        <Trouble key={x}>{heard(x, 'An amount changed since you looked. Look again.')}</Trouble>
       ))}
       {v?.problems.map((p) => (
-        <Trouble key={p.words}>{p.words}</Trouble>
+        <Trouble key={p.words}>{heard(p.words)}</Trouble>
       ))}
       <Keeps v={v} />
       {draft.do === 'send' ? <p className="m-address">{draft.to}</p> : null}
       {v ? (
         <div className="m-facts">
-          <Fact name="Leaves">{typed(v.amount)}</Fact>
-          <Fact name="Fee">{feeAhead(v)}</Fact>
-          <Fact name="Arrives">
+          <Fact name={say('Leaves')}>{typed(v.amount)}</Fact>
+          <Fact name={say('Fee')}>{feeSays(v, speech)}</Fact>
+          <Fact name={say('Arrives')}>
             <strong>{typed(v.arrives)}</strong>
           </Fact>
-          {v.takes ? <Fact name="Takes about">{v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`}</Fact> : null}
+          {v.takes ? <Fact name={say('Takes about')}>{lasts(v.takes, speech)}</Fact> : null}
           {draft.do === 'send' && v.way?.network ? <Fact name="It goes as">{`${v.way.asset} on ${v.way.network}`}</Fact> : null}
           <Lands
             sure
@@ -1103,18 +1130,18 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       {must.risks.map((x) => (
         <label key={x.id} className="m-check">
           <input type="checkbox" checked={must.agreed(x)} onChange={(e) => must.agree(x, e.target.checked)} />
-          <span>{x.words}</span>
+          <span>{riskSays(x, speech)}</span>
         </label>
       ))}
-      {r && state === 'read' && must.missing ? <p className="m-note">{must.missing}</p> : null}
+      {r && state === 'read' && must.missing ? <p className="m-note">{heard(must.missing, 'Agree to the line above first.')}</p> : null}
       {r?.steps.length ? (
         <>
-          <h4>What happens then</h4>
+          <h4>{say('What happens then')}</h4>
           <ol className="m-steps">
             {r.steps.map((x, i) => (
               <li key={i}>
                 <i />
-                {plain(x)}
+                {stepSays(plain(x), draft.from, speech)}
               </li>
             ))}
           </ol>
@@ -1137,18 +1164,22 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
           </div>
         ) : null}
         {step && !r ? (
-          <Bright press={() => {}} step={step}>
+          <Bright press={() => {}} step={{ ...step, words: heard(step.words) }}>
             {null}
           </Bright>
         ) : (
           <Hold thumb off={!r || !ready || state !== 'read'} duration={isDip ? safeDip!.holdMs : undefined} go={go}>
             {state === 'sending'
-              ? 'Sending…'
+              ? say('Sending…')
               : state === 'sent'
-                ? 'Sent'
+                ? say('Sent')
                 : draft.do === 'send'
                   ? `Hold to send ${amountIs(asks.amount, typed)}`
-                  : `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`}
+                  : speech.lang === 'en'
+                    ? `Hold to ${isOut(draft) ? 'withdraw' : 'move'} ${amountIs(asks.amount, typed)}`
+                    : asks.amount === null
+                      ? say('Hold to bring all of it')
+                      : say('Hold to bring {amount}', { amount: typed(asks.amount) })}
           </Hold>
         )}
       </div>
@@ -1286,7 +1317,9 @@ export function useCameFor(page: Page | undefined, goOn: () => void): void {
 /** One move, from its first second to its last. */
 export function MoveCard({ id }: { id: string }): JSX.Element {
   const { move: m, why } = useMove(id),
-    { bad, reply } = useReply(m?.id ?? id);
+    { busy, bad, reply } = useReply(m?.id ?? id),
+    speech = useBroughtIn(m),
+    { say, heard } = speech;
   if (!m)
     return (
       <div className="m-form">
@@ -1294,44 +1327,58 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
         <p className="m-lead">{why}</p>
       </div>
     );
-  const o = outcomeOf(m);
+  const o = moveSays(m, speech, plain);
   return (
     <div className="m-form review">
       {m.bankDelivery?.currency === 'IDR' ? <TestMoney /> : null}
       <h3>{o.lead}</h3>
       <strong className="m-sum">{o.figure}</strong>
       <p className="m-lead">{o.under}</p>
-      {m.state === 'arrived' ? null : <p className="m-lead">{m.state === 'moving' ? dueWords(m) : plain(m.now.words)}</p>}
-      {m.problem ? <Trouble>{m.problem}</Trouble> : null}
-      {bad ? <Trouble>{bad}</Trouble> : null}
+      {o.now ? <p className="m-lead">{o.now}</p> : null}
+      {m.problem ? <Trouble>{heard(m.problem)}</Trouble> : null}
+      {bad ? <Trouble>{heard(bad)}</Trouble> : null}
       <div className="m-facts">
-        <Fact name="From">{cap(endWords(m.from))}</Fact>
-        <Fact name="To">{cap(endWords(m.to))}</Fact>
-        {moveAmounts(m).map(([name, value, arrival]) => (
+        <Fact name={say('From')}>{heard(cap(endWords(m.from)))}</Fact>
+        <Fact name={say('To')}>{heard(cap(endWords(m.to)))}</Fact>
+        {o.facts.map(([name, value, arrival]) => (
           <Fact key={name} name={name}>
             {arrival ? <strong>{value ?? '–'}</strong> : value}
           </Fact>
         ))}
-        <Fact name="Began">{`${day(m.startedAt)}, ${hour(m.startedAt)}`}</Fact>
+        <Fact name={say('Began')}>{`${speech.date(day(m.startedAt), m.startedAt)}, ${hour(m.startedAt)}`}</Fact>
       </div>
-      <h4>Step by step</h4>
+      <h4>{say('Step by step')}</h4>
       <ol className="m-steps">
         {m.steps.map((s, i) => (
           <li key={i} className={s.state}>
             <i />
-            {s.words}
+            {stepSays(s.words, m.from.where, speech)}
             <small>
-              {s.state === 'now' ? 'now' : s.at ? (when(s.at) === hour(s.at) ? hour(s.at) : `${day(s.at)}, ${hour(s.at)}`) : ''}
+              {s.state === 'now'
+                ? say('now')
+                : s.at
+                  ? when(s.at) === hour(s.at)
+                    ? hour(s.at)
+                    : `${speech.date(day(s.at), s.at)}, ${hour(s.at)}`
+                  : ''}
             </small>
           </li>
         ))}
       </ol>
       {m.canStop && !m.endedAt ? (
         <button type="button" className="m-quiet" onClick={() => void reply('stop')}>
-          Call it back, nothing has left yet
+          {say('Call it back, nothing has left yet')}
         </button>
       ) : null}
-      {m.proof ? <p className="m-note">{m.proof.words}</p> : null}
+      {m.raise && !m.endedAt ? (
+        <p className="m-note">
+          <button type="button" className="m-act" aria-disabled={busy || undefined} onClick={() => void reply({ raise: m.raise!.most })}>
+            {say('Raise the fee to at most {amount}', { amount: speech.money(sumIn(m.raise.asset, m.raise.most)) })}
+          </button>{' '}
+          {say('The network hasn’t taken it yet. It stays one payment and goes through once.')}
+        </p>
+      ) : null}
+      {m.proof ? <p className="m-note">{proofSays(m.proof.words, speech)}</p> : null}
     </div>
   );
 }

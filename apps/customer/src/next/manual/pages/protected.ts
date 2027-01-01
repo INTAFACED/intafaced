@@ -68,11 +68,11 @@ export default {
               'pays out of it, up to the limit you chose for a day. If that wallet is stolen, this is the most it can take in a day.',
             ],
             ['Your main key', 'does everything else. It is made on your phone with your face or finger, and we don’t have it.'],
-            ['Your friends', 'bring you back if you lose the phone. Several of them have to agree.'],
+            ['Your friends', 'bring you back. Of four, two are enough if you lose the phone, and three if somebody stole your main key.'],
             ['Your heir', 'can ask for it after a long silence. You can stop that by showing that you are there.'],
           ],
         },
-        'Larger steps wait before they happen, so that you can stop one that wasn’t yours.',
+        'Anything larger than the limit waits first. If it wasn’t yours, stop it in that time: after the wait it goes out.',
       ],
     },
     {
@@ -80,10 +80,10 @@ export default {
       has: [
         {
           steps: [
-            'Type `protected money` in Search.',
-            'On a laptop, choose **A day out of it** and how many **Friends who bring you back**. The table shows what happens on each bad day, and after how long. Then point your phone’s camera at the code.',
-            'On the phone, press **Make my main key**. It asks for your face or finger twice.',
-            'Say who your friends are, and hold to protect.',
+            'Open Money and press **Protected money**, or type `protected money` in Search.',
+            'On a laptop, choose the **Daily limit** and how many **Friends**. The table shows what happens on each bad day, and after how long. Then point your phone’s camera at the code.',
+            'On the phone, press **Create main key**. It asks for your face or finger twice.',
+            'Name your friends, and hold to protect. Four are best, because one of them can be away. Three are the fewest.',
           ],
         },
       ],
@@ -94,7 +94,10 @@ export default {
         {
           facts: [
             ['It doesn’t cover', 'money in trading, or what lies in the everyday wallet itself.'],
-            ['We warn you only while the app is open.', 'With the app closed, nothing reaches you, your friends or your heir yet.'],
+            [
+              'With the app closed, we warn only you.',
+              'Turn notifications on at your protected money. Your friends and your heir hear of it only while their app is open.',
+            ],
             ['No outside expert has checked the contract yet.', 'The page says so too.'],
             ['While the money isn’t real, the waits are minutes.', 'With real money they will be days.'],
           ],

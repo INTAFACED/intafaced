@@ -12,6 +12,7 @@ import {
   type UserVenueAccount,
   type UserVenueFillsPage,
   type UserVenue,
+  type UserVenueCircleRoute,
   type UserVenueDepositRoute,
   type UserVenueDescriptor,
   type UserVenueReads,
@@ -44,6 +45,8 @@ export interface HttpVenueInfo {
   readonly chainId: number;
   readonly depositRoute: UserVenueDepositRoute | null;
   readonly walletReads: VenueWalletReads | null;
+  /** The way in over Circle with its price now. Undefined: this venue has none. Null: it has one, and nobody can say the price now. */
+  readonly circleDeposit: UserVenueCircleRoute | null | undefined;
 }
 
 export interface VenueWalletReads {
@@ -108,6 +111,32 @@ export function readDepositRoute(raw: unknown, practice = false): UserVenueDepos
     ...(practice && r.namesAccount === true ? { namesAccount: true as const } : {}),
   };
 }
+
+/** All of it or nothing: half a route over Circle is money that never arrives. */
+export function readCircleRoute(raw: unknown): UserVenueCircleRoute | null {
+  const route = readDepositRoute(raw);
+  const circle: unknown = route === null ? null : Reflect.get(Object(raw), 'circle');
+  if (route === null || route.minimum === null || circle === null || typeof circle !== 'object') return null;
+  const { fee, domain, forwarder, tokenName, tokenVersion }: Record<string, unknown> = { ...circle };
+  if (
+    typeof fee !== 'string' ||
+    !/^(0|[1-9]\d*)(\.\d+)?$/.test(fee) ||
+    typeof domain !== 'number' ||
+    !Number.isSafeInteger(domain) ||
+    domain < 0 ||
+    typeof forwarder !== 'string' ||
+    !ADDRESS_RE.test(forwarder.toLowerCase()) ||
+    typeof tokenName !== 'string' ||
+    tokenName === '' ||
+    typeof tokenVersion !== 'string' ||
+    tokenVersion === ''
+  )
+    return null;
+  return { ...route, circle: { fee, domain, forwarder: forwarder.toLowerCase(), tokenName, tokenVersion } };
+}
+
+/** Circle's price is asked for again after this long. An older one could be too little, and then the money waits at Circle. */
+const CIRCLE_PRICE_MS = 60_000;
 
 type Failure = { readonly kind: 'not_sent' | 'timeout' | 'connection_lost' | 'error_after_send'; readonly detail: string };
 
@@ -252,6 +281,7 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
   '/balances',
   '/balance-glance',
   '/open-orders',
+  '/trailing-stop-placed',
   '/order-by-client-id',
   '/order-history',
   '/orders-over-time',
@@ -268,6 +298,7 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
   '/lending',
   '/builder-fee-approval',
   '/fee-status',
+  '/referral',
   '/builder-totals',
   '/builder-claims',
   '/builder-account-mode',
@@ -566,11 +597,30 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     private readonly opts: HttpUserVenueOptions,
     readonly depositRoute: UserVenueDepositRoute | null = null,
     readonly walletReads: VenueWalletReads | null = null,
-  ) {}
+    circleDeposit: UserVenueCircleRoute | null | undefined = undefined,
+  ) {
+    this.circle = circleDeposit === undefined ? null : { at: Date.now(), route: Promise.resolve(circleDeposit) };
+  }
+
+  private circle: { readonly at: number; readonly route: Promise<UserVenueCircleRoute | null> } | null;
+
+  /** The way in over Circle with a price of the last minute, or null: this venue has none, or nobody can say what it costs now. */
+  async circleDeposit(): Promise<UserVenueCircleRoute | null> {
+    if (this.circle === null) return null;
+    if (Date.now() - this.circle.at >= CIRCLE_PRICE_MS)
+      this.circle = {
+        at: Date.now(),
+        route: HttpUserVenue.info(this.opts).then(
+          (info) => (info.venue.id === this.venue.id ? (info.circleDeposit ?? null) : null),
+          () => null,
+        ),
+      };
+    return await this.circle.route;
+  }
 
   static async connect(opts: HttpUserVenueOptions): Promise<ConnectedHttpUserVenue> {
     const info = await HttpUserVenue.info(opts);
-    const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads);
+    const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads, info.circleDeposit);
     const reads = userVenueReads((path, body) => client.read(path, body));
     return Object.assign(client, reads, {
       fills: (account: UserVenueAccount, since: Date, ...[past = false, opts]: [past?: boolean, opts?: { readonly fresh?: boolean }]) =>
@@ -591,7 +641,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     } catch (err) {
       throw new VenueRefusalError({ ...unknownVenue, detail: `the venue did not answer: ${classifyFetchFailure(err).detail}` });
     }
-    let body: { venue?: UserVenueDescriptor; chainId?: unknown; deposit?: unknown; walletReads?: unknown };
+    let body: { venue?: UserVenueDescriptor; chainId?: unknown; deposit?: unknown; walletReads?: unknown; circleDeposit?: unknown };
     try {
       body = (await res.json()) as typeof body;
     } catch {
@@ -614,6 +664,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
       chainId: body.chainId,
       depositRoute: readDepositRoute(body.deposit, v.practice === true),
       walletReads: readWalletReads(body.walletReads),
+      circleDeposit: body.circleDeposit === undefined ? undefined : readCircleRoute(body.circleDeposit),
     };
   }
 

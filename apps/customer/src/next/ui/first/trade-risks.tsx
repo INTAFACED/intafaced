@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { boxOf } from '../../base/size.ts';
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { coverOf, lateSays, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { oldSince } from '../../base/old.ts';
 import { billGoes } from '../../base/bill-goes.ts';
@@ -15,6 +15,7 @@ import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '..
 import { useLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';
 import { useReading } from './reading.tsx';
+import { useWalletNeed } from '../wallet/need.ts';
 import './trade-risks.css';
 
 // Keep order replies and money separate. Give each trade one route to a repair,
@@ -49,6 +50,8 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       });
     }
   }
+  const wallet = useWalletNeed(plug, !!reading);
+  if (wallet) need.push(wallet);
   const protectedTrades = usePart(plug.positions, (rows) =>
     rows.every((p) => p.guardsRead !== 'old' && p.guardsRead !== 'unknown' && coverOf(p).is === 'whole'),
   );
@@ -85,7 +88,7 @@ function reasons(p: Position, dangers: readonly Danger[], track = false) {
         : cover.is === 'whole'
           ? `${cap} set`
           : cover.is === 'late'
-            ? `${cap} after liquidation`
+            ? lateSays(p)
             : cover.is === 'unsure'
               ? `${cap} may not hold`
               : cover.is === 'fired'

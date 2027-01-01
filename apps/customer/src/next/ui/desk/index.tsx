@@ -18,6 +18,8 @@ import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
+import { Simulated } from '../columns/simulated.tsx';
 import {
   createElement,
   memo,
@@ -150,6 +152,7 @@ const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace'
 const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
 const NO_PROPS = {};
 const OneClickModal = modalLater(() => import('./one-click-go').then((m) => m.OneClickAsk));
+const SlippageModal = modalLater(() => import('./slippage').then((m) => m.SlippageCard));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
 function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
@@ -269,7 +272,8 @@ function AccountBox() {
     lies = a && inTrading(a),
     { go, popup, connected, out } = useShell(),
     name = val(useFeed(p.who))?.name,
-    visits = useVisits();
+    visits = useVisits(),
+    shut = useShut(p);
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
@@ -277,23 +281,29 @@ function AccountBox() {
       {visits ? (
         <GuestDoor says="No account open. Prices, charts and books here are live." />
       ) : (
-        <Buffered of={s}>
-          {a && (
-            <>
-              <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
-              {lies!.parts.map(({ name, of, cents }) => (
-                <Pair key={name} name={name}>
-                  <Cash of={of} says={cents} />
-                </Pair>
-              ))}
-              <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
-              <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
-              <Pair name="Unrealized PnL">{cash(a.openProfit, true)}</Pair>
-              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
-              {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
-            </>
+        <>
+          {shut && <ShutWallet next={shut} press="" />}
+          {(a || !shut) && (
+            <Buffered of={s}>
+              {a && (
+                <>
+                  <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
+                  <Simulated plug={p} as="small" />
+                  {lies!.parts.map(({ name, of, cents }) => (
+                    <Pair key={name} name={name}>
+                      <Cash of={of} says={cents} />
+                    </Pair>
+                  ))}
+                  <Pair name="Available">{gets(wholeOf(a).free)}</Pair>
+                  <Pair name="Margin used">{cash(wholeOf(a).marginUsed)}</Pair>
+                  <Pair name="Unrealized PnL">{cash(a.openProfit, true)}</Pair>
+                  {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{gets(a.withdrawable)}</Pair>}
+                  {wholeMissingSays(a, cash) && <p className="warn">{wholeMissingSays(a, cash)}</p>}
+                </>
+              )}
+            </Buffered>
           )}
-        </Buffered>
+        </>
       )}
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
       {p.mode !== 'watching' && connected && !visits && (
@@ -1290,6 +1300,28 @@ function WorkspaceApp({
     }, 400);
     return () => clearTimeout(t);
   }, []);
+  const { reader: reads } = reader;
+  useEffect(() => {
+    let gone = false,
+      stop = (): void => {
+        gone = true;
+      };
+    const t = setTimeout(
+      () =>
+        void import('./practise').then(
+          (m) => {
+            if (!gone) stop = m.practise(reads);
+          },
+          // Whoever opens Search asks for its files again, and hears of it.
+          () => {},
+        ),
+      400,
+    );
+    return () => {
+      clearTimeout(t);
+      stop();
+    };
+  }, [reads]);
   const shutModal = useCallback(() => show(null), []);
   return (
     <Shell.Provider value={shell}>
@@ -1336,6 +1368,7 @@ function WorkspaceApp({
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}
             {modal === 'account' && <AccountBox />}
             {modal === 'oneClick' && <OneClickModal shut={shutModal} props={NO_PROPS} />}
+            {modal === 'slippage' && p.slippage && <SlippageModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'watch' && (
               <Card title="Markets">
                 <div style={{ height: 'calc(52*var(--vh,1vh))', display: 'grid' }}>

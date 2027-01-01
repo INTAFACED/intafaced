@@ -7,6 +7,8 @@ import { Pair, useShell, type DeskOptions } from './core';
 import { Leverage, Switch } from './look';
 import { OneClickSetting } from './one-click-go';
 import './settings.css';
+import { SlippageSetting } from './slippage';
+import { AlertSound } from './parts/AlertSound';
 import { chime, defaults, useTicketOptions } from './parts/Preferences';
 
 export function Settings() {
@@ -23,7 +25,9 @@ export function Settings() {
           Trading keys
         </button>
       </div>
+      <AlertSound />
       <TicketOptions />
+      <SlippageSetting />
       <OneClickSetting />
       <div className="facts">
         <Pair name="Search and trade">{keys('mod K')}</Pair>

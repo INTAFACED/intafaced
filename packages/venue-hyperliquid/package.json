@@ -14,6 +14,10 @@
       "types": "./dist/wallet-reads.d.ts",
       "default": "./dist/wallet-reads.js"
     },
+    "./circle-deposit": {
+      "types": "./dist/circle-deposit.d.ts",
+      "default": "./dist/circle-deposit.js"
+    },
     "./signing": {
       "types": "./dist/signing.d.ts",
       "default": "./dist/signing.js"
@@ -21,6 +25,10 @@
     "./public-wire": {
       "types": "./dist/public-wire.d.ts",
       "default": "./dist/public-wire.js"
+    },
+    "./circle-domains": {
+      "types": "./dist/circle-domains.d.ts",
+      "default": "./dist/circle-domains.js"
     },
     "./wire-json": {
       "types": "./dist/wire-json.d.ts",
@@ -38,6 +46,7 @@
   "dependencies": {
     "@intafaced/contracts": "workspace:*",
     "@intafaced/ledger-client": "workspace:*",
+    "@intafaced/real-money-lock": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@nktkas/hyperliquid": "0.33.3",
     "viem": "^2.58.14"

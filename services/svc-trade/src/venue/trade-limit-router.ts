@@ -3,6 +3,7 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import { TRADE_LIMIT_GET, TRADE_LIMIT_OFF, TRADE_LIMIT_SET } from '@intafaced/contracts/trade-limit-procedures';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { TradeLimitError, type VenueTradeLimits } from './trade-limit.js';
+import { isVenueAwayError } from './venue-capabilities.js';
 import { venueChecks } from './venue-trade-clear.js';
 
 const STATUS: Record<TradeLimitError['code'], TRPCError['code']> = {
@@ -16,7 +17,10 @@ const refusalOf: RefusalOf = (err) => {
     err instanceof TradeLimitError
       ? err
       : err instanceof VenueRefusalError
-        ? new TradeLimitError(err.refusal.detail, 'trade.trade_limit_request_invalid')
+        ? new TradeLimitError(
+            err.refusal.detail,
+            isVenueAwayError(err) ? 'trade.trade_limit_unavailable' : 'trade.trade_limit_request_invalid',
+          )
         : undefined;
   return e ? { code: e.code, error: new TRPCError({ code: STATUS[e.code], message: e.message, cause: e }) } : undefined;
 };

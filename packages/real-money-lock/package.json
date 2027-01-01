@@ -1,0 +1,38 @@
+{
+  "name": "@intafaced/real-money-lock",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Whether this very build may move real money: only with a release that two founders signed, and only within its limits. It holds no key and signs nothing.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./release": {
+      "types": "./dist/release.d.ts",
+      "default": "./dist/release.js"
+    },
+    "./wallet-page": {
+      "types": "./dist/wallet-page.d.ts",
+      "default": "./dist/wallet-page.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "test": "vitest run",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@intafaced/money-math": "workspace:*",
+    "viem": "^2.58.14"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "rimraf": "^6.1.5",
+    "vitest": "^4.1.12"
+  }
+}

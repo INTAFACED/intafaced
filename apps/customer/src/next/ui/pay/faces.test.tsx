@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 /** Paying people on both faces, with a service that is held in the hand. TEST people and TEST figures. */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, Fragment, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -20,6 +22,7 @@ import { useGlassStand } from '../glass/way-back.ts';
 import type { Visit } from '../../base/house.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
+import { MyCode } from './my-code.tsx';
 import { PayLine, PhoneAsks } from './lines.tsx';
 import { fullDay, meansOf, openSays } from './words.ts';
 import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
@@ -276,7 +279,8 @@ test.each(FACES)('their own link never reads as money for them on %s, and says w
       expect(box.textContent).toContain('This is your own link.');
       expect(box.textContent).toContain('$20.00');
       expect(box.textContent).not.toMatch(/sends you|Money for you/);
-      expect(box.querySelector('button')).toBeNull();
+      // Nothing to press but the language it is read in.
+      expect(box.querySelector('button:not(.speech-switch)')).toBeNull();
       return box.textContent!;
     };
   const collected = await reads({ state: 'collected', who: ana, collectedAt });
@@ -733,15 +737,23 @@ test.each([
   ['the Mac', GlassPaid],
 ] as const)('what nobody here knows the end of says until when it may still go, on %s', async (_face, Paid) => {
   const loose = { way: 'out', state: 'not there', ends: Date.now() + 1e6 } as const,
-    paid = item({ ...loose, id: 'p1', kind: 'payment', may: ['finish'] }),
-    link = item({ ...loose, id: 'l2', kind: 'link', who: null, may: [] });
+    paid = item({ ...loose, id: 'p1', kind: 'payment', may: ['finish', 'drop'] }),
+    link = item({ ...loose, id: 'l2', kind: 'link', who: null, may: ['drop'] }),
+    weekly = item({ ...loose, id: 'r3', kind: 'repeat', every: 'week', each: [], may: ['drop'] });
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="p1" at={0} />);
   expect(box.textContent).toMatch(
-    /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of a new one/,
+    /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of a new one.* Or leave it, and it never goes\./,
   );
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
-  expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);
+  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never goes\./);
   expect(box.textContent).not.toMatch(/try it again|Finish/);
+  // One that repeats and was never confirmed says so, and can be put away.
+  const act_ = vi.fn(async () => ({ ok: true as const }));
+  await show(plugOf(payOf({ items: live([weekly]), act: act_ })), <Paid id="r3" at={0} />);
+  expect(box.textContent).toContain('Hasn’t started yet');
+  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never goes\./);
+  await press('Leave it');
+  expect(act_).toHaveBeenCalledWith('r3', 'drop');
 });
 
 // Catches: "nothing was taken" over a repeat whose first time had arrived, on its own page and in the lists.
@@ -834,6 +846,27 @@ test.each([
   await lookAgain();
   await vi.waitFor(() => expect(box.textContent).toContain('You allow one payment of $20.00'));
   expect(box.textContent).not.toContain(NO);
+});
+
+// Catches: a shop says "press Scan in Pay", and the Pay a guest finds in Money can't scan.
+test('Pay on the phone opens the room with the scanner, and asking stays the form', async () => {
+  const leave = vi.fn(),
+    plug = { ...plugOf(payOf({})), more: { rooms: live([{ name: 'pay' }]) } as never };
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, leave })}>
+        <Opens.Provider value={(page) => void opened.push(page as Page | null)}>
+          <PhonePeople address={null} />
+        </Opens.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+  opened = [];
+  await press('Pay');
+  expect(leave).toHaveBeenCalledWith({ room: 'more', part: 'pay' });
+  expect(opened).toEqual([]);
+  await press('Ask');
+  expect(opened).toEqual([{ k: 'pay', way: 'ask' }]);
 });
 
 // Catches: "Nobody owes anybody anything." over a payment that may still go out, after a sign-out took this browser's own note of it: it is paid again.
@@ -952,7 +985,7 @@ test.each([
   ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
 ] as const)('what the wallet lacks comes from Spending before trading, on %s', async (_face, form) => {
   const plug: Plug = {
-    ...plugOf(payOf({ now: live({ most: '830', off: null, links: true }), people: live([ana]) })),
+    ...plugOf(payOf({ now: live({ most: '830', off: null, links: true }), people: live([ana]), find: async () => ana })),
     money: partial<Money>({
       ways: live([]),
       people: live([]),
@@ -960,8 +993,49 @@ test.each([
     }),
   };
   await show(plug, form({ who: [ana], amount: '900' }));
-  await press('Bring $70 from Spending first');
-  expect(opened).toMatchObject([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
+  // They are looked up first, and a button that has just changed takes no press for a moment.
+  await vi.waitFor(async () => {
+    await press('Bring $70 from Spending first');
+    expect(opened).toMatchObject([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
+  });
+});
+
+// Catches: a fee for bringing money over, for a payment to somebody who can't be found by that name.
+test.each([
+  ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+  ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
+] as const)('a name that can’t be found is said before money is brought over for it, on %s', async (_face, form) => {
+  let answer: (is: Payee | null) => void = () => undefined;
+  const find = vi.fn(() => new Promise<Payee | null>((ok) => (answer = ok))),
+    plug = (most: string): Plug => ({
+      ...plugOf(payOf({ now: live({ most, off: null, links: true }), people: live([ana]), find })),
+      money: partial<Money>({
+        ways: live([]),
+        people: live([]),
+        preview: () => partial<ReturnType<Money['preview']>>({ fee: '1', problems: [] }),
+      }),
+    }),
+    asked = { supplier: 'simulated', note: 'INV-1', amount: '900' },
+    short = plug('830'),
+    says = 'Nobody can be found as @test_ana.';
+  await show(short, form(asked));
+  // From the list of those they know, as it stands there.
+  await press(/test_ana/);
+  expect(find).toHaveBeenCalledWith('test_ana');
+  expect(box.textContent).not.toContain('Bring $');
+  await act(async () => answer(null));
+  expect(box.textContent).toContain(says);
+  expect(box.textContent).not.toContain('Bring $');
+  // Meanwhile they switched it on: choosing them again asks again.
+  await act(async () => box.querySelector<HTMLButtonElement>('.pay-one')!.click());
+  await press(/test_ana/);
+  await act(async () => answer(ana));
+  expect(box.textContent).not.toContain(says);
+  expect(box.textContent).toContain('Bring $71 from Spending first');
+  // With enough in the wallet nobody is looked up before the review, which does it: lookups are counted.
+  find.mockClear();
+  await show(plug('1000'), <Fragment key="enough">{form({ ...asked, who: [ana] })}</Fragment>);
+  expect(find).not.toHaveBeenCalled();
 });
 
 // Catches: somebody with all their dollars in trading, as everybody begins, who is asked for money and finds a dead button.
@@ -1061,7 +1135,41 @@ test('says their own name where people pay each other, and offers to choose one 
     expect(box.textContent).toContain('You are @test_mia');
     expect(box.textContent).not.toContain('Choose a name');
     await show(of('test_mia', false), face);
-    expect(box.textContent).toContain('Nobody finds you by your name now');
+    expect(box.textContent).toContain('Others can’t find @test_mia yet');
+  }
+});
+
+// Catches: the line that stands in place of their code touching the border of its card, under a title that is inset.
+test('whoever can’t be found yet reads it as far in as the title of the card, at both sizes', async () => {
+  const look = document.head.appendChild(document.createElement('style'));
+  // The glass takes every padding away first, and its sheet can come after this one.
+  look.textContent =
+    (readFileSync(join(import.meta.dirname, 'pay.css'), 'utf8')
+      .match(/^[^\n{}]*\.pay-hidden \{[^{}]*\}/gm)
+      ?.join('\n') ?? '') + '\n.glass * { padding: 0; }';
+  const hidden: Plug = {
+    ...plugOf(payOf({})),
+    person: partial<NonNullable<Plug['person']>>({ me: live(partial<Me>({ handle: 'test_mia', findable: false, handleChanges: null })) }),
+  };
+  try {
+    for (const [around, inset] of [
+      ['glass', '18px'],
+      ['ph', '16px'],
+      ['glass m-form', '0px'],
+    ] as const) {
+      await show(
+        hidden,
+        <div key={around} className={around.split(' ')[0]}>
+          <div className={around.split(' ')[1]}>
+            <MyCode says="" go={() => undefined} />
+          </div>
+        </div>,
+      );
+      const line = [...box.querySelectorAll('p')].find((p) => p.textContent?.includes('Others can’t find @test_mia yet'))!;
+      expect(Number.parseFloat(getComputedStyle(line).paddingLeft || '0'), around).toBe(Number.parseFloat(inset));
+    }
+  } finally {
+    look.remove();
   }
 });
 

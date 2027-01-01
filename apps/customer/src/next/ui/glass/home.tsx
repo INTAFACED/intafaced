@@ -25,7 +25,7 @@ import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomC
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
-import { TINY, countedIn, inCents, madeInCents } from '../../base/total.ts';
+import { TINY, countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Walk } from '../../plug/waits.ts';
@@ -106,7 +106,7 @@ const PLACE = {
   wallet: 'Dollars in your wallet',
   spending: 'In Spending',
   protected: 'Protected money',
-  ideas: 'Your ideas',
+  ideas: 'Ideas and copies',
   orders: 'Dollars for orders from your wallet',
   savings: 'Your savings',
 } as const;
@@ -212,6 +212,7 @@ function GlassBody({
   // The extra market column must already have its place when the first chart is painted.
   const [box, size] = useSize<HTMLDivElement>('before paint', 'home');
   const [own, { h: room }] = useSize<HTMLDivElement>('observed', 'own');
+  const [asideLine, { h: asideHigh }] = useSize<HTMLDivElement>();
   const scenario = useScenario();
   const pay = usePay();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
@@ -280,10 +281,11 @@ function GlassBody({
     more = visits || reading ? NO_DOORS : doors,
     // Its card stands under what they own only where every holding and every one of its rows is whole. Else the names stand in one line.
     doorsHigh = listFrame + more.length * 30 + 11,
-    roomy = !more.length || room >= ownHeight + BESIDE + doorsHigh,
+    beside = Math.max(BESIDE, asideHigh),
+    roomy = !more.length || room >= ownHeight + beside + doorsHigh,
     // What they could buy gives way first: it fills what is left.
     offers =
-      !more.length || !roomy || room >= listFrame + (coins.length + dollars.length) * 30 + BESIDE + doorsHigh + 11 + listFrame + 3 * 34;
+      !more.length || !roomy || room >= listFrame + (coins.length + dollars.length) * 30 + beside + doorsHigh + 11 + listFrame + 3 * 34;
   return (
     <div
       className={`home${reading ? ' ft-reading' : ''}${reading?.snapshot ? ' ft-look' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
@@ -421,7 +423,15 @@ function GlassBody({
         ) : null}
         {trades.length ? (
           <Pane className="trades" label="Open positions">
-            <Title more={<Sum />}>Open positions</Title>
+            <Title
+              more={
+                <>
+                  <span className="dim">before fees</span> <Sum />
+                </>
+              }
+            >
+              Open positions
+            </Title>
             <div className="list" style={{ '--said': Math.max(...trades.map(lengthOf)) } as CSSProperties}>
               {trades.map((p) => (
                 <Trade key={p.market} id={p.market} />
@@ -495,7 +505,11 @@ function GlassBody({
                 )
               ) : null}
             </div>
-            {reading?.snapshot ? null : <Beside press={() => open('', { k: 'money' })} />}
+            {reading?.snapshot ? null : (
+              <div className="beside-room" ref={asideLine}>
+                <Beside press={() => open('', { k: 'money' })} />
+              </div>
+            )}
             {more.length && !roomy ? <SmallDoors all={more} /> : null}
           </Pane>
         )}
@@ -575,7 +589,7 @@ function shareAt(t: Pick<Times, 'of' | 'made'>, ...ids: readonly string[]): stri
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {
   const plug = usePlug();
   return (
-    <Item to={pressOf(plug, n)} className="need">
+    <Item {...(n.press ? { press: n.press } : { to: pressOf(plug, n) })} className="need">
       {n.market ? <Face of={baseOf(plug, n.market)} share={share(plug, n.market)} /> : <Sign of="between" />}
       <span className="name">
         <b>{n.words}</b>
@@ -816,7 +830,7 @@ function Coming({
 export function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, checking, blank, without, last, why, of } = useSince(),
+    { from, away, came, is, checking, blank, without, last, still, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     ended = useKnown(plug.trades),
     again = useAgainSince(from, came),
@@ -908,7 +922,7 @@ export function While(): JSX.Element {
             {without ? (
               <p className="words">{without}</p>
             ) : !t.each.length && !Number(t.rest) && !trades && !did.length ? (
-              <p className="words">{checking ? 'Checking what changed…' : 'Nothing changed.'}</p>
+              <p className="words">{still}</p>
             ) : null}
           </>
         )}
@@ -1187,9 +1201,9 @@ function Cash({ where }: { where: Holding['where'] }): JSX.Element {
   const plug = usePlug(),
     k = usePart(seenOf(plug).holdings, (h) => {
       const x = h.find((y) => y.asset === 'USDC' && y.where === where && !y.onItsWay);
-      return (x && inCents(x)) ?? '';
+      return [(x && liesThere(x)) ?? '', x?.borrowed?.cents ?? '0'].join('|');
     }),
-    has = 'value' in k ? k.value : '',
+    [has = '', borrowed] = ('value' in k ? k.value : '').split('|'),
     then = useWould((t) => t.cash.get(where)),
     /** Where the dollars of an account lie that is only read is no page of anybody here. */ read = !!useReading()?.snapshot;
   return (
@@ -1205,7 +1219,7 @@ function Cash({ where }: { where: Holding['where'] }): JSX.Element {
       </span>
       <span className="n">
         {scenario ? (
-          cashThere(scenario, where, has)
+          cashThere(scenario, where, has, borrowed)
         ) : then && has ? (
           cash(add(has, then))
         ) : (
@@ -1280,7 +1294,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
   );
 }
 const NO_DOORS: readonly Door[] = [];
-/** The line under what they own that says what is beside it. */
+/** The least room kept for the line under what they own that says what is beside it. In a narrow card it takes more than one line, and then its own height counts. */
 const BESIDE = 26;
 /** What else can be done here, each with what it does. What goes on already stands first, and brighter. */
 const Doors = ({ all }: { all: readonly Door[] }): JSX.Element => (

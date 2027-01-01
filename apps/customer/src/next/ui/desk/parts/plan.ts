@@ -148,6 +148,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     const one = drafts?.read(m.id, seat) ?? null;
     return one?.typed.reduce && !(pos && one.beside.side === pos.side && one.beside.openedAt === pos.openedAt) ? null : one;
   });
+  const [found] = useState(() => !!drafts?.read(m.id, seat));
   const [was] = useState<TicketDraft | null>(kept?.typed ?? null);
   const [side, sideTo] = useState<Side>(was?.side ?? pos?.side ?? 'long'),
     /** A hand chose that side. */
@@ -181,14 +182,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const unit = pickedUnit ?? (preference.preferred === 'loss' && (laddered || when != null) ? 'quote' : preference.preferred);
   const [schedule, scheduleTo] = useState<import('../../../plug').SpreadTerms | null>(was?.spread ?? null);
   const canSpread =
-    !!p.spreads &&
-    p.mode === 'practice' &&
-    p.replayAt === undefined &&
-    m.kind === 'perp' &&
-    kind === 'market' &&
-    when === null &&
-    !reduce &&
-    !p.borrowed;
+    !!p.spreads && p.replayAt === undefined && m.kind === 'perp' && kind === 'market' && when === null && !reduce && !p.borrowed;
   const spread = canSpread && unit !== 'risk' && unit !== 'loss' ? schedule : null;
   const byLoss = unit === 'loss';
   const leaveLoss = () => {
@@ -298,7 +292,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     setting = settingRead.is === 'known' ? settingRead.value : null,
     { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, options.leverage, setting),
     orders = val(useFeed(p.orders)) ?? null,
-    anyFree = a && freeIn(a, m.id, mode),
+    anyFree = a && freeIn(a, m.id, mode, side),
     /** What a new trade here may use, once it has set its leverage. */
     free =
       !anyFree || pos || m.kind !== 'perp'
@@ -725,6 +719,10 @@ export function usePlan(m: Market, seat: Seat = '') {
   useLayoutEffect(() => keep(), [typedKey]);
   useLayoutEffect(() => drafts?.beside(m.id, seat, beside), [drafts, m.id, seat, beside]);
   useLayoutEffect(() => (p.mode === 'watching' ? undefined : drafts?.stands(m.id, seat)), [drafts, m.id, seat, p.mode]);
+  const look = useEffectEvent(() => {
+    if (!found && !typedKey && p.mode !== 'watching' && drafts?.read(m.id, seat)) drafts.missed();
+  });
+  useLayoutEffect(() => look(), [drafts, m.id, seat]);
   /** Everything as the ticket starts here by itself. */
   const startAgain = () => {
     keptTo(null);

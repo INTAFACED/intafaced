@@ -11,7 +11,7 @@ import * as account from '../account';
 import { quotes } from '../market';
 import { its } from '../moves/sending/own';
 import { keepers } from '../orders/aside';
-import { keeperOf, stays } from '../moves/sending/ways';
+import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
 import { createBehind, SOON_MS, WAIT_MS } from './behind';
@@ -417,28 +417,44 @@ function seenNow(get: Get): Answer<Seen> {
   whole = { whose, seen };
   return seen;
 }
+/** So long every place has to answer before the total goes on without it. A slow line brings most within three seconds. */
+const LOADS_MS = 10_000;
+const SILENT = { missing: 'unread', why: 'It hasn’t answered yet.' } as const;
+let loads: { readonly whose: string; readonly since: Time } | null = null;
+/** Something has loaded for so long that nobody should wait for it any more without a word. */
+function loadsLong(get: Get, of: readonly (Answer<unknown> | null)[]): boolean {
+  const whose = account.whose(get) ?? '';
+  if (!of.some((one) => one && !has(one) && one.missing === 'loading')) {
+    loads = null;
+    return false;
+  }
+  if (loads?.whose !== whose) loads = { whose, since: Date.now() };
+  return get(reached(loads.since + LOADS_MS));
+}
 function seenOf(
   get: Get,
-  coins: Seen['wallet'],
-  bank: Seen['spending'],
-  {
-    behind,
-    ideas,
-    savings,
-    orders,
-  }: {
+  wallets: Seen['wallet'],
+  spends: Seen['spending'],
+  apart: {
     behind: Answer<InProtected> | null;
     ideas: Answer<InIdeas> | null;
     savings: Answer<InSavings> | null;
     orders: Answer<InOrders> | null;
   },
-  moving: Seen['between'],
+  moves: Seen['between'],
 ): Answer<Seen> {
   const { address } = get(owner);
-  const copied = copyStands(get);
+  const now = [copyStands(get), trading(get), asAnswer(get(quotes))] as const;
+  const late = loadsLong(get, [...now, ...wallets.map((one) => one.coins), spends, moves, ...Object.values(apart)]);
+  /** What still loads by then is named as a gap, and counted as soon as it comes. */
+  const or = <A extends Answer<unknown> | null>(one: A): A | typeof SILENT =>
+    late && one && !has(one) && one.missing === 'loading' ? SILENT : one;
+  const [copied, moving, bank] = [or(now[0]), or(moves), or(spends)];
+  const coins = wallets.map((one) => ({ ...one, coins: or(one.coins) }));
+  const [behind, ideas, savings, orders] = [or(apart.behind), or(apart.ideas), or(apart.savings), or(apart.orders)];
   // while nobody knows whose account it is, it isn't counted, and is named. What lies in their other places is theirs all the same
   const whose = !has(copied) && copied.missing === 'unread' ? ({ missing: 'unread', why: `${COPY_UNREAD}.` } as const) : null;
-  const [own, prices] = [whose ?? trading(get), asAnswer(get(quotes))];
+  const [own, prices] = [whose ?? or(now[1]), or(now[2])];
   const till = bank ? intoSpending(get) : null;
   const parts: readonly Answer<unknown>[] = [
     own,
@@ -452,10 +468,13 @@ function seenOf(
   if (address === null) return has(own) ? LOADING : own;
   if ([copied, ...parts].some((one) => !has(one) && one.missing === 'loading')) return LOADING;
   const read = parts.flatMap((one) => (has(one) ? [one] : []));
+  const { up } = get(venueStatus);
   return {
     value: {
       address,
-      exchange: keeperOf(get(venueStatus).up) ?? null,
+      exchange: up ? (up.venue.practice ? '' : up.venue.displayName) : null,
+      // `OWNER_ONLY_INTENTS`: an exchange takes no withdrawal that another key signed, and ours neither
+      yours: !!up && !stays(up),
       trading: own,
       wallet: coins,
       // a bank that names no address for this person pays nothing out for them either

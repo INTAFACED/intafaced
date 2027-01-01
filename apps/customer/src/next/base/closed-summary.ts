@@ -2,6 +2,7 @@
 import type { Known, MarketId, Side, Time, Trade } from '../plug.ts';
 import { add, cmp } from './dec.ts';
 import { closedIn, groupsOf, periodStart, tradeResults, type Period } from './trade-results.ts';
+import { spanOf, type Span as Days } from './when.ts';
 import { counted } from './results-said.ts';
 
 const calendar = ['Yesterday', 'This week', 'Last week', 'Last month', 'Last year'] as const;
@@ -41,6 +42,20 @@ export function periodOf(text: string, fallback: Period) {
 }
 export const spanName = (span: Span): string =>
   span === 'All' ? 'all time' : /^\d+d$/.test(span) ? `last ${counted(Number(span.slice(0, -1)), 'day')}` : span.toLowerCase();
+const plainName = (market: MarketId): string =>
+  market
+    .split(':')
+    .pop()!
+    .replace(/-PERP$/, '');
+/** "TSLA" for "xyz:TSLA-PERP", and "TSLA on xyz" only where these trades hold another market of that name. */
+export function marketNames(trades: Known<readonly Trade[]>): (market: MarketId) => string {
+  const all = trades.is === 'known' ? [...new Set(trades.value.map((t) => t.market))] : [];
+  return (market) => {
+    const name = plainName(market),
+      twice = market.includes(':') && all.some((other) => other !== market && plainName(other) === name);
+    return twice ? `${name} on ${market.split(':')[0]}` : name;
+  };
+}
 export const closedPart = ({ span, market, side }: Selection) => `closed:${span}:${side ?? ''}:${market ?? ''}`;
 export function selectionOf(part: string): Selection | null {
   const [, name, side, ...market] = part.split(':');
@@ -50,23 +65,18 @@ export function selectionOf(part: string): Selection | null {
   return { span: name === 'All' ? 'All' : span, side: side || null, market: market.join(':') || null };
 }
 function limits(span: Span, now: Time) {
-  const today = new Date(periodStart('Today', now)),
-    year = today.getFullYear(),
-    month = today.getMonth(),
-    date = today.getDate(),
-    monday = date - ((today.getDay() + 6) % 7),
-    start = (day: number) => new Date(year, month, day).getTime();
   switch (span) {
     case 'Yesterday':
-      return { from: start(date - 1), to: today.getTime() };
     case 'This week':
-      return { from: start(monday) };
     case 'Last week':
-      return { from: start(monday - 7), to: start(monday) };
-    case 'Last month':
-      return { from: new Date(year, month - 1, 1).getTime(), to: periodStart('This month', now) };
-    case 'Last year':
-      return { from: new Date(year - 1, 0, 1).getTime(), to: periodStart('This year', now) };
+    case 'Last month': {
+      const { from, to } = spanOf(span, now) as Days;
+      return { from, to };
+    }
+    case 'Last year': {
+      const to = periodStart('This year', now);
+      return { from: new Date(new Date(now).getFullYear() - 1, 0, 1).getTime(), to };
+    }
     case '7d':
     case '30d':
     case 'Today':

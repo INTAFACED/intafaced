@@ -62,7 +62,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT, runHostDispatch } from '../../apps/customer/deployment/host-dispatch.mjs';
-import { ensureLocalStreams } from '../infra/ensure-streams.mjs';
+import { ensureLocalStreams, streamsAnew } from '../infra/ensure-streams.mjs';
 import { fastEmitProjects, listWorkspacePackageDirs } from './fast-emit-ts.mjs';
 import {
   anvilBin,
@@ -76,7 +76,7 @@ import {
   SECOND_GATE_URL,
   TEST_CHAIN_ID,
 } from './local-test-chain.mjs';
-import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack } from './local-test-chain-kept.mjs';
+import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack, runFromNow } from './local-test-chain-kept.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -98,8 +98,9 @@ import {
 import { edgePrincipalPublicKeyFromPrivate, edgeTrust } from './edge-public-key.mjs';
 import { agentStart, cloudSession, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
-import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
+import { buildMarks, partsToSwitch, schemasBehind, shutDoor, sqlFiles, switchParts } from './stack-switch.mjs';
 import { keepOlderFiles } from './older-files.mjs';
+import { garbledRead } from './read-again.mjs';
 import { packScripts } from './static-encoding.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
@@ -2556,7 +2557,12 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
       }
     } catch {}
   }
-  const seeded = await runSeedScriptAsync(['seed', recordFile]);
+  let seeded = await runSeedScriptAsync(['seed', recordFile]);
+  const garbled = seeded.status === 0 ? null : garbledRead(seeded.output);
+  if (garbled) {
+    say(`  chain: Node read ${path.relative(REPO, garbled)} garbled and the file is sound, so the seed, which had not begun, starts anew`);
+    seeded = await runSeedScriptAsync(['seed', recordFile]);
+  }
   say(`  chain: ${seeded.output.split('\n').pop()}`);
   if (seeded.status === 0 && fs.existsSync(recordFile)) {
     const now = Date.now();
@@ -2582,8 +2588,7 @@ async function runLoadedChain(record) {
   const impersonateAddrs = [...new Set([record.feeRelayer, ...CHAIN_IMPERSONATE].filter(Boolean))];
   for (const addr of impersonateAddrs) await rpcCall('anvil_impersonateAccount', [addr]);
   await rpcCall('evm_setAutomine', [false]);
-  // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
-  await rpcCall('evm_setTime', [Math.floor(Date.now() / 1000)]);
+  await runFromNow({ ask: askChainLong });
   await rpcCall('evm_setIntervalMining', [chainBlockSeconds()]);
 }
 
@@ -2711,11 +2716,13 @@ async function rpcChainId() {
 }
 
 async function ensureStreams() {
+  const where = { url: `nats://${HOST}:${PORTS.nats}`, prefix: STREAM_PREFIX, monitorUrl: `http://${HOST}:${PORTS.natsMonitor}` };
   try {
-    const modules = await ensureLocalStreams({
-      url: `nats://${HOST}:${PORTS.nats}`,
-      prefix: STREAM_PREFIX,
-      monitorUrl: `http://${HOST}:${PORTS.natsMonitor}`,
+    const modules = await ensureLocalStreams(where).catch((err) => {
+      // A file that didn't parse: no stream was asked for yet. Another process reads the same files. What is really broken fails there too.
+      if (!(err instanceof SyntaxError)) throw err;
+      say(`  nats streams: a file didn't parse (${err.message}); a new process reads them again (read-again.mjs says why)`);
+      return streamsAnew(where);
     });
     say(`  nats streams: ${modules.join(',')}`);
   } catch (err) {
@@ -3750,7 +3757,7 @@ async function cmdSwitch(flags) {
         host: beside && { ...beside, enter: () => stopHost().then(beside.enter) },
         keep: (part, rec) => keepProc(part.name, rec),
         pause: async () => {
-          writePrivate(pauseFile, `${new Date().toISOString()}\n`);
+          shutDoor(pauseFile);
           await sleep(300);
         },
         gone,

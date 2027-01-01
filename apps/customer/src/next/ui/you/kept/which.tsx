@@ -49,7 +49,9 @@ export function usePicked({ do: what, id }: Act, bad = false): Picked {
     page = `${what} ${id ?? ''}`,
     [picked, set] = useState<{ page: string; at: string | null } | null>(null),
     at = picked?.page === page ? picked.at : (addressIn(id) ?? undefined),
-    first = all[0]?.address;
+    // A warning on a phone opens this page and names no address, so the one that something was asked of stands first.
+    begin = all.find(alarmed) ?? all[0],
+    first = begin?.address;
   // Back on the same page later it is the one the page names again.
   useEffect(() => () => set(null), [page]);
   // The list sorts itself anew while the page is open. The one that stands there stays, whatever comes before it.
@@ -60,7 +62,7 @@ export function usePicked({ do: what, id }: Act, bad = false): Picked {
     all,
     unread,
     none: unread === null && !all.length,
-    account: at === undefined ? (all[0] ?? null) : (all.find((one) => same(one.address, at)) ?? null),
+    account: at === undefined ? (begin ?? null) : (all.find((one) => same(one.address, at)) ?? null),
     pick: (address) => set({ page, at: address }),
   };
 }
@@ -75,7 +77,7 @@ export function Which({ all: some, account, pick }: Picked): JSX.Element | null 
           <button key={one.address} type="button" aria-pressed={on} className={on ? 'on' : ''} onClick={() => pick(one.address)}>
             <b>{calledOf(one)}</b>
             <small>
-              {alarmed(one) ? 'something waits' : comesHere(one) ? 'can come to this device' : sum(one.inside)}, {short(one.address)}
+              {alarmed(one) ? 'pending request' : comesHere(one) ? 'can come to this device' : sum(one.inside)}, {short(one.address)}
             </small>
           </button>
         );

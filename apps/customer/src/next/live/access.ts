@@ -30,6 +30,7 @@ import {
 } from '../../features/trade/plain';
 import type { Known, Refused } from '../plug';
 import { feeFirst, notSent, refusedAs } from './orders/words';
+import { mostOfOurs } from './our-fee';
 import { cell } from './cell';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../shared/api';
 import { accountTurn, watchAccountTurns } from '../../shared/account-stands';
@@ -290,7 +291,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       const answer = await venue.builderFeeApproval(mine, signal);
       if (!answer.ok) return null;
       if (!late() && of?.who === whose(userId, mine)) of.most = answer.data.value;
-      return compare(dec(answer.data.value) ?? ZERO, dec(on.builder.feeBps) ?? ZERO) >= 0;
+      return compare(dec(answer.data.value) ?? ZERO, dec(mostOfOurs(on)) ?? ZERO) >= 0;
     }
     const answer = await venue.protectionAgent(mine, signal);
     if (!answer.ok) return null;
@@ -536,6 +537,22 @@ export function createAccess(person: Person, wallet: Wallet) {
     return { refused: 'next.not_confirmed', words: 'The exchange hasn’t confirmed yet that it is one balance. Look again in a minute.' };
   }
 
+  /** They name us as the one who brought them to the exchange. Only their own yes comes here, and the exchange takes it once. */
+  async function refer(): Promise<Refused | null> {
+    const mine = owner();
+    const code = status()?.referralCode;
+    if (!mine || !person.userId() || !code) return { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' };
+    const no = notSent(await actions.run({ kind: 'set_referrer', code }, { actionKey: keys.referrer(mine, draftId()) }));
+    if (no) return no;
+    const { referral } = venueApi(person.api());
+    for (let tries = 0; tries < 20; tries += 1) {
+      if (tries > 0) await new Promise((go) => setTimeout(go, 700));
+      const now = await referral(mine);
+      if (now.ok && now.data.value.referredBy) return null;
+    }
+    return { refused: 'next.not_confirmed', words: 'The exchange hasn’t confirmed it yet. Look again in a minute.' };
+  }
+
   async function ask(what: Allow): Promise<Refused | null> {
     const mine = owner();
     const userId = person.userId();
@@ -588,7 +605,8 @@ export function createAccess(person: Person, wallet: Wallet) {
       }
       if (what === 'fee') {
         if (!on.builder) return null;
-        const { address, feeBps } = on.builder;
+        const { address } = on.builder;
+        const feeBps = mostOfOurs(on) ?? on.builder.feeBps;
         const key = keys.builderApproval(mine, address, feeBps, undefined, draftId());
         return ended(notSent(await actions.run({ kind: 'approve_builder_fee', builder: address, maxFeeBps: feeBps }, { actionKey: key })));
       }
@@ -701,6 +719,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     feeAgreed,
     feeMost,
     allow,
+    refer,
     end,
     look,
     mayTrade,

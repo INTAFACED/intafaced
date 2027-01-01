@@ -44,7 +44,7 @@ import type { Rules } from '../../plug/rest.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../cell.ts';
 import { derive, type Get } from '../store.ts';
-import { leaveComes } from './leave.ts';
+import { leave, leaveComes, leaveEach, nearKept, nearPast } from './leave.ts';
 import { ofNow } from './of-now.ts';
 import { SPEAKERS } from './speakers.ts';
 import {
@@ -181,12 +181,18 @@ export function createLines(deps: LinesDeps): {
     const key = episodeKeyOf(line, positions);
     return key.length <= SAFE_MONEY_SILENCE_KEY_MAX ? key : line.id;
   };
+  const roomOf = (market: MarketId | null | undefined, positions: Known<readonly Position[]>): Dec | null =>
+    ('value' in positions ? positions.value.find((one) => one.market === market)?.room : null) ?? null;
   const addDeferred = (
     line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'> & { readonly market?: MarketId | null | undefined },
   ): void => {
-    const key = episodeKeyOf(line, deps.positions.read());
-    if (deferredKeys.has(key)) return;
-    deferredKeys.add(key);
+    const positions = deps.positions.read();
+    const market = line.market ?? currentMarketsById.get(line.id) ?? null;
+    const keys = [line.id, ...(line.moment === 'leave' ? nearPast(line.id, roomOf(market, positions)) : [])]
+      .map((id) => episodeKeyOf({ id, market }, positions))
+      .filter((key) => !deferredKeys.has(key));
+    if (!keys.length) return;
+    for (const key of keys) deferredKeys.add(key);
     deferredVersion += 1;
     deferredTick.set({ is: 'known', value: deferredVersion, at: now() });
   };
@@ -252,23 +258,36 @@ export function createLines(deps: LinesDeps): {
   ): Line | null => {
     const silence = readVal(silenceKnown, EMPTY_SILENCE);
     const all = collectAllowed(facts, extras, silenceKnown);
+    // `leave` names one trade at a time. What was put off about that one must not hide the others.
+    const trades =
+      applyDeferred && speakers.includes(leave) ? leaveEach(facts).filter(({ line }) => allowWhenSilenceUnread(line, silenceKnown)) : [];
     if (pruneDeferred) {
       currentMarketsById.clear();
       const activeKeys = new Set<string>();
-      for (const candidate of all) {
+      for (const candidate of [...all, ...trades.flatMap(({ line, near }) => (near ? [line, near] : [line]))]) {
         if (candidate.market) currentMarketsById.set(candidate.id, candidate.market);
         activeKeys.add(episodeKeyOf(candidate, facts.positions));
+      }
+      for (const { line } of trades) {
+        for (const id of nearKept(line, roomOf(line.market, facts.positions)))
+          activeKeys.add(episodeKeyOf({ ...line, id }, facts.positions));
       }
       for (const key of deferredKeys) {
         if (!activeKeys.has(key)) deferredKeys.delete(key);
       }
     }
-    const candidates = applyDeferred
-      ? all.filter((candidate) => urgencyOf(candidate) === 'forced' || !deferredKeys.has(episodeKeyOf(candidate, facts.positions)))
-      : all;
-    const told = candidates.filter(
-      (candidate) => !isSilenced({ ...candidate, id: silenceKeyOf(candidate, facts.positions) }, silence, facts.now),
-    );
+    const isQuiet = (candidate: Line): boolean =>
+      isSilenced({ ...candidate, id: silenceKeyOf(candidate, facts.positions) }, silence, facts.now);
+    const isTold = (candidate: Line): boolean =>
+      !(applyDeferred && urgencyOf(candidate) !== 'forced' && deferredKeys.has(episodeKeyOf(candidate, facts.positions))) &&
+      !isQuiet(candidate);
+    const told = all.filter(isTold);
+    // A trade whose sentence was put off is named again when its liquidation comes near. That one goes first, then the trades nobody put off.
+    // While nobody knows when it was opened, nobody knows either which step was put away for good with it.
+    const comesNear = ({ line, near }: (typeof trades)[number]): boolean =>
+      !!near && !isTold(line) && isTold(near) && !(silenceKeyOf(line, facts.positions) === line.id && isQuiet(line));
+    const next = trades.find(comesNear)?.near ?? trades.find(({ line }) => isTold(line))?.line;
+    if (next) told.splice(0, told.length, next, ...told.filter(({ moment }) => moment !== 'leave'));
     // What goes to a closed app stays the warning it was: a page that can't read is no reason to take it back, or to send it a second time.
     return chooseLine(applyDeferred ? told.map((candidate) => ofNow(candidate, facts)) : told, facts.now);
   };
@@ -332,8 +351,12 @@ export function createLines(deps: LinesDeps): {
    */
   const putAway = (silence: Silence, line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>, record: typeof recordIgnore): Silence => {
     const next = record(silence, line);
-    const key = silenceKeyOf(line, deps.positions.read());
-    return key === line.id ? next : record(next, { ...line, id: key });
+    const positions = deps.positions.read();
+    const key = silenceKeyOf(line, positions);
+    if (key === line.id) return next;
+    const market = currentMarketsById.get(line.id) ?? null;
+    const past = nearPast(line.id, roomOf(market, positions)).map((id) => silenceKeyOf({ id, moment: line.moment, market }, positions));
+    return [...new Set([key, ...past])].reduce((kept, id) => record(kept, { ...line, id }), next);
   };
 
   function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {

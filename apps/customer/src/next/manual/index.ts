@@ -1,6 +1,7 @@
 /** All pages of the manual, in the order of the list. Loaded late: nobody downloads it with the desk. */
 import type { Head } from '../base/manual.ts';
 import type { Page } from './kinds.ts';
+import chart from './pages/chart.ts';
 import close from './pages/close.ts';
 import desk from './pages/desk.ts';
 import fees from './pages/fees.ts';
@@ -22,6 +23,7 @@ export const PAGES: readonly Page[] = [
   close,
   fees,
   find,
+  chart,
   desk,
   walkAway,
   protectedMoney,

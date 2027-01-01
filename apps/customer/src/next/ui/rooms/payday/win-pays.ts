@@ -8,7 +8,7 @@ import type { PaydayPlan } from '../../../plug/payday.ts';
 import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
 import { booked } from '../../columns/cents.ts';
 import { cash } from '../../columns/kit.tsx';
-import { readyOf } from './first.ts';
+import { inSpending, readyOf } from './first.ts';
 
 /** What they get is told to the cent below, what is still needed to the cent above. */
 const down = (of: Dec): string => cash(noBetter(of)),
@@ -63,8 +63,8 @@ export function winPays(
     arrives = sub(out, may.fee);
   if (cmp(arrives, '0') <= 0 || (least !== null && cmp(out, least) < 0)) return null;
   const { rule, bills } = plan.value,
-    pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
-    free = pocket === undefined ? '0' : (pocket?.amount ?? null),
+    lies = inSpending(spending),
+    free = lies === undefined ? '0' : lies,
     next = bills?.filter((b) => b.stage === 'waiting').sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt))[0],
     plainly = `Into Spending, after the ${booked(may.fee)} fee`;
   let words = plainly;

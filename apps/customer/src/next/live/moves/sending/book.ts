@@ -20,8 +20,10 @@ const entrySchema = z.object({
   onward: z.boolean().default(false),
   /** The first half of its way is behind it: out of Spending into the wallet, or out of the wallet onto the network. */
   passed: z.object({ at: z.number(), tx: z.string() }).nullable().default(null),
-  /** Out of Spending: what the wallet signed. A lost answer is asked for again with the very same. */
+  /** What the wallet signed first. Out of Spending a lost answer is asked for again with the very same; over Circle it is the permission to take the money. */
   signature: z.string().nullable().default(null),
+  /** Over Circle: the second until which that permission can be used. */
+  until: z.number().nullable().default(null),
   owner: z.string().min(1),
   /** Which of the accounts behind that address it was about, where the exchange says it. A copy takes the place of the one before it. */
   account: z.string().nullable().default(null),
@@ -47,8 +49,12 @@ const entrySchema = z.object({
     .nullable(),
   /** What the wallet pays: which coin on which network, and to which address. No token: the network's own coin. */
   door: z.object({ chainId: z.number(), token: z.string().nullable(), decimals: z.number(), address: z.string() }).nullable(),
-  /** What the network was expected to take for that. */
-  gas: z.object({ coin: z.string(), fee: z.string() }).nullable(),
+  /** What the network was expected to take for that. `most`: the wallet we made signs for no more, as the review said. */
+  gas: z.object({ coin: z.string(), fee: z.string(), most: z.string().optional() }).nullable(),
+  /** It waits at the network, and may go for more: at most so much, which then is its `most`. */
+  raise: z.object({ most: z.string() }).nullable().default(null),
+  /** When more was offered for it last. */
+  raisedAt: z.number().nullable().default(null),
   /** What our service knows it by. It never changes, so whatever is sent twice under it leaves once. */
   key: z.string().min(1),
   at: z.number(),

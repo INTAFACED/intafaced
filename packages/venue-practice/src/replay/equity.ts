@@ -198,7 +198,7 @@ export function rebuildMarginAtT0(args: {
       if (tok === undefined) return { ok: false, reason: `funding on ${u.coin} has an unknown collateral token` };
       if (tok !== DOLLAR) continue;
     }
-    if (u.samples !== undefined && u.samples >= 2) {
+    if (u.samples !== undefined) {
       const dayEnd = u.atMs + DAY_MS;
       if (u.atMs <= startMs && startMs < dayEnd) {
         return { ok: false, reason: `funding for ${u.coin} on ${utcMoment(startMs)} is grouped into a full-day total` };

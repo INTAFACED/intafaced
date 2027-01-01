@@ -6,6 +6,8 @@ import type { DiscoveredWallet } from '../../shared/eip1193';
 import { inviteFor, keepInvite, takeInvite } from '../get-paid/invite';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop } from '../get-paid/may-sign';
 import { freeUsed, INVITE_USED, isAhead, isBought, total } from '../get-paid/words';
+import { useOwnSpeech } from '../speech/speaks';
+import { ENGLISH } from '../speech/speech';
 import { ask, boughtHere, browserOf, chatAccount, mark, privateLink, rememberBought, takePrivate, type Own } from './calls';
 import { openAddress, openMade, openTheirAddress, openWallet, watchWallets, type Payer } from './wallets';
 
@@ -82,6 +84,12 @@ export function usePayPage(code: string | null) {
     /** The same for money that goes on from an address. */
     sending = useRef<{ readonly id: string; readonly to: string; readonly amount: string } | null>(null);
   latest.current = now;
+  // A shop's sale is read in the language of whoever pays it. Everything else that is sold by a link is written in English only.
+  const theirs = useOwnSpeech(),
+    speech = now.page !== null && now.page.kind !== 'sale' ? ENGLISH : theirs,
+    { say, no: why } = speech,
+    tongue = useRef(speech);
+  tongue.current = speech;
   const put = useCallback((some: Partial<Now>) => set((was) => ({ ...was, ...some })), []);
 
   // Before anything is read: a private link says which purchase this is.
@@ -94,7 +102,14 @@ export function usePayPage(code: string | null) {
     const said = await ask(get.PAGE_READ, { params: { code } });
     if (said.ok) put({ page: forThem(said.value, latest.current), nothing: false, unread: null });
     else if (said.code === 'get_paid.not_found') put({ nothing: true });
-    else put({ unread: said.words });
+    else
+      put({
+        unread: said.code.startsWith('get_paid.')
+          ? tongue.current.no(said.code, said.words)
+          : tongue.current.say(
+              'We can’t reach INTAFACED for a moment. This page opens by itself as soon as we can. If you have paid already, don’t pay again.',
+            ),
+      });
   }, [code, put]);
   /** Null: there is none that anybody signed. */
   const readBought = useCallback(async (): Promise<Purchase | null> => {
@@ -110,7 +125,11 @@ export function usePayPage(code: string | null) {
       const { state, refused } = said.value,
         bought = state === 'to_sign' ? null : said.value;
       // It was signed and waited, and then it couldn't be paid from this wallet after all.
-      put(bought === null && refused && latest.current.bought !== null ? { bought, no: refused } : { bought });
+      put(
+        bought === null && refused && latest.current.bought !== null
+          ? { bought, no: tongue.current.no('get_paid.over', refused) }
+          : { bought },
+      );
       return bought;
     }
     if (said.code === 'get_paid.not_found') {
@@ -166,7 +185,7 @@ export function usePayPage(code: string | null) {
       if (latest.current.doing !== null) return;
       latest.current = { ...latest.current, doing };
       put({ doing, no: null });
-      const no = await work().catch(() => 'Something went wrong. Nothing was sent. Try again.');
+      const no = await work().catch(() => tongue.current.say('Something went wrong. Nothing was sent. Try again.'));
       put({ doing: null, no });
     },
     [put],
@@ -175,7 +194,12 @@ export function usePayPage(code: string | null) {
     const done: Signed[] = [];
     for (const [i, one] of toSign.entries()) {
       if (payer.asks)
-        put({ doing: toSign.length === 1 ? `Approve in ${payer.name}` : `Approve in ${payer.name}, ${i + 1} of ${toSign.length}` });
+        put({
+          doing:
+            toSign.length === 1
+              ? say('Approve in {wallet}', { wallet: payer.name })
+              : say('Approve in {wallet}, {n} of {all}', { wallet: payer.name, n: i + 1, all: toSign.length }),
+        });
       const said = await payer.sign(one);
       if ('no' in said) return said.no;
       done.push({ id: one.id, signature: said.signature });
@@ -183,19 +207,19 @@ export function usePayPage(code: string | null) {
     return done;
   };
   const choose = (wallet: DiscoveredWallet | null) =>
-    act('Opening your wallet', async () => {
+    act(say('Opening your wallet'), async () => {
       const { page } = latest.current;
       if (page === null) return null;
       if (wallet !== null) {
-        const opened = await openWallet(wallet, page.network.chainId);
+        const opened = await openWallet(wallet, page.network.chainId, speech);
         if ('no' in opened) return opened.no;
         put({ payer: opened });
         return openPlace(page, opened);
       }
       const made = await openMade();
-      put({ doing: 'Adding dollars' });
+      put({ doing: say('Adding dollars') });
       const has = await ask(get.PRACTICE_DOLLARS, { body: { wallet: made.address, amount: playSum(page) } });
-      if (!has.ok) return has.words;
+      if (!has.ok) return why(has.code, has.words);
       put({ payer: made });
       return openPlace(page, made);
     });
@@ -265,7 +289,7 @@ export function usePayPage(code: string | null) {
 
   /** `months`: so many of them are signed now. */
   const buy = ({ months, name }: { months: number; name: string }) =>
-    act('Preparing', async () => {
+    act(say('Preparing'), async () => {
       const { page, payer, invited, place } = latest.current;
       if (page === null || payer === null) return null;
       if (invited) {
@@ -286,7 +310,7 @@ export function usePayPage(code: string | null) {
         if (wrong !== null) {
           making.current = null;
           put({ place: null });
-          return wrong;
+          return why('next.differs', wrong);
         }
         return finish(has, page, { signatures: await signAll(payer, toSign) });
       }
@@ -297,20 +321,20 @@ export function usePayPage(code: string | null) {
       if (!made.ok) {
         if (!made.lost) making.current = null;
         // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
-        return made.code === 'get_paid.have_it' ? openTheirs(page, payer) : made.words;
+        return made.code === 'get_paid.have_it' ? openTheirs(page, payer) : why(made.code, made.words);
       }
       const { purchase } = made.value,
         toSign = made.value.toSign.slice(0, page.kind === 'member' ? months : 1);
       // It was pressed before, and only the answer got lost. What comes next would be months that nobody was shown.
       if (isBought(purchase)) return take(own, page, purchase);
       // Whatever isn't signed below was made ready for what stood here before, so the next press makes it anew.
-      const anew = (why: string): string => {
+      const anew = (words: string): string => {
         making.current = null;
-        return why;
+        return words;
       };
       if (purchase.amount !== page.amount) {
         await readPage();
-        return anew('The price just changed. Review it again. Nothing was signed.');
+        return anew(say('The price just changed. Review it again. Nothing was signed.'));
       }
       if ((purchase.freeDays ?? 0) < page.freeDays) {
         latest.current = { ...latest.current, hadFree: true };
@@ -322,7 +346,7 @@ export function usePayPage(code: string | null) {
         freeDays: page.freeDays,
         waits: payer.made !== undefined,
       });
-      if (wrong !== null) return anew(wrong);
+      if (wrong !== null) return anew(why('next.differs', wrong));
       return finish(own, page, { signatures: await signAll(payer, toSign) });
     });
   const take = ({ id, key: by }: Own, page: Page, bought: Purchase): null => {
@@ -340,7 +364,7 @@ export function usePayPage(code: string | null) {
     { signatures, ...yes }: { signatures: readonly Signed[] | string; payNow?: true },
   ): Promise<string | null> => {
     if (typeof signatures === 'string') return signatures;
-    put({ doing: 'Sending' });
+    put({ doing: say('Sending') });
     const signed = await ask(get.OPEN_BUY_SIGN, { params: { id }, body: { signatures, ...yes }, key: by });
     // Signed and unanswered may still have been taken: it is looked up under the same number, and never made anew.
     if (signed.ok) return take({ id, key: by }, page, signed.value);
@@ -350,13 +374,13 @@ export function usePayPage(code: string | null) {
       proven.current = payer && { wallet: payer.address, key: by };
       put({ place: null });
       // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
-      return signed.code === 'get_paid.have_it' && payer !== null ? openTheirs(page, payer) : signed.words;
+      return signed.code === 'get_paid.have_it' && payer !== null ? openTheirs(page, payer) : why(signed.code, signed.words);
     }
     if (boughtHere(page.code)?.id !== id) rememberBought(page.code, { id, key: by });
     const found = await readBought();
     return found !== null && signatures.every((s) => found.payments.some((p) => p.id === s.id && p.state !== 'to_sign'))
       ? take({ id, key: by }, page, found)
-      : signed.words;
+      : why('next.no_answer', signed.words);
   };
   /** What this wallet bought by this link, in whichever browser that was. Its yes to one sentence opens it here, and moves nothing. */
   const openTheirs = async (page: Page, payer: Payer): Promise<string | null> => {
@@ -369,7 +393,7 @@ export function usePayPage(code: string | null) {
       browser: await browserOf(opens),
       network: page.network,
     });
-    if (payer.asks) put({ doing: `Approve in ${payer.name}` });
+    if (payer.asks) put({ doing: say('Approve in {wallet}', { wallet: payer.name }) });
     const said = await payer.sign({ id: crypto.randomUUID(), typedData });
     if ('no' in said) return said.no;
     const found = await ask(get.OPEN_BUY_FIND, {
@@ -379,14 +403,24 @@ export function usePayPage(code: string | null) {
     });
     if (!found.ok)
       return found.code === 'get_paid.not_found'
-        ? 'No purchase found for this wallet without an account. Check your INTAFACED account.'
-        : found.words;
+        ? say('No purchase found for this wallet without an account. Check your INTAFACED account.')
+        : why(found.code, found.words);
     rememberBought(page.code, { id: found.value.id, key: opens });
     put({ bought: found.value });
     return null;
   };
+  /** The same where the sale is closed: whoever paid it opens their wallet, and it proves that it is theirs. */
+  const reopen = (wallet: DiscoveredWallet) =>
+    act(say('Finding your purchase'), async () => {
+      const { page } = latest.current;
+      if (page === null) return null;
+      const opened = await openWallet(wallet, page.network.chainId, speech);
+      if ('no' in opened) return opened.no;
+      put({ payer: opened });
+      return openTheirs(page, opened);
+    });
   const find = () =>
-    act('Finding your purchase', async () => {
+    act(say('Finding your purchase'), async () => {
       const { page, payer } = latest.current;
       return page === null || payer === null ? null : openTheirs(page, payer);
     });
@@ -405,7 +439,7 @@ export function usePayPage(code: string | null) {
   };
   /** Another link, and the old one opens nothing any more. */
   const anew = () =>
-    act('Creating a new link', async () => {
+    act(say('Creating a new link'), async () => {
       const has = code === null ? null : boughtHere(code);
       if (code === null || has === null) return null;
       const next = has.next ?? mark();
@@ -413,7 +447,7 @@ export function usePayPage(code: string | null) {
       rememberBought(code, { ...has, next });
       const said = await ask(get.OPEN_BUY_REKEY, { params: { id: has.id }, body: { browser: await browserOf(next) }, key: has.key });
       if (said.ok) rememberBought(code, { id: has.id, key: next, kept: true });
-      return said.ok ? null : said.words;
+      return said.ok ? null : why(said.code, said.words);
     });
   /** Whoever signs for the purchase that is there, which needn't be how the next one is paid. */
   const holder = (): Payer | null => (latest.current.bought?.address ? latest.current.signer : latest.current.payer);
@@ -564,6 +598,7 @@ export function usePayPage(code: string | null) {
     };
   return {
     now,
+    /** In which language this page speaks. */ speech,
     choose,
     byAddress,
     leave,
@@ -571,6 +606,7 @@ export function usePayPage(code: string | null) {
     asNew,
     buy,
     find,
+    reopen,
     own,
     keptIt,
     anew,

@@ -37,11 +37,14 @@ describe('daily-aggregated funding attribution', () => {
     // Wrong side or non-midnight daily row rejected
     expect(fundingMatchesTrade({ periodAtMs: day1, side: 'short', samples: 7 }, trade, [])).toBe(false);
     expect(fundingMatchesTrade({ periodAtMs: day1 + HOUR, side: 'long', samples: 7 }, trade, [])).toBe(false);
-    // Hourly rows (undefined / samples: 1) keep exact periodAt > openedAt && periodAt <= closedAt
+    // Hourly rows (no samples) keep exact periodAt > openedAt && periodAt <= closedAt
     expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long' }, trade, [])).toBe(false);
-    expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long', samples: 1 }, trade, [])).toBe(false);
     expect(fundingMatchesTrade({ periodAtMs: day1 + 17 * HOUR, side: 'long' }, trade, [])).toBe(true);
-    expect(fundingMatchesTrade({ periodAtMs: day1 + 17 * HOUR, side: 'long', samples: 1 }, trade, [])).toBe(true);
+    // A day's sum of one hour stands at 00:00 as well, whichever hour it was
+    const late = { ...trade, openedAt: utc('2026-11-10T22:44:00.000Z') };
+    expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long', samples: 1 }, late, [])).toBe(true);
+    expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long', samples: 1 }, trade, [])).toBe(false);
+    expect(fundingUnclear({ periodAtMs: day1, side: 'long', samples: 1 }, trade, [])).toBe(true);
   });
 
   // Catches: a trade's total that lacks a part of a day's sum and says nothing about it.
@@ -52,9 +55,11 @@ describe('daily-aggregated funding attribution', () => {
     expect(fundingUnclear(day(day5, 23), trade, [other])).toBe(true);
     expect(fundingUnclear(day(day5, 17), trade, [other])).toBe(true);
     expect(fundingUnclear(day(day1, 6), trade, [])).toBe(true);
-    // Its own whole row, the other side's, a day it never crossed, and an hourly payment leave nothing open.
+    // A larger short the same day turns the one row of that day around, and this trade's hours are still in it
+    expect(fundingUnclear(day(day1, 9, 'short'), trade, [])).toBe(true);
+    // Its own whole row, a day it never crossed, and an hourly payment leave nothing open.
     expect(fundingUnclear(day(day5, 17), trade, [])).toBe(false);
-    expect(fundingUnclear(day(day5, 23, 'short'), trade, [other])).toBe(false);
+    expect(fundingUnclear(day(day1 - DAY, 24, 'short'), trade, [])).toBe(false);
     expect(fundingUnclear(day(day1 - DAY, 24), trade, [])).toBe(false);
     expect(fundingUnclear({ periodAtMs: day1, side: 'long' }, trade, [])).toBe(false);
   });

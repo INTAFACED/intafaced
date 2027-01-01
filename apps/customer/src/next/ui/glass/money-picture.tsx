@@ -4,7 +4,7 @@
  * beside it is filled in.
  */
 import { useFrozen } from '../../base/frozen.ts';
-import { memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { Suspense, memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
@@ -12,7 +12,7 @@ import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
 import { BecauseOf } from '../columns/because.tsx';
-import { EARNS_HERE, NOT_SAID, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
+import { EARNS_HERE, NOT_SAID, heldAt, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
 import {
   Face,
   HouseIs,
@@ -33,7 +33,7 @@ import {
   useSomeRead,
 } from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
-import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
+import { SELLS, SELLS_WHAT, ShopRow, useSells, useShops } from '../columns/sells.ts';
 import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
 import { Copy, NAME, SIGN, type Plan } from './money-form.tsx';
@@ -342,7 +342,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
       lit={lit}
       more={
         <>
-          {p?.keptBy ? <span className="v-bit">{`Kept by ${p.keptBy}${made ? ', ' : ''}`}</span> : null}
+          {p && heldAt(p) ? <span className="v-bit">{heldAt(p)}</span> : null}
           {made ? (
             <span className="v-bit">
               <i className={tone(made)}>{cash(made, true)}</i> in 24h
@@ -606,7 +606,8 @@ function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
   ) : null;
 }
 function Sells(): JSX.Element | null {
-  const sell = useSells();
+  const sell = useSells(),
+    shops = useShops();
   return sell ? (
     <div className="aparts">
       <Pane className="vessel apart sells" edge={20} label={SELLS}>
@@ -622,6 +623,28 @@ function Sells(): JSX.Element | null {
           </header>
         </div>
       </Pane>
+      {shops ? (
+        <Suspense fallback={null}>
+          <ShopRow
+            more={shops}
+            draw={({ name, sub, go }) => (
+              <Pane className="vessel apart sells" edge={20} label={name}>
+                <div className="v-in">
+                  <header className="v-head">
+                    <button type="button" title={sub} onClick={go}>
+                      <Sign of="wallet" />
+                      <span>
+                        <b>{name}</b>
+                        <small>{sub}</small>
+                      </span>
+                    </button>
+                  </header>
+                </div>
+              </Pane>
+            )}
+          />
+        </Suspense>
+      ) : null}
     </div>
   ) : null;
 }

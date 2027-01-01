@@ -539,6 +539,22 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.no_wallet');
   });
 
+  // Catches: "Allow trading" in a frozen account, which our service refuses, so that the button does nothing.
+  it.each([buying('0.002'), selling('0.5')])('offers no permission in a frozen account, and says why: $do', async (draft) => {
+    const tab = w.tab();
+    w.state.session = 'needed';
+    w.state.missing = ['trading', 'fee'];
+    const ask = draft.do === 'open' ? { from: 'USDC', to: 'BTC', give: '100' } : { from: 'BTC', to: 'USDC', give: '0.5' };
+    for (const frozen of ['asked', 'read'] as const) {
+      w.state.frozen = frozen;
+      const no = await tab.coins.review(draft);
+      expect(no).toMatchObject({ refused: 'next.frozen', words: expect.stringContaining('Your account is frozen') });
+      expect(no).not.toHaveProperty('next');
+    }
+    const { problems } = tab.coins.swap(ask);
+    expect(problems.map(({ words, next }) => [words, next])).toEqual([[expect.stringContaining('Your account is frozen'), undefined]]);
+  });
+
   // Catches: whoever just chose their wallet sees "Review", and the same button asks for "Allow trading" a moment later, or is told
   // to allow what they had allowed already.
   it('offers no review before it is known whether this browser may trade, and a review waits for that', async () => {
@@ -658,6 +674,30 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
   ] as [string, Draft, string][])('%s', async (_, draft, code) => {
     expect(await refusedBy(w.tab(), draft)).toBe(code);
     expect(w.state.asked).toBe(code === 'next.bound_too_near' ? 1 : 0);
+  });
+});
+
+// Catches: a person's own largest slippage that holds for futures and is silently ignored for a coin, which then goes out at our service's far wider one.
+describe('their own largest slippage', () => {
+  it('holds a purchase and a sale of a coin, before the press and in what is sent', async () => {
+    const tab = w.tab();
+    const wide = await reviewed(tab, buying('0.002'));
+    w.state.slips = { open: '0.001', close: '0.002' };
+    const before = tab.coins.preview(buying('0.002'));
+    expect(before).toMatchObject({ worst: '50050', slip: { at: '0.001', own: true } });
+    const buys = await reviewed(tab, buying('0.002'));
+    expect(buys.preview).toMatchObject({ worst: '50050', slip: { at: '0.001', own: true } });
+    expect(Number(wide.preview.worst)).toBeGreaterThan(50_050);
+    expect(await tab.coins.send(buys)).toMatchObject({ result: 'accepted' });
+    expect(w.went.at(-1)).toMatchObject({ side: 'buy', limit: '50050' });
+    const sells = await reviewed(tab, selling('0.1'));
+    expect(sells.preview).toMatchObject({ slip: { at: '0.002', own: true } });
+    expect(Number(sells.preview.worst)).toBeGreaterThanOrEqual(Number(w.state.bid) * 0.998);
+  });
+  it('sends nothing where our service answers with a wider one', async () => {
+    w.state.slips = { open: '0.001', close: null };
+    w.state.old = true;
+    expect(await refusedBy(w.tab(), buying('0.002'))).toBe('next.bound_too_near');
   });
 });
 

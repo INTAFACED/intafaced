@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { parseOwnerIntegerEnv } from './owner-int-env.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
+import { DAY_RATES_SOURCES } from './market-facts/day-rates.js';
 
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
@@ -16,6 +17,10 @@ const schema = serviceEnvSchema
       TRADE_USER_VENUE_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
       TRADE_USER_VENUE_BUILDER_ADDRESS: z.string().default(''),
       TRADE_USER_VENUE_BUILDER_FEE_BPS: z.string().default(''),
+      TRADE_USER_VENUE_SALE_FEE_BPS: z.string().default(''),
+      TRADE_USER_VENUE_WAITING_FEE_BPS: z.string().default(''),
+      /** NO DEFAULT: our referral at the exchange. It belongs to an address that is no builder of ours: one that is both can't tell its two incomes apart. Blank: nobody is asked. */
+      TRADE_USER_VENUE_REFERRAL_CODE: z.string().default(''),
       /** J-derivatives-12 #5, NO DEFAULT: the verification level (`basic`, `full` or `institutional`) an account needs for the venue's perpetuals (src/venue/venue-eligibility.ts). Blank: the eligible list is empty with `trade.venue_eligibility_level_unset` named, and every new perpetual position refuses with it. */
       TRADE_USER_VENUE_ELIGIBILITY_LEVEL: z.string().default(''),
       /** J-agents-21 agent account, NO DEFAULT: the most any person's agent-account cap may be, a decimal in TRADE_AGENT_ACCOUNT_ASSET. Blank refuses every create `agents.account_ceiling_unset` (src/venue/agent-account.ts). */
@@ -99,6 +104,8 @@ const schema = serviceEnvSchema
       TRADE_STRATEGY_MAX_ORDER_NOTIONAL: z.string().default(''),
       /** Where our strategy lab answers. Blank: no run takes over a test, because nobody could say whether it stood real costs. */
       TRADE_LAB_URL: z.union([z.literal(''), z.string().url()]).default(''),
+      /** Where svc-follow says what a copy of a trader should hold. Blank: nobody can be followed by a run, and none begins. */
+      TRADE_FOLLOW_URL: z.union([z.literal(''), z.string().url()]).default(''),
       /** Where orders in a person's own wallet and payments between people are asked about when they stop everything. Blank: that service doesn't run beside this one. */
       TRADE_ONCHAIN_DESK_URL: z.union([z.literal(''), z.string().url()]).default(''),
       TRADE_PERSONAL_PAY_URL: z.union([z.literal(''), z.string().url()]).default(''),
@@ -118,6 +125,8 @@ const schema = serviceEnvSchema
       /** How far a stop's fired market exit and a reduce-only close on the person's own venue account may cross the market, in bps from the price it is judged on (venue/close-slippage.ts): the one home of the close tolerance.
        * NO DEFAULT trade.close_slippage_unset */
       TRADE_CLOSE_SLIPPAGE_BPS: z.string().default('').transform(parseOwnerIntegerEnv),
+      /** When this database was brought back from its backup; `host.mjs back` writes it. For 30 days after it an order is looked up at the exchange under its name before it goes out. */
+      TRADE_CAME_BACK_AT: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.coerce.date().optional()),
       /** The largest order the desk may send at once, without its review (instant placement), as a positive decimal in the market's quote asset (src/venue/user-venue-door.ts `assertInstantOrderCap`). A trader may set a lower one.
        * NO DEFAULT trade.instant_cap_unset */
       TRADE_INSTANT_ORDER_MAX_QUOTE: z.string().default(''),
@@ -165,6 +174,9 @@ const schema = serviceEnvSchema
 
       /** Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`, market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads CoinGecko's public API, which takes no key and no sign-up. */
       TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
+
+      /** Where the tax file reads what a dollar was worth in somebody's own currency on each day (`facts.dayRates`, market-facts/day-rates.ts). Blank refuses every read by name (`trade.day_rates_source_unset`); `ecb` reads the European Central Bank's public reference rates, which take no key and no sign-up. */
+      TRADE_DAY_RATES_SOURCE: z.enum(DAY_RATES_SOURCES).default(''),
 
       /** Quant live-deploy eligibility pin (R-quant / PX-S15).
        * NO DEFAULT */

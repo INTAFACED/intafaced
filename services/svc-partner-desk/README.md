@@ -55,10 +55,26 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
   them trade, and their keys are gone afterwards (`page/crew.js`, `test/e2e/practice.test.ts`). They join as what they are: each has a place of
   its own that a group fills once and for good, so the service refuses a second set, and they are marked in the list, beside every sum and in the
   file. They are no cover for anybody: today's rounded number still needs five real members who traded.
+- **Members can join and trade in INTAFACED's app instead.** With `PARTNER_DESK_APP_URL` a leader's link opens the app, and `HL_API_URL` has to be the
+  exchange that the app practises on: it answers in Hyperliquid's words from its own books. svc-trade tells this service who joined and which
+  orders carried the split (`src/domain/in-app.ts`, `test/e2e/in-app.test.ts`). A group belongs to the exchange it was made on.
 - It has a database of its own. A line `PARTNER_DESK_PRACTICE=` in `~/.intafaced/beta/rooms/desks.env` brings Hyperliquid's test network back,
   with everything that was done on it.
 
 `pnpm local --practice` shows it on this computer.
+
+## On the real servers
+
+`APP_ENV=prod` refuses (`production.switched_off`) unless `PARTNER_DESK_PRODUCTION=on`. Then:
+
+- **Members join and trade in INTAFACED's app alone.** `PARTNER_DESK_APP_URL` has to be its https address, and a leader's link opens it. This
+  service refuses to let anybody join, accept terms or place an order here (`member.only_in_the_app`), so no order leaves from it and no wallet
+  lives on its page. Leaders sign in and read their pay. Whoever is in a group can still leave here and end the fee.
+- **It still reads the test network and nothing else.** The switch opens no network. The real one waits for the lock that the founders open
+  (project-state#6129), and until then there is no real pay to show. `/ready` and the page name the network.
+- Practice refuses to start beside it.
+
+`test/e2e/production.test.ts` and `src/env.test.ts` hold this.
 
 ## Where things are
 
@@ -235,6 +251,7 @@ back. On desks whose page nobody opens it moved by at most 6½ minutes at a time
 | `PARTNER_DESK_BUILDER_ADDRESS`               | blank                   | INTAFACED's fee account. Blank refuses `owner.builder_unset`                                                                                                                                                                                                                                   |
 | `PARTNER_DESK_APP_FEE_TENTHS_BP`             | blank                   | The app fee in tenths of a basis point. The owner sets it. Blank refuses `owner.app_fee_unset`                                                                                                                                                                                                 |
 | `PARTNER_DESK_LEADER_SHARE_MAX`              | blank                   | The most of it that a leader may give out, in thousandths of a percent. The owner sets it. Early leaders get it after their time. Blank refuses `owner.leader_share_unset`                                                                                                                     |
+| `PARTNER_DESK_LEADER_SHARES`                 | nobody                  | Leaders with another part than that one, as `0x…=60000` with commas between them. It counts from a leader’s next terms on: what members said yes to stays                                                                                                                                      |
 | `PARTNER_DESK_EARLY_SHARE`                   | blank                   | The same for early leaders. The owner sets it. Blank refuses `owner.early_share_unset`                                                                                                                                                                                                         |
 | `PARTNER_DESK_EARLY_MOST`                    | blank                   | How many leaders can ever be early ones. The owner sets it. Blank refuses `owner.early_most_unset`                                                                                                                                                                                             |
 | `PARTNER_DESK_EARLY_DAYS`                    | blank                   | For how long, counted from such a leader's first desk. The owner sets it. Blank refuses `owner.early_days_unset`                                                                                                                                                                               |
@@ -243,6 +260,8 @@ back. On desks whose page nobody opens it moved by at most 6½ minutes at a time
 | `PARTNER_DESK_FRONT_DOOR`                    | blank                   | The address of the front door, or a range like `172.18.0.0/16`. Only from there `x-forwarded-for` says who asks. Blank: the header is ignored, and everybody behind a front door counts as one caller                                                                                          |
 | `PARTNER_DESK_OPEN_CALLS_PER_MINUTE`         | 300                     | How often one caller may ask for a sign-in, sign in or open an invitation, together. An IPv6 caller counts by their /64                                                                                                                                                                        |
 | `PUBLIC_ORIGIN`                              | `http://localhost:4030` | Written into the sign-in message                                                                                                                                                                                                                                                               |
+| `PARTNER_DESK_APP_URL`                       | blank                   | Where INTAFACED’s app is, when members join and trade there. A leader’s link opens it then, and this page has the leader’s side alone. Blank: members join and trade here                                                                                                                      |
+| `PARTNER_DESK_PRODUCTION`                    | blank                   | `on`: it may start with `APP_ENV=prod`, and members join and trade in the app alone. See "On the real servers"                                                                                                                                                                                 |
 | `HL_API_URL`                                 | the testnet             | Anything else refuses at the start, except a fake on `127.0.0.1` with `APP_ENV=test`                                                                                                                                                                                                           |
 | `ORDER_TTL_MS`                               | 60000                   | How long a prepared order can be signed and placed                                                                                                                                                                                                                                             |
 | `ORDER_GONE_MARGIN_MS`                       | 15000                   | How long after that the first look counts for "not placed"                                                                                                                                                                                                                                     |

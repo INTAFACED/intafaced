@@ -328,8 +328,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'b22ae2957bd87e4d993ae78ffd29b73108bae749538c0a497de688d776e895a6';
-const EXPECTED_INPUTS_SHA256 = '60d51f14318ffa1edb287a9bc1eaad267080362168059975cedba61ebaf274bb';
+const EXPECTED_CALLERS_SHA256 = 'd3b018793cda13627a715986630ea71134fc51bf1766b9f2d48861819fc0445d';
+const EXPECTED_INPUTS_SHA256 = '68e70fdb9d57c8fe2fb8277e231d6f9df3d2ae741365b08bd4937ebc5f386a32';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
@@ -337,14 +337,15 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   chainStatus: '102042f4a6e48e89eccc99152b252807562e23b624ba02f5149c2d2f93026b8e',
   'deployments.list': '7b42af32ec203e6b643388b616e5f44722e5f9868181671dbc9010692ede1901',
   'embeddedWallet.again': '1e213406dfbc0b2c7a39f37a385c5904a42b0f950bb16b055d22ac654aa7d183',
-  'embeddedWallet.backedUp': '25badbf348851f1a3db5ef475f6ad24bd0a79ec3720a33d896f15d7e52c3495b',
+  'embeddedWallet.backedUp': '3662a175e5d4e21e0a2634b651b5fb345404cc15b7ff134150574eb28847a987',
   'embeddedWallet.close': '7bdb1f9e5f259f4b6f73116a3e260e235a575f403c2b3ed2b0d76fedf04afe57',
   'embeddedWallet.create': 'e04e8f3f0ab8e7b18a6e8d824355a1a5af310559c37e6b12dfa0b57c74d7709d',
   'embeddedWallet.handedIn': 'fd3ec3f8d436245f64777b275957b3e195c5052e6bd78600bbdbf9d93f0cd538',
-  'embeddedWallet.maySign': 'eac90fc9cd19e64394f4c0cad0bad0cc9c1eb4a58dc77b49828e530c393bbafc',
+  'embeddedWallet.maySign': '9a8769d2ec2707b214dd5ee880216411303ccdd17bb9e3d8561babb12618b251',
   'embeddedWallet.open': '809e83be853edbd086d11f0294e151edfeee5c71852c553a739a6fe7217e7b60',
   'embeddedWallet.outcome': 'c7f8759f456bb761d992e928787ef36418897f5b157ae5ea22f4fda23430b74a',
   'embeddedWallet.read': '8d82b2602989ecbed1a1c54be0f3b10ac2dd795456bbcd6b22daf07fc94a6dc8',
+  'embeddedWallet.readAll': '8dab12d6ee2eaad2873f863a9a83ee8860fce2a9f3add59bd0f7a36a7fc9d76f',
   'embeddedWallet.send': 'ea0020579b480c42bbcee7045d560cd09b9d5e3b7276bf79ca40a429118ed407',
   'embeddedWallet.spend': '42b116a8766bbd3845707c9e8fc07ff3b8cd8feaf51587d8d4593bb3d801927d',
   'embeddedWallet.status': '5c0bd9c25cbdb82657ce8fcb366ed95f5507afe717565276d4971e2fd109f687',

@@ -1,6 +1,6 @@
 /**
- * A page of the manual beside what somebody is doing. It covers nothing they have to press and takes no key from them: the order they were writing stays as
- * it is, and they can go on with it while the page is open. On a phone it lies over the room, and the phone's own way back closes it.
+ * A page of the manual beside what somebody is doing. It covers nothing they have to press (a room names its form `--works`, manual.css) and takes no key from them: the order they were
+ * writing stays as it is, and they can go on with it while the page is open. On a phone it lies over the room, and the phone's own way back closes it.
  */
 import { useEffect, useRef, type JSX } from 'react';
 import type { Visit } from '../base/house.ts';
@@ -57,7 +57,7 @@ export default function Sheet({
   return (
     <aside
       ref={box}
-      className={`manual mn-sheet ${phone ? 'mn-phone' : `mn-${at.side}${desk ? ' mn-desk' : ''}`}`}
+      className={`manual mn-sheet ${phone ? 'mn-phone' : `mn-${at.side ?? 'free'}${desk ? ' mn-desk' : ''}`}`}
       aria-label="Manual"
       style={size === 1 ? undefined : { zoom: size }}
       onKeyDown={(e) => {

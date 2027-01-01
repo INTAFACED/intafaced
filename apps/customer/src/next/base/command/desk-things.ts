@@ -20,6 +20,9 @@ const THINGS: readonly RegExp[] = [
   /^(?:save|reset|load|lock|new|change|rename|share)(?: (?:my|the|this|an?))? (?:layout|desk|workspace|template|indicators?(?: as .+)?)$|^(?:my )?layouts?$/,
   /^(?:hotkeys?|(?:keyboard )?shortcuts?|key ?binds?|(?:bigger|smaller|larger) (?:text|font|letters)|(?:text|font) size)$/,
 ];
+/** A formula for the chart, which may be longer than any request. */
+const FORMULA =
+  /(?:^|[^a-z])(?:sma|ema|rma|wma|rsi|stdev|highest|lowest|change|atr|supertrend) ?\( ?(?:open|high|low|close|volume|hl2|hlc3|ohlc4|\d)/i;
 /** The trades they made elsewhere, read from a public address: a window of the desk, and a pane of Activity on the phone. */
 export const asksRealTrades = (text: string): boolean =>
   /^(?:(?:show|see|open|read|find)(?: me)? )?(?:(?:all )?(?:of )?my )?(?:real|past) trades$|^what did i really (?:make|lose|earn)$|^import my (?:real )?trades$|^connect my (?:real )?address$/i.test(
@@ -31,5 +34,5 @@ export function onDesk(text: string): boolean {
     .toLowerCase()
     .replace(/[?!.]+$/, '')
     .replace(/\s+/g, ' ');
-  return t.length < 61 && THINGS.some((re) => re.test(t));
+  return FORMULA.test(text) || (t.length < 61 && THINGS.some((re) => re.test(t)));
 }

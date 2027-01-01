@@ -27,6 +27,21 @@ Opt-in: `docker compose -f docker-compose.apps.yml -f docker-compose.outreach.ym
 - Approved contact `mailto:privacy@intafaced.com`; approved notice: "Inactive enquiries become due for deletion six calendar months after our last meaningful contact. We review ongoing discussions separately. Outreach backups expire within 30 days, and deletion records are applied before restored contacts become available."
 - The `intafaced.com` apex website stays; questionnaire and admin are separate surfaces.
 
+## A real host
+
+One machine with 8 GB of memory or more and 25 GB free, Ubuntu or Debian, Intel/AMD or ARM, ports 80 and 443 open, and the site's name pointing at it.
+
+1. Fill in a copy of `tooling/host/owner.env.example` on the machine. Blank means not decided: what needs it stays closed.
+2. `curl -fsSLO https://raw.githubusercontent.com/INTAFACED/intafaced/main/tooling/host/begin.sh`, then `sudo sh begin.sh owner.env` makes production, and `sudo sh begin.sh owner.env copy` its twin for testing on another machine, which refuses every real network.
+3. Each founder keeps the block in `/opt/intafaced/.env.d/recovery-sheet.txt`. With it, an empty machine becomes the lost one: `sudo sh begin.sh sheet.txt back`, or back to a minute with `--to "2027-01-01 12:30"` (UTC). The lost one has to stay off.
+
+Everything after that is `node tooling/host/host.mjs` in `/opt/intafaced`; without a word behind it, it lists what it can do: open and shut the door, name the founders and the second person for the alarm, stop new orders, put in a new version, look.
+
+- **Nothing but the front listens to the world** (80 and 443). The database takes only encrypted connections, each role with its own password, and every service signs with its own key.
+- **The backup** goes to the storage named in the owner's file, sealed: every change within a minute, a whole one each night. So do the settings, at every change.
+- **The alarm** (`tooling/alarm/watch.mjs`) sends its push straight to the phones of the two founders who have notifications on, and after ten minutes without an answer to the second person too. Production itself pushes to no phone until its owner's file says `PUSH=on`; until then the copy rings for it, so name the founders there too and turn on notifications at its address. The copy watches production from outside and rings when the whole machine is gone: put the two `WATCH_OTHER_` lines of production's recovery sheet into the copy's file.
+- `Launch rehearsal` on GitHub (by hand) plays all of it on empty machines: `gh workflow run launch-rehearsal.yml`.
+
 ## Traps
 
 - Postgres publishes on 5433, Redis on 6380 (`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`); besides `web` and `admin`, only `svc-edge` (4000) and `svc-ws` (4014) answer on localhost. Changing an app port means changing the matching `*_URL` in the same edit.

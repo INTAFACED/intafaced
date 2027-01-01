@@ -41,9 +41,9 @@ const buy = (over: Partial<Extract<Draft, { do: 'open' }>> = {}): Draft => ({
   targets: HALVES,
   ...over,
 });
-const world = () => {
+const world = (over: Partial<ReturnType<typeof exchange>['state']> = {}) => {
   const x = exchange();
-  x.state.severalTargets = true;
+  Object.assign(x.state, { severalTargets: true, ...over });
   const targets = () =>
     x
       .resting(BTC)
@@ -389,5 +389,85 @@ describe('the parts', () => {
     const back = ['1', '1', '1'].map((part, i) => ({ at: String(i + 1), share: shareOf(part, '3') }));
     expect(sharesWrong(aimsOf({ target: 'none', targets: back, side: 'long' }), true)).toBeNull();
     expect(partsOf(back, '3', '0.00001')).toEqual(['1', '1', '1']);
+  });
+});
+
+// Hyperliquid: an entry takes one stop and one target, both for all of it, and the stop goes with that target (its test network, 1 Jan 2027).
+describe('several targets where the exchange takes one with an entry', () => {
+  const stops = (x: ReturnType<typeof exchange>) =>
+    x
+      .resting(BTC)
+      .filter((o) => o.trigger?.role === 'stop_loss')
+      .map((o) => [o.trigger?.price, o.amount]);
+
+  it('goes out as one entry for each target, and the rest keeps its stop when the first one fills', async () => {
+    const { x, tab, targets } = world({ byPart: true });
+    const made = await reviewed(tab, buy());
+    expect(made.words).toContain('Buy 0.4 BTC at market');
+    expect(made.words).toContain('The exchange gets 2 orders, each with its own stop loss and target, and holds them all.');
+    expect(made.preview).toMatchObject({ size: '0.4', exits: { stop: '48000', target: '55000' } });
+    const answer = await press(tab, buy());
+    expect(answer).toMatchObject({ result: 'accepted', filled: '0.4', protected: true });
+    expect(answer.result === 'accepted' && answer.parts?.map((one) => one.words)).toEqual([
+      'Order 1 of 2 (buy 0.2 BTC, target 55,000) was placed. 0.2 of it filled at once.',
+      'Order 2 of 2 (buy 0.2 BTC, target 60,000) was placed. 0.2 of it filled at once.',
+    ]);
+    expect(targets()).toEqual([
+      ['55000', '0.2'],
+      ['60000', '0.2'],
+    ]);
+    x.priceTo(BTC, '55000');
+    expect([x.held(BTC), stops(x), targets()]).toEqual(['0.2', [['48000', '0.2']], [['60000', '0.2']]]);
+    x.priceTo(BTC, '48000');
+    expect([x.held(BTC), x.resting(BTC)]).toEqual(['0', []]);
+  });
+
+  it('gives what has no target a stop as well, and waits whole at a limit', async () => {
+    const { x, tab, targets } = world({ byPart: true });
+    const some = [
+      { at: '55000', share: '0.25' },
+      { at: '60000', share: '0.5' },
+    ];
+    await press(tab, buy({ kind: 'limit', price: '49000', targets: some }));
+    expect(x.held(BTC)).toBe('0');
+    x.priceTo(BTC, '49000');
+    expect([x.held(BTC), targets()]).toEqual([
+      '0.4',
+      [
+        ['55000', '0.1'],
+        ['60000', '0.2'],
+      ],
+    ]);
+    expect(stops(x)).toEqual([
+      ['48000', '0.1'],
+      ['48000', '0.2'],
+      ['48000', '0.1'],
+    ]);
+  });
+
+  it('says which target is too small for an order of its own, and what stays undone when one is refused', async () => {
+    const { x, tab } = world({ byPart: true });
+    const tiny = await tab.review(
+      buy({
+        size: { in: 'base', amount: '0.001' },
+        targets: [
+          { at: '55000', share: '0.5' },
+          { at: '60000', share: '0.25' },
+        ],
+      }),
+    );
+    expect(tiny).toMatchObject({ refused: 'next.target_too_small' });
+    const made = await reviewed(tab, buy());
+    let n = 0;
+    x.state.onTheWay = () => {
+      n += 1;
+      if (n === 2) x.faults.set(BTC, 'orders');
+    };
+    let answer: Outcome | null = null;
+    void tab.send(made).then((one) => (answer = one));
+    while (!answer) await vi.advanceTimersByTimeAsync(100);
+    expect(answer).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });
+    expect(JSON.stringify(answer)).toContain("Order 2 of 2 (buy 0.2 BTC, target 60,000) wasn't placed.");
+    expect([x.held(BTC), stops(x)]).toEqual(['0.2', [['48000', '0.2']]]);
   });
 });

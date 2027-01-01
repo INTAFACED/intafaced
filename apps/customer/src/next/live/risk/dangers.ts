@@ -26,6 +26,7 @@ import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
 import { owedTo } from '../../base/owed-to';
+import { clearOfEnd } from '../../base/cover';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
 import { stopNoun } from '../../base/stop-words';
@@ -52,6 +53,8 @@ export interface Around {
   readonly silent: (market: MarketId) => boolean;
   readonly funding: (market: MarketId) => Quote['funding'];
   readonly now: Time;
+  /** Read from an address alone, where the stops that our server holds never show. Then the title speaks of the exchange's list, which is read. */
+  readonly addressOnly?: true;
 }
 interface Ranked extends Danger {
   readonly rank: number;
@@ -97,13 +100,22 @@ export function shield({ account, equity }: Pick<Around, 'account' | 'equity'>, 
   return wrong ? null : { do: 'protect', market: one.symbol, stop: at, target: 'keep' };
 }
 
-/** What makes a trade safe: the stop it has already, for all of it, where that covers a part and stands at one price. Otherwise a new one is offered. */
+/**
+ * What makes a trade safe: the stop it has already, for all of it, where that covers a part and stands at one price. One that the liquidation comes before moves
+ * only as far as it must, because how much room the trade gets is the person's own plan. Otherwise a new one is offered.
+ */
 function mend(
   around: Pick<Around, 'account' | 'equity' | 'fills'>,
   one: VenuePosition,
   cover: Cover = coverOf(one, around.account, around.fills),
 ): Draft | null {
   const { kind, not, price } = cover;
+  const market = marketOf(around.account, one.symbol);
+  if (not?.worth === 'late' && market && one.markPrice) {
+    const liquidation = one.liquidationPrice.known ? one.liquidationPrice.value : null;
+    const stop = clearOfEnd({ side: one.side, liquidation, mark: one.markPrice }, (near) => priceStepOf(market, near));
+    if (stop !== null) return { do: 'protect', market: one.symbol, stop, target: 'keep' };
+  }
   const stops = exitsOf(one, around.account).filter(({ by }) => by === 'stop');
   return kind === 'part' && not === null && price !== null && stops.every((x) => compare(dec(x.price) ?? ZERO, dec(price) ?? ZERO) === 0)
     ? { do: 'protect', market: one.symbol, stop: price, target: 'keep' }
@@ -140,7 +152,7 @@ const SHORT: Record<NonNullable<Cover['not']>['worth'], (name: string, guard: st
 };
 /** Why a stop that is there doesn't protect. */
 const WHY: Record<NonNullable<Cover['not']>['worth'], (name: string, at: string, guard: string) => string> = {
-  late: (name, at, guard) => `Your ${name} ${guard} at ${at} comes after the liquidation`,
+  late: (name, at, guard) => `Your ${name} ${guard} at ${at} doesn’t clear the liquidation`,
   limit: (name, at, guard) => `Your ${name} ${guard} at ${at} is a limit order, so a fast move can jump over it`,
   server: (name, at, guard) => `Your ${name} ${guard} at ${at} waits on our server and not at the exchange`,
   unsure: (name, at, guard) => `Nobody can tell whether your ${name} ${guard} at ${at} comes before the liquidation`,
@@ -231,7 +243,9 @@ function ranked(around: Around): Ranked[] {
             ? SHORT[cover.not.worth](name, guard)
             : covered > ZERO
               ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no ${guard}`
-              : `${name} has no ${guard}`,
+              : cover.kind === 'unread' && !around.addressOnly
+                ? `${name}: not every ${guard} is read yet`
+                : `${name} has no ${guard}`,
         when: toEnd === null ? goes(move) : `at worst, ${goes(move)}`,
         ...moved(against(one, move > ZERO ? move : ZERO)),
         fix: fired ? null : fix,
@@ -459,7 +473,9 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   const open = covers.filter(({ cover }) => cover.kind !== 'whole').sort((a, b) => (worth(a.one) > worth(b.one) ? -1 : 1));
   const fired = open.filter((one) => one.fired);
   const part = open.filter(({ cover, fired }) => !fired && cover.kind === 'part');
-  const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part');
+  // Until the stops that our server holds are read too, nobody can say that there is none.
+  const unread = open.filter(({ cover, fired }) => !fired && cover.kind === 'unread');
+  const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part' && cover.kind !== 'unread');
   const noneWord = 'stop loss';
   const there = [
     stops && `${stops} ${stops === 1 ? 'stop loss' : 'stop losses'}`,
@@ -474,6 +490,7 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
     none.length > 0
       ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no ${noneWord} you can count on.`
       : '',
+    unread.length > 0 ? `Not every stop loss on ${joined(unread.map(({ one }) => coinOf(one.symbol)))} is read yet.` : '',
     ...part.map(
       ({ one, cover }) =>
         `The ${stopNoun(one.side)} on ${coinOf(one.symbol)} covers only ${num(dec(cover.covers) ?? ZERO)} of ${num(dec(one.size) ?? ZERO)}.`,

@@ -5,6 +5,7 @@
  */
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { HOLD, useHold } from '../../base/use-hold.ts';
+import { useSpeech } from '../../speech/speech.ts';
 import { useOn } from '../columns/kept.ts';
 
 export function Hold({
@@ -63,7 +64,8 @@ export function Hold({
     const t = setTimeout(() => ask(false), 2400);
     return () => clearTimeout(t);
   });
-  const words = off && asked && why ? why : short && !off ? 'Keep holding until it is full' : children;
+  const { say } = useSpeech(),
+    words = off && asked && why ? why : short && !off ? say('Keep holding until it is full') : children;
   return (
     <button
       ref={el}

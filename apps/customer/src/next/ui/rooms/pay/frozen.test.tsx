@@ -10,6 +10,7 @@ import type { PayItem, PayNow } from '../../../plug/pay.ts';
 import type { Standing } from '../../../plug/person.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { useAllLeaves, useLeaves } from '../../columns/leaves.ts';
+import { Flowing } from './flowing.tsx';
 import { GoesOut, useDue } from './next.tsx';
 import { OpenOnes } from './open.tsx';
 import { Can, CanSend } from './parts.tsx';
@@ -126,6 +127,13 @@ it('leads with what can go now while it is open, and names under it what there i
   expect(open).toContain('$417.51 in Spending · $564.00 in your wallet.');
   expect(await says('open', <CanSend />)).toContain('$100.00');
   expect(await says('open', <Leaves />)).toBe('Can move between your own places: 7008.69. Can move now: 564. true');
+});
+// Catches: "You can send now $100.00" over "$534.00 left after this.", which counted from the whole wallet.
+it('counts what is left after a payment from the figure above it', async () => {
+  const flow = { n: 0, asked: {} as ComponentProps<typeof Flowing>['flow']['asked'], over: null };
+  const paying = (leaves: string) => <Flowing flow={flow} set={vi.fn()} end={vi.fn()} take={vi.fn()} leaves={leaves} />;
+  expect(await says('open', paying('30'))).toMatch(/^You can send now\$100\.00\$70\.00 left after this\./);
+  expect(await says('open', paying('101'))).not.toContain('left after this');
 });
 
 const weekly = partial<PayItem>({

@@ -6,12 +6,13 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { cleaned, feltEvent, feltFile, keepAsked, stepsOf } from './beta-felt.mjs';
+import { signedJwt, testLogin } from './beta-login.test-util.mjs';
 import { FELT_PATH, frontApp, TOLD, WATCH_SCRIPT } from './beta-front.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 
 process.env.TMPDIR = ownTemp();
 const own = () => fs.mkdtempSync(path.join(os.tmpdir(), 'beta-felt-'));
-const jwt = (email) => `CF_Authorization=h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s`;
+const jwt = (email) => `CF_Authorization=${signedJwt({ email })}`;
 
 // Catches: a login, a card, a payment link, an address or a wallet's words written down.
 test('what may never be written down is taken out, and an ordinary sentence stays as it was said', () => {
@@ -190,7 +191,7 @@ test('the page hands it to the front, which puts it into the quiet inbox, once, 
   const dir = own();
   let told = () => {};
   const reached = new Promise((resolve) => (told = resolve));
-  const front = frontApp({ dir, onTold: () => told(true), rewindEnabled: false });
+  const front = frontApp({ ...testLogin, dir, onTold: () => told(true), rewindEnabled: false });
   await new Promise((r) => front.listen(0, '127.0.0.1', r));
   const { port } = front.address();
   try {

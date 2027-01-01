@@ -47,7 +47,7 @@ fn pays(k: &Kit, name: &str, minor: &str, debit: &str) -> String {
     let _unsure = pay(k, HOLDER, &shop, &bill);
     id
 }
-fn waited(k: &Kit, id: &str) {
+pub fn waited(k: &Kit, id: &str) {
     k.db.client()
         .execute(
             "UPDATE bank.bank_orders SET due_ms=due_ms-21000 WHERE id=$1::text::uuid",
@@ -218,6 +218,18 @@ fn who_paid_another_way_has_their_dollars_back_whatever_became_of_it() {
     for _ in 0..2 {
         assert_eq!(text(&elsewhere(&k, &went), "backCents"), "270");
         assert_eq!(has(&k, HOLDER), "40");
+    }
+
+    // The shop gave nothing back, and their list doesn't say that it did.
+    let said = call(&k, HOLDER, CUSTOMER, "spending.list", &Json::Null).ok();
+    let rows = match said.get("rows") {
+        Some(Json::Array(rows)) => rows.as_slice(),
+        _ => &[],
+    };
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        let told = ["kind", "stage", "undone"].map(|key| text(row, key));
+        assert_eq!(told, ["shop", "returned", "elsewhere"]);
     }
 
     // It never reached the shop: called off there, so it can't arrive later either.

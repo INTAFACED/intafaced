@@ -9,7 +9,7 @@ use crate::errors::{self, Failure};
 use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
-pub const NAMES: [&str; 18] = [
+pub const NAMES: [&str; 20] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "chargeEarn",
@@ -28,6 +28,8 @@ pub const NAMES: [&str; 18] = [
     "feeShareOwe",
     "merchantFeeEarn",
     "partnerFeeEarn",
+    "partnerShareEarn",
+    "partnerShareReturn",
 ];
 
 const ACADEMY: &str = "academy";
@@ -234,6 +236,7 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "rewardReclaim" => return reward_reclaim(input),
         "builderFeeEarn" | "builderFeeReceive" => return builder_fee(named, input),
         "ownFundsMove" => return own_funds_move(input),
+        "partnerShareEarn" | "partnerShareReturn" => return partner_share(named, input),
         _ => {}
     }
     let amount = parse_amount(text("amount"))?;
@@ -710,6 +713,56 @@ fn partner_fee_earn(input: &Json) -> Result<Request, Failure> {
                 fee,
             ),
         ],
+    })
+}
+
+fn partner_share(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let partner_id = field(input, "partnerId");
+    let module = field(input, "module");
+    let payment_id = field(input, "paymentId");
+    let asset_id = field(input, "assetId");
+    require_positive("our part", amount)?;
+    let back = named == "partnerShareReturn";
+    let (done, number) = if back {
+        ("returned", field(input, "refundId"))
+    } else {
+        ("earned", payment_id)
+    };
+    let owed = |direction| {
+        leg(
+            available(
+                "treasury",
+                &format!("partner-fee-receivable:{partner_id}"),
+                asset_id,
+            ),
+            direction,
+            amount,
+        )
+    };
+    let mut meta = vec![
+        ("partnerId".to_owned(), Json::str(partner_id)),
+        ("paymentId".to_owned(), Json::str(payment_id)),
+    ];
+    if back {
+        meta.push(("refundId".to_owned(), Json::str(number)));
+    }
+    Ok(Request {
+        idempotency_key: require_key(format!("partner-share:{done}:{partner_id}:{number}"))?,
+        module: module.to_owned(),
+        reason: format!("partner_share.{done}"),
+        meta,
+        entries: if back {
+            vec![
+                owed("debit"),
+                house_fees(module, asset_id, "credit", amount),
+            ]
+        } else {
+            vec![
+                house_fees(module, asset_id, "debit", amount),
+                owed("credit"),
+            ]
+        },
     })
 }
 

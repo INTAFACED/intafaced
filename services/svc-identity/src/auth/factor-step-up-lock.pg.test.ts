@@ -260,6 +260,50 @@ if (!available) {
     expect(await stateOf(userId)).toEqual({ totp: false, credIds: [credentialId] });
   });
 
+  // Catches: somebody with a passkey who signed in with their password told to "sign in yourself" (#22114), or a password changed without a proof of their own, for this change, used once.
+  it('changes the password of a sign-in without a second step only with a fresh proof for exactly that', async () => {
+    const { userId, key } = await accountWithPasskey();
+    const c = await sessionCtx(userId, false);
+    const { id } = callersFor(c);
+    const old = 'correct horse battery staple';
+    const change = (ask: string, stepUpApprovalId?: string, currentPassword = old, newPassword = 'another long passphrase entirely') =>
+      id.auth.changePassword({ currentPassword, newPassword, ...(stepUpApprovalId ? { clientRequestId: ask, stepUpApprovalId } : {}) });
+    const mint = (who: Context, with_: ReturnType<typeof softAuthenticator>, ask: string) =>
+      mintWithPasskey(who, with_, 'identity.step_up.password_change_with_second_factor', 'account.password.change', ask, {
+        clientRequestId: ask,
+      });
+    const hash = async () => (await db.sql<Array<{ password_hash: string }>>`SELECT password_hash FROM users WHERE id = ${userId}`)[0];
+    const before = await hash();
+    const ask = randomUUID();
+
+    await expect(change(ask)).rejects.toMatchObject(precondition('identity.step_up_required'));
+    await expect(change(ask, undefined, 'not the password')).rejects.toMatchObject(precondition('identity.step_up_required'));
+
+    const forAnother = await mintWithPasskey(c, key, 'identity.step_up.totp_add', 'account.totp.add', ask, { clientRequestId: ask });
+    await expect(change(ask, forAnother)).rejects.toMatchObject(precondition('identity.step_up_target'));
+    const other = await accountWithPasskey();
+    const theirs = await mint(await sessionCtx(other.userId, false), other.key, ask);
+    await expect(change(ask, theirs)).rejects.toMatchObject(precondition('identity.step_up_not_yours'));
+    const elsewhere = await mint(await sessionCtx(userId, false), key, ask);
+    await expect(change(ask, elsewhere)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(await hash()).toEqual(before);
+
+    const mine = await mint(c, key, ask);
+    await expect(change(randomUUID(), mine)).rejects.toMatchObject(precondition('identity.step_up_target'));
+    await expect(change(ask, mine, 'not the password')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      cause: { code: 'auth.invalid_credentials' },
+    });
+    expect(await hash()).toEqual(before);
+    await expect(change(ask, mine)).resolves.toEqual({ ok: true });
+    const after = await hash();
+    expect(after).not.toEqual(before);
+    await expect(change(ask, mine, 'another long passphrase entirely', 'a third long passphrase entirely')).rejects.toMatchObject(
+      precondition('identity.step_up_used'),
+    );
+    expect(await hash()).toEqual(after);
+  });
+
   // Catches: a thief on a signed-in device changing the password under a security lock, opening it without a fresh second step or before its wait, or moving its end; only a browser walk that no longer runs checked it.
   it('a security lock stops a password change; opening it takes a fresh step-up and the whole wait, and locking again withdraws that', async () => {
     const { userId, key } = await accountWithPasskey();
