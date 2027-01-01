@@ -323,7 +323,7 @@ export function deedOf(
     case 'stop trading for me':
       return one(
         id === 'stops'
-          ? 'Take back the permission for stop loss and targets'
+          ? 'Take back the permission for stop losses and take profits'
           : id === 'app'
             ? 'Take this device’s permission back'
             : id.startsWith('0x')

@@ -2703,7 +2703,7 @@ function EditOrder({ r }: { r: Order }) {
     <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>
       {r.waitsFor && <p className="warn">This exit waits for an entry fill.</p>}
       {r.stop && <Pair name="Attached stop">{price(r.stop)}</Pair>}
-      {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}
+      {r.target && <Pair name="Attached take profit">{price(r.target)}</Pair>}
       {r.kind === 'limit' && valid(size) && cmp(size, r.size) > 0 && <p className="warn">Use a new order to increase size.</p>}
       {trail && r.role !== 'entry' ? (
         <TrailField m={m} side={side} trail={trail} at={follows.at} away={follows.away} countIn={follows.countIn} />

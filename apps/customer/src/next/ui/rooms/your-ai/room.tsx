@@ -271,7 +271,7 @@ const ASKS = [
 export const Tell = ({ paying, on, runs }: { paying: boolean; on: boolean; runs: boolean }): JSX.Element | null =>
   on ? (
     <div className="ai-tell">
-      <h2>{paying ? 'It wrote a payment down. What else could it do?' : 'It’s connected. Now tell it what you want'}</h2>
+      <h2>{paying ? 'Payment drafted. What else can it do?' : 'Connected. Ask it for a draft'}</h2>
       <ul>
         {ASKS.map((words) => (
           <li key={words}>

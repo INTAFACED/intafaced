@@ -403,8 +403,6 @@ export default {
   'Orders are sent in sequence. If one is rejected or unconfirmed, the rest aren’t sent.':
     'Las órdenes se envían en secuencia. Si una se rechaza o no se confirma, las demás no se envían.',
   'A coin you own has no margin.': 'Una moneda que es tuya no tiene margen.',
-  'Your {coin} {side} shares the margin of your whole account, so all your free money holds it already.':
-    'Tu {coin} {side} comparte el margen de toda tu cuenta, así que todo tu dinero libre ya la sostiene.',
   "What this trade holds can't be read right now.": 'Ahora no se puede leer qué sostiene esta operación.',
   'Reading what this trade holds.': 'Leyendo qué sostiene esta operación.',
   '{coin} only lets you cancel orders right now.': 'Ahora {coin} solo te deja cancelar órdenes.',

@@ -43,7 +43,7 @@ export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
   useLive(plug.nextDoor ?? NOT_YET);
   return (
     <div className="ai-example">
-      <Chips of={COINS} on={coin} set={(next) => look(next)} label="The coin it is about" />
+      <Chips of={COINS} on={coin} set={(next) => look(next)} label="Market" />
       <div className="ai-tell">
         <ul>
           <li>
@@ -59,9 +59,7 @@ export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
       </div>
       <Rule idea={idea} />
       <Days idea={idea} until={until} />
-      <p className="rk-note">
-        One example. Whether it would have paid is what the Lab finds out, after every cost. It says which days it uses before you say yes.
-      </p>
+      <p className="rk-note">Example only. A Lab backtest shows the result after costs. You see the test period before you confirm.</p>
       {leave && labRuns(plug) ? (
         <button
           type="button"

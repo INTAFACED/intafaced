@@ -139,7 +139,7 @@ it('each target says by itself whether it is set, in its row and on its line', (
   const one = opened([guard('a', '55000', '1')]);
   expect(lines(one.box)).toContain('55000 Take profit');
   more(one.box);
-  expect(lines(one.box)).toEqual(expect.arrayContaining(['55000 New target, not set yet', '60000 New target, not set yet']));
+  expect(lines(one.box)).toEqual(expect.arrayContaining(['55000 New take profit, not set yet', '60000 New take profit, not set yet']));
   expect(one.box.querySelectorAll('li')).toHaveLength(3);
   expect(names(one.box)).toEqual(['Take profit 1, a price, not set yet', 'Take profit 2, a price, not set yet']);
   one.shut();
@@ -152,7 +152,7 @@ it('each target says by itself whether it is set, in its row and on its line', (
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(second, '61000');
     second.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  expect(lines(two.box)).toEqual(expect.arrayContaining(['55000 Take profit', '61000 New target, not set yet']));
+  expect(lines(two.box)).toEqual(expect.arrayContaining(['55000 Take profit', '61000 New take profit, not set yet']));
   expect(names(two.box)).toEqual(['Take profit 1, a price', 'Take profit 2, a price, not set yet']);
   two.shut();
 });

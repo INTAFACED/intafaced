@@ -178,7 +178,7 @@ export function waitingFor(plug: Plug, timed = false) {
           ? known(plug.money?.moves.read())?.some((m) => m.unread)
             ? 'Reading upcoming activity…'
             : 'No scheduled activity or pending price triggers.'
-          : `No stop loss, target, order or alert waits for a price.`;
+          : `No stop loss, take profit, order or alert waits for a price.`;
   return { what: 'Upcoming activity', of, none };
 }
 

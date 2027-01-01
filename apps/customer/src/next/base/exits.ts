@@ -181,7 +181,7 @@ const NAME = { stop: 'Stop', target: 'Take profit' } as const;
 /** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
 export const notSet = (what: End, moves = false, side?: ExitSide | null): string => {
   if (what === 'stop' && side) return `${moves ? `New ${stopNoun(side)}` : stopCap(side)}, not set yet`;
-  return `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+  return `${moves ? `New ${what === 'target' ? 'take profit' : 'stop'}` : NAME[what]}, not set yet`;
 };
 /** Over the field for its price. `mark`: the exchange fires it by the mark price, not by the last trade. For a coin our own service watches the price. */
 export const endLabel = (what: End, long: boolean, mark: boolean): string => {

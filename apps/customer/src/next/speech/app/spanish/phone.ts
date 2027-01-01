@@ -164,8 +164,6 @@ export default {
   'Add margin': 'Añadir margen',
   'Take out': 'Sacar',
   'Its margin': 'Su margen',
-  'This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its liquidation away.':
-    'Esta operación comparte el margen de toda tu cuenta, así que todo tu dinero libre ya la respalda. Más dinero en la cuenta aleja su liquidación.',
   'Take margin out': 'Retirar margen',
   'Put into this trade': 'Poner en esta operación',
   'Take out of this trade': 'Sacar de esta operación',
