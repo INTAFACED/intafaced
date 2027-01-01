@@ -1,11 +1,9 @@
 const p = await open('phone');
 const h = await p.holdBack('savings/v1/overview', { fail: 503 });
 await p.page.reload(); await p.page.waitForTimeout(9000);
-await p.page.getByRole('button', { name: 'Home', exact: true }).first().click(); await p.page.waitForTimeout(4000);
-await p.snap('ph-nosav-home');
-let s=(await p.page.locator('body').innerText()).replace(/\n+/g,' | '); const a='HOME '+s.slice(0,300);
-await p.page.getByRole('button', { name: 'Money', exact: true }).first().click(); await p.page.waitForTimeout(4000); await p.snap('ph-nosav-money');
-s=(await p.page.locator('body').innerText()).replace(/\n+/g,' | '); const b='MONEY '+s.slice(0,700);
-const press = JSON.stringify(await kit.pressable(p.page)).slice(0,1500);
+await p.go('/money'); await p.page.waitForTimeout(4000); await p.snap('ph-nosav-money');
+let s=(await p.page.locator('body').innerText()).replace(/\n+/g,' | '); const b='MONEY '+s.slice(0,600);
+await p.go('/'); await p.page.waitForTimeout(3000); await p.snap('ph-nosav-home');
+s=(await p.page.locator('body').innerText()).replace(/\n+/g,' | '); const a='HOME '+s.slice(0,250);
 await h.letGo();
-return a+'\n'+b+'\n'+press;
+return a+'\n'+b;
