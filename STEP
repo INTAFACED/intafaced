@@ -1,5 +1,23 @@
-const p = mm.t.page, a = mm.t;
-await a.go('/home'); await a.go('/money'); await kit.wait(1000);
-print('back:', await Promise.race([a.back().then((x) => 'done ' + x, (e) => 'failed: ' + kit.why(e)), kit.wait(30000).then(() => 'still waits')]));
-print((await mm.side()).slice(0, 500)); await a.snap('w7-back'); print('MetaMask:', String(await mm.asks()).slice(0, 300)); print('sent:', mm.sent.splice(0));
-print('top:', (await mm.text()).match(/You can spend.{0,330}/)?.[0]);
+await t.long('BTC', 1000);
+const h = null;
+const t0 = Date.now();
+page.on('response', async (r) => {
+  const a = new URL(r.url());
+  const names = a.pathname.endsWith('/together') ? a.searchParams.getAll('ask') : [a.pathname];
+  if (!names.some((n) => /fee-tier|markets(\?|$)/.test(n))) return;
+  let n = '';
+  try { const j = await r.json(); n = JSON.stringify((j.answers ?? [j]).map((x, i) => /fee-tier/.test(names[i]) ? JSON.stringify(x).slice(0, 300) : x === null ? null : 'ok')); } catch {}
+  print((Date.now() - t0) + ' ms ' + r.status() + ' ' + names.filter((x) => /fee-tier|markets/.test(x)).map((x) => x.split('?')[0]).join(',') + ' ' + n.slice(0, 500));
+});
+await page.goto(new URL('/', page.url()).href);
+let last = '';
+const look = async () => {
+  const text = await page.evaluate(() => document.body.innerText);
+  const hit = text.split('\n').filter((l) => /a market I know|stop loss stays|can’t tell|You can go|couldn’t read|haven’t seen|leave it alone|Not yet|Before you leave/i.test(l)).join(' | ');
+  if (hit !== last) { last = hit; print((Date.now() - t0) + ' ms LINE: ' + hit); }
+};
+for (let i = 0; i < 100; i++) { await look(); await page.waitForTimeout(200); }
+await t.both('/', 'plain-before');
+if (h) print(await h.letGo());
+for (let i = 0; i < 125; i++) { await look(); await page.waitForTimeout(200); }
+await t.both('/', 'plain-after');
