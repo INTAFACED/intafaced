@@ -206,7 +206,7 @@ function Fresh({ at, enter, turn, brings, link }: AtName & { brings: boolean; li
         <li>
           <Icon of="person" />
           <b>About you</b>
-          <span>If prompted, enter your name, birth date, nationality, residence and US person status. Choose a password.</span>
+          <span>If asked, enter your personal details and choose a password.</span>
         </li>
         <li>
           <Icon of="wallet" />

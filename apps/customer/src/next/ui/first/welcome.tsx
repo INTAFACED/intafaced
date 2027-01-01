@@ -101,8 +101,8 @@ export function Welcome({
           <p className={said ? 'ft-said' : undefined}>
             {said ||
               (beside === undefined
-                ? 'Copy positions, holdings and orders. Your Hyperliquid account stays unchanged.'
-                : 'Enter a public Hyperliquid address to see positions, orders and holdings. No sign-in required.')}
+                ? 'Copy positions, holdings and orders. Access to Hyperliquid is read-only.'
+                : 'View positions, orders and holdings with a public Hyperliquid address. Read-only. No sign-in required.')}
           </p>
         </div>
         <form
@@ -211,7 +211,7 @@ export function Welcome({
               void copy.read({ address: one.address });
             }}
           >
-            View {one.name}
+            Read {one.name}
           </button>
         ))}
       </div>
@@ -238,7 +238,7 @@ export function Balance({ children }: { children?: ReactNode }) {
           </button>
         </div>
       ) : (
-        <small>Simulated funds. Trade at market prices. Withdrawals are unavailable.</small>
+        <small>We provide simulated funds for trading at market prices. You can’t withdraw them.</small>
       )}
     </div>
   );

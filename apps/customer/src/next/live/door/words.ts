@@ -1,7 +1,7 @@
 /** What the door says to a refusal. */
 import { clockTime, dayIn, monthLong, weekdayLong } from '../../base/shared.ts';
 import type { Answer } from '../../plug/person';
-import { mayHaveHappened, refused, wordsOf, type Failed } from '../you/parts';
+import { mayHaveHappened, SIGN_IN_COPY, refused, wordsOf, type Failed } from '../you/parts';
 
 /** The same for a name nobody has, a wrong password and a passkey of somebody else: the door never says whether an address has an account. */
 const NO_MATCH = 'That didn’t match. Try again or request an email code.';
@@ -42,8 +42,8 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.signup_expired': 'Sign-up expired. No account was created. Enter your email again.',
   'identity.signup_code_used': 'Code already used. Your account may already exist. Try signing in.',
   'auth.email_taken': 'This address has an account already. Sign in.',
-  'auth.password_policy': 'Use 12 to 72 characters. Avoid your email and single-character repeats.',
-  'auth.password_breached': 'This password appears in a list of stolen passwords. Choose another.',
+  'auth.password_policy': SIGN_IN_COPY.policy,
+  'auth.password_breached': SIGN_IN_COPY.breached,
   'auth.reset_unwired': 'New passwords by mail are switched off here. Nothing was sent.',
   'auth.reset_proof_invalid': 'That code doesn’t count any more, or it isn’t whole. Take the one from the newest mail.',
   'auth.reset_limit': 'You asked for as many mails as we send to one address. Nothing was sent. Try again later.',
@@ -71,7 +71,7 @@ export const TOOK_TOO_LONG = 'That took too long, so nobody was signed in. Start
 export const FROZEN = 'This account is frozen by us. Support can say why, and only they can open it.';
 export const CLOSED = 'This account is closed, and a closed account can’t be opened again.';
 
-export const RULE = 'Use at least 12 characters.';
+export const RULE = SIGN_IN_COPY.minimum;
 /** "3 days", "an hour", "90 minutes". */
 export function long(seconds: number): string {
   for (const [size, one, many] of [
