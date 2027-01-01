@@ -1,15 +1,4 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await t.out(500); await q.waitForTimeout(12000);
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(9000);
-await q.getByRole('button',{name:/^Pay yourself/}).first().click(); await q.waitForTimeout(6000);
-await q.getByText('Set aside a bill').first().click(); await q.waitForTimeout(3000);
-await q.getByRole('textbox',{name:'Bill name'}).fill('Internet');
-await q.getByRole('textbox',{name:'Bill in dollars'}).fill('5');
-const day=await q.evaluate(()=>new Date(Date.now()+86400000).toISOString().slice(0,10));
-await q.locator('input[type=date]:visible').first().fill(day); await q.waitForTimeout(3000);
-await q.getByRole('button',{name:'Review bill'}).click(); await q.waitForTimeout(6000);
-await lap.snap('g37-bill-review');
-const a=(await q.locator('body').innerText()).match(/Set aside a bill[\s\S]{0,600}/)?.[0];
-const c=q.getByRole('button',{name:/Confirm|^Hold/}).first(); let after='';
-if (await c.count()) { const box=await c.boundingBox(); await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2500); await q.mouse.up(); await q.waitForTimeout(12000); after=(await q.locator('body').innerText()).match(/Pay yourself\nComes in[\s\S]{0,900}/)?.[0]; await lap.snap('g37-bill-set'); }
-return [day, a, '===', after];
+await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(12000);
+await lap.snap('g37-money');
+return [await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')).filter(s=>/yourself|wins|bill/i.test(s)).join(' | ')), (await q.locator('body').innerText()).match(/Pay yourself[\s\S]{0,200}/)?.[0]];
