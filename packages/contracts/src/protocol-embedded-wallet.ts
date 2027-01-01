@@ -200,12 +200,16 @@ const nodeCallSchema = z
   })
   .strict();
 
-export const protocolEmbeddedWalletReadInputSchema = z
-  .object({
-    chainId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-    method: z.enum(EMBEDDED_WALLET_NODE_READ_METHODS),
-    params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema])).max(3),
-  })
+const nodeChainId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const nodeAsk = {
+  method: z.enum(EMBEDDED_WALLET_NODE_READ_METHODS),
+  params: z.array(z.union([nodeWord, z.boolean(), nodeCallSchema])).max(3),
+};
+export const protocolEmbeddedWalletReadInputSchema = z.object({ chainId: nodeChainId, ...nodeAsk }).strict();
+/** So many reads travel in one question: more than a wallet has coins in the app, and still an address that every server takes. */
+export const EMBEDDED_WALLET_READS_AT_ONCE = 16;
+export const protocolEmbeddedWalletReadAllInputSchema = z
+  .object({ chainId: nodeChainId, reads: z.array(z.object(nodeAsk).strict()).min(1).max(EMBEDDED_WALLET_READS_AT_ONCE) })
   .strict();
 /** Amounts are strings at every node. Some put a plain number beside them, as Anvil does with a receipt's time, and that is no reason to lose the receipt. */
 export type NodeJson = string | number | boolean | null | NodeJson[] | { [key: string]: NodeJson };
@@ -217,6 +221,12 @@ export const protocolEmbeddedWalletReadOutputSchema = z.object({
   chainId: z.number().int().positive(),
   result: nodeJsonSchema,
   error: z.object({ code: z.number().int(), message: z.string().max(500) }).nullable(),
+});
+
+/** One answer for each read, in the order they were asked. Null: the node didn't answer that one, which says nothing about the others. */
+export const protocolEmbeddedWalletReadAllOutputSchema = z.object({
+  chainId: z.number().int().positive(),
+  answers: z.array(protocolEmbeddedWalletReadOutputSchema.omit({ chainId: true }).nullable()).max(EMBEDDED_WALLET_READS_AT_ONCE),
 });
 
 /** The same words for the same thing asked for, whatever number and fee it goes out with. Our service and the page both keep only a hash of them. */

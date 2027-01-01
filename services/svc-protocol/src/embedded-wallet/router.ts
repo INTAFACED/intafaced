@@ -27,6 +27,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_READ,
+  PROTOCOL_EMBEDDED_WALLET_READ_ALL,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_TICKET,
@@ -227,6 +228,23 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
       guarded(async () => ({ ticket: await ticketOf(deps, { userId: ctx.principal.userId, sessionId: ctx.principal.sid }, input) })),
     ),
     read: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_READ, ({ ctx, input }) => guarded(() => readNode(ctx.principal.userId, input))),
+    readAll: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_READ_ALL, ({ ctx, input: { chainId, reads } }) =>
+      guarded(async () => ({
+        chainId,
+        answers: await Promise.all(
+          reads.map(async (one) => {
+            try {
+              const { result, error } = await readNode(ctx.principal.userId, { chainId, ...one });
+              return { result, error };
+            } catch (err) {
+              // A node that is silent about one of them says nothing about the others. Any other refusal is about all of them.
+              if (err instanceof EmbeddedWalletRefusedError && err.code === WALLET_NODE_DOWN) return null;
+              throw err;
+            }
+          }),
+        ),
+      })),
+    ),
     maySign: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_MAY_SIGN, ({ ctx, input }) =>
       guarded(() => counter.maySign(ctx.principal.userId, input, now(), ctx.principal.sid)),
     ),
