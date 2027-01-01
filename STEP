@@ -1,2 +1,8 @@
-await t.js(() => location.assign('/home') ?? 1); await kit.wait(6000);
-await t.tap(/^Your account/); await kit.wait(2500); print(t.snap('60-account'), await t.names());
+await t.tap('Sign out'); await kit.wait(3000); print(t.snap('61-out'), await t.names());
+const { freshTester } = kit; Object.assign(t.who, freshTester());
+const j = await t.journey(print);
+await t.js(() => location.assign('/register') ?? 1); await kit.wait(5000); print(await t.names());
+await t.type('Email', t.who.email); await t.tap('Send code');
+const code = await kit.mailedCode(t.who.email, 'signup-code'); await t.there('6-digit code', { box: true }); await kit.wait(1000);
+print('keyboard', await t.native.keyboard()); await t.keys(code); await kit.wait(2500);
+print(JSON.stringify(await t.js(() => { const e = document.querySelector('.dr-whose'); const r = e?.getBoundingClientRect(); return e && { v: e.value, attr: e.getAttribute('value'), x: r.x, y: r.y, w: r.width, h: r.height, vis: e.checkVisibility(), form: e.form?.className, names: [...e.form.elements].map((x) => `${x.name}:${x.type}:${x.autocomplete}`) }; })));
