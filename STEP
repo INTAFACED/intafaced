@@ -1,19 +1,14 @@
-const out=[]
-const size = page.getByRole('textbox',{name:/^Size/}).first()
-const open = async()=> await page.getByPlaceholder(/Search, trade/).or(page.getByRole('combobox',{name:/Search, trade/})).first().isVisible().catch(()=>false)
-const chart3 = async()=> (await page.locator('body').innerText()).includes('Green net\n') 
+// select the ETH chart by its interval button, then act on it from Search while the BTC size stays
+await page.getByRole('button',{name:/^15m/}).first().click().catch(e=>console.log(e.message))
 await page.keyboard.press('Escape'); await page.waitForTimeout(500)
-await t.snap('l13-before-trials')
-for (const wait of [2000,15000,30000,1500,30000]) {
-  await size.click()
-  await page.keyboard.press('Control+k'); await page.waitForTimeout(400)
-  await page.keyboard.press('Control+a'); await page.keyboard.type('green net charts'); await page.waitForTimeout(wait)
-  const wasOpen = await open()
-  let presses=0
-  while (presses<5 && await open()) { await page.keyboard.press('Enter'); presses++; await page.waitForTimeout(900) }
-  const undo = await page.getByText('Undo',{exact:false}).count()
-  out.push({ wait, wasOpen, presses, undo })
-  await page.keyboard.press('Alt+z'); await page.waitForTimeout(1200)
-}
-await t.snap('l14-after-trials')
-return out
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400)
+await page.keyboard.press('Control+a'); await page.keyboard.type('macd'); await page.waitForTimeout(1500)
+await t.snap('l15-macd-preview')
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000)
+await t.snap('l16-macd-applied')
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400)
+await page.keyboard.press('Control+a'); await page.keyboard.type('alert 1800'); await page.waitForTimeout(1500)
+await t.snap('l17-alert-preview')
+await page.keyboard.press('Escape'); await page.waitForTimeout(700)
+const size = await page.getByRole('textbox',{name:/^Size/}).first().inputValue()
+return { size }
