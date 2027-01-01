@@ -1,2 +1,4 @@
-await t.page.getByPlaceholder('0',{exact:true}).last().fill('20'); await t.page.getByPlaceholder('Say what it is for').fill('Lunch'); await t.page.waitForTimeout(2500);
-print((await t.page.getByRole('button').allInnerTexts()).slice(-12).join(' | ')); await t.snap('link2');
+await t.page.getByRole('button',{name:/^Review/}).last().click(); await t.page.waitForTimeout(3000);
+const h=t.page.getByRole('button',{name:/^Hold/}).last(); print(await h.innerText().catch(e=>'none'));
+await h.click({delay:1800}).catch(e=>print(String(e).slice(0,200))); await t.page.waitForTimeout(6000);
+print((await t.page.getByRole('button').allInnerTexts()).slice(-14).join(' | '), (await t.page.locator('body').innerText()).match(/.{0,200}(collect|link).{0,200}/gis)?.slice(0,4)); await t.snap('link3');
