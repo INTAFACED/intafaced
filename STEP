@@ -1,11 +1,5 @@
-const p = await home('phone');
-await p.page.goto('https://app.local-test.invalid/coin/BTC'); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button', { name: 'Long', exact: true }).last().tap();
-const s = p.page.getByRole('dialog', { name: /^(Long|Short) / }).last(); const d = s.getByRole('button', { name: 'Details', exact: true });
-const see = async (w) => print(w, await d.count(), await d.evaluateAll(x=>x.map(e=>e.outerHTML)), await s.locator('.sh-body').getAttribute('data-loss'));
-await s.getByRole('button', { name: 'Worth', exact: true }).waitFor(); await see('open');
-await s.getByRole('button', { name: 'Worth', exact: true }).tap(); await see('worth');
-await s.getByRole('textbox', { name: 'Worth' }).fill('100'); await see('filled');
-await s.getByRole('button', { name: 'Details', exact: true, expanded: false }).tap(); await see('tapped');
-await p.page.waitForTimeout(1500); await see('later');
+const p = await open('phone');
+const s = p.page.getByRole('dialog', { name: /^(Long|Short) / }).last(); const d = s.getByRole('button', { name: /^Details/, expanded: false });
+print(await d.count()); await d.tap(); await p.page.waitForTimeout(800);
+print(await s.locator('.sh-body').getAttribute('data-loss'), await s.getByRole('button', { name: 'Market', exact: true }).filter({ visible: true }).count(), await d.count());
 print(await p.snap('details'));
