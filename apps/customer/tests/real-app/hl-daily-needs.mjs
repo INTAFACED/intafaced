@@ -84,6 +84,7 @@ async function asked(what, read) {
       return await read();
     } catch (error) {
       if (tries === 4) throw new Error(`${what} isn't known: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
+      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- an outside network that gave no answer is asked again a moment later
       await new Promise((done) => setTimeout(done, 5_000));
     }
   }
