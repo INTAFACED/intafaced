@@ -1,6 +1,0 @@
-globalThis.states = []; np.on('response', async (r) => { if (/\/v1\/spends/.test(r.url())) { const s = await r.json().catch(() => null); const l = (s?.spends ?? [s?.spend ?? s]).map((x) => x?.state).join(); if (states.at(-1)?.[1] !== l) states.push([new Date().toISOString().slice(14, 19), l]); } });
-print('can pay', await till(np, /Hold to pay/, 15000)); const b = np.getByRole('button', { name: /Hold to pay/ }).last(); for (let i = 0; i < 20 && !(await b.isEnabled()); i++) await np.waitForTimeout(300);
-await hold(np, /Hold to pay/); await np.waitForTimeout(1500); print('laptop', (await txt(np, 99999)).match(/Ran Song.{0,90}/)?.[0]);
-await mp.bringToFront(); const t0 = Date.now(); await hold(mp, /Hold to freeze/); print('frozen', await till(mp, /Your account is frozen/, 25000), Date.now() - t0);
-for (let i = 0; i < 8; i++) { const s = await txt(mp, 99999), at = s.match(/Still going on.{0,420}/)?.[0]; if (at || i === 7) { print('AFTER', at ?? s.slice(-700)); await M.snap('4-after'); break; } await mp.waitForTimeout(700); }
-print(JSON.stringify(states));
