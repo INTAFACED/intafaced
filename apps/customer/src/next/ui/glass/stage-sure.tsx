@@ -710,9 +710,9 @@ export function LostIs(p: { market: string; words: string; since: number; only?:
     <div className="form receipt">
       <Lost {...p} />
       {plug.deal && trades(p.market) ? (
-        <Line to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="chart" />} name="This trade, from its first order on" />
+        <Line to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="chart" />} name="View trade history" />
       ) : null}
-      <Line to={coinOf(plug, p.market)} face={<Face of={b} />} name={`Look at ${b}`} />
+      <Line to={coinOf(plug, p.market)} face={<Face of={b} />} name={`Open market · ${b}`} />
     </div>
   );
 }
@@ -753,10 +753,10 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
             <Say warn>{plain(out.words)}</Say>
           </div>
         )}
-        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
+        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="View trade history" /> : null}
         {out.result === 'refused' ? <AfterStep draft={draft} /> : null}
         <CloseRest rest={rest} />
-        {coin ? <Line to={coin} face={<Face of={b} />} name={`Look at ${m?.name ?? b}`} /> : null}
+        {coin ? <Line to={coin} face={<Face of={b} />} name={`Open market · ${m?.name ?? b}`} /> : null}
       </div>
     );
   /** One that waited may have filled since, so the exchange's record goes before the answer. */
@@ -860,8 +860,8 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
       ) : null}
       <div className="from-here">
         {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
-        {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} /> : null}
+        {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="View trade history" /> : null}
+        {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Open market · ${m?.name ?? b}`} /> : null}
         {coin && buys ? (
           <Line to={{ k: 'alert', id: (coin as { id: string }).id, market: market! }} face={<Sign of="bell" />} name="Set price alert" />
         ) : null}
@@ -925,7 +925,7 @@ export function SoldSlip(x: {
       </Slip>
       <div className="from-here">
         <Line to={{ k: 'place', where: 'wallet' }} face={<Sign of="wallet" />} name="Look at your wallet" />
-        {a ? <Line to={{ k: 'coin', id: a.id }} face={<Face of={x.asset} />} name={`Look at ${a.name ?? x.asset}`} /> : null}
+        {a ? <Line to={{ k: 'coin', id: a.id }} face={<Face of={x.asset} />} name={`Open market · ${a.name ?? x.asset}`} /> : null}
         <Line to={{ k: 'activity' }} face={<Sign of="clock" />} name="See it under Activity" />
       </div>
     </div>
