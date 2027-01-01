@@ -97,8 +97,8 @@ function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   return <span>{useCovered(line)} ›</span>;
 }
 
-/** The press itself, where the room is opened: nobody has to look for their payday behind a line. */
-function Here({ on: On }: { on: Glass }): JSX.Element | null {
+/** The press itself, where the room is opened: nobody has to look for their payday behind a line. The phone puts it near the top of Money itself. */
+export function PaydayReady({ on: On }: { on: Glass }): JSX.Element | null {
   const plug = usePlug(),
     plan = useKnown(plug.payPlan),
     followed = useFollowed();
@@ -127,23 +127,20 @@ export function Payday({ inline = false, on: On }: { inline?: boolean; on: Glass
   );
   if (inline)
     return (
-      <>
-        {show ? null : <Here on={On} />}
-        <On className="pd-pane" label="Pay yourself">
-          <details className="pd-inline" onToggle={(e) => set(e.currentTarget.open)}>
-            <summary className="pd-start">{label}</summary>
-            {show ? (
-              <Suspense fallback={<span>Opening…</span>}>
-                <History key={scope} inline close={() => set(false)} />
-              </Suspense>
-            ) : null}
-          </details>
-        </On>
-      </>
+      <On className="pd-pane" label="Pay yourself">
+        <details className="pd-inline" onToggle={(e) => set(e.currentTarget.open)}>
+          <summary className="pd-start">{label}</summary>
+          {show ? (
+            <Suspense fallback={<span>Opening…</span>}>
+              <History key={scope} inline close={() => set(false)} />
+            </Suspense>
+          ) : null}
+        </details>
+      </On>
     );
   return (
     <>
-      {show ? null : <Here on={On} />}
+      {show ? null : <PaydayReady on={On} />}
       <On className="pd-pane">
         <button type="button" className="pd-start" aria-haspopup="dialog" onClick={() => set(true)}>
           {label}

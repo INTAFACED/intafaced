@@ -39,7 +39,7 @@ const WAITS = {
   loading: 'Reading your Friday and your bills…',
   unread: 'Your Friday and your bills can’t be read right now. What is set aside stays set aside.',
 };
-export function PracticePlan({ setup }: SetupProps): JSX.Element | null {
+export function PracticePlan({ setup, inline = false }: SetupProps & { inline?: boolean }): JSX.Element | null {
   const week = useWeek();
   if (week.is === 'none') return null;
   if (!('plan' in week))
@@ -49,11 +49,11 @@ export function PracticePlan({ setup }: SetupProps): JSX.Element | null {
       </p>
     );
   // The same sheet while the bank is asked again: what somebody has typed or is about to confirm stays where it is.
-  return <Plan plan={week.plan} setup={setup} asking={week.is === 'old'} />;
+  return <Plan plan={week.plan} setup={setup} inline={inline} asking={week.is === 'old'} />;
 }
 
 const sameName = (a: DueBill, b: DueBill) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
-function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & SetupProps): JSX.Element {
+function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boolean; inline: boolean } & SetupProps): JSX.Element {
   const plug = usePlug();
   const halted = useHalted();
   const desk = useBankDesk();
@@ -362,7 +362,14 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       />
       <Spread of={money} bills={plan.bills} />
       {isWallet ? (
-        <ReadyNow plan={plan}>{pending && rule ? <SkipWeek week={pending} rule={rule} /> : null}</ReadyNow>
+        // On the phone the press stands at the top of Money already, so only leaving the week out is left here.
+        inline ? (
+          pending && rule && !going ? (
+            <SkipWeek key={'skip:' + pending.moveKey} week={pending} rule={rule} />
+          ) : null
+        ) : (
+          <ReadyNow plan={plan}>{pending && rule ? <SkipWeek week={pending} rule={rule} /> : null}</ReadyNow>
+        )
       ) : spend && plug.money ? (
         <>
           <OnItsWay of={followed} />
