@@ -1,14 +1,8 @@
-print(await t.long('BTC', 40000, { stop: false, leverage: 20 }));
-print(await t.long('ETH', 50000, { stop: false, leverage: 20 }));
-await t.go('/');
-await page.waitForTimeout(8000);
-const texts = async (p) => (await p.locator('body').innerText()).split('\n').filter((x) => /stop loss|Later|liquidat/i.test(x));
+await kit.price('BTC', 57000); await kit.price('ETH', 2880);
+await page.waitForTimeout(12000);
+const texts = async (p) => (await p.locator('body').innerText()).split('\n').filter((x) => /stop loss|Later|liquidat|worst|cost/i.test(x));
 print('before', await texts(page));
 await t.snap('before');
-const later = page.getByRole('button', { name: /^Later/ });
+const later = page.getByRole('button', { name: /Later/ });
 print('later buttons', await later.count());
-if (await later.count()) { await later.first().click(); await page.waitForTimeout(2500); }
-print('after', await texts(page));
-await t.snap('after-first-later');
-print('later buttons', await later.count());
-if (await later.count()) { await later.first().click(); await page.waitForTimeout(2500); print('after second', await texts(page)); await t.snap('after-second-later'); }
+for (const n of ['first', 'second']) if (await later.count()) { await later.first().click(); await page.waitForTimeout(3000); print('after', n, await texts(page)); await t.snap('after-' + n); }
