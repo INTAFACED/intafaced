@@ -364,8 +364,10 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   if (unclearDollars(words)) return [];
   // "Buy 200 of bitcoin and sell if it falls 3%": the line carries where it ends or asks for it, and a form would leave that out.
   if (LEAVES.test(words) && ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
-  // Who sells what is theirs is never offered more of a short.
-  const all = formsIn(plug, words).filter((f) => !own || f.deed !== 'short');
+  // Who sells what is theirs is never offered more of a short, nor to buy one back: the line says that they have a short there.
+  const shorted = (x: Asset | null): boolean =>
+      !!x && !!known(plug.positions.read())?.some((p) => p.side === 'short' && marketsBy(plug).get(p.market)?.base === x.symbol),
+    all = formsIn(plug, words).filter((f) => !own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset))));
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
 }

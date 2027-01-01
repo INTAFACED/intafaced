@@ -119,7 +119,9 @@ function wrongs(plug: Plug, screen: (typeof SCREENS)[number], typed: string, dee
       if (a && 'draft' in a && against(plug, a.draft)) say(JSON.stringify(a.draft));
   }
   if (screen !== 'desk' && !understood(rows) && !asked(plug, typed, false, rows[0]))
-    for (const f of formsOf(plug, typed)) if (f.deed === 'short' || /"(?:side|way)":"short"/.test(JSON.stringify(f.page))) say(f.title);
+    for (const f of formsOf(plug, typed))
+      if (f.deed === 'short' || /"(?:side|way)":"short"/.test(JSON.stringify(f.page)) || ('draft' in f.page && against(plug, f.page.draft)))
+        say(f.title);
   for (const n of next) {
     if (/\bshort\b/i.test(n)) say(`offers “${n}”`);
     if (/\b(?:no|without) stop\b/i.test(n) && !/\bno stop\b/i.test(typed)) say(`leaves the stop out: “${n}”`);
@@ -221,6 +223,29 @@ describe('a sale of what somebody has is never a short', () => {
     ]);
     expect(read('nothing of it', 'sell my btc')).toEqual(['You have no BTC in trading to sell.']);
     expect(read('a short', 'sell my btc')).toEqual(['You have no BTC in trading to sell. Your trade there is a short.']);
+  });
+
+  it('tells who only has a short that there is no coin to sell, and offers no other trade', () => {
+    for (const typed of ['sell all my btc', 'sell my btc', 'sell half my eth', 'dump my eth'])
+      for (const screen of SCREENS) {
+        const plug = PEOPLE['a short'],
+          c =
+            screen === 'desk'
+              ? new Command(plug, { here: () => 'BTC-PERP', open: () => undefined })
+              : createRoomCommand({ plug, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone: screen === 'phone' })
+                  .c;
+        c.open();
+        c.type(typed);
+        expect([typed, formsOf(plug, typed).map((f) => f.title), c.read().rows[0]!.off]).toEqual([
+          typed,
+          [],
+          `You have no ${typed.endsWith('btc') ? 'BTC' : 'ETH'} in trading to sell. Your trade there is a short.`,
+        ]);
+        c.close();
+      }
+    // Who says close, or calls it a short, still gets that.
+    for (const typed of ['close my btc', 'close my btc short'])
+      expect(formsOf(PEOPLE['a short'], typed)[0]?.page, typed).toMatchObject({ k: 'sure', draft: { do: 'close', market: 'BTC-PERP' } });
   });
 
   it('takes “long” for no slip in a name', () => {

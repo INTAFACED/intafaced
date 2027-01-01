@@ -1500,7 +1500,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   // A line that only waits for a reading is understood: nothing else takes its place, or Enter would write other words than were typed.
   const waits = (line?.thing as Line | undefined)?.said.problems.some((x) => x.reading);
-  if (!typedNow && (!line || (line.off && !waits))) {
+  if (!typedNow && (!line || (line.off && !waits && !sale))) {
     const acts = actRows(s, names, typed);
     for (const r of acts) hits.push({ part: 'do', row: r, tier: -2, weight: 0 });
     if (line && acts.some((r) => !TRADES.test(r.id)))
@@ -1525,7 +1525,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     (h.part === 'scans' && h.tier === -1) ||
     (h.part === 'past' && (asWhole || newest)) ||
     ((h.part === 'do' || h.part === 'go') && stands(h.row) && (h.tier === -1 || h.tier === -2 || (h.tier <= WORDS && typed.includes(' '))));
-  const elsewhere = !!lost && hits.some(other);
+  const elsewhere = !!lost && !sale && hits.some(other);
   // And what the line already does doesn't stand there a second time.
   const same = line && !line.off ? line.means.slice(line.means.indexOf('|') + 1) : null;
   for (let i = hits.length - 1; i >= 0; i--) {
