@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["wait","2"]);
+await globalThis.nc.do(print, ["say","8","Long Bitcoin. I need SOL. Where do I change the coin? Maybe tapping the name. Also I don't know how much money I have, nothing shows a balance."]);
