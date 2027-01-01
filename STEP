@@ -1,6 +1,7 @@
+await page.getByRole('button', { name: /Set it/ }).first().click(); await page.waitForTimeout(4000);
 await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-await t.ask('day limit 400'); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Review/ }).last().click(); await page.waitForTimeout(2000);
-await t.snap('l44-day-limit-review');
-const r = (await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,600);
-return [r, await kit.pressable(page).then(x=>String(x).slice(0,600))]
+await page.getByRole('button', { name: /Open the desk|^Desk$/ }).first().click(); await page.waitForTimeout(5000);
+await t.snap('l45-desk-bali');
+const b = await page.locator('body').innerText();
+const i = b.indexOf('Day limit'), j = b.indexOf('Hourly range');
+return [i>=0?b.slice(i, i+120):'no day limit line', j>=0?b.slice(j, j+300):'no hourly', await kit.pressable(page).then(x=>String(x).slice(0,200))]
