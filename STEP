@@ -1,9 +1,6 @@
-const p = await home('phone');
-await p.snap('phone-after-others-off');
-print('phone after =>', (await p.page.locator('body').innerText()).split('Notifications').slice(-1)[0].slice(0,420).replace(/\n+/g,' / '));
-const before = kit.phone().length;
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.reload(); await page.waitForTimeout(3000);
-print(await t.close('BTC'));
-await page.waitForTimeout(20000);
-for (const m of kit.phone().slice(before)) print(m.kind, '|', m.title, '|', m.body.slice(-60));
+const a = await t.holdBack('fills', { fail: 503 });
+await page.reload(); await page.waitForTimeout(5000);
+await t.ask('what did I miss'); await page.waitForTimeout(3000);
+await t.snap('search-missed');
+const body = await page.locator('body').innerText();
+print(body.split('\n').filter(l=>/can.t be read|missed|away|isn.t all/i.test(l)).join(' | '));
