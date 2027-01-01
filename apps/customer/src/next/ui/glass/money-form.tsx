@@ -42,7 +42,7 @@ import { Why, useMove } from '../columns/state.tsx';
 import { NO_WAY_IN } from '../columns/money.tsx';
 import { BEGIN, useBegin } from '../you/begin-way.ts';
 import { Anew, useReview } from '../columns/sure.tsx';
-import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
+import { afterFee, dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { keyOf, known, paysOf, type Page, type Paying } from '../columns/trail.ts';
 import { askedOf, type PayAsked } from '../pay/form.ts';
 import { usePay } from '../pay/here.ts';
@@ -1221,7 +1221,7 @@ export function Waits({ m }: { m: Move }): JSX.Element {
         </b>
         <small>
           From {endWords(m.from)} to {endWords(m.to)}
-          {m.arrives && m.fee && !isZero(m.fee) ? `, after the ${sumIn(m.asset, m.fee)} fee` : ''}
+          {m.arrives ? afterFee(m) : ''}
         </small>
       </button>
       {need.what === 'code' ? (

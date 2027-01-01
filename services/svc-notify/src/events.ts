@@ -30,6 +30,7 @@ import {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueOrderStays,
   strategyPermissionEnds,
   strategyRunEnded,
   venueAutoTopUpEnded,
@@ -1024,6 +1025,7 @@ export async function subscribeNotificationEvents(
           venueExitFailed,
           venueUrgentNotice,
           venueUnwatched,
+          venueOrderStays,
           strategyRunEnded,
           strategyPermissionEnds,
           venueAutoTopUpEnded,
@@ -1194,6 +1196,34 @@ export async function subscribeNotificationEvents(
           href: '/trade/futures',
           severity: 'action',
           sourceSubject: venueUnwatched.subject,
+          sourceIdempotencyKey: payload.noticeKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueOrderStays', venueOrderStays.subject, 'notify-venue-order-stays', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.urgent.order_stays',
+          titleKey: 'notify.trade.urgent.order_stays.title',
+          bodyKey: `notify.trade.urgent.order_stays.body_${payload.side}${payload.orders > 1 ? '_more' : ''}`,
+          params: {
+            symbol: payload.symbol,
+            coin: payload.symbol.replace(/^.*:/, '').replace(/-PERP$|[-/].*$/, ''),
+            amount: payload.amount,
+            price: payload.price,
+            orders: payload.orders,
+            noticeKey: payload.noticeKey,
+          },
+          href: `/trade/futures?symbol=${encodeURIComponent(payload.symbol)}`,
+          severity: 'action',
+          sourceSubject: venueOrderStays.subject,
           sourceIdempotencyKey: payload.noticeKey,
           outOfApp: true,
           askedChannels: ['push'],

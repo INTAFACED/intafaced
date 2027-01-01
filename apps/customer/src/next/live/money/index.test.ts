@@ -659,6 +659,20 @@ describe('whose money it is', () => {
     expect(together()).toMatchObject(nothing);
     w.readings.get(key)!.set(ok({ ...main, dexEquity: { known: false } }));
     expect(together()).toMatchObject(nothing);
+    // An empty one still names its rate, or the review of the first order there would have no dollar figure. Without a price it takes nothing from the sum.
+    const empty = (asset: string) =>
+      ok({
+        ...main,
+        dexEquity: { known: true, value: [{ dex: 'flx', asset, equity: '0', usedMargin: '0' }] },
+        freeOn: [{ dex: 'flx', free: '0' }],
+      });
+    for (const [asset, rate] of [
+      ['PURR', '4'],
+      ['UNPRICED', null],
+    ] as const) {
+      w.readings.get(key)!.set(empty(asset));
+      expect(together()).toMatchObject({ equity: '0.00717', lists: [{ list: '' }, { list: 'flx', equity: '0', rate }] });
+    }
     // A service from before it named the margin of each list.
     w.readings.get(key)!.set(says([{ ...stocks, usedMargin: undefined }]));
     expect(together()).toMatchObject({ ...all, marginUsed: null });
@@ -669,10 +683,11 @@ describe('whose money it is', () => {
 
   // Catches: 898 USDH taken off $995 as if they were $898, so that $97 was left where $101.49 is.
   it.each([
-    // 1,000 USDH, and 898 of them behind the isolated trade: 995 − 893.51, and 1,005 − 902.49. 10% of 1,010 is less than both.
-    ['0.995', '101.49'],
-    ['1.005', '102.51'],
-  ])('takes the isolated money off in the same dollars as the worth: a coin at %s leaves %s', async (mark, left) => {
+    // 1,000 USDH, and 898 of them behind the isolated trade: 995 − 893.51, and 1,005 − 902.49. 10% of 1,010 USDH is less than both: $100.495 and
+    // $101.505, which a sentence rounds up to the whole dollar.
+    ['0.995', '101.49', '101'],
+    ['1.005', '102.51', '102'],
+  ])('takes the isolated money off in the same dollars as the worth: a coin at %s leaves %s', async (mark, left, loss) => {
     const owner = w.owner.read().address!;
     account(owner, 'ann', '10');
     const main = { asset: 'USDC-PERP', equity: '50', free: '50', usedMargin: '0', withdrawable: '50' };
@@ -685,7 +700,7 @@ describe('whose money it is', () => {
     const key = `perps-account-summary:${owner}`;
     w.answers.set(key, says('USDH'));
     w.tickers = { 'USDH-USDC': { mark, last: mark, changePct: '0' } };
-    const [money, { behindEach }, { bareTradesLine, bareTradesOf }] = await Promise.all([
+    const [money, { behindEach, ratesEach }, { bareTradesLine, bareTradesOf }] = await Promise.all([
       load('./index'),
       load('../../base/aside'),
       load('../../base/bare-trades'),
@@ -708,15 +723,82 @@ describe('whose money it is', () => {
     const said = (size: string) => {
       const now = money.ownAccount.read();
       const open = [trade('flx:GOLD-PERP', size, { marginMode: 'cross' }), apart];
-      const backingEquity = behindEach('value' in now ? now.value : null, open);
-      return [backingEquity['flx:GOLD-PERP'], bareTradesLine(bareTradesOf(open, { backingEquity, apart: true }))?.cost];
+      const a = 'value' in now ? now.value : null;
+      const [backingEquity, rates] = [behindEach(a, open), ratesEach(a, open)];
+      return [backingEquity['flx:GOLD-PERP'], bareTradesLine(bareTradesOf(open, { backingEquity, rates, apart: true }))?.cost];
     };
-    expect(said('10.1')).toEqual([left, '101']);
+    expect(said('10.1')).toEqual([left, loss]);
     expect(said('20')).toEqual([left, left]);
     // at no known price there is no sum, never one at 1
     w.readings.get(key)!.set(says('UNPRICED'));
     expect(said('10.1')).toEqual([null, null]);
   });
+
+  // 100 USDC and 100 USDH that open trades make are $199.50 at 0.995 and $200.50 at 1.005. Catches: both counted as dollars, $200 at either (#21925).
+  it.each(['each list with money of its own', 'one balance for everything'])(
+    'adds up what open trades make in dollars: %s',
+    async (kind) => {
+      const owner = w.owner.read().address!;
+      account(owner, 'ann', '10');
+      const main = { asset: 'USDC-PERP', equity: '50', free: '50', usedMargin: '0', withdrawable: '50' };
+      const list = { dex: 'flx', asset: 'USDH', equity: '1000', usedMargin: '100' };
+      const dexEquity = { known: true, value: [list] };
+      w.answers.set(
+        `perps-account-summary:${owner}`,
+        ok(
+          kind.startsWith('one')
+            ? { ...main, whole: { known: true, value: '1050' }, dexEquity, heldAt: [] }
+            : { ...main, dexEquity, freeOn: [{ dex: 'flx', free: '900' }] },
+        ),
+      );
+      const held = (symbol: string, unrealisedPnl: string) => ({
+        symbol,
+        side: 'long',
+        size: '1',
+        entryPrice: '100',
+        markPrice: '100',
+        unrealisedPnl,
+      });
+      w.answers.set(`p:${owner}:true`, ok([held('BTC-PERP', '100'), held('flx:OIL-PERP', '100')]));
+      const usdh = { known: true, value: { name: 'flx', collateralAsset: 'USDH', marginMode: 'cross' } };
+      w.listing.set(ok([{ symbol: 'flx:OIL-PERP', kind: 'perpetual', marginAccount: usdh, mark: { known: false } }]));
+      const at = (mark: string) => ({ 'USDH-USDC': { mark, last: mark, changePct: '0' } });
+      const makes = async (tickers: Record<string, unknown>) => {
+        reload();
+        w.tickers = tickers;
+        const now = (await load('./index')).ownAccount.read();
+        return 'value' in now ? now.value.openProfit : now;
+      };
+      expect([await makes(at('0.995')), await makes(at('1.005')), await makes({})]).toEqual(['199.5', '200.5', null]);
+      // an order that waits there names its coin, so that what it can cost is counted in dollars too
+      const waits = (symbol: string) => ({
+        venueOrderId: symbol,
+        venueClientOrderId: null,
+        symbol,
+        side: 'buy',
+        type: 'limit',
+        status: 'open',
+        amount: '40',
+        remaining: '40',
+        price: '100',
+        trigger: null,
+        reduceOnly: false,
+        locked: '0',
+        lockedAsset: 'USDC',
+      });
+      w.readings.set(`o:${owner}`, w.store(ok([waits('BTC-PERP'), waits('flx:OIL-PERP')])));
+      reload();
+      const { orders } = await load('../account');
+      const resting = orders.read();
+      expect('value' in resting ? resting.value.map((one) => [one.market, one.dollar]) : resting).toEqual([
+        ['BTC-PERP', undefined],
+        ['flx:OIL-PERP', 'USDH'],
+      ]);
+      // one that makes nothing makes nothing at any rate
+      w.readings.get(`p:${owner}:true`)!.set(ok([held('BTC-PERP', '100'), held('flx:OIL-PERP', '0')]));
+      expect(await makes({})).toBe('100');
+    },
+  );
 
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
   it('says that it doesn’t know when the exchange is silent', async () => {
@@ -3146,6 +3228,98 @@ describe('whose money it is', () => {
 
     reading('next-wallet:').set(dollars('486'));
     expect([month(), await saved(), began()]).toEqual([months('1515.5'), expect.stringContaining('At the start,1500'), '0']);
+  });
+  // Catches: a day that begins with $1,143.50 or $1,156.50 for $1,148.50, and stands there as known, because the list of payments lacks one (#19776).
+  describe('when the list of payments lacks one', () => {
+    const LACKS = 'Something moved in your wallet that its list of payments doesn’t show, so what you had before then isn’t known.';
+    /** $123 in the wallet and $1,020.50 in trading. `hour`: so long after that, with what the wallet says and its list, asked until a minute is over. */
+    async function day() {
+      const began = Date.parse('2026-12-28T00:00:00Z');
+      vi.useFakeTimers({ toFake: ['Date'], now: began });
+      onTestFinished(() => void vi.useRealTimers());
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      beside('0xann');
+      w.answers.set('next-deposits:0xann', ok([]));
+      w.venueStatus.set({ up: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null }, closed: null });
+      const now = (of: unknown) => ({ ...ok(of), at: Date.now() });
+      const line = (value: (hoursAgo: number) => string) => ({
+        known: true,
+        value: Array.from({ length: 167 }, (_, i) => ({
+          at: new Date(Date.now() - (166 - i) * 3_600_000).toISOString(),
+          value: value(166 - i),
+        })),
+      });
+      const record = () =>
+        now({ pnl: line((h) => (h > 100 ? '0' : '20.5')), accountValue: line((h) => (h > 120 ? '0' : h > 100 ? '1000' : '1020.5')) });
+      const list = { network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, costs: [] };
+      const row = (id: string, hour: number, amount: string, way = 'in') => ({
+        ...{ id, hash: id, at: began + hour * 3_600_000 - 1_000, network: 'Base Sepolia', asset: 'USDC', amount, way, with: '0xben' },
+        ...{ sure: true, failed: false, link: null },
+      });
+      const dollars = (amount: string) => now({ rows: [{ symbol: 'USDC', token: '0xdollar', amount }], unread: [] });
+      const ranges = ['day', 'week', 'month', 'all'].map((range) => `perps-account-history:0xann:${range}`);
+      for (const range of ranges) w.answers.set(range, record());
+      w.answers.set('passage', now({ ...list, rows: [] }));
+      w.answers.set('wallet', dollars('123'));
+      const { change, worth } = await load('./then');
+      const [today, line24] = [change('1D', 'everything'), worth('1D', 'everything')];
+      const { statements } = (await openStatements()).moneyWith();
+      const said = () => {
+        const is = today.read();
+        return 'value' in is ? [is.value.from, is.value.to] : is;
+      };
+      const reading = (start: string) => [...w.readings].filter(([key]) => key.startsWith(start)).map(([, one]) => one);
+      expect(said()).toEqual(['1143.5', '1143.5']);
+      const hour = (at: number, lies: string, rows: unknown[]) => {
+        vi.setSystemTime(began + at * 3_600_000);
+        for (const range of ranges) for (const one of reading(range)) one.set(record());
+        const all: unknown[] = [];
+        for (const seconds of [0, 20, 50]) {
+          vi.setSystemTime(Date.now() + seconds * 1_000);
+          for (const one of reading('next-wallet:')) one.set(dollars(lies));
+          for (const one of reading('next-passage:')) one.set(now({ ...list, rows }));
+          all.push(said());
+          // the line of the day and the months stand on the same page
+          void [line24.read(), statements.read()];
+        }
+        return all;
+      };
+      return { hour, statements, five: row('0x05', 0.5, '5'), eight: row('0x08', 2.5, '8'), sent: row('0x06', 25.7, '5', 'out') };
+    }
+    it('that it told before, the day begins with the same as before', async () => {
+      const { hour, five, eight, sent } = await day();
+      hour(0.5, '128', [five]);
+      hour(2.5, '136', [five, eight]);
+      const right = ['1148.5', '1156.5'];
+      expect(hour(25.6, '136', [eight, five])).toEqual([right, right, right]);
+      // the list is as long as before, and without the $5
+      expect(hour(25.65, '136', [eight])).toEqual([right, right, right]);
+      // $5 goes out, and no list tells of it: both mistakes together came to the same as none
+      const [first, second, last] = hour(25.7, '131', [eight]);
+      expect([first, second, last]).toEqual([right, right, { is: 'unknown', why: LACKS }]);
+      const after = ['1148.5', '1151.5'];
+      expect(hour(25.75, '131', [sent, eight])).toEqual([after, after, after]);
+    });
+    it('that it never told, nobody is told that the day before it is known', async () => {
+      const asked: { opening: { value: string } | null }[] = [];
+      w.api.set({ call: (_record: unknown, input: (typeof asked)[number]) => Promise.resolve({ ok: true, data: asked.push(input) }) });
+      const { hour, statements, five, eight } = await day();
+      hour(0.5, '128', []);
+      hour(2.5, '136', []);
+      const unknown = { is: 'unknown', why: LACKS };
+      expect(hour(25.6, '136', [five])).toEqual([unknown, unknown, unknown]);
+      // the month begins after the last of them and says why, and none is kept that begins there
+      expect(statements.read()).toMatchObject({ value: [{ from: Date.parse('2026-12-28T02:36:00Z'), start: '1156.5', note: LACKS }] });
+      expect(asked).toEqual([]);
+      // once a day is over since the last of them, all of it is known
+      expect(hour(27.7, '136', [five]).at(-1)).toEqual(['1156.5', '1156.5']);
+      // the whole list brings the whole past back
+      const right = ['1148.5', '1156.5'];
+      expect(hour(25.6, '136', [eight, five])).toEqual([right, right, right]);
+      expect(statements.read()).toMatchObject({ value: [{ id: '2026-12', start: '123', end: '1156.5' }] });
+      expect(asked).toMatchObject([{ opening: { value: '123' } }]);
+    });
   });
   // Catches: "It began with" $5 too high until the wallet was read again, for whoever has a second network that can't be read (#20052): then nobody
   // compared the other one with its list either.

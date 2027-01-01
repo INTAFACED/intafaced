@@ -18,6 +18,7 @@ import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts
 import { usd } from '../../base/cents.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, stopEntry, waitingSize } from '../../base/distance.ts';
+import { rateOf } from '../../base/aside.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
 import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
@@ -136,6 +137,7 @@ export function useFreeIn(
     picked: leverage,
     side,
     adds: plug.mode === 'practice',
+    rate: rateOf(account, { market: market.id }),
   });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));

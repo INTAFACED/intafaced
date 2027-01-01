@@ -31,6 +31,7 @@ export class PersonDayCounter extends DayCounter {
       ...rest,
       result,
       loss: lossOf(result),
+      alone: others.length === 0,
       asOf: new Date(Math.min(here.asOf.getTime(), ...others.map(({ asOf }) => asOf.getTime()))),
       // Positions of one account say nothing about what the others lose by then, so with others beside it nobody counts on from this one.
       ...(resultAt && others.length === 0 && { resultAt, lossAt: (positions: readonly DayPosition[]) => lossOf(resultAt(positions)) }),

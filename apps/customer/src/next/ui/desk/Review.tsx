@@ -201,15 +201,18 @@ function pressed(d: Draft) {
   }
   return headline(d);
 }
-/** "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. */
+/**
+ * "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. All of it is one line of words beside
+ * the key: as parts of their own, each would be squeezed by itself and break within a word.
+ */
 function Confirms({ what, side }: { what: string; side: boolean }) {
   const words = what.replace(/^./, (s) => s.toLowerCase()),
     [, way = '', rest = words] = (side && /^(buy|sell|long|short)\b(.*)$/s.exec(words)) || [];
   return (
-    <>
+    <span>
       Confirm {way ? <span className="direction">{way}</span> : null}
       {rest}
-    </>
+    </span>
   );
 }
 const Liquidation = ({ v }: { v: Preview }) => (
@@ -400,7 +403,7 @@ function Confirm({
     last && d.do === 'protect' && valid(d.stop)
       ? last.guardsRead === 'old'
         ? lessThanStood(last, v.stood, d.stop, v.ifStop)
-        : lessAtStop(last, d.stop, v.ifStop)
+        : lessAtStop(last, d.stop, v)
       : null;
   const [acknowledged, acknowledge] = useState(false);
   const quoteSource = useMemo<Live<Quote>>(() => (market ? p.quote(market) : NOT_YET), [p, market]);
@@ -2422,7 +2425,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     review(exits);
   };
   const trial = canEdit && current && !changedPosition ? p.preview(exits) : null;
-  const wider = trial && current && stopChanged && valid(shownStop) ? lessAtStop(current, shownStop, trial.ifStop) : null;
+  const wider = trial && current && stopChanged && valid(shownStop) ? lessAtStop(current, shownStop, trial) : null;
   if (changedPosition || (positions.is === 'known' && !current))
     return (
       <Card title={base(r.market) + ' · Position changed'}>

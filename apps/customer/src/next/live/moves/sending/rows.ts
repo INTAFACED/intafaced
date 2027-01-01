@@ -275,7 +275,10 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
             : to === null
               ? 'Moving'
               : 'Sending';
-  const costs = dec(one.fee) === ZERO || state === 'stopped' || state === 'came back' ? '' : ` · ${many(one.fee, one.coin)} fee`;
+  const isBack = state === 'stopped' || state === 'came back';
+  // of a network's own coin it is only what was kept back: the network takes less, and its receipt says how much (`listed.ts`)
+  const atMost = one.kind === 'send' && one.door?.token === null && dec(one.fee) !== ZERO && !isBack;
+  const costs = dec(one.fee) === ZERO || isBack || atMost ? '' : ` · ${many(one.fee, one.coin)} fee`;
   // called by what arrives, as on every screen
   const arrives = state === 'not credited' ? '0' : str(sub(amount, dec(one.fee) ?? ZERO));
   const words = `${verb} ${many(carried({ amount: one.amount, arrives, state }), one.coin)} to ${to === null ? name[there] : them}${costs}`;
@@ -298,6 +301,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       amount: one.amount,
       fee: one.fee,
       arrives,
+      ...(atMost ? { atMost } : {}),
       ...(one.by === null ? {} : { weSend: true as const }),
       from: { where: start },
       to: to === null ? { where: there } : { where: 'somebody', address: to, name: called },
