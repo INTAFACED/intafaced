@@ -1,3 +1,21 @@
-await bp.goto(new URL('/my/pay', page.url()).href); await until(bp, /Pay to|Pay a shop/); await kit.wait(1000); await bp.getByLabel('Pay to').first().fill(shopCode); print('CAME', await until(bp, /came back to your/), (await words(bp)).slice(0, 500)); await kit.wait(500); await b.snap('4-came');
-await page.goto(new URL('/my/shop/book', page.url()).href); print('BOOK', await until(page, /Close the day/), (await words(page)).slice(0, 500)); await kit.wait(1500); await t.snap('6-book'); await page.getByRole('button', { name: 'Close the day' }).click(); print('CLOSED', await until(page, /Day 1/), (await words(page)).slice(0, 500));
-globalThis.ph = await home('phone'); await ph.page.goto(new URL('/my/shop/guests', page.url()).href); await until(ph.page, /used in the last/); await kit.wait(800); await ph.snap('owner-phone');
+// Types a size, reloads many times, and says how often the ticket came back empty while the browser still held it.
+await t.long('BTC', 500);
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
+await kit.settlePage(page);
+const form = () => page.getByRole('form', { name: /^Order for / }).first();
+const size = () => form().getByRole('textbox', { name: 'Size', exact: true });
+await size().fill('777');
+await new Promise((r) => setTimeout(r, 500));
+const held = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.unsent-orders')).map((k) => localStorage.getItem(k).includes('777')));
+print('held before', JSON.stringify(await held()));
+let lost = 0, n = 0;
+const end = Date.now() + 60_000;
+while (Date.now() < end && n < 60) {
+  n++;
+  await page.reload();
+  let ok = false;
+  for (const stop = Date.now() + 7000; Date.now() < stop && !ok; await new Promise((r) => setTimeout(r, 100)))
+    ok = (await size().inputValue({ timeout: 500 }).catch(() => '')) === '777';
+  if (!ok) { lost++; print('reload', n, 'empty; browser holds it:', JSON.stringify(await held())); }
+}
+print('reloads', n, 'came back empty', lost);
