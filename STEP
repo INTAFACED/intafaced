@@ -1,8 +1,7 @@
-await page.getByRole('button',{name:'Take it back'}).click().catch(()=>{});
-await page.waitForTimeout(6000);
-const a=JSON.stringify(await t.book().catch(e=>String(e.message)));
-await page.getByRole('button',{name:/Buy 0\.00819 BTC now/}).dblclick();
+await t.snap('56-toast');
+const tb = page.getByRole('button',{name:'Take it back'});
+const n = await tb.count();
+if (n) await tb.first().click().catch(e=>e.message);
 await page.waitForTimeout(8000);
-await t.snap('55-oneclick-double');
-const b=JSON.stringify(await t.book().catch(e=>String(e.message)));
-return a+'\n'+b+'\ndialog:'+(await page.getByRole('dialog').last().innerText().catch(()=>'' )).slice(0,200);
+await t.snap('57-after-takeback');
+return n+' '+JSON.stringify(await t.book().catch(e=>String(e.message)));
