@@ -1,0 +1,46 @@
+// Three trades: two with a stop loss at the exchange, one whose stop loss the page is told waits on our server. Then a fourth without any.
+await t.long('BTC', 600, { stop: 58000 });
+await t.long('ETH', 600, { stop: 2900 });
+await t.long('SOL', 600, { stop: false });
+const sol = (await kit.venueBook(user)).positions.find((p) => p.symbol === 'SOL-PERP');
+const held = { protections: [{
+  id: 'walk-sol-stop', kind: 'stop_market', role: 'stop_loss', restsOn: 'engine', label: 'Stop loss', symbol: 'SOL-PERP', side: 'sell',
+  quantity: String(sol.size), triggerSource: 'mark', triggerPrice: '140', limitPrice: null, trailingDistance: null, currentTrigger: '140',
+  status: 'armed', failure: null, cancelReason: null, venueOrderId: null, venueClientOrderId: null, parentClientOrderId: null,
+  agentPermission: null, clientOrderId: 'walk-sol-stop', actionKey: null, placedAt: null }] };
+let told = 0;
+const tell = (one) => one.page.route('**/api/**', async (route) => {
+  const url = new URL(route.request().url());
+  const is = (a) => a.split('?')[0].endsWith('/venue/protections');
+  if (route.request().method() !== 'GET') return route.fallback();
+  if (url.pathname.endsWith('/together')) {
+    const hits = url.searchParams.getAll('ask').flatMap((a, i) => (is(a) ? [i] : []));
+    if (!hits.length) return route.fallback();
+    const whole = await kit.askedFor(route.request());
+    if (whole.status !== 200) return route.fulfill(whole);
+    const json = JSON.parse(whole.body);
+    for (const i of hits) { json.answers[i] = { status: 200, body: held }; told++; }
+    return route.fulfill({ ...whole, body: JSON.stringify(json) });
+  }
+  if (!is(url.pathname)) return route.fallback();
+  told++;
+  return route.fulfill({ status: 200, json: held });
+});
+const ph = await open('phone');
+await tell(t); await tell(ph);
+const look = async (one, name) => {
+  await one.go('/');
+  await one.page.locator('.together small').first().waitFor({ timeout: 20000 });
+  await kit.wait(4000);
+  const lines = await one.page.locator('.together small').evaluateAll((all) => all.map((e) => ({
+    words: e.textContent, box: [e.clientWidth, e.clientHeight], text: [e.scrollWidth, e.scrollHeight], cut: e.scrollWidth > e.clientWidth })));
+  const rows = await one.page.locator('.trades .trade, .trades .row').count();
+  const list = await one.page.locator('.trades .list').evaluateAll((all) => all.map((e) => [e.clientHeight, e.scrollHeight]));
+  print(name, JSON.stringify({ lines, rows, list }), await one.snap(name));
+};
+await look(t, 'laptop-three'); await look(ph, 'phone-three');
+await t.long('XRP', 600, { stop: false });
+await look(t, 'laptop-four'); await look(ph, 'phone-four');
+for (const [w, h] of [[1710, 980], [1280, 720], [1024, 768]]) { await t.page.setViewportSize({ width: w, height: h }); await look(t, `wide-${w}`); }
+print('protections told', told);
+if (!told) kit.fail('the page never asked for protections');
