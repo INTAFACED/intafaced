@@ -1,6 +1,6 @@
-await page.keyboard.press('Escape');
-await t.ask('pay $300 to 0x2222222222222222222222222222222222222222');
-await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('p-pay-a-review');
-return (await page.locator('body').innerText()).slice(-900) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,700);
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.getByRole('textbox',{name:'They get $'}).fill('300');
+await page.getByRole('textbox',{name:'To',exact:true}).fill('0x2222222222222222222222222222222222222222');
+await page.waitForTimeout(5000);
+await t.snap('p-pay-a-form');
+return (await kit.pressable(page)).toString().split('tab "Split", ')[1]?.slice(0,700) + '\n' + (await page.locator('body').innerText()).match(/They get[\s\S]{0,600}/)?.[0];
