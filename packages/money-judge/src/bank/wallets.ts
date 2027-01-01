@@ -238,7 +238,8 @@ export class Wallets {
       toUser: to.id,
       nonce: `0x${randomUUID().replaceAll('-', '')}${randomUUID().replaceAll('-', '')}`,
       validFrom: null,
-      diesAt: call.toInstant(BigInt(this.network.world.seconds) + 30n * 86_400n),
+      // Nobody cashes it in here, and as long as somebody could, it takes up room of each day.
+      diesAt: call.toInstant(BigInt(this.network.world.seconds) + 7_200n),
       what: { kind: room === 'people-pay' ? 'person' : 'link', title: 'from a wallet', payee: to.name },
       refunds: null,
     };
@@ -256,7 +257,10 @@ export class Wallets {
   async counts(who: Somebody, { room, key }: Paid): Promise<boolean | null> {
     const said = await this.asks(room, call.MONEY_PROMISE_READ.path, { userId: who.id, wallet: who.wallet, key });
     if (said?.status === 404) return false;
-    return said?.status === 200 ? at(parsed(said.text), 'state') !== 'released' : null;
+    if (said?.status !== 200) return null;
+    const one = parsed(said.text);
+    // One whose time ran out was in there, and no more than that.
+    return at(one, 'state') !== 'released' || at(one, 'why') === 'ran_out';
   }
   private asks(room: Room, path: string, what: unknown): Promise<Said | null> {
     const body = JSON.stringify(what);
@@ -304,7 +308,7 @@ export class Wallets {
   static async night(book: postgres.Sql): Promise<void> {
     await book.begin(async (tx) => {
       await tx`UPDATE money.elsewhere SET at = at - interval '1 day'`;
-      await tx`UPDATE money.promises SET taken_at = taken_at - interval '1 day'`;
+      await tx`UPDATE money.promises SET taken_at = taken_at - interval '1 day', dies_at = dies_at - 86400`;
     });
   }
   async close(): Promise<void> {
