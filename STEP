@@ -1,5 +1,3 @@
-const T = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-const b = s.page.getByRole('button', { name: 'Hold to pay $7' }); const box = await b.boundingBox(); await s.page.mouse.move(box.x+box.width/2, box.y+box.height/2); await s.page.mouse.down(); await s.page.waitForTimeout(2800); await s.page.mouse.up(); await s.page.waitForTimeout(15000); await s.snap('paid');
-const buyer = (await T(s.page)).slice(0,1500);
-await page.goto('https://app.local-test.invalid/my/get-paid'); await page.waitForTimeout(3000); if (await page.locator('.veil').count()) await page.keyboard.press('Escape'); await t.snap('gp-after');
-return { buyer, seller: (await T(page)).slice(0,1500), press: (await kit.pressable(page)).slice(-700) };
+const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
+await page.getByRole('button', { name: /^T @trader_e2d78cc2376f One hour/ }).click(); await page.waitForTimeout(3000); await t.snap('gp-pay');
+return { a: (await T(page)).slice(0,1500), press: (await kit.pressable(page)).slice(-700) };
