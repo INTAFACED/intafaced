@@ -2,7 +2,9 @@ import {
   agentActionCompleted,
   agentActionRejected,
   personalTransferPosted,
+  billExpired,
   billToNewPayee,
+  otherShopNumber,
   moneyNotice,
   payDepositCreditPosted,
   coreOpsReconciliationAlertAccepted,
@@ -664,6 +666,42 @@ export async function subscribeNotificationEvents(
           severity: 'action',
           sourceSubject: billToNewPayee.subject,
           sourceIdempotencyKey: `${payload.billId}:${payload.setUpAt}`,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'otherShopNumber', otherShopNumber.subject, 'notify-other-shop-number', async ({ userId, name, number, yours }) => {
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: 'bank.shop.other_number',
+          titleKey: 'notify.bank.shop_other_number.title',
+          bodyKey: 'notify.bank.shop_other_number.body',
+          params: { name, number: number.slice(-4), yours: yours.slice(-4) },
+          href: '/my/shop',
+          severity: 'action',
+          sourceSubject: otherShopNumber.subject,
+          sourceIdempotencyKey: `${userId}:${number}`,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'billExpired', billExpired.subject, 'notify-bill-expired', async ({ billId, userId, scheduled }) => {
+      nakIfRetryable(
+        await notify.create({
+          userId,
+          kind: 'bank.bill.missed',
+          titleKey: scheduled ? 'notify.bank.bill_missed.title' : 'notify.bank.bill_missed.now.title',
+          bodyKey: 'notify.bank.bill_missed.body',
+          params: {},
+          href: `/my/pay/invoice/${billId}`,
+          severity: 'action',
+          sourceSubject: billExpired.subject,
+          sourceIdempotencyKey: billId,
         }),
       );
     }),

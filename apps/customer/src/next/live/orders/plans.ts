@@ -6,12 +6,14 @@ import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { atRate } from '../../base/aside';
 import { percentOf } from '../../base/cents.ts';
+import { partsInCents } from '../../base/exits';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once, partOf } from './aside';
 import { ofCoin } from './coin-kind';
 import type { Depth } from './cost';
 import { freeAfter, type Facts } from './facts';
 import { isExit } from './guards';
+import { dearer, inCoin } from './in-dollars';
 import { isRarer, rarerNow } from './rarer-later';
 import { planMargin } from './margin';
 import { plan, type Plan, type Planned } from './plan';
@@ -19,10 +21,20 @@ import { OVER_TIME } from '../../base/spread';
 import { afterClosing, unreadPieces, type Pieces } from './still-trades';
 import { cents, coinOf, shown, tradesCoins, type Refusal } from './words';
 
-export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
+export function planOf(asked: Draft, f: Facts, depth: Depth | null = null): Planned {
+  const draft = inCoin(asked, f);
+  if ('refused' in draft) return { ok: false, refusal: draft };
   const planned = planIn(draft, f, depth);
+  if (!planned.ok) return planned;
   const { part, asset = '' } = f.summary ?? {};
-  return planned.ok && part !== undefined ? { ...planned, plan: { ...planned.plan, behind: { part, asset } } } : planned;
+  const { again } = planned.plan;
+  const plan = {
+    ...planned.plan,
+    // Its size came from dollars, at the rate of the review.
+    ...(draft === asked ? {} : { again: (now: Facts) => (dearer(f.rate, now.rate) ? RATE_MOVED : again(now)) }),
+    ...(part === undefined ? {} : { behind: { part, asset } }),
+  };
+  return { ...planned, plan };
 }
 function planIn(draft: Draft, f: Facts, depth: Depth | null): Planned {
   const coin = ofCoin(draft, f);
@@ -54,6 +66,10 @@ export interface Whole {
 
 const open = (positions: readonly VenuePosition[]) => positions.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
 export const refusal = (refused: string, words: string): Refusal => ({ refused, words });
+const RATE_MOVED = refusal(
+  'next.dollar_moved',
+  'The dollar coin this market counts in is worth more than at your review. Nothing was sent. Review it again.',
+);
 const RARER_AWAY = refusal('next.part_away', "A part of the app didn't load. Nothing was sent. Try again.");
 
 /** The same press, once for each market it touches. */
@@ -217,10 +233,12 @@ export function together(
   const whole = plans.every((one) => one.preview.earns?.whole === true);
   const guards = !guarding
     ? undefined
-    : plans.flatMap(({ market, preview: { exits, stood, aheadIfStop } }) => {
-        const side = held.find((one) => one.symbol === market)?.side;
-        return side && exits?.stop ? [{ market, side, stop: exits.stop, was: stood?.stop ?? null, makes: aheadIfStop ?? null }] : [];
-      });
+    : partsInCents(
+        plans.flatMap(({ market, preview: { exits, stood, aheadIfStop } }) => {
+          const side = held.find((one) => one.symbol === market)?.side;
+          return side && exits?.stop ? [{ market, side, stop: exits.stop, was: stood?.stop ?? null, makes: aheadIfStop ?? null }] : [];
+        }),
+      );
   const atStops = guards && total(guards.map((one) => one.makes));
   const exitsText = { a: 'a stop loss', each: 'stop loss', plural: 'stop losses', withTargets: 'stop losses and targets' };
   const words = guards

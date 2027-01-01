@@ -835,6 +835,7 @@ fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
     let Some(mut k) = with_settings(Opts::default(), bank.settings()) else {
         return;
     };
+    let bus = k.bus.clone();
     let identity = |frozen: bool, limited: bool, missed: Option<i64>| {
         let lock = MemoryIdentity::default();
         lock.locks.lock().unwrap().insert(
@@ -868,6 +869,7 @@ fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
             recipients: Box::<MemoryIdentity>::default(),
             lock: Box::new(lock),
             extras: Box::new(extras),
+            bus: Box::new(bus.clone()),
             ..Wiring::none()
         }
     };
@@ -950,11 +952,18 @@ fn a_scheduled_bank_transfer_checks_the_owner_at_each_step() {
     set_due(&k, due - 7 * 86_400_000);
     tick(&k);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    let told = |k: &crate::card_ops_kit::Kit| {
+        let sent = k.bus.sent().into_iter();
+        sent.filter(|e| e.0 == "intafaced.bank.bill.expired")
+            .count()
+    };
+    assert_eq!(told(&k), 0);
     // Control for the expiry path with no pause in that period.
     k.door = k.door.with_transfers(identity(false, false, None));
     tick(&k);
     tick(&k);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "50");
+    assert_eq!(told(&k), 1);
 }
 
 #[test]

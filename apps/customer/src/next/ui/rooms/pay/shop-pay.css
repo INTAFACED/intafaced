@@ -64,26 +64,10 @@
       font-weight: 600;
     }
   }
-  & .py-they {
-    display: grid;
-    gap: 4px;
-    padding: 16px;
-    border-radius: 12px;
-    background: rgba(var(--t3), 0.07);
-    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.2);
-    & strong {
-      font-size: 20px;
-      line-height: 1.3;
-      font-weight: 570;
-      color: var(--w1);
-    }
-    & small {
-      font-size: var(--rk-small);
-      color: var(--w3);
-    }
-    & .test-money {
-      margin-top: 8px;
-    }
+  /* When it was paid stands beside the word, a step quieter. */
+  & .py-state span {
+    color: var(--w3);
+    font-variant-numeric: tabular-nums;
   }
   & .py-tries {
     display: grid;

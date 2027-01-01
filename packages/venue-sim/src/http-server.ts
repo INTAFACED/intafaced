@@ -917,6 +917,8 @@ async function route(
       return sim.agents(account(body));
     case '/order-history':
       return sim.orderHistory(account(body));
+    case '/orders-over-time':
+      return sim.ordersOverTime(account(body));
     case '/order-by-client-id':
       return sim.orderByClientId(account(body), str(body, 'venueClientOrderId'));
     case '/order-signer':
@@ -997,6 +999,8 @@ async function route(
       return sim.vaults();
     case '/vault-holdings':
       return sim.vaultHoldings(account(body));
+    case '/lending':
+      return sim.lentAndOwed(account(body));
     case '/staking':
       return sim.staking();
     case '/staking-account':

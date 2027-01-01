@@ -265,6 +265,28 @@ export const BANK_OPS_SHOP_ALARMS = defineProcedure({
   output: z.array(z.object({ id: z.string(), kind: z.string(), says: z.string(), at: z.string(), endedAt: z.string().nullable() })),
 });
 
+/** The partner's statement beside our book, a day in Jakarta at a time. `closed`: it is over and every rupiah is explained. */
+export const BANK_OPS_SHOP_DAYS = defineProcedure({
+  ...base,
+  name: 'bank.ops.shopDays',
+  kind: 'query',
+  path: 'ops.shopDays',
+  access: { caller: 'scope', scope: 'admin:read' },
+  output: z.array(
+    z.object({
+      day: z.string(),
+      state: z.enum(['running', 'open', 'closed']),
+      unexplained: rupiahString,
+      payments: z.number().int().nonnegative(),
+      paid: rupiahString,
+      refunded: rupiahString,
+      balance: rupiahString,
+      checkedAt: z.string(),
+      closedAt: z.string().nullable(),
+    }),
+  ),
+});
+
 export const BANK_OPS_TRANSFER_DETAIL = defineProcedure({
   ...base,
   name: 'bank.ops.transferDetail',

@@ -1,12 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { lowerHex, messageOf, type Pause } from '@intafaced/feature-kit';
+import { feesFor, isCall, lowerHex, messageOf, waitingOf, type Pause, type Waiting } from '@intafaced/feature-kit';
 import { claimCall, giveBackCall, openCall, takeBackCall } from '@intafaced/personal-pay-vault';
+import type { PendingQuery, Row } from 'postgres';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
 import type { Head, Network, Terms, Trace } from './network.js';
-import { linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
+import { FEE, linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
 
 /** The kill test stops the process here. Only a test sets it. */
 export type StopPoint = 'written' | 'sent';
@@ -18,13 +19,24 @@ interface Call {
 type LinkCall = Call & { readonly leaves: boolean };
 /** Fails once this service doesn't have the turn to send any more. */
 type Still = () => Promise<void>;
+type Line = ReadonlyMap<Hex, Waiting>;
+type Handed = Pick<PaymentRow, 'sent_tx' | 'before_tx'>;
+/** The place that this very call has in the line, by either of the two that may hold it. Another call is never put there. */
+const placeOf = (line: Line, { sent_tx, before_tx }: Handed, call: Call): Waiting | null =>
+  [sent_tx, before_tx].flatMap((tx) => (tx === null ? [] : (line.get(tx) ?? []))).find((one) => isCall(one, call)) ?? null;
 /** What is written down about it, before it goes out and afterwards. */
 interface Steps {
+  /** Where it waits on the network already. Then it doesn't go out a second time behind itself. */
+  readonly place: () => Promise<Waiting | null>;
+  /** Somebody asked for a higher fee, for it or for one behind it. */
+  readonly raise: boolean;
+  /** It stays where it is. */
+  readonly waits: (one: Waiting) => PromiseLike<unknown>;
   readonly still: Still;
   /** Whether it may go out at this very moment. If not, it has written down why. */
   readonly may: () => Promise<boolean>;
   /** False: it must not go out any more. */
-  readonly write: (tx: Hex) => Promise<boolean>;
+  readonly write: (tx: Hex, before: Hex | null) => Promise<boolean>;
   /** The last question, once it is written down. It writes nothing. */
   readonly goes: () => Promise<boolean>;
   /** It never went out, so what `write` wrote is as it was before. */
@@ -227,6 +239,15 @@ export class Watch {
       SELECT problem FROM (${tried('payments')} UNION ALL ${tried('links')}) tried ORDER BY sent_at DESC LIMIT 1`;
     return this.stuck || last?.problem === 'network' || last?.problem === UNASKED ? 'waiting' : 'on';
   }
+  /** What of ours waits on the network now, by what we wrote down when we handed it in. */
+  private async line(relayer: PrivateKeyAccount, head: Head): Promise<Line> {
+    const { sql, network } = this.app;
+    const rows = await sql<Handed[]>`
+      SELECT sent_tx, before_tx FROM payments WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL
+      UNION ALL SELECT sent_tx, before_tx FROM links WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsCall(sql, head)} LIMIT 500`;
+    const handed = rows.flatMap((r) => [r.sent_tx, r.before_tx]).flatMap((tx) => (tx === null ? [] : [{ tx }]));
+    return new Map((await waitingOf(network.client, relayer.address, handed)).map((one) => [one.tx, one]));
+  }
   /**
    * Sends what is signed, one after the other. Sending twice is harmless: the token takes each number once and the contract pays each link once, so the
    * worst that a crash at any point costs is a fee.
@@ -237,6 +258,15 @@ export class Watch {
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
     if (!app.links) await this.makeVault(relayer, still);
+    // Read once in a round, and only when something that was handed in before is looked at again.
+    let read: Promise<Line> | undefined;
+    const line = () => (read ??= this.line(relayer, head));
+    const placeIn = async (row: Handed, call: Call) => (row.sent_tx === null ? null : placeOf(await line(), row, call));
+    // They go by either hash: of the last one the answer may have got lost, and then the one before still has the place.
+    // While nobody knows, nothing is raised: each that waits finds out the same by itself, and is tried again.
+    const first = (await this.inFront(line, due)) ?? [];
+    const holdsUp = ({ sent_tx, before_tx }: Handed): boolean => [sent_tx, before_tx].some((tx) => tx !== null && first.includes(tx));
+    const isFirst = sql`coalesce(sent_tx = ANY(${first}) OR before_tx = ANY(${first}), false)`;
     // Once nobody answers, nobody is asked again in this round, so that what may go out without asking isn't kept waiting.
     let silent = false;
     const ask = async (owner: string): Promise<Pause | null> => {
@@ -264,8 +294,9 @@ export class Watch {
     const since = (time: bigint, signed: Date | null): Date =>
       new Date(Math.max(signed?.getTime() ?? 0, Math.min(Number(time) * 1000, Date.now() - Number(head.time - time) * 1000)));
     const payments = await sql<PaymentRow[]>`
-      SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND (signature IS NOT NULL OR stop_signature IS NOT NULL) AND valid_before > ${head.time} AND ${due}
-        AND (stop_signature IS NOT NULL OR valid_after < ${head.time}) ORDER BY signed_at LIMIT 50`;
+      SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND (signature IS NOT NULL OR stop_signature IS NOT NULL) AND valid_before > ${head.time}
+        AND (${due} OR hurried_at > sent_at OR ${isFirst})
+        AND (stop_signature IS NOT NULL OR valid_after < ${head.time}) ORDER BY ${isFirst} DESC, signed_at LIMIT 50`;
     for (const p of payments) {
       const stops = p.stop_signature;
       const data =
@@ -279,36 +310,40 @@ export class Watch {
         say,
         keep: () => sql`
           UPDATE payments SET signature = NULL, signed_at = NULL, held_at = now(),
-            kept_no = CASE WHEN promised_at IS NOT NULL THEN coalesce(kept_no, take_no, 0) END, sent_tx = NULL, sent_at = NULL, problem = NULL
+            kept_no = CASE WHEN promised_at IS NOT NULL THEN coalesce(kept_no, take_no, 0) END, sent_tx = NULL, before_tx = NULL, hurried_at = NULL, sent_at = NULL, problem = NULL
           WHERE id = ${p.id} AND signature = ${p.signature} AND sent_tx IS NOT DISTINCT FROM ${p.sent_tx} AND stop_asked_at IS NULL AND seen IS NULL
             AND outcome IS NULL RETURNING id`,
       };
-      await this.submit(
-        relayer,
-        { to: network.at.token, data },
-        {
-          still,
-          may: async () => stops !== null || mayLeave(p.from_user, leaving),
-          goes: async () => stops !== null || stillFree(p.from_user, leaving),
-          unwrite: (tx) =>
-            sql`UPDATE payments SET sent_tx = ${p.sent_tx}, sent_at = ${p.sent_at}, problem = ${p.problem} WHERE id = ${p.id} AND sent_tx = ${tx} AND outcome IS NULL`,
-          // Never a payment that was stopped a moment ago: this row says so before anything goes out.
-          write: async (tx) =>
-            (
-              await sql`UPDATE payments SET sent_tx = ${tx}, sent_at = now(), problem = nullif(problem, ${FROZEN})
+      const what: Call = { to: network.at.token, data };
+      await this.submit(relayer, what, {
+        still,
+        place: () => placeIn(p, what),
+        raise: stops === null && (p.hurried_at !== null || holdsUp(p)),
+        // Only what we know all of can be helped, so nothing else is offered for it.
+        waits: ({ stuck, known }) => sql`
+            UPDATE payments SET sent_at = now(), problem = ${stuck && known ? FEE : null}, hurried_at = CASE WHEN ${stuck && known} THEN hurried_at END
+            WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}`,
+        may: async () => stops !== null || mayLeave(p.from_user, leaving),
+        goes: async () => stops !== null || stillFree(p.from_user, leaving),
+        unwrite: (tx) =>
+          sql`UPDATE payments SET sent_tx = ${p.sent_tx}, before_tx = ${p.before_tx}, sent_at = ${p.sent_at}, problem = ${p.problem} WHERE id = ${p.id} AND sent_tx = ${tx} AND outcome IS NULL`,
+        // Never a payment that was stopped a moment ago: this row says so before anything goes out.
+        write: async (tx, before) =>
+          (
+            await sql`UPDATE payments SET sent_tx = ${tx}, before_tx = ${before}, sent_at = now(), problem = nullif(problem, ${FROZEN})
             WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null} RETURNING id`
-            ).length === 1,
-          sent: () => sql`UPDATE payments SET problem = NULL WHERE id = ${p.id} AND outcome IS NULL`,
-          fail: async (why) => {
-            // Written down first: the network that didn't take it may not say either what there is.
-            await say(why);
-            if (stops === null && (await network.balance(p.from_wallet)) < BigInt(p.units)) await say('money');
-          },
+          ).length === 1,
+        sent: () => sql`UPDATE payments SET problem = NULL, hurried_at = NULL WHERE id = ${p.id} AND outcome IS NULL`,
+        fail: async (why) => {
+          // Written down first: the network that didn't take it may not say either what there is.
+          await say(why);
+          if (stops === null && (await network.balance(p.from_wallet)) < BigInt(p.units)) await say('money');
         },
-      );
+      });
     }
     const links = await sql<LinkRow[]>`
-      SELECT * FROM links WHERE outcome IS NULL AND ${needsCall(sql, head)} AND ${due} ORDER BY signed_at LIMIT 50`;
+      SELECT * FROM links WHERE outcome IS NULL AND ${needsCall(sql, head)} AND (${due} OR ${isFirst})
+        ORDER BY ${isFirst} DESC, signed_at LIMIT 50`;
     for (const l of links) {
       const what = linkCall(network, l, head);
       if (what === null) continue;
@@ -324,25 +359,31 @@ export class Watch {
         keep: () =>
           l.seen === null
             ? sql`
-                UPDATE links SET signature = NULL, signed_at = NULL, held_at = now(), sent_tx = NULL, sent_at = NULL, problem = NULL
+                UPDATE links SET signature = NULL, signed_at = NULL, held_at = now(), sent_tx = NULL, before_tx = NULL, sent_at = NULL,
+                  problem = NULL
                 WHERE id = ${l.id} AND signature = ${l.signature} AND sent_tx IS NOT DISTINCT FROM ${l.sent_tx} AND collect_signature IS NULL
                   AND back_signature IS NULL AND seen IS NULL AND outcome IS NULL RETURNING id`
             : // The money stays in the link. Whoever has it can sign for it anew once its sender is back.
               sql`
-                UPDATE links SET collect_to = NULL, collect_signature = NULL, collect_at = NULL, sent_tx = NULL, sent_at = NULL, problem = NULL
+                UPDATE links SET collect_to = NULL, collect_signature = NULL, collect_at = NULL, sent_tx = NULL, before_tx = NULL, sent_at = NULL,
+                  problem = NULL
                 WHERE id = ${l.id} AND collect_signature = ${l.collect_signature} AND sent_tx IS NOT DISTINCT FROM ${l.sent_tx} AND seen = 'open'
                   AND outcome IS NULL RETURNING id`,
       };
       await this.submit(relayer, what, {
         still,
+        place: () => placeIn(l, what),
+        raise: holdsUp(l),
+        waits: () =>
+          sql`UPDATE links SET sent_at = now(), problem = NULL WHERE id = ${l.id} AND outcome IS NULL AND (back_signature IS NOT NULL) = ${back}`,
         may: async () => !what.leaves || mayLeave(l.owner, leaving),
         goes: async () => !what.leaves || stillFree(l.owner, leaving),
         unwrite: (tx) =>
-          sql`UPDATE links SET sent_tx = ${l.sent_tx}, sent_at = ${l.sent_at}, problem = ${l.problem} WHERE id = ${l.id} AND sent_tx = ${tx} AND outcome IS NULL`,
+          sql`UPDATE links SET sent_tx = ${l.sent_tx}, before_tx = ${l.before_tx}, sent_at = ${l.sent_at}, problem = ${l.problem} WHERE id = ${l.id} AND sent_tx = ${tx} AND outcome IS NULL`,
         // Never one that was taken back a moment ago.
-        write: async (tx) =>
+        write: async (tx, before) =>
           (
-            await sql`UPDATE links SET sent_tx = ${tx}, sent_at = now(), problem = nullif(problem, ${FROZEN})
+            await sql`UPDATE links SET sent_tx = ${tx}, before_tx = ${before}, sent_at = now(), problem = nullif(problem, ${FROZEN})
             WHERE id = ${l.id} AND outcome IS NULL AND (back_signature IS NOT NULL) = ${back} RETURNING id`
           ).length === 1,
         sent: () => sql`UPDATE links SET problem = NULL WHERE id = ${l.id} AND outcome IS NULL`,
@@ -354,19 +395,49 @@ export class Watch {
     }
   }
 
-  /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
-  private async submit(relayer: PrivateKeyAccount, call: Call, { still, may, write, goes, unwrite, sent, fail }: Steps): Promise<void> {
+  /** What holds somebody up who asked for a higher fee: each that offers too little, theirs or one in front of it. Null: the line can't be read, so nobody knows. */
+  private async inFront(line: () => Promise<Line>, due: PendingQuery<Row[]>): Promise<Hex[] | null> {
+    const { sql, network, log } = this.app;
+    const asked = await sql<PaymentRow[]>`
+      SELECT * FROM payments WHERE hurried_at IS NOT NULL AND signature IS NOT NULL AND stop_signature IS NULL AND outcome IS NULL AND seen IS NULL
+        AND (${due} OR hurried_at > sent_at)`;
+    if (asked.length === 0) return [];
+    try {
+      const all = await line();
+      const last = asked.map(
+        (p) => placeOf(all, p, { to: network.at.token, data: network.payCall(termsOf(p), p.signature ?? '0x') })?.number ?? -1,
+      );
+      return [...all.values()].filter((one) => one.tooLow && one.number <= Math.max(...last)).map((one) => one.tx);
+    } catch (err) {
+      log.warn({ err: messageOf(err) }, 'what waits on the network could not be read');
+      return null;
+    }
+  }
+
+  /**
+   * Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. One that waits there already is left where
+   * it is, or takes its own place again with a higher fee: the same call under the same number, so the network can only ever take one of the two.
+   */
+  private async submit(relayer: PrivateKeyAccount, call: Call, steps: Steps): Promise<void> {
+    const { still, may, place, raise, waits, write, goes, unwrite, sent, fail } = steps;
     const { app } = this;
     const { client, at } = app.network;
     await still();
     // Asked here too, before the network is: of what it has already it says that it can't be sent, and that isn't why this one stays.
     if (!(await may())) return;
     try {
+      const there = await place();
+      if (there !== null && !(raise && there.tooLow)) {
+        await waits(there);
+        return;
+      }
       const [gas, fees, nonce] = await Promise.all([
-        client.estimateGas({ account: relayer.address, ...call }),
+        // By the last block, for one that waits: what the network would do next has that very payment in it already, and would refuse it a second time.
+        client.estimateGas({ account: relayer.address, ...call, ...(there === null ? {} : { blockTag: 'latest' as const }) }),
         client.estimateFeesPerGas(),
-        client.getTransactionCount({ address: relayer.address, blockTag: 'pending' }),
+        there?.number ?? client.getTransactionCount({ address: relayer.address, blockTag: 'pending' }),
       ]);
+      const before = there?.tx ?? null;
       const raw = await relayer.signTransaction({
         type: 'eip1559',
         chainId: at.chainId,
@@ -374,13 +445,12 @@ export class Watch {
         data: call.data,
         nonce,
         gas: (gas * 3n) / 2n,
-        maxFeePerGas: fees.maxFeePerGas * 2n,
-        maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+        ...feesFor(fees, there),
       });
       // The network may have been slow to answer, and whoever has the turn by now takes the same number.
       await still();
       const tx = keccak256(raw);
-      if (!(await write(tx))) return;
+      if (!(await write(tx, before))) return;
       this.stopAt('written');
       // The last question before it goes. Whoever freezes their account after this answer finds it written down that it is on its way, and whoever finds
       // nothing written down after they froze it knows that it stays.
@@ -390,7 +460,7 @@ export class Watch {
         return;
       }
       // They can have stopped it while that was asked, and then it is never sent.
-      if (!(await write(tx))) return;
+      if (!(await write(tx, before))) return;
       await client.sendRawTransaction({ serializedTransaction: raw });
       this.stopAt('sent');
       // Only now is a trouble of before over.
@@ -412,6 +482,9 @@ export class Watch {
       { to, data },
       {
         still,
+        place: async () => null,
+        raise: false,
+        waits: async () => undefined,
         may: async () => true,
         write: async () => true,
         goes: async () => true,

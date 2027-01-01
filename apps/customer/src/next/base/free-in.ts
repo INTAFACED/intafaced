@@ -66,12 +66,29 @@ const waitingIn = (orders: readonly Rests[], market: MarketId, practice: boolean
 export function freeAt(
   free: Dec | null,
   market: MarketId,
-  { orders, set, picked, adds, side }: { orders: readonly Rests[] | null; set: Dec | null; picked: Dec; adds: boolean; side: Side },
+  {
+    orders,
+    set,
+    picked,
+    adds,
+    side,
+    rate,
+  }: {
+    orders: readonly Rests[] | null;
+    set: Dec | null;
+    picked: Dec;
+    adds: boolean;
+    side: Side;
+    /** What one of the coin this market counts in is worth (`rateOf`): `free` is in dollars, and the prices of those orders are in that coin. Null: not known. */
+    rate: Dec | null;
+  },
 ): Dec | null {
   const same = set !== null && sign(sub(set, picked)) === 0;
   if (orders === null) return same ? free : null;
-  const waits = waitingIn(orders, market, adds);
-  if (waits.length === 0) return free;
+  const coins = waitingIn(orders, market, adds);
+  if (coins.length === 0) return free;
+  if (rate === null) return same ? free : null;
+  const waits = rate === '1' ? coins : coins.map((one) => ({ ...one, price: mul(one.price, rate, 'half-up') }));
   const then = set === null ? null : same ? free : freeOnce(free, heldMore(waits, { from: set, to: picked, adds }));
   if (then === null || sign(then) < 0) return then && '0';
   return adds ? then : freeOnce(then, sub('0', spareOf(waits, side, picked)));

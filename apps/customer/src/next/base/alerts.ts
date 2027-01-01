@@ -27,8 +27,17 @@ export function alertStateLabel(alert: Pick<Alert, 'state' | 'why'>): string {
   }
 }
 
-/** What it waits for, at the beginning of a line: "Price above your line". */
-export const followsName = ({ says }: NonNullable<Alert['on']>): string => says.charAt(0).toUpperCase() + says.slice(1);
+/**
+ * A condition as what has to happen: "RSI 14 goes below 30". It rings on the way there, never because it is so already, and "below 30" alone reads as if it
+ * did. `next` says that too, where an alert is being set.
+ */
+export const goesSays = ({ says, watch: { way } }: NonNullable<Alert['on']>, next = false): string =>
+  says.replace(` ${way} `, `${next ? ' next' : ''} ${way === 'through' ? 'crosses' : `goes ${way}`} `);
+/** What it waits for, at the beginning of a line: "Price goes above your line". */
+export const followsName = (on: NonNullable<Alert['on']>): string => {
+  const says = goesSays(on);
+  return says.charAt(0).toUpperCase() + says.slice(1);
+};
 
 /** Asked for, and not answered yet: it has its place, and never looks like one that watches. */
 export const isOpen = ({ state }: Pick<Alert, 'state'>): boolean => state === 'saving' || state === 'leaving' || state === 'unsure';

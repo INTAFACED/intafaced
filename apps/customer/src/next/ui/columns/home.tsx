@@ -12,7 +12,7 @@ import { stopNoun } from '../../base/stop-words.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
-import { arrived, listed } from './cents.ts';
+import { arrived, listed, makes } from './cents.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, neg, toPixel } from '../../base/dec.ts';
 import { countedIn, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
@@ -400,10 +400,11 @@ export function Brings({ x, className = '' }: { x: Soon; className?: string }): 
       return own ? coinAhead(own) : null;
     }),
     v = exit || x.id === 'funding' ? ((trade.is === 'known' ? trade.value : null) ?? (coin.is === 'known' ? coin.value : null)) : x.brings;
-  return <span className={`${className} ${v ? tone(v) : ''}`}>{broughtWords(v, x.asset)}</span>;
+  return <span className={`${className} ${v ? tone(v) : ''}`}>{broughtWords(x, v)}</span>;
 }
-export const broughtWords = (v: Dec | null, asset?: string): string =>
-  v && asset && asset !== 'USDC' ? `${many(v, 32)} ${asset}` : v ? cash(v, true) : '';
+/** What a stop or a target would make stands here in the cents of its own page. */
+export const broughtWords = ({ asset, page }: Soon, v: Dec | null): string =>
+  v && asset && asset !== 'USDC' ? `${many(v, 32)} ${asset}` : v ? (page.k === 'exit' ? makes(v) : cash(v, true)) : '';
 export function SoonRow({ x }: { x: Soon }): JSX.Element {
   return (
     <Row

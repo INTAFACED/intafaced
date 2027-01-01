@@ -127,6 +127,8 @@ export const paymentSchema = z.object({
   to: personSchema,
   /** It was made out to a wallet by its address, and not to a person. Only the one who pays has it here. */
   toAddress: addressSchema.optional(),
+  /** For whoever pays: a shop paid a supplier with it. Whoever is paid doesn’t read it. */
+  supplier: z.literal(true).optional(),
   /**
    * For whoever pays, until it is signed: they paid another person under the name that is to be paid here. Whoever asks can be that other person, so
    * its words need `sawChange`, exactly as given here, whether it was typed or asked for.
@@ -151,6 +153,11 @@ export const paymentSchema = z.object({
   /** After this it can't be paid any more. */
   payBefore: instantSchema,
   transaction: transactionSchema.nullable(),
+  /**
+   * For whoever pays: the network's fee rose after it went out, so it lies there until the fee falls again. `offered`: `PAYMENT_HURRY` sends the very same
+   * one with a higher fee, in the place of the first. `asked`: they pressed, and that is being done. Left out: its fee is enough, or nothing can be done.
+   */
+  hurry: z.enum(['offered', 'asked']).optional(),
   /** What the person who reads this can do now. A screen offers these and works out nothing itself. */
   can: z.array(z.enum(['sign', 'pay', 'decline', 'withdraw', 'remind', 'stop'])),
   createdAt: instantSchema,

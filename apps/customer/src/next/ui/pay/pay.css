@@ -21,6 +21,18 @@
     height: 1.5px;
     background: var(--w1);
   }
+  & b {
+    line-height: 44px;
+    font-size: 16px;
+    font-weight: 560;
+    letter-spacing: -0.012em;
+  }
+}
+.ph .pay-form > .test-money.test-money.test-money.test-money {
+  margin: 0 12px 10px;
+}
+.ph .pay-sure > .test-money.test-money.test-money.test-money {
+  margin: 12px 12px 0;
 }
 .ph .pay-form .f-chips:empty {
   display: none;

@@ -465,6 +465,20 @@ export const venueLoanSchema = z.object({
 export type VenueLoan = z.infer<typeof venueLoanSchema>;
 export const venueLoanReadSchema = asOf(venueLoanSchema);
 
+/** Every coin of an account that lends or borrowed at the exchange, all of one moment. Null: it never did, or its balances count both already. */
+export const venueLendingSchema = z
+  .array(
+    z.object({
+      asset: z.string().min(1),
+      total: signedDecimalSchema,
+      lentOut: decimalSchema,
+      owed: decimalSchema,
+      interest: signedDecimalSchema,
+    }),
+  )
+  .nullable();
+export type VenueLending = z.infer<typeof venueLendingSchema>;
+
 export const venueBalanceSchema = unsignedBalance.or(bookedDebt);
 export type VenueBalance = z.infer<typeof venueBalanceSchema>;
 

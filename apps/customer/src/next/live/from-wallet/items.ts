@@ -311,7 +311,7 @@ export const asideOf = (desk: DeskView, w: WalletView): Put[] =>
   });
 
 /** Each trade by itself, also those of an order that has run for years. One against another coin than dollars is none of this app's. */
-export const tradesOf = (desk: DeskView, { trades, more }: TradesView): WalletTrades => ({
+export const tradesOf = (desk: DeskView, { trades, more, given }: TradesView): WalletTrades => ({
   list: trades.flatMap((one): WalletTrade[] => {
     const [gives, got] = [named(desk, one.sellToken, one.sold), named(desk, one.buyToken, one.bought)],
       buys = gives.asset === DOLLARS;
@@ -330,4 +330,7 @@ export const tradesOf = (desk: DeskView, { trades, more }: TradesView): WalletTr
     ];
   }),
   more,
+  ...(given === undefined
+    ? {}
+    : { given: given && given.map(({ symbol, amount, at }) => ({ asset: coinOf(symbol), amount, at: at * 1000 })) }),
 });

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Draft, Outcome, Reviewed } from '../../plug';
+import { noBetter } from '../../base/cents';
+import { add, places } from '../../base/dec';
+import type { Draft, Outcome, Preview, Reviewed } from '../../plug';
 import type { Orders } from './engine';
 import { exchange } from './exchange.testkit';
 import { aimsOf, partsOf, shareOf, sharesWrong } from './targets';
@@ -61,8 +63,8 @@ describe('several targets on one entry', () => {
     ]);
     expect(made.preview.exits).toEqual({ stop: '48000', target: '55000' });
     // Each part alone, added up, is the figure for all of it that a review leads with: from the price that is shown.
-    const sum = made.preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
-    expect(Number(made.preview.filled!.ifTarget)).toBeCloseTo(sum, 9);
+    const sum = add('0', ...made.preview.targets!.map((one) => one.makes!));
+    expect(sum).toBe(noBetter(made.preview.filled!.ifTarget!));
     expect(await press(tab, buy())).toMatchObject({ result: 'accepted' });
     expect(targets()).toEqual([
       ['55000', '0.2'],
@@ -76,8 +78,34 @@ describe('several targets on one entry', () => {
 
   it('counts each part of a limit order that fills at once from its limit, like the figure for all of it', async () => {
     const { preview } = await reviewed(world().tab, buy({ kind: 'limit', price: '51000' }));
-    const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
-    expect(Number(preview.ifTarget)).toBeCloseTo(sum, 9);
+    const sum = add('0', ...preview.targets!.map((one) => one.makes!));
+    expect(sum).toBe(noBetter(preview.ifTarget!));
+  });
+
+  // Catches: +$3.72 and +$7.73 over a total of +$11.46, each rounded by itself (#21962).
+  it('says each part in cents that come to the total as it is written, before the trade and on it', async () => {
+    const { x, tab } = world();
+    const thirds = ['0.33', '0.33', '0.34'].map((share, i) => ({ at: ['53000', '56000', '59000'][i]!, share }));
+    const parts = (preview: Preview) => preview.targets!.map((one) => one.makes!);
+    for (const size of ['0.1', '0.077', '0.333']) {
+      const entry = { size: { in: 'base', amount: size }, target: '53000', targets: thirds } as const;
+      const market = (await reviewed(tab, buy(entry))).preview;
+      const limit = (await reviewed(tab, buy({ ...entry, kind: 'limit', price: '49777' }))).preview;
+      for (const [preview, whole] of [
+        [market, market.filled!.ifTarget!],
+        [limit, limit.ifTarget!],
+      ] as const) {
+        for (const one of parts(preview)) expect(places(one)).toBeLessThanOrEqual(2);
+        expect(add('0', ...parts(preview))).toBe(noBetter(whole));
+      }
+      expect(parts(tab.preview(buy(entry)))).toEqual(parts(market));
+    }
+    await press(tab, buy({ size: { in: 'base', amount: '0.077' }, target: 'none', targets: undefined }));
+    x.priceTo(BTC, '50777');
+    const set: Draft = { do: 'protect', market: BTC, stop: 'keep', target: 'keep', targets: thirds };
+    const { preview } = await reviewed(tab, set);
+    expect(add('0', ...parts(preview))).toBe(noBetter(preview.aheadIfTarget!));
+    expect(parts(tab.preview(set))).toEqual(parts(preview));
   });
 
   it('leaves the rest to the stop where they close less than all, and says so', async () => {
@@ -166,9 +194,9 @@ describe('the targets of an open trade', () => {
     await press(tab, buy({ target: 'none', targets: [] }));
     x.priceTo(BTC, '51000');
     const { preview } = await reviewed(tab, { do: 'protect', market: BTC, stop: 'keep', target: '55000', targets: HALVES });
-    const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
+    const sum = add('0', ...preview.targets!.map((one) => one.makes!));
     expect(preview.aheadIfTarget).not.toBeNull();
-    expect(Number(preview.aheadIfTarget)).toBeCloseTo(sum, 9);
+    expect(sum).toBe(noBetter(preview.aheadIfTarget!));
     // The form opens on what stands, and says what each makes before anybody changes one.
     const set: Draft = { do: 'protect', market: BTC, stop: 'keep', target: 'keep', targets: HALVES };
     await press(tab, set);
@@ -244,8 +272,8 @@ describe('closing a part of a trade with several targets', () => {
       { at: '55000', size: '0.1' },
       { at: '60000', size: '0.1' },
     ]);
-    const sum = made.preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
-    expect(Number(made.preview.aheadIfTarget)).toBeCloseTo(sum, 9);
+    const sum = add('0', ...made.preview.targets!.map((one) => one.makes!));
+    expect(sum).toBe(noBetter(made.preview.aheadIfTarget!));
     expect(await press(tab, half)).toMatchObject({ result: 'accepted', filled: '0.2' });
     expect(targets()).toEqual([
       ['55000', '0.1'],

@@ -290,7 +290,7 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const PROTECTED_AS_NOW = 'Not everything that came into protected money or left it is listed, so the rest of it counts here as it is now.';
 const IDEAS_AS_NOW = 'Not everything your ideas made is listed, so the rest of it counts here as it is now.';
 const SAVINGS_AS_NOW = 'What your savings earned counts here as it is now, and not on the day it came.';
-const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for its trades: what else was in it before isn’t recorded.';
+const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for what is listed of it: when the rest came isn’t known.';
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
 const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
@@ -300,9 +300,9 @@ const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>
   'What is borrowed there isn’t taken off here.': ['loan'],
 };
 const PASSES: ReadonlySet<Moved['kind']> = new Set(['in', 'out', 'own', 'swap']);
-/** When money last went from one place to another. Null: it never did. */
+/** When money last went from one place to another. Null: it never did. What we put somewhere came through no network that could be silent. */
 const lastPassed = perObject((moved: readonly Moved[]): Time | null =>
-  moved.reduce<Time | null>((last, one) => (PASSES.has(one.kind) && (last === null || one.at > last) ? one.at : last), null),
+  moved.reduce<Time | null>((last, one) => (PASSES.has(one.kind) && !one.grant && (last === null || one.at > last) ? one.at : last), null),
 );
 /** When anything first came into the wallet or left it, but for what is known to have moved on another network than this one. */
 const firstInWallet = perObject((moved: readonly Moved[]) =>
@@ -349,6 +349,15 @@ const spent = (get: Get, holdings: readonly Holding[]): boolean =>
 /** The moves don't come to what lies there: somebody else sent something, it was there before it was theirs, or a list is behind. */
 const isUnlisted = (place: 'protected' | 'ideas' | 'savings', holdings: readonly Holding[], moved: readonly Moved[]): boolean =>
   [...unexplained(place, holdings, moved).values()].some((one) => one !== ZERO);
+
+/** More lies in the wallet for orders than its lists tell of. Up to a dollar is what the network took there for a transaction, which none tells. */
+const isOlderInOrders = (holdings: readonly Holding[], moved: readonly Moved[]): boolean => {
+  const left = unexplained('orders', holdings, moved);
+  return holdings.some((one) => {
+    const [amount, value, more] = [dec(one.amount) ?? ZERO, dec(one.value) ?? ZERO, left.get(one.asset) ?? ZERO];
+    return one.where === 'orders' && amount > ZERO && positive((value * more) / amount) > ONE;
+  });
+};
 
 export const usesSpending = perObject((moved: readonly Moved[]) => moved.some((one) => one.legs.some((leg) => leg.where === 'spending')));
 
@@ -451,21 +460,24 @@ function driftNow(
   holdings: readonly Holding[],
   held: readonly VenuePosition[],
   all: VenueAccountHistory,
-  traded = ZERO,
-) {
+  { traded = ZERO, interest = '0' }: { readonly traded?: Scaled; readonly interest?: string | undefined } = {},
+): Scaled | null {
   const dollars = sumOf(
     holdings.filter((one) => one.where === 'trading' && !one.onItsWay && isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO),
   );
+  // no list tells of interest before it is paid, so it is explained and still belongs to what lately came
+  const unpaid = dec(interest) ?? ZERO;
+  const told = sub(dollars, unpaid);
   const open = add(sumOf(held.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO)))), traded);
   const pnl = pnlOf(all);
   const [first, last] = [dec(pnl[0]?.value) ?? ZERO, dec(pnl.at(-1)?.value) ?? ZERO];
   const began = all.accountValue.known ? all.accountValue.value[0] : undefined;
-  return (
+  const drift =
     // the record counts from nothing, also where its first point already holds the first trade
-    driftOf(dollars, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
+    driftOf(told, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
     // an account that didn't start empty, such as one with play money: from what the exchange recorded first
-    (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null)
-  );
+    (began ? driftOf(told, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null);
+  return drift === null ? null : add(drift, unpaid);
 }
 /**
  * Whether the exchange's lists explain what lies in the trading account. If they don't, money left that no list tells of, and profit from before it reads
@@ -479,12 +491,12 @@ export const explained = derive((get): boolean | 'loading' => {
   const until = Date.parse(all.value.pnl.value.at(-1)?.at ?? '');
   const traded = lists.value.fills.filter((one) => !(Date.parse(one.filledAt) <= until));
   const worth = sumOf(traded.map((one) => times(dec(one.amount) ?? ZERO, dec(one.price) ?? ZERO)));
-  return driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, worth) !== null;
+  return (
+    driftNow(cameIn(lists.value.moved), seen.value.holdings, held.value, all.value, { traded: worth, interest: seen.value.interest }) !==
+    null
+  );
 });
 const reached = kept(({ moved, passages }: Pick<Listed, 'moved' | 'passages'>) => cameBefore(moved, passages));
-/** What is borrowed on their coins, below zero. */
-const owedIn = (places: Have['places']): Scaled =>
-  sumOf(places.flatMap((one) => one.stuck.flatMap(({ why, amount }) => (why === 'loan' ? [dec(amount) ?? ZERO] : []))));
 function groundNow(key: string, firstOnly: boolean) {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
@@ -514,9 +526,11 @@ function groundNow(key: string, firstOnly: boolean) {
     const { everything, holdings } = seen.value;
     const hidden = hiddenIn(seen.value);
     const unread = hidden.map((one) => `${one.words}, so it isn’t counted here.`);
-    // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them.
-    const [gross, owes] = [dec(account.worthNow(now.value)), owedIn(seen.value.places)];
-    const equity = gross === null ? null : add(gross, owes);
+    // The exchange counts borrowed dollars into its worth, for they stand behind trades. Theirs is what is left without them, and what is lent out. Where the
+    // account has two sides, both lie on the other one.
+    const isOneSided = coinName(now.value.asset) === now.value.asset;
+    const gross = dec(account.worthNow(now.value));
+    const equity = gross === null ? null : isOneSided ? add(gross, dec(seen.value.beside ?? '0') ?? ZERO) : gross;
     if (
       equity === null ||
       (!atExchange(of) && everything === null) ||
@@ -528,7 +542,7 @@ function groundNow(key: string, firstOnly: boolean) {
     const known = reached({ moved, passages: lists.value.passages });
     const there = cameIn(moved);
     const here = holdings.filter((one) => one.where === 'trading' && !one.onItsWay);
-    const drift = driftNow(there, holdings, held.value, all.value);
+    const drift = driftNow(there, holdings, held.value, all.value, { interest: seen.value.interest });
 
     const time = Date.now();
     const silent = !atExchange(of) && spent(get, holdings);
@@ -599,7 +613,7 @@ function groundNow(key: string, firstOnly: boolean) {
             ...(!atExchange(of) && isUnlisted('protected', holdings, moved) ? [PROTECTED_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('ideas', holdings, moved) ? [IDEAS_AS_NOW] : []),
             ...(!atExchange(of) && isUnlisted('savings', holdings, moved) ? [SAVINGS_AS_NOW] : []),
-            ...(!atExchange(of) && holdings.some((one) => one.where === 'orders') ? [ORDERS_AS_NOW] : []),
+            ...(!atExchange(of) && isOlderInOrders(holdings, moved) ? [ORDERS_AS_NOW] : []),
             ...Object.entries(NOT_COUNTED).flatMap(([words, places]) =>
               moved.some((one) => one.beside !== undefined && places.includes(one.beside)) ? [words] : [],
             ),

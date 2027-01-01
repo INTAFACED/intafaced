@@ -225,6 +225,34 @@
     text-decoration: line-through;
   }
 }
+/* Paying out stands behind taking money in. */
+.till-today.till-today.till-today > .press {
+  width: calc(100% - 16px);
+  margin-inline: 8px;
+  justify-content: center;
+}
+.till-today > h2 {
+  padding: 8px 8px 0;
+}
+.till-today > p {
+  padding: 0 8px;
+  font-size: var(--rk-small);
+  color: var(--w2);
+}
+.till-done {
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--w2);
+  &:hover {
+    color: var(--w1);
+  }
+}
+.till-supplier {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
 /* One word in a line that leads to what it is about. Its touch reaches past the line. */
 .rm .till .till-edit {
   position: relative;
@@ -236,6 +264,36 @@
     position: absolute;
     inset: -14px -12px;
   }
+}
+/* A day's book: a word and its rupiah on one line. */
+.rm .till .till-sums {
+  display: grid;
+  gap: 2px;
+  & > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 28px;
+    align-items: center;
+  }
+  & dt {
+    color: var(--w2);
+  }
+  & dd {
+    font-variant-numeric: tabular-nums;
+  }
+}
+.rm .till .till-gaps {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  list-style: none;
+}
+.rm .till .till-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 24px;
 }
 /* Everybody who works at the till. */
 .rm .till .till-staff {

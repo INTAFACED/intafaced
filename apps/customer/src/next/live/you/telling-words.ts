@@ -84,7 +84,7 @@ export function tellingOf(
     about: (Object.keys(ABOUT) as CategoryId[]).flatMap((id) => {
       const mine = t.rows.filter((r) => r.category === id);
       if (!mine.length) return [];
-      // A device hears of these two. A trade in danger comes there always, and everything else never (`PHONE_KINDS` in svc-notify).
+      // A device hears of these two. A trade in danger and a bill that didn't go out come there always, and everything else never (`PHONE_KINDS` in svc-notify).
       const can = (['app', 'email', 'push', 'sms'] as const).filter(
         (way) => reach.has(way) && (way !== 'push' || PUSHED.has(id)) && mine.some((r) => r.channel === cellOf(way) && r.configured),
       );

@@ -15,6 +15,7 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
+import type { Dec } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
 import { metIn } from '../rest/met';
@@ -68,6 +69,8 @@ export interface Facts {
   readonly partial?: true;
   /** What the exchange works off over time, in every market. Only said beside a close or a stop, and never in its way. */
   readonly overTime?: Pieces;
+  /** Only where this market's list counts in another dollar coin: what one of it was worth then, by which typed dollars become that coin. Null: not known. */
+  readonly rate?: Dec | null;
   /** When the exchange said what is open and what rests, by its own clock: the older of the two. */
   readonly saidAt: number;
   readonly at: number;

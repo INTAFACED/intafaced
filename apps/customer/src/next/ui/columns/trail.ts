@@ -49,7 +49,7 @@ export interface Compared {
   before: readonly Page[];
 }
 /** A payment whose money has to come over first: its form as it was filled in, or its review. */
-export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft };
+export type Paying = ({ k: 'pay' } & PayAsked) | { k: 'surepay'; draft: PayDraft; simulated?: true };
 export type Page =
   | { k: 'home' }
   | { k: 'worth' }
@@ -117,7 +117,7 @@ export type Page =
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   /** Paying people, asking them and sharing a bill are one form; then its review, and the page of what became of it. */
   | ({ k: 'pay' } & PayAsked)
-  | { k: 'surepay'; draft: PayDraft }
+  | { k: 'surepay'; draft: PayDraft; simulated?: true }
   | { k: 'paid'; id: string }
   /** An order from their own wallet: its review, and the page of one. Without an `id`: all of them, and what the wallet allows. */
   | { k: 'surewallet'; ask: WalletAsk }

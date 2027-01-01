@@ -107,7 +107,7 @@ pub fn has(k: &Kit, user: &str) -> String {
 fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
-    let code = code_of(&k, "Simulated Kopi Satu");
+    let code = code_of(&k, "Kopi Satu");
     let shop = scan(&k, HOLDER, &code);
     assert_eq!(text(&shop, "minor"), "45000");
     assert_eq!(shop.get("paid"), Some(&Json::Null));
@@ -142,7 +142,7 @@ fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
 
     let receipt = pay(&k, HOLDER, &shop, &bill).ok();
     assert_eq!(text(&receipt, "stage"), "arrived");
-    assert_eq!(text(&receipt, "shop"), "Simulated Kopi Satu");
+    assert_eq!(text(&receipt, "shop"), "Kopi Satu");
     assert_eq!(has(&k, HOLDER), "37.57");
     // The second press, and a worker that looks again.
     assert_eq!(text(&pay(&k, HOLDER, &shop, &bill).ok(), "id"), id);
@@ -176,11 +176,84 @@ fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
     assert_eq!(home.get("payees"), Some(&Json::Array(Vec::new())));
 }
 
+fn quote(k: &Kit, user: &str, shop: &Json, minor: &str) -> Answer {
+    call(
+        k,
+        user,
+        CUSTOMER,
+        "bankPay.quote",
+        &Json::obj([
+            ("payee", Json::str(text(shop, "payee"))),
+            ("minor", Json::str(minor)),
+        ]),
+    )
+}
+
+#[test]
+fn somebody_new_reads_the_bill_and_what_is_missing_and_pays_it_once_the_dollars_came() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let new = uuid();
+    let code = code_of(&k, "Kopi Satu");
+    let open = call(&k, &new, CUSTOMER, "bankPay.shopsOpen", &Json::Null).ok();
+    assert_eq!(open.get("open"), Some(&Json::Bool(true)));
+    let shop = scan(&k, &new, &code);
+    assert_eq!(text(&shop, "minor"), "45000");
+    let price = quote(&k, &new, &shop, "45000").ok();
+    assert_eq!(text(&price, "debit"), "243");
+    let preview = price.get("preview").unwrap();
+    assert_eq!(text(preview, "missing"), "243");
+    assert_eq!(text(preview, "nowLeft"), "1000");
+    // A code that was only read is no bank payment of theirs, so their empty list stays an answer.
+    let home = call(&k, &new, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    assert_eq!(home.get("orders"), Some(&Json::Array(Vec::new())));
+    // Somebody else's scan isn't theirs to ask about.
+    assert_ne!(quote(&k, &uuid(), &shop, "45000").0, 200);
+    // Reading opens no account, and nothing goes out without one.
+    assert!(
+        k.money()
+            .0
+            .lock()
+            .book
+            .holding(&svc_bank::partner::AccountRef::main(&new, "USDC"))
+            .is_none()
+    );
+    let id = uuid();
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "45000",
+        debit: "243",
+    };
+    assert_ne!(pay(&k, &new, &shop, &bill).0, 200);
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.shop_payments"), 0);
+    // A part of it came, then all of it: the same code is still good.
+    k.money().fund(&new, None, "USDC", "1");
+    crate::support::switch(k.money().0, &new, |s| "off".clone_into(&mut s.custody));
+    let price = quote(&k, &new, &shop, "45000").ok();
+    assert_eq!(text(price.get("preview").unwrap(), "missing"), "143");
+    k.money().fund(&new, None, "USDC", "1.43");
+    let price = quote(&k, &new, &shop, "45000").ok();
+    assert_eq!(price.get("preview").unwrap().get("missing"), None);
+    assert_eq!(text(&pay(&k, &new, &shop, &bill).ok(), "stage"), "arrived");
+    assert_eq!(has(&k, &new), "0");
+}
+
+#[test]
+fn an_account_that_is_switched_off_is_no_new_one() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let code = code_of(&k, "Kopi Satu");
+    let shop = scan(&k, HOLDER, &code);
+    crate::support::switch(k.money().0, HOLDER, |s| "on".clone_into(&mut s.custody));
+    assert_ne!(quote(&k, HOLDER, &shop, "45000").0, 200);
+}
+
 #[test]
 fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
-    let code = code_of(&k, "Simulated Toko Tiga");
+    let code = code_of(&k, "Toko Tiga");
     let shop = scan(&k, HOLDER, &code);
     let id = uuid();
     let bill = Pay {
@@ -210,7 +283,7 @@ fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
     );
     assert_eq!(has(&k, HOLDER), "38.38");
 
-    let closed = code_of(&k, "Simulated Toko Empat");
+    let closed = code_of(&k, "Toko Empat");
     let shop = scan(&k, HOLDER, &closed);
     let refused = uuid();
     let bill = Pay {
@@ -235,7 +308,7 @@ fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
 fn a_frozen_account_pays_no_shop_and_what_waited_never_leaves_later() {
     let bank = PretendBank::start();
     let Some(mut k) = open(&bank) else { return };
-    let code = code_of(&k, "Simulated Warung Dua");
+    let code = code_of(&k, "Warung Dua");
     let shop = scan(&k, HOLDER, &code);
     assert_eq!(shop.get("minor"), Some(&Json::Null));
     let id = uuid();
@@ -289,7 +362,7 @@ pub fn alarms(k: &Kit) -> Vec<Json> {
 fn when_rupiah_run_low_one_of_two_is_paid_and_the_other_is_told_before_any_dollars_move() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
-    let code = code_of(&k, "Simulated Warung Dua");
+    let code = code_of(&k, "Warung Dua");
     let shops = [HOLDER, OTHER].map(|user| (user, scan(&k, user, &code), uuid()));
     let bill = |id| Pay {
         id,
