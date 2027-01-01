@@ -1,5 +1,4 @@
-await t.go('/money').catch(()=>{}); await page.getByRole('tab',{name:/^Markets/}).click(); await page.waitForTimeout(1000);
-await page.getByRole('option',{name:/^Chainlink/}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Long/}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('option',{name:/LINK 20/}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^(Buy|Long)/}).first().click(); await page.waitForTimeout(2000);
 await t.snap('m-ticket');
-return { press: String(await kit.pressable(page)).slice(-1400) }
+return { press: String(await kit.pressable(page)).slice(-1200) }
