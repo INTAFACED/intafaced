@@ -104,6 +104,7 @@
   position: relative;
   flex: none;
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
   gap: 4px;
   height: 28px;
