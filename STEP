@@ -3,9 +3,9 @@ const eth=async(side)=>{await closeAll(); await t.go('/money'); await page.waitF
 const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);}; page.on('request',on);
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
-await closeAll(); await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(2000);
-await page.getByText('To an address',{exact:true}).last().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/0x0000…dead/}).first().click(); await page.waitForTimeout(3000);
-await t.snap('l-addr-known'); let x=await page.locator('body').innerText(); const a=x.indexOf('0x0000'); print(x.slice(x.indexOf('Pay by name'),x.indexOf('Pay by name')+500));
-print((await page.getByRole('button').allInnerTexts()).filter(s=>/ETH|Dollars|Review/i.test(s)).join('|').slice(0,600), (await page.getByRole('tab').allInnerTexts()).join('|'));
+const dol=page.getByRole('button',{name:'Dollars',exact:true}).last(); 
+const eth=dol.locator('xpath=preceding-sibling::button[1]'); await eth.click(); await page.waitForTimeout(3000);
+await page.getByRole('textbox',{name:/Amount/}).last().fill('0.000123'); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(6000);
+await t.snap('l-eth-review'); let x=await page.locator('body').innerText(); let a=x.indexOf('Send to this address'); print(x.slice(a,a+800));
+print((await page.getByRole('button').allInnerTexts()).filter(s=>/Hold/i.test(s)).join('|'), await page.getByRole('checkbox').count());
