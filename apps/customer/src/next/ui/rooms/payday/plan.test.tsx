@@ -105,7 +105,7 @@ it.each([
         now: still({
           is: 'known',
           at: Date.now(),
-          value: partial({ parts: [{ pocket: 'spending', amount }], stillComing: '0', bills: null }),
+          value: partial({ now: amount, atShop: null, parts: [{ pocket: 'spending', amount }], stillComing: '0', bills: null }),
         }),
       }),
       more: partial<NonNullable<Plug['more']>>({ part: async () => ({ bank: { home: async () => null } }) as never }),
