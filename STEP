@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","Lots of numbers. Loss was about 10.09 a second ago, now 10.42. And 'if the stop loss only fills at 43,295, -61.59'?? That's scary, why would my stop fill 5,000 lower? I asked for 500, it says order value 497.03 but reserved 497.00. Allow this browser to send orders, it can never withdraw. OK, allow trading."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
