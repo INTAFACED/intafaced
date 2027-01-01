@@ -1,15 +1,11 @@
-await page.evaluate((k) => localStorage.setItem(k, 'io.metamask'), );
-await page.goto(kit.PUBLIC);
-const began = Date.now();
+await page.evaluate(() => sessionStorage.setItem('if.web3.wallet', 'io.metamask'));
 const line = page.locator('.wallet-shut').first();
-await line.waitFor({ timeout: 30000 }).catch(() => print('never came'));
-print('said after', Date.now() - began, await kit.squash(line).catch(() => 'none'));
-await kit.settlePage(page);
-await t.snap('shut-home-1536');
-await t.go('/money');
-await page.waitForTimeout(12000);
-await t.snap('shut-money-1536');
-await page.goto(`${kit.PUBLIC}/trade/futures?symbol=BTC-PERP`);
-await page.waitForTimeout(9000);
-print('desk', await page.locator('.wallet-shut').count());
-await t.snap('shut-desk-1536');
+for (const [name, path] of [['home', ''], ['desk', '/trade/futures?symbol=BTC-PERP']]) {
+  await page.evaluate(() => sessionStorage.setItem('if.web3.wallet', 'io.metamask'));
+  const began = Date.now();
+  await page.goto(`${kit.PUBLIC}${path}`);
+  await line.waitFor({ timeout: 25000 }).catch(() => print(name, 'never came'));
+  print(name, 'said after', Date.now() - began, await kit.squash(line).catch(() => 'none'));
+  await page.waitForTimeout(2000);
+  await t.snap(`shut-${name}-1536`);
+}
