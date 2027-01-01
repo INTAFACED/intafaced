@@ -32,6 +32,7 @@ import type { Settings } from './env.js';
 
 const TOKEN_ABI = parseAbi([
   'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)',
   'function name() view returns (string)',
   'function version() view returns (string)',
   'function decimals() view returns (uint8)',
@@ -297,23 +298,16 @@ export class Network {
     }
     return all;
   }
-  /** What left a wallet in these blocks, and not into our contract. */
-  spent = async (who: Address, range: { readonly fromBlock: bigint; readonly toBlock: bigint }): Promise<bigint> =>
-    (await this.payments(who, range)).reduce((sum, one) => sum + one.units, 0n);
-  /** The same, one by one. */
-  async payments(
-    who: Address,
-    range: { readonly fromBlock: bigint; readonly toBlock: bigint },
-  ): Promise<readonly { readonly units: bigint; readonly block: bigint }[]> {
-    const logs = await this.client.getContractEvents({
-      address: this.at.token,
-      abi: TOKEN_ABI,
-      eventName: 'Transfer',
-      args: { from: who },
-      strict: true,
-      ...range,
-    });
-    return logs.filter((log) => lowerHex(log.args.to) !== this.savings).map((log) => ({ units: log.args.value, block: log.blockNumber }));
+  /** What they paid in these blocks, with a permission for that one payment. What they moved to trading or to another place of theirs is no payment. */
+  async paid(authorizer: Address, range: { readonly fromBlock: bigint; readonly toBlock: bigint }): Promise<bigint> {
+    const its = { address: this.at.token, abi: TOKEN_ABI, strict: true, ...range } as const;
+    const [used, left] = await Promise.all([
+      this.client.getContractEvents({ ...its, eventName: 'AuthorizationUsed', args: { authorizer } }),
+      this.client.getContractEvents({ ...its, eventName: 'Transfer', args: { from: authorizer } }),
+    ]);
+    // The token writes the transfer right after the permission it took.
+    const after = new Set(used.map((log) => `${log.transactionHash} ${log.logIndex + 1}`));
+    return left.reduce((sum, log) => (after.has(`${log.transactionHash} ${log.logIndex}`) ? sum + log.args.value : sum), 0n);
   }
   /** Whether a transaction is in a block and changed nothing there. One that the network doesn't know hasn't. */
   async failed(tx: Hex): Promise<boolean> {
