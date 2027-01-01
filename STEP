@@ -21,7 +21,7 @@ const mine=rows.filter(([t0])=>Date.parse(t0)>=a&&Date.parse(t0)<z);
 print('RANGE',new Date(a).toISOString(),new Date(z).toISOString(),mine.length,'of',(z-a)/3e5);
 // other way: cut each candle into 2000 equal parts and drop each into its $-row
 const lo=Math.min(...mine.map(r=>+r[1][0])),hi=Math.max(...mine.map(r=>+r[1][1]));
-for (const size of [10,20,50]) { if ((hi-lo)/size>60.0001||(hi-lo)/size<=60/2.5) continue;
+for (const size of [20,50,100]) { 
  const bins={}; let tot=0; for(const [,[l,h,v]] of mine){ for(let i=0;i<2000;i++){const p=+l+(h-l)*(i+.5)/2000; const k=Math.floor(p/size); bins[k]=(bins[k]??0)+v/2000; tot+=v/2000;} }
  const top=+Object.entries(bins).sort((x,y)=>y[1]-x[1])[0][0]; let A=top,B=top,H=bins[top]; while(H<tot*.7){const u=(bins[B+1]??0)+(bins[B+2]??0),w=(bins[A-1]??0)+(bins[A-2]??0); if(u>=w&&bins[B+1]){H+=u;B+=2}else{H+=w;A-=2}}
  print('BY HAND size',size,'lo',lo,'hi',hi,'POC',(top+.5)*size,'VAH',(B+1)*size,'VAL',A*size,'volume',tot);
