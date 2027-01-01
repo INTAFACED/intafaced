@@ -268,6 +268,140 @@ describe('a place in a group from an exchange', () => {
     expect((await w.ok(maya, call.MEMBERS_READ, { params: { id: offer.id } })).members).toEqual([]);
   });
 
+  it('the money never comes, or they stop before it: each later month they signed ends for good too', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week', amount: '8' });
+    const [never, stopped] = [await opens(offer.code, 3), await opens(offer.code, 3)];
+    await w.ok(stopped.sam, call.OPEN_BUY_STOP, { params: { id: stopped.id }, body: {} });
+    await w.wait(BigInt(call.ADDRESS_WAITS_SECONDS.week) + 4n * 7n * 86_400n);
+    await w.chain.finish();
+    const ends = (p: call.Purchase) => p.payments.filter(({ state }) => state !== 'to_sign').map(({ state, final }) => [state, final]);
+    const isOver = (p: call.Purchase) => ends(p).every(([, final]) => final);
+    const over = await w.until('all three to be over', never.sam, never.id, isOver);
+    expect(ends(over)).toEqual(Array(3).fill(['missed', true]));
+    expect(ends(await w.until('what was stopped to be over', stopped.sam, stopped.id, isOver))).toEqual(Array(3).fill(['stopped', true]));
+    expect([over.state, await w.balance(maya)]).toEqual(['over', 0n]);
+  });
+
+  it('only whoever has the purchase and its wallet sends anything on, and never nowhere', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const { sam, id } = await opens(offer.code);
+    await sends(sam, 60);
+    await w.until('it to arrive', sam, id, (p) => p.address?.rest === '10');
+    const [eve, to] = [await w.stranger(), elsewhere()];
+    const asks = (one: string) => ({ params: { id }, body: { id: randomUUID(), to: one, amount: '10' } });
+    expect(await w.no(eve, call.OPEN_REST_CREATE, asks(eve.wallet.address))).toBe('404 get_paid.not_found');
+    for (const nowhere of [`0x${'0'.repeat(40)}`, sam.wallet.address, w.app.network.at.token])
+      expect(await w.no(sam, call.OPEN_REST_CREATE, asks(nowhere))).toBe('400 get_paid.address_wrong');
+    const { toSign } = await w.ok(sam, call.OPEN_REST_CREATE, asks(to.address));
+    // Whoever only has the private page, without the wallet, signs with another one.
+    expect(await w.no(sam, call.OPEN_REST_SIGN, { params: { id }, body: await w.signed(eve.wallet, toSign) })).toBe(
+      '400 get_paid.signature_wrong',
+    );
+    // A purchase that a wallet pays has no address, so nothing of that wallet can be sent on here.
+    const lia = await w.stranger(100);
+    const theirs = await w.buy(lia, offer.code);
+    expect(
+      await w.no(lia, call.OPEN_REST_CREATE, { params: { id: theirs }, body: { id: randomUUID(), to: to.address, amount: '1' } }),
+    ).toBe('404 get_paid.not_found');
+  });
+});
+
+describe('a place in a group from an exchange', () => {
+  it('no door before the money, then in, then charged, and their month begins on the day the money came', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { amount: '8' });
+    const { sam, id } = await opens(offer.code, 3);
+    expect((await w.read(sam, id)).seat).toMatchObject({ state: 'out', door: null });
+    await w.wait(2n * 86_400n);
+    expect((await w.read(sam, id)).state).toBe('to_fund');
+    await sends(sam, 24);
+    await w.until('the door', sam, id, (p) => p.state === 'door');
+    expect(await w.balance(maya)).toBe(0n);
+    await w.join(sam, id);
+    const on = await w.until('them to be in', sam, id, (p) => p.state === 'on' && p.address?.has !== '24');
+    // One is paid, and the other two are what the rest of the money is for.
+    expect([on.address?.has, on.address?.rest]).toEqual(['16', '0']);
+    const now = Number(w.app.head?.time ?? 0n) * 1000;
+    expect(Math.abs(Date.parse(on.payments[0]?.covers?.from ?? '') - now)).toBeLessThan(120_000);
+
+    // Stopped: they stay until then, and what was for the months after it is theirs again.
+    const { toSign } = await w.ok(sam, call.OPEN_BUY_STOP, { params: { id }, body: {} });
+    await w.ok(sam, call.OPEN_BUY_STOP_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
+    await w.until('it to be free', sam, id, (p) => p.state === 'ends' && p.address?.rest === '16');
+  });
+
+  it('the money comes late: no month is taken before the one that is paid is over, and each can be for as long as ever', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week', amount: '8' });
+    const { sam, id } = await opens(offer.code, 2);
+    await w.wait(20n * 3_600n);
+    await sends(sam, 32);
+    await w.until('the door', sam, id, (p) => p.state === 'door');
+    await w.join(sam, id);
+    const on = await w.until('the first week', sam, id, (p) => p.state === 'on');
+    const until = BigInt(Date.parse(on.paidUntil ?? '') / 1000);
+    expect(on.next?.at).toBe(on.paidUntil);
+    // What was signed for the second week could be taken by now.
+    await w.wait(until - (w.app.head?.time ?? 0n) - 3_600n);
+    await w.rounds(4);
+    expect(await w.balance(maya)).toBe(usd(8));
+    // The next ones are signed for the days as they are now, without a gap.
+    const { toSign } = await w.ok(sam, call.OPEN_BUY_WORDS, { params: { id }, body: {} });
+    expect(toSign[0]?.typedData.message['validAfter']).toBe(String(until + 7n * 86_400n - 1n));
+    await w.sign(sam, id, toSign.slice(0, 1));
+    // Nearly a day late, and they are still in.
+    await w.stopTown();
+    await w.wait(24n * 3_600n);
+    await w.startTown();
+    await w.until('the second week', sam, id, (p) => p.payments[1]?.state === 'arrived');
+    expect(await w.balance(maya)).toBe(usd(16));
+  });
+
+  it('free days need no money, and say from the first day what has to be there and when', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { amount: '8', freeDays: 7 });
+    const { sam, id } = await opens(offer.code);
+    await w.join(sam, id);
+    const free = await w.until('them to be in', sam, id, (p) => p.seat?.state === 'in');
+    expect([free.state, free.address?.misses, free.address?.until]).toEqual(['on', '8', null]);
+    await sends(sam, 8);
+    await w.until('it to be there', sam, id, (p) => p.address?.misses === '0' && p.address.rest === '0');
+    expect(await w.balance(maya)).toBe(0n);
+  });
+
+  it('the money never comes: it ends by itself, and what comes after that is theirs', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { amount: '8' });
+    const { sam, id } = await opens(offer.code);
+    await w.wait(BigInt(call.ADDRESS_WAITS_SECONDS.month) + 60n);
+    await w.until('it to be over', sam, id, (p) => p.state === 'over');
+    await sends(sam, 8);
+    await w.until('it to be theirs', sam, id, (p) => p.address?.rest === '8');
+    await w.rounds(3);
+    expect([(await w.read(sam, id)).state, await w.balance(maya)]).toEqual(['over', 0n]);
+    expect((await w.ok(maya, call.MEMBERS_READ, { params: { id: offer.id } })).members).toEqual([]);
+  });
+
+  it('the money never comes, or they stop before it: each later month they signed ends for good too', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week', amount: '8' });
+    const [never, stopped] = [await opens(offer.code, 3), await opens(offer.code, 3)];
+    const { toSign } = await w.ok(stopped.sam, call.OPEN_BUY_STOP, { params: { id: stopped.id }, body: {} });
+    await w.ok(stopped.sam, call.OPEN_BUY_STOP_SIGN, { params: { id: stopped.id }, body: await w.signed(stopped.sam.wallet, toSign) });
+    const ends = (p: call.Purchase) => p.payments.filter(({ state }) => state !== 'to_sign').map(({ state, final }) => [state, final]);
+    await w.chain.finish();
+    await w.until('what was stopped to be over', stopped.sam, stopped.id, (p) =>
+      ends(p).every(([state, final]) => state === 'stopped' && final),
+    );
+    await w.wait(BigInt(call.ADDRESS_WAITS_SECONDS.week) + 4n * 7n * 86_400n);
+    await w.chain.finish();
+    const over = await w.until('all three to be over', never.sam, never.id, (p) => ends(p).every(([, final]) => final));
+    expect([ends(over).length, ends(over)]).toEqual([3, Array(3).fill(['missed', true])]);
+    expect([over.state, await w.balance(maya)]).toEqual(['over', 0n]);
+  });
+
   it('a kept place and a sale at a till take none', async () => {
     const maya = await w.person('maya');
     const sale = await w.offer(maya, { kind: 'sale', amount: '4.50', title: 'Coffee' });
