@@ -9,9 +9,10 @@ import { UnsupportedVenueCapabilities, isNotOfferedError } from '../venue/venue-
 import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 import { missedLeaderParts } from '../partner-desk/desk-orders.js';
 import { collectBuilderFees, type BuilderFeeClaimReader } from './builder-fee-collect.js';
+import { bringClaimsOver, claimOwnFees, type OwnFundsClaimRun, type OwnFundsMoveRun } from './own-funds-claim.js';
 import { SqlOwnFundsSweepStore } from './own-funds-sweep-store.js';
 import { sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
-import { parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { postBuilderFees, type BuilderFeePosterDeps } from './builder-fee-poster.js';
@@ -249,6 +250,20 @@ export function wireBuilderFees(deps: {
       const IDLE_OWN_FUNDS_MS = 30_000;
       let sweepIdleUntil = 0;
       let sweepIdleEpoch = -1;
+      /** Answers whether anything stood at the venue for us. What goes wrong here never holds back what can leave already. */
+      const bringIn = async (venue: UserVenue): Promise<boolean> => {
+        let any = false;
+        for (const step of [claimOwnFees, bringClaimsOver]) {
+          const run = await step({ venue, builder, signer: sweep.signer, ledger });
+          if (run.status === 'nothing_to_claim' || run.status === 'nothing_to_move') continue;
+          any = true;
+          const line = { job: 'venue.own_funds_sweep', venueId: venue.venue.id, ...inWords(run) };
+          if (run.status === 'claimed' || run.status === 'moved') log.info?.(line, `own funds: ${run.status} at the venue`);
+          else
+            log.error({ alert: 'trade.own_funds_claim_waiting', ...line }, 'own funds: our fees stay at the venue until this is settled');
+        }
+        return any;
+      };
       host.every('venue.own_funds_sweep', sweep.intervalMs, async () => {
         const epoch = signedActionsEpoch(sql);
         if (epoch === sweepIdleEpoch && Date.now() < sweepIdleUntil) {
@@ -260,8 +275,14 @@ export function wireBuilderFees(deps: {
         for (const door of userVenueDoors) {
           try {
             if (!(await paysUs(door))) continue;
+            const venue = await door.venue();
+            const came = await bringIn(venue).catch((error: unknown) => {
+              stopped.push(error);
+              return true;
+            });
+            if (came) allZero = false;
             const run = await sweepOwnFunds({
-              venue: await door.venue(),
+              venue,
               builder,
               signer: sweep.signer,
               float: sweep.float,
@@ -324,6 +345,12 @@ export function wireBuilderFees(deps: {
 
   return { builderFees, scheduleJobs, unsupportedCapabilities };
 }
+
+const inWords = (run: OwnFundsClaimRun | OwnFundsMoveRun) => ({
+  ...run,
+  ...('amount' in run ? { amount: formatAmount(run.amount) } : {}),
+  ...('owed' in run ? { owed: run.owed.map(({ asset, amount }) => ({ asset, amount: formatAmount(amount) })) } : {}),
+});
 
 function ownFundsSweepSettings(e: {
   TRADE_OWN_FUNDS_FLOAT: string;

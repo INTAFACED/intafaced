@@ -52,7 +52,7 @@ Publishes the notices of a person's own venue account, wallet and bots (`package
 
 ## Ledger
 
-The ledger lets this service post our own money only (project-state decision PR #5488): the builder fee (`builderFeeEarn`, `builderFeeReceive`) and our own funds (`ownFundsMove`). `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`; `tierProgram` is the owner's, and unappliable rules must be `null`.
+The ledger lets this service post our own money only (project-state decision PR #5488): the builder fee (`builderFeeEarn`, `builderFeeReceive`) and our own funds (`ownFundsMove`). `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`; `tierProgram` is the owner's, and unappliable rules must be `null`. On the sweep's schedule what the venue owes us is claimed first (`builder-fee/own-funds-claim.ts`) and brought to the side of our account from which it can be withdrawn; neither is booked there, because `venue.builder_fee_collect` books each payment from the venue's own list. Without the address's key both wait and say so (`trade.builder_signer_unset`).
 
 ## Operations
 

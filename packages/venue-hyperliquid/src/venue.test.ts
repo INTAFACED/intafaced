@@ -6006,6 +6006,23 @@ describe('our builder fees as the venue records them: its totals and its claims 
   });
 });
 
+// Catches: a claim that names an amount or another address, or that a trading key may sign.
+it('a claim is the owner’s own signature on an action without any amount: the venue pays what it owes', async () => {
+  const fake = fakeVenue();
+  fake.exchange.push(ok({ type: 'default' }));
+  const venue = venueWith(fake);
+  const prepared = await venue.prepare(account, ownerSigner, { kind: 'claim_rewards' });
+  expect((prepared.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(
+    createL1ActionHash({ action: { type: 'claimRewards' }, nonce: NOW }).toLowerCase(),
+  );
+  expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+  expect(fake.exchangeBodies).toMatchObject([{ action: { type: 'claimRewards' }, nonce: NOW, vaultAddress: null }]);
+  await refusedWith(
+    venue.prepare(account, { role: 'agent', address: agentKey.address.toLowerCase() }, { kind: 'claim_rewards' }),
+    'signer_not_authorised',
+  );
+});
+
 describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and subAccounts list (#14496, J-derivatives-05 #6 #7)", () => {
   const SUB = '0x1d9470d4b963f552e6f671a81619d395877bf409';
   const open = { kind: 'create_sub_account', name: 'TEST desk', subAccountKey: 'own:sub-account:test-user:desk' } as const;

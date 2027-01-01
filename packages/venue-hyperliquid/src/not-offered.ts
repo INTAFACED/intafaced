@@ -16,6 +16,7 @@ export type BuiltIntentKind =
   | 'market_margin_transfer'
   | 'set_account_mode'
   | 'approve_builder_fee'
+  | 'claim_rewards'
   | 'approve_agent'
   | 'revoke_agent'
   | 'create_sub_account'
