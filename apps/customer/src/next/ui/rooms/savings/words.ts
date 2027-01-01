@@ -1,5 +1,6 @@
 /** What the Savings room says. A figure that can't be read is never a zero, and nothing here promises what a borrower will pay. */
-import { add, cmp, isZero, neg, round, sub } from '../../../base/dec.ts';
+import { hundredths, noBetter, noLess } from '../../../base/cents.ts';
+import { add, cmp, isZero, neg, sub } from '../../../base/dec.ts';
 import type { Move, SavingsNow } from '../../../plug/rooms/savings.ts';
 import type { Dec } from '../../../plug.ts';
 import { cash, day, when } from '../../columns/kit.tsx';
@@ -13,12 +14,13 @@ export function earned(of: Dec): string {
   const lost = of.startsWith('-');
   if (cmp(lost ? neg(of) : of, '0.0001') < 0) return 'Nothing yet';
   if (!lost && !isZero(of) && cmp(of, '0.01') < 0) return 'less than a cent';
-  return lost ? `−${cash(round(neg(of), 2, 'ceil'))}` : cash(round(of, 2, 'floor'));
+  return lost ? `−${cash(noLess(neg(of)))}` : cash(noBetter(of));
 }
 /** All that lies in it, to the cent below. What the pool kept of a cent when it went in (above) doesn't take that cent away. */
-export const inIt = (worth: Dec): string => cash(round(add(worth, '0.0001'), 2, 'floor'));
+export const savedCents = (worth: Dec): Dec => noBetter(add(worth, '0.0001'));
+export const inIt = (worth: Dec): string => cash(savedCents(worth));
 export const rateSays = ({ rate }: SavingsNow): string | null =>
-  rate && `${round(rate.percent, 2, 'floor')}% a year right now. It changes with what borrowers pay, so it’s no promise.`;
+  rate && `${hundredths(rate.percent, 'floor')}% a year right now. It changes with what borrowers pay, so it’s no promise.`;
 export const paidBy = ({ rate }: SavingsNow): string | null =>
   rate &&
   (rate.paidBy === 'practice'

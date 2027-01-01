@@ -1,7 +1,8 @@
 /** The parts of the sheet: the three answers with the money they are made of, one dated line, and a line that opens. */
 import { useState, type JSX, type ReactNode, type Ref } from 'react';
 import { dayDate, weekdayShort, yearOf } from '../../../../shared/time.ts';
-import { add, isZero, max, min, round, sub, toPixel } from '../../../base/dec.ts';
+import { add, isZero, max, min, sub, toPixel } from '../../../base/dec.ts';
+import { noBetter, noLess } from '../../../base/cents.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec } from '../../../plug.ts';
 import type { DueBill } from '../../../plug/payday.ts';
@@ -20,7 +21,7 @@ function Big({ of }: { of: Told }): JSX.Element {
     </b>
   );
 }
-const Some = ({ n, up }: { n: Dec; up?: boolean }): JSX.Element => <>{useCovered(cash(round(n, 2, up ? 'ceil' : 'floor')))}</>;
+const Some = ({ n, up }: { n: Dec; up?: boolean }): JSX.Element => <>{useCovered(cash((up ? noLess : noBetter)(n)))}</>;
 
 export function Three({ of }: { of: readonly (readonly [name: string, told: Told])[] }): JSX.Element {
   return (

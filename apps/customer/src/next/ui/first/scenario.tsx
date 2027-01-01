@@ -1,6 +1,7 @@
 /** A question from the command line has one answer across the whole of Home. A chart scrub keeps its own pointer. */
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { add, isZero, mul, round, sub } from '../../base/dec.ts';
+import { add, isZero, mul, sub } from '../../base/dec.ts';
+import { nearest } from '../../base/cents.ts';
 import { stopCap, type ExitSide } from '../../base/stop-words.ts';
 import { centsOf, splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -60,8 +61,6 @@ export function question({ move, only }: Ask, theirs = false) {
   return (theirs ? 'This account, i' : 'I') + way;
 }
 
-/** An amount as it stands on the page. */
-const shown = (amount: Dec) => round(amount, 2, 'half-up');
 /**
  * One reading for the existing chart, positions and holdings. The chart alone needs pixel coordinates. While the newest answers are away it is
  * worked out from the last ones, and `at` says from when the oldest of them is. Without one of them there is no answer: half a sum is a wrong one.
@@ -84,7 +83,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   if (answer.trades == null || answer.change == null) return null;
   const cents = splitCents(answer.trades, answer.coins, answer.byIdeas ?? '0');
   // What moves is one price, so everybody can check it: what stood here, and the change beside it, make the new figure to the cent.
-  const total = only ? add(shown(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
+  const total = only ? add(nearest(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
   // A trade that a waiting order opens on the way has a line in this sum like every other one.
   const then = [
     ...answer.ends,
@@ -94,7 +93,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const had = then.map((e) => n.positions.get(e.market)?.profit ?? '0');
   const stood = then.map((e) => {
     const p = n.positions.get(e.market);
-    return p ? shown(madeInCents(p)) : '0';
+    return p ? nearest(madeInCents(p)) : '0';
   });
   const deltas = then.map((e, i) => sub(e.profit, had[i]!));
   // One that never moved takes no cent of what the others make.
@@ -134,7 +133,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const opened = answer.opened.flatMap((o) => (o.profit === null ? [] : [o.market]));
   const ofOrders = add('0', ...opened.map((id) => ends.get(id)!.change));
   const profit = only
-    ? sub(add(shown(account.value.openProfit), cents.trades), ofOrders)
+    ? sub(add(nearest(account.value.openProfit), cents.trades), ofOrders)
     : opened.length
       ? sub(add('0', ...rounded), ofOrders)
       : add(...profits);
@@ -145,7 +144,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
     const [fill] = answer.own;
     // What was sold on the way becomes dollars. When nothing is left of the coin in any place, those are all of it.
     const none = isZero(coins.get(only.symbol)?.amount ?? '0');
-    const got = !fill ? '0' : none ? add(held, cents.coins) : shown(fill.cash);
+    const got = !fill ? '0' : none ? add(held, cents.coins) : nearest(fill.cash);
     for (const [asset, coin] of coins)
       Object.assign(
         coin,
