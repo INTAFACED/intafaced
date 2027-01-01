@@ -1,4 +1,5 @@
 const pg = ph.page;
-await pg.getByRole('button',{name:'Deposit'}).click(); await pg.waitForTimeout(4000);
-await ph.snap('p-deposit');
-return [(await pg.locator('body').innerText()).split('Protected money').pop().replace(/\n+/g,' | ').slice(-900), await kit.pressable(pg)];
+await pg.getByRole('textbox',{name:'Amount to deposit'}).fill('300'); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:'Review',exact:true}).click(); await pg.waitForTimeout(3000);
+await ph.snap('p-deposit-review');
+return [(await pg.locator('body').innerText()).split('Protected money').pop().replace(/\n+/g,' | ').slice(-1600,-100), await kit.pressable(pg)];
