@@ -1,3 +1,1 @@
-const p = await home('phone'); await open('phone'); const pg = p.page ?? page
-await pg.getByRole('button',{name:'Pay',exact:true}).first().click(); await pg.waitForTimeout(5000); await p.snap('pay-room')
-return (await pg.locator('body').innerText()).slice(0,600)
+return {kit:Object.keys(kit).join(' '), home:String(home).slice(0,300), open:String(open).slice(0,600)}
