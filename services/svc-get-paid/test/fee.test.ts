@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { FeeLine } from '@intafaced/feature-test-kit';
+import * as call from '@intafaced/get-paid-contract';
 import { createTestClient, http, parseGwei, parseTransaction, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
@@ -154,6 +155,24 @@ it.each(['written', 'sent'] as const)('goes on in the same place when the servic
   await arrives(sam, id);
   await block();
   expect([await w.balance(sam), await w.balance(maya)]).toEqual([usd(30), usd(50)]);
+});
+
+// Catches: a stop that waits behind the very payment it is to stop, and so always comes too late.
+it('stopped while it lies there: the stop takes its place, and nobody is charged', async () => {
+  const [maya, sam] = [await w.person('maya'), await w.stranger(80)];
+  const offer = await w.offer(maya);
+  const [from, number] = [line.handedIn.length, await count('latest')];
+  const { id, tx } = await charged(sam, offer.code);
+  const { toSign } = await w.ok(sam, call.OPEN_BUY_STOP, { params: { id }, body: {} });
+  line.fee = HIGH;
+  await w.ok(sam, call.OPEN_BUY_STOP_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
+  await until('the payment to be gone', () => at(tx), { good: (one) => one === null });
+  const [pays, stops] = since(from);
+  expect([pays?.nonce, stops?.nonce, stops?.data === pays?.data]).toEqual([number, number, false]);
+  await expect(w.chain.read.sendRawTransaction({ serializedTransaction: line.handedIn[from]?.raw ?? '0x' })).rejects.toThrow();
+  await block();
+  await until('it to be seen as stopped', () => rowOf(id), { good: (row) => row.seen === 'stopped' });
+  expect([await w.balance(sam), await w.balance(maya)]).toEqual([usd(80), 0n]);
 });
 
 // Catches: every seller's payments held up by one that nobody sends any more, because its buyer froze their account.
