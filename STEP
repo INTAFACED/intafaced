@@ -1,4 +1,1 @@
-// follow with play money: what comes after the sum
-await page.getByRole('button', { name: 'View trader' }).count().then((n) => print('View trader', n)); const all = (await kit.pressable(page)); const names = await page.locator('button').filter({ visible: true }).allInnerTexts(); print(names.filter((x) => /follow|copy|begin|start|try|remove/i.test(x)).map((x) => x.replace(/\s+/g, ' ').slice(0, 80)));
-await page.reload(); await t.settle(); await kit.wait(2500); print('RELOAD', page.url().replace(kit.PUBLIC, ''), (await sq(page, 6000)).match(/Recent traders.{0,250}/)?.[0]);
-await page.locator('input').first().fill('0x' + 'ab'.repeat(20)); await press(page, 'View results'); await kit.wait(6000); print('EMPTY ADDRESS', (await sq(page, 900)).slice(60)); await t.snap('follow-empty');
+print(1)
