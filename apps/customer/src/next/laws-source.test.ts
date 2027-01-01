@@ -1762,7 +1762,7 @@ live/money/index.ts
   .orders → value
   .out → value
   .price → mark
-  .read → value
+  .read → value ×2
   .separateDollars → amount
   .stays → value
   .takes → amount ×5 | add#0:asked | add#1:fee.value | add#1:fee
@@ -1770,6 +1770,7 @@ live/money/index.ts
   .words → symbol ×2 | remaining
   =amount → amount
   =behind → asset | value
+  =blocks → to
   =coinsBehind → value.moved | value
   =counted → value
   =debit → add#0:id
@@ -2009,18 +2010,22 @@ live/money/once.ts
   =by → sub#0:worth ×2 | sub#1:worth ×2
   =counted → left ×4 | whole
   =had → amount
+  =holds → amount
   =isBy → add#0:step | add#1:step
   =landed → left
   =landedBy → min#0:landedBy | min#1:block
   =late → left
+  =mayBeProtected → up ×2 | wallet | rest
   =mayBeTheirs → up | savings | rest ×2
   =off → sub#0:amount | sub#1:step | sub#0:step | sub#1:amount
   =rest → sub#0:rest | sub#1:amount
   =step → up | rest ×2
   =whole → departs.whole | whole
   =worth → worth
-  byBlock() → left ×2
+  byBlock() → left
   createOnce() → value | add#0:id
+  explains() dec#0 → way.amount
+  explains() → add#0:key
   heardAt() → before ×2
   isApart() compare#0 → add#0:by | add#1:by
   isApart() → worth ×2 | left | whole ×3
@@ -2655,7 +2660,9 @@ live/moves/sending/index.ts
   .flying → to
   .frozen → value
   .has → amount ×2
+  .landed → to
   .may → sub#0:may
+  .ownFee → value
   .places → value
   .price → mark
   .value → value
@@ -2664,7 +2671,6 @@ live/moves/sending/index.ts
   =behind → to ×2
   =door → up
   =facts → value ×2
-  =flies → value
   =handedIn → value
   =holds → amount | coins.value
   =look → value
@@ -3729,16 +3735,16 @@ live/orders/unsent.ts
 live/pay/index.ts
   , who was called @#. → was
   .after → sub#0:before | sub#1:need
-  .amount → amount ×17
+  .amount → amount ×16
   .cash → wallet
   .earning → earning
-  .from → from
   .handle → to
   .left → left ×2
+  .limit → limit
   .made → made ×3
   .out → out
   .payment → to
-  .to → to ×2
+  .to → plan.keep | to ×2
   .watch → add#0:tell ×2
   .who → to ×2
   .words → today
@@ -3819,10 +3825,6 @@ live/pay/items.ts
 live/pay/later.ts
   .elsewhere → elsewhere
   =runs → here
-  ofLink() onceOf#0 → from
-  ofPayment() onceOf#0 → to | from
-  ofRepeat() onceOf#0 → to | from
-  unsignedOf() onceOf#0 → to
 live/pay/link.ts
   .watch → add#0:tell
   keep() setItem#1 → by
@@ -11463,7 +11465,10 @@ ui/pay/acts.ts
   =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
-  =most → most ×2
+  =has → had | sub#0:most | sub#1:had | arrives
+  =isBehind → arrives
+  =most → most ×3
+  =theirs → from | to
   =there → noBetter#0:of
   =unsure → result
   =wants → amount ×3
@@ -11474,8 +11479,6 @@ ui/pay/acts.ts
   factsOf() sum#0 → amount | fee
   payments of # to → amount
   titleOf() short#0 → amount ×2
-  useComing() find#0 → to
-  useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
 ui/pay/all-between.ts
   =elsewhere → elsewhere
@@ -14728,7 +14731,7 @@ live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 6
 live/money/have.ts → 32 | 40
 live/money/ideas.ts → 13 | 6
-live/money/index.ts → 89 | 15
+live/money/index.ts → 90 | 15
 live/money/lists.ts → 40 | 12
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
@@ -14739,7 +14742,7 @@ live/money/moved.ts → 15 | 0
 live/money/moves.ts → 7 | 8
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
-live/money/once.ts → 13 | 1
+live/money/once.ts → 14 | 1
 live/money/orders-wallet.ts → 23 | 7
 live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
@@ -14769,7 +14772,7 @@ live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 2
 live/moves/sending/by-us.ts → 9 | 1
 live/moves/sending/hands-in.ts → 7 | 4
-live/moves/sending/index.ts → 30 | 5
+live/moves/sending/index.ts → 31 | 6
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
 live/moves/sending/pay.ts → 0 | 2
@@ -15162,7 +15165,7 @@ ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 4
-ui/pay/acts.ts → 6 | 11
+ui/pay/acts.ts → 8 | 11
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4

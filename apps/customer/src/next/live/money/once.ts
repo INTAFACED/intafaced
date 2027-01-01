@@ -68,12 +68,14 @@ export interface Lying {
  * twice or not at all.
  * `asks`: reading the lists and places again tells it, so nobody has to wait for their turn.
  * `flying`: every move that its new place doesn't show yet, whatever its list says.
+ * `landed`: every move that its list still says is on its way, and that lies in one of its two places already.
  * `unknown`: nobody can tell whether their new place has these already, so they are in no sum and have to be named.
  */
 export type Moving = Answer<readonly Between[]> & {
   readonly apart?: true;
   readonly asks?: true;
   readonly flying?: readonly string[];
+  readonly landed?: readonly string[];
   readonly unknown?: readonly Between[];
 };
 
@@ -421,7 +423,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     const worth = dec(places.find((one) => one.where === 'trading')?.worth ?? null);
     const againMs = (where: Where) => places.find((one) => one.where === where)?.againMs ?? AGAIN_MS[where];
     let [apart, asks] = [false, false];
-    const [flying, unknown]: [string[], Way[]] = [[], []];
+    const [flying, landed, unknown]: [string[], string[], Way[]] = [[], [], []];
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
       const told = byBlock(one, places, now);
@@ -430,6 +432,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         // the one that is behind tells it, so nobody waits for its turn
         if (told === 'unsure' && one.way.block !== undefined) asks = true;
         if (told !== 'here') flying.push(one.way.id);
+        else if (!one.way.there) landed.push(one.way.id);
         return told === 'flies';
       }
       const answers = places.some((place) => place.where === from && place.coins !== null);
@@ -504,6 +507,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       }
       const flies = !one.landed && (listed === 'flies' || !over);
       if (flies) flying.push(one.way.id);
+      else if (one.landed && !one.way.there) landed.push(one.way.id);
       return one.left && flies;
     });
     if (mayBeTheirs(places, now)) apart = true;
@@ -515,6 +519,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       ...(apart ? { apart } : {}),
       ...(asks ? { asks } : {}),
       flying,
+      ...(landed.length > 0 ? { landed } : {}),
       ...(unknown.length > 0 ? { unknown: unknown.map(only) } : {}),
     };
   };
