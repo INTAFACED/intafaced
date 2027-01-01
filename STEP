@@ -1,10 +1,11 @@
 const b = globalThis.B; const p = b.page;
-await p.getByRole('button', { name: 'Sign in again' }).first().evaluate(e => e.click()); await p.waitForTimeout(5000);
-const inputs = await p.locator('input:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||'')+':'+i.type));
-const email = p.locator('input[type=email]:visible').first();
-if (await email.count()) await email.fill(b.who.email);
+const red = (s) => s.replaceAll(b.who.email, '[mail]').replaceAll(b.who.password, '[pw]');
+await p.getByRole('button', { name: 'Password', exact: true }).first().evaluate(e => e.click()); await p.waitForTimeout(3000);
+const ins = p.locator('input:visible');
+const labels = await ins.evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||'')+':'+i.type));
+await p.locator('input:visible:not([type=password])').nth(1).fill(b.who.email);
 const pw = p.locator('input[type=password]:visible').first();
-if (await pw.count()) { await pw.fill(b.who.password); await pw.press('Enter'); }
+await pw.fill(b.who.password); await pw.press('Enter');
 await p.waitForTimeout(10000);
-const txt = (await p.locator('body').innerText()).replaceAll(b.who.email, '[mail]').replaceAll(b.who.password, '[pw]');
-return { inputs, url: p.url(), head: txt.slice(0,700), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(0,20) };
+const txt = red(await p.locator('body').innerText());
+return { labels, url: p.url(), text: txt.slice(0,900), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(0,20).map(red) };
