@@ -1,5 +1,4 @@
-await page.goto(new URL('/',page.url()).href); await page.waitForTimeout(6000);
-await t.long('TSLA', 200, {stop:false});
-await t.close('TSLA');
-await page.waitForTimeout(3000);
-return 'closed';
+await t.ask('buy tsla $200 no stop'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await t.snap('m1-tsla-review');
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
