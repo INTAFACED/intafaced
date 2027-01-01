@@ -1,5 +1,9 @@
-await page.getByRole('button',{name:/Hold to long SOL/}).click({delay:2500});
-await t.draws(200);
-await page.waitForTimeout(3000);
-await t.snap('b5-sent');
-return [(await kit.squash(page.locator('body'))).slice(0,900), await t.book()]
+await kit.price('SOL', 156); await page.waitForTimeout(4000);
+const a = await t.book();
+await t.ask('long 1000 SOL trail 3%');
+await page.getByText(/long \$1,000 SOL trailing stop 3%/).first().click(); await t.draws(60);
+await page.getByRole('button',{name:/^Review/}).click(); await t.draws(90);
+await page.getByRole('button',{name:/^Review/}).click({timeout:2000}).catch(()=>{});
+await page.keyboard.press('Enter'); await t.draws(90);
+await t.snap('b6-add-review');
+return [a, (await kit.squash(page.locator('body'))).slice(0,900), JSON.stringify(await kit.pressable(page)).slice(0,600)]
