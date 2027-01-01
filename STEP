@@ -1,2 +1,9 @@
-const s = page.viewportSize();
-return { s, at: new URL(page.url()).pathname, press: (await kit.pressable(page)) };
+await page.getByRole('button', { name: /^Solana \+|^Solana −/ }).first().click(); await t.draws(30); await t.snap('coin-sheet');
+const a = (await kit.squash(page.locator('body'))).slice(0, 200);
+await page.keyboard.press('Escape'); await t.draws(30);
+await page.getByRole('combobox', { name: /Search or say/ }).click(); await t.draws(6); await t.snap('search-open');
+await page.keyboard.type('b'); await t.draws(6); await t.snap('search-letter');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await t.draws(20); await t.snap('home-after-close');
+const review = await t.long('BTC', 1000, { send: false });
+await t.snap('review-long');
+return { a, review };
