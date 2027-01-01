@@ -1,7 +1,2 @@
-globalThis.txt = async (p, n = 900) => (await p.locator('body').innerText()).replace(/\n+/g, ' / ').replace(/0x\w{6,}/g, '0x…').slice(0, n);
-globalThis.till = async (p, re, ms = 25000) => { const end = Date.now() + ms; while (Date.now() < end) { if (re.test(await txt(p, 99999))) return true; await p.waitForTimeout(400); } return false; };
-globalThis.hold = async (p, name) => { const b = p.getByRole('button', { name }).last(); await b.waitFor({ timeout: 20000 }); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3300); await p.keyboard.up('Enter'); };
-globalThis.ats = (to) => new URL(to, page.url()).href;
-print('out', await t.out(300));
-await page.goto(ats('/my/pay/shop')); print('codes', await till(page, /Toko Tiga/)); await page.getByRole('button', { name: /Toko Tiga/ }).first().click();
-print('bill', await till(page, /Hold to pay|Pay \$|from Trading|Move/, 20000)); await page.waitForTimeout(3000); print(await txt(page, 1600)); await t.snap('1-bill');
+await page.getByRole('button', { name: /Show all/ }).click(); await page.waitForTimeout(600);
+print((await page.locator('.py-tries').allInnerTexts()).join(' || ').replace(/\n+/g, ' / ').slice(0, 2500));
