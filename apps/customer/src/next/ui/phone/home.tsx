@@ -439,6 +439,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null });
   const more = need.filter((n) => !isStanding(n)),
     others = more.length > 0,
+    /** Only what an order they typed would open stands in the list of trades. */
+    notSent = !!fresh?.fresh && !trades.length,
     /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
     quiet = !need.length && !first.visible && !reading && (trades.length > 0 || coins.length > 0 || expected);
   const ended = reading ? null : <EndedIdeas key="ended" Pane={Pane} Title={Title} />,
@@ -542,19 +544,23 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         )
       ) : null}
       {trades.length || fresh || (expected && !visits) ? (
-        <Pane className="trades" label="Open positions" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
+        <Pane
+          className="trades"
+          label={notSent ? AFTER_ORDER : 'Open positions'}
+          style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}
+        >
           <Title
             more={
               last ? (
                 <span className="dim">{last.from}</span>
-              ) : (
+              ) : notSent ? null : (
                 <>
                   <span className="dim">before fees</span> <Sum />
                 </>
               )
             }
           >
-            Open positions
+            {notSent ? AFTER_ORDER : 'Open positions'}
           </Title>
           {fresh?.fresh ? <Fresh t={fresh} fresh={fresh.fresh} /> : null}
           {trades.length ? (
@@ -1487,6 +1493,8 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
 const Fresh = ({ t, fresh }: { t: TradeThen; fresh: NonNullable<TradeThen['fresh']> }): JSX.Element => (
   <Then id={fresh.market} t={t} was={null} lever={useFreshLeverage(fresh)} />
 );
+/** Over the one trade of an order that is only typed: "Open positions" would say that it is theirs already. */
+const AFTER_ORDER = 'Positions after this order';
 const useFresh = (): TradeThen | null => useWould((x) => [...x.trades.values()].find((y) => y.fresh) ?? null);
 const First = ({ id, name, symbol, main }: { id: string; name: string; symbol: string; main: MarketId }): JSX.Element => {
   const path = useKnown(usePlug().daily?.paths?.('1D'))?.[id],

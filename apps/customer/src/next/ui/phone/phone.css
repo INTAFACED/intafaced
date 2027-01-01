@@ -3946,11 +3946,12 @@ body {
     color: var(--w1);
     font-weight: 580;
   }
+  /* on a narrow phone, or with larger text, a column gives way before an amount leaves the card */
   &.head small,
   &.two small,
   &.two > b {
-    flex: none;
-    width: 92px;
+    flex: 0 1 92px;
+    min-width: max-content;
     text-align: right;
     font-size: inherit;
   }

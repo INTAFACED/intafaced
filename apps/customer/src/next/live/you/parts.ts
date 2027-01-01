@@ -66,7 +66,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'auth.password_unchanged': 'That is the password you have already.',
   'auth.account_frozen': 'This account is closed or frozen by us. Support can say why.',
   'identity.account_frozen_self': 'Your account is frozen. Open it again first.',
-  'identity.security_locked': 'You locked every change to signing in. Unlock it first.',
+  'identity.security_locked': 'Every change to signing in is locked on this account. Write to us to unlock it.',
   'identity.second_factor_required': 'This needs a passkey or an authenticator, and your account has none.',
   'identity.step_up_required': 'First show that it’s you.',
   'identity.step_up_expired': 'That took too long. Start again.',

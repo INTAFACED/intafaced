@@ -644,7 +644,9 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop loss, a price"], [aria-label="Stop, a price"]');
+      const input = body.current?.querySelector<HTMLInputElement>(
+        ['Stop loss, a price', 'Stop, a price'].map((name) => `[aria-label="${name}"], [data-en="${name}"]`).join(),
+      );
       input?.focus();
       input?.select();
     });
@@ -2698,7 +2700,11 @@ export function SendForm({
   return (
     <>
       <div className="sh-body">
-        <Top face={<Sign of="person" />} name={`Send to ${name ?? 'this address'}`} sub={`${to.slice(0, 10)}…${to.slice(-6)}`} />
+        <Top
+          face={<Sign of="person" />}
+          name={`Send to ${name ?? 'this address'}`}
+          sub={name ? `${to.slice(0, 10)}…${to.slice(-6)}` : 'A wallet address'}
+        />
         {/* All of it, to hold against what somebody sent them. */}
         {name ? null : <p className="f-address">{to}</p>}
         <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />

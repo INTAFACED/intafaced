@@ -37,6 +37,7 @@ import {
   type VenueOrderByKey,
 } from './user-venue-door.js';
 import { agentSignerOf, orderSigner } from './request-signer.js';
+import type { UncoveredNotices } from './uncovered-notice.js';
 import { finalOrderRefusal, noReferencePrice, passes, passesUnsent, tryAgain, venueNotAsked, type Missed } from './door-refusal.js';
 import type { StoredVenueAction } from './prepared-action-store.js';
 
@@ -208,12 +209,16 @@ export interface SpotConditionalsDeps {
   readonly keySeed: string;
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
   readonly freeze: AccountFreezeRead | null;
+  /** Tells a person what stands without the stop they set. */
+  readonly notices?: UncoveredNotices;
   readonly now: () => Date;
 }
 
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const PLACING_OWNED_BY_REQUEST_MS = 30_000;
+/** What a stop has not sold so long after it fired stands without it, and its person hears that. A busy second or two is no news. */
+const TELL_AFTER_MS = 5_000;
 /** How often an armed stop is held against what is left of its coin. */
 const LEFT_LOOK_MS = 30_000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -425,6 +430,8 @@ export class VenueSpotConditionals implements AgentUse {
   private readonly looked = new Map<string, { readonly at: number; readonly empty: boolean }>();
   /** Stops for which the exchange did not take a waiting sale down just now. */
   private readonly heldUp = new Map<string, Missed>();
+  /** Who heard already that part of a coin stands without its stop. After a restart the inbox knows it by the key. */
+  private readonly toldOpen = new Set<string>();
 
   constructor(private readonly deps: SpotConditionalsDeps) {
     const shared = {
@@ -951,6 +958,7 @@ export class VenueSpotConditionals implements AgentUse {
   async tick(): Promise<{ readonly fired: number }> {
     let fired = 0;
     const prices = new Map<string, Promise<Amount | null>>();
+    await this.tellFailures();
     for (const row of await this.deps.store.live()) {
       try {
         if (row.status === 'firing') await inOrderLane(() => this.fire(row));
@@ -968,8 +976,9 @@ export class VenueSpotConditionals implements AgentUse {
           const exitSide = exitSideOf(row);
           const crossed = exitSide === 'sell' ? compare(last, row.triggerPrice) <= 0 : compare(last, row.triggerPrice) >= 0;
           if (!crossed) continue;
-          const claim = { whilePriced: { trigger: row.triggerPrice, limit: row.limitPrice } };
-          if (!(await this.deps.store.move(row.id, row.status, 'firing', this.deps.now(), claim))) continue;
+          const at = this.deps.now();
+          const claim = { firedAt: at, whilePriced: { trigger: row.triggerPrice, limit: row.limitPrice } };
+          if (!(await this.deps.store.move(row.id, row.status, 'firing', at, claim))) continue;
           fired += 1;
           await inOrderLane(() => this.fire({ ...row, status: 'firing' }));
         }
@@ -978,8 +987,77 @@ export class VenueSpotConditionals implements AgentUse {
           `${JSON.stringify({ level: 'warn', msg: 'trade.spot_conditional_engine.pass_failed', conditional: row.id, message: err instanceof Error ? err.message : String(err) })}\n`,
         );
       }
+      if (row.status === 'firing') await this.tellOpen(row);
     }
+    await this.tellFailures();
     return { fired };
+  }
+
+  /** What this stop was to sell and nobody has bought, never more than the person has, and nothing when it is less than one step. Null: what became of a sale isn't known yet. */
+  private async leftWithout(row: SpotConditional): Promise<Amount | null> {
+    const sales = await this.salesOf(row);
+    if (!sales.every(isSettled)) return null;
+    const target =
+      row.kind === 'oco' || row.kind === 'bracket' ? ((await this.orderOf(row, this.exitKey(row)))?.order?.filled ?? ZERO) : ZERO;
+    const left = sub(sub(row.exitQuantity ?? row.quantity, target), soldBy(sales));
+    const { total, lot } = await this.coinOf(row).catch(() => ({ total: left, lot: ZERO }));
+    if (compare(left, lot) < 0) return ZERO;
+    return compare(total, left) < 0 ? total : left;
+  }
+
+  private async tellOpen({ userId, id }: SpotConditional): Promise<void> {
+    const { notices, store, now } = this.deps;
+    if (!notices || this.toldOpen.has(id)) return;
+    try {
+      const row = await store.get(userId, id);
+      if (row?.status !== 'firing' || exitSideOf(row) !== 'sell' || !row.firedAt || row.triggerPrice === null) return;
+      if (now().getTime() - row.firedAt.getTime() < TELL_AFTER_MS) return;
+      const left = await this.leftWithout(row);
+      if (left === null || left <= ZERO) return;
+      await notices.uncovered({
+        key: `coin-stop:${id}:open`,
+        userId,
+        symbol: row.symbol,
+        triggerPrice: row.triggerPrice,
+        amount: left,
+        goesOn: true,
+      });
+      this.toldOpen.add(id);
+    } catch (err) {
+      this.untold(id, err);
+    }
+  }
+
+  private async tellFailures(): Promise<void> {
+    const { notices, store, now } = this.deps;
+    if (!notices) return;
+    for (const row of await store.untoldFailures()) {
+      try {
+        const { id, userId, symbol, triggerPrice, unprotected } = row;
+        if (triggerPrice !== null && unprotected)
+          await notices.uncovered({ key: `coin-stop:${id}:ended`, userId, symbol, triggerPrice, amount: unprotected, goesOn: false });
+        await store.markTold(id, now());
+        this.toldOpen.delete(id);
+      } catch (err) {
+        this.untold(row.id, err);
+      }
+    }
+  }
+
+  private untold(conditional: string, err: unknown): void {
+    const message = err instanceof Error ? err.message : String(err);
+    process.stderr.write(
+      `${JSON.stringify({ level: 'warn', msg: 'trade.spot_conditional_engine.notice_unsent', conditional, message })}\n`,
+    );
+  }
+
+  /** A stop that sells and gave up: what it leaves is written down in the same step, so its person hears of it whatever breaks next. */
+  private async giveUp(row: SpotConditional, failure: string): Promise<void> {
+    const sells = exitSideOf(row) === 'sell';
+    const left = sells ? await this.leftWithout(row).catch(() => null) : null;
+    const unprotected = sells ? (left ?? row.exitQuantity ?? row.quantity) : null;
+    const at = this.deps.now();
+    await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure, ...(unprotected ? { unprotected } : {}) });
   }
 
   private cachedLast(prices: Map<string, Promise<Amount | null>>, symbol: string): Promise<Amount | null> {
@@ -1101,7 +1179,9 @@ export class VenueSpotConditionals implements AgentUse {
     if (result.kind === 'pending' || result.kind === 'not_sent') return;
     if (result.kind === 'refused') {
       const failure = `the venue refused the ${row.kind === 'oto' ? 'close' : 'take profit'}: ${result.detail}`;
-      if (await this.deps.store.move(row.id, 'placing', 'failed', at, { failure, unlessCancelAsked: true })) return;
+      // What was bought stands there without its stop. Whoever sets a pair on a coin they own sees the no at once.
+      const bare = row.kind === 'bracket' && exitSide === 'sell' ? { unprotected: size } : {};
+      if (await this.deps.store.move(row.id, 'placing', 'failed', at, { failure, unlessCancelAsked: true, ...bare })) return;
       if (await this.deps.store.move(row.id, 'placing', 'cancelling', at)) await this.finishCancel({ ...row, status: 'cancelling' });
       return;
     }
@@ -1257,8 +1337,9 @@ export class VenueSpotConditionals implements AgentUse {
     const ends = async (why: string, tooSmall = false): Promise<void> => {
       if (sold === ZERO) return this.settle(row, null, why);
       const words = `it sold ${formatAmount(sold)} of ${formatAmount(size)}, and the rest did not sell: ${why}`;
+      if (!tooSmall) return this.giveUp(row, words);
       const at = this.deps.now();
-      await this.deps.store.move(row.id, 'firing', tooSmall ? 'fired' : 'failed', at, { firedAt: at, failure: words });
+      await this.deps.store.move(row.id, 'firing', 'fired', at, { firedAt: at, failure: words });
     };
     if (after !== null && typeof after === 'object') {
       size = row.exitQuantity ?? row.quantity;
@@ -1457,7 +1538,7 @@ export class VenueSpotConditionals implements AgentUse {
       return;
     }
     const failure = refusal ?? `the venue filled nothing of the order our engine sent (${order?.status ?? 'no answer'})`;
-    await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure });
+    await this.giveUp(row, failure);
   }
 
   /** Whether our engine may send an order for this person now, and with which level. */

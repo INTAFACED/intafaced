@@ -81,6 +81,7 @@ export function useAlone(plug: Plug) {
     may = useLive(part?.may ?? NOT_YET),
     now = useLive(part?.now ?? NOT_YET),
     runs = useLive(part?.runs ?? NOT_YET),
+    isVisitor = known(useLive(plug.who ?? NOT_YET))?.as === 'visitor',
     account = known(useLive(plug.account)),
     markets = known(useLive(plug.markets)),
     asked = useSyncExternalStore(aloneAsked.watch, aloneAsked.last, aloneAsked.last);
@@ -189,6 +190,8 @@ export function useAlone(plug: Plug) {
     now,
     runs,
     list,
+    /** Why their list can’t be read. Null: it was, it is on its way, or nobody is signed in who could have one. */
+    unread: runs.is === 'unknown' && !isVisitor ? runs.why : null,
     view,
     look,
     run,

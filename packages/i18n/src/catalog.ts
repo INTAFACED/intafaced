@@ -312,6 +312,12 @@ export const en = {
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
+  'notify.trade.exit_open.to_close.title': 'Stop loss still closing: {symbol}',
+  'notify.trade.exit_open.to_close.body':
+    'Your stop loss at {price} went off, and {amount} of your {symbol} position is not closed yet. We keep trying, so place no second order. You hear it if we give up.',
+  'notify.trade.exit_open.to_set.title': 'Stop loss not set yet: {symbol}',
+  'notify.trade.exit_open.to_set.body':
+    'The exchange has not taken your stop loss at {price} for {amount} of your {symbol} position, so that part has no stop yet. We keep trying. You hear it if we give up.',
   'notify.trade.exit_failed.stop_loss.title': 'Stop loss not working: {symbol}',
   'notify.trade.exit_failed.stop_loss.body':
     'Your stop loss at {price} did not go through, so {amount} of your {symbol} position is no longer covered by it. Open the desk to see why, then close the position or set a new one.',

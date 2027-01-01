@@ -133,6 +133,8 @@ group('buying', async () => {
   await check('classic checkout', async () => {
     const o = await s.placeClassicOrder(shop, mug);
     assert.equal(o.result, 'success', o.error);
+    // Before a large payment the page asks for these. They come from the shop's own settings.
+    assert.ok(o.page.includes(`wallet ends in ${WALLET.slice(-6)}.`));
     o.id = office.at(o.redirect).order;
     office.pay(o.id);
     assert.equal((await tell(o)).result, 'applied');
