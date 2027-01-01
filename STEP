@@ -1,0 +1,9 @@
+const S = kit.wait;
+globalThis.X = { text: async (p, n = 3000) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n), btn: async (p) => (await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '),
+  hold: async (p, name) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded().catch(() => {}); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await S(2400); await p.mouse.up(); } };
+page.setDefaultTimeout(9000);
+const other = kit.another('phone', 'guest').then((g) => { X.g = g; return g; });
+await page.goto(kit.PUBLIC + '/my/till'); await S(4000); print('TILL ' + (await X.text(page, 900))); await t.snap('1-name-laptop');
+await page.getByRole('button', { name: 'Choose a name' }).last().click(); await S(3000); print('NAME ' + page.url() + ' ' + (await X.text(page, 2500))); await t.snap('2-name-open');
+print('fields ' + JSON.stringify(await page.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.ariaLabel, x.value, x.name]))) + ' ' + (await X.btn(page)).slice(0, 900));
+const g = await other; print('guest ' + g.page.url());
