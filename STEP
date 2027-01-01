@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
-await page.waitForTimeout(2000);
-await t.snap('signin');
-return (await page.getByRole('dialog').last().innerText().catch(async()=>(await page.locator('body').innerText()).slice(0,800))) + '\n' + JSON.stringify(await page.getByRole('button').allInnerTexts().then(a=>a.slice(0,14))) + JSON.stringify(await page.locator('input:visible').evaluateAll(a=>a.map(i=>i.getAttribute('aria-label')||i.placeholder||i.type)));
+await page.getByRole('button', { name: /Can.t get in/ }).click();
+await page.waitForTimeout(1500);
+await t.snap('cant');
+return (await page.getByRole('dialog').last().innerText()) + ' | userLooksLike=' + (String(t.user).includes('@') ? 'email' : String(t.user).startsWith('0x') ? 'address' : 'other');
