@@ -1,6 +1,4 @@
-await page.getByRole('row').first().isVisible().catch(()=>{});
-const buys = page.getByRole('button', { name: 'Buy', exact: true });
-await buys.nth(5).click();
+await page.getByRole('button', { name: /^BitcoinBTC .* Buy$/ }).click().catch(async()=>{ await page.getByText('Coins you can own').scrollIntoViewIfNeeded(); await page.getByRole('button', { name: 'Buy' }).nth(1).click(); });
 await t.draws(60);
 await t.snap('buyform');
-return (await page.locator('body').innerText()).slice(0,2500) + '\n---\n' + (await page.getByRole('button').allInnerTexts()).join(' | ');
+return (await page.locator('body').innerText()).slice(0,1800) + '\n---\n' + (await page.getByRole('button').allInnerTexts()).join(' | ') + '\n' + JSON.stringify(await page.locator('input').evaluateAll(a=>a.map(i=>i.getAttribute('aria-label')||i.placeholder)));
