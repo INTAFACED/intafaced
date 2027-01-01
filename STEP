@@ -1,12 +1,7 @@
 const out = {};
-const close = async () => { for (let i=0;i<4;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(300);} };
-await close();
-out.close = await t.close('BTC').catch(e=>e.message.slice(0,300));
-await close();
-out.limit = await t.long('BTC', 200, { limit: 47000 }).catch(e=>e.message.slice(0,300));
-await t.snap('w15-limit-receipt');
-await close();
-await page.getByText('Stop Entry', { exact: true }).first().click(); await page.waitForTimeout(1000);
-await t.snap('w15-stopentry');
-out.ticket = (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-55).join(' | ').slice(0,900);
+const txt = async (n=40) => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).slice(-n).join(' | ').slice(0,900);
+await page.locator('text="Stop Entry" >> visible=true').first().click(); await page.waitForTimeout(1200);
+await t.snap('w16-stopentry');
+await page.locator('text="Open orders" >> visible=true').first().click(); await page.waitForTimeout(2000);
+await t.snap('w16-openorders');
 return out;
