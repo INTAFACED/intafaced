@@ -1,2 +1,5 @@
+await t.native.tap('Cancel'); await kit.wait(3000);
+print(t.snap('pk-4'), (await t.text()).slice(-330));
+print(t.native.shell('locksettings','set-pin','1234'));
 await t.tap('Make my passkey'); await kit.wait(6000);
-print(t.snap('pk-3'), await t.native.says()); print((await t.text()).slice(-400));
+print(t.snap('pk-5'), await t.native.says());
