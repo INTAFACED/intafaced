@@ -1,0 +1,2 @@
+const j = await t.journey(print); await j.invited(); await j.signUp(); await j.join();
+await t.go('/home'); await kit.wait(5000); await t.tap(/^Your account/); await kit.wait(2500); print(t.snap('20-you'), await t.names());
