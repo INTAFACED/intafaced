@@ -3,7 +3,6 @@
  * button that names an amount would stand there as if it were of now. The sentence stays, under its own `id`: whoever put it away has put it away, and
  * once the account is read again the whole one is back in its place.
  */
-import { cmp } from '../../base/dec.ts';
 import { usd } from '../../base/cents.ts';
 import { oldSince, readAt } from '../../base/old.ts';
 import { opensAt } from '../../base/reviews.ts';

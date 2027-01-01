@@ -6,7 +6,6 @@
 import { roundScaled, SCALE, str, ZERO, type Scaled } from '../../../data/decimal';
 import { usd } from '../../base/cents.ts';
 import { dayDate } from '../../../shared/time';
-import * as format from '../../base/format';
 import { stopNoun } from '../../base/stop-words';
 import type { Dec, Side, WhatIf } from '../../plug';
 import { shown } from '../orders/words';

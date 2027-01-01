@@ -11,7 +11,7 @@ import type { Away, WaitAsk, WaitLook, When } from '../../plug/waits';
 import { ordinary } from '../../base/command/ordinary';
 import { called, names, say } from '../say/reader';
 import { WATCH_FRAME_MS, type Watch } from '@intafaced/contracts/alert-watch';
-import { ONE, abs, div, mul, num, parse, posOf, round, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
+import { ONE, abs, div, mul, num, parse, posOf, text, toStep, usd, ZERO, type Amount, type Look, type Mine } from '../say/seen';
 import { coinOf } from '../orders/words';
 import { happensAt } from './happens';
 import { actWords, waitsFor } from './words';

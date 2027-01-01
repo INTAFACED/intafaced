@@ -1,5 +1,5 @@
 /** A statement explains a change in free cash, not a change in net worth. A bill changes free cash when reserved. */
-import { dec, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import { dec, str, sumOf, ZERO } from '../../../data/decimal';
 import { centsDown, centsNear } from '../../base/cents.ts';
 import type { CashDay, CashLine } from '../../plug/cash-day';
 import type { Moved } from './moved';

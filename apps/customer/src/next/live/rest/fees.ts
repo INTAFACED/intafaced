@@ -1,6 +1,6 @@
 import { coinName } from '@intafaced/contracts/coin-name';
 import { centsNear, sharedCents } from '../../base/cents.ts';
-import { add, dec, str, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, str, sumOf, times, ZERO } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/venue-api';
 import type { Dec, Time } from '../../plug';
 import type { Paid } from '../../plug/rest';

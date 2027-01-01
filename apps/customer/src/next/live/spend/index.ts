@@ -10,7 +10,7 @@ import type { Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { PaydayPlan } from '../../plug/payday';
 import type { Behind, FromTrading, Pocket, SpendNow, SpendPart } from '../../plug/spend';
-import { money, price } from '../../base/format';
+import { price } from '../../base/format';
 import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words';
 import { byNameIn } from '../../base/by-name';
 import type { Have, Network } from '../money/have';

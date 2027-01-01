@@ -1,6 +1,6 @@
 import type { Ward } from '@intafaced/money-contract/schemas';
 import { noBetter, usd } from '../../base/cents.ts';
-import { dec, str } from '../../../data/decimal';
+import { dec } from '../../../data/decimal';
 import { fromWhen } from '../../base/from-when';
 import type { Dec } from '../../plug';
 import type { PayNow } from '../../plug/pay';

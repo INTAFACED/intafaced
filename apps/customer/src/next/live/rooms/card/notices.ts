@@ -1,6 +1,5 @@
 import { cmp, isDec } from '../../../base/dec.ts';
 import { usd } from '../../../base/cents.ts';
-import { money } from '../../../base/format.ts';
 import type { CardNotice } from '../../../plug/rooms/card.ts';
 
 type Detail = Pick<CardNotice, 'state' | 'repair' | 'description'>;
