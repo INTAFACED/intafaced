@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(1500);
-await t.snap('m-add-box');
-const s = String(await kit.pressable(page)); const i = s.indexOf('Scan');
-return { around: s.slice(Math.max(0,i-400), i+400), i }
+await page.getByRole('button',{name:/^Scanner Strength/}).click(); await page.waitForTimeout(6000);
+await t.snap('m-scanner');
+const s = String(await kit.pressable(page)); const i = s.search(/RSI|Strength/);
+return { around: s.slice(Math.max(0,i-600), i+900), msgs: kit.phone().slice(n1).map(m=>[m.kind, m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,90)]) }
