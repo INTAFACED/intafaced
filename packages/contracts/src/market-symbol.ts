@@ -8,4 +8,3 @@ const VENUE = `(?:${DEX})?${PART}-${PART}(?:@\\d{1,6})?`;
 export const MARKET_SYMBOL_PATTERN = new RegExp(`^(?:${OURS}|${VENUE})$`);
 
 export const marketSymbolSchema = z.string().regex(MARKET_SYMBOL_PATTERN, 'symbol');
-export type MarketSymbol = z.infer<typeof marketSymbolSchema>;

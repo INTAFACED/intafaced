@@ -1,6 +1,5 @@
 import type { Sql } from 'postgres';
 import type { OutOfAppChannel } from './channels/channel.js';
-import type { ChannelTarget } from './channel-store.js';
 import { type RecipientState } from '@intafaced/contracts/notify-call-schemas';
 
 export const QUARANTINE_THRESHOLD_UNSET = 'notify.quarantine_threshold_unset' as const;
@@ -70,100 +69,6 @@ export function assertReleaseReason(reason: string): string {
   const trimmed = reason.trim();
   if (trimmed.length < 3) throw new RecipientHealthError(RELEASE_REASON_REQUIRED);
   return trimmed;
-}
-
-type HealthRow = {
-  address: string;
-  consecutiveFailures: number;
-  lastFailureAt: Date | null;
-  lastFailureCode: string | null;
-  quarantinedAt: Date | null;
-  quarantineReason: string | null;
-};
-
-type AuditRow = { userId: string; channel: OutOfAppChannel; reasonId: string };
-
-const k = (userId: string, channel: string): string => `${userId}\0${channel}`;
-
-export class MemoryRecipientHealthStore implements RecipientHealthStore {
-  private readonly rows = new Map<string, HealthRow>();
-  private readonly audit: AuditRow[] = [];
-
-  constructor(private readonly targets: () => readonly ChannelTarget[]) {}
-
-  async quarantineOf(userId: string, channel: OutOfAppChannel, address: string): Promise<Quarantine | null> {
-    const row = this.rows.get(k(userId, channel));
-    if (!row || row.address !== address || !row.quarantinedAt || !row.quarantineReason) return null;
-    return { reason: row.quarantineReason, since: row.quarantinedAt };
-  }
-
-  async record(input: Parameters<RecipientHealthStore['record']>[0]): Promise<{ quarantined: boolean }> {
-    const key = k(input.userId, input.channel);
-    let row = this.rows.get(key);
-    if (input.ok && (!row || row.address !== input.address)) return { quarantined: false };
-    if (!row || row.address !== input.address) {
-      row = {
-        address: input.address,
-        consecutiveFailures: 0,
-        lastFailureAt: null,
-        lastFailureCode: null,
-        quarantinedAt: null,
-        quarantineReason: null,
-      };
-      this.rows.set(key, row);
-    }
-    if (input.ok) {
-      row.consecutiveFailures = 0;
-      return { quarantined: row.quarantinedAt !== null };
-    }
-    row.consecutiveFailures += 1;
-    row.lastFailureAt = input.now;
-    row.lastFailureCode = input.code ?? null;
-    if (input.threshold !== null && row.quarantinedAt === null && row.consecutiveFailures >= input.threshold) {
-      row.quarantinedAt = input.now;
-      row.quarantineReason = `consecutive_failures:${row.consecutiveFailures}:${input.code ?? 'unknown'}`;
-    }
-    return { quarantined: row.quarantinedAt !== null };
-  }
-
-  async list(state: RecipientState, limit: number): Promise<readonly RecipientRow[]> {
-    const out: RecipientRow[] = [];
-    for (const t of this.targets()) {
-      if (t.channel === 'inapp') continue;
-      const h = this.rows.get(k(t.userId, t.channel));
-      const quarantined = !!h && h.address === t.address && h.quarantinedAt !== null;
-      const rowState: RecipientState = quarantined ? 'quarantined' : t.verifiedAt ? 'active' : 'unconfirmed';
-      if (rowState !== state) continue;
-      const own = h && h.address === t.address ? h : null;
-      out.push({
-        userId: t.userId,
-        channel: t.channel,
-        address: maskAddress(t.address),
-        state: rowState,
-        consecutiveFailures: own?.consecutiveFailures ?? 0,
-        lastFailureAt: own?.lastFailureAt ?? null,
-        lastFailureCode: own?.lastFailureCode ?? null,
-        quarantinedAt: own?.quarantinedAt ?? null,
-        quarantineReason: own?.quarantineReason ?? null,
-      });
-    }
-    out.sort((a, b) => (b.quarantinedAt?.getTime() ?? 0) - (a.quarantinedAt?.getTime() ?? 0) || (a.userId < b.userId ? -1 : 1));
-    return out.slice(0, limit);
-  }
-
-  async release(input: Parameters<RecipientHealthStore['release']>[0]): Promise<ReleaseResult> {
-    if (this.audit.some((a) => a.userId === input.userId && a.channel === input.channel && a.reasonId === input.reasonId)) {
-      return { released: true, replayed: true };
-    }
-    const row = this.rows.get(k(input.userId, input.channel));
-    if (!row) throw new RecipientHealthError(RECIPIENT_UNKNOWN);
-    if (!row.quarantinedAt) throw new RecipientHealthError(RECIPIENT_NOT_QUARANTINED);
-    this.audit.push({ userId: input.userId, channel: input.channel, reasonId: input.reasonId });
-    row.quarantinedAt = null;
-    row.quarantineReason = null;
-    row.consecutiveFailures = 0;
-    return { released: true, replayed: false };
-  }
 }
 
 type PgHealth = {

@@ -18,9 +18,6 @@ export type StatusSubscriberState = (typeof STATUS_SUBSCRIBER_STATES)[number];
 
 export const STATUS_NOT_CONNECTED = ['vendor.email', 'vendor.sms', 'vendor.push'] as const;
 
-export const STATUS_CHALLENGE_BITS_MAX = 32;
-export const STATUS_SUBSCRIBE_RATE_MAX = 1000;
-
 export const statusSubscriptionPolicySchema = z
   .object({
     email: z.enum(STATUS_NOT_CONNECTED).nullable(),

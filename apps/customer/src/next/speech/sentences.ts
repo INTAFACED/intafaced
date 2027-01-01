@@ -138,6 +138,10 @@ export const SENTENCES = {
     '{now} now, {after} after': '{now} ahora, {after} después',
     '{now}, {missing} short': '{now}, faltan {missing}',
     'Hold to pay': 'Mantené apretado para pagar',
+    'Hold to confirm {amount}': 'Mantené apretado para confirmar {amount}',
+    'Wallet card frozen': 'Tarjeta de la billetera congelada',
+    'Confirmed. Hold again to pay.': 'Confirmado. Volvé a mantener apretado para pagar.',
+    'Your wallet card needs a second confirmation.': 'La tarjeta de tu billetera necesita una segunda confirmación.',
     'Hold to pay {amount}': 'Mantené apretado para pagar {amount}',
     'This code has expired.': 'Este código venció.',
     'No answer yet. Don’t pay another way. Hold again to check: your card pays only once.':
@@ -932,6 +936,10 @@ export const REFUSED = {
   'personal_pay.over_day': [
     'That is more than can leave in 24 hours. Nothing was sent.',
     'Es más de lo que puede salir en 24 horas. No se envió nada.',
+  ],
+  'personal_pay.card_changed': [
+    'The card changed or the request expired. Open Card again.',
+    'La tarjeta cambió o venció la solicitud. Volvé a abrir Tarjeta.',
   ],
   'personal_pay.person_twice': ['Somebody is in it twice.', 'Hay una persona repetida.'],
   'personal_pay.service_only': ['This can’t be done from here. Nothing was sent.', 'Esto no se puede hacer desde acá. No se envió nada.'],

@@ -37,14 +37,14 @@ import {
   type VenueOrderByKey,
 } from './user-venue-door.js';
 import { agentSignerOf, orderSigner } from './request-signer.js';
-import { finalOrderRefusal, noReferencePrice, passes, tryAgain, venueNotAsked, type Missed } from './door-refusal.js';
+import { finalOrderRefusal, noReferencePrice, passes, passesUnsent, tryAgain, venueNotAsked, type Missed } from './door-refusal.js';
 import type { StoredVenueAction } from './prepared-action-store.js';
 
 type AgentSend =
   /** `bare`: an entry that was taken without the stop that left with it, and why. */
   | { readonly kind: 'done'; readonly order: UserVenueOrder | null; readonly bare?: string }
-  /** `code`: the exchange's own no. Without one it was ours. */
-  | { readonly kind: 'refused'; readonly detail: string; readonly code?: VenueRefusalCode }
+  /** `code`: the exchange's own no. Without one it was ours. `sent`: it said so of the order itself, and that is written down. */
+  | { readonly kind: 'refused'; readonly detail: string; readonly code?: VenueRefusalCode; readonly sent?: true }
   | { readonly kind: 'not_sent'; readonly detail: string }
   | { readonly kind: 'pending' };
 
@@ -1305,9 +1305,11 @@ export class VenueSpotConditionals implements AgentUse {
       if (room.is === 'wait') return;
       if (room.is === 'nothing') return this.endEmpty(row);
       if (room.is === 'no') return ends(room.why);
-      const { free } = await this.coinOf(row);
+      const { free, lot } = await this.coinOf(row);
       if (free === ZERO) return;
-      if (compare(free, amount) < 0) amount = free;
+      // A buyer may have taken an uneven part, and the exchange takes only whole steps. What is less than one step can't be sold.
+      amount = floorTo(compare(free, amount) < 0 ? free : amount, lot);
+      if (amount === ZERO) return this.settle(row, sales.findLast(({ read }) => read.order?.filled)?.read.order ?? null, null);
     }
     const limit = row.limitPrice;
     const intent: PlaceUserOrderIntent = {
@@ -1327,21 +1329,22 @@ export class VenueSpotConditionals implements AgentUse {
     if (result.kind === 'pending' || result.kind === 'not_sent') return;
     if (result.kind === 'refused') {
       // A no that passes is judged at the next pass, with all sales before it. What was refused before it was sent left no sale to judge.
-      if (sells && result.code && passes(result.code)) return;
+      if (sells && result.code && (result.sent ? passes : passesUnsent)(result.code)) return;
       return ends(result.detail, result.code === 'order_below_venue_min');
     }
     if (sells && limit === null && (!result.order || compare(result.order.filled, result.order.amount) < 0)) return;
     return this.settle(row, result.order, null);
   }
 
-  private async coinOf(row: SpotConditional): Promise<{ readonly free: Amount; readonly total: Amount }> {
+  private async coinOf(row: SpotConditional): Promise<{ readonly free: Amount; readonly total: Amount; readonly lot: Amount }> {
     const venue = await this.deps.door.venue();
     const market = (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
     if (!market) throw new Error(`${row.symbol} is not listed on the venue right now`);
     const held = (await venue.balances({ venueId: row.venueId, owner: row.owner, subAccount: null })).value.find(
       (b) => b.asset === market.baseAsset,
     );
-    return { free: floorTo(held?.free ?? ZERO, market.lotSize), total: floorTo(held?.total ?? ZERO, market.lotSize) };
+    const lot = market.lotSize;
+    return { free: floorTo(held?.free ?? ZERO, lot), total: floorTo(held?.total ?? ZERO, lot), lot };
   }
 
   /** The coin that other live pairs of a stop and a target hold in their take profits: each sells its own part, so nothing else touches it. */
@@ -1840,13 +1843,13 @@ function outcomeOf(
   outcome: VenueSubmitOutcome,
 ):
   | { kind: 'done'; order: UserVenueOrder | null; bare?: string }
-  | { kind: 'refused'; detail: string; code: VenueRefusalCode }
+  | { kind: 'refused'; detail: string; code: VenueRefusalCode; sent: true }
   | { kind: 'pending' } {
   if (!outcome.definite) return { kind: 'pending' };
-  if (!outcome.accepted) return { kind: 'refused', detail: outcome.refusal.detail, code: outcome.refusal.code };
+  if (!outcome.accepted) return { kind: 'refused', detail: outcome.refusal.detail, code: outcome.refusal.code, sent: true };
   const [entry, ...exits] = outcome.legs ?? [];
   if (entry) {
-    if (!entry.accepted) return { kind: 'refused', detail: entry.refusal.detail, code: entry.refusal.code };
+    if (!entry.accepted) return { kind: 'refused', detail: entry.refusal.detail, code: entry.refusal.code, sent: true };
     // After a lost answer the exchange may still list a stop that it refused.
     const gone = exits.find((one) => !one.accepted || one.order?.status === 'rejected');
     return {

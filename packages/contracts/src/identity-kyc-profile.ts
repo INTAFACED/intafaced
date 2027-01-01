@@ -4,7 +4,6 @@ import { jsonValueSchema } from './procedure-strict-schema.js';
 const submittableKycTierSchema = z.enum(['basic', 'full', 'institutional']);
 
 export const KYC_PROFILE_STEPS = ['residence', 'identity', 'document', 'address', 'upload', 'review'] as const;
-export type KycProfileStep = (typeof KYC_PROFILE_STEPS)[number];
 export const kycProfileStepNumberSchema = z.number().int().min(1).max(KYC_PROFILE_STEPS.length);
 
 const alpha2 = z.string().regex(/^[A-Z]{2}$/);

@@ -83,7 +83,6 @@ const decisionFields = { intent: identityOperationIntentSchema, decidedAt: times
 export const identityOperationGrantSchema = z
   .object({ ...decisionFields, status: z.literal('granted'), grantId: id, identityVersion: version })
   .strict();
-export type IdentityOperationGrant = z.infer<typeof identityOperationGrantSchema>;
 
 export const identityOperationDecisionSchema = z
   .discriminatedUnion('status', [

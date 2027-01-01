@@ -41,4 +41,3 @@ export const FINGERPRINTS = {
 
 /** What fits in one transaction with room to spare: the network takes at most 2^24 gas in one. Measured on Anvil with the real contract. */
 export const MOST_PEOPLE = 400;
-export const TRANSACTION_GAS_CEILING = 16_777_216n;
