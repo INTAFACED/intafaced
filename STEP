@@ -1,15 +1,15 @@
-const ph = await open('phone');
-const pg = ph.page;
-await ph.go('/follow');
-await pg.waitForTimeout(3000);
-const txt = async () => await pg.evaluate(() => document.body.innerText);
-await pg.getByRole('button', { name: /Profitable trader, losing copy/ }).click();
+await home('laptop').catch(()=>{});
+const lp = await open('laptop');
+const pg = lp.page;
+await lp.go('/follow');
 await pg.waitForTimeout(2000);
-const losing = (await txt()).slice(0, 900);
-await ph.snap('example-phone');
-await pg.getByRole('button', { name: /Too fast to copy/ }).click();
-await pg.waitForTimeout(2000);
-const fast = (await txt()).slice(0, 500);
-await ph.snap('toofast-phone');
-const s = await txt();
-return { losing, fast, recent: s.slice(s.indexOf('Recent traders'), s.indexOf('Recent traders')+200) };
+const out = {};
+for (const [k, a] of [['elsewhere','0x85ecf584f25db6f146718b86d493e33c5af72052'], ['machine','0xdfc24b077bc1425ad1dea75bcb6f8158e10df303']]) {
+  await pg.getByRole('textbox', { name: /public address/ }).fill(a);
+  await pg.getByRole('button', { name: 'View results' }).click();
+  await pg.waitForTimeout(60000);
+  const s = await pg.evaluate(() => document.body.innerText);
+  out[k] = s.slice(s.indexOf('View results'), s.indexOf('View results') + 900);
+  await lp.snap(k + '-laptop');
+}
+return out;
