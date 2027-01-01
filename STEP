@@ -1,4 +1,4 @@
-const mm = await kit.metamask();
-const p = mm.t.page; await p.waitForTimeout(3000);
-await mm.t.snap('mm-start');
-return [p.url(), Object.keys(mm), Object.keys(mm.t), (await kit.pressable(p)).slice(0,600)];
+const mm = await kit.metamask(); const m = mm.t; const p = m.page;
+const base = page.url().replace(/\/[^/]*$/, '').replace(/\/money$/, '');
+await p.goto(new URL('/home', page.url()).href); await p.waitForTimeout(8000); await m.snap('mm-home');
+return [p.url(), (await p.locator('body').innerText()).slice(0,300), (await kit.pressable(p)).slice(0,600)];
