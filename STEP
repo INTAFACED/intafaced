@@ -4,7 +4,7 @@ const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
 const dol=page.getByRole('button',{name:'Dollars',exact:true}).last(); 
-const eth=dol.locator('xpath=preceding-sibling::button[1]'); await eth.click(); await page.waitForTimeout(3000);
+const chip=dol.locator('xpath=preceding-sibling::button[1]'); await chip.click(); await page.waitForTimeout(3000);
 await page.getByRole('textbox',{name:/Amount/}).last().fill('0.000123'); await page.waitForTimeout(4000);
 await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(6000);
 await t.snap('l-eth-review'); let x=await page.locator('body').innerText(); let a=x.indexOf('Send to this address'); print(x.slice(a,a+800));
