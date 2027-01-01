@@ -1,3 +1,4 @@
+const f = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
 for (const size of ['laptop','phone']) {
   const tester = await open(size);
   const p = tester.page;
@@ -6,17 +7,14 @@ for (const size of ['laptop','phone']) {
   const { origin } = new URL(p.url());
   for (const action of ['stop','half','close']) {
     await p.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
-    if (action === 'stop') {
-      if (phone) {
-        await button('Set stop loss').click();
-        await button('3%').click();
-        await button('Review').click();
-      } else {
-        await button(/^Edit .* exits$/).click();
-        await p.getByRole('textbox',{name:'Stop loss',exact:true}).fill('51000');
-        await button('Review exits').click();
-      }
-    } else await button(action === 'close' ? 'Close' : phone ? 'Close half' : /^Close half of /).click();
+    if (!phone) {
+      const act=action==='stop'?await f.anotherStop(p,'BTC-PERP','51000'):action==='half'?f.closeHalf(p,'BTC-PERP'):f.closeAll(p,'BTC-PERP');
+      await f.review(act);
+    } else if (action === 'stop') {
+      await button('Set stop loss').click();
+      await button('3%').click();
+      await button('Review').click();
+    } else await button(action === 'close' ? 'Close' : 'Close half').click();
     const dialog = p.getByRole('dialog').last();
     await dialog.getByText(/spread/i).first().waitFor({timeout:12000});
     print([size, action,await dialog.innerText()]);
