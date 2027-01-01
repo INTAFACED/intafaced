@@ -1,4 +1,3 @@
 await t.go('/pay');
 await t.snap('pay');
-console.log(await kit.pressable(page));
-console.log(await kit.squash(page.locator('main').first()));
+return { p: await kit.pressable(page), s: await kit.squash(page.locator('body')) };
