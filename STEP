@@ -1,14 +1,5 @@
-const cdp = await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable').catch(()=>{});
+await t.go('/money'); await page.waitForTimeout(10000);
+await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(9000);
+await t.snap('l-frozen-payday-ready');
 const d = page.getByRole('dialog').last();
-await d.getByRole('button',{name:'Back'}).click().catch(()=>{}); await d.getByRole('button',{name:'Close'}).click().catch(()=>{}); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/Freeze everything Signs out/}).first().click(); await page.waitForTimeout(5000);
-const h = page.getByRole('button',{name:'Hold to freeze with my passkey'}); const b = await h.boundingBox();
-await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(10000);
-await page.getByRole('button',{name:'Sign in again'}).click(); await page.waitForTimeout(5000);
-await page.getByLabel('Email, phone or handle').fill('trader_9c5714f4fcfa');
-await page.getByRole('button',{name:'Passkey'}).click(); await page.waitForTimeout(12000);
-await page.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await page.waitForTimeout(12000);
-await t.snap('l-frozen-friday');
-const txt = await page.locator('body').innerText(); const i = txt.indexOf('Your account is frozen'), j = txt.indexOf('Sign-in methods');
-return txt.slice(i, j>i?j:i+1200);
+return (await d.innerText())+'\nBUTTONS '+(await d.getByRole('button').evaluateAll(bs=>bs.map(b=>b.innerText+(b.disabled?' (off)':'')).join(' | ')));
