@@ -564,6 +564,10 @@ export const movedSchema = z.object({
   /** Who stands at the other end. Null: nobody has said a name. */
   who: z.string().nullable(),
   for: z.string(),
+  /** Only where whoever asks paid it and `got_back`: of which payment, how much as the network showed it, and when. */
+  back: z.object({ of: idSchema, amount: sumSchema, at: instantSchema }).optional(),
+  /** Only where whoever asks `bought` something once, straight from their own wallet. One with a card is kept with the cards, a membership with theirs. */
+  paid: z.object({ id: idSchema, amount: sumSchema, at: instantSchema, final: z.boolean() }).optional(),
 });
 export type MovedFor = z.infer<typeof movedSchema>;
 

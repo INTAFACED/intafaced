@@ -673,6 +673,12 @@ export default {
   '{dollars} left your wallet, {part} of it for us. {dollars2} came back.':
     '{dollars} salieron de tu billetera, {part} de ahí para nosotros. Volvieron {dollars2}.',
   '{dollars} left your wallet. {dollars2} came back.': '{dollars} salieron de tu billetera. Volvieron {dollars2}.',
+  '{dollars} came back {dayDate}, {clockTime}.': 'Volvieron {dollars} el {dayDate}, {clockTime}.',
+  '{sum} refunded, {dayOf}': '{sum} reembolsados, {dayOf}',
+  '{sum} refunded, {dayOf} · {total}': '{sum} reembolsados, {dayOf} · {total}',
+  'Refunded, {dayOf}': 'Reembolsado, {dayOf}',
+  'Refunded, {dayOf} · {total}': 'Reembolsado, {dayOf} · {total}',
+  'Refunds couldn’t be read. Activity may have them.': 'No se pudieron leer los reembolsos. Puede que estén en Actividad.',
   'Paid with @{sharedBy}’s card. Nothing left your wallet.': 'Pagado con la tarjeta de @{sharedBy}. No salió nada de tu billetera.',
   '{saysOf} It is {dollars}.': '{saysOf} Son {dollars}.',
   'No response right now. Don’t pay this again.': 'Ahora no hay respuesta. No pagues esto de nuevo.',
