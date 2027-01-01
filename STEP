@@ -1,7 +1,3 @@
-await page.unrouteAll({ behavior: 'ignoreErrors' });
-await page.addInitScript(() => { const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a); const u = String(a[0]?.url ?? a[0]); if (!/keptMonths\.list/.test(u)) return r; const j = await r.clone().json(); window.__kept = JSON.stringify(j); const walk=(o)=>{ if(o&&typeof o==='object'){ if(o.opening) o.opening.value=(Number(o.opening.value)-5).toFixed(2); Object.values(o).forEach(walk);} }; walk(j); return new Response(JSON.stringify(j),{status:r.status,headers:r.headers}); }; });
-await page.goto('/money'); await t.settle(); await new Promise((d)=>setTimeout(d,9000));
-print(await page.evaluate(()=>window.__kept));
-print(await page.evaluate(()=>document.querySelector('.mo-in')?.innerText));
-print(JSON.stringify(await page.evaluate(()=>{const w=document.querySelector('.mo-foot .words');return w&&[w.clientWidth,w.clientHeight,w.scrollHeight]})));
-await t.snap('before-correction');
+await page.evaluate(() => { const f = window.fetch; window.fetch = (...a) => { const u=String(a[0]?.url ?? a[0]); if (/keptMonths/.test(u)) (window.__all ??= []).push([u.slice(-160), a[1]?.method, String(a[1]?.body ?? '').slice(0,600)]); return f(...a); }; });
+let r; for (let i=0;i<75;i++){ await new Promise((d)=>setTimeout(d,1000)); r = await page.evaluate(()=>window.__all); if (r?.some((x)=>/keep/.test(x[0]))) break; }
+print(JSON.stringify(r));
