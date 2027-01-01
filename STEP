@@ -1,4 +1,2 @@
-console.log(page.url());
 await t.snap('l-pay-room');
-console.log((await page.getByRole('button', { name: /shop|Payment options|QRIS|rupiah/i }).allInnerTexts()).join(' | '));
-console.log((await page.getByRole('link', { name: /shop|QRIS/i }).allInnerTexts()).join(' | '));
+return { url: page.url(), buttons: await page.getByRole('button', { name: /shop|Payment options|QRIS|rupiah|take a payment/i }).allInnerTexts() };
