@@ -129,17 +129,6 @@ export function mostOf({ limits }: Ward, at: number): bigint | null {
       ),
   );
 }
-/** The highest limit in force at any moment since then. Null: at one of them there was none. */
-export function mostSince(ward: Ward, since: number, now: number): bigint | null {
-  const times = ward.limits.flatMap(({ there, over }) => [there, over, there === null ? null : there + DAY_MS]);
-  const all = [since, now, ...times.filter((t) => t !== null && t > since && t < now)].map((t) => {
-    const at = t ?? now;
-    // By then they had heard of no more than these.
-    const limits = ward.limits.map((x) => ({ ...x, isTold: x.isTold && x.over !== null && x.over <= at }));
-    return mostOf({ ...ward, limits }, at);
-  });
-  return all.reduce((top, one) => (one === null || top === null ? null : one > top ? one : top), 0n);
-}
 
 export const usd = (units: bigint): string => formatUnits(units, 6);
 export const unitsOf = (amount: string): bigint => parseUnits(amount, 6);

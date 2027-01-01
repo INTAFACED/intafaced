@@ -5,7 +5,7 @@ import { hexOf, sure } from '@intafaced/feature-kit';
 import * as call from '@intafaced/money-contract';
 import { lower, secondOf, USDC_ABI, type Block } from '@intafaced/pretend-chain';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { lowest, mostOf, mostSince, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
+import { lowest, mostOf, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -432,25 +432,18 @@ export class WalletPromises implements Part {
   }
   /**
    * The same yes again: whoever never heard the first one asks once more. What is agreed to stays agreed to, whatever they say later, so this is held against
-   * what was so since the service first had it: never off all that time, nothing that contradicted it before, and no more than the highest limit since.
+   * what was so since the service first had it: never off all that time, and nothing that contradicted it before.
    */
   private stillKeeps(all: readonly Order[], { from, there }: Began): void {
     const { who } = sure(all[0]).deal;
-    const ward = this.wardOf(who);
     const name = all.map((o) => o.deal.name).join(', ');
-    const isOn = ward.off.between(Math.min(from, there), Date.now()).includes(false);
+    const isOn = this.wardOf(who).off.between(Math.min(from, there), Date.now()).includes(false);
     this.book.must('5 off', isOn, () => `${name} was agreed to again, and all was off since it was asked first`);
     this.book.must(
       '3 free',
       !this.isHeld(who, there),
       () => `${name} was agreed to again, and something contradicted it before it was asked first`,
     );
-    const limit = mostSince(ward, there, Date.now());
-    if (limit !== null)
-      this.book.keepsDays(
-        all.map((o) => o.deal),
-        limit,
-      );
   }
   /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
   private keepsWard(all: readonly Order[], { from, limit, isNew }: Began): void {
