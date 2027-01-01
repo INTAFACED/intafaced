@@ -3742,10 +3742,13 @@ live/rest/told.ts
   =priced → trigger | price
   =says → result ×2
   =sum → result
+  =usd → noBetter#0:amount
+  =was → nearest#0:amount
   =words → leverage
   =worst → profit ×2
   Fee at the market price .amount → fee
   Fee when your order waits .amount → fee
+  Funding .amount → nearest#0:funding
   Price gap in the order book .amount → slippage
   To pay somebody by name .amount → amount
   at $# → one
@@ -3753,9 +3756,8 @@ live/rest/told.ts
   example() → mark
   is nearest, # away → room
   laid() → min·0 | max·0
-  leave() cent#0 → equity
-  leave() scaled#0 → withdrawable
   leave() valueOf#0 → mayLeave
+  leave() → nearest#0:equity | noBetter#0:withdrawable
   told() costs#0 → reads
   told() costs#1 → topic
   told() costs#2 → kind
@@ -12622,7 +12624,6 @@ live/rest/kept-rules.ts → 8 | 4
 live/rest/reads.ts → 3 | 0
 live/rest/rules.ts → 3 | 6
 live/rest/told.ts → 8 | 17
-live/rest/when.ts → 0 | 3
 live/rewind-belief.ts → 5 | 1
 live/risk/bills.ts → 1 | 0
 live/risk/dangers.ts → 8 | 12
@@ -12879,7 +12880,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 80 | 102
+ui/glass/stage-told.ts → 80 | 112
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
