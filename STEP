@@ -1,1 +1,7 @@
-const code=/\/pay\/([^#]+)/.exec(saleUrl)[1]; await pp.goto(new URL('/my/till/pay/'+code, page.url()).href); await pp.waitForTimeout(4500); print(pp.url(), (await pp.locator('body').innerText()).slice(0,700)); await pp.screenshot({path: kit.here.out+'/card-till2.png'}); print(await pl(pp));
+const body=async(p)=>(await p.locator('body').innerText()).replace(/\n+/g,' | ');
+const card=pp.getByText('Card •• 67F7').first(); await card.click(); await pp.waitForTimeout(1200);
+print('CHOSEN', (await body(pp)).slice(0,500)); await pp.screenshot({path: kit.here.out+'/card-chosen.png'});
+const b=pp.getByRole('button',{name:/Hold to pay/}).first(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox();
+const t0=Date.now(); await pp.mouse.move(r.x+r.width/2,r.y+r.height/2); await pp.mouse.down(); await pp.waitForTimeout(2300); await pp.mouse.up();
+let last=''; for(let i=0;i<40;i++){ const s=(await body(pp)).slice(0,420); if(s!==last){print(((Date.now()-t0)/1000).toFixed(1)+'s', s); last=s;} if(/Paid|declin|refus|Not paid/i.test(s)) break; await pp.waitForTimeout(700);}
+await pp.screenshot({path: kit.here.out+'/card-paid.png'}); print('SHOP', (await body(sp)).slice(0,600)); await sp.screenshot({path: kit.here.out+'/card-shop.png'});
