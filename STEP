@@ -13,8 +13,8 @@ const toReview = async (p, coin = 'ETH') => { const pg = p.page, top = () => pg.
 // At once, without waiting for anything as Playwright's click would.
 const raw = async (pg, ms) => { const b = await pg.evaluate(() => { const r = document.querySelector('button.hold').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); await pg.mouse.move(b.x, b.y); await pg.mouse.down(); await new Promise((r) => setTimeout(r, ms)); await pg.mouse.up(); };
 const dump = async (pg) => (await pg.evaluate(() => window.__log.splice(0))).join('\n');
-const p = await open('phone'), pg = p.page; await pg.unrouteAll({ behavior: 'ignoreErrors' }); await toReview(p, 'XRP'); await rec(pg); let cut = true; const lost = [];
-await pg.route('**/*', async (r) => { const q = r.request(), u = new URL(q.url()); if (!cut || q.method() !== 'POST' || u.pathname.startsWith('/assets/')) return r.continue(); const got = await r.fetch().catch(() => null); lost.push(`${u.pathname.slice(0, 60)} ${got?.status()}`); return r.abort(); });
-await pg.locator('button.hold').last().click({ delay: 1200 }); await pg.waitForTimeout(6000);
-print('answers lost:', lost.slice(0, 12).join(', ')); print('SAYS:', (await pg.getByRole('dialog').last().innerText()).slice(0, 400)); print(kit.bookLine(await kit.venueBook(user)));
-cut = false; await pg.waitForTimeout(9000); print('LATER:', (await pg.getByRole('dialog').last().innerText().catch(() => 'closed')).slice(0, 400)); print(kit.bookLine(await kit.venueBook(user))); print(await p.snap('lost'));
+const p = await open('phone'), pg = p.page; await pg.unrouteAll({ behavior: 'ignoreErrors' }); await toReview(p, 'XRP');
+await pg.evaluate(() => { window.__posts = []; window.__cut = true; const f = window.fetch; window.fetch = async (...a) => { const u = new URL(String(a[0]?.url ?? a[0]), location.href).pathname, m = (a[1]?.method ?? a[0]?.method ?? 'GET'); const r = await f(...a); if (m === 'POST') { const lose = window.__cut && /venue/.test(u) && !/prepare/.test(u); window.__posts.push(`${u} ${r.status}${lose ? ' LOST' : ''}`); if (lose) { window.__cut = false; throw new TypeError('Failed to fetch'); } } return r; }; });
+await pg.locator('button.hold').last().click({ delay: 1200 });
+for (const s of [2000, 6000, 8000]) { await pg.waitForTimeout(s); print(`after ${s}:`, (await pg.getByRole('dialog').last().innerText().catch(() => 'closed')).replace(/\n+/g, ' / ').slice(0, 330)); }
+print((await pg.evaluate(() => window.__posts)).join(', ')); const b = await kit.venueBook(user); print(kit.bookLine(b)); print('XRP trades', b.positions.filter((x) => /XRP/.test(x.symbol)).length);
