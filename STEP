@@ -1,5 +1,12 @@
-await page.goto(kit.PUBLIC + '/coin/SOL');
+const post = async (path, body) => { const r = await fetch(kit.here.exchange + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return r.status + ' ' + (await r.text()).slice(0, 300); };
+const info = await (await fetch(kit.here.exchange + '/info')).json().catch((e) => String(e));
+print(JSON.stringify(info).slice(0, 400));
+await page.goto(kit.PUBLIC + '/trade');
 await kit.settlePage(page);
-await t.snap('coin-sol');
-print((await page.locator('main').innerText().catch(() => page.locator('body').innerText())).replace(/\s+/g, ' ').slice(0, 1200));
-print((await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 80).join(' | '));
+await page.getByRole('tab', { name: 'Markets', exact: true }).click();
+await page.getByRole('listbox', { name: 'Markets' }).getByRole('option', { name: /\bSOL\b/ }).click();
+await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Buy', exact: true }).first().click().catch((e) => print(String(e).slice(0, 200)));
+await page.waitForTimeout(1500);
+await t.snap('buy-sol');
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-1500));
