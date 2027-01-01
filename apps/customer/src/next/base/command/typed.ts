@@ -16,6 +16,7 @@ import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy, madeUntil } from '../made.ts';
 import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
+import { whileOpen } from '../tell-here.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
 import { ownedNow } from './beside.ts';
@@ -1005,7 +1006,7 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
               ? { to: 'told', words: r.words, good: false }
               : {
                   to: 'told',
-                  words: `You will hear when ${label(m, names.by)} reaches ${at(m, r.price)}.`,
+                  words: `You will hear when ${label(m, names.by)} reaches ${at(m, r.price)}${whileOpen(s.plug)}.`,
                   good: true,
                   undo: {
                     words: `the ${label(m, names.by)} alert`,
@@ -1285,7 +1286,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
           mode === 'send'
             ? `Waits, and sends it by itself: ${w.act}.`
             : tell
-              ? 'You will hear when it happens.'
+              ? `You will hear when it happens${whileOpen(s.plug)}.`
               : 'It waits. You will be asked when it happens.',
         good: true,
         undo: {

@@ -224,7 +224,7 @@ function starts(plug: Plug): Entry[] {
         : []),
     ...(first
       ? [['can I walk away?', 'Check your exits for the next 24 hours.']]
-      : [['tell me when eth hits 1600', 'It rings while this page is open.']]),
+      : [['tell me when eth hits 1600', 'We watch it for you. It trades nothing.']]),
     ...(first ? [['what if everything falls 10%', 'What your trades would make or lose.']] : []),
     ...(tellsTrading(plug) ? [[TRADING_ASK, 'What your closed trades have in common, and what each sentence rests on.']] : []),
   ] as [string, string][])
