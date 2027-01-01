@@ -1,7 +1,6 @@
 const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
 const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
 const W = await import(process.cwd()+'/tooling/life/world.mjs'); const me=globalThis.me;
-print(JSON.stringify(await me.read('bankPay.home').catch(e=>e.message)).slice(0,900));
-await page.goto(kit.PUBLIC+'/my/pay/invoice/new'); await t.settle(); await kit.wait(1500);
-await page.getByLabel('Original invoice').fill(['From: Test Cottage','Account: 00000001','Sort code: 000000','Total: USD 8.00','Due date: '+new Date(Date.now()+2*864e5).toISOString().slice(0,10),'Invoice: DAY-1'].join('\n')); await kit.wait(800); await t.snap('invoice'); print((await txt(page)).slice(80,1200));
-await page.getByRole('button',{name:'Check account with bank'}).click(); await kit.wait(2500); await t.snap('invoice2'); print((await txt(page)).slice(80,1500)); print(await kit.pressable(page));
+await page.getByLabel('Original invoice').fill(['From: Test Apartment','Account: 0000000001','Routing number: 000000000','Total: USD 8.00','Due date: '+new Date(Date.now()+2*864e5).toISOString().slice(0,10),'Invoice: DAY-1'].join('\n')); await kit.wait(800);
+await page.getByRole('button',{name:'Check account with bank'}).click(); await kit.wait(2500); await t.snap('invoice2'); print((await txt(page)).slice(80,1000)); print(await kit.pressable(page));
+await page.goto(kit.PUBLIC+'/my/get-paid'); await t.settle(); await page.getByRole('textbox',{name:/^What you sell/}).fill('One hour 40'); await kit.wait(600); await t.snap('sell1'); print((await txt(page)).slice(60,700)); await page.keyboard.press('Enter'); await kit.wait(2000); await t.snap('sell2'); print((await txt(page)).slice(60,1200)); print(await kit.pressable(page));
