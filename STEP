@@ -1,12 +1,11 @@
 t = await home('phone'); const ph = await open('phone'); const P = ph.page;
 await P.getByRole('button',{name:/^Solana /}).first().click(); await P.waitForTimeout(4000);
-await P.getByRole('button',{name:/^(Buy|Long)/}).last().click(); await P.waitForTimeout(3000);
-const d = P.locator('[role=dialog]').last();
-await d.getByRole('textbox',{name:'Worth'}).first().fill('900'); await P.waitForTimeout(800);
-await d.getByRole('textbox',{name:'Spread over time'}).first().fill('30'); await P.waitForTimeout(1500);
+await P.getByRole('button',{name:/^(Buy|Long)/}).last().click().catch(()=>{}); await P.waitForTimeout(3000);
+await P.getByRole('textbox',{name:'Worth'}).fill('900'); await P.waitForTimeout(800);
+await P.getByRole('textbox',{name:'Spread over time'}).fill('30'); await P.waitForTimeout(1500);
 await t.snap('p-spread-ticket');
 const allow = P.getByRole('button',{name:'Allow stops'});
 if (await allow.count()) { await allow.first().click(); await P.waitForTimeout(8000); }
-await d.getByRole('button',{name:/^Review/}).last().click(); await P.waitForTimeout(3000);
+await P.getByRole('button',{name:'Review',exact:true}).click(); await P.waitForTimeout(3000);
 await t.snap('p-spread-review');
-return (await P.locator('[role=dialog]').last().innerText({timeout:5000}).catch(()=>'-')).slice(0,1500)+' ## '+(await kit.pressable(P)).toString().slice(0,500);
+return (await kit.pressable(P)).toString().slice(0,500);
