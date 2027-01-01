@@ -1,5 +1,0 @@
-const got = [];
-page.on('response', async (r) => { if (/together|fills/.test(r.url())) { try { for (const m of (await r.text()).matchAll(/\{"fillId"[^{}]*\}/g)) got.push(m[0]); } catch {} } });
-await page.goto('about:blank'); await page.goto(kit.PUBLIC + '/activity'); await page.waitForTimeout(6000);
-for (const g of [...new Set(got)]) { const f = JSON.parse(g); print(f.symbol, f.side, f.price, f.amount, f.role, 'venue', f.venueFee, 'ours', f.builderFee, f.feeAsset); }
-const phone = await home('phone'); await phone.go('/money'); await phone.page.waitForTimeout(3000); print('phone card', await phone.page.locator('.m-referral').count());
