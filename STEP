@@ -1,7 +1,7 @@
-const add = page.getByRole('button',{name:/Add reminder/});
-print('reminder buttons', await add.count());
-if (await add.count()) { await add.first().scrollIntoViewIfNeeded(); await add.first().click(); await page.waitForTimeout(1500);
- const d = page.locator('[role=dialog]:visible').last();
- print(await d.count() ? (await kit.squash(d)).slice(0,600) : 'no dialog');
- print((await page.locator('input:visible').evaluateAll(l=>l.map(i=>i.getAttribute('aria-label')||i.placeholder||i.name||i.id))).join(' | '));
-}
+const name = page.getByPlaceholder('Rent on the 1st'), amt = page.getByPlaceholder('2500');
+await name.fill('Rent'); await amt.fill('9900');
+const days = page.locator('input:visible').filter({has: page.locator('xpath=.')});
+const inputs = page.locator('input:visible'); const n = await inputs.count();
+for (let i=0;i<n;i++) print(i, await inputs.nth(i).getAttribute('placeholder'), await inputs.nth(i).inputValue());
+await t.snap('z-bill-form');
+print((await kit.pressable(page)).match(/button "[^"]*(?:Add|Save|Keep|remind|Note)[^"]*"/gi));
