@@ -1,4 +1,9 @@
-const { execSync } = await import('node:child_process');
-const sh = (c) => { try { return execSync(c, { encoding: 'utf8', timeout: 20000 }); } catch (e) { return 'NO ' + String(e.message).slice(0, 200); } };
-print('phone', globalThis.P?.name ?? 'not yet', globalThis.bootedAfter ?? '', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000));
-print(sh('uptime; vm_stat | head -8; sysctl -n vm.swapusage; ps -Ao pcpu,rss,etime,comm -r | head -14; xcrun simctl list devices booted; ls -la /tmp/iphone-hand; tail -c 600 /tmp/iphone-hand/hand.log'));
+globalThis.S = async (name) => { await P.snap(kit.here.out + '/iphone-' + name + '.png'); };
+globalThis.labels = async (app) => [...new Set([...(await P.screen(app)).matchAll(/(Button|TextField|SecureTextField|StaticText|Switch|Link|Alert|RadioButton|PopUpButton|ComboBox|Picker\w*)[^\n]*?label: '([^']*)'(?:[^\n]*?value: ([^\n]{0,40}))?/g)].map((m) => `${m[1]}:${m[2]}${m[3] ? '=' + m[3] : ''}`))].join(' · ');
+globalThis.nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const link = await P.tag(ndef);
+print('Apple reads the same link:', link === first);
+await P.open(link);
+await nap(5000);
+await P.press('Close', { seconds: 4 }).catch((e) => print(e.message));
+await S('1-opened'); print(await labels());
