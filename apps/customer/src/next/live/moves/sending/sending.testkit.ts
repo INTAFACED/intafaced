@@ -162,6 +162,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     holds: null as string | null,
     /** Why nothing goes into Spending: they stopped payments. */
     stopped: null as string | null,
+    /** Their own protected account, known to them for a day. */
+    protectedAt: null as string | null,
     /** Somebody lists what leaves the wallet. */
     lists: true,
     /** What else left the wallet, from another device. */
@@ -653,6 +655,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       verified: async () => state.verified,
       frozen: async () => state.frozen,
       limit: async (of: unknown) => (of === 'to spending' ? state.stopped : state.holds),
+      staysTheirs: async (_chainId: number, address: string) => state.protectedAt === address,
       till: async (rows: Parameters<typeof gone>[1]) =>
         state.bank === 'down' ? { refused: 'x', words: 'Spending is away.' } : tillNow(rows),
       credits: async () => (state.bank === 'down' ? null : bank.came),
