@@ -1,11 +1,9 @@
-const st = await P.ctx.storageState();
-await t.ctx.addCookies(st.cookies);
-const ls = (st.origins.find((o) => o.origin === APP) || { localStorage: [] }).localStorage.filter((e) => !/\.(main-key|main-key-shown|protected-draft|setup)$/.test(e.name));
-await t.page.evaluate((ls) => ls.forEach((e) => localStorage.setItem(e.name, e.value)), ls);
-await t.page.goto(APP + '/uc/account?kept=protect'); await t.page.waitForTimeout(10000);
-const connect = t.page.getByRole('button', { name: 'Connect main key' }).last();
-if (await connect.count()) { await connect.click(); await t.page.waitForTimeout(6000); }
-await t.snap('thief-blocked');
-const thief = (await sheet(t)).slice(0, 900);
-const btns = (await t.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-8);
-return { at: new Date().toISOString(), thief, btns };
+const pg = t.page;
+// the key was not offered above: put exactly the old one on this device and try to get money out
+const creds = (await t.cdp.send('WebAuthn.getCredentials', { authenticatorId: t.authId })).credentials.length;
+await pg.getByRole('button', { name: /^Withdraw$/ }).last().click().catch(() => {}); await pg.waitForTimeout(3000);
+await t.snap('thief-withdraw');
+const w = (await sheet(t)).slice(0, 700);
+await pg.goto(APP + '/uc/account?kept=protect'); await pg.waitForTimeout(8000);
+const stop = pg.getByRole('button', { name: 'Stop everything' }).last();
+return { creds, w, at: new Date().toISOString(), sheet: (await sheet(t)).slice(0, 300) };
