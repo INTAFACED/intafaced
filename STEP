@@ -1,9 +1,2 @@
-const end = Date.now() + 75000;
-for (const market of ['BTC', 'ETH', 'SOL', 'HYPE']) {
-  if (market !== 'BTC') { print((await ai.tool('test', { market, interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 3, money: '1000', order: '100', stopPercent: '20' })).slice(0, 60)); await kit.wait(2500); }
-  const b = page.getByRole('button', { name: 'Test the first day', exact: true }); await b.click();
-  const says = page.locator('.ai-trust'); await says.waitFor({ timeout: Math.max(1000, end - Date.now()) }).catch(() => {});
-  if (!(await kit.vis(says))) { print(market, 'no result yet', await kit.squash(page.locator('.ai'))); await t.snap('waiting'); break; }
-  const words = await kit.squash(says); print(market, words); await t.snap('laptop-' + market);
-  if (/over 1 trade/.test(words)) break;
-}
+const says = page.locator('.ai-trust'); await says.waitFor({ timeout: 45000 }).catch(() => {});
+print(await kit.squash(page.locator('.ai'))); await t.snap('laptop');
