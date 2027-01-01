@@ -145,7 +145,7 @@ it.each(PAGES)('%s: an amount of the sentence stands in the rows to the same cen
   expect(seen).toBeGreaterThan(20);
 });
 
-// Catches: "Trading account now $4,248.52, after $4,248.53" and "Set aside $100.01" under "100.00 is kept aside for it" (the beta, 31 December 2026).
+// Catches: "Trading account now $4,248.52, after $4,248.53" and "Reserved $100.01" under "100.00 is kept aside for it" (the beta, 31 December 2026).
 it.each(PAGES)('%s: a coin order that waits doesn’t raise the account, and sets aside what its sentence says', async (_, on) => {
   const x = exchange(),
     free = '4248.528349',
@@ -165,7 +165,7 @@ it.each(PAGES)('%s: a coin order that waits doesn’t raise the account, and set
   });
   const [said, rows] = await page(on, made, [], coin);
   expect(said).toContain('$100.00 is kept aside for it');
-  expect(rows).toMatch(/Set aside\$0\.00(?: → )?\$100\.00/);
+  expect(rows).toMatch(/Reserved\$0\.00(?: → )?\$100\.00/);
   expect(rows).toMatch(/\$4,248\.52(?: → )?\$4,248\.52/);
   expect(rows).toMatch(/\$4,248\.52(?: → )?\$4,148\.52/);
   expect(rows).not.toMatch(/4,248\.53|100\.01/);
