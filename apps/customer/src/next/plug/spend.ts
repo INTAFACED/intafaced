@@ -27,7 +27,7 @@ export interface SpendNow {
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
   /**
-   * Only on an old one: the last reading in which every place had answered and payments could go. What goes silent leaves the figures above, so they are
+   * Only on an old one, or while payments can't go: the last reading in which every place had answered and payments could go. What goes silent leaves the figures above, so they are
    * no longer what stood there at that time. Left out: there was none.
    */
   readonly earlier?: { readonly at: Time; readonly of: SpendNow };

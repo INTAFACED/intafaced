@@ -29,6 +29,7 @@ export function protectedLater(part: Later<Protected>, may: Store<boolean>): Pro
     shut: derive((get): Known<string | null> => (get(may) ? get(reason) : { is: 'known', value: null, at: 0 })),
     offer: once((now) => now.offer),
     accounts: once((now) => now.accounts),
+    again: () => part.here()?.again(),
     looked: once((now) => now.looked),
     helps: once((now) => now.helps),
     key: once((now) => now.key),

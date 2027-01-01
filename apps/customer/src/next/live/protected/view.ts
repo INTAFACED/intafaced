@@ -8,7 +8,7 @@ import type {
 import { str, ZERO, dec } from '../../../data/decimal';
 import { centsUp } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
-import type { Account, Coin, Deed, Happened, Someone } from '../../plug/protected';
+import type { Account, Allowance, Coin, Deed, Happened, Someone } from '../../plug/protected';
 import { isDollar } from '../money/past';
 
 export const NATIVE = '0x0000000000000000000000000000000000000000';
@@ -114,7 +114,11 @@ export function accountOf(
           return worthOf(coin.asset, ofUnits(much, at.decimals), reads, true);
         }),
       ),
-    today = rests ? '0' : worth((one) => one.left);
+    today = rests ? '0' : worth((one) => one.left),
+    given = state.allowances ?? null,
+    // An everyday wallet with terms has them for every coin: of one without it pays nothing.
+    own = given?.filter((one) => same(one.who, state.daily)) ?? [],
+    ofEveryday = (token: string): string => own.find((one) => same(one.token, token))?.left ?? '0';
   return {
     address: account,
     name: reads.names.get(low(account)) ?? null,
@@ -135,11 +139,33 @@ export function accountOf(
     owner: state.owner,
     everydayHere: same(state.daily, mine.wallet),
     everyday: state.daily,
+    ...(own.length > 0
+      ? {
+          everydayUntil: ms(Math.max(...own.map((one) => one.until))),
+          everydayFor: own.filter((one) => one.until > view.now).map((one) => amountIn(coins, one.token, '0').asset),
+        }
+      : {}),
+    allowances:
+      given
+        ?.filter((one) => !own.includes(one))
+        .toSorted((a, b) => a.until - b.until)
+        .map((one): Allowance => {
+          const of = (units: string) => amountIn(coins, one.token, units);
+          return {
+            who: who(one.who),
+            asset: of('0').asset,
+            aDay: of(one.perDay).amount,
+            total: of(one.total).amount,
+            left: of(one.left).amount,
+            until: ms(one.until),
+            only: one.payees.map(who),
+          };
+        }) ?? null,
     restsUntil: state.disputedUntil === null ? null : ms(state.disputedUntil),
     // The app asks for a few coins by itself. Those that aren't there and have no limit say nothing.
     coins: listed.filter((one, i) => view.tokens[i]?.holds !== '0' || one.caps.length > 0 || one.aDay !== '0'),
     inside: sum(listed.map((one) => one.worth)),
-    canTake: state.daily === null ? '0' : today,
+    canTake: state.daily === null || rests ? '0' : own.length > 0 ? worth((one) => ofEveryday(one.token)) : today,
     byMainKey: { today, aDay: worth((one) => one.perDay) },
     guardians: state.guardians.map(who),
     need: state.threshold,
@@ -233,6 +259,8 @@ function happenedOf(one: ProtectedAccountChange, deed: (of: ProtectedAccountAsk 
       return { what: 'stopped', until: one.until === null ? null : one.until * 1000, ...when };
     case 'stopped all':
       return { what: 'stopped all', who: one.by, ...when };
+    case 'allowed':
+      return { what: 'allowed', who: one.who, ...when };
     case 'cleared':
       return { what: 'begun anew', ...when };
     case 'named':

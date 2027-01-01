@@ -334,7 +334,7 @@ export function BillsPane(): JSX.Element | null {
             }}
           >
             <label className="mb-field">
-              <span>Amount to keep out of trading</span>
+              <span>Keep out of trading</span>
               <span className="ms-input">
                 <em aria-hidden="true">$</em>
                 <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />

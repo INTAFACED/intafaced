@@ -326,7 +326,7 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     await w.first.runs.tick();
     expect(await w.look(run.subAccount)).toMatchObject({ positions: [{ side: 'long' }], stops: [{ side: 'sell' }] });
     expect((await w.said(run)).filter((line) => line.startsWith('stopped'))).toEqual([
-      'stopped: You stopped it. What is open stays open, with its stop at the exchange.',
+      'stopped: You stopped it. Open positions stay open, with their stop loss at the exchange.',
     ]);
     for (let press = 1; press <= 3; press += 1) await w.first.runs.liquidate(w.person, run.runId, { seq: press });
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();

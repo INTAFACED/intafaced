@@ -43,6 +43,7 @@ import { lacking } from './over-time.ts';
 import { asksHeld } from './which.ts';
 import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
 import { goodUntil } from '../good-until.ts';
+import { ownSpreads, ownTwaps } from '../spread.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { bringManual, manual, pageAsked } from '../manual.ts';
@@ -340,6 +341,7 @@ export class Command {
             ...(plug.bills ? [plug.bills] : []),
             ...(plug.holds ? [plug.holds] : []),
             ...(plug.safeMoney ? [plug.safeMoney.status] : []),
+            ...[ownSpreads(plug), ownTwaps(plug)].filter((one) => one !== undefined),
           ]
         : []),
       plug.account,
