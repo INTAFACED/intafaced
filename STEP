@@ -1,5 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.getByText('What your wins can pay for', {exact:false}).first().click(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: /\$120\.40 to Rent/ }).click(); await page.waitForTimeout(4000);
 await t.snap('p-payday');
+print(String(await kit.pressable(page)).slice(0,900));
 const b = await page.locator('body').innerText(); const i = b.lastIndexOf('Comes in'); print(b.slice(i, i+900));
-print(String(await kit.pressable(page)).slice(0,700));
