@@ -1,0 +1,10 @@
+print(await t.long('BTC', 1000));
+print(await t.long('ETH', 1000, { limit: 2500, stop: false }));
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.getByRole('textbox', { name: 'Size' }).first().waitFor();
+print('laptop: ' + (await t.ask('how much can i withdraw')));
+await page.locator('.inkAnswer').waitFor();
+print(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.inkAnswer .pos, .inkAnswer .neg')].map((x) => x.className + ' ' + x.textContent))));
+print(await t.snap('held-laptop'));
+t = await home('phone');
+print('phone: ' + (await t.ask('how much can i withdraw')));
+print(await t.snap('held-phone'));
