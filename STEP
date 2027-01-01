@@ -1,5 +1,10 @@
-await t.go('/'); await page.waitForTimeout(1000);
-await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(3000); await t.snap('account-menu');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{6,}[^ ·]*/g,'[acct]');
-const btns=(await page.locator('button:visible, input:visible, [role=menuitem]:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).map(x=>x.replace(/0x[0-9a-fA-F]{4,}[^ ]*/g,'[acct]'));
-return {a:a.slice(0,900), btns: btns.filter(x=>/copy|public|account/i.test(x))};
+const mask = s => s.replace(/0x[0-9a-fA-F]{6,}[^ ·]*/g,'[acct]').replace(/0x[0-9a-fA-F]{4}…[0-9a-fA-F]{4}/g,'[acct]');
+await t.go('/'); await page.getByText('Follow a trader',{exact:true}).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:/^0x/}).first().click(); await page.waitForTimeout(8000);
+const acct = await page.getByRole('textbox').first().inputValue();
+const r={len: acct.length};
+await t.go('/'); await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/View a public account/}).first().click(); await page.waitForTimeout(3000); await t.snap('view-public');
+const btns=async()=> (await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).map(mask);
+r.btns=(await btns()).slice(-12);
+return r;
