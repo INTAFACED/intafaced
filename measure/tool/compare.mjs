@@ -14,6 +14,7 @@ import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-read
 import * as accountReaderAnswers from '@intafaced/account-reader/answers';
 import * as addressReaderAnswers from '@intafaced/address-reader/answers';
 import { writeCopy, DOLLAR } from '@intafaced/venue-practice/copy';
+import * as copies from '@intafaced/venue-practice/copies';
 import { pastOf } from '@intafaced/venue-practice/past';
 import { newAccount, entryPriceOf } from '@intafaced/venue-practice/account';
 import { AccountChange } from '@intafaced/venue-practice/change';
@@ -197,7 +198,7 @@ function makeMockFetch(record, metaRaw) {
       }
       case 'userNonFundingLedgerUpdates': {
         const startTime = Number(req.startTime || 0);
-        const filtered = movesArr.filter((m) => Number(m.time) >= startTime);
+        const filtered = [...(record.rest?.loanMoves ?? []), ...movesArr].filter((m) => Number(m.time) >= startTime);
         return ok(filtered.sort((a, b) => a.time - b.time).slice(0, 500));
       }
       case 'portfolio':
@@ -858,7 +859,7 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
     const adrOrders = addressReaderAnswers.ordersOf(record.ws.openOrders ?? { orders: [] });
     const adrSliced = addressReaderAnswers.slicedOf(record.ws.twapStates ?? { states: [] });
 
-    const realAccount = {
+    const withoutLoans = {
       money: adrMoney,
       atMs: adrPlaces.atMs,
       lists: adrPlaces.lists.flatMap((l) => {
@@ -872,6 +873,10 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
       steady: true,
     };
 
+    // What is lent and owed there, as the page of a public account counts it in. A version from before that page asked has neither.
+    const lent = record.rest?.borrowLendUserState?.tokenToState ? record.rest.borrowLendUserState : null;
+    const realAccount =
+      lent && copies.withLoans ? copies.withLoans(withoutLoans, addressReaderAnswers.loansOf(lent), coinsMeta) : withoutLoans;
     if (Array.isArray(record.rest?.portfolio)) inc(counts, 'historySupplied');
     const realRecord =
       Array.isArray(record.rest?.portfolio) && record.rest.portfolio.length > 0
@@ -896,7 +901,9 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
       inc(counts, 'copyAvailable');
       if (found.dollars < 0n) inc(counts, 'copyNegative');
       // Check `there` vs Oracle WS trading equity (zero timestamp skew: both use WS spotState + allDexsClearinghouseState!)
-      const thereDiff = absB(found.there - oracle.wsExchangeTradingEquityUsd);
+      const worth = oracle.wsExchangeTradingEquityUsd + (oracle.loansUsd ?? 0n);
+      const thereDiff = absB(found.there - worth);
+      if (oracle.loansUsd) inc(counts, 'copiesWithLoans');
       if (!oracle.hasUnpricedSpot) inc(counts, 'comparisons');
       if (thereDiff > UNIT / 100n && !oracle.hasUnpricedSpot) {
         problem('copyWorth');
@@ -905,7 +912,7 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
           layer: 'venue-practice',
           severity: 'high',
           detail: `writeCopy().there differs from HL WS trading equity (mode=${oracle.mode})`,
-          expected: fmtDec(oracle.wsExchangeTradingEquityUsd, 6),
+          expected: fmtDec(worth, 6),
           actual: fmtDec(found.there, 6),
         });
       }
@@ -961,6 +968,8 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
           for (const { position: p } of state.assetPositions)
             cash -= p.leverage.type === 'isolated' ? parseAmount(p.marginUsed) : parseAmount(p.unrealizedPnl);
         }
+        for (const [token, one] of lent?.tokenToState ?? [])
+          if (token === 0) cash += parseAmount(String(one.supply.value)) - parseAmount(String(one.borrow.value));
         for (const one of found.turned) cash += one.dollars;
         inc(counts, 'comparisons');
         inc(counts, 'copyCashes');
@@ -2144,7 +2153,21 @@ function exact({
             met ||= all === v.filled;
           }
         if (met && all !== v.filled) inc(counts, 'orderFilledBetween');
-        check('orderFilled', v.filled, met ? v.filled : all);
+        // The list of trades can also lag behind the list of orders by some seconds. Then the exchange is asked once more for the trades of this order.
+        if (!met && v.filled > all) {
+          inc(counts, 'comparisons');
+          inc(counts, 'orderFilledAsked');
+          fs.appendFileSync(
+            path.join(SCRATCH, 'today-filled.jsonl'),
+            JSON.stringify({
+              file: record.__file,
+              oid: ord.oid,
+              from: ord.timestamp,
+              until: record.wsFinishedAtMs,
+              filled: fmtDec(v.filled),
+            }) + '\n',
+          );
+        } else check('orderFilled', v.filled, met ? v.filled : all);
       } else if (v.filled !== 0n) inc(counts, 'orderFilledNoSecondSource');
     }
     check('orderSide', v.side, ord.side);
@@ -2684,6 +2707,33 @@ async function again() {
       await pause(150);
     }
   line.close();
+  for (const row of fs
+    .readdirSync(SCRATCH)
+    .filter((f) => f.endsWith('-filled.jsonl'))
+    .flatMap((f) =>
+      fs
+        .readFileSync(path.join(SCRATCH, f), 'utf8')
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l)),
+    )) {
+    const user = JSON.parse(fs.readFileSync(path.join(dir, row.file), 'utf8')).address;
+    const answer = await fetch('https://api.hyperliquid.xyz/info', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'userFillsByTime', user, startTime: row.from, endTime: row.until }),
+    });
+    const fills = answer.ok ? await answer.json() : [];
+    // All of its trades up to one of them have to come to what the order said, to the last digit.
+    let sum = 0n,
+      met = false;
+    for (const f of fills.filter((f) => String(f.oid) === String(row.oid)).sort((x, y) => x.time - y.time || x.tid - y.tid)) {
+      sum += parseDec(f.sz);
+      met ||= sum === parseDec(row.filled);
+    }
+    done[met ? 'filled' : 'filledWrong'] = (done[met ? 'filled' : 'filledWrong'] ?? 0) + 1;
+  }
   for (const flag of fs
     .readdirSync(SCRATCH)
     .filter((f) => f.endsWith('-flags.jsonl'))

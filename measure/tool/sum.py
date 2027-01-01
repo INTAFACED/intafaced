@@ -19,6 +19,8 @@ for f in glob.glob(os.path.join(out, 'again*.json')):
     for k, v in json.load(open(f)).items(): asked[k] = asked.get(k, 0) + v
 # Found by the second look, and just as wrong as in the first.
 if asked.get('leavesOut'): wrong['asideWithoutOtherLists'] = wrong.get('asideWithoutOtherLists', 0) + asked['leavesOut']
+# What an order had filled, where its trades came later: as wrong as any other unless the exchange then named exactly those trades.
+if c.get('orderFilledAsked', 0) - asked.get('filled', 0): wrong['orderFilled'] = wrong.get('orderFilled', 0) + c['orderFilledAsked'] - asked.get('filled', 0)
 left = files - tot.get('checked', 0)
 print(f"accounts saved {files}, compared {tot.get('checked', 0)}, not compared {left}")
 print(f"comparisons {c.get('comparisons', 0)}")

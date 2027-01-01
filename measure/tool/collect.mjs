@@ -818,8 +818,23 @@ async function main() {
       rest.delegatorSummary = await restInfo({ type: 'delegatorSummary', user: item.addr });
       rest.userVaultEquities = await restInfo({ type: 'userVaultEquities', user: item.addr });
 
-      if (resolvedMode === 'portfolioMargin' || info.tags.includes('neg_spot_loan') || info.tags.includes('move:borrowLend')) {
-        rest.borrowLendUserState = await restInfo({ type: 'borrowLendUserState', user: item.addr });
+      // Of every account. Asked only where one of the newest moves named a loan, 2 of 1,064 accounts stood short of what they lent and owed.
+      rest.borrowLendUserState = await restInfo({ type: 'borrowLendUserState', user: item.addr });
+      const isLoan = (one) => one?.delta?.type === 'borrowLend';
+      const open = (rest.borrowLendUserState?.tokenToState ?? []).some(
+        ([, one]) => Number(one?.supply?.value) !== 0 || Number(one?.borrow?.value) !== 0,
+      );
+      if (open && !(snap.ws.userNonFundingLedgerUpdates?.nonFundingLedgerUpdates ?? []).some(isLoan)) {
+        // The app reads the whole list of moves and the saved one ends after the newest hundred. So its first loan is looked for.
+        rest.loanMoves = [];
+        for (let page = 0, startTime = 0; page < 8 && rest.loanMoves.length === 0; page += 1) {
+          const rows = await restInfo({ type: 'userNonFundingLedgerUpdates', user: item.addr, startTime });
+          if (!Array.isArray(rows) || rows.length === 0) break;
+          rest.loanMoves = rows.filter(isLoan).slice(0, 1);
+          const last = rows.at(-1).time;
+          if (last === startTime) break;
+          startTime = last;
+        }
       }
       // 4. Orders the exchange carries out in small pieces. Of every account: the app may not name one where none runs either.
       rest.twap = await twapSnapshot(pool, item.addr);
