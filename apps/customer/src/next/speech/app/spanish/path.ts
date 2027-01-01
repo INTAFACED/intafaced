@@ -56,7 +56,7 @@ export default {
   'Protected money isn’t available here.': 'El dinero protegido no está disponible aquí.',
   'Checking whether Protected money is available…': 'Comprobando si el dinero protegido está disponible…',
   'We can’t check right now whether Protected money is available.': 'Ahora no podemos comprobar si el dinero protegido está disponible.',
-  '⌘ or Ctrl': '⌘ o Ctrl',
+  '{key} or Ctrl': '{key} o Ctrl',
   'Backtest an idea': 'Probar una idea con datos pasados',
   'Check historical performance after costs.': 'Comprueba el rendimiento histórico después de costes.',
   'See everything that trades without you, and stop it in one press.': 'Mira todo lo que opera sin ti, y detenlo con una sola pulsación.',
