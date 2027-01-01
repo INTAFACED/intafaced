@@ -1,12 +1,16 @@
-const W = kit.within, c = ph.cdp1; const sec = (x) => new Promise((r) => setTimeout(r, x * 1000));
-const m = () => W(4000, c.send('Performance.getMetrics'), 'metrics: no answer').then((x) => Object.fromEntries(x.metrics.map((y) => [y.name, y.value])), (e) => { print(e.message); });
-const a = await m(); await sec(2); const b = await m();
-if (a && b) print(Object.keys(b).filter((k) => b[k] !== a[k]).map((k) => `${k} ${a[k]} -> ${b[k]}`).join('\n'));
-const { execSync } = await import('node:child_process');
-const sh = (x) => { try { return execSync(x, { timeout: 15000 }).toString(); } catch (e) { return 'E ' + String(e.stderr || e.message).slice(0, 300); } };
-print(sh('which gdb perf eu-stack strace; sudo -n true && echo sudo ok'));
-const pid = Number(sh("ps -eo pid,args --sort=-time | grep -- --type=renderer | grep -v grep | head -1 | awk '{print $1}'"));
-print(pid, sh(`ps -L -o tid,comm,time,stat -p ${pid} --sort=-time | head -4`));
-print(W && (await W(3000, c.send('Runtime.terminateExecution'), 'terminate: no answer').then(() => 'terminated', (e) => e.message)));
-await sec(1);
-print('eval after:', await W(4000, c.send('Runtime.evaluate', { expression: 'innerWidth', returnByValue: true }), 'no answer').then((x) => x.result.value, (e) => e.message));
+const W = kit.within, sec = (x) => new Promise((r) => setTimeout(r, x * 1000));
+const p = ph.page; const c = globalThis.arm ??= await p.context().newCDPSession(p);
+await W(5000, c.send('Debugger.enable'), 'enable late');
+await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+const catchIt = async (n) => {
+  for (let i = 0; i < 12; i++) { if (!(await W(4000, p.evaluate(() => 1), 'stuck').then(() => 1, () => 0))) {
+    print(n, 'STUCK at', i);
+    for (let k = 0; k < 6; k++) { const got = new Promise((r) => c.once('Debugger.paused', r)); c.send('Debugger.pause').catch(() => {}); const e = await W(4000, got, 'never paused').catch((x) => { print(x.message); });
+      if (e) { print('STACK ' + e.callFrames.slice(0, 20).map((f) => `${f.functionName || '(anon)'}@${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(' < '));
+        for (const f of e.callFrames.slice(0, 2)) for (const s of f.scopeChain.filter((x) => x.type === 'local' || x.type === 'block')) print('  ' + s.type + ' ' + (await c.send('Runtime.getProperties', { objectId: s.object.objectId, ownProperties: true })).result.map((x) => x.name + '=' + String(JSON.stringify(x.value?.value ?? x.value?.description ?? null)).slice(0, 160)).join(', ').slice(0, 1200));
+      }
+      await c.send('Debugger.resume').catch(() => {}); await sec(0.3); }
+    return true; } await sec(0.5); }
+  print(n, 'answers'); return false;
+};
+(await catchIt('as it was')) || (await p.setViewportSize({ width: 390, height: 844 }), await catchIt('narrow')) || (await p.setViewportSize({ width: 1710, height: 980 }), await catchIt('wide')) || (await p.reload().catch(() => {}), await catchIt('reloaded'));
