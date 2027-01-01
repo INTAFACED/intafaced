@@ -13,10 +13,9 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-// the invitation on the laptop, then sign-up from it, and into the group
-const nu = sololaptop, p = nu.page;
-await p.goto('https://desks.local-test.invalid/'); await p.waitForTimeout(1200); print(await p.evaluate(() => document.body.innerText.slice(0, 200)));
+const p = t.page; await p.goto('https://desks.local-test.invalid/'); await p.waitForTimeout(1500);
 await p.getByRole('button', { name: 'Make your link' }).first().click(); await p.waitForTimeout(600);
-await p.getByLabel('Name of your group').fill('Grupo Sur'); await p.getByLabel('Your name or handle, as your members know it').fill('Marta');
-const made = p.getByRole('button', { name: /one made here/ }); if (await made.count()) await made.first().click(); await p.waitForTimeout(400);
-print(await esnames(p)); await nu.snap('desks-form');
+await p.getByLabel('Name of your group').fill('Grupo Norte'); await p.getByLabel('Your name or handle, as your members know it').fill('Lucia');
+const made = p.getByRole('button', { name: /one made here/ }); if (await made.count()) await made.first().click(); await p.waitForTimeout(500);
+await t.snap('desks-form'); print(await p.evaluate(() => [...document.querySelectorAll('button,a,input')].filter((e) => e.checkVisibility()).map((e) => `${e.tagName}:${e.getAttribute('aria-label') || e.textContent.trim().slice(0, 50)}=${e.value ?? ''}`)));
+await p.getByRole('button', { name: 'Make the link' }).click(); await p.waitForTimeout(4000); await t.snap('desks-made'); print(await p.evaluate(() => [location.href, document.body.innerText.slice(0, 900), [...document.body.innerHTML.matchAll(/https?:[^"<\s]*(join|\/g\/|\/r\/)[^"<\s]*/g)].map((m) => m[0]).slice(0, 5)]));
