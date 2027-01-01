@@ -1,10 +1,5 @@
-await page.getByRole('button', { name: 'TEST Wallet Connect' }).click(); await page.waitForTimeout(8000); await t.draws(30);
-await t.snap('l-switched');
-const out = [(await kit.pressable(page)).slice(-300)];
-await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{}); await t.draws(10);
-for (const tab of ['Activity', 'Money', 'Home']) {
-  await page.getByRole('tablist', { name: 'Rooms' }).getByRole('tab', { name: tab }).click(); await page.waitForTimeout(12000); await t.draws(30);
-  await t.snap('l-sw-' + tab);
-  out.push(tab + ': ' + (await page.locator('body').innerText()).slice(0,700));
-}
-return out;
+const got = [];
+page.on('response', async r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/onchain') || /trade-notes|copy/.test(u.pathname)) got.push([r.request().method(), u.pathname, r.status(), (await r.text().catch(()=>'')).slice(0,260)]); });
+await page.reload(); await page.waitForTimeout(12000); await t.draws(30);
+const addr = await page.evaluate(async () => { const out = []; await new Promise(done => { window.addEventListener('eip6963:announceProvider', async e => { out.push(e.detail.info.name, await e.detail.provider.request({ method: 'eth_accounts' }), await e.detail.provider.request({ method: 'eth_chainId' })); done(); }); window.dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(done, 3000); }); return out; });
+return [page.url(), addr, got.slice(0,14), (await page.locator('body').innerText()).slice(0,300)];
