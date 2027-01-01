@@ -1,3 +1,2 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page;
-await pg.getByRole('button',{name:'Confirm with my passkey'}).click(); await t.draws(90); await s(9000); await t.draws(30);
-const txt = await pg.locator('body').innerText(); print(pg.url()); print(txt.slice(0,900)); print((await kit.pressable(pg)).slice(0,600));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); 
+t = await home('phone'); const p = t.page; await p.goto(new URL(p.url()).origin+'/uc/account'); await t.draws(90); await s(10000); await t.draws(30); await t.snap('left-open-phone'); const x = await p.locator('body').innerText(); print(p.url(), x.slice(0,500)); print((await kit.pressable(p)).slice(0,300));
