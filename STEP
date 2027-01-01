@@ -1,6 +1,32 @@
-const p2 = await home('phone');
-await p2.page.waitForTimeout(3000);
-await p2.page.goto(kit.PUBLIC + '/uc/account');
-await p2.page.waitForTimeout(5000);
-await p2.snap('frozen-phone-account');
-print(p2.page.url(), (await p2.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 2500));
+const b = (globalThis.b = await kit.another('laptop', 'owner'));
+const p = b.page;
+globalThis.tail = async (n = 300, of = p) => (await of.locator('body').innerText()).replace(/\s+/g, ' ').slice(-n);
+globalThis.market = async (coin) => {
+  await p.goto(kit.PUBLIC + '/trade');
+  await kit.settlePage(p);
+  await p.getByRole('tab', { name: 'Markets', exact: true }).click({ timeout: 15000 });
+  await p.getByRole('listbox', { name: 'Markets' }).getByRole('option', { name: new RegExp('\\b' + coin + '\\b') }).click({ timeout: 15000 });
+  await p.waitForTimeout(1200);
+};
+globalThis.buyWithStop = async (coin, at) => {
+  await market(coin);
+  await p.getByRole('button', { name: 'Buy', exact: true }).first().click({ timeout: 15000 });
+  await p.getByRole('button', { name: '$500', exact: true }).click({ timeout: 15000 });
+  await p.waitForTimeout(800);
+  await p.getByRole('button', { name: /^Review\b/ }).click({ timeout: 15000 });
+  await p.waitForTimeout(1200);
+  await p.getByRole('button', { name: /^Hold to buy/ }).click({ delay: 1500, timeout: 15000 });
+  await p.waitForTimeout(3000);
+  await market(coin);
+  await p.getByRole('button', { name: /^Stop loss/ }).first().click({ timeout: 15000 });
+  await p.getByRole('textbox', { name: /^Sell if it falls to/ }).fill(at);
+  await p.waitForTimeout(3000);
+  const allow = p.getByRole('button', { name: /^Allow/ });
+  if (await allow.count()) { await allow.last().click(); await p.waitForTimeout(4000); }
+  await p.getByRole('button', { name: /^Review\b/ }).click({ timeout: 15000 });
+  await p.waitForTimeout(1200);
+  await p.getByRole('button', { name: /^Hold to set/i }).click({ delay: 1500, timeout: 15000 });
+  await p.waitForTimeout(3000);
+  return tail(330);
+};
+print(await buyWithStop('SOL', '140'));
