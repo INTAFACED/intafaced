@@ -1,8 +1,10 @@
 const r = [];
-const code = kit.phone().at(-1).body.match(/code: (\d{6})/)?.[1];
-await page.getByLabel('6-digit verification code').fill(code);
-await page.getByRole('button', { name: 'Confirm this device' }).click().catch(e => r.push('ERR ' + e.message.slice(0,300)));
-await page.waitForTimeout(6000);
-await t.snap('lap-device-confirmed');
-let b = await page.locator('body').innerText(); r.push(b.slice(b.indexOf('On this device')-100, b.indexOf('On this device')+900));
+await t.go('/trade/futures').catch(async e => r.push('go fail ' + e.message.slice(0,400)));
+r.push(String(await t.long('VVV', 9000, { stop: false, leverage: 3 }).catch(e => 'ERR ' + e.message.slice(0,600))));
+for (let i=0;i<9;i++){ await page.waitForTimeout(10000); if (kit.phone().some(p=>p.kind==='trade.fill')) break; }
+r.push('PHONE ' + JSON.stringify(kit.phone().slice(1)));
+await t.go('/notifications').catch(async e => { r.push('go fail ' + e.message.slice(0,600)); });
+await page.waitForTimeout(3000);
+await t.snap('lap-inbox-fills2');
+const b = await page.locator('body').innerText(); r.push(b.slice(b.indexOf('What happened'), b.indexOf('What happened')+600));
 return r.join('\n===\n');
