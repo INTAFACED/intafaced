@@ -23,8 +23,9 @@ export default {
     'lost my phone',
     'recovery code',
     'recovery codes',
+    'sign-in lock',
   ],
-  about: ['Sign in and sign up', 'Get back in'],
+  about: ['Sign in and sign up', 'Get back in', 'Lock on sign-in changes'],
   opens:
     'You sign in with a code from your mail, a passkey, a password, or a wallet. If one of them is gone, another one still opens the account.',
   parts: [
@@ -86,6 +87,10 @@ export default {
         {
           facts: [
             ['We don’t say whether an address has an account.', 'You read the same words either way, so check the address yourself.'],
+            [
+              'Changes to signing in can be locked.',
+              'Then your account says who locked them and until when. If it was you, you can ask there to unlock them.',
+            ],
             ['A password doesn’t bring back a wallet.', '[Write down its key](wallets) as well.'],
           ],
         },

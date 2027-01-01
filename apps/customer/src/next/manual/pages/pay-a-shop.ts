@@ -19,8 +19,10 @@ export default {
     'pay a bill',
     'pay a link',
     'payment page',
+    'iban',
+    'bank transfer',
   ],
-  about: ['Pay a shop by QRIS', 'Pay a shop abroad', 'Pay a received invoice', 'Public payment page'],
+  about: ['Pay a shop by QRIS', 'Pay a shop abroad', 'Pay a received invoice', 'Bank money', 'Public payment page'],
   opens: 'Scan the code at a till and pay in dollars, and the shop gets its own money. An invoice and a payment link work much the same.',
   parts: [
     {
@@ -39,7 +41,7 @@ export default {
     {
       title: 'An invoice',
       has: [
-        'In Pay, choose **Pay an invoice** and paste its text. Check what we read, and press **Check account with bank**. Then pay now, or on the day it is due.',
+        'Paste its text into the line at the top of Pay. Check what we read from it, and press **Check account with bank**. Then pay now, or on the day it is due.',
         'The text stays on your device. If a supplier you know suddenly has another account, call them on a number you already had.',
       ],
     },
@@ -61,6 +63,10 @@ export default {
             [
               'No answer yet?',
               'Don’t pay again, and don’t show the code again. The app finds out first, and money that didn’t arrive comes back.',
+            ],
+            [
+              'Money goes to a bank account, and doesn’t come from one.',
+              'You have no account number of your own here. To add money, [send dollars to your wallet](move-money).',
             ],
             ['A shop that doesn’t take us', 'may still sell a [pass](shop-pass) you can pay with.'],
             ['“This page names another address”?', 'Then somebody may have changed the link. Pay nothing, and ask the seller.'],
