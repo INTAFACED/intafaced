@@ -1,4 +1,13 @@
-await t.ask('sell stop sol 145 $500 stop 2%');
-await page.waitForTimeout(1500);
-await t.snap('se-search');
-return (await page.locator('[role=dialog]:visible, [role=listbox]:visible').allInnerTexts()).join('\n').slice(0,1200);
+await page.keyboard.press('Enter');
+await page.waitForTimeout(2000);
+await t.snap('se-sell-review');
+const txt=await page.locator('body').innerText();
+const log=[]; 
+await page.route('**/*', async r=>{ const q=r.request(); if(q.method()==='POST'){ const u=new URL(q.url()).pathname; const body=(q.postData()||''); log.push(u); if(/order|trigger|action|submit|send/i.test(u) && /145/.test(body)) { const res=await r.fetch(); log.push('LOST '+u+' '+res.status()); return r.abort('connectionreset'); } } return r.continue(); });
+const c=page.locator('button:visible',{hasText:/confirm/i}).first();
+await c.click();
+await page.waitForTimeout(9000);
+await t.snap('se-sell-lost');
+await page.unroute('**/*');
+const book=await kit.venueBook(user);
+return txt.slice(txt.indexOf('Review'),txt.indexOf('Review')+1100)+'\n=== '+log.join(' ')+'\n'+JSON.stringify(book.orders.filter(o=>o.status==='open').map(o=>[o.symbol,o.side,o.amount,o.trigger?.price,o.trigger?.role,o.reduceOnly]));
