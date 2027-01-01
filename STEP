@@ -1,9 +1,11 @@
 const q=ph.page; const out=[];
-const si=q.getByLabel('Size in').filter({visible:true}).first(), size=q.getByLabel('Size',{exact:true});
-for (const [u,v] of [['base','100'],['percent','10'],['loss','25']]) {
-  await si.selectOption(u); await ph.draws(8); await size.fill(v); await ph.draws(15);
-  await ph.snap('g12-'+u);
-  const card=await size.evaluate(e=>{let n=e; for(let i=0;i<3&&n.parentElement;i++) n=n.parentElement; return n.innerText}); out.push(u+' '+v+': '+card.replace(/\n/g,' / ').slice(0,200));
+const si=q.getByLabel('Size in').filter({visible:true}).first();
+const card=async(l)=>(await q.getByLabel(l,{exact:true}).evaluate(e=>{let n=e; for(let i=0;i<3&&n.parentElement;i++) n=n.parentElement; return n.innerText})).replace(/\n/g,' / ').slice(0,200);
+await ph.snap('g12-loss-empty');
+await q.getByLabel('Loss',{exact:true}).fill('25'); await ph.draws(15); await ph.snap('g12-loss'); out.push('loss 25: '+await card('Loss'));
+for (const [u,v] of [['base','100'],['percent','10']]) {
+  await si.selectOption(u); await ph.draws(8); await q.getByLabel('Size',{exact:true}).fill(v); await ph.draws(15);
+  await ph.snap('g12-'+u); out.push(u+' '+v+': '+await card('Size'));
 }
 await si.selectOption('quote'); await ph.draws(5);
 await q.getByRole('button',{name:'Ladder',exact:true}).click(); await ph.draws(10);
