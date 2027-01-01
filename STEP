@@ -1,12 +1,7 @@
 const { execFileSync } = await import('node:child_process')
-const sh = (c) => { try { return execFileSync('bash', ['-c', c]).toString() } catch (e) { return 'ERR ' + e.message.slice(0,200) } }
-const base = new URL(page.url()).origin
-await page.goto(base + '/security'); await page.locator('.op-facts').first().waitFor(); await t.snap('security')
-const w = await page.locator('main').innerText(); print(w.slice(w.indexOf('Who else'), w.indexOf('Who else') + 700))
-await page.goto(base + '/status'); await page.locator('.op-parts').waitFor(); await t.snap('status')
-print((await page.locator('main').innerText()).split('How this')[0])
-const ph = await home('phone')
-await ph.page.goto(base + '/security'); await ph.page.locator('.op-facts').first().waitFor(); await ph.snap('phone-security')
-await ph.page.goto(base + '/status'); await ph.page.locator('.op-parts').waitFor(); await ph.snap('phone-status')
-print(sh("ps -eo args | grep -i postgres | head -5; which psql; docker ps --format '{{.Names}}'; psql --version; ss -ltn | grep -E '5432|1754|175' | head -40"))
-print(Object.keys(process.env).filter((k) => /PG|DATABASE/.test(k)).join(' '))
+const sh = (c) => { try { return execFileSync('bash', ['-c', c]).toString().trim() } catch (e) { return 'ERR ' + (e.stderr?.toString() || e.message).slice(0,300) } }
+const who = {}
+for (const line of sh("for p in $(ss -ltnp | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do echo \"$p $(readlink /proc/$p/cwd) $(tr '\\0' ' ' < /proc/$p/cmdline | cut -c1-140)\"; done").split('\n')) { const m = line.match(/^(\d+) .*?(svc-[a-z-]+)/); if (m) (who[m[2]] ??= []).push(+m[1]) }
+print(JSON.stringify(who))
+const sql = (q) => sh(`psql -h /home/runner/work/_temp/stack-state/run -p 18460 -U postgres -d intafaced_local_test -c "${q}"`)
+print(sh('ls /home/runner/work/_temp/stack-state/run; whoami'), sql('select source, reason from trade.new_orders_stops'), sh('psql -h 127.0.0.1 -p 18460 -l | head'))
