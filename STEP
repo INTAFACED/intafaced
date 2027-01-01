@@ -1,4 +1,4 @@
 const q=ph.page; const out=[];
-await q.getByRole('button',{name:'More',exact:true}).last().click(); await ph.draws(15);
-await ph.snap('f8-more'); out.push(JSON.stringify(await kit.pressable(q)).slice(0,1200));
+await q.getByRole('button',{name:'Close part'}).click(); await ph.draws(15);
+await ph.snap('f9-part'); out.push(JSON.stringify(await kit.pressable(q)).slice(0,1500));
 return out.join('\n');
