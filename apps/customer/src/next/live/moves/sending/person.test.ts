@@ -460,8 +460,8 @@ describe('sending to somebody out of trading', () => {
     w.state.fast = [{ ...FAST }];
     w.state.hides = [1];
     const made = await reviewed(w.tab(), toFriend('trading'));
-    expect(made.words).toContain('on Fast Net in about 20 seconds');
-    expect(made.preview.problems.map((one) => one.words)).toContain('It arrives on Fast Net. Be sure that they take USDC there.');
+    expect(made.words).toContain('on Base Sepolia in about 20 seconds');
+    expect(made.preview.problems.map((one) => one.words)).toContain('It arrives on Base Sepolia. Be sure that they take USDC there.');
   });
 
   // Catches: one network with two names, "Base Sepolia" under Add money and the exchange's own word for it under Send.

@@ -84,7 +84,7 @@ function stand(
           typedData:
             intent.kind === 'approve_builder_fee'
               ? (wrong?.fee ?? approveFee(BUILDER, '0.005%'))
-              : { domain: {}, types: {}, primaryType: 'UserSetAbstraction', message: {} },
+              : { domain: { name: 'INTAFACED Practice' }, types: {}, primaryType: 'UserSetAbstraction', message: {} },
           digest: `0x${'2'.repeat(64)}`,
         },
       };

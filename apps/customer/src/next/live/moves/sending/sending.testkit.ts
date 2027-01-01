@@ -9,6 +9,7 @@ import { LOST } from '../../../../features/protocol/embedded-wallet/nothing-sent
 import type { SendResult } from '../../../../features/protocol/embedded-wallet/provider-client';
 import type { Called } from '../../../../features/protocol/embedded-wallet/what-became';
 import { asksOver, blockLike } from '../../../../features/protocol/embedded-wallet/what-became.testkit';
+import { withdraw } from '../../../../features/trade/venue/approvals.testkit';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
 import { handsIn, type ByUs } from './by-us';
 import { bookOf, type Box } from './book';
@@ -40,8 +41,8 @@ interface Fast {
   arrivalSeconds: number | null;
 }
 export const FAST: Fast = {
-  chainId: 7,
-  network: 'Fast Net',
+  chainId: 84_532,
+  network: 'Base Sepolia',
   token: `0x${'77'.repeat(20)}`,
   tokenDecimals: 6,
   networkFee: '0.2',
@@ -190,36 +191,44 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       : { networkFee: state.networkFee ?? '0', beside: state.beside ?? '0' };
   };
   const venue = {
-    prepare: vi.fn(async ({ intent, stepUpApprovalId }: { intent: Row & { withdrawalKey: string }; stepUpApprovalId?: string | null }) => {
-      if (state.prepareFail && (!state.prepareFail.afterApproval || stepUpApprovalId))
-        return {
-          ok: false as const,
-          reason: 'uncertain' as const,
-          status: 503,
-          code: state.prepareFail.code,
-          message: state.prepareFail.message,
-        };
-      const { withdrawalKey: key, amount, destination, route = null } = intent;
-      const before = prepared.get(key);
-      if (before && (before.amount !== amount || before.destination !== destination)) return says('idempotency.conflict', 'other terms');
-      if (state.asksWho && !before?.signed && (!stepUpApprovalId || !state.approvalGood))
-        return says('identity.step_up_required', 'confirm it again');
-      const row = before ?? { nonce: String(100 + prepared.size), amount, destination, route, signed: false, withdrawn: false };
-      prepared.set(key, row);
-      return ok({
-        actionKey: key,
-        reused: before !== undefined,
-        signed: row.signed,
-        lastOutcome: null,
-        prepared: {
-          digest: `0x${key}`,
-          nonce: row.nonce,
-          venueClientOrderId: null,
-          typedData: { domain: {}, types: {}, primaryType: 'x', message: {} },
-          signer: { role: 'owner', address: OWNER },
-        },
-      });
-    }),
+    prepare: vi.fn(
+      async ({
+        intent,
+        stepUpApprovalId,
+      }: {
+        intent: Row & { withdrawalKey: string; asset?: string };
+        stepUpApprovalId?: string | null;
+      }) => {
+        if (state.prepareFail && (!state.prepareFail.afterApproval || stepUpApprovalId))
+          return {
+            ok: false as const,
+            reason: 'uncertain' as const,
+            status: 503,
+            code: state.prepareFail.code,
+            message: state.prepareFail.message,
+          };
+        const { withdrawalKey: key, amount, destination, route = null } = intent;
+        const before = prepared.get(key);
+        if (before && (before.amount !== amount || before.destination !== destination)) return says('idempotency.conflict', 'other terms');
+        if (state.asksWho && !before?.signed && (!stepUpApprovalId || !state.approvalGood))
+          return says('identity.step_up_required', 'confirm it again');
+        const row = before ?? { nonce: String(100 + prepared.size), amount, destination, route, signed: false, withdrawn: false };
+        prepared.set(key, row);
+        return ok({
+          actionKey: key,
+          reused: before !== undefined,
+          signed: row.signed,
+          lastOutcome: null,
+          prepared: {
+            digest: `0x${key}`,
+            nonce: row.nonce,
+            venueClientOrderId: null,
+            typedData: withdraw(destination, amount, route, intent.asset),
+            signer: { role: 'owner', address: OWNER },
+          },
+        });
+      },
+    ),
     submit: vi.fn(async (key: string) => {
       state.submits += 1;
       state.onSubmit?.();
@@ -554,6 +563,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       api: () => api,
       acting: () => ({
         owner: OWNER,
+        on: { venueId: 'sim', test: true },
         venue,
         sign: async (request: { kind: string; message?: string }) => {
           if (request.kind === 'message') texts.push(request.message!);
