@@ -54,6 +54,7 @@ import { noAnswer, passes, refusedAs, said as cleanWords, shown, type Refusal } 
 import { alone as inTurn, type Locks } from './alone';
 import { FROZEN, FROZEN_SPENDING } from './frozen';
 import type { HandsIn } from './by-us';
+import { ceilingOf, inWei, raising, roughUp } from './raise';
 import { begun, BookUnread, ofAccount, open, WALLET_MS, type Book, type Entry } from './book';
 import {
   AGAIN,
@@ -109,13 +110,17 @@ export type Node = (method: string, params: unknown[]) => Promise<unknown>;
 /** `lost`: the wallet had it and never said whether it went out. `words`: what the person has to know before they press again. */
 export type Paid =
   | { is: 'sent'; hash: string }
-  | { is: 'lost'; words?: string }
+  | { is: 'lost'; words?: string; /** More was asked for one that waits, and for this reason nobody offered it. */ unraised?: string }
   /** `at`: when exactly the same one went out before. */
   | { is: 'no'; refused: string; words: string; at?: number };
 /** What the wallet is asked to send, and on which network. */
 export type Call = ReturnType<typeof callOf> & { readonly chainId: number };
-/** `urgent`: it takes the place of whatever has that number, and waits for nothing. */
-export type Pay = (call: Call, owner: string, count: number, how?: { readonly urgent?: true }) => Promise<Paid>;
+/**
+ * `urgent`: it takes the place of whatever has that number, and waits for nothing. `ceiling`: the network may take so much for it and no more, in its smallest
+ * unit as 0x…; only the wallet we made can hold that. `raise`: this very one waits, and more is offered for it.
+ */
+type How = { readonly urgent?: true; readonly ceiling?: string; readonly raise?: true };
+export type Pay = (call: Call, owner: string, count: number, how?: How) => Promise<Paid>;
 /** The number that the wallet's next payment takes, or with `urgent` the first one that no block has. Null: nobody can say. It doesn't tell whether something waits. */
 export type Next = (owner: string, chainId: number, how?: { readonly urgent?: true }) => Promise<number | null>;
 /** Whether something of the wallet can still go in beside what takes that number, or beside something that takes none. Null: nobody can say. */
@@ -224,6 +229,7 @@ export interface SendingDeps {
   readonly pause?: (ms: number) => Promise<void>;
 }
 
+type Gas = NonNullable<Entry['gas']>;
 interface Terms {
   readonly version: string;
   readonly message: string;
@@ -290,11 +296,6 @@ const stage = (one: Entry) => (one.is === 'confirm' || one.is === 'sign' ? 'wait
 const sentence = (words: string): string => cleanWords(words, 'The exchange didn’t take it.');
 const ago = (ms: number): string => (ms < 90_000 ? 'a minute ago' : `${Math.round(ms / 60_000)} minutes ago`);
 const later = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-/** Three digits that count, rounded up. */
-function roughUp(amount: Scaled): Dec {
-  const step = 10n ** BigInt(Math.max(0, amount.toString().length - 3));
-  return str(((amount + step - 1n) / step) * step);
-}
 /** A network's fee as a person reads it. */
 export const roughly = (value: Dec): string => shown(roughUp(dec(value) ?? ZERO));
 /** What a network counts in its smallest pieces. */
@@ -428,6 +429,7 @@ export function createSending(deps: SendingDeps) {
   const lastSeen = new Map<string, MoneyPreview>();
   /** What this page handed to the exchange or the wallet. From then on nobody may say that nothing left, also when it can't be written down. */
   const handed = new Set<string>();
+  const dearer = raising({ node, next: deps.next, pay: deps.pay, ours: deps.ours, now });
   let reviews = 0;
 
   const alone = <T>(owner: string, work: () => Promise<T>, waits: boolean) => inTurn(locks, owner, work, waits);
@@ -733,6 +735,8 @@ export function createSending(deps: SendingDeps) {
       back: false,
       ended: null,
       doubt: false,
+      raise: null,
+      raisedAt: null,
     };
   }
 
@@ -835,18 +839,17 @@ export function createSending(deps: SendingDeps) {
     const entry: Entry = {
       ...plain,
       door: { chainId: route.chainId, token: low(route.token), decimals: route.tokenDecimals, address: low(route.address) },
-      gas: { coin: facts.gas.coin, fee: fee.amount },
+      gas: gasOf(owner, route.chainId, facts.gas.coin, fee.amount),
     };
     if (heldBy(rows, entry)) return HELD;
     const list = seen.ok ? seen.data.value.map((one) => ({ at: Date.parse(one.seenAt), amount: one.amount })) : [];
-    const pays = `The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`;
     return {
-      shown: withGas(view, facts.gas.coin, fee.amount),
+      shown: withGas(view, entry.gas!),
       entry,
       words: `Move ${many(view.amount!, coin)} from your wallet to trading. ${route.circle ? `${many(view.arrives!, coin)} arrives` : 'It’s there'}${about(view.takes) || ' once the exchange has seen it'}.`,
       steps: [
         ...(route.circle ? [`Your wallet signs that Circle may take ${many(view.amount!, coin)}, once`] : []),
-        `Your wallet signs and sends it on ${network}. ${pays}`,
+        `Your wallet signs and sends it on ${network}. ${takes(entry.gas!)}`,
         route.circle ? `Circle carries it over and keeps ${many(view.fee!, coin)}` : 'The network confirms it',
         'It arrives in trading',
       ],
@@ -854,12 +857,24 @@ export function createSending(deps: SendingDeps) {
     };
   }
   /** What the network takes, beside the figures of the way. */
-  const withGas = (view: MoneyPreview, asset: string, amount: Dec): MoneyPreview => {
+  const withGas = (view: MoneyPreview, { coin: asset, fee: amount, most }: Gas): MoneyPreview => {
     const price = dec(glance.price(asset));
-    return { ...view, gas: { asset, amount, worth: price === null ? null : str(times(dec(amount) ?? ZERO, price)) } };
+    const worth = (of: Dec): Dec | null => (price === null ? null : str(times(dec(of) ?? ZERO, price)));
+    return {
+      ...view,
+      gas: { asset, amount, worth: worth(amount), ...(most === undefined ? {} : { most: { amount: most, worth: worth(most) } }) },
+    };
   };
+  /** One that they brought names its fee itself, so nobody here can promise the most of it. */
+  const gasOf = (owner: string, chainId: number, coin: string, fee: Dec): Gas => ({
+    coin,
+    fee,
+    ...(deps.ours(owner) ? { most: ceilingOf(fee, chainId) } : {}),
+  });
+  const takes = ({ coin, fee, most }: Gas): string =>
+    `The network takes about ${roughly(fee)} ${coin} for that${most === undefined ? '' : `, and never more than ${shown(most)}`}`;
   /** What the network may take of its own coin is kept back twice over: it gets dearer between reading and sending, and some take more than they estimate. */
-  const keptBack = (fee: Dec): Scaled => dec(roughUp(2n * (dec(fee) ?? ZERO)))!;
+  const keptBack = ({ fee, most }: Gas): Scaled => dec(most ?? roughUp(2n * (dec(fee) ?? ZERO)))!;
   async function reviewTo(draft: ToSomebody, owner: string, rows: readonly Entry[], to: string): Promise<Looked | Refusal> {
     const purses = await deps.purses(owner);
     if (isRefusal(purses)) return purses;
@@ -874,7 +889,8 @@ export function createSending(deps: SendingDeps) {
     const byUs = (await deps.byUs?.takes(owner, purse)) === true;
     const fee = byUs ? null : await estimateCallFee(read, chainId, { from: owner, ...callOf({ token, address: to }, 1n) });
     if (fee?.known === false) return NO_GAS_PRICE;
-    const facts = payFacts(purses, purse, rows, fee && keptBack(fee.amount), now());
+    const gas = fee && gasOf(owner, chainId, gasToken(chainId).symbol, fee.amount);
+    const facts = payFacts(purses, purse, rows, gas && keptBack(gas), now());
     if (!facts) return WALLET_UNREAD;
     const view = previewOf(draft, wayTo({ ...facts, byUs }), { places: glance.places(), decimals });
     const stops = stopOf(view);
@@ -894,20 +910,20 @@ export function createSending(deps: SendingDeps) {
       ...made,
       signed: view.arrives!,
       door: { chainId, token: token && low(token), decimals, address: to },
-      gas: fee && { coin: facts.gas.coin, fee: fee.amount },
+      gas,
       by: byUs ? moveIdOf(owner, made.id) : null,
     };
     if (heldBy(rows, entry)) return HELD;
     return {
-      shown: fee ? withGas(view, facts.gas.coin, fee.amount) : view,
+      shown: gas ? withGas(view, gas) : view,
       entry,
       must: [...must, ...(terms ? [{ must: 'accept' as const, id: 'terms', words: terms.text }] : [])],
       terms,
       words: `Send ${many(view.arrives!, coin)} from your wallet to ${to} on ${network}.`,
       steps: [
         ...(terms ? ['Your wallet signs the sentence you agree to. That moves nothing'] : []),
-        fee
-          ? `Your wallet signs and sends it on ${network}. The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`
+        gas
+          ? `Your wallet signs and sends it on ${network}. ${takes(gas)}`
           : `Your wallet signs it, and we send it on ${network} and pay the network`,
         `It arrives at ${short(to)} as soon as the network confirms it${fee ? '' : '. If it isn’t there after ten minutes, it can’t go any more'}`,
       ],
@@ -948,18 +964,18 @@ export function createSending(deps: SendingDeps) {
       ...blank('fill', owner, view),
       into: address,
       door: { chainId, token, decimals, address },
-      gas: { coin: facts.gas.coin, fee: fee.amount },
+      gas: gasOf(owner, chainId, facts.gas.coin, fee.amount),
     };
     if (heldBy(rows, entry)) return HELD;
     return {
-      shown: withGas(view, facts.gas.coin, fee.amount),
+      shown: withGas(view, entry.gas!),
       entry,
       must: terms ? [{ must: 'accept', id: 'terms', words: terms.text }] : [],
       terms,
       words: `Move ${many(view.amount!, till.coin)} from your wallet to Spending. It can be spent${about(view.takes) || ' once the network has confirmed it'}.`,
       steps: [
         ...(terms ? ['Your wallet signs the sentence you agree to. That moves nothing'] : []),
-        `Your wallet signs and sends it on ${network}. The network takes about ${roughly(fee.amount)} ${facts.gas.coin} for that`,
+        `Your wallet signs and sends it on ${network}. ${takes(entry.gas!)}`,
         'The network confirms it',
         'It arrives in Spending',
       ],
@@ -1521,7 +1537,7 @@ export function createSending(deps: SendingDeps) {
         network,
         takes: route.arrivalSeconds ?? null,
         door: { chainId: route.chainId, token: low(route.token), decimals: route.tokenDecimals, address: low(route.address) },
-        gas: { coin: gas.coin, fee: fee.amount },
+        gas: gasOf(one.owner, route.chainId, gas.coin, fee.amount),
       },
       'left',
     );
@@ -1575,7 +1591,8 @@ export function createSending(deps: SendingDeps) {
     // a wallet signs and sends in one go: from here on it may be out
     kept.change(one.id, { is: 'going', count, sentAt: now(), why: null, call });
     handed.add(one.id);
-    const sent = await deps.pay(call, one.owner, count).catch((): Paid => ({ is: 'lost' }));
+    const how = gas!.most === undefined ? undefined : { ceiling: inWei(gas!.most, chainId) };
+    const sent = await deps.pay(call, one.owner, count, how).catch((): Paid => ({ is: 'lost' }));
     // A wallet that they brought can have given it another number. Until the network shows which, nothing is said about it from the one it was asked to give.
     if (sent.is === 'sent') kept.change(one.id, { is: 'left', tx: low(sent.hash), ...(deps.ours(one.owner) ? {} : { count: null }) });
     else if (sent.is === 'lost') kept.change(one.id, { is: 'asking', why: sent.words ?? null });
@@ -1611,6 +1628,7 @@ export function createSending(deps: SendingDeps) {
         async (): Promise<Refusal | null> => {
           const kept = book(owner);
           const one = kept.of(id);
+          if (one && typeof answer === 'object' && 'raise' in answer) return dearer.raises(kept, one, answer.raise);
           if (!one || (one.is !== 'confirm' && one.is !== 'sign')) return NOT_HERE;
           const stop = answer === 'stop' || (typeof answer === 'object' && 'signature' in answer && answer.signature === 'no');
           if (stop && begun(one))
@@ -1846,6 +1864,7 @@ export function createSending(deps: SendingDeps) {
     else if (hash !== null) kept.change(one.id, { is: 'left', tx: hash, why: null }, 'asking');
     else if (fate.is !== 'waits') return void endsAs(kept, one, fate);
     else {
+      if (await dearer.looks(kept, one, fate)) moved();
       const why = fate.words ?? (await slow(one, fate));
       return why === null || why === one.why ? undefined : kept.change(one.id, { why }, 'asking');
     }
@@ -1867,6 +1886,7 @@ export function createSending(deps: SendingDeps) {
     // Their wallet may have sent it anew by itself, and then it is there under another hash.
     const hash = 'hash' in fate && fate.hash !== null ? low(fate.hash) : one.tx;
     counted(kept, one, fate);
+    if (await dearer.looks(kept, one, fate)) moved();
     const why = await slow(one, fate);
     if (fate.is === 'done') kept.change(one.id, { tx: hash, endedAt: now() }, 'left');
     else if (why !== null) kept.change(one.id, { is: 'asking', why }, 'left');

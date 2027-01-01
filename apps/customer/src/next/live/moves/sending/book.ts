@@ -49,8 +49,12 @@ const entrySchema = z.object({
     .nullable(),
   /** What the wallet pays: which coin on which network, and to which address. No token: the network's own coin. */
   door: z.object({ chainId: z.number(), token: z.string().nullable(), decimals: z.number(), address: z.string() }).nullable(),
-  /** What the network was expected to take for that. */
-  gas: z.object({ coin: z.string(), fee: z.string() }).nullable(),
+  /** What the network was expected to take for that. `most`: the wallet we made signs for no more, as the review said. */
+  gas: z.object({ coin: z.string(), fee: z.string(), most: z.string().optional() }).nullable(),
+  /** It waits at the network, and may go for more: at most so much, which then is its `most`. */
+  raise: z.object({ most: z.string() }).nullable().default(null),
+  /** When more was offered for it last. */
+  raisedAt: z.number().nullable().default(null),
   /** What our service knows it by. It never changes, so whatever is sent twice under it leaves once. */
   key: z.string().min(1),
   at: z.number(),
