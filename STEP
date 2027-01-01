@@ -1,5 +1,5 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
-const b = page.getByText('Hold to pay').last(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(10000);
+const b = page.getByRole('button', { name: 'Hold to pay' }); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(10000);
 await t.snap('sc4'); const a = (await T(page)).slice(-1500);
 await page.getByRole('button', { name: /^Done/ }).click().catch(()=>{}); await page.waitForTimeout(1500);
 await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(4000); await t.snap('sc5');
