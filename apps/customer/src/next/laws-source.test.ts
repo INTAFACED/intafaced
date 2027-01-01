@@ -6883,9 +6883,9 @@ ui/desk/parts/StopKeys.tsx
   Stop → price
   useStopKeys() useEffect#0 → add#0:one
 ui/desk/parts/Ticket.tsx
-   fill#With an ## Use Sign in to trade Review · Market closed → open
    Equity Est. after fees of at worst entry at entry opened at → value
   .availableAfter → freeAfter
+  .by → trail.by
   .exactAfterFree → after.free | after
   .leverage → leverage
   .sizeStep → sizeStep
@@ -6911,7 +6911,6 @@ ui/desk/parts/Ticket.tsx
   =smaller → size | value | round·2·half-up ×2 | round#0:size.amount | round#0:size | round#0:value
   =step → mark
   =studyLeverage → leverage
-  =ticketLineRank → forced
   =usual → price ×2
   Added risk · after fees → ownIfStop
   After reserve → after.free | after
@@ -6934,7 +6933,7 @@ ui/desk/parts/Ticket.tsx
   Mark → mark ×2
   None at size → room | trigger
   Now → before.free | before
-  Reduce only − Take profit + Take profit Post only − Ladder + Ladder → value
+  Set size to → suggestedSize
   Spread# → inAndOut.spread
   Take profit .set → targetTo
   Take profit → trigger
@@ -6943,29 +6942,35 @@ ui/desk/parts/Ticket.tsx
   Waiting orders at × → waits
   Waiting orders at# → leverage
   Worst price → worst
+  a fill#With a ## Use Sign in to trade Review · Market closed → open
   anchor=<StopHistory → price
-  at → price ×2 | trigger
+  at entry# → price
+  at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
+  at worst entry# → worst
+  at → trigger | price ×2
   at=<LossLine → stopValue
   change=Take profit price → targetTo
   className=<span → ownIfStop
   cost=<LossLine → round·2·ceil | abs#0:loss
   disabled=Maximum order with leverage, after fees % of available as or → free
-  eview. Enter a size to review. # waits for a fill#With an ## → fits
+  ew. # # # · ## from the fill now# waits for a fill#With a ## → fits
+  mark=<SpreadField → quote.mark
   name=<Pair → size
   of=<Cash → fee
-  onChange=<input → target.value | target ×3
+  onChange=<input → target.value | target ×4
   onChange=<select → target.value | target
   onClick=<button → safeBase | fits
   onClick=Maximum order with leverage, after fees % of available as or → div·half-up
-  at entry# → price
-  at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
-  at worst entry# → worst
+  onPointerEnter=Close a part of the trade at each price → near
   opened at# → limit.price | limit
   orders · average → average
   says=<Cash → fee
   size=<LossLine → size
+  size=<SpreadField → size
   step=Close Risk $ Size → sizeStep
+  t + Take profit + Another target Post only − Ladder + Ladder → spread | value
   takeUsual() stopTo#0 → price
+  value=<SpreadField → spread
   · Both fees# → inAndOut.fees
   · Slippage# → inAndOut.slippage
   …Now Liq. No liq. at this size Equity → value | ownIfStop | margin | shares | waits | spread | worst | freeAfter | before.equity | before
@@ -7773,6 +7778,7 @@ ui/glass/asked.tsx
   .title → made
   =all → amount
   =before → everything
+  =cut → money.cut
   =days → amount ×2
   =easy → plain#0:w
   =endsHere → to
@@ -7788,6 +7794,7 @@ ui/glass/asked.tsx
   =pool → abs#0:v ×2
   =safe → safeMoney
   =v → amount
+  =waiting → waits
   =waits → rest
   =when → closed
   =x → rest
@@ -7896,12 +7903,13 @@ ui/glass/found.tsx
   Fee → fee
   It brings → earns.amount
   Long Short → leverage
+  Median daily move → pct·1 | usual
   Month → month
   Price now → price
   Size → many·6 | size
   Take profit at # → at
-  The whole trade at its stop losses → whole
-  Median daily move → pct·1 | usual
+  The whole trade at its stop losses# → whole
+  Trigger price → waitsFor
   Week → week
   Worth → value
   at # → at
@@ -7919,7 +7927,7 @@ ui/glass/found.tsx
   t=It brings → earns.amount
   t=Month → month
   t=Take profit at ## → makes | bare.target | bare
-  t=The whole trade at its stop losses → whole
+  t=The whole trade at its stop losses# → whole
   t=Week → week
   title=<DraftLook → plain#0:title
   title=<Plain → plain#0:title
@@ -8062,9 +8070,11 @@ ui/glass/home.tsx
 ui/glass/if-asked.ts
   useAskedMove() → current.ask
 ui/glass/index.tsx
-  .leave → part | room
+  .leave → part ×2 | room
   =gated → value ×2
   =who → value
+  Glass() set#0 → part
+  Glass() visit#0 → room
   leave=<ReplayRoom → room
 ui/glass/lean.ts
   =e → min·1
@@ -9031,6 +9041,7 @@ ui/glass/stage-told.ts
   =w → round·12·half-up | round#0:move
   =waiting → figure
   =way → abs#0:move | pct·2 | v
+  =x → v
   =yours → amount ×2 | many·5
   If your buy of # → many·5 | size
   You can use # in trading → free
@@ -9787,8 +9798,7 @@ ui/phone/finger.tsx
   translate(#px, → max·0
   translate3d(#px, → max·10
 ui/phone/forms.tsx
-  # USDC available in → most
-  # USDC → most
+  # USDC → most ×2
   # away → pct·1 | far
   # fired# → many·8 | x
   # liquidation moves to# → risk.before | risk ×2 | risk.after
@@ -9802,12 +9812,14 @@ ui/phone/forms.tsx
   .availableAfter → freeAfter ×2
   .equity → equity ×2
   .exactAfterFree → after.free ×2 | after ×2
+  .from → entry
   .room → room
   .shares → pct·1 | x
   .sizeStep → sizeStep ×2
   .sized → size ×2
-  .stop → stop
+  .stop → stop ×2
   .value → add#0:value | add#1:adds | value ×2
+  .words → on.says | keeps ×2
   =Say → plain#0:words
   =adds → mul·floor | mul#0:mul·floor | mul#0:free | mul#1:share | mul#1:lever
   =all → value
@@ -9816,6 +9828,7 @@ ui/phone/forms.tsx
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
+  =changed → changed ×3
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
   =froms → from
   =give → round·2·floor | round#0:mul·floor | mul#0:base ×2 | mul#1:share ×2 | mul·floor
@@ -9828,20 +9841,22 @@ ui/phone/forms.tsx
   =nextVal → safeQuote | safeBase
   =part → min#0:div·ceil | div#0:typed | div#1:size
   =picked → value
+  =price → target
   =safeDip → safeMoney
   =safeOn → safeMoney ×3
   =safeOrBillsUnread → safeMoney ×2
   =safeSetting → value ×2
   =safeSettingFeed → safeMoney ×2
   =sizingPx → worst | price ×2
+  =standing → size
   =stop → stop
   =stopAt → stop.trigger | stop
-  =stuck → plain#0:words
+  =stuck → plain#0:words ×2
   =sub → leverage
   =sum → amount ×2 | many·8 ×2 | x ×2
   =swapSizingPx → worst | price ×2
   =t → target.value | target
-  =targetAt → target.trigger | target | draft.target
+  =targetAt → draft.target | target.trigger | target
   =terms → value.leverage | value ×2
   =then → after
   =usual → equity
@@ -9851,21 +9866,23 @@ ui/phone/forms.tsx
   All it costs, fees included → cost
   Arrives → arrives ×2
   At #. It is being saved and d → price
-  At take profit, ## Take profit → t
+  At all take profitsAt take profit, ## Take profit → t
   Dollars in your wallet → dollars.before | dollars ×2 | dollars.after
+  Est. fill → price
   Fee → fee
   Free to use after → after.free | after
   Free to use → before.free | before | after.free | after
-  If it fires, # makes# Est. PnL at take profit → brings
-  If the # fires, ##Without an #, at its liquidation#Without a → s
+  If it fires, # makes# → brings
+  If the # fires, ##Without a #, at its liquidation#Without a  → s
   In this trade → before.margin | before | after.margin | after
+  It begins at → price
   It brings, fees included → earns.amount ×2
+  It follows → x
+  It stands at → now
   Liquidation of all of it Liquidation → liquidation.after | liquidation
   Liquidation then Liquidation → now.at
-  On a day of # → pct·0 | on.level
   Price of one Price of one, on average → price
   Price of one → price ×2
-  Price you get → price
   ShiftForm() useKnown#0 → safeMoney
   Size → size | value
   The exchange wants kept → keeps
@@ -9881,14 +9898,16 @@ ui/phone/forms.tsx
   You get about, after fees → arrives.amount | arrives
   You keep → many·8 ×2 | left | have
   You pay at most You get at least → worst ×2
-  Your # until now# Your target until now → now
+  Your # until now# Your first target until now Your target un → now
   all # → many·8 | size
   all of # can go → all ×2
-  answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×6 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
+  answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
+  at # → price
   at=<LossLine → stopAt
   className=<i → earns.amount ×2
   className=<span → earns.amount ×2
   cost=<LossLine → round·2·ceil | abs#0:loss
+  fills=Put into this trade Take out of this trade → picked
   have=Amount → most
   have=Close → size
   have=You sell → have
@@ -9907,16 +9926,16 @@ ui/phone/forms.tsx
   open, #× → leverage
   says=<Finger → many·5 | size | s | t | brings
   size=<LossLine → many·8 | size
-  sub=#: # fired### has no ## Your # of ## Move take profit Set a t → many·6 | size | leverage
+  size=<SpreadField → size
+  sub=#: # fired### has no ## Your # of ## Edit take profits Move  → many·6 | size | leverage
   sub=Close # ## → size
-  to #. → price
+  to # → price
   to=<Away → price
   value=<input → value ×4
   worth → worth
   wrong=Amount → plain#0:words ×2
   wrong=Close → plain#0:words
   wrong=Loss at the ## Worth → plain#0:words
-  wrong=Put into this trade Take out of this trade → plain#0:words
   wrong=You pay You sell → plain#0:words
   wrong=You sell → plain#0:problem
   …# seconds## minutes# → neg#0:amount | arrives | before | after
@@ -9974,12 +9993,15 @@ ui/phone/home.tsx
   was=<Then → value
 ui/phone/index.tsx
   .have → have
-  .leave → part | room
+  .leave → part ×2 | room ×2 | out
   .part → part
   .room → room
+  .way → part
   =at → out
+  =been → max·1
   =current → part
-  =even → have ×5
+  =deep → max·0
+  =even → have ×6
   =gone → out ×2
   =keep → out ×2 | max·0
   =live → out
@@ -9992,6 +10014,7 @@ ui/phone/index.tsx
   Phone() filter#0 → out
   Phone() useEffect#0 → have
   Phone() useState#0 → room | part
+  begin() set#0 → part
   top=<SheetIs → out
 ui/phone/lens.tsx
   () addEventListener#1 → lost ×2
@@ -11047,6 +11070,12 @@ ui/sheet/rows.ts
   =markOf → mark
   =sumKnown → add#0:a | add#1:b
   projector() at#0 → toFixed·12
+ui/spend/glass.tsx
+  Transfer from Trading → free
+  onClick=<button → free
+ui/spend/phone.tsx
+  Transfer from Trading → free
+  onClick=<button → free
 ui/wallet/index.tsx
   .good → result
   .key → result
@@ -11510,7 +11539,7 @@ ui/glass/activity-list.tsx → 1 | 3
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
-ui/glass/asked.tsx → 9 | 13
+ui/glass/asked.tsx → 13 | 14
 ui/glass/candles.tsx → 3 | 1
 ui/glass/cost-rows.ts → 3 | 0
 ui/glass/deal-chart.tsx → 1 | 3
@@ -11520,7 +11549,7 @@ ui/glass/hero-ink.ts → 2 | 0
 ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1
 ui/glass/home.tsx → 8 | 19
-ui/glass/index.tsx → 4 | 0
+ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
