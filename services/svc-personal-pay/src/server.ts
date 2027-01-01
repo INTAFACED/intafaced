@@ -11,6 +11,7 @@ import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Promises } from './promises.js';
 import { registerRoutes } from './routes.js';
+import { serviceReader } from './services.js';
 import { Watch, type StopPoint } from './watch.js';
 
 export interface Running {
@@ -40,7 +41,13 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     promises:
       money === null
         ? null
-        : new Promises({ sql, door: moneyDoor({ ...money, service: 'svc-personal-pay' }), vault: network.vault, log: server.log }),
+        : new Promises({
+            sql,
+            door: moneyDoor({ ...money, service: 'svc-personal-pay' }),
+            vault: network.vault,
+            pay: network.pay,
+            log: server.log,
+          }),
     network,
     directory: new Directory(settings),
     freeze: freezeReader({ url: settings.identityUrl, service: 'svc-personal-pay', secret: settings.word }),
@@ -50,10 +57,13 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     head: null,
     sawAt: 0,
     sends: relayer === null ? null : ('on' as const),
-    links: await network.hasVault(),
+    links: await network.isThere(network.vault),
+    spends: await network.isThere(network.pay),
+    wake: () => undefined,
+    nextRound: async () => undefined,
   };
   const app: App = Object.assign(parts, { people: new People(parts) });
-  registerRoutes(server, app);
+  registerRoutes(server, app, serviceReader(env));
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
   // The front door asks this one, and offers payments only while it says yes.

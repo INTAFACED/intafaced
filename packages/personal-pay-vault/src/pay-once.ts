@@ -26,8 +26,11 @@ export interface PayPlace {
 }
 export const NO_GUARD: Address = '0x0000000000000000000000000000000000000000';
 
-/** What somebody agreed to, as one number. The partner works it out from the same text, and refuses what doesn't fit. */
-export const purposeOf = (agreed: string): Hex => keccak256(toHex(agreed));
+/**
+ * What somebody agreed to, as one number: which payment it is, and every word of its terms. The partner works it out from the same two, and refuses what doesn't
+ * fit. With the payment's own id in it, the same coffee twice in one second is two payments.
+ */
+export const purposeOf = (payment: string, agreed: string): Hex => keccak256(toHex(`${payment}\n${agreed}`));
 
 const hash = (text: string): Hex => keccak256(toHex(text));
 const PAYMENT_TYPEHASH = hash(
