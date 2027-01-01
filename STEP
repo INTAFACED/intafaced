@@ -7,15 +7,19 @@ const orders = ids.map((id, i) => ({ id, plan: id, payee: payees[i], minor: i ? 
 const home1 = { directory: [], payees: [{ id: payees[2], name: 'Test Apartment', country: 'US', currency: 'USD', tail: '0001' }], orders, invoices: [], receiving: null };
 const show = async (p, name) => {
   await p.route(/bankPay\.home/, (r) => r.fulfill({ json: { result: { data: home1 } } }));
-  await p.route(/payYourself\.summary/, async (r) => { const a = await r.fetch(), j = await a.json(); j.result.data.bills = bills; await r.fulfill({ response: a, json: j }); });
+  const got = p.waitForResponse((r) => /payYourself\.summary/.test(r.url()) && r.ok(), { timeout: 15000 });
+  await p.goto('https://app.local-test.invalid/money');
+  const real = await (await got).json();
+  real.result.data.bills = bills;
+  await p.route(/payYourself\.summary/, (r) => r.fulfill({ json: real }));
   await p.goto('https://app.local-test.invalid/money');
   await p.waitForTimeout(3000);
-  const b = p.getByRole('button', { name: /^Pay yourself/ }).last();
+  const b = p.locator('.pd-start').last();
   await b.scrollIntoViewIfNeeded(); await b.click();
   await p.waitForTimeout(4000);
   const d = p.getByText(/Arrived in their account/).first();
   await d.scrollIntoViewIfNeeded().catch(() => {});
-  print(name + ': ' + (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 1400));
+  print(name + ': ' + (await p.evaluate(() => [...document.querySelectorAll('.pd-pane, [role=dialog]')].map((x) => x.innerText).join(' # '))).replace(/\s+/g, ' ').slice(0, 1400));
 };
 await show(page, 'laptop'); await t.snap('bills');
 const ph = await home('phone');
