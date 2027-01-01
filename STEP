@@ -1,6 +1,20 @@
-for (const c of ['BTC', 'ETH', 'SOL', 'DOGE', 'HYPE']) await t.long(c, 200, { stop: false });
-for (let i = 0; i < 4; i++) for (const words of ['close my long', 'sell my position', 'sell my long']) {
-  await page.goto(new URL('/', page.url()).href);
-  await t.ask(words); await page.waitForTimeout(2000);
-  print({ words, rows: (await page.locator('.found [role=option]').allTextContents()).slice(1) });
-}
+const since = async (one) => (await one.page.locator('body').innerText()).split('\n').map((x) => x.trim()).filter(Boolean);
+const around = (lines) => { const i = lines.findIndex((x) => /since you left/i.test(x)); return i < 0 ? 'no such card: ' + lines.slice(0, 40).join(' | ') : lines.slice(i, i + 16).join(' | '); };
+print(await t.long('SOL', 2000, { stop: 148 }));
+await open('/home');
+print('before', (await since(t)).slice(0, 25).join(' | '));
+// prices they saw are written down every 20 seconds
+await page.waitForTimeout(45000);
+const seen = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.seen')).map((k) => localStorage.getItem(k)));
+print('seen', JSON.stringify(seen));
+await page.goto('about:blank');
+await kit.price('SOL', 147.9);
+await page.waitForTimeout(25000);
+print('book', JSON.stringify(await kit.venueBook(user), (k, v) => (typeof v === 'bigint' ? String(v) : v)));
+await kit.clock(new Date(Date.now() + 9 * 3600000).toISOString());
+await page.waitForTimeout(3000);
+await home();
+await page.waitForTimeout(12000);
+print('home', around(await since(t)));
+await t.snap('since-laptop');
+await t.both('/home');
