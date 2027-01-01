@@ -1,1 +1,5 @@
-await t.snap('n-probe'); print?.('p'); return 'back ' + await page.title()
+await t.go('/money');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,2200);
+await t.go('/'); 
+const b = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500);
+return 'MONEY: '+a+'\nHOME: '+b;
