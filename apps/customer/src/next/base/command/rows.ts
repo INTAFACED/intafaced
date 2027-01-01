@@ -2137,7 +2137,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('entry', `${stopCap(p.side)} to entry`, { to: 'review', draft: { do: 'protect', market: id, stop: 'entry', target: 'keep' } });
       act(
         'target',
-        p.target ? 'Move the target…' : 'Set a target…',
+        p.target ? 'Move take profit…' : 'Set take profit…',
         say(m, (n) => `${n} target `),
       );
       act(

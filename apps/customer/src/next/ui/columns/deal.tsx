@@ -67,7 +67,7 @@ export function useDeal(market: MarketId, id: string | null): Told {
           ...(typed(d!.id) ? [{ name: 'You typed', value: `“${typed(d!.id)}”` }] : []),
           { name: d!.side === 'short' ? 'Short' : 'Long', value: askedOf(a, b, m) },
           { name: stopCap(d!.side), value: a.stop ? priceAt(m, a.stop) : a.partly ? 'not known' : 'none' },
-          { name: 'Target', value: a.target ? priceAt(m, a.target) : a.partly ? 'not known' : 'none' },
+          { name: 'Take profit', value: a.target ? priceAt(m, a.target) : a.partly ? 'not known' : 'none' },
           ...(a.leverage ? [{ name: 'Leverage', value: `${many(a.leverage)}×` }] : []),
         ]
       : [],

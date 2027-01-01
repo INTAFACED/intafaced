@@ -178,7 +178,7 @@ export function Ends({
       </div>
       {target.held ? null : (
         <div className={`end${t ? '' : ' none'}`}>
-          <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
+          <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Take profit'}</span>
           <strong className={t ? tone(target.makes) : ''}>
             {t ? (v.targets && target.makes === null ? partsMake(v.targets) : makes(target.makes)) : 'None'}
           </strong>

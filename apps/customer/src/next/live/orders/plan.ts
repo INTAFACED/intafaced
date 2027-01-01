@@ -659,18 +659,20 @@ const stuck = (one: ExitChange) =>
 const notOurs = (coin: string) =>
   no('next.exit_not_ours', `One of the stops on ${coin} wasn't set here, so it can't be moved here. Take it off and set a new one.`);
 
-const nameOf = (role: ExitLeg[0], side?: Side) => (role === 'stop_loss' ? stopNoun(side) : 'target');
+const nameOf = (role: ExitLeg[0], side?: Side) => (role === 'stop_loss' ? stopNoun(side) : 'take profit');
 /** An old one that goes because another stands in its place: that is one change, not two. */
 const replaced = (one: ExitChange, all: readonly ExitChange[]) =>
   one.kind === 'drop' && all.some((other) => other.kind !== 'drop' && other.role === one.role);
 function sayExit(one: ExitChange, position: VenuePosition): string {
   const coin = coinOf(position.symbol);
   const what = `the ${nameOf(one.role, position.side)} of your ${coin} ${position.side}`;
+  if (one.kind === 'move' && one.role === 'take_profit')
+    return `Move take profit for ${coin} ${position.side} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'move') return `Move ${what} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'place' && one.trail)
     return `Set ${what} to follow the price, for ${one.size === undefined ? 'all' : shown(one.size)} of it. It begins at ${shown(one.at)}. ${trailWords(one.trail, position.side, coin)}`;
   if (one.kind === 'place' && one.size !== undefined)
-    return `Set a ${nameOf(one.role, position.side)} on ${shown(one.size)} of your ${shown(position.size)} ${coin} ${position.side} at a mark price of ${shown(one.at)}.`;
+    return `Set ${one.role === 'stop_loss' ? `a ${stopNoun(position.side)}` : 'take profit'} on ${shown(one.size)} of your ${shown(position.size)} ${coin} ${position.side} at a mark price of ${shown(one.at)}.`;
   if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role, position.side)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
@@ -721,7 +723,7 @@ function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePositio
       at,
       after: position.size,
       share: { at: i, of: aims, lot: f.market.lotSize },
-      words: `Set a target on ${shown(parts[i]!)} of your ${shown(of)} ${coin} ${position.side} at a mark price of ${shown(at)}.`,
+      words: `Set take profit on ${shown(parts[i]!)} of your ${shown(of)} ${coin} ${position.side} at a mark price of ${shown(at)}.`,
     })),
     ...goes,
   ];

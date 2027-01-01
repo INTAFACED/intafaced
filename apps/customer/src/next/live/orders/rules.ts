@@ -1052,7 +1052,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     stops(
       'size',
       'next.whole_close_taken',
-      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move the target instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
+      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move take profit instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
     );
   const small = underSmallestOrder(market, { size, markPrice: limit ? price : position.markPrice });
   if (small && !(whole && !limit))
