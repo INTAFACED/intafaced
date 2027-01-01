@@ -1,10 +1,4 @@
-t = await home('phone'); page = t.page ?? page; const p = t.page ?? page;
-const read = async () => (await p.locator('.py-main').first().innerText()).replace(/\n+/g, ' | ').slice(0, 480);
-const hold = async () => { const b = p.getByRole('button', { name: /^Hold to pay \$/ }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up(); };
-const opens = async (name) => { await p.goto(new URL('/my/pay/shop', p.url()).href); await p.getByRole('button', { name: /^Show all/ }).click(); await p.getByRole('button', { name: new RegExp(name) }).first().click(); };
-await opens('Chai Do'); await p.getByLabel('Amount in INR').fill('10'); await p.getByRole('button', { name: /^Hold to pay \$/ }).waitFor(); await p.waitForTimeout(400);
-print('sticker', await read()); await t.snap('india-sticker'); await hold(); await p.locator('.py-state', { hasText: /^Paid/ }).waitFor({ timeout: 40000 }).catch(() => print('NOT SETTLED')); print('  ->', await read());
-await opens('Stall Three'); await p.getByRole('button', { name: /^Hold to pay \$/ }).waitFor(); await hold(); await p.locator('.py-state', { hasText: /^Money back/ }).waitFor({ timeout: 60000 }).catch(() => print('NOT SETTLED')); print('fails ->', await read()); await t.snap('money-back');
-await opens('Ran Song'); await p.getByRole('button', { name: /^Hold to pay \$/ }).waitFor(); await hold(); await p.locator('.py-state', { hasText: /^Paid/ }).waitFor({ timeout: 60000 }).catch(() => print('NOT SETTLED')); print('silent ->', await read());
-await opens('Chai Do'); await p.getByLabel('Amount in INR').fill('40000'); await p.waitForTimeout(3000); print('short', await read()); await t.snap('short');
-await p.getByLabel('Amount in INR').fill('95000'); await p.waitForTimeout(2500); print('over', await read());
+t = await home('phone'); const p = t.page ?? page;
+await p.goto(new URL('/my/activity', p.url()).href); await p.waitForTimeout(5000); print('ACT', (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1500)); await t.snap('activity');
+await p.goto(new URL('/my', p.url()).href); await p.waitForTimeout(4000); print('HOME', (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 900));
+await p.goto(new URL('/my/pay', p.url()).href); await p.waitForTimeout(4000); print('PAY', (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1200)); await t.snap('pay-after');
