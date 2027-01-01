@@ -1,7 +1,6 @@
-await page.setViewportSize({ width: 3440, height: 1440 });
-await page.goto(new URL(page.url()).origin + '/trade/futures', { waitUntil: 'load' }); await page.waitForTimeout(9000);
-await page.getByRole('button', { name: /^Indicators/ }).filter({ visible: true }).first().click({ timeout: 8000 });
+await page.getByText('Bollinger bands', { exact: true }).filter({ visible: true }).first().click({ timeout: 8000 });
 await page.waitForTimeout(1500);
-await t.snap('indicators-menu');
-const items = (await page.locator('[role="dialog"], [role="menu"], [role="listbox"], .pop, .popover').filter({ visible: true }).allInnerTexts()).join(' / ').replace(/\n+/g, ' | ').slice(0, 900);
-return items;
+await page.keyboard.press('Escape');
+await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(12000);
+await t.snap('indicator-after-reload');
+return (await page.locator('body').innerText()).match(/BB[ \d,]*[\d,.]*/g)?.join(' ; ') ?? 'no BB';
