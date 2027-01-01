@@ -1,12 +1,14 @@
-const c = page.getByRole('application',{name:/BTC chart/});
-await page.waitForTimeout(1500);
-await c.focus();
-for (const k of ['ArrowDown','ArrowDown']) { await page.keyboard.press(k); await page.waitForTimeout(150); }
-await page.waitForTimeout(1500);
-const btn = page.locator('.oneClickHere button').first();
-const label = await btn.textContent();
-await t.snap('68-chart-key');
-await btn.click();
+await page.getByRole('button',{name:'Cancel all'}).first().click().catch(async()=> page.getByText('Cancel all',{exact:true}).first().click());
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Confirm cancel all/}).click().catch(()=>{});
 await page.waitForTimeout(8000);
-await t.snap('69-chart-key-pressed');
-return label+'\n'+JSON.stringify(await t.book().catch(e=>String(e.message)));
+const off = page.getByRole('button',{name:'Turn off'}).first();
+if (await off.count()) await off.click().catch(()=>{});
+const a=JSON.stringify(await t.book().catch(e=>String(e.message)));
+t = await home('phone');
+await t.page.waitForTimeout(3000);
+await t.page.getByRole('button',{name:/^Ethereum/}).first().click();
+await t.page.waitForTimeout(4000);
+await t.snap('70-phone-eth');
+const names = await t.page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.textContent||'').trim()).slice(-20));
+return a+'\n'+JSON.stringify(names);
