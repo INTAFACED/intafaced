@@ -1,1 +1,4 @@
-const x=(await page.locator('main, body').last().innerText()).replace(/\s+/g,' '); print(x.slice(x.search(/Copying/), x.search(/Actual vs/)));
+const txt = async () => (await page.locator('main, body').last().innerText()).replace(/\s+/g,' ');
+await page.getByRole('button', { name: 'Stop following', exact: true }).first().click(); await page.waitForTimeout(1500);
+let x = await txt(); print('after press:', x.slice(Math.max(0, x.search(/Copying|Stop/)), x.search(/Copying|Stop/)+500)); print((await page.getByRole('button').allInnerTexts()).filter(b=>/stop|close|bring|money/i.test(b)).join(' | '));
+await page.waitForTimeout(8000); x = await txt(); const i = x.search(/You followed|Stopped|Copied|Ended|is over|Bring/); print('later:', x.slice(Math.max(0,i-100), i+700)); await t.snap('copy-stopped');
