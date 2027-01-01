@@ -1,3 +1,1 @@
-await t.go('/money'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /^Bitcoin \$/ }).first().click(); await page.waitForTimeout(6000); await t.snap('k1-coin');
-print((await kit.pressable(page)).slice(-500));
+await page.getByRole('button', { name: /^Stop loss Set stop loss/ }).click(); await page.waitForTimeout(4000); await t.snap('k2-stop'); print((await kit.pressable(page)).slice(-500));
