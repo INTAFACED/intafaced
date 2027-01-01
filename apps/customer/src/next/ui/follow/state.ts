@@ -98,7 +98,8 @@ export function useFollow(plug: Plug, part: FollowPart, door: () => void) {
     const copy = known(copies)?.find((one) => one.id === led.slice(COPY_PART.length));
     if (!copy) return;
     const isTheirs = (one: { address: string }): boolean => one.address.toLowerCase() === copy.address.toLowerCase();
-    const row = rows.find((one) => one.id === copy.look) ?? rows.find(isTheirs);
+    const answers = known(looks) ?? [];
+    const row = answers.find((one) => one.id === copy.look) ?? answers.find(isTheirs);
     if (row) return open(row.id);
     // They deleted that answer. With a new one about the same trader the copy lies open again.
     setText(copy.address);
