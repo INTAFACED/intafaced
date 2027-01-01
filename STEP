@@ -1,7 +1,4 @@
-const half = await t.close('BTC', { half: true });
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-await page.waitForTimeout(2000);
-await t.snap('after-half');
-await page.getByRole('button',{name:'Stop spread'}).first().click(); await page.waitForTimeout(6000);
-await t.snap('spread-stopped');
-return { half, t: (await page.locator('body').innerText()).split('\n').filter(x=>/piece|spread|filled|stopped|0\.0\d+ (BTC|ETH)/i.test(x)).slice(0,30).join(' | ') };
+await t.go('/home'); await page.waitForTimeout(2000);
+await t.ask('daily loss limit'); await page.waitForTimeout(3000);
+await t.snap('ask-daylimit');
+return (await page.locator('[role=dialog]').last().innerText({timeout:5000}).catch(()=>'-')).slice(0,900);
