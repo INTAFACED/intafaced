@@ -1,6 +1,7 @@
 t = await home('phone');
 const p = t.page ?? page;
-await t.go('/pay');
+await t.go('/home');
+await p.getByRole('button',{name:'Pay',exact:true}).first().click();
 await p.waitForSelector('.py-line input');
 await new Promise(r=>setTimeout(r,2500));
 const m = async () => p.evaluate(() => {
