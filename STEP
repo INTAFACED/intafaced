@@ -1,1 +1,4 @@
-const f = F.page; print('OWNER ' + (/More cards.{0,300}/.exec(await txt(page))?.[0])); print('PAY ' + (await txt(f)).slice(0, 900));
+const f = F.page; globalThis.nm = /you are @(\w+)/.exec(await txt(f))[1];
+await page.bringToFront(); await page.getByLabel('Who pays with it').fill('@' + nm); await page.getByRole('button', { name: 'Continue' }).click(); await page.getByRole('button', { name: 'Share card', exact: true }).click();
+print('OWNER ' + (/More cards.{0,400}/.exec(await til(page, /Cards you share/, 25))?.[0])); await til(page, /Cards you share.{0,80}left/, 15); print('READY ' + (/Cards you share.{0,200}/.exec(await txt(page))?.[0])); await t.snap('shared-card-made');
+await f.bringToFront(); await f.goto(kit.PUBLIC + '/my/card'); print('FRIEND ' + (/Cards shared with you.{0,250}/.exec(await til(f, /Cards shared with you/, 12))?.[0] ?? (await txt(f)).slice(-400)));
