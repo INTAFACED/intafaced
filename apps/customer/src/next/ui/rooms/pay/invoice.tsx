@@ -10,7 +10,7 @@ import { Hold } from '../../glass/hold.tsx';
 import { useBring } from '../../pay/acts.ts';
 import { FROZEN } from '../../pay/words.ts';
 import type { Page } from '../../columns/trail.ts';
-import { Chips, Letter, Sum, afterSays, fromMinor, useAsked, useOne } from '../family.tsx';
+import { Chips, Letter, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
 import {
   canStartInvoice,
   clean,
@@ -534,7 +534,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
               ) : null}
               <p className="rk-note">
                 {isOwn
-                  ? `Your wallet has ${afterSays(own.has, fromMinor(checked.terms.debit)).words}`
+                  ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
                   : spending === undefined
                     ? 'From Spending'
                     : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}
@@ -551,21 +551,19 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   </details>
                 </>
               ) : null}
-              <Chips<'now' | 'due'>
-                label="When to pay"
-                on={when}
-                set={(next) => {
-                  if (!busy) choose(next);
-                }}
-                of={
-                  checked.due > Date.now() && !home.onlyWallet
-                    ? [
-                        ['now', 'Pay now'],
-                        ['due', 'Set aside until due day'],
-                      ]
-                    : [['now', 'Pay now']]
-                }
-              />
+              {checked.due > Date.now() && !home.onlyWallet ? (
+                <Chips<'now' | 'due'>
+                  label="When to pay"
+                  on={when}
+                  set={(next) => {
+                    if (!busy) choose(next);
+                  }}
+                  of={[
+                    ['now', 'Pay now'],
+                    ['due', 'Set aside until due day'],
+                  ]}
+                />
+              ) : null}
               {warning || action.busy === 'check' ? null : ownStops ? (
                 <p className="rk-warn" role="status">
                   {ownStops}
