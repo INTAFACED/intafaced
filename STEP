@@ -1,8 +1,7 @@
-await page.mouse.click(1209,104); await page.waitForTimeout(800);
-await page.mouse.click(1250,168); await page.keyboard.press('Control+a'); await page.keyboard.type('400');
-await page.waitForTimeout(3000);
-const name = await page.getByRole('button',{name:/BTC now/}).first().textContent();
-await page.getByRole('button',{name:/BTC now/}).first().click();
+await page.mouse.click(1030,482);
 await page.waitForTimeout(8000);
-await t.snap('59-press-while-typing');
-return name+'\n'+JSON.stringify(await t.book().catch(e=>String(e.message)))+'\ndialog:'+(await page.getByRole('dialog').last().innerText().catch(()=>'' )).slice(0,300);
+await t.snap('60-book-row');
+const a=JSON.stringify(await t.book().catch(e=>String(e.message)));
+await page.mouse.move(450,470); await page.waitForTimeout(2000);
+await t.snap('61-chart-hover');
+return a;
