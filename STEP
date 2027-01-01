@@ -1,80 +1,69 @@
-const f = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-await t.long('BTC', 1200, { stop: false });
-const form = page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
-await f.windowsAway(page);
-await form.getByRole('button',{name:'Buy / Long',exact:true}).click();
-await form.getByRole('button',{name:'market',exact:true}).click();
-await f.sizeIn(form,'base');
-await form.getByRole('textbox',{name:'Size'}).fill('0.15');
-await form.getByRole('checkbox',{name:/^Stop loss$/}).uncheck();
-await form.getByRole('checkbox',{name:'Spread over time',exact:true}).check();
-await form.getByRole('spinbutton',{name:'Minutes',exact:true}).fill('180');
-const act = f.theTrade(page);
-const review = await f.review(act);
-
-if (!review.sends) throw Error('Spread unavailable');
-await f.send(act);
-await f.answer(act);
-await f.windowsAway(page);
-const running = await f.spreadShown(page,'BTC-PERP');
-await running.waitFor({timeout:30000})
-const {twapFixture,checkUpcoming}=await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs')
-try{
- for(const size of ['laptop','phone']){
-  const tester=size==='phone'?await home('phone'):t
-  const pg=await tester.page.context().newPage()
-  const origin=new URL(page.url()).origin
-  try{
-   if(size==='phone')await pg.setViewportSize({width:390,height:844})
-   await pg.goto(origin+'/home')
-   const state=await twapFixture(pg)
-   state.mixed=true
-   state.extra=1
-   await pg.goto(origin+'/home')
-   const card=pg.locator('.home .coming:visible')
-   const inspect=async(width,height,n)=>{
-    await pg.setViewportSize({width,height})
-    await card.getByText(/Buy BTC spread/).first().waitFor({state:'attached',timeout:30000})
-    await card.getByText(/filled unknown/).first().waitFor({state:'attached',timeout:30000})
-    await kit.wait(700)
-    if(width===1710||width===390||width===1440&&height===900)await card.screenshot({path:kit.here.out+'/upcoming-'+width+'-'+n+'.png',timeout:12000})
-    const shown=size==='phone'?await card.locator('button:visible').filter({hasText:/BTC (TWAP|spread)/}).count():await checkUpcoming(pg,n)
-    const state=await card.evaluate(el=>{
-      const list=el.querySelector('.list')||el
-      const rows=[...list.querySelectorAll('button')].filter(r=>r.textContent.match(/BTC (TWAP|spread)/)&&getComputedStyle(r).visibility==='visible')
-      const bounds=list.getBoundingClientRect()
-      const b=rows.map(r=>r.getBoundingClientRect())
-      if(b.some((r,i)=>r.bottom>bounds.bottom+1||r.top<bounds.top-1||i>0&&r.top<b[i-1].bottom-1))throw Error("Row crosses edge or overlaps")
-      return {rowHeights:b.map(r=>Math.round(r.height)),height:Math.round(bounds.height),title:el.querySelector('.title')?.textContent,trigger:rows.some(r=>r.textContent.includes('45,000'))}
-    })
-    print({size,width,n,shown,...state})
-    if(shown!==state.rowHeights.length||shown===0||shown===n&&!state.trigger||size==='phone'&&shown!==5)throw Error('A schedule is missing')
-
-   }
-   if(size==='phone')await inspect(390,844,5)
-   else{
-    for(const [w,h] of [[1440,900],[1710,980],[5120,1440],[1440,820]])await inspect(w,h,5)
-    await pg.keyboard.press('Control+k')
-    await pg.getByRole('combobox').filter({visible:true}).last().fill('my orders')
-    await pg.getByText('5 orders open',{exact:true}).filter({visible:true}).first().waitFor({timeout:25000})
-    print({size,search:5})
-    await pg.keyboard.press('Escape')
-    state.extra=11
-    await pg.goto(origin+'/home')
-    for(const [w,h] of [[1440,900],[1710,980],[5120,1440],[1440,900]])await inspect(w,h,15)
-   }
-   if(size==='laptop')await pg.keyboard.press('Control+k')
-   const input=pg.getByRole('combobox').filter({visible:true}).last()
-   await input.fill('my orders')
-   const expected=size==='phone'?5:15
-   await pg.getByText(expected+' orders open',{exact:true}).filter({visible:true}).first().waitFor({timeout:25000})
-   print({size,search:expected})
-   if(state.writes)throw Error('Unexpected venue write')
-  }finally{await pg.close()}
+await kit.price('BTC',50000)
+await page.addInitScript(()=>{
+ const draw=CanvasRenderingContext2D.prototype.fillText
+ window.seenTags=[]
+ CanvasRenderingContext2D.prototype.fillText=function(txt,...args){
+   if(/^(↑ |↓ )?(Take|TP|Trig)/.test(txt))window.seenTags.push(txt)
+   return draw.call(this,txt,...args)
  }
-}finally{
- await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href)
- await page.locator('.spreadLine').first().waitFor({timeout:30000})
- await kit.wait(1200)
- await t.close('BTC')
+})
+const sizes=[{width:1440,height:900},{width:1710,height:980}]
+async function resize(v){
+ await page.setViewportSize(v)
+ await page.waitForTimeout(750)
+}
+const click=async text=>page.getByText(text,{exact:true}).filter({visible:true}).first().click({timeout:4000})
+const desk=()=>t.go('/trade/futures?symbol=BTC-PERP')
+await desk()
+const form=page.getByRole('form',{name:'Order for BTC-PERP'})
+await form.getByText('stop entry',{exact:true}).click({timeout:4000})
+await form.getByRole('textbox',{name:'Trigger price'}).fill('50250')
+await form.locator('[data-label="Size"] input').first().fill('600',{timeout:4000})
+for(const v of sizes){
+ await resize(v)
+ await t.snap('trigger-'+v.width)
+ print(['trigger',v.width,await page.evaluate(()=>[...new Set(window.seenTags.splice(0))])])
+}
+await form.getByText('market',{exact:true}).click()
+await t.long('BTC',600,{stop:false,target:50500})
+await page.waitForTimeout(850)
+print(await t.book())
+for (const v of sizes){
+ await resize(v)
+ await t.snap('tp-'+v.width)
+ print(['tp',v.width,await page.evaluate(()=>[...new Set(window.seenTags.splice(0))])])
+}
+const minus=form.getByRole('button',{name:'− Take profit',exact:true})
+if(await minus.isVisible())await minus.click()
+await t.long('BTC',600,{stop:false,target:50750})
+print(await t.book())
+for (const v of sizes){
+ await resize(v)
+ const summary=await page.locator('tr[data-market="BTC-PERP"]').filter({visible:true}).allInnerTexts()
+ print(['positions',v.width,summary])
+ await t.snap('split-'+v.width)
+}
+await kit.clock(new Date(Date.now()+420000).toISOString())
+await kit.price('BTC',50200)
+await page.waitForTimeout(900)
+await t.close('BTC')
+await t.long('BTC',600,{stop:false})
+await kit.clock(new Date(Date.now()+420000).toISOString())
+await kit.price('BTC',49900)
+await page.waitForTimeout(950)
+await t.close('BTC')
+print(await t.book())
+await click('History')
+await click('Results')
+const row=page.locator('.resultsSums .pair').filter({hasText:'Avg. hold'})
+await row.waitFor({timeout:5000})
+for (const v of sizes){
+ await resize(v)
+ await t.snap('results-'+v.width)
+ const dims=await row.evaluate(el=>{
+ const [name,value]=[...el.children].map(e=>e.getBoundingClientRect())
+ return {txt:el.innerText, gap:value.left-name.right,vertical:value.top-name.bottom,over:el.scrollWidth-el.clientWidth}
+ })
+ print(['results',v.width,dims])
+ if((dims.gap<7 && dims.vertical<0)||dims.over>0)throw Error('Overlapping Results labels')
 }

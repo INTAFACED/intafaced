@@ -154,6 +154,8 @@ export const teller = (wallets = new Set()) => {
     },
   };
 };
+/** The real MetaMask in a browser of its own (metamask.mjs). */
+export const metamask = async () => (await import('./metamask.mjs')).metamask();
 /** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
 export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
 export const why = (e) =>
@@ -294,7 +296,7 @@ function newestCode(email, purpose) {
   const mine = lines.filter((line) => line.includes(`purpose=${purpose} `) && line.includes(` email=${email} `));
   return /\bcode=(\d{6})\b/.exec(mine.at(-1) ?? '')?.[1] ?? null;
 }
-async function mailedCode(email, purpose, before = null) {
+export async function mailedCode(email, purpose, before = null) {
   for (const end = Date.now() + LONG; Date.now() < end; await wait(250)) {
     const code = newestCode(email, purpose);
     if (code && code !== before) return code;
