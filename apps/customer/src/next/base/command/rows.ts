@@ -1157,8 +1157,9 @@ export function find(s: Seen, words: string): readonly Group[] {
   const found = findAll(s, words),
     id = manualTitled(words),
     page = id === null ? undefined : s.places().find((p) => p.id === id);
-  // The whole title of a page opens it: "What is your money doing?" is no question about a result. What does something by that very name stays first.
-  return !page || found.some((g) => g.rows.some((r) => r.id !== `place:${id}` && wholly(r.title) === wholly(words)))
+  // The whole title of a page opens it: "What is your money doing?" is no question about a result. A room of that very name stays first. A line is called what was typed, and names nothing.
+  return !page ||
+    found.some((g) => g.rows.some((r) => r.thing.is === 'place' && r.id !== `place:${id}` && wholly(r.title) === wholly(words)))
     ? found
     : namedFirst(s, page, TITLES.help, found);
 }
