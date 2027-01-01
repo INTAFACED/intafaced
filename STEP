@@ -1,11 +1,12 @@
 globalThis.fing = async (pg, pts, { rest = 0, step = 16, up = true } = {}) => { const c = await pg.context().newCDPSession(pg); const P=(x,y)=>[{x,y}]; await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:P(...pts[0])}); if (rest) await kit.wait(rest); for (let i=1;i<pts.length;i++){ const [a,b]=[pts[i-1],pts[i]]; for(let k=1;k<=8;k++){ await c.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:P(a[0]+(b[0]-a[0])*k/8,a[1]+(b[1]-a[1])*k/8)}); await kit.wait(step);} } if (up) await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); return c; };
-t = await home('laptop'); await t.long('BTC', 3000, { stop: 58500, target: 61500 });
 t = await home('phone'); const pg = t.page; const B=(n)=>pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last(); await pg.goto('/coin/BTC'); await t.settle(); await kit.wait(1500);
-await pg.setViewportSize({width:844,height:390}); await kit.wait(2500);
-await B('Draw').tap(); await kit.wait(1500); await B('Line').tap(); await kit.wait(300);
+await B('Candles').tap(); await kit.wait(1500); await t.snap('b-1-small'); await pg.getByRole('button',{name:'Make the chart large'}).tap(); await kit.wait(1500); await B('Draw').tap(); await kit.wait(900);
+await t.snap('b-2-large');
 const r = await pg.locator('.study').boundingBox(); const E=async(c)=>c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-let c = await fing(pg, [[r.x+60,r.y+260],[r.x+380,r.y+70]], {up:false}); await kit.wait(300); await t.snap('a-1-pull'); await E(c); await kit.wait(500); await t.snap('a-2-drawn');
-await B('sky').tap(); await kit.wait(200); await B('Done').tap(); await kit.wait(200);
-await B('Fibonacci').tap(); c = await fing(pg, [[r.x+450,r.y+60],[r.x+620,r.y+170]]); await kit.wait(400); await B('Done').tap(); await kit.wait(200);
-await B('Level').tap(); c = await fing(pg, [[r.x+300,r.y+200]], {rest:400, up:false}); await t.snap('a-3-level'); await E(c); await kit.wait(400); await B('Words').tap(); await kit.wait(300); await pg.getByRole('textbox',{name:'Words on the chart'}).fill('My level'); await t.snap('a-4-words'); await pg.keyboard.press('Enter'); await kit.wait(400); await t.snap('a-5-named');
-await B('Done').tap(); await kit.wait(300); await B('Done').tap(); await kit.wait(300); await t.snap('a-6-all');
+await B('Done').tap(); await kit.wait(300);
+// take profit by its price
+const lab = await t.page.evaluate(()=>1);
+let c = await fing(pg, [[r.x+r.width-30,r.y+62],[r.x+r.width-34,r.y+110]], {up:false}); await kit.wait(400); await t.snap('b-3-target'); await E(c); await kit.wait(2500); await t.snap('b-4-review');
+const allow = pg.getByRole('button',{name:/^Allow/}).last(); if (await kit.vis(allow)) { await allow.tap(); await kit.wait(6000); await t.snap('b-5-allowed'); }
+const h = pg.getByRole('button',{name:/^Hold to/}).last(); if (await kit.vis(h)) { await h.click({delay:1400}); await kit.wait(4500); await t.snap('b-6-done'); } print(await t.book());
+t = await home('laptop'); await t.page.goto('/trade/futures'); await t.settle(); await kit.wait(4000); await t.snap('b-7-desk');
