@@ -1,4 +1,2 @@
-await page.getByRole('button',{name:'Stop loss 25% away'}).last().click()
-await page.waitForTimeout(6000)
-await t.snap('07-stop')
-return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(300,2200)
+const p = await kit.pressable(page)
+return JSON.stringify(p).slice(0,2500)
