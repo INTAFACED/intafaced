@@ -1,9 +1,9 @@
-import { priceStepOf } from '@intafaced/contracts/venue-price';
 import type { Payload } from '@intafaced/events';
 import { abs, add, compare, div, formatAmount, isNegative, isZero, max, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   isTestVenue,
   orderOriginOf,
+  priceStepOf,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,

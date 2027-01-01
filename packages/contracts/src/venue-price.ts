@@ -64,19 +64,3 @@ export function movedLimitPrice(
   const moved = at(l) + at(t) - at(f);
   return moved <= 0n ? '0' : venueBound(side, { moved: format(moved, places), reference: to, tick });
 }
-
-export const isPrice = (raw: string): boolean => DECIMAL.test(raw.trim()) && /[1-9]/.test(raw.trim());
-
-export function stepAt(tick: string, significantFigures: number | null | undefined, price: string | null): string | null {
-  if (!significantFigures) return tick;
-  if (price === null || !isPrice(price) || !isPrice(tick)) return null;
-  const { digits, places } = parse(price.trim(), 'price');
-  const fine = significantFigures - (digits.toString().length - places);
-  const capped = fine <= 0 ? '1' : format(1n, fine);
-  return compareDecimal(capped, tick.trim()) > 0 ? capped : tick;
-}
-
-/** The step of this market's prices there. The app draws a price by it, and a message on the phone says one by it. External: Hyperliquid refuses a fractional price past its significant figures. */
-export function priceStepOf(market: { tickSize: string; priceSignificantFigures?: number | null }, price: string | null): string {
-  return stepAt(market.tickSize, market.priceSignificantFigures, price?.trim() ? price : null) ?? market.tickSize;
-}

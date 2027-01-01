@@ -1,1 +1,1 @@
-export { isPrice, priceStepOf, stepAt } from '@intafaced/contracts/venue-price';
+export { isPrice, priceStepOf, stepAt } from '@intafaced/venue-contracts';
