@@ -27,7 +27,10 @@ export interface Way extends Between {
   readonly there?: true;
   /** No list tells it yet: this browser sent it. */
   readonly unsaid?: true;
-  /** What the wallet's own lists say of it, where it goes there. They are read apart from the wallet, and can be behind it. */
+  /**
+   * What the wallet's own lists say of it, where it goes there. They are read apart from the wallet, and can be behind it. A protected account says it
+   * together with what lies in it.
+   */
   readonly arrival?: Arrival;
   /** For one that leaves the wallet and that only this browser tells: up to which block the wallet's list is whole, which doesn't have it yet. */
   readonly departs?: Pick<Arrival, 'whole'>;
@@ -161,12 +164,15 @@ function heardAt(one: Known, block: number): void {
   if (one.landedBy !== null && one.landedBy <= one.before) one.landedBy = null;
 }
 
-/** By the block its wallet's list has it in: whether the wallet was read with it or before it. Null: these can't tell. */
+const blockOf = ({ block, read }: Pick<Lying, 'block' | 'read'>): number | undefined => block ?? read?.block;
+
+/** By the block that the list of its new place has it in: whether that place was read with it or before it. Null: these can't tell. */
 function byList({ arrival, asset }: Way, places: readonly Lying[]): 'here' | 'flies' | null {
   const came = arrival?.came;
-  const wallet = came && places.find(({ id }) => id === came.id);
-  if (!came || !wallet?.coins || wallet.block === undefined || wallet.unread?.includes(asset)) return null;
-  return wallet.block >= came.block ? 'here' : 'flies';
+  const place = came && places.find(({ id }) => id === came.id);
+  const block = place && blockOf(place);
+  if (!came || !place?.coins || block === undefined || place.unread?.includes(asset)) return null;
+  return block >= came.block ? 'here' : 'flies';
 }
 
 /**
@@ -246,14 +252,14 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
   const firstAt = (id: string) => firsts.get(id)?.at;
 
   /**
-   * Whether the wallet can have had it when this page first read it: no list has it, and none is whole up to that block. From then on the wallet is seen to
+   * Whether its new place can have had it when this page first read it: no list has it, and none is whole up to that block. From then on it is seen to
    * rise. `unknown`: nobody can read such a list, and enough of that coin lay there.
    */
-  function byFirst({ way: { arrival, asset, amount } }: Known, places: readonly Lying[]): 'unsure' | 'unknown' | null {
+  function byFirst({ way: { arrival, asset, amount, to } }: Known, places: readonly Lying[]): 'unsure' | 'unknown' | null {
     if (!arrival || arrival.came) return null;
     let says: 'unknown' | null = null;
     for (const { id, where } of places) {
-      const first = where === 'wallet' && id in arrival.whole ? firsts.get(id) : undefined;
+      const first = where === to && id in arrival.whole ? firsts.get(id) : undefined;
       if (!first) continue;
       const whole = arrival.whole[id];
       if (whole === undefined || (whole !== null && first.block !== undefined && whole < first.block)) return 'unsure';
@@ -266,7 +272,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
   function look(places: readonly Lying[], now: number): void {
     for (const { id, where, coins, block, read, at, unread = [] } of places) {
       if (coins === null) continue;
-      if (!firsts.has(id)) firsts.set(id, { at, block, coins });
+      if (!firsts.has(id)) firsts.set(id, { at, block: block ?? read?.block, coins });
       const [was, is] = [lay.get(id), new Map<string, Scaled>()];
       for (const { asset, amount } of coins) is.set(asset, add(is.get(asset) ?? ZERO, dec(amount) ?? ZERO));
       for (const asset of unread) if (!is.has(asset) && was?.has(asset)) is.set(asset, was.get(asset)!);

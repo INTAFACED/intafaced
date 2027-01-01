@@ -28,7 +28,15 @@ import { createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
 import { inSavings, waysOfSavings, type InSavings } from './savings';
-import { askProtected, type InProtected, inProtected, outOfProtected, protectedMoves, protectedReads } from './protected';
+import {
+  askProtected,
+  type InProtected,
+  inProtected,
+  landedInProtected,
+  outOfProtected,
+  protectedMoves,
+  protectedReads,
+} from './protected';
 import { askWallet, credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
@@ -228,6 +236,7 @@ function between(get: Get): Answer<readonly Way[]> {
         (one.status === 'pending' || (one.status === 'done' && Date.now() - (arrivedAt(one) ?? Date.parse(one.askedAt)) < UNSEEN_MS)),
     );
     const landedThere = slow ? landedIn(get, going) : null;
+    const inside = going.some((one) => isProtected(one.destination)) ? landedInProtected(get, going) : null;
     const [landed, credited] = [nameOf(landing, (one) => one.depositRef), nameOf(filled, (one) => one.key)];
     const told = account.withdrawals(get);
     const heardAt = has(told) ? Math.min(told.at, has(filling) ? filling.at : told.at) : undefined;
@@ -367,10 +376,12 @@ function between(get: Get): Answer<readonly Way[]> {
         const [asked, credit] = [dec(one.amount) ?? ZERO, to === 'spending' ? seen(one.txHash) : undefined];
         // Spending has seen it, and it is the same money: it stands there once more in its own list
         if (credit) paidOut.add(credit);
+        const reached = (to === 'protected' ? inside : landedThere)?.cameAt.get(one.nonce);
+        const arrival = to === 'protected' ? inside?.arrivals.get(one.nonce) : undefined;
         const flies =
-          (one.status === 'pending' && !landedThere?.cameAt.has(one.nonce)) ||
+          (one.status === 'pending' && reached === undefined) ||
           (to === 'spending' && (credit ? credit.status === 'pending' : unseen(one)));
-        const came = to === 'wallet' ? (landedThere?.cameAt.get(one.nonce) ?? arrivedAt(one)) : undefined;
+        const came = to === 'spending' ? undefined : (reached ?? arrivedAt(one));
         const lands = sub(asked, one.networkFee.known ? (dec(one.networkFee.value) ?? ZERO) : ZERO);
         return [
           {
@@ -385,6 +396,7 @@ function between(get: Get): Answer<readonly Way[]> {
             ...(came === undefined ? {} : { cameAt: came }),
             ...(heardAt === undefined ? {} : { heardAt }),
             ...(to === 'wallet' && landedThere ? { arrival: landedThere.arrivalOf(one.nonce, coinName(one.asset)) } : {}),
+            ...(arrival ? { arrival } : {}),
           },
         ];
       }),
