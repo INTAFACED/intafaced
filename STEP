@@ -1,4 +1,0 @@
-const got = []; const on = async (r) => { if (/bankPay/.test(r.url())) got.push(r.status() + ' ' + r.url().slice(-120) + ' ' + (await r.text().catch(() => '?')).slice(0, 400)); };
-page.on('response', on);
-await page.goto(new URL('/my/till', page.url()).href); await kit.wait(6000); print('TILL', got.join('\n'));
-got.length = 0; await page.goto(new URL('/my/pay/shop', page.url()).href); await kit.wait(6000); print('SHOP', got.join('\n'), (await words(page)).slice(0, 500)); page.off('response', on);
