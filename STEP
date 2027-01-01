@@ -1,13 +1,23 @@
-const ph = await home('phone');
-const p = ph.page;
-await p.goto(new URL('/my/pay', page.url()).href);
-await p.waitForTimeout(9000);
-await p.evaluate(() => {
-  window.__seen = []; const t0 = performance.now(); let was = '';
-  const look = () => { const now = document.querySelector('.py-can')?.innerText.replace(/\n+/g, ' ') ?? 'none'; if (now !== was) window.__seen.push(Math.round((performance.now() - t0) / 100) / 10 + 's ' + (was = now)); };
-  look(); new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+await t.long('BTC', 1000);
+const h = await t.holdBack('fills', { fail: 503 });
+const t0 = Date.now();
+page.on('response', async (r) => {
+  const a = new URL(r.url());
+  const names = a.pathname.endsWith('/together') ? a.searchParams.getAll('ask') : [a.pathname];
+  if (!names.some((n) => /fee-tier|markets(\?|$)/.test(n))) return;
+  let n = '';
+  try { const j = await r.json(); n = JSON.stringify((j.answers ?? [j]).map((x, i) => /fee-tier/.test(names[i]) ? JSON.stringify(x).slice(0, 300) : x === null ? null : 'ok')); } catch {}
+  print((Date.now() - t0) + ' ms ' + r.status() + ' ' + names.filter((x) => /fee-tier|markets/.test(x)).map((x) => x.split('?')[0]).join(',') + ' ' + n.slice(0, 500));
 });
-await p.context().setOffline(true);
-await p.waitForTimeout(100000);
-print((await p.evaluate(() => window.__seen)).join('\n'));
-await p.context().setOffline(false);
+await page.goto(new URL('/', page.url()).href);
+let last = '';
+const look = async () => {
+  const text = await page.evaluate(() => document.body.innerText);
+  const hit = text.split('\n').filter((l) => /a market I know|stop loss stays|can’t tell|You can go|couldn’t read|haven’t seen|leave it alone|Not yet|Before you leave/i.test(l)).join(' | ');
+  if (hit !== last) { last = hit; print((Date.now() - t0) + ' ms LINE: ' + hit); }
+};
+for (let i = 0; i < 100; i++) { await look(); await page.waitForTimeout(200); }
+await t.both('/', 'fills-before');
+if (h) print(await h.letGo());
+for (let i = 0; i < 125; i++) { await look(); await page.waitForTimeout(200); }
+await t.both('/', 'fills-after');
