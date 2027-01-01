@@ -1,5 +1,4 @@
-await page.waitForTimeout(2000); await t.snap('payday2');
-const txt = (await page.locator('body').innerText()).replace(/\n+/g, ' / ');
-const i = txt.search(/Set aside a bill/); print('at', i, '|', txt.slice(Math.max(0, i - 900), i + 500));
-if (i >= 0) { await page.getByText('Set aside a bill').first().click(); await page.waitForTimeout(6000); await t.snap('aside');
- const t2 = (await page.locator('body').innerText()).replace(/\n+/g, ' / '); const j = t2.indexOf('Set aside a bill'); print('open |', t2.slice(j, j + 900)); }
+const d = page;
+await d.getByLabel('Bill name').fill('Rent'); await d.getByLabel('Bill in dollars').fill('4800'); await d.getByLabel('Due date (UTC)').fill('2027-01-20'); await page.waitForTimeout(3500);
+const t2 = (await page.locator('body').innerText()).replace(/\n+/g, ' / '); const j = t2.indexOf('Set aside a bill'); print('filled |', t2.slice(j, j + 500));
+print('review disabled', await page.getByRole('button', { name: 'Review bill' }).isDisabled()); await t.snap('filled');
