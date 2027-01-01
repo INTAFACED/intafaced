@@ -1,4 +1,7 @@
-await t.tap('Trade Bitcoin');
+print('risk', await t.type('Risk', '100'));
+await kit.wait(1200);
+print(t.snap('15-risk-keys'), await t.names(), JSON.stringify(await t.state()));
+const r = await t.see('Review'); print('Review', JSON.stringify(r.at), r.free, r.under, r.off);
+await t.tap('Review');
 await kit.wait(2500);
-print(t.snap('14-ticket'), await t.names(), (await t.text()).slice(-900));
-print(JSON.stringify(await t.state()));
+print(t.snap('16-review'), await t.names(), (await t.text()).slice(-700));
