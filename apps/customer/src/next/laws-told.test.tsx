@@ -2433,7 +2433,7 @@ Alert not sure if saved: ETH → 3,400.0 | 8.7%
 All it costs, fees included → $0.19 | $0.06 | $0.12 | $0.15 | $0.91 | $0.07 | $0.59 | $3.77 | $0.25 | $1.06 | $0.24 | $2.30 | $0.01 | $0.05
 Ask # # BTC @ phone pro → 50,254, 120 | 50,253, 90 | 50,252, 60 | 50,251, 30
 Ask #, # ETH @ phone pro → 3,127.8 120 | 3,127.7 90 | 3,127.6 60 | 3,127.5 30
-At stop loss, after fees @ phone pro → −$11.87 | −$342.17 | −$10.41 | −$13.06 | −$15.43 | −$15.45 | −$17.99
+At stop loss, after fees @ phone pro → −$11.87 | −$342.17 | −$10.41 | −$10.56 | −$15.43 | −$15.45 | −$17.99
 At take profit @ phone pro → +$490.32 | +$499.59
 Available after @ phone pro → $6,830.60 | $6,831.50 | $7,011.11
 BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250 | 300 | 180
@@ -5125,7 +5125,7 @@ If everything goes to zero, you lose # → $4,471.34
 If it fires, your SOL makes @ glass exit → +$50.01
 If it fires, your SOL makes @ phone exit → +$50.01
 Est. PnL at take profit → +$116.40
-If the stop loss fires, # → −2.0% | +1.9% | −$22.53
+If the stop loss fires, # → −2.0% | +1.9% | −$18.04
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
 If your buy of # SOL at # fills → 2.35 141.70 | −$27.50 | −$48.74
@@ -5776,7 +5776,7 @@ At or above, a price: # → 152.71
 At or below @ glass order → 2.4%
 At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
 At or below, a price: # @ phone swap → 149.69
-At stop loss, after fees @ phone pro → −$11.10
+At stop loss, after fees @ phone pro → −$8.98
 Available after @ phone pro → $3,831.45
 BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
 ETH @ phone pro → 3,127.8 | 120 | 3,127.7 | 90 | 3,127.6 | 60 | 3,127.5 | 30 | 3,127.4
@@ -6482,7 +6482,7 @@ At or above @ phone swap → +1.0% | +1% | +2% | +3% | +5%
 At or above, a price: # → 152.71
 At or below @ phone swap → −1.0% | −1% | −2% | −3% | −5%
 At or below, a price: # @ phone swap → 149.69
-At stop loss, after fees @ phone pro → −$0.31 | −$0.32
+At stop loss, after fees @ phone pro → −$0.25 | −$0.26
 At take profit, # → −4.5% | +$39.31
 Available after @ phone pro → −$11.57 | −$11.90
 BTC @ phone pro → 50,254 | 120 | 50,253 | 90 | 50,252 | 60 | 50,251 | 30 | 50,250
@@ -6593,7 +6593,7 @@ If Solana falls #, nothing changes for you → 14% | 20%
 If Solana rises #, nothing changes for you → 20%
 If everything falls #, you make # → 10% $0.00 | 25% $0.00
 If everything goes to zero, you make # → $0.00
-If the stop loss fires, # → −0.2% | −$3.80 | +1.9% | −$22.53 | +2.6% | −$39.56
+If the stop loss fires, # → −0.2% | −$1.31 | +1.9% | −$18.04 | +2.6% | −$39.56
 If the stop loss only fills at # → 2,979.9 | −$37.10 | 2,772.0 | −$61.74
 If you get in at # → 3,127.5 | −$26.92
 In the last ~ → $0.00
