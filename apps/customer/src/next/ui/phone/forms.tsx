@@ -1578,6 +1578,7 @@ export function ExitForm({
       offered: trails && stops && !!p && !p.coin,
       side: p?.side,
       stop: p?.stop,
+      stands: exitChange(p, 'stop', null).part ? null : p?.stop?.trigger,
       mark,
       step: (x) => m?.priceStep(x) ?? '1',
       pulled: first,
