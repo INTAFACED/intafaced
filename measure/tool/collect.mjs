@@ -43,9 +43,10 @@ async function waitRestBudget(w) {
     while (restSpent.length > 0 && now - restSpent[0].at >= 61_000) restSpent.shift();
     const used = restSpent.reduce((s, e) => s + e.w, 0);
     if (used + w <= MAX_REST_WEIGHT_PER_MIN) {
-      restSpent.push({ at: now, w });
+      const mine = { at: now, w };
+      restSpent.push(mine);
       totalRestWeight += w;
-      return;
+      return mine;
     }
     const wait = Math.max(100, 61_000 - (now - restSpent[0].at) + 100);
     await sleep(Math.min(wait, 2000));
@@ -89,7 +90,8 @@ function baseWeightOf(type) {
 async function restInfo(body, retries = 2) {
   const type = String(body.type);
   const bw = baseWeightOf(type);
-  await waitRestBudget(bw + (PER_ITEM_TYPES.has(type) ? 100 : 0));
+  // Kept free for the longest answer until it is there. Then it counts what the exchange counts: one more for every twenty rows.
+  const mine = await waitRestBudget(bw + (PER_ITEM_TYPES.has(type) ? 100 : 0));
   try {
     const res = await fetch(INFO_URL, {
       method: 'POST',
@@ -110,6 +112,10 @@ async function restInfo(body, retries = 2) {
     }
     if (!res.ok) return { __error: `http_${res.status}` };
     const data = await res.json();
+    if (PER_ITEM_TYPES.has(type) && Array.isArray(data)) {
+      totalRestWeight += bw + Math.ceil(data.length / 20) - mine.w;
+      mine.w = bw + Math.ceil(data.length / 20);
+    }
     return data;
   } catch (err) {
     if (retries > 0) {
