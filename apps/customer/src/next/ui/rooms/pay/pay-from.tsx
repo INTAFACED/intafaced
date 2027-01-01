@@ -35,18 +35,18 @@ export function PayFrom({
   is,
   set,
   off,
-  wallet,
-  spending,
+  own,
+  bank,
 }: {
   is: From;
   set(from: From): void;
   off: boolean;
-  wallet: Dec | null | undefined;
-  spending: Dec | null | undefined;
+  own: Dec | null | undefined;
+  bank: Dec | null | undefined;
 }): JSX.Element {
   const ways = [
-    ['wallet', 'Your wallet', wallet],
-    ['spending', 'Spending', spending],
+    ['wallet', 'Your wallet', own],
+    ['spending', 'Spending', bank],
   ] as const;
   return (
     <div className="py-from" role="radiogroup" aria-label="Pay from">

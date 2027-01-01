@@ -454,7 +454,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           ) : null}
         </dl>
       ) : null}
-      {partner ? <PayFrom is={from} set={choose} off={!!busy} wallet={own.has} spending={has} /> : null}
+      {partner ? <PayFrom is={from} set={choose} off={!!busy} own={own.has} bank={has} /> : null}
       {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
       {preview ? <Terms {...preview} /> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}

@@ -2,7 +2,6 @@
 //! journal survives a crash between a money move and saving its receipt.
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavailable, with};
 mod wallet;
-pub(super) use wallet::take as from_wallet;
 use crate::automations::dated::{self, Decision};
 use crate::{
     automations::bill_wait,
@@ -17,6 +16,7 @@ use crate::{
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
+pub(super) use wallet::take as from_wallet;
 /// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. The first payment follows
 /// this rule even on a repeating plan. Later occurrences have the bill allowance.
 pub(crate) fn goes_now() -> String {

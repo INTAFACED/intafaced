@@ -177,7 +177,7 @@ impl Book {
                     }
                     waits.back.push((refund, cents, "to_sign"));
                 }
-                assert_eq!(waits.back[n].1, cents, "the same number for another amount");
+                assert_eq!(waits.back.get(n).unwrap().1, cents, "the same number for another amount");
                 (200, self.refund_to_sign(&id, n))
             }
             "/refund-signed" => {
