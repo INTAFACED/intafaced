@@ -1,13 +1,25 @@
 const p = await home('phone'), pg = p.page;
 await p.go('/money'); await pg.waitForTimeout(1500);
-await pg.getByRole('button',{name:/Get paid/}).locator('visible=true').first().click(); await pg.waitForTimeout(3000);
-const box = pg.getByRole('textbox',{name:'Product and price'}).locator('visible=true').first();
-const out = [];
-for (const [i,line] of ['Trading group fifty a month','2 a week coaching 50','Trading group monthly'].entries()) {
-  await box.fill(line); await pg.waitForTimeout(1500);
-  await pg.getByText('What customers see').locator('visible=true').first().scrollIntoViewIfNeeded().catch(()=>{});
-  await p.snap('preview-'+i);
-  const txt = await pg.locator('body').innerText();
-  out.push(line + ' => ' + (txt.split('What customers see')[1] ?? txt.slice(-500)).replace(/\n+/g,' | ').slice(0,200));
+await pg.getByRole('button',{name:'Pay',exact:true}).locator('visible=true').first().click().catch(()=>{}); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:'To an address'}).locator('visible=true').first().click().catch(()=>{}); await pg.waitForTimeout(800);
+await pg.getByRole('textbox',{name:'To',exact:true}).locator('visible=true').first().fill('0x4444444444444444444444444444444444444444');
+await pg.getByRole('textbox',{name:/Amount \$|They get \$/}).locator('visible=true').first().fill('20'); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:/^Review/}).locator('visible=true').first().click(); await pg.waitForTimeout(5000);
+for (const box of await pg.getByRole('textbox').locator('visible=true').all()) {
+  const n = await box.evaluate(e => (e.closest('label')?.innerText || e.getAttribute('aria-label') || '') );
+  if (/last four/i.test(n)) await box.fill('4444');
 }
-return out.join('\n\n');
+for (const c of await pg.getByRole('checkbox').locator('visible=true').all()) await c.check().catch(()=>{});
+for (const re of [/This address is a contract/, /I am not located/]) { const b = pg.getByRole('checkbox',{name:re}); if (await b.count()) await b.first().check().catch(()=>{}); }
+const posts=[];
+await pg.route('**/*', r => { if (r.request().method()==='POST') { posts.push(new URL(r.request().url()).pathname); return r.abort(); } return r.fallback(); });
+const btn = pg.getByRole('button',{name:/^Hold to send/}).locator('visible=true').first();
+await btn.scrollIntoViewIfNeeded(); await p.snap('pay-review');
+const off = await btn.isDisabled();
+const b = await btn.boundingBox(); await pg.mouse.move(b.x+b.width/2,b.y+b.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up();
+await pg.waitForTimeout(20000);
+await p.snap('pay-noanswer');
+const txt = await pg.locator('body').innerText();
+await pg.unroute('**/*');
+const again = pg.getByRole('button',{name:/Hold|Try|again|Send|Check/}).locator('visible=true');
+return 'wasOff ' + off + ' posts ' + JSON.stringify(posts) + '\nbuttons ' + JSON.stringify(await again.evaluateAll(e=>e.map(x=>x.innerText+(x.disabled?' (off)':'')))) + '\n' + txt.slice(-900);
