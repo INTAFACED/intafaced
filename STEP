@@ -1,7 +1,4 @@
 const q = globalThis.t4, p = q.page;
-await p.getByRole('button', { name: /^Bitcoin BTC/ }).click();
-await p.waitForTimeout(2000);
-await p.getByRole('textbox', { name: /You pay|\$|Amount/ }).first().fill('800').catch(()=>{});
-await p.waitForTimeout(1500);
-await q.snap('37-phone-buy2');
-return (await kit.pressable(p)).slice(-700);
+await p.getByRole('button', { name: 'Allow trading' }).click(); await p.waitForTimeout(8000);
+await q.snap('38-phone-allowed');
+return (await kit.pressable(p)).slice(-500);
