@@ -186,9 +186,10 @@ export class GetPaid implements Part {
   }
   /**
    * That it never went can only be our own fault, by the network alone: no block ever held it, and it was never tried, or they had the money while it could
-   * be taken. Whoever was short all that time has missed it, whatever the service calls it.
+   * be taken. Whoever was short all that time has missed it, whatever the service calls it. A block that the network took back holds nothing any more.
    */
-  private isOurs = (deal: Deal): boolean => !this.book.everPaid(deal) && (!this.handed.has(deal) || this.hadIt(deal));
+  private isOurs = (deal: Deal): boolean =>
+    !this.book.moved(deal).some(({ final }) => final) && (!this.handed.has(deal) || this.hadIt(deal));
   /** Whether the token has put its number out of use, on whichever branch. */
   private isCancelled = (deal: Deal): boolean => this.book.everUsed(deal) && !this.book.everPaid(deal);
 
@@ -690,6 +691,7 @@ export class GetPaid implements Part {
       const isTrial = free > 7_200n;
       // Right after some days went by at once a service can count from before them or from after them, and nobody can tell which of the two it did.
       if (isTrial !== deal.validAfter + 1n - signedAt > 7_200n) continue;
+      if (this.isFromBefore(deal.validAfter + 1n - BigInt(o.freeDays) * DAY, signedAt)) continue;
       const other = had.get(b.who);
       if (deal.yes && isTrial) {
         this.book.must('1 once', other === undefined, () => `${name} has free days, and they had them with ${other} already`);
@@ -701,6 +703,15 @@ export class GetPaid implements Part {
         this.book.must('2 as signed', this.mayHaveHad(o, b), () => `${name} pays at once, and never had its ${o.freeDays} free days`);
     }
   }
+  /**
+   * Days went by at once, and a service whose rounds failed since still had the time from before them. So what was signed within two minutes after that may
+   * count from there, and from nowhere else.
+   */
+  private isFromBefore = (from: bigint, signedAt: bigint): boolean =>
+    this.town.world.jumps.some((gap) => {
+      const [since, off] = [Number(signedAt) - gap.to, Number(from) - gap.from];
+      return since >= 0 && since < 120 && off > -60 && off < 660;
+    });
   /** Of whoever ever signed for it before, in whatever way that ended, nobody asks for a reason. */
   private mayHaveHad = (o: Offer, b: Buy): boolean =>
     this.buys.some(
