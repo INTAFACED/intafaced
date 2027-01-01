@@ -99,10 +99,10 @@ function oneAddress({ env, own }) {
   (own['svc-identity'] ??= {}).IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX = '10000';
 }
 
-/** Everything above as one day, with the people, the crash and the same questions at its end: SEED, PEOPLE and MINUTES say which day. */
+/** Everything above as one day, with the people, the crash and the same questions at its end: WHICH_DAY, PEOPLE and MINUTES say which. */
 async function whole() {
   const { day, daySettings, seedOf } = await import('./day.mjs');
-  const seed = seedOf(process.env.SEED);
+  const seed = seedOf(process.env.WHICH_DAY);
   const people = Number(process.env.PEOPLE || 100);
   const minutes = Number(process.env.MINUTES || 30);
   note(`seed ${seed}: ${people} people come within ${minutes} minutes`);

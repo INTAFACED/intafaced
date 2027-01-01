@@ -65,7 +65,7 @@ jobs:
         run: node tooling/launch/rehearse.mjs ${{ matrix.part }}
         env:
           PEOPLE: ${{ inputs.people }}
-          SEED: ${{ inputs.seed }}
+          WHICH_DAY: ${{ inputs.seed }}
           MINUTES: ${{ inputs.minutes }}
       - name: Keep the report
         if: always()

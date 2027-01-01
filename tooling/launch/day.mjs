@@ -1,7 +1,7 @@
 // The whole launch day on one machine: a hundred people come through a leader's link and trade, the market crashes as it did on 10 October 2025, in
 // the middle of it svc-trade dies and then the whole machine, which comes back from the copy outside; somebody presses the off switch, and the day
 // closes: every person's stop, screen and money against the exchange, our fee and the leader's share against the ledger, nothing sent twice, nobody's
-// data with somebody else, and no alarm that stayed silent. Everything random follows from SEED.
+// data with somebody else, and no alarm that stayed silent. Everything random follows from one number, the seed.
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
