@@ -1,2 +1,6 @@
-await page.goto('/my/you/safe'); await kit.wait(3500);
-print(page.url(), (await kit.squash(page.locator('main'))).slice(0, 900)); print((await kit.pressable(page)).slice(0, 2500));
+const { friend } = globalThis.all;
+await page.goto('/uc/account'); await kit.wait(4000);
+await page.getByRole('button', { name: /^Somebody got in/ }).click(); await kit.wait(1500);
+const r = page.getByRole('region', { name: 'Unauthorized account access' });
+print(await kit.squash(r)); print(await t.snap('stop-says'));
+print(Object.keys(t), JSON.stringify(t.who ?? t.person ?? null)?.slice(0, 80).replace(/password":"[^"]*/,'password":"…'));
