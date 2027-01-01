@@ -545,12 +545,12 @@ export function createPay(deps: PayDeps): Pay {
   /**
    * Both asked anew, for the review of a payment that savings help with: what there is, and what it takes out of savings and leaves in each, by the
    * calculation the service moves it by. Null: one of them doesn't answer, so nobody could say what the yes would do.
+   * It is asked with the number this payment is signed with. What the service keeps under that one is its own, also after a lost answer or a new page.
    */
   const withSavingsNow = async (
-    payment: string,
     amount: Dec,
     list: Promise<ApiResult<Overview>>,
-  ): Promise<(Pick<PayReviewed, 'have' | 'saved'> & { readonly isWaitedFor?: boolean }) | null> => {
+  ): Promise<((pays: string | undefined) => Pick<PayReviewed, 'have' | 'saved'> & { readonly isWaitedFor?: boolean }) | null> => {
     const [there, wallet] = await Promise.all([savings.ask(), list]),
       free = wallet.ok ? freeOf(wallet.data, (one) => one.read(), there.ok ? there.data : null) : null;
     if (!there.ok || !there.data.savings || there.data.spokenFor === null || free === null) return null;
@@ -563,7 +563,7 @@ export function createPay(deps: PayDeps): Pay {
       came = sub(dec(wallet.data.free ?? null) ?? ZERO, dec(there.data.free) ?? ZERO);
     if (joined === null) return null;
     const can = compare(dec(joined)!, dec(s.canLeaveNow)!) > 0 ? s.canLeaveNow : joined;
-    const [need, mine, more, all, worth, keep, spoken, own] = [
+    const [need, mine, more, all, worth, keep, spoken] = [
         amount,
         free,
         can,
@@ -571,8 +571,7 @@ export function createPay(deps: PayDeps): Pay {
         s.worth,
         plan?.keep ?? '0',
         there.data.spokenFor,
-        savings.needOf(payment),
-      ].map((x) => dec(x)!) as [Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled],
+      ].map((x) => dec(x)!) as [Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled],
       over = (a: Scaled, b: Scaled): Scaled => (a > b ? sub(a, b) : ZERO),
       coming = over(notHere, over(came, ZERO));
     /** `others`: what other payments still need. It is taken from what is coming, and from the wallet only where that isn't enough. */
@@ -594,12 +593,16 @@ export function createPay(deps: PayDeps): Pay {
     // comes out for them doesn't, also with what they take from the wallet, and the service says no to whoever wants it. It doesn't say who of them waits,
     // so while anything comes out nobody gives way here: rather a no for a moment than a yes that isn't kept.
     const isLeaving = there.data.moves.some((m) => m.way === 'out' && m.state === 'sending'),
-      one = split(over(spoken, own)) ?? (isLeaving ? null : split(ZERO));
-    if (one === null) return { have: null, isWaitedFor: isLeaving && split(ZERO) !== null };
-    const { after, before } = one;
-    return {
-      have: { before: str(before), after: str(sub(before, need)) },
-      ...(after.out === ZERO ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } }),
+      { spokenBy } = there.data;
+    return (pays) => {
+      const own = dec(spokenBy?.find((one) => one.pays === pays)?.need ?? null) ?? ZERO,
+        one = split(over(spoken, own)) ?? (isLeaving ? null : split(ZERO));
+      if (one === null) return { have: null, isWaitedFor: isLeaving && split(ZERO) !== null };
+      const { after, before } = one;
+      return {
+        have: { before: str(before), after: str(sub(before, need)) },
+        ...(after.out === ZERO ? {} : { saved: { out: str(after.out), cash: str(after.wallet), earning: str(after.earning) } }),
+      };
     };
   };
   const asSaved = (saved: Dec | null): { saved?: Dec | null } => (saved !== null && dec(saved) === ZERO ? {} : { saved });
@@ -836,7 +839,7 @@ export function createPay(deps: PayDeps): Pay {
       aside = isAside(d),
       helps = lacks(d) !== null,
       reads = d.do === 'link' && !helps ? null : call(overviewSchema, 'GET', '/v1/overview'),
-      split = helps && takes !== null && reads ? withSavingsNow(d.do === 'answer' ? d.item : idFor(user, d), takes, reads) : null;
+      split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
     let one = await make(user, d, to?.saw);
     // The name is another one than when they last paid it. Who has it now is said here, and agreed to by name before anything is signed.
     if (!one.ok && one.code === NAME_CHANGED) {
@@ -876,7 +879,7 @@ export function createPay(deps: PayDeps): Pay {
     // The same for the name. A new one is agreed to above, and then `to` has it.
     if (to && m.to?.handle.toLowerCase() !== to.handle.toLowerCase())
       return no('next.pay_differs', 'The name that came back is another one. Nothing was signed.');
-    const shared = split && (await split);
+    const shared = split && ((await split)?.(numberOf(m.toSign)) ?? null);
     if (userId.read() !== user) return OTHER;
     if (split && !shared)
       return no('next.savings_unread', 'Your savings can’t be read right now. Nothing was sent. Try again in a moment.');
@@ -999,7 +1002,7 @@ export function createPay(deps: PayDeps): Pay {
     // The yes is given, so what the wallet lacks comes back from their savings now: what goes out at once, and not what a repeat takes later.
     if (!s.aside && comesFirst(r.amount) !== null) {
       // Of a repeat that is its first one: the others are signed after it, and go on a later day.
-      const short = await savings.bring(r.id, r.amount, s.toSign[0]?.typedData.message['nonce']);
+      const short = await savings.bring(r.id, r.amount, numberOf(s.toSign));
       if (userId.read() !== s.user) return refuse(OTHER);
       if (short) return refuse(short);
     }
@@ -1381,6 +1384,8 @@ export function createPay(deps: PayDeps): Pay {
 /** Nothing is left to do with it for whoever opened it: it is their own, they have its money, or nobody can collect it any more. */
 const isOver = (l: Link): boolean =>
   l.from.me || isBack(l) || l.state === 'collected' || (l.state === 'leaving' && (l.arrived || !l.collectedBy?.me));
+/** The number the payment itself is signed with: of a repeat the first one's, which goes out at once. Savings keep its money under it. */
+const numberOf = (all: readonly ToSign[]): string | undefined => all[0]?.typedData.message['nonce'];
 /** "at 18:24" today, "on 30 Dec" later. */
 const whenOf = (at: number): string =>
   new Date(at).toDateString() === new Date().toDateString()

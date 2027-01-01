@@ -856,7 +856,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
-  const moved = marginDone(draft, m, p),
+  const moved = marginDone(draft, m, p, out),
     title = now.title ?? ofAll ?? moved?.title ?? doneTitle(draft, b, trade, filled, became, clear, r, `Bought ${many(got.size, 8)} ${b}`),
     winOffer = safeEnabled && closes && safeLine?.moment === 'win' && isMoneyMove(safeLine.press) ? safeLine : null;
   const next = (id: string, face: string, name: string, page: Page): JSX.Element => (

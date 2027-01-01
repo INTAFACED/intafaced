@@ -148,6 +148,7 @@ const history = perKey((range) =>
   ),
 );
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
+const HOUR_MS = 3_600_000;
 const fundingKey = (one: string) => `next-funding:${one}`;
 type FundingRead = { value: VenueFundingPayment[]; asOf: string; pendingFrom?: string };
 const readFunding = (from: VenueApi, one: string, signal: AbortSignal): Promise<ApiResult<FundingRead>> =>
@@ -158,15 +159,15 @@ const fundingOf = perKey((address) =>
 );
 /**
  * Funding is taken off the account when the hour strikes, and its rate is published some minutes later. Until then nobody knows the amount: `from` is
- * the first hour of which that is so, and `more` says that another one has struck since. Null: every amount is there. It goes with the same answer
+ * the first hour of which that is so, and `to` the last one that has struck since. Null: every amount is there. It goes with the same answer
  * that brings the payment.
  */
-export function fundingPending(get: Get): { readonly from: Time; readonly more: boolean } | null {
+export function fundingPending(get: Get): { readonly from: Time; readonly to: Time } | null {
   const { address } = get(owner);
   if (address === null) return null;
   const { data, at } = get(fundingOf(address));
   const from = data?.pendingFrom ? Date.parse(data.pendingFrom) : NaN;
-  return Number.isNaN(from) ? null : { from, more: at - from >= 3_600_000 };
+  return Number.isNaN(from) ? null : { from, to: from + Math.max(0, Math.floor((at - from) / HOUR_MS)) * HOUR_MS };
 }
 export const placed = own(
   (one) => `next-placed:${one}`,

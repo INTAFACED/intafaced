@@ -17,7 +17,7 @@ import {
   type FirstHalf,
   type Known,
 } from './look.js';
-import { Looks, Prices } from './looks.js';
+import { Looks, Prices, searchesFor } from './looks.js';
 import { sharesOf, splitOf } from './split.js';
 import { sure } from '@intafaced/feature-kit';
 
@@ -364,7 +364,7 @@ async function readTrades(
 ): Promise<FillsRead> {
   const meter: Meter = { points: 0 };
   const read = await metered(meter, () => readFills(ctx, { account, venueClock, from: from - READ_BACK_MS, end }));
-  prices.note(account, 'trades', meter.points);
+  prices.noteTrades(account, from, meter.points);
   return read;
 }
 
@@ -472,6 +472,8 @@ export function looksFor(ctx: Context): Looks {
     cloid: o.cloid,
     coin: o.coin,
     deadline: Number(o.expires_after),
+    from: Number(o.prepared_ms),
+    hole: o.contradiction === 'hole',
     ...(o.absent_since_ms !== null && o.signer !== null && o.signer !== o.account ? { wallet: o.signer } : {}),
   });
   return new Looks({
@@ -496,9 +498,7 @@ export function looksFor(ctx: Context): Looks {
         LIMIT 200`;
       const accounts = new Map<string, Doubt[]>();
       for (const row of rows) {
-        const orders = accounts.get(row.account) ?? [];
-        if (orders.length < ORDERS_PER_PASS) orders.push(doubtOf(row));
-        accounts.set(row.account, orders);
+        accounts.set(row.account, [...(accounts.get(row.account) ?? []), doubtOf(row)]);
       }
       // The day of one that was called "not placed" waits for one more whole look: see `lookAgain` for when.
       const given = await ctx.sql<OrderRow[]>`
@@ -506,11 +506,9 @@ export function looksFor(ctx: Context): Looks {
         ORDER BY look_again_at LIMIT 200`;
       const again = new Map<string, Doubt[]>();
       for (const row of given) {
-        const orders = again.get(row.account) ?? [];
-        if (orders.length < ORDERS_PER_PASS) orders.push({ ...doubtOf(row), again: true });
-        again.set(row.account, orders);
+        again.set(row.account, [...(again.get(row.account) ?? []), { ...doubtOf(row), again: true }]);
       }
-      return [...accounts, ...again].map(([account, orders]) => ({ account, orders }));
+      return [...accounts, ...again].flatMap(([account, orders]) => searchesFor(account, orders, ORDERS_PER_PASS));
     },
     asks: (account, orders) => {
       const ids = orders.map((o) => o.id);

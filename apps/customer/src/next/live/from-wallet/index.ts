@@ -111,6 +111,8 @@ const LOOK_MS = 1_500;
 const LOOKS = 120;
 /** So often it is looked up whether a transaction can still arrive: after half a minute, and then again. */
 const ARRIVES_EVERY = 20;
+/** Our service hands in again what the network lost of a wallet that we made. So many looks later it is there, or it is said to be gone. */
+const BROUGHT_BACK = 5;
 /** For so long nothing is offered after a lost answer. That it can't trade twice rests on the order's number and never on this. */
 const SETTLES_MS = 20_000;
 const LATE_MS = 10 * 60_000;
@@ -1407,9 +1409,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       }
       keeps({ hash: paid.hash });
     }
+    /** The look at which it is asked once more about one that the network didn't have. Null: it has it, as far as anybody knows. */
+    let missing: number | null = null;
     for (let n = 0; n < LOOKS; n += 1) {
       // Not every transaction arrives. Whether this one still can is asked now and then, so nobody waits for one that never comes.
-      const fate = await fateOf(node, wallet, desk.chainId, now, n % ARRIVES_EVERY !== ARRIVES_EVERY - 1);
+      const asked = missing === null ? n % ARRIVES_EVERY === ARRIVES_EVERY - 1 : n >= missing,
+        fate = await fateOf(node, wallet, desk.chainId, now, !asked);
       if (fate.is === 'done') return did(fate.block);
       // It keeps its number until then: under another one the same order could count twice.
       if (fate.is === 'waits' && fate.isDown && now.placed) return { is: 'no', why: NOT_FINAL };
@@ -1419,6 +1424,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         keeps({ nonce: fate.is === 'unseen' ? now.nonce : null, hash: null });
         return { is: 'no', why: fate.is === 'replaced' ? REPLACED : NEVER_CAME };
       }
+      // Of a wallet that we made our service never says that it is gone, because it handed it in. That the network has nothing of it is as true there.
+      if (asked && fate.again) {
+        if (missing !== null) return (keeps({ hash: null }), { is: 'no', why: NEVER_CAME });
+        missing = n + BROUGHT_BACK;
+      } else if (asked) missing = null;
       if (fate.nonce !== undefined && fate.nonce !== now.nonce) keeps({ nonce: fate.nonce });
       await wait(LOOK_MS);
       if (gone()?.refused === OTHER.refused) return { is: 'lost' };

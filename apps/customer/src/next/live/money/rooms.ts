@@ -1,14 +1,15 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { dec, str, times, ZERO } from '../../../data/decimal';
-import type { VenueMarket } from '../../../features/trade/venue-api';
-import type { Dec, Live, Range, Refused, Time, Trade } from '../../plug';
+import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
+import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
 import type { Paid } from '../../plug/rest';
 import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { later } from '../later';
 import { feesIn } from '../rest/fees';
+import type { SoFar } from '../orders/so-far';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
@@ -21,6 +22,7 @@ import {
   bookedOf,
   coinsSold,
   daysOf,
+  owingFor,
   resultsBaseOf,
   resultsFromBase,
   rowsOf,
@@ -110,7 +112,36 @@ const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
   for (const one of fills) if (one.venueClientOrderId) orders.set(one.fillId, one.venueClientOrderId);
   return rowsOf(moved, price, trades, orders, copied ? ['trading'] : undefined);
 });
-const awaited = kept(({ rows, from, more }: { rows: readonly Row[]; from: Time; more: boolean }) => withPending(rows, from, more));
+type Hours = { from: Time; to: Time };
+/** Whose trades paid for the hours that wait for their amount: those that ended since, and those still open. */
+const endedOwing = kept(({ from, to, ended, untold, unshared }: Hours & Pick<Told, 'ended' | 'untold' | 'unshared'>) => {
+  // `untold` has those of `unshared` once more, and doesn't say when they began
+  const told = new Set(unshared.map(({ trade }) => `${trade.market} ${trade.closedAt}`));
+  const unsure = untold.filter((one) => !told.has(`${one.market} ${one.at}`));
+  return owingFor(from, to, [
+    ...[...ended, ...unshared].map(({ trade }) => trade),
+    ...unsure.map(({ market, at }) => ({ market, openedAt: null, closedAt: at })),
+  ]);
+});
+const openOwing = kept(({ from, to, held, since }: Hours & { held: readonly VenuePosition[]; since: ReadonlyMap<string, SoFar> | null }) =>
+  owingFor(
+    from,
+    to,
+    held.map(({ symbol }) => ({ market: symbol, openedAt: since?.get(symbol)?.from ?? null, closedAt: null })),
+  ),
+);
+const owingOf = kept(({ past, open }: Record<'past' | 'open', readonly MarketId[]>) => [...new Set([...past, ...open])]);
+const awaited = kept(({ rows, from, to, owing }: Hours & { rows: readonly Row[]; owing: readonly MarketId[] | null }) =>
+  withPending(rows, from, to, owing),
+);
+function withOwed(get: Get, rows: readonly Row[], trades: Pick<Told, 'ended' | 'untold' | 'unshared'>): readonly Row[] {
+  const hours = account.fundingPending(get);
+  if (!hours) return rows;
+  const held = account.orNull(account.heldPositions(get));
+  const sums = get(account.soFars);
+  const open = held && openOwing({ ...hours, held, since: 'value' in sums ? sums.value : null });
+  return awaited({ ...hours, rows, owing: open && owingOf({ past: endedOwing({ ...hours, ...trades }), open }) });
+}
 const hasLikely = perObject((moved: readonly Moved[]) => moved.some((one) => one.likely));
 const told = derive((get): Answer<Told> => {
   const lists = get(recalled);
@@ -134,11 +165,10 @@ const told = derive((get): Answer<Told> => {
   ];
   const gaps = [...lists.value.gaps, ...ours];
   const booked = lined({ moved, price, trades, fills, copied: isCopied });
-  const pending = account.fundingPending(get);
   return {
     ...lists,
     value: {
-      rows: inFlight(pending ? awaited({ rows: booked, ...pending }) : booked, flies(get)),
+      rows: inFlight(withOwed(get, booked, { ended, untold, unshared }), flies(get)),
       trades,
       ended,
       untold,

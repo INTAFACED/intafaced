@@ -91,9 +91,7 @@ const saved = overviews.on.savings!,
 const partial = <T>(some: Partial<T>): T => some as T;
 type Answer = { ok: true; data: unknown } | { ok: false; reason: string; message: string; code?: string };
 /** The service, answering in this order. */
-const service = (...answers: Answer[]) => slowly(0, ...answers);
-/** So long goes by before each further look. */
-function slowly(ms: number, ...answers: Answer[]) {
+function service(...answers: Answer[]) {
   const asked: { path: string; id: string | null; pays?: string | undefined }[] = [];
   const api = partial<ApiClient>({
     scopedRest: async <T>(_: string, path: string, __: unknown, { body }: { body?: unknown } = {}) => {
@@ -107,7 +105,7 @@ function slowly(ms: number, ...answers: Answer[]) {
     userId: { read: () => 'me', watch: () => () => undefined },
     read: () => ({ read: () => ({ data: null, failure: null, at: 0 }), watch: () => () => undefined }),
     again: () => undefined,
-    wait: async () => void (ms > 0 && vi.setSystemTime(Date.now() + ms)),
+    wait: async () => undefined,
   });
   return { savings, asked };
 }
@@ -130,25 +128,6 @@ describe('money that comes back for a payment', () => {
     await savings.bring('rent', '500', pays);
     await savings.bring('food', '20');
     expect(asked.map((one) => one.pays)).toEqual([pays, undefined]);
-  });
-  // Catches: a payment whose own money stands in its way, because it took longer to come than it is kept.
-  it('knows for as long as the service does what the payment itself asked for', async () => {
-    vi.useFakeTimers({ now: 0 });
-    try {
-      const { savings } = service(coming, coming, there);
-      await savings.bring('rent', '500');
-      vi.setSystemTime(119_000);
-      expect(savings.needOf('rent')).toBe('500');
-      vi.setSystemTime(121_000);
-      expect(savings.needOf('rent')).toBe('0');
-      // It came fifty seconds after it was asked for, and the service keeps it from then on.
-      const { savings: slow } = slowly(25_000, coming, coming, there);
-      await slow.bring('rent', '500');
-      vi.setSystemTime(Date.now() + 80_000);
-      expect(slow.needOf('rent')).toBe('500');
-    } finally {
-      vi.useRealTimers();
-    }
   });
   it('says why it didn’t come, and the next try is a new one', async () => {
     const short: Answer = { ok: false, reason: 'error', code: 'savings.pool_short', message: 'Only $20 of your savings can come out.' };

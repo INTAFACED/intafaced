@@ -9,6 +9,7 @@ import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
 import { Head } from '../look';
+import { HoldingCost } from '../after/Holding';
 import { Activity, FeesSummary, FundingSummary } from './History';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -721,4 +722,55 @@ test('a line in Results is exactly what its own trades came to', async () => {
   ]);
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="BTC: show 2 trades"]')!.click());
   expect(document.querySelector('.resultsPick small')?.textContent).toBe('2 trades +$24.13');
+});
+
+// Catches: "No funding payments yet" on the desk, and no word at a position, while the exchange has taken an hour and not told its amount (#21903).
+test('an hour of funding that waits for its amount stands on the desk, and its amount takes its place', async () => {
+  const at = Date.UTC(2026, 11, 31, 11);
+  const waits = { id: `funding-pending:${at}`, at, what: 'funding', words: 'Funding for 11:00', market: null, amount: null, pending: true };
+  const paid: Event = { id: 'p1', at, what: 'funding', words: 'BTC-PERP funding', market: 'BTC-PERP', amount: '-1.25', state: 'done' };
+  const reading: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+  const show = async (events: readonly Event[], activity: Live<unknown>) => {
+    const plug = partial<Plug>({
+      who: IN,
+      events: known(events),
+      markets: known<readonly Market[]>([]),
+      watchlist: known([]) as never,
+      quotes: known({}),
+      money: partial<Money>({ activity: (() => activity) as never }),
+    });
+    await act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ go: () => {} } as never}>
+            <Activity funding />
+            <aside>
+              <HoldingCost r={{ market: 'BTC-PERP' } as never} />
+            </aside>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+    return [
+      [...document.querySelectorAll('.historyTable tbody tr')].map((row) => row.textContent),
+      document.querySelector('aside')!.textContent,
+      document.body.textContent!.includes('No funding payments yet'),
+    ];
+  };
+  const told = (lines: readonly object[], sums: object) => known({ lines, sums, gaps: [], more: false });
+  const row = expect.stringMatching(/^Funding for 11:00amount pending/);
+  const before: Event = { ...paid, id: 'p0', at: at - 3_600_000, amount: '-2' };
+  expect(await show([], told([waits], { pending: 1, funding: '0' }))).toEqual([[row], 'Funding, past 7 days amount pending', false]);
+  expect(await show([before], told([waits], { pending: 1, funding: '-2' }))).toEqual([
+    [row, expect.stringContaining('−$2.00')],
+    'Funding, past 7 days−$2.00 amount pending',
+    false,
+  ]);
+  expect(await show([paid], told([paid], { funding: '-1.25' }))).toEqual([
+    [expect.stringContaining('−$1.25')],
+    'Funding, past 7 days−$1.25',
+    false,
+  ]);
+  expect((await show([], reading))[2]).toBe(false);
+  expect((await show([], told([], { funding: '0' })))[2]).toBe(true);
 });
