@@ -157,7 +157,7 @@ export class Watch {
     await this.lookAtSpends(head);
     // Whoever has made a contract, everyone sees it.
     if (!app.links && (await app.network.isThere(app.network.vault))) [app.links, this.stuck] = [true, false];
-    app.spends ||= await app.network.isThere(app.network.pay);
+    app.spends ||= await app.network.spendsThere();
     // Only once everything was read: until then nobody is told anything newer.
     app.head = head;
     app.sawAt = asked;
