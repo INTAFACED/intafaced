@@ -1,5 +1,6 @@
-const offers = async () => (await page.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,3}/g);
-await page.getByRole('button',{name:/^Positions/}).or(page.getByRole('tab',{name:/^Positions/})).or(page.getByText('Positions',{exact:true})).filter({visible:true}).first().click({timeout:5000});
-await kit.price('ETH', 3070); await page.waitForTimeout(6000);
-await t.snap('g-offer-desk');
-return await offers();
+await page.getByText('Home', {exact:true}).first().click(); await page.waitForTimeout(3000);
+await t.snap('h-offer-home');
+const home_ = (await page.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
+const p = await open('phone'); await p.page.waitForTimeout(3000); await p.snap('h-offer-home');
+const phone = (await p.page.locator('body').innerText()).match(/[^\n]*[Ss]top loss to entry[^\n]*(\n[^\n]*){0,3}/gi);
+return { home_, phone, book: String(await kit.bookLine(await kit.venueBook(t.user)).catch(e=>e.message)) };
