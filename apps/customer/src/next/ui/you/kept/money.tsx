@@ -1,7 +1,7 @@
 /** Protected money as it is now: what is in it, what a stolen everyday wallet could take today, whatever waits, and everything that can be changed about it. */
 import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
-import { closedWords, FROZEN_HOLDS, FROZEN_REACH, FROZEN_WORKS, protectedWords, restsWords } from '../../../base/protected-said.ts';
+import { closedWords, FROZEN_HOLDS, FROZEN_WORKS, frozenReach, protectedWords, restsWords } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -245,13 +245,15 @@ export function State({ go }: { go: Go }): JSX.Element | null {
 
 /** While they have frozen everything: what that does here, and what it can't. */
 function Frozen(): JSX.Element | null {
-  if (useKnown(usePlug().person?.standing)?.is !== 'frozen') return null;
+  const { person } = usePlug(),
+    held = useKnown(person?.wallets)?.made?.opens === 'sign-in';
+  if (useKnown(person?.standing)?.is !== 'frozen') return null;
   return (
     <div className="y-say" role="status">
       <p>
         {FROZEN_HOLDS} {FROZEN_WORKS}
       </p>
-      <p>{FROZEN_REACH}</p>
+      <p>{frozenReach(held)}</p>
     </div>
   );
 }

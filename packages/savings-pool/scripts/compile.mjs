@@ -9,6 +9,7 @@ const path = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
 const CONTRACTS = [
   ['Savings', 'SAVINGS'],
   ['PracticePool', 'PRACTICE_POOL'],
+  ['PracticePrice', 'PRACTICE_PRICE'],
 ];
 
 const input = {

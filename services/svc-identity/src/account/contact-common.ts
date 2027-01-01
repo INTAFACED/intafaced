@@ -56,6 +56,8 @@ export type ContactDeps = {
   maxAttempts: number | undefined;
   now: () => Date;
   log: ContactLog;
+  /** A mail waits in the outbox: send it now, not on the next round. */
+  readonly mailQueued?: () => void;
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -279,32 +281,17 @@ export async function writeAudit(
     event: 'confirm';
     oldTarget: string | null;
     newTarget: string | null;
-    oldNotice: 'sent' | 'failed' | 'unsent';
   },
 ): Promise<string> {
   const rows = await tx<Array<{ id: string }>>`
-    INSERT INTO contact_change_audit (user_id, session_id, channel, event, old_target, new_target, old_notice)
+    INSERT INTO contact_change_audit (user_id, session_id, channel, event, old_target, new_target)
     VALUES (
       ${input.userId}, ${input.sessionId}, ${input.channel}, ${input.event},
-      ${input.oldTarget}, ${input.newTarget}, ${input.oldNotice}
+      ${input.oldTarget}, ${input.newTarget}
     )
     RETURNING id
   `;
   return rows[0]!.id;
-}
-
-export async function markNotice(sql: Sql, auditId: string, oldNotice: 'sent' | 'failed' | 'unsent'): Promise<void> {
-  await sql`UPDATE contact_change_audit SET old_notice = ${oldNotice} WHERE id = ${auditId}`;
-}
-
-export async function deliver(deps: ContactDeps, input: { userId: string; run: () => Promise<void> }): Promise<'sent' | 'failed'> {
-  try {
-    await input.run();
-    return 'sent';
-  } catch {
-    deps.log.warn({ userId: input.userId, reason: 'delivery' }, 'identity.contact_change_notice_failed');
-    return 'failed';
-  }
 }
 
 export { transaction, INVALID as invalidCode };

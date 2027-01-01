@@ -134,6 +134,8 @@ test.each([
   ['somebody else pays', page({ shut: 'busy' }), 'Pago en curso'],
   ['too late', page({ shut: 'overdue' }), 'El enlace de pago venció'],
   ['ended', page({ shut: 'ended' }), 'Este enlace ya terminó'],
+  ['their own wallet sends it', page({ sends: 'buyer' }), 'menos de un centavo'],
+  ['somebody else signed it', page({ sends: 'buyer', signed: `0x${'11'.repeat(65)}` }), 'No pagues acá'],
   ['paused', page({ shut: 'service' }), 'Los pagos están en pausa'],
 ] as const)('leaves no English on the customer’s page: %s', async (what, says, words) => {
   await open(says);
@@ -198,6 +200,11 @@ test('names dollars and the whole price, and a button that says the same', async
 });
 test.each([
   ['going', { state: 'sending', final: false, paidAt: null }, { state: 'going' }],
+  [
+    'signed, and not sent',
+    { state: 'held', why: 'yours', final: false, paidAt: null, payBefore: new Date(Date.now() + 600_000).toISOString() },
+    { state: 'going', can: ['send'] },
+  ],
   ['there, and not for good yet', { state: 'arrived', final: false }, {}],
   ['there for good', {}, {}],
   ['too little in the wallet', { state: 'held', why: 'money', final: false, paidAt: null }, { state: 'to_fund' }],

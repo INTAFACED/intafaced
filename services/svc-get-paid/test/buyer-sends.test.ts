@@ -68,6 +68,34 @@ it('their own wallet sends it, once however often they press, and it is paid onl
   expect(await w.balance(buyer)).toBe(usd(80));
 });
 
+// Catches: two receipts that say different things, one for money that the network still takes back, and one that somebody else can fetch.
+it('both sides get the very same receipt, only once it is final, and nobody else gets one', async () => {
+  const [seller, buyer, other] = await Promise.all([w.person('books'), w.stranger(100), w.person('nosy')]);
+  const { code } = await sale(seller, '20.05', { title: 'Café (two) 本', shop: 'Librería Ñandú' });
+  const id = await signs(buyer, code);
+  await sends(buyer, id);
+  const arrived = await w.until('it to arrive', buyer, id, (p) => p.payments[0]?.state === 'arrived');
+  const ask = { params: { id } },
+    came = { params: { id: arrived.payments[0]?.id ?? '' } };
+  expect(await w.no(buyer, call.OPEN_BUY_RECEIPT, ask)).toBe('409 get_paid.over');
+  expect(await w.no(seller, call.CAME_RECEIPT, came)).toBe('409 get_paid.over');
+  await w.finish();
+  await w.until('it to be final', buyer, id, (p) => p.payments[0]?.state === 'paid');
+  const [mine, sellers] = [await w.ok(buyer, call.OPEN_BUY_RECEIPT, ask), await w.ok(seller, call.CAME_RECEIPT, came)];
+  expect(mine).toEqual(sellers);
+  const text = Buffer.from(mine.pdf, 'base64').toString('latin1');
+  for (const words of [
+    '20.05 USDC',
+    'Librería Ñandú',
+    'Café \\(two\\) ?',
+    buyer.wallet.address.toLowerCase(),
+    arrived.payments[0]?.transaction?.hash.slice(0, 45),
+  ])
+    expect(text).toContain(words);
+  expect(await w.no(other, call.CAME_RECEIPT, came)).toBe('404 get_paid.not_found');
+  expect(await w.no(other, call.OPEN_BUY_RECEIPT, ask)).toMatch(/get_paid\.(key_missing|not_found)/);
+});
+
 // Catches: a way into the beta's network for anything else than these dollars.
 it('a wallet that a page made pays through the practice network, and nothing else goes out there', async () => {
   const [seller, buyer] = await Promise.all([w.person('stand'), w.stranger(100)]);
