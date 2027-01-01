@@ -1,6 +1,7 @@
-await page.getByRole('button', { name: 'Turn on savings' }).click();
+await page.waitForTimeout(75000);
+await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
+await t.go('/money');
 await page.waitForTimeout(3000);
-const extra = page.getByRole('button', { name: /Confirm|Turn on/ });
-await t.snap('30-savings-confirm');
-const b = await page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-return JSON.stringify(b.slice(-8)) + '\n' + (await page.locator('body').innerText()).slice(-900);
+await t.snap('31-money-savings');
+const body = await page.locator('body').innerText();
+return body.slice(0,700) + '\n...\n' + body.slice(body.indexOf('Pay somebody'), body.indexOf('Pay somebody')+300);
