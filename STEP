@@ -1,6 +1,9 @@
-const p = await open('phone'), pg = p.page;
-await pg.goto('https://app.local-test.invalid/home'); await pg.waitForTimeout(12000);
-await p.snap('y-morning');
-const txt = await pg.locator('body').innerText();
-await pg.getByRole('combobox',{name:'Search or say what to do'}).first().click(); await pg.waitForTimeout(1500); await p.snap('y-search');
-return { since: txt.match(/Since you left[^\n]*(\n[^\n]*){0,8}/)?.[0], ph: await pg.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder'), can: String(await kit.pressable(pg)).slice(-500) };
+await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click(); await page.waitForTimeout(6000);
+await t.snap('z-desk-morning');
+const txt = await page.locator('body').innerText();
+const strip = txt.match(/[^\n]*away[^\n]*(\n[^\n]*){0,8}/)?.[0];
+const ph = await page.getByRole('combobox').first().getAttribute('placeholder').catch(()=>null);
+const row = page.getByRole('button',{name:/What if I.d done it differently/}).filter({visible:true});
+const n = await row.count();
+if (n) { await row.first().click(); await page.waitForTimeout(6000); await t.snap('z-desk-replay'); }
+return { strip, ph, searchText: txt.match(/Set up my morning|Same morning as last time|Am I safe\?/g), n, url: page.url(), after: (await page.locator('body').innerText()).slice(0,600) };
