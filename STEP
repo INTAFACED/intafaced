@@ -1,8 +1,6 @@
 t = await open('phone'); const p = t.page;
 await p.keyboard.press('Escape'); await t.draws(30);
 await p.getByRole('button',{name:'Close this page'}).first().click({timeout:3000}).catch(()=>{}); await t.draws(30);
-await t.snap('p8-back');
-await p.getByRole('button',{name:/SOL1× Long/}).first().click(); await t.draws(60);
-await p.getByRole('button',{name:'Move stop loss'}).click(); await t.draws(60); await p.waitForTimeout(3000);
-await t.snap('p9-sol-stop');
-return [(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500)]
+const a = await t.long('XRP', 600, { stop: 2.0 });
+const b = await t.long('XRP', 400, { stop: 1.9 });
+return [a, b, await t.book()]
