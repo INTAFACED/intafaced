@@ -2,8 +2,10 @@
 import type { JSX } from 'react';
 import { WAYS, type WayId } from '@intafaced/money-contract/ways';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
+import { NOT_YET } from '../../../base/known.ts';
+import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
-import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { cash, usePlug } from '../../columns/kit.tsx';
 import { canUse } from '../family.tsx';
 
 export type From = 'wallet' | 'spending';
@@ -12,13 +14,28 @@ export interface OwnWallet {
   readonly has: Dec | null | undefined;
   /** Why this much can't go from it, in one sentence. Null: it can. */
   readonly no: (costs: Dec) => string | null;
+  /** What is missing for it, where nothing else stands in its way. `most`: of one payment, if that isn't a shop's abroad. Null: nothing is, or more dollars wouldn't help. */
+  readonly lacks: (costs: Dec, most?: Dec | null) => Dec | null;
+  /** When it was last read. */
+  readonly at: number | null;
 }
 /** `way`: what it is paid for, because each has a most of its own. */
 export function useOwnWallet(way: Extract<WayId, 'shop' | 'bill' | 'pass'> = 'shop'): OwnWallet {
-  const now = useKnown(usePlug().pay?.now);
+  const read = useLive(usePlug().pay?.now ?? NOT_YET),
+    now = known(read);
   const has = now ? (now.most === null || now.saved === null ? null : sub(now.most, now.saved ?? '0')) : undefined;
   return {
     has,
+    at: read.is === 'known' ? read.at : null,
+    lacks: (costs, most = WAYS[way].most) =>
+      now &&
+      !now.stopped &&
+      has &&
+      (most === null || cmp(costs, most) <= 0) &&
+      cmp(costs, has) > 0 &&
+      !(now.today && cmp(costs, now.today.left) > 0)
+        ? sub(costs, has)
+        : null,
     no: (costs) => {
       if (!now) return 'Your wallet is still being read.';
       if (now.stopped) return 'You stopped payments from your wallet, so nothing goes out of it.';

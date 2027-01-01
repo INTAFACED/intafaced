@@ -5,7 +5,7 @@ import { Speaks } from '../../../speech/speaks.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import { Pane } from '../../glass/pool.tsx';
 import { usePay } from '../../pay/here.ts';
-import { Flowing, type Flow } from '../pay/flowing.tsx';
+import { bringing, Flowing, type Flow } from '../pay/flowing.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { TestMoney } from '../test-money.tsx';
 import { Counter, type Typed } from './counter.tsx';
@@ -25,7 +25,10 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
     user = engine.owner.read(),
     pays = at.startsWith('pay/'),
     day = useBeside(props.plug, engine, at),
-    [typed, typing] = useState<Typed>({ title: '', amount: null });
+    [typed, typing] = useState<Typed>({ title: '', amount: null }),
+    [flow, set] = useState<Flow | null>(null),
+    [leaves, take] = useState<Dec | null>(null),
+    end = useCallback(() => set(null), []);
   // The owner's own page: no code stands on it, and it stands beside none.
   if (user && /^(dollars|supplier|paid\/.+)$/.test(at))
     return (
@@ -47,8 +50,13 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
       simple={(opens) => (
         <>
           <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
-            <Counter {...props} typing={typing} opens={opens} />
+            <Counter {...props} typing={typing} opens={opens} bring={(page) => set(bringing(page))} />
           </Pane>
+          {pays && flow ? (
+            <Pane className="till-box">
+              <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} />
+            </Pane>
+          ) : null}
           {/* An empty day beside a code that waits says nothing the code doesn't. */}
           {day && !pays && (at === '' || anyIn(day)) ? (
             <Pane className="till-box">

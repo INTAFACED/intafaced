@@ -13391,7 +13391,7 @@ ui/rooms/pay/bring.tsx
   .left → sub#0:ROUND | noLess#0:lacks
   .most → noBetter#0:most
   =fee → noLess#0:fee
-  =isFree → add#0:round | add#1:safe | fee
+  =isFree → spend | add#0:round | add#1:safe | fee
   =isOut → from | to
   =lands → sub#0:most | sub#1:fee
   =leaves → noLess#0:lacks
@@ -13404,15 +13404,15 @@ ui/rooms/pay/bring.tsx
   needs=<Much → noLess#0:needs
   onBlur=Amount to receive in your wallet → left
   useSafeLacks() → shortfall
-  useTopUp() useLive#0 → spend.trading
+  useTopUp() useLive#0 → spend.trading | spend
   value=Amount to receive in your wallet → value
   …available → most
 ui/rooms/pay/camera.tsx
   =ratio → min·1 | max#0:videoWidth | max#1:videoHeight
 ui/rooms/pay/flowing.tsx
-  .amount → amount | sub#0:most | sub#1:leaves
-  .from → from
-  .to → to
+  .amount → amount ×2 | sub#0:most | sub#1:leaves
+  .from → from ×2
+  .to → to ×2
   hidden=<div → bare
 ui/rooms/pay/invoice.tsx
   .firstMs → due
@@ -13429,9 +13429,6 @@ ui/rooms/pay/invoice.tsx
   onChange=<input → target ×3 | target.value
   onChange=Original invoice → target.value | target
 ui/rooms/pay/laptop.tsx
-  .amount → amount
-  .from → from
-  .to → to
   =due → open
   =fresh → open | all.done
   more=<Title → sum
@@ -13474,6 +13471,7 @@ ui/rooms/pay/passes-in.ts
   =has → closed
 ui/rooms/pay/pay-from.tsx
   # more is in Savings. → saved
+  .lacks → most | sub#0:costs | sub#1:has
   =has → sub#0:most | sub#1:saved
   =left → today.left | today
   One bill from your wallet can be # at most. → bill.most
@@ -13493,24 +13491,27 @@ ui/rooms/pay/received-invoice.ts
   readInvoice() → add#0:key
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
-  # leaves Trading and → leaves
+  # leaves Trading and → leaves ×2
   # of it, at most 2% → ours
   # stays in Spending after → left
+  # stays in your wallet aft → left
   , # of it for us. → ours
   .back → cents
   .ours → ours
   .warned → usual
   =code → target.value | target
   =here → elsewhere
+  =onlyOwn → spend
   =read → is.price
   =ready → lost
-  Bring → arrives
+  Bring # to Spending → arrives
+  Bring # to your wallet → arrives
   From your wallet From Spending → sub#0:costs | sub#1:missing
   Hold to pay # → costs
   Move # from Trading → leaves
   Only # more can leave Spending → nowLeft
   Spending is # short. → lacks
-  With #, → arrives
+  With #, → arrives ×2
   You pay → costs
   disabled=<button → lost ×2
   fee=<MoveCosts → fee
@@ -13821,6 +13822,10 @@ ui/rooms/till/dollars.tsx
   =useSimulated → value
   USDC##. ## → amount
   …USDC##. ## → most
+ui/rooms/till/fill.tsx
+  .amount → leaves
+  .fee → fee
+  onClick=<button → leaves
 ui/rooms/till/sale.tsx
   .amount → amount ×7 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
   .limit → upTo
@@ -13853,6 +13858,7 @@ ui/rooms/till/sale.tsx
   Pay() say#0 → limit
   Return() useEffect#1 → left
   Seller() → value
+  amount=<Fill → amount
   amount=<Ticket → amount ×2
   go=<Hold → left ×2
   onChange=<input → target.value | target
@@ -15065,7 +15071,7 @@ ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 7
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/parts.tsx → 32 | 18
-ui/rooms/pay/pay-from.tsx → 0 | 2
+ui/rooms/pay/pay-from.tsx → 1 | 2
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
@@ -15098,6 +15104,7 @@ ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
+ui/rooms/till/fill.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 22 | 16
 ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2
