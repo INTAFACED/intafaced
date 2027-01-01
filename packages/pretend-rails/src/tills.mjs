@@ -64,6 +64,7 @@ export function tillBook(db) {
       const known = n && db.prepare('SELECT 1 FROM till_shops WHERE n=?').get(Number(n));
       return known ? { token, currency: 'IDR', perDollar: RUPIAH_PER_DOLLAR } : undefined;
     },
+    ownerOf: (token) => db.prepare('SELECT owner FROM till_shops WHERE n=?').get(Number(String(token).slice(5)) || 0)?.owner,
     /** Which of these bills have their rupiah. `paidBy` says it of a code. Of any other bill nothing is said. */
     received({ owner, bills }, paidBy) {
       if (!Array.isArray(bills) || bills.length > MOST || !bills.every(isBill)) return null;

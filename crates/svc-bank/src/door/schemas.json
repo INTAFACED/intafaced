@@ -4489,6 +4489,14 @@
         ["staff", 3],
         ["pin", 536]
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["sale", 3],
+        ["minor", 529]
+      ]
     }
   ],
   "inputs": {
@@ -4604,6 +4612,7 @@
     "bankPay.schedule": 502,
     "bankPay.shop": 528,
     "bankPay.till": 531,
+    "bankPay.tillRefund": 540,
     "bankPay.tillShop": 534,
     "bankPay.tillHire": 537,
     "bankPay.tillFire": 538,

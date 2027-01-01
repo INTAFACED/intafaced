@@ -640,6 +640,25 @@ test.each([
 });
 
 // Catches: the same order placed a second time, because nobody said that the first one still has no answer.
+// Catches: "sending" for good over an order whose press ended without an answer.
+test('a press that ends without an answer says so, and nothing opens as if it were ordered', async () => {
+  const send = vi.fn(() => Promise.reject(new Error('TEST'))),
+    done = vi.fn();
+  const Press = (): JSX.Element => {
+    const s = useSureWallet(STOP, done);
+    return (
+      <button onClick={s.go}>
+        {s.state} {s.no}
+      </button>
+    );
+  };
+  await show(plugOf(wallet({ review: async (ask) => reviewed(ask), send })), <Press />);
+  await act(async () => box.querySelector('button')!.click());
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(box.textContent).toBe('read No answer yet. It may be there already, so look at your orders before you order it again.');
+  expect(done).not.toHaveBeenCalled();
+});
+
 test('the same order from before that is still open comes first, and going on is a press of its own', async () => {
   const send = vi.fn(async (): Promise<WalletOutcome> => ({ result: 'accepted', item: 'o9' })),
     review = async (ask: WalletAsk) => reviewed(ask, { open: [order({ state: 'unsure' })] });

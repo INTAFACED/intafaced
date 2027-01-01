@@ -52,10 +52,12 @@ const DAY: i64 = 86_400_000;
 const ANSWER_BY: Duration = Duration::from_secs(30);
 
 /// Every file that takes money from Spending, and who does it here. A new one is missing here until it stands in the crowd too.
-const WAYS: [(&str, &str); 9] = [
+const WAYS: [(&str, &str); 10] = [
     ("automations/auto_invest/service.rs", "round up"),
     ("automations/bank/incoming.rs", "timer: bank"),
     ("automations/bank/orders.rs", "bank payment"),
+    // It only comes in, and holds no connection while it asks: the same timer takes it on.
+    ("automations/bank/refund.rs", "timer: bank"),
     // It needs a chain that answers. It holds no connection while it asks for another: `whoever_holds_a_connection_never_waits_for_another`.
     (
         "automations/own_moves/mod.rs",

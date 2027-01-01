@@ -1,5 +1,6 @@
 import { incomingBook } from './incoming.mjs';
 import { RUPIAH_PER_DOLLAR, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { refundBook } from './refunds.mjs';
 import { rupiahBook } from './rupiah.mjs';
 import { tillBook } from './tills.mjs';
 // Synthetic directory. Only these non-routable fixtures can acquire a beneficiary
@@ -42,6 +43,7 @@ export function bankBook(db, clock) {
   const incoming = incomingBook(db);
   const tills = tillBook(db);
   const rupiah = rupiahBook(db, clock);
+  const refunds = refundBook(db, clock);
   const atTill = (token) => shopOf(token) ?? tills.of(token);
   const targetOf = (token) => directory.find((x) => x.token === token) ?? atTill(token);
   const readCode = (code) => readShopCode(code) ?? tills.read(code);
@@ -113,6 +115,19 @@ export function bankBook(db, clock) {
         return rupiah.status();
       });
     if (q?.op === 'claim') return atomic(() => tills.claim(q));
+    if (q?.op === 'refund_lookup' && valid(q.ref)) return refunds.told(q.ref);
+    // The shop that got the rupiah gives them back, all or a part.
+    if (q?.op === 'refund') {
+      if (!valid(q.ref) || !valid(q.of) || typeof q.owner !== 'string' || typeof q.minor !== 'string' || !/^[1-9]\d{0,11}$/.test(q.minor))
+        return null;
+      return atomic(() => {
+        const paid = lookup(q.of);
+        const got = paid.state === 'arrived' && tills.ownerOf(paid.token) === q.owner ? paid.minor : null;
+        const said = refunds.give(q, got);
+        if (said.state === 'done') rupiah.back(q.ref, q.minor);
+        return said;
+      });
+    }
     if (q?.op === 'bill') return atomic(() => tills.write(q));
     if (q?.op === 'received')
       return atomic(() =>

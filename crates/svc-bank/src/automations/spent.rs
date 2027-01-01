@@ -34,10 +34,10 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
   UNION ALL
   SELECT 'bill:'||b.id, CASE WHEN b.bank_routed THEN 'bank' ELSE 'bill' END, coalesce(b.sent_at,b.set_up_at), b.label, 'USDC',
     (b.amount*100)::int8,
-    CASE WHEN n.stage IN ('returned','stopped','cancelled','reserved') THEN 0 ELSE (b.amount*100)::int8 END,
+    CASE WHEN n.stage IN ('returned','stopped','cancelled','reserved') THEN 0 ELSE (b.amount*100)::int8-r.cents END,
     CASE WHEN n.stage='reserved' THEN (b.amount*100)::int8 ELSE 0 END,
     CASE n.stage WHEN 'reserved' THEN 'set_aside' WHEN 'cancelled' THEN 'cancelled'
-      WHEN 'stopped' THEN 'released' WHEN 'arrived' THEN 'paid' WHEN 'paid' THEN 'paid' WHEN 'returned' THEN 'returned'
+      WHEN 'stopped' THEN 'released' WHEN 'arrived' THEN CASE r.cents WHEN 0 THEN 'paid' WHEN (b.amount*100)::int8 THEN 'returned' ELSE 'partly_returned' END WHEN 'paid' THEN 'paid' WHEN 'returned' THEN 'returned'
       WHEN 'review' THEN 'review' ELSE 'on_way' END,
     (SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan), b.due_at, t.currency, p.minor
   FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON o.id=b.id
@@ -49,6 +49,7 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
         THEN CASE coalesce(o.stage,b.stage) WHEN 'cancelling' THEN 'review' ELSE 'submitting' END
       WHEN EXISTS (SELECT 1 FROM bank.partner_moves m WHERE m.key='dated-bill:'||b.id||':reserve') THEN 'reserved'
       ELSE 'waiting' END AS stage) n
+    CROSS JOIN LATERAL (SELECT COALESCE(sum(f.cents),0)::int8 AS cents FROM bank.shop_refunds f WHERE f.paid=b.id AND f.back_ms IS NOT NULL) r
   WHERE b.user_id=$1 AND n.stage<>'waiting' AND (n.stage<>'cancelled' OR EXISTS (
     SELECT 1 FROM bank.partner_moves m WHERE m.to_user=$1 AND m.to_space IN ('bill:'||b.id,'bank-pay:'||b.id)))
   UNION ALL
