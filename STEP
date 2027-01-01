@@ -1,5 +1,0 @@
-const b = globalThis.__friend; await b.bringToFront(); await b.goto('https://app.local-test.invalid/money'); await b.waitForTimeout(12000);
-const x = await b.locator('body').innerText(); print('FRIEND wallet', x.slice(x.indexOf('Your wallet'), x.indexOf('Your wallet') + 120), '|', x.slice(x.indexOf('You can spend'), x.indexOf('You can spend') + 60));
-const m = await open('phone'); await m.page.goto('https://app.local-test.invalid/my/pay'); await m.page.waitForTimeout(10000);
-const y = await m.page.locator('body').innerText(); print('PHONE', y.slice(0, 700));
-await m.snap('paid-friend');
