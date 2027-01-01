@@ -1,11 +1,8 @@
-await page.getByRole('button', { name: /^Backtest an idea/ }).click();
-await t.draws(40);
-await page.locator('textarea').first().fill('Buy SOL on the 1 minute chart when the close is above 1, sell when the close is above 1, stop at 2%');
+await page.locator('textarea').first().fill('Buy SOL on the 1 minute chart when the close is above the 2 SMA, sell when the close is below the 2 SMA, stop at 2%');
 await page.getByRole('button', { name: 'Review strategy' }).click();
 await page.waitForTimeout(5000);
-const btn = await page.getByRole('button', { name: 'Run backtest' }).count();
-if (!btn) return (await page.locator('body').innerText()).slice(0,1500);
 await page.getByRole('button', { name: 'Run backtest' }).click();
 await page.waitForTimeout(15000);
 await t.snap('result');
-return (await page.locator('body').innerText()).slice(0,1500) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,1500);
+const s=(await page.locator('body').innerText());
+return s.slice(0,1500) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,1500) + '\n' + (s.match(/[^\n]*(by itself|practice)[^\n]*/gi)||[]).join(' / ');
