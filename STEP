@@ -1,2 +1,5 @@
-await page.waitForTimeout(3000); await t.snap('spending-arrived');
-const x=await page.locator('body').innerText(); print(x.slice(x.indexOf('You can spend'),x.indexOf('You can spend')+200)); print(x.slice(x.indexOf('Spending\nMoney you'),x.indexOf('Spending\nMoney you')+60)); print(x.slice(x.indexOf('Month by month'),x.indexOf('Tax reports')));
+await t.go('/money'); await page.waitForTimeout(1000);
+await page.getByRole('button', {name:/^Pay yourself/}).click(); await page.waitForTimeout(5000);
+const d = page.getByRole('dialog').last();
+await d.getByText('Set aside a bill', {exact:true}).click(); await page.waitForTimeout(6000);
+print(await d.innerText()); print(JSON.stringify(await kit.pressable(page)));
