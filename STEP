@@ -1,4 +1,4 @@
-const code = await t.mailedCode(t.who.email, 'signup-code');
+t.who.email = /walk\w+@local-test.invalid/.exec((await t.text()).replace(/\s*\|\s*/g, ''))[0]; print(t.who.email); const code = await t.mailedCode(t.who.email, 'signup-code');
 await t.keys(code);
 await t.there('Full legal name', { box: true, most: 20000 });
 await kit.wait(1500);
