@@ -1,1 +1,2 @@
-const p = op; await p.getByRole('checkbox').last().check().catch((e) => print('no box')); await hold(p, /^Hold to deposit/); print('DEP ' + (/Protected money.{0,300}/.exec((await til(p, /\| \$90/, 30)).slice(-1500))?.[0])); await p.screenshot({ path: kit.here.out + '/owner-deposit.png' });
+const p = op; print('OWNER ' + (/Protected money.{0,420}/.exec((await txt(p)).slice(-1700))?.[0])); await p.screenshot({ path: kit.here.out + '/owner-deposit.png' });
+const q = mm.t.page; globalThis.taker = await q.evaluate(async () => (await window.ethereum.request({ method: 'eth_accounts' }))[0]); print('TAKER ' + taker); print('ROW ' + (/Your wallet \| .{0,80}/.exec(await txt(q))?.[0]));
