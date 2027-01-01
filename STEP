@@ -1,5 +1,6 @@
+// Stop now on the limits page, then a supplier payment; a day's limit too.
 const S = kit.wait;
-await page.getByRole('button', { name: /^Pay @trader_a91c8f03dfc8 again/ }).click(); await S(2000); await page.getByPlaceholder('0').first().fill('1.11'); await S(1500);
-await page.getByRole('button', { name: /^Review/ }).last().click(); await S(2000); await X.hold(page, /^Hold to pay/); await S(6000); print('PRIVATE ' + (await X.text(page, 3000)).slice(60, 700));
-await page.goto(kit.PUBLIC + '/my/till/dollars'); await S(3000); print('LIST ' + (await X.text(page, 1500)).slice(60)); await t.snap('a14-list');
-await page.goto(kit.PUBLIC + '/my/till'); await S(2500); await t.snap('a15-till'); print('TILL ' + (await X.text(page, 1500)).slice(60));
+await page.goto(kit.PUBLIC + '/my/limits'); await S(3500); print('LIMITS ' + (await X.text(page, 1500)).slice(60)); print(await X.btn(page));
+const stop = page.getByRole('button', { name: 'Stop now', exact: true }); if (await stop.count()) { await stop.click(); await S(2500); print('STOPPED ' + (await X.btn(page)).slice(30, 400)); }
+const p = X.ph.page; await p.goto(kit.PUBLIC + '/my/till/dollars'); await S(2500); await p.getByRole('button', { name: 'Pay a supplier', exact: true }).click(); await S(1500);
+await p.getByLabel('They get').fill('3'); await p.locator('button:visible', { hasText: 'trader_a91c8f03dfc8' }).last().click(); await S(800); await p.getByPlaceholder('Its number, or what it is for').fill('INV-300'); await S(1500); print('WHILE STOPPED ' + (await X.text(p, 3000)).slice(-400)); await X.ph.snap('p8-stopped');
