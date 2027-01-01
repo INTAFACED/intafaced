@@ -1,6 +1,7 @@
 const r = [];
-await page.getByRole('button', { name: 'Run backtest' }).click();
-for (let i=0;i<30;i++){ await page.waitForTimeout(3000); const x = await page.locator('body').innerText(); if (/practice money|Let it trade|would have/i.test(x)) break; }
-r.push((await page.locator('body').innerText()).slice(100,1800));
+await page.getByRole('button', { name: /Let it trade by itself|by itself/ }).first().click();
+await page.waitForTimeout(3000);
+r.push((await page.locator('body').innerText()).match(/Let it trade[\s\S]{0,1500}/)?.[0]);
 r.push((await kit.pressable(page)).slice(300,2000));
+await t.snap('idea-start');
 return r;
