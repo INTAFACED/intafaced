@@ -315,6 +315,8 @@ export const MONEY_LEAVES = defineProcedure({
     { verdict: 'accept', input: { userId: NINA, send: handedIn } },
     { verdict: 'accept', input: { userId: NINA, send: { ...handedIn, staysTheirs: true } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, staysTheirs: false } } },
+    { verdict: 'accept', input: { userId: NINA, send: { ...handedIn, yes: true } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, yes: false } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, staysTheirs: true } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, nonce: 7 } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, amount: null } } },
