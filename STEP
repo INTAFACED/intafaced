@@ -1,16 +1,9 @@
-await page.getByRole('button',{name:'Close',exact:true}).last().click().catch(()=>0)
 const out={}
-for (const [w,h] of [[1440,900],[1280,690]]) {
+for (const [w,h] of [[1280,690],[1280,720]]) {
   await page.setViewportSize({width:w,height:h})
-  await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(12000)
-  await page.getByText('Month by month').first().scrollIntoViewIfNeeded(); await page.waitForTimeout(1500)
-  await t.snap('130-month-'+w+'x'+h)
-  const a = await page.locator('body').innerText(); const i=a.indexOf('Month by month'); out[w+'x'+h]=a.slice(i,i+350)
+  await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(25000)
+  await t.snap('132-money-'+h)
+  out[h]=await page.evaluate(()=>{ const f=t=>{const e=[...document.querySelectorAll('h1,h2,h3,h4,button,strong,b,span')].find(x=>x.textContent.trim().startsWith(t)&&x.getBoundingClientRect().height<40&&x.getBoundingClientRect().height>0); if(!e) return null; const r=e.getBoundingClientRect(); return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]}; return {coins:f('Coins you can own'), recent:f('Recent transfers'), month:f('Month by month'), pay:f('Pay somebody'), scroll:[document.documentElement.scrollHeight, innerHeight]} })
 }
 await page.setViewportSize({width:1440,height:900})
-const p = ph.page
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(12000)
-await p.getByRole('button',{name:/Month by month/}).first().evaluate(e=>{e.scrollIntoView();e.click()}); await p.waitForTimeout(6000)
-await ph.snap('131-month-phone')
-out.phone=(await p.locator('body').innerText()).slice(0,700)
 return out
