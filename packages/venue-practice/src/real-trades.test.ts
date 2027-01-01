@@ -45,7 +45,6 @@ function reading(more: Partial<TradeReads> = {}) {
     funding: async () => [],
     role: async () => ({ is: 'account' }),
     others: async () => [],
-    loans: async () => [],
     ...more,
   };
   let now = AT + 1_000 * HOUR;
