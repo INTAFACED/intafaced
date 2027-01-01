@@ -2113,6 +2113,9 @@ importers:
       '@intafaced/rail-kit':
         specifier: workspace:*
         version: link:../../packages/rail-kit
+      '@intafaced/savings-contract':
+        specifier: workspace:*
+        version: link:../../packages/savings-contract
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -2180,6 +2183,9 @@ importers:
       '@intafaced/onchain-desk-contract':
         specifier: workspace:*
         version: link:../../packages/onchain-desk-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
       '@intafaced/real-money-lock':
         specifier: workspace:*
         version: link:../../packages/real-money-lock

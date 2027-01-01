@@ -1488,6 +1488,7 @@ const plug: Plug = {
   more: {
     rooms: rooms.live((now) => now.rooms),
     goes: rooms.live((now) => now.goes),
+    holds: rooms.live((now) => now.holds),
     part: async (name) => (await rooms.get()).part(name),
   },
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },

@@ -726,6 +726,14 @@ body {
     left: 0;
     text-align: center;
   }
+  /* A take profit that fired says how much is left: too long beside a stop's price, so it goes under it, never over it. */
+  &:where(:has(small.filling)) {
+    height: 46px;
+  }
+  & small.filling {
+    top: 32px;
+    white-space: nowrap;
+  }
   & small.warn {
     color: var(--warn);
   }

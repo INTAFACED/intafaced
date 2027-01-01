@@ -44,6 +44,7 @@ export const STAYS: readonly string[] = [
   // What they were told or have read already, as marks and times: without them it is said a second time.
   'tell-asks',
   'referral-no',
+  'till-unnamed', // That they want no name for their shop now. Yes or no, and no name.
   'one-line-noticed',
   'answers-read',
   'ideas-settled',

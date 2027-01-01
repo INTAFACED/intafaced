@@ -766,6 +766,7 @@ export default {
   'No bank is connected here, so it goes to a made-up company. Nobody real is paid.':
     'Aquí no hay ningún banco conectado, así que va a una empresa inventada. No se paga a nadie real.',
   'No bill is waiting to be paid': 'No hay ninguna factura esperando pago',
+  'Nothing set aside. Reminders aren’t counted': 'Nada apartado. Los recordatorios no cuentan',
   'No camera? Paste the code': '¿Sin cámara? Pega el código',
   'No cash in the pool. Nothing can be withdrawn.': 'No hay efectivo en el fondo común. No se puede retirar nada.',
   'No check here: you have seen them before': 'Aquí no hay comprobación: ya los has visto antes',
