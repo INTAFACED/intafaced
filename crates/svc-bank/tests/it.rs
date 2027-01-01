@@ -60,6 +60,8 @@ mod ramps_book_db;
 mod ramps_offramp_db;
 #[path = "ramps_onramp_db.rs"]
 mod ramps_onramp_db;
+#[path = "shop_days_db.rs"]
+mod shop_days_db;
 #[path = "shop_payments_db.rs"]
 mod shop_payments_db;
 #[path = "shop_refunds_db.rs"]

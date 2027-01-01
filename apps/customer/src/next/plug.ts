@@ -170,7 +170,8 @@ export interface Account {
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;
-  openProfit: Dec;
+  /** Of all open trades, in dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
+  openProfit: Dec | null;
   /**
    * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
    * `aside`: while a copied account stands, it is that account alone. Not there
@@ -196,6 +197,11 @@ export interface Account {
    * can be brought into the same dollars. Null: not known.
    */
   together?: Short & { lists: readonly (Short & { list: string; rate: Dec | null })[] };
+  /**
+   * Only where one balance stands behind every list: what one of each other dollar coin that a market there counts in is worth, by the coin's name. Null: not
+   * known. Ask `coinRate` (`base/aside.ts`), which knows both kinds of account.
+   */
+  rates?: Readonly<Record<string, Dec | null>>;
   /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
@@ -326,6 +332,8 @@ export interface Order {
   trigger: Dec | null;
   trail?: Trail;
   closesOnly: boolean;
+  /** The coin its price counts in, where that isn't USDC, as `Position.dollar` says it. Null: nobody could read which. */
+  dollar?: string | null;
   at: Time;
   /** We don't know when it was placed; `at` is when it was read. */
   undated?: true;
@@ -1060,6 +1068,8 @@ export interface DraftImpact {
     readonly belowMinOrder: boolean;
     readonly why?: string;
   };
+  /** Only where the market's list counts in another dollar coin: what one of it is worth, for a size that is said in dollars. Null: not known. */
+  readonly rate?: Dec | null;
 }
 
 /** Costs in dollars, zero or more. The three parts add up exactly to `total`. */
