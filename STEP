@@ -1,9 +1,9 @@
-await page.locator('aside.manual').getByRole('button',{name:'Close the manual'}).click();
-await page.waitForTimeout(600);
-await t.snap('d07-markets-after');
-print(await page.evaluate(() => [...document.querySelectorAll('button,a')].filter(b=>{const r=b.getBoundingClientRect();return r.top>70&&r.top<120&&r.left>1030}).map(b=>b.outerHTML.slice(0,200))));
-await t.go('/desk').catch(async e=>{ print(e.message); await page.getByText('Desk',{exact:true}).first().click(); });
-await page.waitForTimeout(2500);
+await t.go('/markets');
+await page.waitForTimeout(1000);
+print(await page.evaluate(() => [...document.querySelectorAll('button,a')].filter(b=>{const r=b.getBoundingClientRect();return r.top>80&&r.top<112&&r.left>1030&&r.width>50}).map(b=>b.outerHTML.slice(0,300)+' | '+getComputedStyle(b).opacity+' '+getComputedStyle(b).color)));
+await t.go('/trade'); await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+await page.waitForTimeout(3000);
 print(page.url());
-await t.snap('d08-desk');
+await t.snap('d09-desk');
 print(await page.locator('.manualMark').evaluateAll(a=>a.map(b=>{const r=b.getBoundingClientRect();return [b.getAttribute('aria-label'),Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]})));
