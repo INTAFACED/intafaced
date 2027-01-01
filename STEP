@@ -1,5 +1,6 @@
-print(await t.out(200));
-await t.go('/my/pay').catch((e) => print('go', e.message.slice(0, 300)));
-await page.waitForTimeout(3000);
-print((await page.locator('main, body').first().innerText()).slice(0, 2500));
-await t.snap('pay-room');
+await page.goto(new URL('/my/pay/shop', page.url()).href); await page.waitForTimeout(5000);
+print((await page.locator('.py-main').first().innerText()).slice(0, 1800));
+await t.snap('shop-scan');
+await page.getByRole('button', { name: /Krua Nueng/ }).first().click(); await page.waitForTimeout(4000);
+print('---', (await page.locator('.py-main').first().innerText()).slice(0, 1500));
+await t.snap('thai-bill');
