@@ -2,10 +2,8 @@ const T0=Date.now(); const step=async(n,f)=>{try{print('OK '+((Date.now()-T0)/10
 const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt=await home('laptop'); ph.page.setDefaultTimeout(6000); lt.page.setDefaultTimeout(6000);
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
-const W=(ms)=>new Promise(r=>setTimeout(r,ms)); const l=globalThis.__l,e=globalThis.__e;
-await step('first: dip',async()=>{await open(l,'/trade/futures');const a=await l.ask('dip');await open(l,'/trade/futures');return a+' ## '+await l.ask('dip eth')});
-await step('save morning',async()=>{await open(l,'/trade/futures');await l.ask('long sol risk $100 stop 140');await l.page.keyboard.press('Control+s');await W(800);await l.page.keyboard.type('mornin');await W(300);await l.page.keyboard.press('Enter');await W(1500);return (await dlg(l)).match(/Saved[^|]*/)?.[0]});
-await step('first: mornin',async()=>{await open(l,'/trade/futures');const a=await l.ask('mornin');await open(l,'/trade/futures');return a+' ## '+await l.ask('mornin eth')});
-await step('kept there',async()=>l.page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/\.(setup|command)$/.test(k)).map(x=>x.join('=')).join('\n')));
-await step('else: mornin',async()=>{await open(e,'/trade/futures');await W(1500);const a=await e.ask('mornin');await open(e,'/trade/futures');return a+' ## '+await e.ask('mornin eth')});
-await step('kept else',async()=>e.page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/\.(setup|command)$/.test(k)).map(x=>x.join('=')).join('\n')));
+const W=(ms)=>new Promise(r=>setTimeout(r,ms)); const e=globalThis.__e;
+await step('else word filled',async()=>{await open(e,'/trade/futures');return e.ask('mornin sol 100')});
+await step('trade a loss',async()=>{await lt.long('ETH',500,{stop:2900});await kit.price('ETH',2950);await lt.close('ETH');});
+await step('lt activity',async()=>{await open(lt,'/money/activity');return (await text(lt)).slice(0,1500)}); await step('p',()=>lt.snap('activity'));
+for (const q of ['which coin makes me money','how much did i pay in fees','best trade','what cost me most','what do i earn by','biggest loss','average loss']) {await step('ask '+q,async()=>{await open(ph,'/home');return ph.ask(q)});}
