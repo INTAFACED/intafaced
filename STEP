@@ -1,6 +1,0 @@
-const base = new URL(page.url()).origin
-await page.evaluate(() => localStorage.setItem('if.speech', 'es'))
-await page.goto(base + '/security'); await page.locator('.op-facts').first().waitFor()
-const w = await page.locator('main').innerText(); print(w.replace(/\n+/g, '\n')); await page.screenshot({ path: '/dev/null' }).catch(() => {}); await t.snap('security-es')
-await page.evaluate(() => localStorage.removeItem('if.speech'))
-await page.goto(base + '/security'); await page.getByText('Our staff can see your account.').scrollIntoViewIfNeeded(); await t.snap('security-limits')
