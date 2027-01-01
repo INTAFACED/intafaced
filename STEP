@@ -1,0 +1,28 @@
+const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
+await page.goto(`${kit.PUBLIC}/trade/futures?symbol=xyz:TSLA-PERP`);
+const form = page.getByRole('form', { name: 'Order for TSLA', exact: true });
+await form.waitFor({ timeout: 40000 });
+await kit.settlePage(page);
+await front.windowsAway(page);
+const b = (n) => form.getByRole('button', { name: n, exact: true }).filter({ visible: true }).last();
+await b('Buy / Long').click();
+await b('market').click();
+await front.sizeIn(form, 'quote');
+await form.getByRole('textbox', { name: 'Size' }).fill('200');
+await form.getByRole('checkbox', { name: /^Stop loss$/ }).setChecked(false);
+const act = front.theTrade(page);
+print('review', await front.review(act));
+await front.send(act);
+print('answer', await front.answer(act));
+await front.windowsAway(page);
+await kit.price('xyz:TSLA', 404).catch((e) => print('price', String(e)));
+print(await t.close('xyz:TSLA'));
+await kit.wait(5000);
+for (const size of ['laptop', 'phone']) {
+  const o = await open(size);
+  for (const [i, q] of ['which coin makes me money', 'what costs me the most'].entries()) {
+    await o.go('/');
+    print(size, q, '→', await o.ask(q));
+    await o.snap(`${size}-${i + 1}`);
+  }
+}
