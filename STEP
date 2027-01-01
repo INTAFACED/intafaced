@@ -1,5 +1,7 @@
-await page.evaluate(() => { const was = window.fetch; window.__log = []; window.fetch = async (i, o) => { const u = decodeURIComponent(typeof i === 'string' ? i : i.url ?? String(i)); let r; try { r = await was(i, o); } catch (e) { window.__log.push('THROW ' + u.slice(-130) + ' ' + e); throw e; } const b = await r.clone().json().catch(() => null); const asks = new URL(u, location.href).searchParams.getAll('ask'); window.__log.push(r.status + ' ' + u.replace(/^https?:..[^/]+/, '').slice(0, 90) + (b?.answers ? ' ' + b.answers.map((a, n) => (a?.status ?? 'null') + ':' + (new URL(u, location.href).searchParams.getAll('ask')[n] ?? '').replace('/api/v1/venue/', '').slice(0, 30)).join(' ') : ' ' + JSON.stringify(b).slice(0, 120))); return r; }; });
-await page.waitForTimeout(3000);
-await page.evaluate(() => { window.__log = []; });
-await page.getByText('Try again now').first().click(); await page.waitForTimeout(5000);
-print((await page.evaluate(() => window.__log)).slice(0, 30).join('\n'));
+await page.context().addInitScript(() => { const was = window.fetch; window.__log = []; window.fetch = async (i, o) => { const u = decodeURIComponent(typeof i === 'string' ? i : i.url ?? String(i)); const U = new URL(u, location.href); let r; try { r = await was(i, o); } catch (e) { window.__log.push('THROW ' + U.pathname + U.search.slice(0, 60) + ' ' + e); throw e; } const b = await r.clone().json().catch(() => null); const asks = U.searchParams.getAll('ask'); window.__log.push(r.status + ' ' + U.pathname + (b?.answers ? ' ' + b.answers.map((a, n) => (a?.status ?? 'null') + ':' + (asks[n] ?? '').replace('/api/v1/venue/', '').slice(0, 34) + (a?.status >= 400 ? JSON.stringify(a.body).slice(0, 120) : '')).join(' ') : ' ' + JSON.stringify(b).slice(0, 140))); return r; }; });
+await page.reload(); await page.waitForTimeout(10000);
+const first = await page.evaluate(() => window.__log.splice(0));
+print('status:', first.filter((x) => /venue\/status|THROW|40\d|50\d/.test(x)).slice(0, 12).join('\n'));
+const say = await t.close('BTC', { send: false }).catch((e) => 'x ' + e.message.slice(0, 200));
+print('close:', say);
+print((await page.evaluate(() => window.__log)).slice(0, 25).join('\n'));
