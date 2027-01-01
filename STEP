@@ -1,3 +1,10 @@
-await page.getByRole('button', { name: /^Your wallet/ }).click(); await page.waitForTimeout(3000); await t.draws(30);
-await t.snap('l-wallet');
-return (await kit.pressable(page)).slice(-700);
+await page.getByRole('button', { name: 'TEST Wallet Connect' }).click(); await page.waitForTimeout(8000); await t.draws(30);
+await t.snap('l-switched');
+const out = [(await kit.pressable(page)).slice(-300)];
+await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{}); await t.draws(10);
+for (const tab of ['Activity', 'Money', 'Home']) {
+  await page.getByRole('tablist', { name: 'Rooms' }).getByRole('tab', { name: tab }).click(); await page.waitForTimeout(12000); await t.draws(30);
+  await t.snap('l-sw-' + tab);
+  out.push(tab + ': ' + (await page.locator('body').innerText()).slice(0,700));
+}
+return out;
