@@ -265,7 +265,7 @@ function LostSecond({ enter, turn, removal }: Card & { removal: Person['removal'
   return (
     <form className="dr-tall" noValidate onSubmit={submit(() => void (busy || give({ do: 'lost my second step', name, password })))}>
       <Head title="Lost your authenticator?" back={() => turn('help')}>
-        Lost access and recovery codes too? Prove that it’s you, and we remove both. Every device is signed out then.
+        If you also lost your recovery codes, verify your identity to remove both. Removal signs you out on all devices.
       </Head>
       <dl className="dr-what">
         <dt>Unchanged</dt>
@@ -338,7 +338,7 @@ function ResetCode({ at, enter }: { at: At<'second step reset'>; enter: Enter })
       <footer>
         <span>Expires at {hour(at.until)}</span>
         <button type="button" className="dr-text" onClick={() => void enter({ do: 'step back' })}>
-          Back to request a code
+          Request another code
         </button>
       </footer>
     </form>
@@ -416,7 +416,7 @@ function Write({ enter, turn }: Card): JSX.Element {
   return (
     <form noValidate onSubmit={submit(() => void (busy || give({ do: 'write to us', email, words })))}>
       <Head title="Write to us" back={() => turn('help')}>
-        Contact support by email, and checks that it’s you before anything on your account changes.
+        Support replies by email and verifies your identity before changing your account.
       </Head>
       <Text
         label="Your email"
