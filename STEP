@@ -1,9 +1,6 @@
-await page.getByRole('button', { name: 'By link' }).click();
-await page.waitForTimeout(800);
-const amt = page.getByRole('textbox').filter({ hasNot: page.locator('x') });
-const boxes = await page.locator('input:visible').evaluateAll((els)=>els.map((e)=>[e.getAttribute('aria-label'), e.placeholder, e.inputMode]));
-await page.getByLabel(/They get|Amount/).first().fill('3').catch(async()=>{ await page.locator('input[inputmode=decimal]:visible').first().fill('3'); });
-await page.waitForTimeout(1500);
-await t.snap('link-form');
-const btns = (await page.getByRole('button').allInnerTexts()).map((x)=>x.replace(/\n/g,' ')).filter((x)=>/link|send|\$3|hold|review/i.test(x));
-return {boxes, btns};
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(2500);
+await t.snap('link-review');
+const d = (await page.getByRole('dialog').allInnerTexts()).join('|').slice(0,900);
+const btns = (await page.getByRole('button').allInnerTexts()).map((x)=>x.replace(/\n/g,' ')).filter((x)=>/hold|send|confirm|sign|make/i.test(x));
+return {d, btns};
