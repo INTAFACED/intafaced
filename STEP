@@ -1,2 +1,4 @@
-const q = ph.page; for (const w of [`long sol $1500 at ${up} stop ${lo}`, `compra sol $1500 si rompe ${up} stop 2%`, `long sol $1500 stop entry ${up} stop ${lo}`]) { await phoneSay(w); const all = await q.evaluate(() => document.body.innerText); print(w, '\n =>', all.replace(/\s+/g, ' ').slice(-420)); }
-print((await kit.pressable(q)).slice(-700));
+const q = ph.page; const tail = async (n = 700) => (await q.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-n);
+await phoneSay(`long sol $1500 at ${up} stop ${lo}`); await q.getByText('buy stop sol', { exact: false }).last().tap(); await kit.wait(1500); print('SUGGESTION', await tail(500));
+await q.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2000); print('REVIEW', await tail(800)); await ph.snap('phone-review');
+print((await kit.pressable(q)).slice(-500));
