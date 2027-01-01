@@ -16,6 +16,5 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 await off();
-const tip = async () => (await P.evaluate(() => [...document.querySelectorAll('*')].filter(x => x.children.length === 0 && /puts it back/.test(x.textContent||'')).map(x => x.closest('div')?.parentElement?.innerText || x.parentElement.innerText).join('|'))).replace(/\s+/g, ' ');
-await err('fit', async () => { const out = []; await P.mouse.move(1330, 178); await P.mouse.down(); for (const y of [183, 186, 190, 195, 200, 205, 215, 230, 250, 150, 170, 178]) { await P.mouse.move(1330, y); await P.waitForTimeout(700); out.push(y + ': ' + (await tip()).slice(0, 60)); } await P.keyboard.press('Escape'); await P.mouse.up(); return out.join('\n'); });
-await err('reset level', async () => { await F.windowsAway(P); const f = form('ETH'); await f.getByRole('button', { name: 'limit', exact: true }).click(); return sq(f); });
+const tip = async () => { const x = (await P.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); const i = x.search(/Esc puts it back|puts it back/); return i < 0 ? 'none' : x.slice(Math.max(0, i - 200), i); };
+await err('fit', async () => { const out = []; await P.mouse.move(1330, 178); await P.mouse.down(); for (const y of [183, 190, 200, 215, 250, 150, 178]) { await P.mouse.move(1330, y); await P.waitForTimeout(700); out.push(y + ': ' + (await tip()).slice(-150)); } await t.snap('fit'); await P.keyboard.press('Escape'); await P.mouse.up(); return out.join('\n'); });
