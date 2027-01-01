@@ -171,9 +171,9 @@ export const en = {
     'Somebody signed in as you asked to open your wallet with a new passkey. If this was not you, open your wallet now and press Stop it, then sign out everywhere.',
   'notify.identity.security.wallet_recovery_stopped.title': 'Wallet recovery stopped',
   'notify.identity.security.wallet_recovery_stopped.body': 'Nobody gets a new passkey for your wallet. It opens as before.',
-  'notify.identity.security.wallet_recovery_done.title': 'New passkey for your wallet',
+  'notify.identity.security.wallet_recovery_done.title': 'The code for your wallet was used',
   'notify.identity.security.wallet_recovery_done.body':
-    'Your wallet opens with a new passkey now, and the earlier ones were taken away. If this was not you, freeze your account and contact Support.',
+    'A new passkey can open your wallet now, and take the earlier ones away. If this was not you, move what is in it to another wallet while yours still opens, and freeze your account.',
   'notify.identity.security.factor_changed.body':
     'A way to sign in to your account changed. If this was not you, open Security, sign out everywhere and contact Support.',
   'notify.identity.rank.updated.title': 'Rank updated',

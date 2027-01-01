@@ -27,6 +27,7 @@ type Row = {
   backed_up_at: Date | string | null;
   passkeys: unknown;
   key_out_at: Date | string | null;
+  unsaid_at: Date | string | null;
   mail_back_at: Date | string | null;
 };
 const iso = (at: Date | null | undefined): string | null => at?.toISOString() ?? null;
@@ -48,6 +49,7 @@ const toRow = (r: Row): EmbeddedWalletRow => ({
   ...(r.backed_up_at === null ? {} : { backedUpAt: new Date(r.backed_up_at) }),
   ...passkeysFrom(r.passkeys),
   ...(r.key_out_at === null ? {} : { keyOutAt: new Date(r.key_out_at) }),
+  ...(r.unsaid_at === null ? {} : { unsaidAt: new Date(r.unsaid_at) }),
   ...(r.mail_back_at === null ? {} : { mailBackAt: new Date(r.mail_back_at) }),
 });
 
@@ -68,7 +70,7 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
 
   async find(userId: string): Promise<EmbeddedWalletRow | null> {
     const [row] = await this.sql<Row[]>`
-      SELECT user_id, idempotency_key, provider, provider_wallet_id, address, test, credential_id, created_at, backed_up_at, passkeys, key_out_at, mail_back_at
+      SELECT user_id, idempotency_key, provider, provider_wallet_id, address, test, credential_id, created_at, backed_up_at, passkeys, key_out_at, unsaid_at, mail_back_at
       FROM protocol.embedded_wallets WHERE user_id = ${userId}`;
     return row ? toRow(row) : null;
   }
@@ -82,7 +84,7 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
               ${input.test}, ${input.credentialId ?? null}, ${input.createdAt.toISOString()},
               ${JSON.stringify(input.passkeys ?? [])}::text::jsonb)
       ON CONFLICT (idempotency_key) DO NOTHING
-      RETURNING user_id, idempotency_key, provider, provider_wallet_id, address, test, credential_id, created_at, backed_up_at, passkeys, key_out_at, mail_back_at`;
+      RETURNING user_id, idempotency_key, provider, provider_wallet_id, address, test, credential_id, created_at, backed_up_at, passkeys, key_out_at, unsaid_at, mail_back_at`;
     } catch (err) {
       const { code, constraint_name } = pgError(err);
       const lost =
@@ -107,14 +109,14 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
     await this.sql.begin(async (tx) => {
       const [held] = await tx<Row[]>`
         SELECT user_id, idempotency_key, provider, provider_wallet_id, address, test, credential_id, created_at, backed_up_at,
-               passkeys, key_out_at, mail_back_at
+               passkeys, key_out_at, unsaid_at, mail_back_at
         FROM protocol.embedded_wallets WHERE user_id = ${userId} FOR UPDATE`;
       if (!held) return;
       const now = backedUp(toRow(held), at, what);
       await tx`
         UPDATE protocol.embedded_wallets
         SET credential_id = ${now.credentialId ?? null}, passkeys = ${JSON.stringify(now.passkeys)}::text::jsonb, backed_up_at = ${iso(now.backedUpAt)},
-            key_out_at = ${iso(now.keyOutAt)}, mail_back_at = ${iso(now.mailBackAt)}
+            key_out_at = ${iso(now.keyOutAt)}, unsaid_at = ${iso(now.unsaidAt)}, mail_back_at = ${iso(now.mailBackAt)}
         WHERE user_id = ${userId}`;
     });
     return this.find(userId);
@@ -138,6 +140,7 @@ const toSecond = (r: SecondRow): EmbeddedWalletRow =>
     backed_up_at: null,
     passkeys: [],
     key_out_at: null,
+    unsaid_at: null,
     mail_back_at: null,
   });
 

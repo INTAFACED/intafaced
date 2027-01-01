@@ -56,7 +56,7 @@ async function person() {
   const wallet = provider.join({ ...first, privateKey });
   const at = provider.personAt(wallet.providerWalletId)!;
   const ours = ourService(network(), wallet.address, Date.now);
-  const faults = { may: null as ClientFailure | null, lose: 0 };
+  const faults = { may: null as ClientFailure | null, lose: 0, silent: false };
   /** What went out of this page, to whomever. */
   const out: string[] = [];
   const keys = new Map<string, StandInPasskey>([[first.credentialId, first]]);
@@ -109,6 +109,8 @@ async function person() {
   const call = async ({ name }: { name: string }, input: unknown) => {
     out.push(JSON.stringify(input ?? null));
     const ok = (data: unknown) => ({ ok: true, data });
+    if (name === IDENTITY_EMBEDDED_WALLET_KEPT.name && faults.silent && at.passkeys.length > 1)
+      return { ok: false, reason: 'error', message: '', code: 'identity.wallet_recovery_down' };
     if (name === IDENTITY_EMBEDDED_WALLET_KEPT.name) return ok({ wallet: kept(), offers: null });
     if (name === IDENTITY_EMBEDDED_WALLET_RECOVERY_CODE.name) {
       const how = { otpType: 'OTP_TYPE_EMAIL', contact: at.email, appName: 'TEST', alphanumeric: false, otpLength: 8 };
@@ -199,7 +201,7 @@ it('brings somebody without their passkey back with the mailed code, and the los
   expect(to).toBe(MAIL);
   const wrong = code === '00000000' ? '11111111' : '00000000';
   expect(await p.back.open(wrong)).toMatchObject({ is: 'no', failure: { code: 'identity.wallet_recovery_code' } });
-  expect(await p.back.open(code)).toEqual({ is: 'in', passkey: { credentialId: fresh.credentialId, synced: true }, passkeys: 1 });
+  expect(await p.back.open(code)).toEqual({ is: 'in', passkey: { credentialId: fresh.credentialId, synced: true }, earlier: 'gone' });
   expect(p.out.join()).not.toContain(code);
   expect(await p.client.signMessage(p.id, 'TEST')).toMatchObject({ ok: true, data: { address: p.wallet.address } });
   expect(p.offered.at(-1)).toEqual([fresh.credentialId]);
@@ -217,7 +219,7 @@ it('goes on with the same passkey when the answer about it got lost, and with no
   expect(p.at.passkeys).toHaveLength(2);
   const { credentialId } = p.next();
   p.takes(standInPasskey());
-  expect(await p.back.finish()).toMatchObject({ is: 'in', passkey: { credentialId }, passkeys: 1 });
+  expect(await p.back.finish()).toMatchObject({ is: 'in', passkey: { credentialId }, earlier: 'gone' });
 
   await p.back.sendCode();
   p.takes(standInPasskey());
@@ -237,4 +239,28 @@ it('lets no mail back in once its owner turned it off, and then no proof of befo
   expect(await p.client.letMailIn!(p.id, null)).toEqual({ ok: true, data: { on: false } });
   expect(await p.back.open(code)).toEqual({ is: 'passkey', failure: 'other_passkey' });
   expect(p.at.passkeys.map((one) => one.credentialId)).toEqual([p.first.credentialId]);
+});
+
+// Catches: somebody who is told that their lost phone opens nothing any more, while nobody knows that.
+it('says that an earlier passkey may still open it until its keeper took it away, and takes it away at the next press', async () => {
+  for (const silent of [false, true]) {
+    const p = await person();
+    const fresh = p.next();
+    await p.client.letMailIn!(p.id, MAIL);
+    await p.back.sendCode();
+    p.faults.silent = silent;
+    p.provider.faults.before = ({ path }) => (path === 'delete_authenticators' ? { status: 502, body: {} } : null);
+    const { credentialId } = fresh;
+    expect(await p.back.open(p.provider.mailed.at(-1)!.code)).toMatchObject({
+      is: 'in',
+      passkey: { credentialId },
+      earlier: 'may open it',
+    });
+    expect(p.at.passkeys).toHaveLength(2);
+    p.faults.silent = false;
+    p.provider.faults.before = () => null;
+    expect(await p.back.finish()).toMatchObject({ is: 'in', passkey: { credentialId }, earlier: 'gone' });
+    expect(p.at.passkeys.map((one) => one.credentialId)).toEqual([credentialId]);
+    expect(await p.back.finish()).toEqual({ is: 'again' });
+  }
 });

@@ -47,14 +47,16 @@ export function Back({ of, busy, waits, press }: { of: WayBack; busy: boolean; w
     send = go({ do: 'get back into the wallet', step: 'send the code' }, 'send');
   return (
     <section className="wl-back" aria-label="A new passkey for your wallet">
-      <b>Someone asked for a new passkey to your wallet</b>
-      <p>
-        Asked {at(of.asked)}.{' '}
-        {step === 'waits'
-          ? `From ${at(of.due)} an email code can open your wallet. Until then it can’t.`
-          : 'The wait is over: a code to your email opens your wallet.'}{' '}
-        If this wasn’t you, stop it and change your password.
-      </p>
+      <b>{step === 'earlier' ? 'Your earlier passkey may still open your wallet' : 'Someone asked for a new passkey to your wallet'}</b>
+      {step === 'earlier' ? null : (
+        <p>
+          Asked {at(of.asked)}.{' '}
+          {step === 'waits'
+            ? `From ${at(of.due)} an email code can open your wallet. Until then it can’t.`
+            : 'The wait is over: a code to your email opens your wallet.'}{' '}
+          If this wasn’t you, stop it and change your password.
+        </p>
+      )}
       {step === 'code' ? (
         <form
           onSubmit={(e) => {
@@ -85,7 +87,7 @@ export function Back({ of, busy, waits, press }: { of: WayBack; busy: boolean; w
         <button type="button" className="press wl-main" aria-busy={waits === 'send'} aria-disabled={busy || undefined} onClick={send}>
           {waits === 'send' ? 'Sending…' : 'Email me the code'}
         </button>
-      ) : step === 'passkey' ? (
+      ) : step === 'passkey' || step === 'earlier' ? (
         <button
           type="button"
           className="press wl-main"
@@ -93,18 +95,26 @@ export function Back({ of, busy, waits, press }: { of: WayBack; busy: boolean; w
           aria-disabled={busy || undefined}
           onClick={go({ do: 'get back into the wallet', step: 'make the passkey' }, 'passkey now')}
         >
-          {waits === 'passkey now' ? 'Confirm in your browser…' : 'Make the passkey'}
+          {step === 'earlier'
+            ? waits === 'passkey now'
+              ? 'Asking…'
+              : 'Take the earlier one away'
+            : waits === 'passkey now'
+              ? 'Confirm in your browser…'
+              : 'Make the passkey'}
         </button>
       ) : null}
       {/* It never waits for another press. */}
-      <button
-        type="button"
-        className="press quiet wl-main"
-        aria-busy={waits === 'stop'}
-        onClick={() => press({ do: 'get back into the wallet', step: 'stop' }, 'stop')}
-      >
-        Stop it
-      </button>
+      {step === 'earlier' ? null : (
+        <button
+          type="button"
+          className="press quiet wl-main"
+          aria-busy={waits === 'stop'}
+          onClick={() => press({ do: 'get back into the wallet', step: 'stop' }, 'stop')}
+        >
+          Stop it
+        </button>
+      )}
     </section>
   );
 }

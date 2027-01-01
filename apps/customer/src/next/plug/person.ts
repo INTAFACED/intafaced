@@ -217,8 +217,11 @@ export interface WayBack {
   asked: Time;
   /** From then on the code can be mailed. */ due: Time;
   /** After this it begins anew. */ ends: Time;
-  /** How far this page is. `code`: one was mailed, to `sentTo`. `passkey`: the code was right, and only the new passkey is missing. */
-  step: 'waits' | 'due' | 'code' | 'passkey';
+  /**
+   * How far this page is. `code`: one was mailed, to `sentTo`. `passkey`: the code was right, and only the new passkey is missing.
+   * `earlier`: that one is there, and the ones before it may still open the wallet.
+   */
+  step: 'waits' | 'due' | 'code' | 'passkey' | 'earlier';
   sentTo: string | null;
 }
 

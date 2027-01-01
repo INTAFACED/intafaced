@@ -182,23 +182,27 @@ export function walletWayBack({ sql, provider, waitSeconds, now, afterCommit }: 
         return view(it);
       }),
 
-    /** Needs nothing but a sign-in, and the provider isn't asked: it always goes. */
-    async stop(userId: string, sessionId: string): Promise<boolean> {
+    /**
+     * Needs nothing but a sign-in, and the provider isn't asked: it always goes. `opened`: a code was right before that. Then no other one goes out, but a new
+     * passkey may open the wallet already, and nobody is told that none does. Its owner heard of it when it happened.
+     */
+    async stop(userId: string, sessionId: string): Promise<{ stopped: boolean; opened: boolean }> {
       const stopped = await transaction(sql, async (tx) => {
         await person(tx, userId);
-        const rows = await tx`
+        const [was] = await tx<{ opened: boolean }[]>`
           UPDATE wallet_recoveries SET state = 'stopped', over_at = clock_timestamp(), stopped_by_session = ${sessionId}, otp_id = NULL
-          WHERE user_id = ${userId} AND state = 'waiting' RETURNING id`;
-        if (rows.length === 0) return false;
+          WHERE user_id = ${userId} AND state = 'waiting' RETURNING opened_at IS NOT NULL AS opened`;
+        if (!was) return { stopped: false, opened: false };
+        if (was.opened) return { stopped: true, opened: true };
         await recordFactorChange(tx, {
           userId,
           change: 'wallet_recovery_stopped',
           signIns: { endNone: 'no_way_in_changed' },
           now: now(),
         });
-        return true;
+        return { stopped: true, opened: false };
       });
-      if (stopped) afterCommit?.();
+      if (stopped.stopped) afterCommit?.();
       return stopped;
     },
 

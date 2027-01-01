@@ -87,14 +87,30 @@ describe('embedded wallet store (Postgres)', () => {
     const many = await store.find(PERSON);
     expect(many?.passkeys?.map((one) => one.credentialId).sort()).toEqual([first, ...more].map((one) => one.credentialId).sort());
 
+    expect(many && [many.backedUpAt, keptAlone(many)], 'a second passkey opens it only through this app').toEqual([at(1), null]);
+
     const mail = await store.markBackedUp(PERSON, at(2), { with: 'mail', on: true });
     expect(mail && keptAlone(mail)).toBeNull();
     const fresh = { credentialId: 'bmV3', synced: null };
     const back = await store.markBackedUp(PERSON, at(3), { with: 'new passkey', ...fresh });
     expect(back).toMatchObject({ credentialId: fresh.credentialId, passkeys: [fresh], mailBackAt: at(2) });
+    const bare = await store.markBackedUp(PERSON, at(4), { with: 'mail', on: false });
+    expect(bare?.backedUpAt ?? null, 'nothing is left beside that one passkey').toBeNull();
     const key = await store.markBackedUp(PERSON, at(4), { with: 'key' });
     expect(key && keptAlone(key)).toEqual(at(4));
+    expect((await store.markBackedUp(PERSON, at(5), { with: 'mail', on: false }))?.backedUpAt).toEqual(at(4));
     expect(await store.markBackedUp(OTHER, at(5), { with: 'key' })).toBeNull();
+    await cleanup();
+  });
+
+  // Catches: somebody who took their key out before we asked what it was, and can’t close their account any more.
+  it('counts what they had before we asked as it did then, until a new passkey took all of it away', async () => {
+    const store = new PostgresEmbeddedWalletStore(sql);
+    await store.insert({ ...row(PERSON, 'sub-org/unsaid', '0x00000000000000000000000000000000000000e4'), credentialId: 'Y3JlZA' });
+    const before = await store.markBackedUp(PERSON, T0);
+    expect(before && [before.backedUpAt, keptAlone(before)]).toEqual([T0, T0]);
+    const back = await store.markBackedUp(PERSON, T0, { with: 'new passkey', credentialId: 'bmV3', synced: true });
+    expect(back && [back.backedUpAt ?? null, keptAlone(back)]).toEqual([null, null]);
     await cleanup();
   });
 

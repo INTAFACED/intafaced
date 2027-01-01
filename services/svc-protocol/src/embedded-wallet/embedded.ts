@@ -49,6 +49,8 @@ export interface EmbeddedWalletRow {
   /** Every passkey that opens it, as far as anybody told us. */
   readonly passkeys?: readonly KnownPasskey[];
   readonly keyOutAt?: Date | null;
+  /** They had something beside it, and nobody asked what. */
+  readonly unsaidAt?: Date | null;
   readonly mailBackAt?: Date | null;
 }
 export interface KnownPasskey {
@@ -61,43 +63,43 @@ const MOST_PASSKEYS = 20;
 /** With one more, or with what is known of it by now. The newest ones stay. */
 export const withPasskey = (all: readonly KnownPasskey[], { credentialId, synced }: KnownPasskey): KnownPasskey[] =>
   [...all.filter((x) => x.credentialId !== credentialId), { credentialId, synced }].slice(-MOST_PASSKEYS);
-/** What is noted of a wallet once its owner has done this. */
-export function backedUp(
-  row: Pick<EmbeddedWalletRow, 'credentialId' | 'passkeys' | 'backedUpAt' | 'keyOutAt' | 'mailBackAt'>,
-  at: Date,
-  what: ProtocolEmbeddedWalletBackedUp | undefined,
-): Required<Pick<EmbeddedWalletRow, 'passkeys' | 'backedUpAt' | 'keyOutAt' | 'mailBackAt'>> & Pick<EmbeddedWalletRow, 'credentialId'> {
-  const was = {
-    ...(row.credentialId === undefined ? {} : { credentialId: row.credentialId }),
-    passkeys: passkeysOf(row),
-    backedUpAt: row.backedUpAt ?? at,
-    keyOutAt: row.keyOutAt ?? null,
-    mailBackAt: row.mailBackAt ?? null,
-  };
+type Ways = Pick<EmbeddedWalletRow, 'passkeys' | 'backedUpAt' | 'keyOutAt' | 'unsaidAt' | 'mailBackAt'>;
+type Noted = Required<Ways> & Pick<EmbeddedWalletRow, 'credentialId'>;
+function noted(was: Noted, at: Date, what: ProtocolEmbeddedWalletBackedUp | undefined): Noted {
   switch (what?.with) {
     case 'key':
       return { ...was, keyOutAt: was.keyOutAt ?? at };
     case 'passkey':
       return { ...was, passkeys: withPasskey(was.passkeys, what) };
-    // The ones before it are gone, and a key that was written down still opens it.
+    // The ones before it are gone, and what nobody named may have been one of them. A key that was written down still opens it.
     case 'new passkey':
-      return { ...was, credentialId: what.credentialId, passkeys: withPasskey([], what) };
+      return { ...was, credentialId: what.credentialId, passkeys: withPasskey([], what), unsaidAt: null };
     case 'mail':
-      return {
-        ...was,
-        backedUpAt: what.on ? was.backedUpAt : (row.backedUpAt ?? null),
-        mailBackAt: what.on ? (was.mailBackAt ?? at) : null,
-      };
+      return { ...was, mailBackAt: what.on ? (was.mailBackAt ?? at) : null };
     case undefined:
-      return was;
+      return { ...was, unsaidAt: was.unsaidAt ?? at };
   }
 }
+/** What is noted of a wallet once its owner has done this. It has a second way in only while one of them is there. */
+export function backedUp(
+  row: Ways & Pick<EmbeddedWalletRow, 'credentialId'>,
+  at: Date,
+  what: ProtocolEmbeddedWalletBackedUp | undefined,
+): Noted {
+  const { credentialId, backedUpAt = null, keyOutAt = null, unsaidAt = null, mailBackAt = null } = row;
+  const now = noted(
+    { ...(credentialId === undefined ? {} : { credentialId }), passkeys: passkeysOf(row), backedUpAt, keyOutAt, unsaidAt, mailBackAt },
+    at,
+    what,
+  );
+  const second = now.keyOutAt !== null || now.unsaidAt !== null || now.mailBackAt !== null || now.passkeys.length > 1;
+  return { ...now, backedUpAt: second ? (backedUpAt ?? at) : null };
+}
 /**
- * Since when they can open it without us, for whoever closes their account: a mailed code goes through us. One from before we asked what it was counts as it
- * did then.
+ * Since when they can open it without us, for whoever closes their account: a passkey and a mailed code both open it only through this app. What they had
+ * before we asked what it was counts as it did then.
  */
-export const keptAlone = ({ keyOutAt, mailBackAt, backedUpAt }: Pick<EmbeddedWalletRow, 'keyOutAt' | 'mailBackAt' | 'backedUpAt'>) =>
-  keyOutAt ?? (mailBackAt ? null : (backedUpAt ?? null));
+export const keptAlone = ({ keyOutAt, unsaidAt }: Pick<EmbeddedWalletRow, 'keyOutAt' | 'unsaidAt'>) => keyOutAt ?? unsaidAt ?? null;
 /** Also the one from before they were all noted. */
 export const passkeysOf = ({
   credentialId,

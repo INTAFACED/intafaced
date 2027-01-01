@@ -114,8 +114,8 @@ describe('the way back into a wallet whose passkey is lost', () => {
     const id = await person();
     await ways.start(id);
     at.down = true;
-    expect(await ways.stop(id, randomUUID()), 'the provider isn’t needed for it').toBe(true);
-    expect(await ways.stop(id, randomUUID())).toBe(false);
+    expect(await ways.stop(id, randomUUID()), 'the provider isn’t needed for it').toEqual({ stopped: true, opened: false });
+    expect(await ways.stop(id, randomUUID())).toEqual({ stopped: false, opened: false });
     at.down = false;
     expect(await told(id)).toEqual(['wallet_recovery_started', 'wallet_recovery_stopped']);
 
@@ -132,11 +132,24 @@ describe('the way back into a wallet whose passkey is lost', () => {
     expect(await told(id)).not.toContain('wallet_recovery_done');
   });
 
+  // Catches: an owner who is told that nothing opens their wallet, while whoever had the code can still let a passkey in.
+  it('says when it was stopped too late, and then tells nobody that it was stopped', async () => {
+    const id = await person();
+    await ways.start(id);
+    await due(id);
+    await ways.code(id);
+    await ways.prove(id, `otp-1 ${CODE}`);
+    expect(await ways.stop(id, randomUUID())).toEqual({ stopped: true, opened: true });
+    expect(await told(id)).toEqual(['wallet_recovery_started', 'wallet_recovery_done']);
+    expect(await refusal(ways.code(id))).toBe('identity.wallet_recovery_over');
+    expect(await ways.stop(id, randomUUID())).toEqual({ stopped: false, opened: false });
+  });
+
   it('belongs to one person: nobody else sees it, stops it or uses its code', async () => {
     const [mine, theirs] = [await person(), await person('somebody-else@mail.test')];
     await ways.start(mine);
     expect(await ways.running(theirs)).toBeNull();
-    expect(await ways.stop(theirs, randomUUID())).toBe(false);
+    expect(await ways.stop(theirs, randomUUID())).toMatchObject({ stopped: false });
     await due(mine);
     await ways.code(mine);
     expect(await refusal(ways.prove(theirs, `otp-1 ${CODE}`))).toBe('identity.wallet_recovery_over');
@@ -185,7 +198,7 @@ describe('the way back into a wallet whose passkey is lost', () => {
     await sql`UPDATE users SET status = 'frozen' WHERE id = ${id}`;
     expect(await refusal(ways.code(id))).toBe('identity.wallet_recovery_frozen');
     expect(await refusal(ways.prove(id, `otp-1 ${CODE}`))).toBe('identity.wallet_recovery_frozen');
-    expect(await ways.stop(id, randomUUID()), 'stopping it always goes').toBe(true);
+    expect(await ways.stop(id, randomUUID()), 'stopping it always goes').toMatchObject({ stopped: true });
   });
 });
 

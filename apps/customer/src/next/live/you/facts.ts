@@ -249,7 +249,7 @@ const DID: Readonly<Record<Event['kind'], string>> = {
   passkey_removed: 'Passkey taken away',
   wallet_recovery_started: 'Wallet recovery started',
   wallet_recovery_stopped: 'Wallet recovery stopped',
-  wallet_recovery_done: 'New passkey for your wallet',
+  wallet_recovery_done: 'The code for your wallet was used',
   password_changed: 'Password changed',
   anti_phishing_set: 'Word for our mails set',
   anti_phishing_cleared: 'Word for our mails taken away',

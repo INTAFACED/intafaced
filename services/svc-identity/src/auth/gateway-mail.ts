@@ -64,7 +64,7 @@ const SUBJECTS: Readonly<Record<string, string>> = {
 const CHANGED_SUBJECTS: Readonly<Record<string, string>> = {
   wallet_recovery_started: 'Someone asked to open your INTAFACED wallet with a new passkey',
   wallet_recovery_stopped: 'Nobody gets a new passkey for your INTAFACED wallet',
-  wallet_recovery_done: 'Your INTAFACED wallet opens with a new passkey',
+  wallet_recovery_done: 'The code for your INTAFACED wallet was used: a new passkey can open it now',
 };
 
 const LABELS: Readonly<Record<string, string>> = {

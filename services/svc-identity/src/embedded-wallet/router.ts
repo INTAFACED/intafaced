@@ -60,7 +60,7 @@ export function createEmbeddedWalletRouter(
       ),
       recoveryStop: mountRecord(
         IDENTITY_EMBEDDED_WALLET_RECOVERY_STOP,
-        async ({ ctx }) => ({ stopped: (await wayBack?.stop(ctx.principal.userId, ctx.principal.sid)) ?? false }),
+        async ({ ctx }) => (await wayBack?.stop(ctx.principal.userId, ctx.principal.sid)) ?? { stopped: false, opened: false },
         codedRefusal,
       ),
       recoveryCode: mountRecord(

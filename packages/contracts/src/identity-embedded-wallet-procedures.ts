@@ -141,7 +141,8 @@ export const IDENTITY_EMBEDDED_WALLET_RECOVERY_STOP = defineProcedure({
   access: PERSON_WRITES,
   refusals: {},
   input: NO_INPUT,
-  output: z.object({ stopped: z.boolean() }),
+  /** `opened`: a code was right before that, so a new passkey may open it already. */
+  output: z.object({ stopped: z.boolean(), opened: z.boolean() }),
   samples: [{ verdict: 'accept' }],
 });
 

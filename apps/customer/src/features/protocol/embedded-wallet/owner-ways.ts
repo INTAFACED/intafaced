@@ -140,7 +140,8 @@ export function ownerWays(deps: {
 const PROOF_MS = 9 * 60_000;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 export type BackIn =
-  | { readonly is: 'in'; readonly passkey: KnownPasskey; readonly passkeys: number }
+  /** `earlier`: whether the ones before it still open it. While they may, the next press takes them away. */
+  | { readonly is: 'in'; readonly passkey: KnownPasskey; readonly earlier: 'gone' | 'may open it' }
   /** What our service said no to. */
   | { readonly is: 'no'; readonly failure: Failed }
   /** The code was right. Only the new passkey is missing, and the next press takes it up from there. */
@@ -226,16 +227,23 @@ export function wayBackIn(
     opensWith(wallet.organizationId, credentialId);
     // Whoever holds the lost device holds those.
     const before = wallet.passkeys.filter((one) => one.credentialId !== credentialId).map((one) => one.id);
-    if (before.length)
-      await ask({
-        path: 'delete_authenticators',
-        type: 'ACTIVITY_TYPE_DELETE_AUTHENTICATORS',
-        parameters: { userId: wallet.ownerId, authenticatorIds: before },
-      });
-    const done = await api.call(IDENTITY_EMBEDDED_WALLET_RECOVERY_DONE, { credentialId });
+    const taken =
+      before.length === 0 ||
+      (
+        await ask({
+          path: 'delete_authenticators',
+          type: 'ACTIVITY_TYPE_DELETE_AUTHENTICATORS',
+          parameters: { userId: wallet.ownerId, authenticatorIds: before },
+        })
+      ).ok;
+    // Its keeper says which ones are left, also one that somebody added meanwhile. Without that only its own yes counts.
+    const after = await api.call(IDENTITY_EMBEDDED_WALLET_KEPT, undefined);
+    const left = after.ok ? after.data.wallet?.passkeys : undefined;
+    if (left ? left.some((one) => one.credentialId !== credentialId) : !taken)
+      return { is: 'in', passkey: known(passkey), earlier: 'may open it' };
+    await api.call(IDENTITY_EMBEDDED_WALLET_RECOVERY_DONE, { credentialId });
     forget();
-    // The passkey stands at the provider, whatever became of the note. How many open it now only it can say.
-    return { is: 'in', passkey: known(passkey), passkeys: done.ok ? done.data.passkeys : 1 };
+    return { is: 'in', passkey: known(passkey), earlier: 'gone' };
   }
 
   return {

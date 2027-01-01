@@ -145,7 +145,7 @@ export function outlives({ provider, ways }: MadeBefore): NonNullable<Wallets['m
   return ways.passkeys.some((one) => one.synced === false) ? 'nothing' : 'unknown';
 }
 /** How far this page is on the way back in. What opens it stays with the part that holds it. */
-type Here = { readonly step: 'code' | 'passkey'; readonly sentTo: string | null } | null;
+type Here = { readonly step: 'code' | 'passkey' | 'earlier'; readonly sentTo: string | null } | null;
 const wayBackOf = ({ since, dueAt, isDue, endsAt }: WalletRecovery, here: Here): WayBack => ({
   asked: Date.parse(since),
   due: Date.parse(dueAt),
@@ -321,6 +321,12 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
       stands(null);
       back.again();
       if (!answer.ok) return failed(answer);
+      // It is over, but what its code gave can't be taken back from here.
+      if (answer.data.opened)
+        return refused(
+          'stopped_late',
+          'Stopped too late: its code was used already, so a new passkey may open your wallet. If that wasn’t you, move what is in it to another wallet now, and change your password.',
+        );
       return done(
         answer.data.stopped
           ? 'Stopped. No new passkey opens your wallet. If you didn’t ask for it, somebody can sign in as you: change your password now.'
@@ -342,14 +348,13 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
       stands(now.is === 'passkey' ? { step: 'passkey', sentTo: null } : null);
       return refused('not_back', now.is === 'passkey' ? NO_NEW_PASSKEY : TOOK_LONG);
     }
-    stands(null);
+    const gone = now.earlier === 'gone';
+    stands(gone ? null : { step: 'earlier', sentTo: null });
     back.again();
-    const note = await noted({ with: 'new passkey', ...now.passkey });
+    const note = await noted({ with: gone ? 'new passkey' : 'passkey', ...now.passkey });
     await useOurs();
     return done(
-      now.passkeys > 1
-        ? `Your wallet opens with your new passkey. An earlier one couldn’t be taken away and still opens it too.${note}`
-        : `Your wallet opens with your new passkey. The earlier ones don’t open it any more.${note}`,
+      `Your wallet opens with your new passkey. ${gone ? 'The earlier ones don’t open it any more.' : 'We don’t know yet whether an earlier one still does.'}${note}`,
     );
   }
 
