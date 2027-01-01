@@ -1,0 +1,2 @@
+const who = await kit.another('phone', 'pemilik');
+print(Object.keys(who), Object.keys(t), Object.keys(kit).join(' '));
