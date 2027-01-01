@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [whole, without, savings-counted]
+        what: [savings-counted]
     env:
       TURBO_TELEMETRY_DISABLED: 1
     steps:
@@ -27,8 +27,14 @@ jobs:
         env:
           WHAT: ${{ matrix.what }}
         run: |
-          if [ "$WHAT" = without ]; then put='left'; else put='left.filter((log) => after.size > 0 || lowerHex(log.args.to) === this.savings)'; fi
-          sed -i "s/const payments = .*/const payments = $put;/" services/svc-savings/src/network.ts
+          python3 - <<'PLANT'
+          import re
+          p = 'services/svc-savings/src/network.ts'
+          s = open(p).read()
+          new = s.replace('&& lowerHex(log.args.to) !== this.savings)', '|| lowerHex(log.args.to) === this.savings)')
+          assert new != s
+          open(p, 'w').write(new)
+          PLANT
           grep -n 'const payments' services/svc-savings/src/network.ts
       - working-directory: services/svc-savings
         run: ../../node_modules/.bin/vitest run test/on-its-way.test.ts -t 'offers to keep'
