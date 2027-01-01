@@ -1,0 +1,6 @@
+await t.both('/');
+await t.both('/money');
+print((await page.locator('main').innerText()).replace(/\n+/g,' | ').slice(0,4000));
+await t.out(500);
+await t.both('/money/activity');
+print((await page.locator('main').innerText()).replace(/\n+/g,' | ').slice(0,3000));
