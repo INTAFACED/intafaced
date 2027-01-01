@@ -7,10 +7,10 @@
   grid-template: minmax(0, 1fr) 262px / minmax(0, 1.32fr) minmax(0, 1fr) 404px;
   grid-template-areas: 'flow flow hand' 'lately months hand';
 }
-/* How tall the lower row is in a low window. A month that has something to explain gets room for its note, so that its last lines stay in sight. */
+/* How tall the lower row is in a low window. A long month that has something to explain gets room for its note, so that its last lines stay in sight. */
 .money {
   --under: 212px;
-  &:has(.mo-foot.low .words:not(:empty)) {
+  &:has(.mo-foot.low .words:not(:empty)):has(.mo-line:nth-child(9)) {
     --under: 240px;
   }
 }
