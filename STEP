@@ -3,8 +3,8 @@ const top=async()=>{const d=ph.locator('[role=dialog], dialog[open]'); return (a
 await ph.getByRole('button',{name:/^SOL5× Long/}).click(); await ph.waitForTimeout(1200);
 await ph.locator('[role=dialog], dialog[open]').last().locator('button:visible').last().click(); await ph.waitForTimeout(900);
 await ph.getByRole('button',{name:'Margin',exact:true}).click(); await ph.waitForTimeout(1200);
-await t.snap('margin');
-const f=ph.locator('input:visible').last(); await f.click(); await f.fill('2'); await f.press('Enter'); await ph.waitForTimeout(2000);
-print('after Enter: '+await top()); await t.snap('margin-review'); print('posts '+JSON.stringify(posts));
-const c=ph.getByRole('button',{name:/Confirm change margin/}); if(await c.count()){ await c.first().dblclick(); await ph.waitForTimeout(3500); print('confirmed: '+await top()); print('posts '+JSON.stringify(posts)); await t.snap('margin-done'); }
+const f=ph.locator('input:visible').last(); await f.click(); await f.fill('2'); await ph.getByRole('button',{name:'Review',exact:true}).click(); await ph.waitForTimeout(2500);
+print('review: '+await top()); await t.snap('margin-review');
+await ph.getByRole('button',{name:/^Confirm|^Add margin|^Add \$2/}).last().dblclick().catch(e=>print('confirm '+e.message.slice(0,200))); await ph.waitForTimeout(3500);
+print('after: '+await top()); print('posts '+JSON.stringify(posts)); await t.snap('margin-done');
 ph.off('request',on);
