@@ -1,2 +1,5 @@
 const ph = await open('phone');
-return Object.keys(ph).join(',') + ' | ' + typeof ph.page + ' ' + (ph.page ? ph.page.url() : '');
+const p = ph.page;
+await p.goto(new URL(p.url()).origin + '/trade/futures', { waitUntil: 'load' }); await p.waitForTimeout(9000);
+await ph.snap('desk-address');
+return p.url() + ' ' + JSON.stringify(p.viewportSize()) + ' proDesk=' + /Pro desk/.test(await p.locator('body').innerText());
