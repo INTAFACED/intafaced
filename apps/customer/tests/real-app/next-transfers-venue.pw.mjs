@@ -184,14 +184,13 @@ test('send dollars to the checked address once and reconcile both wallets on the
   expect(over).toBe(0);
 
   // Catches: Month by month drawn over Savings and Get paid (#22221). They share one line, and this stack runs neither room, so the front door names
-  // one here. The sum above is as tall as for somebody with bills, savings and trades.
+  // one here. The sum above is taller than any we saw, because Spending has no buttons in this stack and leaves 40 px more.
   await page.route('**/api/rooms', (route) => route.fulfill({ json: { rooms: [{ name: 'get-paid' }], away: [] } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
   const place = page.getByRole('region', { name: 'Get paid', exact: true });
   await expect(place).toBeVisible(wait);
-  await expect(spending.getByRole('button', { name: /^Move \$100 / })).toBeVisible(wait);
-  await page.addStyleTag({ content: '.money .m-spend { min-height: 190px; }' });
+  await page.addStyleTag({ content: '.money .m-spend { min-height: 225px; }' });
   const months = page.getByRole('region', { name: 'Month by month', exact: true });
   const free = async () => {
     const [above, below] = [await place.boundingBox(), await months.boundingBox()];
