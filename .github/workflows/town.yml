@@ -25,23 +25,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      seeds: ${{ steps.plan.outputs.seeds }}
+      towns: ${{ steps.plan.outputs.towns }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: plan
-        run: echo "seeds=$(jq -c '[range(.from; .from + .machines)]' TOWN)" >> "$GITHUB_OUTPUT"
+        run: echo "towns=$(jq -c '[range(.from; .from + .machines)]' TOWN)" >> "$GITHUB_OUTPUT"
 
   quarter:
-    name: Seed ${{ matrix.seed }}
+    name: Town ${{ matrix.town }}
     needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 240 # a night takes about 20 seconds, and a day a minute or two
     strategy:
       fail-fast: false
       matrix:
-        seed: ${{ fromJSON(needs.plan.outputs.seeds) }}
+        town: ${{ fromJSON(needs.plan.outputs.towns) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,17 +74,17 @@ jobs:
           fi
       - name: Live it
         env:
-          SEED: ${{ matrix.seed }}
+          NUMBER: ${{ matrix.town }}
         run: |
           read -r people shops days < <(jq -r '"\(.people) \(.shops) \(.days)"' TOWN)
           echo +0 > "$RUNNER_TEMP/clock"
           cd packages/money-judge
-          # Everybody can read this, so only the evenings' numbers are shown. Whoever plays the seed again sees what was wrong.
+          # Everybody can read this, so only the evenings' numbers are shown. Whoever plays the number again sees what was wrong.
           code=0
           env LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 FAKETIME_TIMESTAMP_FILE="$RUNNER_TEMP/clock" FAKETIME_NO_CACHE=1 \
             FAKETIME_DONT_FAKE_MONOTONIC=1 DONT_FAKE_MONOTONIC=1 \
             node dist/bank/play.js --root ../.. --program ../../crates/svc-bank/dist/svc-bank --money ../../services/svc-money \
-            --nats "$RUNNER_TEMP/nats-server" --from "$SEED" --days 1 --at-once 1 --month "$days" --people "$people" --shops "$shops" \
+            --nats "$RUNNER_TEMP/nats-server" --from "$NUMBER" --days 1 --at-once 1 --month "$days" --people "$people" --shops "$shops" \
             --out "$RUNNER_TEMP/town" > >(tee "$RUNNER_TEMP/all.txt" | grep --line-buffered -E '^seed [0-9]+, day [0-9]+ \(|^[0-9]+ days, ') 2> "$RUNNER_TEMP/err.txt" || code=$?
           exit "$code"
       # What was wrong is readable only for whoever started it: their public key lies beside TOWN.
@@ -101,6 +101,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: town-${{ matrix.seed }}
+          name: town-${{ matrix.town }}
           path: ${{ runner.temp }}/sealed
           retention-days: 7
