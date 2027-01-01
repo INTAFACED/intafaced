@@ -1,9 +1,11 @@
-page.setDefaultTimeout(8000);
-const front = await import(process.cwd() + '/apps/customer/tests/real-app/next-front.mjs');
-const line = async () => { const b = await kit.venueBook(user); return b.positions.map((x) => `${x.side} ${x.size}`).join() + ' | ' + b.orders.map((o) => `${o.trigger?.role} ${o.remaining} at ${o.trigger?.price}`).join('; '); };
-await front.windowsAway(page);
-print('control, not frozen, before', await line());
-const act = front.closeHalf(page, 'ETH-PERP'); const r = await front.review(act); print('REVIEW', r.sends, r.words);
-await front.send(act); const s = await front.answer(act); print('ANSWER', s.result, s.words);
-for (const ms of [1000, 4000, 8000]) { await kit.wait(ms); print('control after', await line()); }
-await t.snap('14-control-half');
+const venue = await import(process.cwd() + '/apps/customer/tests/real-app/venue.mjs');
+const line = async () => { const b = await kit.venueBook(user); return (b.positions.map((x) => `${x.side} ${x.size}`).join() || 'flat') + ' | ' + (b.orders.map((o) => `${o.trigger?.role} ${o.remaining} ${o.status} ${o.trigger?.state}`).join('; ') || 'no orders'); };
+await t.snap('15-control-receipt');
+print('receipt now:', (await page.getByRole('dialog').allInnerTexts()).join(' | '));
+print('before the fall', await line());
+const m = await venue.testVenue('/test/set-mark', { symbol: 'ETH-PERP', price: '2690' }); print('mark moved', m.status);
+for (const ms of [1500, 3000, 4000]) { await kit.wait(ms); print('after the fall', await line()); }
+const f = await venue.venueRecord(user, '/fills', { since: new Date(Date.now() - 900000).toISOString() });
+print('fills', f.value.map((x) => `${x.side} ${x.amount} at ${x.price}`));
+await t.snap('16-control-after-stop');
+print('mark back', (await venue.testVenue('/test/set-mark', { symbol: 'ETH-PERP', price: '3000' })).status);
