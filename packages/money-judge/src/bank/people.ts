@@ -52,6 +52,33 @@ export interface Wire {
   /** Calls for it that are still on their way. */
   flying: number;
   shown?: Shown | null;
+  /** Paid by the code that a shop of this town showed for one bill. */
+  readonly sale?: Sale;
+  /** What their own list says of it: the cents that came back, and the cents of it that are ours. */
+  backCents?: bigint;
+  ours?: bigint;
+}
+/** What a shop gives back of one bill, in its own money. `null`: nobody knows whether it was taken. */
+export interface GivenBack {
+  readonly id: string;
+  readonly minor: bigint;
+  took: boolean | null;
+}
+/** One bill at a shop of this town, in whole rupiah, and the code that is paid for it. */
+export interface Sale {
+  readonly id: string;
+  readonly seller: Somebody;
+  readonly minor: bigint;
+  code: string | null;
+  /** Everybody who tried to pay it. One of them does, at the most. */
+  readonly payers: Wire[];
+  readonly backs: GivenBack[];
+  /** They asked to call its code off. */
+  wantsOff: boolean;
+  /** What the shop was last shown of it: the number on the payer's receipt, once it is paid. */
+  receipt: string | null;
+  /** All that the shop gave back has reached whoever paid. */
+  isBack: boolean;
 }
 /** What the app shows of something that waited while its owner had shut everything: they say whether it goes now, or comes back. */
 export interface Shown {
@@ -134,6 +161,8 @@ export class Somebody {
   readonly cards: Card[] = [];
   readonly bills: Dated[] = [];
   readonly sends: Passed[] = [];
+  /** What others sent them. */
+  readonly gets: Passed[] = [];
   readonly wires: Wire[] = [];
   readonly payees: Payee[] = [];
   /** Their Spending, as the app names it. */
