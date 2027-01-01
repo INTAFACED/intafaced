@@ -1,6 +1,1 @@
-await page.keyboard.press('Escape');
-print(await t.back(500));
-await page.waitForTimeout(8000); await t.go('/money'); await page.waitForTimeout(6000);
-await page.getByRole('button', { name: 'Savings', exact: true }).first().click(); await page.waitForTimeout(8000); await t.snap('c5-savings');
-print((await page.locator('body').innerText()).split('\n').filter(Boolean).slice(-40).join(' | ').slice(-900));
-print((await kit.pressable(page)).slice(-700));
+print(Object.keys(kit).join(' ')); print(Object.keys(t).join(' ')); print(String(home).slice(0,300)); print(typeof open === 'function' ? String(open).slice(0,300) : 'no open');
