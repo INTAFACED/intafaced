@@ -1,11 +1,7 @@
 const out = [];
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(4000);
-await page.getByText('Buy the dip').first().click(); await page.waitForTimeout(500);
-const press = async (name) => { const b = page.getByRole('button', { name }).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(3000); out.push('pressed ' + name); } };
-await press('Review strategy'); await press('Run backtest');
-for (let i = 0; i < 20; i++) { if (await page.getByRole('button', { name: 'What is a backtest?' }).count()) break; await page.waitForTimeout(3000); }
-const marks = await page.locator('.manualMark').evaluateAll(a => a.filter(e => e.offsetParent).map(e => e.getAttribute('aria-label')));
-out.push('marks ' + marks.join('; '));
-if (marks.includes('What is a backtest?')) { await page.getByRole('button', { name: 'What is a backtest?' }).click(); await page.waitForTimeout(1500); out.push('page: ' + await page.evaluate(() => document.querySelector('.mn-sheet h1')?.textContent ?? null)); await t.snap('l-q-backtest'); await page.keyboard.press('Escape'); }
-else { await t.snap('l-lab'); out.push((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700)); }
+await page.keyboard.press('Escape');
+await page.keyboard.press('Control+k'); await page.waitForTimeout(600);
+await page.locator('input:focus').fill('follow a trader'); await page.waitForTimeout(900);
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
+out.push(page.url() + ' ' + (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
 return out.join('\n');
