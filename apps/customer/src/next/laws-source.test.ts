@@ -5829,10 +5829,11 @@ ui/desk/Review.tsx
   .amount → size
   .filled → size
   .from → entry
-  .mark → mark
+  .mark → mark ×2
   .price → price
   .result → result
   .size → size
+  .stands → stop ×2 | trigger ×3
   .stop → price ×2 | stop ×2
   .until → min#0:until
   =accountUnread → value
@@ -5923,7 +5924,7 @@ ui/desk/Review.tsx
   Est. net PnL Est. PnL after close fee → earns.amount
   Exchange fee → feeParts.venue
   For # · → amount
-  From Now → trigger
+  From Now → at
   From entry → made
   If SL fills at # → price
   If SL fills at ## → makes
@@ -5974,12 +5975,10 @@ ui/desk/Review.tsx
   Your has no → filled
   at → price | trigger
   at# → price ×2
-  at=<TrailField → trigger
-  away=<TrailField → away
+  away=<TrailField → away ×2
   className=<b → result
   className=<span → earns.amount | makes ×3 | limit.makes | limit | amount | result
   closed → result
-  countIn=<TrailField → mark | trigger
   disabled=<button → leverage | size
   ends() price#0 → trigger
   exitStands() cmp#0 → trigger
@@ -7334,16 +7333,16 @@ ui/desk/parts/Snapshot.tsx
   className=<span → change24h
   vs # NY# → move
 ui/desk/parts/StopKeys.tsx
-  .stop → price
   =at → toStep#0:breakEven | toStep#1:breakEven
   =current → size | row.size
   =el → target
   =from → mark
-  =more → price | ifStop
+  =more → price
   =next → toStep·half-up | toStep#0:raw
   =onSide → mark
   =raw → price ×2
   =status → problem | breakEven ×2 | less
+  =still → trigger
   If hit , from now → stop | after
   Stop → price
   useStopKeys() useEffect#0 → add#0:one
@@ -12601,6 +12600,7 @@ live/orders/plans.ts → 0 | 4
 live/orders/record.ts → 1 | 0
 live/orders/rules.ts → 4 | 11
 live/orders/still-trades.ts → 0 | 2
+live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 4
 live/pay/index.ts → 29 | 14
 live/pay/items.ts → 3 | 0
