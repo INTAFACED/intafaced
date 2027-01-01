@@ -1,6 +1,11 @@
-globalThis.c = await kit.openTester({ size: 'phone', shotName: x => `guest-phone-${x}.webp` });
-const p = globalThis.c.page; await p.goto(globalThis.paylink); await p.waitForTimeout(8000);
-await globalThis.c.snap('pay-page');
-await p.getByRole('button', { name: /^Use a new wallet/ }).click(); await p.waitForTimeout(8000);
-await globalThis.c.snap('pay-wallet');
-return { s: (await p.locator('body').innerText()).slice(0,700), btns: (await p.getByRole('button').allInnerTexts()).slice(0,12) };
+const p = globalThis.c.page; await p.bringToFront();
+await p.getByRole('button', { name: 'Pay $12.05' }).click(); await p.waitForTimeout(3000);
+if (await p.getByRole('button', { name: /^Hold/ }).count()) await globalThis.hold(p);
+await p.waitForTimeout(25000);
+await globalThis.c.snap('pay-done');
+const a = (await p.locator('body').innerText()).slice(0,600);
+const q = globalThis.ph.page; await q.bringToFront(); await q.goto('https://app.local-test.invalid/my/get-paid'); await q.waitForTimeout(7000);
+await q.getByRole('button', { name: /One hour with me/ }).first().click().catch(()=>{}); await q.waitForTimeout(3000);
+await globalThis.ph.snap('ph-getpaid');
+const b = await q.locator('body').innerText();
+return { a, b: b.slice(0,800) };
