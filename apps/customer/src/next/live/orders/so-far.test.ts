@@ -380,10 +380,10 @@ describe('what a review says about a trade that was closed in part', () => {
   // close once the first fired, and "nothing" was read as the size 0 the exchange writes for a stop on the whole position.
   it.each([
     // 0.0004 from 48,950 to 47,000: 0.78, with 0.01 in and 0.01034 out. 0.00044 from 45,000 to 44,000: 0.44, with 0.00495 in and 0.010648 out.
-    { side: 'long', stands: '47000', size: '0.00044', price: '45000', stop: '44000', whole: '-1.255938', of: '0.00084' },
-    { side: 'long', stands: '47000', size: '0.00043', price: '46000', stop: '45000', whole: '-1.2459275', of: '0.00083' },
+    { side: 'long', stands: '47000', size: '0.00044', price: '45000', stop: '44000', whole: '-1.255938', held: '-0.80034', of: '0.00084' },
+    { side: 'long', stands: '47000', size: '0.00043', price: '46000', stop: '45000', whole: '-1.2459275', held: '-0.80034', of: '0.00083' },
     // 0.0004 from 48,950 to 51,000: 0.82, with 0.01 in and 0.01122 out. 0.00044 from 53,000 to 54,000: 0.44, with 0.00583 in and 0.013068 out.
-    { side: 'short', stands: '51000', size: '0.00044', price: '53000', stop: '54000', whole: '-1.300118', of: '0.00084' },
+    { side: 'short', stands: '51000', size: '0.00044', price: '53000', stop: '54000', whole: '-1.300118', held: '-0.84122', of: '0.00084' },
   ] as const)('two stops larger than the $side guard nothing that fills at $price, after both are met', (one) => {
     const { side, stands, size, price, of } = one;
     const long = side === 'long';
@@ -420,10 +420,13 @@ describe('what a review says about a trade that was closed in part', () => {
     const two = at(['0.0004', stands], ['0.0004', stands]);
     expect(told(at(['0.0004', stands]), one.stop)).toEqual(right);
     expect(told(two, one.stop)).toEqual(right);
-    expect(told(two, 'none').stops).toEqual({ covers: '0.0004', of });
+    // Without a stop of its own they close what is held, at its own entry: the order that still waits is no part of that average.
+    const alone = { ifStop: one.held, stops: { covers: '0.0004', of } };
+    expect(told(at(['0.0004', stands]), 'none')).toEqual(alone);
+    expect(told(two, 'none')).toEqual(alone);
     // Size 0 is the exchange's stop on the whole position: it closes all there is when it is met, and is gone before the order fills.
     expect(told(at(['0', stands]), one.stop)).toEqual(right);
-    expect(told(at(['0', stands]), 'none').stops).toEqual({ covers: '0.0004', of });
+    expect(told(at(['0', stands]), 'none')).toEqual(alone);
     // One that is met after the order filled does guard it, in part or as a whole.
     expect(told(at(['0.0004', stands], ['0.0004', one.stop]), 'none').stops).toEqual({ covers: '0.0008', of });
     expect(told(at(['0.0004', stands], ['0', one.stop]), 'none')).toEqual(right);
