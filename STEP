@@ -1,11 +1,8 @@
-const b = globalThis.B;
-await b.page.getByLabel(/You ask for/).first().fill('7.10');
-await b.page.getByLabel('From', { exact: true }).first().fill('@trader_b4680abf56fa');
-await b.page.getByLabel('For', { exact: true }).first().fill('coffee');
-await b.page.waitForTimeout(3000);
-await b.page.getByRole('button', { name: /^(Review|Ask for|Ask )/ }).last().evaluate(e => e.click());
-await b.page.waitForTimeout(5000);
-await b.snap('b-ask');
-let txt = await b.page.locator('body').innerText();
-const names = (await b.page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/hold|ask|send|back/i.test(x));
-return { names, panel: txt.slice(txt.indexOf('Back'), txt.indexOf('Back')+500) };
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(9000);
+let txt = await page.locator('body').innerText();
+const row = page.getByRole('button', { name: /trader_1d308b4fae8f/ }).filter({ hasText: '7.10' }).first();
+const n = await row.count();
+if (n) { await row.evaluate(e => e.click()); await page.waitForTimeout(5000); }
+await t.snap('asked-of-me');
+txt = await page.locator('body').innerText();
+return { n, near: txt.slice(Math.max(0,txt.indexOf('coffee')-400), txt.indexOf('coffee')+400), names: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/pay|hold|no|trader|7\.10|review/i.test(x)) };
