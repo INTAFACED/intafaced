@@ -1,2 +1,3 @@
 t = open('phone');
-print(Object.keys(t).join(' '));
+const ph = page.context().pages();
+print(Object.keys(t).join(' '), 'pages', ph.length);
