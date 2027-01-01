@@ -364,7 +364,10 @@ export interface Past {
   /** Original reason for the record, and its wording for the desk where known. */
   words: string;
   why?: string;
+  /** When it was placed. */
   at: Time;
+  /** When it filled, was refused or ran out. Left out where the exchange doesn't say. */
+  endedAt?: Time;
 }
 export interface Fill {
   id: string;

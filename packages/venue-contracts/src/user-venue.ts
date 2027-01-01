@@ -790,6 +790,8 @@ export type VenueEndReason =
 export interface UserVenueOrderRecord {
   readonly order: UserVenueOrder;
   readonly placedAt: Date;
+  /** When an order that is over reached its last status. Left out while it is open, and where the venue doesn't say. */
+  readonly endedAt?: Date;
 }
 
 /** An order the venue itself carries out in small pieces over a set time (a TWAP), while it runs or waits for its price. */

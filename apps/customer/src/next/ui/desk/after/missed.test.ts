@@ -58,3 +58,35 @@ it('names an order that filled while they were away, whenever it was placed', ()
   expect(told.map((x) => x.id)).toEqual(['noon']);
   expect(told[0]!.words).toBe('Your XRP limit filled at 2.0487');
 });
+
+// Catches: an order refused or run out while they were away was dated by when it was placed, so nobody heard that it no longer works for them.
+it('names an order that was refused or expired while they were away, and none that ended before', () => {
+  const over = (id: string, ended: Past['ended'], endedAt?: number): Past => ({
+    order: {
+      id,
+      market: 'SOL-PERP',
+      side: 'buy',
+      kind: 'limit',
+      size: '4',
+      filled: '0',
+      price: '148',
+      trigger: null,
+      closesOnly: false,
+      at: -7_200_000,
+    },
+    ended,
+    words: '',
+    at: -7_200_000,
+    ...(endedAt === undefined ? {} : { endedAt }),
+  });
+  const past = [
+    over('refused', 'refused', 1_200_000),
+    over('expired', 'expired', 1_200_000),
+    over('before', 'refused', -60_000),
+    over('unsaid', 'refused'),
+  ];
+  expect(missed({ ...NONE, past }).map((x) => [x.id, x.words])).toEqual([
+    ['refused', 'SOL order refused'],
+    ['expired', 'SOL order expired'],
+  ]);
+});
