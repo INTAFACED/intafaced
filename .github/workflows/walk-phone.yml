@@ -148,16 +148,22 @@ jobs:
       # Google's picture of a phone with Google's services, whose Chrome reads its settings from a file. The one with the Play Store doesn't.
       - name: The phone starts meanwhile
         env:
-          IMAGE: system-images;android-36;google_apis;x86_64
+          IMAGE: system-images;android-35;google_apis;x86_64
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           cat > "$RUNNER_TEMP/phone.sh" <<SH
           yes | "$tools/sdkmanager" --install emulator "$IMAGE" > /dev/null
           echo no | "$tools/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_7
-          exec "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096 -cores 2
+          # Without Vulkan: its drawing in software ended the whole phone twice within ten minutes. Should it end anyway, it starts again as it was.
+          while :; do
+            "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 3072 -cores 2
+            sleep 2
+          done
           SH
           nohup bash "$RUNNER_TEMP/phone.sh" > "$RUNNER_TEMP/boot.log" 2>&1 &
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

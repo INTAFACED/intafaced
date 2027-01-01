@@ -3,7 +3,8 @@ export function eyes({ want, pattern, flags, nth = -1, box = false }) {
   const PRESS =
     'button, a[href], input, textarea, select, label, summary, [role=button], [role=tab], [role=option], [role=radio], [role=switch], [role=checkbox], [role=link], [role=menuitem], [role=slider], [role=combobox]';
   const flat = (x) => (x ?? '').replace(/\s+/g, ' ').trim();
-  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !e.closest('[inert]');
+  // A code is typed into a field that is drawn clear over six boxes.
+  const seen = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: !box }) && !e.closest('[inert]');
   const says = (e) =>
     flat(
       (e.getAttribute('aria-labelledby') ?? '')
@@ -52,7 +53,11 @@ export function eyes({ want, pattern, flags, nth = -1, box = false }) {
     at: { x, y, left: r.left, top: r.top, width: r.width, height: r.height },
     // Inside what the keyboard and the bars leave free.
     free: y > vv.offsetTop && y < vv.offsetTop + vv.height && x > vv.offsetLeft && x < vv.offsetLeft + vv.width,
-    under: mine ? null : over ? `${over.tagName.toLowerCase()}.${String(over.className?.baseVal ?? over.className).slice(0, 60)} "${flat(over.innerText).slice(0, 60)}"` : 'nothing of the page',
+    under: mine
+      ? null
+      : over
+        ? `${over.tagName.toLowerCase()}.${String(over.className?.baseVal ?? over.className).slice(0, 60)} "${flat(over.innerText).slice(0, 60)}"`
+        : 'nothing of the page',
   };
 }
 /** Everything that can be pressed or filled, with what lies outside the free part of the screen marked. */
@@ -67,7 +72,9 @@ export function names() {
       const r = e.getBoundingClientRect();
       const out = r.bottom < vv.offsetTop || r.top > vv.offsetTop + vv.height;
       const low = Math.round(r.height) < 44 ? ` ${Math.round(r.width)}x${Math.round(r.height)}` : '';
-      return name ? `${e.tagName.toLowerCase()} "${name}"${e.disabled || e.ariaDisabled === 'true' ? ' (off)' : ''}${out ? ' (out)' : ''}${low}` : '';
+      return name
+        ? `${e.tagName.toLowerCase()} "${name}"${e.disabled || e.ariaDisabled === 'true' ? ' (off)' : ''}${out ? ' (out)' : ''}${low}`
+        : '';
     })
     .filter((x, i, all) => x && all.indexOf(x) === i)
     .join(', ')
@@ -101,7 +108,25 @@ export function hear() {
   if (window.__heard) return;
   window.__heard = [];
   const name = (e) => (e?.ariaLabel || e?.innerText || e?.tagName || '').replace(/\s+/g, ' ').slice(0, 30);
-  for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'contextmenu', 'selectstart', 'focusin', 'visibilitychange', 'pagehide', 'pageshow', 'resize'])
-    addEventListener(k, (e) => window.__heard.push(`${Math.round(performance.now())} ${k} ${e.target === window || e.target === document ? '' : name(e.target)}`) > 300 && window.__heard.shift(), true);
+  for (const k of [
+    'pointerdown',
+    'pointerup',
+    'pointercancel',
+    'click',
+    'contextmenu',
+    'selectstart',
+    'focusin',
+    'visibilitychange',
+    'pagehide',
+    'pageshow',
+    'resize',
+  ])
+    addEventListener(
+      k,
+      (e) =>
+        window.__heard.push(`${Math.round(performance.now())} ${k} ${e.target === window || e.target === document ? '' : name(e.target)}`) >
+          300 && window.__heard.shift(),
+      true,
+    );
   addEventListener('error', (e) => window.__heard.push(`ERROR ${e.message}`));
 }
