@@ -12,10 +12,9 @@ const lock = () => {
   tell();
 };
 const choose = (p) => p.evaluate(() => { const u = Object.keys(localStorage).map((k) => /^intafaced\.next\.([0-9a-f-]{36})\./.exec(k)?.[1]).find(Boolean); localStorage.setItem(`intafaced.next.${u}.wallet`, JSON.stringify('io.metamask')); sessionStorage.setItem('if.web3.wallet', 'io.metamask'); });
-await page.addInitScript(lock);
 await page.setViewportSize({ width: 1366, height: 650 });
 await choose(page); await page.goto(kit.PUBLIC);
-const line = page.locator('.wallet-shut').first();
+const line = page.locator('.wallet-shut:visible').first();
 await line.waitFor({ timeout: 25000 }); await kit.settlePage(page); await t.snap('shut-home-1366');
 await line.getByRole('button', { name: 'Use your INTAFACED wallet' }).click();
 let began = Date.now();
@@ -32,5 +31,5 @@ print('theirs after', Date.now() - began);
 await page.waitForTimeout(4000); await t.snap('theirs-home-1366');
 const ph = await home('phone');
 await ph.page.addInitScript(lock); await choose(ph.page); await ph.page.goto(kit.PUBLIC);
-await ph.page.locator('.wallet-shut').first().waitFor({ timeout: 25000 }).catch(() => print('phone: never'));
+await ph.page.locator('.wallet-shut:visible').first().waitFor({ timeout: 25000 }).catch(() => print('phone: never'));
 await kit.settlePage(ph.page); await ph.snap('shut-phone');
