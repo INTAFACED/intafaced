@@ -1,10 +1,9 @@
-t = await home('phone'); const ph = await open('phone'); const P = ph.page;
-await P.getByRole('button',{name:/^Solana /}).first().click(); await P.waitForTimeout(4000);
-await P.getByRole('button',{name:/^(Buy|Long)/}).last().click().catch(()=>{}); await P.waitForTimeout(3000);
-await P.getByText('Spread over time',{exact:true}).click(); await P.waitForTimeout(2000);
-await t.snap('p-spread-ticket');
-const allow = P.getByRole('button',{name:'Allow stops'});
-if (await allow.count()) { await allow.first().click(); await P.waitForTimeout(8000); }
-await P.getByRole('button',{name:'Review',exact:true}).click({timeout:8000}).catch(()=>{}); await P.waitForTimeout(3000);
-await t.snap('p-spread-review');
-return (await kit.pressable(P)).toString().slice(0,700);
+const ph = await open('phone'); const P = ph.page;
+const h = P.getByRole('button',{name:/^Hold to long/});
+const b = await h.boundingBox(); await P.mouse.move(b.x+b.width/2,b.y+b.height/2); await P.mouse.down(); await P.waitForTimeout(2800); await P.mouse.up();
+await P.waitForTimeout(40000);
+await t.snap('p-spread-sent');
+await P.getByRole('button',{name:'Close this page'}).first().click().catch(()=>{}); await P.waitForTimeout(1500);
+t = await home('phone'); await P.waitForTimeout(3000);
+await t.snap('p-home-spread');
+return (await P.locator('body').innerText()).split('\n').filter(x=>/spread|filled|piece|lost|stop|order|\$\d/i.test(x)).slice(0,40).join(' | ');
