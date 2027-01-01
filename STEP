@@ -1,0 +1,4 @@
+await t.go('/card')
+await page.waitForTimeout(1100)
+console.log((await page.locator('body').innerText()).slice(-1000))
+await t.snap('card')
