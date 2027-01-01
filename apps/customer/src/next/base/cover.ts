@@ -52,8 +52,8 @@ export function endSays(
 ): 'Below liq. price' | 'Above liq. price' | 'Too close to liq. price' | 'Close to liq. price' | null {
   const late = comesLate(p, stop);
   if (!late && !comesClose(p, stop)) return null;
-  const gone = cmp(stop!, p.liquidation!) * (p.side === 'long' ? 1 : -1) <= 0;
-  return late ? (!gone ? 'Too close to liq. price' : p.side === 'long' ? 'Below liq. price' : 'Above liq. price') : 'Close to liq. price';
+  const past = cmp(stop!, p.liquidation!) * (p.side === 'long' ? 1 : -1) <= 0;
+  return late ? (!past ? 'Too close to liq. price' : p.side === 'long' ? 'Below liq. price' : 'Above liq. price') : 'Close to liq. price';
 }
 /** "Stop loss below liq. price": what a stop is called that the liquidation comes before. */
 export const lateSays = (p: Pick<Position, 'side' | 'liquidation' | 'unread' | 'stop'>): string =>
