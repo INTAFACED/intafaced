@@ -3,7 +3,10 @@ import {
   DEPLOYER,
   PRACTICE_POOL_ABI,
   PRACTICE_POOL_DOMAIN,
+  PRACTICE_PRICE_ABI,
+  PRICE_PLACE,
   SAVINGS_ABI,
+  firstSavingsPlace,
   savingsPlace,
   type Place,
   type SavingsAt,
@@ -62,6 +65,16 @@ export interface Position {
   /** Our contract may bring it back. */
   readonly allowed: boolean;
 }
+/** Where somebody's savings lie, and the contract of ours that moves them. */
+export interface Held {
+  readonly pool: Address;
+  readonly savings: Address;
+}
+/** `price` in hundred-millionths, null: nobody has said it lately. `isOne`: money goes in at it. */
+export interface Dollar {
+  readonly price: bigint | null;
+  readonly isOne: boolean;
+}
 export interface PoolNow {
   readonly has: bigint;
   readonly lent: bigint;
@@ -93,14 +106,19 @@ export type Happened =
   | { readonly kind: 'loss'; readonly pool: Address; readonly units: bigint; readonly block: bigint; readonly log: number };
 
 const NOBODY = '0x0000000000000000000000000000000000000000';
+/** As our contract has them (`Savings.sol`): outside of these it takes nothing in. A little sooner than it, so that nothing is sent that it refuses. */
+const [LOWEST_PRICE, HIGHEST_PRICE, PRICE_LASTS] = [99_000_000n, 101_000_000n, 25n * 3_600n - 300n];
 /** No allowance of ours is ever used up: it is this or none. */
 const ENOUGH = 2n ** 255n;
 
 /** Everything we ask the network. */
 export class Network {
-  /** Our contract, by the one address that proves how it was made. */
+  /** Our contract, by the one address that proves how it was made. Whoever signs now signs for this one. */
   readonly savings: Address;
-  readonly savingsPlace: Place;
+  /** Our first one. What was signed for it stays there. */
+  readonly first: Address;
+  /** Each of them, with how it is made. */
+  readonly places: ReadonlyMap<Address, Place>;
   readonly dollars: TokenDomain;
   /** What the pool calls itself in a permit for its shares. */
   readonly poolIs: Pick<TokenDomain, 'name' | 'version'>;
@@ -111,12 +129,17 @@ export class Network {
   ) {
     this.dollars = dollars;
     this.poolIs = poolIs;
-    this.savingsPlace = savingsPlace(at.token);
-    this.savings = lowerHex(this.savingsPlace.address);
+    const [now, first] = [savingsPlace(at.token), firstSavingsPlace(at.token)];
+    this.savings = lowerHex(now.address);
+    this.first = lowerHex(first.address);
+    this.places = new Map([
+      [this.savings, now],
+      [this.first, first],
+    ]);
   }
-  get here(): SavingsAt {
-    return { chainId: this.at.chainId, savings: this.savings };
-  }
+  /** Which contract this was signed for. */
+  readonly of = ({ savings }: { readonly savings: Address | null }): Address => savings ?? this.first;
+  readonly here = (signed: { readonly savings: Address | null }): SavingsAt => ({ chainId: this.at.chainId, savings: this.of(signed) });
 
   /** Refuses a node of another network, and dollars that wouldn't understand what we let people sign. */
   static async open(at: Settings['network'], pool: Address | null): Promise<Network> {
@@ -186,12 +209,12 @@ export class Network {
   }
   readonly blockAt = (number: bigint): Promise<Block> => this.block({ blockNumber: number });
 
-  async position(pool: Address, who: Address, at: Pick<Block, 'hash'>): Promise<Position> {
+  async position({ pool, savings }: Held, who: Address, at: Pick<Block, 'hash'>): Promise<Position> {
     const ask = { address: pool, abi: PRACTICE_POOL_ABI, blockHash: at.hash, requireCanonical: true } as const;
     const [shares, pays, allowed] = await Promise.all([
       this.client.readContract({ ...ask, functionName: 'balanceOf', args: [who] }),
       this.client.readContract({ ...ask, functionName: 'maxWithdraw', args: [who] }),
-      this.client.readContract({ ...ask, functionName: 'allowance', args: [who, this.savings] }),
+      this.client.readContract({ ...ask, functionName: 'allowance', args: [who, savings] }),
     ]);
     const worth = shares === 0n ? 0n : await this.client.readContract({ ...ask, functionName: 'convertToAssets', args: [shares] });
     return { shares, worth, pays: pays < worth ? pays : worth, allowed: allowed >= ENOUGH };
@@ -219,13 +242,13 @@ export class Network {
   /** The same at any block there ever was. Before these dollars were made, nobody had any. */
   hadThen = async (who: Address, at: Block): Promise<bigint> =>
     (await this.isThere(lowerHex(this.at.token), at)) ? this.has(who, at) : 0n;
-  /** Our contract may take dollars out of their wallet, as their plan says. */
-  mayTake = async (who: Address, at: Pick<Block, 'hash'>): Promise<boolean> =>
+  /** This contract may take dollars out of their wallet, as their plan says. */
+  mayTake = async (savings: Address, who: Address, at: Pick<Block, 'hash'>): Promise<boolean> =>
     (await this.client.readContract({
       address: this.at.token,
       abi: TOKEN_ABI,
       functionName: 'allowance',
-      args: [who, this.savings],
+      args: [who, savings],
       blockHash: at.hash,
       requireCanonical: true,
     })) >= ENOUGH;
@@ -240,18 +263,31 @@ export class Network {
     return { dollars, shares };
   }
   /** The lowest number of a plan by which money can still go in. */
-  lowest = (who: Address, at?: Pick<Block, 'hash'>): Promise<bigint> =>
+  lowest = (savings: Address, who: Address, at?: Pick<Block, 'hash'>): Promise<bigint> =>
     this.client.readContract({
-      address: this.savings,
+      address: savings,
       abi: SAVINGS_ABI,
       functionName: 'lowest',
       args: [who],
       ...(at === undefined ? {} : { blockHash: at.hash, requireCanonical: true }),
     });
-  /** Whether our contract has taken this number, as of this block. */
-  taken = (move: { readonly wallet: Address; readonly run: Hex; readonly way: 'in' | 'out' }, at: Pick<Block, 'hash'>): Promise<boolean> =>
+  /** What a dollar trades at, and whether our contract puts money in at that. */
+  async dollar(at: Block): Promise<Dollar> {
+    const ask = { address: PRICE_PLACE.address, abi: PRACTICE_PRICE_ABI, blockHash: at.hash, requireCanonical: true } as const;
+    const said = await this.client.readContract({ ...ask, functionName: 'latestRoundData' }).catch((err: unknown) => {
+      if (nobodyThere(err)) return null;
+      throw err;
+    });
+    if (said === null || at.time - said[3] > PRICE_LASTS) return { price: null, isOne: false };
+    return { price: said[1], isOne: said[1] >= LOWEST_PRICE && said[1] <= HIGHEST_PRICE };
+  }
+  /** Whether its contract has taken this number, as of this block. */
+  taken = (
+    move: { readonly wallet: Address; readonly run: Hex; readonly way: 'in' | 'out'; readonly savings: Address | null },
+    at: Pick<Block, 'hash'>,
+  ): Promise<boolean> =>
     this.client.readContract({
-      address: this.savings,
+      address: this.of(move),
       abi: SAVINGS_ABI,
       functionName: move.way === 'in' ? 'authorizationState' : 'broughtBack',
       args: [move.wallet, move.run],
@@ -259,13 +295,13 @@ export class Network {
       requireCanonical: true,
     });
 
-  /** Everything that our contract and these pools wrote down in these blocks. */
+  /** Everything that our contracts and these pools wrote down in these blocks. */
   async happened(pools: readonly Address[], range: { readonly fromBlock: bigint; readonly toBlock: bigint }): Promise<Happened[]> {
-    const logs = await this.client.getLogs({ address: [this.savings, ...pools], ...range });
-    const ours = parseEventLogs({ abi: SAVINGS_ABI, logs: logs.filter((log) => lowerHex(log.address) === this.savings), strict: true });
+    const logs = await this.client.getLogs({ address: [...this.places.keys(), ...pools], ...range });
+    const ours = parseEventLogs({ abi: SAVINGS_ABI, logs: logs.filter((log) => this.places.has(lowerHex(log.address))), strict: true });
     const theirs = parseEventLogs({
       abi: PRACTICE_POOL_ABI,
-      logs: logs.filter((log) => lowerHex(log.address) !== this.savings),
+      logs: logs.filter((log) => !this.places.has(lowerHex(log.address))),
       strict: true,
     });
     const all: Happened[] = [];
@@ -307,7 +343,7 @@ export class Network {
     ]);
     // The token writes the transfer right after the permission it took.
     const after = new Set(used.map((log) => `${log.transactionHash} ${log.logIndex + 1}`));
-    const payments = left.filter((log) => after.has(`${log.transactionHash} ${log.logIndex}`) && lowerHex(log.args.to) !== this.savings);
+    const payments = left.filter((log) => after.has(`${log.transactionHash} ${log.logIndex}`) && !this.places.has(lowerHex(log.args.to)));
     return payments.reduce((sum, log) => sum + log.args.value, 0n);
   }
   /** Whether a transaction is in a block and changed nothing there. One that the network doesn't know hasn't. */

@@ -31,7 +31,11 @@ async function exchange() {
   return { sim: started.sim, venue: { ...over, realMoney: async () => ({ real: false }) as const } satisfies RunningVenue };
 }
 const PLAN: FirstTradePlan = { run: 'test-1', symbol: 'BTC-PERP', usd: a('60'), withdraw: null, deposit: null, fee: null };
-const run = async (venue: RunningVenue, plan: FirstTradePlan = PLAN) => {
+const run = async (
+  venue: RunningVenue,
+  plan: FirstTradePlan = PLAN,
+  time: { readonly clock?: () => Date; readonly wait?: (ms: number) => Promise<void> } = {},
+) => {
   const lines: string[] = [];
   const chain = { holds: async () => 0n, mined: async () => true };
   const ended = await firstTrade({
@@ -41,6 +45,7 @@ const run = async (venue: RunningVenue, plan: FirstTradePlan = PLAN) => {
     plan,
     say: (line) => lines.push(line),
     tradingKey: made(`trader ${plan.run}`),
+    ...time,
   }).then(
     () => null,
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -113,6 +118,44 @@ describe('the first trade', () => {
     signatures.length = 0;
     expect((await run(full('place_orders'), { ...PLAN, run: 'full-order' })).ended).toBe('spent for 1 s more');
     expect(signatures).toHaveLength(1);
+  });
+
+  // Catches: "nothing is open" about an order that got no answer and fills after it was said.
+  it('closes an order that got no answer and filled late, and says nothing is open only when it can no longer fill', async () => {
+    const { sim, venue } = await exchange();
+    const account = { venueId: sim.venue.id, owner, subAccount: null };
+    for (const lands of [true, false]) {
+      let passed = 0;
+      let late: (() => Promise<unknown>) | null = null;
+      let lasts = 0;
+      // Our clock runs 50 seconds ahead of the exchange's, so ours alone would say too early that it is over.
+      const time = {
+        clock: () => new Date(Date.now() + passed),
+        wait: async (ms: number) => {
+          passed += ms;
+          if (lands && passed > 66_000) await late?.().finally(() => (late = null));
+        },
+      };
+      const held: RunningVenue = {
+        ...venue,
+        positions: async (...asked) => ({ ...(await venue.positions(...asked)), asOf: new Date(Date.now() + passed - 50_000) }),
+        submit: async (prepared, signature) => {
+          if (prepared.intent.kind !== 'place_orders') return await venue.submit(prepared, signature);
+          lasts = (prepared.signedExpiryMs ?? Infinity) - Date.now() - passed;
+          late = () => venue.submit(prepared, signature);
+          return { definite: false, reason: 'timeout' };
+        },
+      };
+      const { lines, ended } = await run(held, { ...PLAN, run: `late-${lands}` }, time);
+      const said = lines.join('\n');
+      expect(ended).toMatch(/the order: the exchange doesn't show it/);
+      expect(lasts).toBeLessThanOrEqual(30_000);
+      expect(said.includes('stopped with 0.001 open: closing it')).toBe(lands);
+      expect(said).toContain('nothing is open any more');
+      if (!lands) expect(passed).toBeGreaterThan(82_000);
+      expect((await sim.positions(account)).value).toEqual([]);
+      expect((await sim.openOrders(account)).value).toEqual([]);
+    }
   });
 
   it('does nothing behind a shut lock, for an account the release does not name, or beside a trade that is already there', async () => {

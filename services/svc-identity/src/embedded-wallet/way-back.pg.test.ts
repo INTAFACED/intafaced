@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { ProviderUnavailableError, type WalletAtProvider, type WalletCodes } from './turnkey.js';
@@ -160,14 +160,23 @@ describe('the way back into a wallet whose passkey is lost', () => {
   });
 
   it('makes one of many presses at once, and mails at most five codes', async () => {
+    const press = <T>(work: () => Promise<T>) => Promise.all(Array.from({ length: 8 }, work));
+    // One after the other for ten people: a press that waits by failing and trying again runs out of tries only now and then (#22292).
+    for (let round = 0; round < 10; round += 1) {
+      sent.length = 0;
+      const id = await person();
+      expect(new Set((await press(() => ways.start(id))).map((one) => one.dueAt)).size).toBe(1);
+      expect(await told(id)).toEqual(['wallet_recovery_started']);
+      await due(id);
+      const codes = await press(() => refusal(ways.code(id)));
+      expect(codes.sort()).toEqual([...Array(3).fill('identity.wallet_recovery_too_many'), ...Array(5).fill('it went')]);
+      expect(sent).toHaveLength(5);
+    }
+  });
+
+  it('begins at most three times a day', async () => {
     const id = await person();
-    const all = await Promise.all(Array.from({ length: 8 }, () => ways.start(id)));
-    expect(new Set(all.map((one) => one.dueAt)).size).toBe(1);
-    expect(await told(id)).toEqual(['wallet_recovery_started']);
-    await due(id);
-    const codes = await Promise.all(Array.from({ length: 8 }, () => refusal(ways.code(id))));
-    expect(codes.filter((one) => one === 'identity.wallet_recovery_too_many')).toHaveLength(3);
-    expect(sent).toHaveLength(5);
+    await ways.start(id);
     for (const _ of [1, 2, 3]) await ways.stop(id, randomUUID()).then(() => refusal(ways.start(id)));
     expect(await refusal(ways.start(id))).toBe('identity.wallet_recovery_too_many');
   });
@@ -199,6 +208,27 @@ describe('the way back into a wallet whose passkey is lost', () => {
     expect(await refusal(ways.code(id))).toBe('identity.wallet_recovery_frozen');
     expect(await refusal(ways.prove(id, `otp-1 ${CODE}`))).toBe('identity.wallet_recovery_frozen');
     expect(await ways.stop(id, randomUUID()), 'stopping it always goes').toMatchObject({ stopped: true });
+  });
+
+  it('sends no code to somebody who froze the account while the press waited for its turn', async () => {
+    const id = await person();
+    await ways.start(id);
+    await due(id);
+    let pressed: Promise<unknown> | undefined;
+    await sql.begin(async (tx) => {
+      const [me] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid FROM users WHERE id = ${id} FOR UPDATE`;
+      pressed = refusal(ways.code(id));
+      await vi.waitFor(
+        async () => {
+          const waits = await sql`SELECT pid FROM pg_stat_activity WHERE ${me!.pid}::int = ANY (pg_blocking_pids(pid))`;
+          expect(waits).toHaveLength(1);
+        },
+        { timeout: 5_000 },
+      );
+      await tx`INSERT INTO account_self_freezes (user_id, reason) VALUES (${id}, 'compromise')`;
+    });
+    expect(await pressed).toBe('identity.wallet_recovery_frozen');
+    expect(sent).toEqual([]);
   });
 });
 

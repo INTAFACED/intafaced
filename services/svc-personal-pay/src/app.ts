@@ -24,6 +24,12 @@ export interface App {
   /** Null: nothing can be sent, because no key is set. */
   sends: 'on' | 'waiting' | null;
   links: boolean;
+  /** Whether our contract for payments to a partner is there. */
+  spends: boolean;
+  /** Something is to be sent or looked at now, and not only in the next round. */
+  wake: () => void;
+  /** Waits until the next round has looked, and never longer than this. */
+  nextRound: (mostMs: number) => Promise<void>;
 }
 /** A look at the network that is older than this says nothing about now. */
 export const sees = (app: App): boolean =>
