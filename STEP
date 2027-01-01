@@ -1,6 +1,8 @@
-print(await t.long('ETH', 1500, { stop: undefined }));
-print(await t.long('SOL', 800, { limit: 40, stop: false }));
-await t.snap('desk');
-await t.go('/money');
-await t.snap('money');
-print(await page.locator('main').innerText());
+await t.go('/home');
+print(await t.ask('remind me to pay rent 9500 on friday'));
+await page.keyboard.press('Enter');
+await wait2(2500);
+await t.snap('bill-form');
+print((await page.getByRole('region',{name:'Safe money',exact:true}).innerText()));
+print((await page.getByRole('region',{name:'Safe money',exact:true}).getByRole('button').allInnerTexts()).join('|'));
+async function wait2(ms){ return new Promise(r=>setTimeout(r,ms)); }
