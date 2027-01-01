@@ -74,7 +74,7 @@ export function createBackIn(deps: BackInDeps) {
     asked = { email };
     const now = Date.now();
     deps.stand({ at: 'new password', sentTo: email, againAt: now + AGAIN_MS, until: how ? now + how.codeSeconds * 1000 : null });
-    return done('If that address has an account, a mail is on its way.');
+    return done('If that address has an account, we’ll email a reset link.');
   }
   async function save(proved: { email?: string; code: string }, password: string): Promise<Answer> {
     if (password.length < 12) return refused('short_password', RULE, { field: 'password' });
@@ -109,7 +109,7 @@ export function createBackIn(deps: BackInDeps) {
     const email = typed.trim();
     if (!validEmail(email)) return NOT_AN_ADDRESS;
     const answer = await deps.api().call(IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY, { email }, { signal: deps.signal() });
-    return quiet(answer) ? no(answer, 'email') : done(`If ${email} has an account, its handle is on its way there.`);
+    return quiet(answer) ? no(answer, 'email') : done(`If ${email} has an account, we’ll email your handle.`);
   }
 
   async function lostSecond(typed: string, password: string | undefined): Promise<Answer> {
@@ -142,9 +142,9 @@ export function createBackIn(deps: BackInDeps) {
       at: 'second step waits',
       until: Date.parse(view.completesAt),
       told: [email, ...also],
-      words: `${sms ? 'We didn’t text your phone: texts are switched off here. ' : ''}Until then you can stop it in Your account, on any device where you are signed in. Signing in with a code from the authenticator stops it too.`,
+      words: `${sms ? 'SMS is off. No text was sent. ' : ''}Before removal, cancel in Your account on any signed-in device. Signing in with your authenticator code also cancels removal.`,
     });
-    return done(`Your authenticator is removed ${when(Date.parse(view.completesAt))}.`);
+    return done(`Authenticator removal scheduled for ${when(Date.parse(view.completesAt))}.`);
   }
   async function resetCode(typed: string): Promise<Answer> {
     const was = reset,
@@ -173,12 +173,12 @@ export function createBackIn(deps: BackInDeps) {
       clientRequestId: keyFor('appeal', identifier.toLowerCase(), text),
     });
     if (!answer.ok) return no(answer, answer.code === 'auth.invalid_credentials' ? 'password' : undefined);
-    return done('Somebody else than who froze it looks at it now, and we mail you what they decide. Until then it stays frozen.');
+    return done('A different reviewer will check the freeze. We’ll email the decision. Your account stays frozen during review.');
   }
   async function write(typed: string, words: string): Promise<Answer> {
     const email = typed.trim(),
       body = words.trim();
-    if (!validEmail(email)) return refused('no_address', 'Type the address we should answer to.', { field: 'email' });
+    if (!validEmail(email)) return refused('no_address', 'Enter your email address.', { field: 'email' });
     if (!body) return refused('no_words', 'Write what happened.', { field: 'reason' });
     const answer = await deps.api().call(SUPPORT_GUEST_CREATE, {
       email,
@@ -189,11 +189,11 @@ export function createBackIn(deps: BackInDeps) {
     });
     if (!answer.ok) return no(answer);
     return done(
-      `Press the link we sent to ${email}: it opens your letter, and a person answers there. It works until ${when(Date.parse(answer.data.linkExpiresAt))}.`,
+      `Open the link we sent to ${email} to read your message and any replies. The link expires ${when(Date.parse(answer.data.linkExpiresAt))}.`,
     );
   }
 
-  const DEAD = 'This link doesn’t work any more. It was used, has run out, or a newer one took its place.';
+  const DEAD = 'This link has expired, was already used or was replaced by a newer link.';
   function standAtLink(one: FromMail, dead: string | null = one.token ? null : DEAD): void {
     link = one;
     deps.stand({
@@ -201,8 +201,8 @@ export function createBackIn(deps: BackInDeps) {
       for: one.for,
       words:
         one.for === 'new password'
-          ? 'Every other device is signed out once you save. Your money stays where it is.'
-          : 'The link from our support takes your authenticator and your recovery codes off your account and signs you out everywhere. It works once.',
+          ? 'Saving your password signs you out on all other devices.'
+          : 'This one-time support link removes your authenticator and recovery codes. It signs you out on all devices.',
       dead,
     });
   }
@@ -222,8 +222,11 @@ export function createBackIn(deps: BackInDeps) {
       return no(answer);
     }
     link = null;
-    deps.toName('Your account is yours again. Sign in with your password, then set up a new second step in Your account.', true);
-    return done('Your account is yours again.');
+    deps.toName(
+      'Authenticator and recovery codes removed. Sign in with your password, then set up a new second step in Your account.',
+      true,
+    );
+    return done('Authenticator and recovery codes removed.');
   }
 
   return {

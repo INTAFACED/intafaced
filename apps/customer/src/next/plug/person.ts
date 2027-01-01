@@ -564,6 +564,8 @@ export interface LeftStanding {
   stops: readonly { id: string; coin: string; holds: 'long' | 'short' | 'coin'; size: Dec; price: Dec }[];
   /** Orders that can still open something. `stopCannotFollow`: we were to set its stop once it fills, and can't now. */
   orders: readonly { id: string; coin: string; side: 'buy' | 'sell'; size: Dec; price: Dec; stopCannotFollow: boolean }[];
+  /** Stops on a coin that go on: each was set more than a day before, and only sells that coin into dollars on the same account. */
+  keeps: readonly { id: string; coin: string; size: Dec; price: Dec }[];
   /** An account of theirs couldn't be read, so there may be more. */
   unread: boolean;
 }

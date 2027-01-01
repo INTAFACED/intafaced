@@ -814,8 +814,8 @@ test.each(['Home', 'desk', 'phone'])('on the %s a trade costs what the preview s
 test.each(['Home', 'desk', 'phone'])('on the %s the answer about a stop writes its price like the card on Home', (screen) => {
   plug = { ...plug, lines: partial<NonNullable<Plug['lines']>>({ on: true, now: cell(known(null)) }) };
   for (const [side, price, mark, en, de] of [
-    ['buy', '1543.1', '1550', 'Your stop loss bought back at $1,543.1.', 'Dein Auto-Ausstieg hat bei 1.543,1 USD zurückgekauft.'],
-    ['sell', '1546.9', '1540', 'Your stop loss sold at $1,546.9.', 'Dein Auto-Verkauf hat bei 1.546,9 USD verkauft.'],
+    ['buy', '1543.1', '1550', 'Your stop loss bought back at $1,543.1.', 'Dein Stop-Loss hat bei 1.543,1 USD zurückgekauft.'],
+    ['sell', '1546.9', '1540', 'Your stop loss sold at $1,546.9.', 'Dein Stop-Loss hat bei 1.546,9 USD verkauft.'],
   ] as const) {
     const from = {
       fills: () => ({

@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
+import { usd } from '../../base/cents.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, stopEntry, waitingSize } from '../../base/distance.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
@@ -212,8 +213,7 @@ export const tone = (of: Dec | null | undefined, places = 2): string => {
 export function cash(of: Dec | null | undefined, plus = false, places = 2): string {
   const a = seen(of);
   if (a === null) return '–';
-  const t = f.money(a, { plus, places });
-  return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
+  return usd(a, { plus, places });
 }
 /** Whole dollars, to the nearest one: with the cents cut off, a trade of $3,599.89 on the desk was $3,599 on Home. */
 export const whole = (of: Dec | null | undefined, plus = false): string => cash(of, plus, 0);

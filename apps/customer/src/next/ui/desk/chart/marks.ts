@@ -31,6 +31,8 @@ export interface Mark {
   end?: 'from' | 'to';
   /** Can be taken back with one press: an order, an alert. */
   gone?: 'order' | 'alert' | 'wait';
+  /** The price a thumb points at: it leads as the last one does, and says that it can be pulled. */
+  thumb?: true;
   /** The length of the candle whose close it waits for. */
   closes?: string;
   id?: string;

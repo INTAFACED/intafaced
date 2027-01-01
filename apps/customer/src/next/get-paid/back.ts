@@ -32,4 +32,4 @@ export function clearBack(at: string): void {
   const { pathname, search, hash } = location;
   history.replaceState(history.state, '', `${pathname.replace(/\/discord-[^/]*$/, '/discord')}${search}${hash}`);
 }
-export const NO_YES = 'Discord sent nobody back with a yes, so nothing has changed. Open it again from your page.';
+export const NO_YES = 'Discord access wasn’t granted, so nothing has changed. Open it again from your page.';

@@ -453,7 +453,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect(await agents()).toEqual(before);
 
     freeze.frozenUsers.add(USER);
-    await spot.applySelfFreeze(USER);
+    await spot.applySelfFreeze(USER, null);
     expect(await resting()).toEqual([]);
   });
 
@@ -634,7 +634,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       const had = await free(baseAsset);
       expect(await sell()).toMatchObject({ kind: 'done' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
-      await spot.applySelfFreeze(USER);
+      await spot.applySelfFreeze(USER, null);
       expect(await sell()).toMatchObject({ kind: 'refused' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
     });

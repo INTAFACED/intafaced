@@ -237,11 +237,11 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const shown = part ? `${amount} of ${fromUnits(size)}` : amount;
     await expect(dialog.locator('.lead')).toHaveText(`Close ${shown} BTC long · Market`);
     await hold.click({ delay: 1200 });
-    await expect(page.getByRole('heading', { name: part ? 'BTC is smaller now' : 'BTC is closed', exact: true })).toBeVisible(wait);
+    await expect(page.getByRole('heading', { name: part ? 'BTC position reduced' : 'BTC is closed', exact: true })).toBeVisible(wait);
   };
   await close(true);
   await state(size / 2n, '58000', '64000');
-  const half = page.getByRole('dialog', { name: 'BTC is smaller now', exact: true });
+  const half = page.getByRole('dialog', { name: 'BTC position reduced', exact: true });
   await expect(half.getByText('SL covers', { exact: true }).locator('..')).toContainText('all 0.005 BTC, at 58,000', wait);
   await expect(half.getByText('Take profit', { exact: true }).locator('..')).toContainText('all of it, at 64,000', wait);
   await show(page, '58000', '64000', size / 2n);

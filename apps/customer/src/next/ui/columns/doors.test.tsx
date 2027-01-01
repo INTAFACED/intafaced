@@ -61,9 +61,9 @@ it('leads to the parts that run for them, says what each does, and puts what goe
     },
     names = (all: ReturnType<typeof useDoors>) => all.map((one) => one.name);
   expect(names(show({}))).toEqual([]);
-  expect(names(show({ rooms: ['lab'] }))).toEqual(['Test an idea']);
+  expect(names(show({ rooms: ['lab'] }))).toEqual(['Backtest an idea']);
   const all = show({ rooms: ['lab', 'follow', 'onchain'], kept: 0 });
-  expect(names(all)).toEqual(['Test an idea', 'Follow a trader', 'Order from your own wallet', 'Protect your money']);
+  expect(names(all)).toEqual(['Backtest an idea', 'Follow a trader', 'Order from your own wallet', 'Protect your money']);
   expect(all.every((one) => !one.on && one.tells.length > 20)).toBe(true);
   all.forEach((one) => one.go());
   expect(leave.mock.calls).toEqual([[{ room: 'lab' }], [{ room: 'follow' }]]);
@@ -78,7 +78,7 @@ it('leads to the parts that run for them, says what each does, and puts what goe
   expect(running.map(({ name, on }) => [name, on])).toEqual([
     ['Wallet orders', true],
     ['Protected money', true],
-    ['Test an idea', false],
+    ['Backtest an idea', false],
     ['Follow a trader', false],
   ]);
   expect(running[0]!.tells).toBe('2 open orders.');
@@ -162,7 +162,7 @@ it('names the later rooms where something goes on, and always leads to everythin
       return all;
     };
   expect(show({ read: () => ({ is: 'loading' }), watch: () => () => undefined })).toEqual([]);
-  expect(show(live([])).map(({ name }) => name)).toEqual(['Test an idea', 'Everything you can do']);
+  expect(show(live([])).map(({ name }) => name)).toEqual(['Backtest an idea', 'Everything you can do']);
   const all = show(live([{ room: card, now: '$42.10 left today.' }]));
   expect(all.map(({ name, tells, on }) => [name, tells, on]).slice(0, 1)).toEqual([['Card', '$42.10 left today.', true]]);
   expect(all.at(-1)!.name).toBe('Everything you can do');

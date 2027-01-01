@@ -21,12 +21,12 @@ it('what a signature allows at most is counted to the last unit', () => {
 it('a later month says that it is still being checked until somebody has agreed to it', () => {
   const later = { state: 'planned', why: 'paused', final: false } as const;
   const agreed = { ...later, why: null };
-  expect(paymentSays(later)).toBe('Still being checked. Nothing leaves before that');
-  expect(paymentSays(agreed)).toBe('Signed for that day');
+  expect(paymentSays(later)).toBe('Check in progress. Nothing is charged before it’s done');
+  expect(paymentSays(agreed)).toBe('Scheduled');
   const next = (one: typeof later | typeof agreed) => nextSays({ asks: null, payments: [one] });
-  expect([next(later), next(agreed)]).toEqual([paymentSays(later), 'Goes by itself']);
+  expect([next(later), next(agreed)]).toEqual([paymentSays(later), 'Charged automatically']);
   // Nor one that they signed for more than it costs now.
-  expect(nextSays({ asks: 'cheaper', payments: [agreed] })).toBe('Goes once you have signed the lower price');
+  expect(nextSays({ asks: 'cheaper', payments: [agreed] })).toBe('Charged once you authorize the lower price');
 });
 
 // Catches: somebody who signed more than it costs now, waits for a payment that never goes, and is put out.
@@ -52,8 +52,8 @@ it('a lower price that has to be signed first is what somebody reads, before its
     can: ['renew'],
     createdAt: at,
   };
-  expect(standing(one)).toMatch(/^You’re a member\. It costs less now, \$30\. Sign the lower price before /);
+  expect(standing(one)).toMatch(/^Membership active\. The price dropped to \$30\. Authorize it before /);
   const due = { ...one, state: 'short' as const, next: null, outAt: at };
-  expect(standing(due)).toMatch(/^It costs less now, \$30\. Nothing goes until you have signed the lower price\. You stay in until /);
+  expect(standing(due)).toMatch(/^The price dropped to \$30\. Nothing is charged until you authorize it\. You have access until /);
   expect(standing({ ...due, asks: null })).toContain('isn’t paid yet');
 });

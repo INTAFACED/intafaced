@@ -16,10 +16,13 @@ let line: Server;
 /** What happens to a question. `lost`: it was heard, and the answer never comes. `gone`: it never gets there. */
 let takes: 'heard' | 'lost' | 'gone' = 'heard';
 let asked = 0;
+/** Whether what was signed before gets there, or null: as it comes. */
+let carries: Promise<boolean> | null = null;
 beforeAll(async () => {
   w = await World.create();
   money = await w.withMoney();
-  line = createServer((req, res) => {
+  line = createServer(async (req, res) => {
+    if (req.url?.endsWith('/carry') === true && carries !== null && !(await carries)) return void res.destroy();
     const isTake = req.url?.endsWith('/takes') === true;
     if (isTake) asked++;
     if (isTake && takes === 'gone') return void res.destroy();
@@ -41,6 +44,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   takes = 'heard';
+  carries = null;
 });
 afterAll(async () => {
   await w?.stop();
@@ -286,6 +290,25 @@ it('while svc-money is away our own people sign nothing new, strangers buy as be
   await w.ok(hal, call.BUY_SIGN, next);
   await w.until('it to arrive', hal, next.params.id, (p) => p.state === 'on');
   expect(await w.balance(maya)).toBe(usd(12));
+});
+
+// Catches: somebody who can't pay, or can't give back, because one answer of svc-money was lost a moment ago.
+it('one lost answer of svc-money stops nobody: whoever presses waits for the next one', async () => {
+  const maya = await w.person('maya');
+  const offer = await w.offer(maya, { amount: '4' });
+  const kim = await w.person('kim', 10);
+  const press = await signs(kim, await opened(kim, offer.code));
+  carries = Promise.resolve(false);
+  await until('it to be missed', () => w.app.promises?.told, { good: (told) => told === false });
+  let comes!: (ok: boolean) => void;
+  carries = new Promise((ready) => (comes = ready));
+  const pressed = w.ask(kim, call.BUY_SIGN, press);
+  // They wait, and hear no "no" meanwhile.
+  expect(await Promise.race([pressed.then(({ status }) => status), w.rounds(5).then(() => 'waits')])).toBe('waits');
+  comes(true);
+  expect((await pressed).status).toBe(200);
+  await w.until('it to arrive', kim, press.params.id, (p) => p.state === 'on');
+  expect(await w.balance(maya)).toBe(usd(4));
 });
 
 // Catches: money that leaves the wallet of an account while nothing of it stands in that account, where its owner could stop it.

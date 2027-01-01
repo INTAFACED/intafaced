@@ -1,6 +1,6 @@
 /** Figures for the sheet. Exact ones come from `base/format.ts`; what is read off a line at another moment is rounded to whole dollars, so nobody takes it for a booked amount. */
 import { abs, cmp, div, mul, round } from '../../base/dec.ts';
-import { money } from '../../base/format.ts';
+import { usd } from '../../base/cents.ts';
 import type { Dec, Known } from '../../plug.ts';
 export const held = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
 const group = (s: string): string => s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -30,7 +30,7 @@ export const plain = (n: number, places: number): string => apart(fixed(n, place
 const isNil = (s: string): boolean => !/[1-9]/.test(s);
 export function dollars(n: number | Dec | null, places = 2, plus = false): string {
   if (n === null) return 'Not known';
-  if (typeof n === 'string') return money(n, { places, plus }).replace(/^(−|\+)?/, '$1$$');
+  if (typeof n === 'string') return usd(n, { places, plus });
   const s = plain(n, places);
   return `${isNil(s) ? '' : n < 0 ? '−' : plus ? '+' : ''}$${s}`;
 }
