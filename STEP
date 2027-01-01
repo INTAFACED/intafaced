@@ -16,7 +16,6 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 await off();
-await err('loss', async () => { await kit.price('SOL', 139); await P.waitForTimeout(5000); await t.snap('loss'); return exs(); }); print(await led()); print(await acct()); print(await sq(P.locator('footer'))); 
-await err('limit refuses', () => t.long('BTC', 20000, { stop: 59000, leverage: 5, send: false }));
-await t.snap('refused'); print(await sq(form('BTC')));
-await err('buy tiny', async () => { await off(); return t.long('BTC', 200, { stop: 59000, leverage: 5 }); }); print(await exs());
+await err('positions', async () => { await P.getByRole('tab', { name: /^Positions/ }).first().click(); await P.waitForTimeout(1500); await t.snap('unprot'); return led(); });
+await err('am I protected', async () => { const x = await t.ask('am I protected'); await t.snap('protected'); return x; }); await esc();
+await err('protect all', async () => { const x = await t.ask('protect everything'); await P.keyboard.press('Enter'); await P.waitForTimeout(2000); await t.snap('protect'); return x + ' ==> ' + await top(); });
