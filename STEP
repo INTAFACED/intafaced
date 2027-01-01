@@ -1,4 +1,6 @@
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click());
+await page.waitForTimeout(5000);
 const txt = await page.locator('body').innerText();
-await t.snap('after-row');
-const a = txt.indexOf('Back\n');
-return { url: page.url(), panel: txt.slice(a, a+700), pay: txt.slice(txt.indexOf('Between you and others'), txt.indexOf('Between you and others')+600) };
+await t.snap('pay-list');
+return { pay: txt.slice(txt.indexOf('Between you and others'), txt.indexOf('Between you and others')+700), rows: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/11\.11|12\.34|13\.13|club|rent|link|week/i.test(x)) };
