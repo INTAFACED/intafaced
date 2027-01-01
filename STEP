@@ -1,7 +1,6 @@
 const out = {};
 t = await open('phone'); const p = t.page;
-await p.getByRole('button', { name: /^BTC1× Long/ }).first().click(); await p.waitForTimeout(3000);
+await p.locator('button:visible', { hasText: 'Long $' }).first().click(); await p.waitForTimeout(3000);
 await t.snap('r6-coin');
-out.text = (await p.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ').slice(0, 900);
 out.buttons = await p.locator('button:visible').allInnerTexts().then(x=>x.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,900));
 return out;
