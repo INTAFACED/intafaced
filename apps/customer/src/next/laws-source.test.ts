@@ -14166,7 +14166,7 @@ ui/columns/again.ts → 1 | 0
 ui/columns/all-ends.tsx → 3 | 5
 ui/columns/alone.ts → 7 | 3
 ui/columns/asks-trading.tsx → 0 | 1
-ui/columns/below.tsx → 4 | 2
+ui/columns/below.tsx → 4 | 3
 ui/columns/can.ts → 10 | 13
 ui/columns/chart.tsx → 2 | 2
 ui/columns/close-half.tsx → 0 | 3
@@ -14462,7 +14462,7 @@ ui/rooms/pay/abroad.tsx → 1 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 30 | 16
+ui/rooms/pay/parts.tsx → 29 | 18
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
