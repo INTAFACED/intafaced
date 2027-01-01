@@ -1,9 +1,2 @@
-globalThis.urls ??= {};
-for (const a of ['0x8501e494a63e67dfe120fc2cfa545923582af249', '0x031cd20f21265b0c9ae56256d1dd1f788966c7d5']) {
-  await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(2000);
-  await page.getByPlaceholder(/public address|0x/).or(page.getByLabel(/public address/)).first().fill(a);
-  for (const n of ['30 days', 'At once', 'Stop loss 10% away']) { const b = page.getByRole('button', { name: n, exact: true }).first(); if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click().catch((e) => print(n, String(e).slice(0, 80))); }
-  await page.getByRole('button', { name: 'View results', exact: true }).first().click(); await page.waitForTimeout(3000);
-  globalThis.urls[a] = page.url(); print(a.slice(0, 6), page.url());
-}
 print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
