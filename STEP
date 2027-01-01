@@ -1,4 +1,4 @@
-const el = page.getByText('Note', {exact:true});
-const n = await el.count(); const info = await el.evaluateAll(es=>es.map(e=>e.outerHTML.slice(0,250)));
-const line = page.getByText('Trade picture', {exact:true});
-return { n, info, line: await line.count() };
+await page.getByRole('button',{name:'Add a note, ETH long'}).click(); await page.waitForTimeout(1500);
+await page.keyboard.type('Bought the break of the morning high');
+await t.snap('c-note-panel');
+return await page.locator('[role=dialog]').allInnerTexts();
