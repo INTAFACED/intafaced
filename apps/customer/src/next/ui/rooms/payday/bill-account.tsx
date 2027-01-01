@@ -25,7 +25,7 @@ export function useBankDesk() {
       if (!home) throw new Error('Checking the bank.');
       // A bill with a day to come goes from Spending, so not where there is none.
       const open = home.directory.length > 0 && !!home.invoices && !home.onlyWallet;
-      return home.unavailable || open || home.orders.length ? { bank: engine.bank, home, open } : null;
+      return home.unavailable || open || home.onlyWallet || home.orders.length ? { bank: engine.bank, home, open } : null;
     }, [more]),
     15000,
   );
