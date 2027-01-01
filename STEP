@@ -1,5 +1,3 @@
-const q = page.context().pages().at(-1);
-const name=q.getByLabel('Name in the group'); if(await name.count()) await name.fill('tester one');
-await q.getByRole('button',{name:'Authorize and join'}).click(); await q.waitForTimeout(12000);
-let x=await q.locator('body').innerText(); print(x.slice(100,1400)); print(await q.getByRole('button').allInnerTexts());
-await q.screenshot({path:'/tmp/look-5988/gh/rejoin.png'});
+const ctx = await page.context().browser().newContext(); const a = await ctx.newPage();
+const u = new URL(page.url()); await a.goto(u.origin + '/').catch(e=>print(String(e.message).slice(0,200))); await a.waitForTimeout(8000);
+print(u.origin.replace(/trycloudflare.*|\.invalid.*/,'…'), (await a.locator('body').innerText()).slice(0,600)); print(await a.getByRole('button').allInnerTexts()); print(await a.getByRole('textbox').count());
