@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Allow","trading"]);
+await globalThis.nc.do(print, ["say","10","No MetaMask popped up, good. Now 'Hold to long BTC'. The numbers wiggle: big .88 on top, Reserved .70 below, and chart says stop loss -.50 while the box says -.41. Prices move I guess. Hold it."]);
