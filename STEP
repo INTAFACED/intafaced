@@ -1,4 +1,0 @@
-const q = ph.page; await q.getByRole('textbox', { name: 'Recibe' }).fill('1,200'); await kit.wait(400); await ph.snap('es-4-which'); await q.getByRole('textbox', { name: 'Recibe' }).fill('20,50'); await kit.wait(300);
-await q.getByRole('button', { name: /trader_096d/ }).last().click(); await kit.wait(600); await q.getByRole('textbox', { name: 'Factura' }).fill('INV-204'); await kit.wait(700); print('AGAIN', (await words(q)).slice(0, 700)); await ph.snap('es-5-paid-before');
-await q.getByRole('textbox', { name: 'Factura' }).fill('INV-205'); await kit.wait(600); await q.getByRole('button', { name: /^Revisar/ }).last().click(); print(await until(q, /Mantené apretado para pagar/)); await kit.wait(600); print((await words(q)).slice(0, 800)); await ph.snap('es-6-review');
-await holdIt(q, /^Mantené apretado para pagar/); print(await until(q, /Llegó/, 60)); await kit.wait(600); print((await words(q)).slice(0, 600)); await ph.snap('es-7-paid');
