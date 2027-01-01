@@ -1,4 +1,4 @@
 const ph = await home('phone');
-await ph.ask('stop what trades by itself'); await ph.page.waitForTimeout(2000);
-await ph.snap('phone-stop-ask');
-return (await ph.page.locator('body').innerText()).slice(0,700)+'\nBUTTONS '+(await ph.page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600);
+await ph.page.getByText('Stop automated trading',{exact:true}).first().click(); await ph.page.waitForTimeout(6000);
+await ph.snap('phone-stop-page');
+return (await ph.page.locator('body').innerText()).slice(0,900);
