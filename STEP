@@ -1,9 +1,13 @@
-t = await home('phone');
-await page.waitForTimeout(4000);
-await t.snap('p-01-home');
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900);
-await t.ask('my orders'); await page.waitForTimeout(1500); await t.snap('p-02-my-orders');
-const b = (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-600);
-await t.ask('what do I have open'); await page.waitForTimeout(1500); await t.snap('p-03-open');
-const c = (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-600);
-return [a,b,c].join('\n---\n');
+const closeX = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(600); const x = page.getByRole('button',{name:'Clear'}).first(); if (await x.count()) await x.click().catch(()=>{}); await page.keyboard.press('Escape'); await page.waitForTimeout(600); };
+await closeX();
+const rev = async (words, shot) => {
+  await page.reload(); await page.waitForTimeout(5000);
+  await t.ask(words); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+  await t.snap(shot);
+  const all = (await page.locator('body').innerText()).replace(/\n+/g,' / ');
+  return words + ': ' + all.slice(-1200);
+};
+const a = await rev('close half of btc','p-04-half');
+const b = await rev('close btc','p-05-full');
+await page.reload(); await page.waitForTimeout(5000);
+return [a,b].join('\n\n');
