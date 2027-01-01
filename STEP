@@ -1,3 +1,2 @@
-sql(`INSERT INTO identity.account_self_freezes (user_id, reason) VALUES ('${me.user}','personal')`); print('freeze ' + sql('SELECT state,reason FROM identity.account_self_freezes'));
-await kit.wait(1500); dueIn(two.Power, 1000); let was = ''; const t0 = Date.now(); while (Date.now() - t0 < 14000) { const b = await book2(); if (b !== was) { print('+' + Math.round((Date.now() - t0) / 1000) + 's ' + b); was = b; } await kit.wait(800); }
-print('pause ' + sql(`SELECT to_jsonb(d) - 'id' FROM bank.dated_bills d WHERE id='${two.Power}'`).slice(0, 900));
+globalThis.read = async (tag, print) => { for (const w of ['laptop', 'phone']) { const t = await open(w); await t.page.goto(new URL('/money', t.page.url()).href); await kit.wait(4500); const s = (await t.page.locator('body').innerText()).replace(/\n+/g, ' | '); const keep = [/You can spend.{0,160}/, /Everything you have \| [^|]*/, /.{0,60}(?:Power|frozen|Frozen).{0,170}/g].flatMap((r) => s.match(r) ?? []); print(tag + ' ' + w + ': ' + [...new Set(keep)].join(' ¦ ').slice(0, 800)); await t.snap('bill-' + tag.replace(/\W+/g, '-') + '-' + w); } };
+await read('frozen on its day', print); print(await book2());
