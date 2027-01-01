@@ -1,0 +1,15 @@
+t = await home('phone');
+const p = t.page ?? page;
+await t.go('/pay');
+await p.waitForSelector('.py-line input');
+await new Promise(r=>setTimeout(r,2500));
+const m = async () => p.evaluate(() => {
+  const i=document.querySelector('.py-line input'), s=getComputedStyle(i), c=document.createElement('canvas').getContext('2d');
+  const w=(size,x)=>{c.font=`${s.fontWeight} ${size}px ${s.fontFamily}`;c.letterSpacing=s.letterSpacing;return Math.round(c.measureText(x).width*10)/10};
+  const r={vw:innerWidth,input:i.clientWidth,ph:i.placeholder,font:s.font,ls:s.letterSpacing};
+  for(const x of ['Name, shop, address or link','Name, address or link','Name, shop or address','Name, shop or link','Nombre, dirección o enlace','Nombre, tienda o enlace','Nombre o enlace']) r[x]=[w(16,x),w(14.5,x),w(13,x)];
+  return r;});
+print(await m());
+for (const width of [430,375,360,320]) { await p.setViewportSize({width,height:800}); await new Promise(r=>setTimeout(r,500)); const r=await m(); print({vw:r.vw,input:r.input}); }
+await p.setViewportSize({width:390,height:844});
+await t.snap('before');
