@@ -11,7 +11,7 @@ globalThis.ways = async function (print, { builds, rounds = 3, busy = 0, hover =
       const ctx = await browser.newContext({ storageState: { cookies: await t.page.context().cookies(), origins: [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }, viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
       const p = await ctx.newPage();
       if (latency) { const net = await ctx.newCDPSession(p); await net.send('Network.enable'); await net.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: 6e6, uploadThroughput: 2e6 }); }
-      await p.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await kit.wait(busy ? 20000 : 9000);
+      await p.bringToFront(); await p.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await kit.wait(busy ? 20000 : 9000);
       await p.evaluate(() => { const out = (window.__w = {}); addEventListener('pointerdown', () => { out.t = performance.now();
         const look = () => { const now = performance.now() - out.t, put = (k, v) => { if (v && out[k] === undefined) out[k] = Math.round(now); };
           const vis = (e) => e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -30,4 +30,4 @@ globalThis.ways = async function (print, { builds, rounds = 3, busy = 0, hover =
   const mid = (a) => { const s = a.map((x) => x ?? 9999).sort((x, y) => x - y); return s[s.length >> 1]; };
   for (const [k, v] of Object.entries(all)) print('SUM', busy ? 'busy' : 'calm', latency, k, ['desk', 'uncovered', 'book', 'trades'].map((f) => f + ' ' + mid(v.map((x) => x[f])) + ' (' + v.map((x) => x[f]).join(',') + ')').join('  '));
 };
-await ways(print,{builds:['base2','book'],rounds:3}); await ways(print,{builds:['base2','book'],rounds:3,busy:10,latency:50});
+await ways(print,{builds:['base2'],rounds:1});
