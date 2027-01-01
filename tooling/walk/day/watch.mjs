@@ -78,7 +78,7 @@ export default {
     });
   },
   /** Charts, their own levels, and the order they were writing. */
-  async Study({ lt, part, proof }) {
+  async Study({ lt, ph, at, part, proof, shows }) {
     const kept = () =>
       lt.page.evaluate(() => {
         const key = Object.keys(localStorage).find((k) => k.endsWith('desk:drawings:BTC-PERP'));
@@ -111,6 +111,11 @@ export default {
         if (now !== value) fail(`${name} was ${value}, and is ${now || 'empty'}`);
       }
       for (const name of Object.keys(written)) await box(name).fill('');
+    });
+    await part('Their trade and its stop on the chart in their hand', async () => {
+      const [stop] = await at.exits('BTC', STOP);
+      await shows(ph, '/coin/BTC', [Number(stop.trigger.price).toLocaleString('en-US')]);
+      await proof(ph);
     });
   },
   /** "Can I leave?" answered, and the night does what it said. */
