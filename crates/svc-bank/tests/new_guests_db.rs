@@ -198,6 +198,13 @@ fn a_first_bill_costs_the_shop_a_tenth_once_after_seven_days_and_on_what_it_kept
         receipt(&k, &id),
         ("came".into(), "54".into(), Some("540".into()))
     );
+    // Their own list tells the two apart: our part goes back with a refund, and not with this.
+    let listed = call(&k, HOLDER, CUSTOMER, "spending.list", &Json::Null).ok();
+    let row = &list(listed.get("rows").unwrap())[0];
+    assert_eq!(
+        ["cents", "gone", "firstBack", "stage"].map(|name| text(row, name)),
+        ["1620", "1026", "54", "partly_returned"]
+    );
     assert_eq!(open_day(&k), ["300000", "100000", "20000", "180000"]);
     assert_eq!(text(&guests(&k, OTHER).1[0], "state"), "taken");
     let rail = call(&k, HOLDER, &["admin:read"], "ops.shopRail", &Json::Null).ok();
