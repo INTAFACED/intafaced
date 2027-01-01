@@ -1,10 +1,9 @@
 const ph = await home('phone');
 const p = ph.page;
-await p.goto('https://app.intafaced.com/coin/ETH').catch(async () => { print(p.url()); });
-await kit.wait(3000);
+await p.goto('https://app.local-test.invalid/coin/ETH');
+await kit.wait(4000);
 print(p.url());
-const one = p.getByRole('button', { name: 'Short', exact: true }).first();
-await one.click();
+await p.getByRole('button', { name: 'Short', exact: true }).first().click();
 await kit.wait(2000);
 const sheet = p.getByRole('dialog').last();
 const worth = sheet.getByRole('button', { name: 'Worth', exact: true });
