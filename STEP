@@ -1,4 +1,5 @@
 const g = globalThis.guest;
-await g.bringToFront();
-await g.getByRole('button',{name:'Pay from an exchange'}).dispatchEvent('click'); await new Promise(r=>setTimeout(r,6000));
-print((await g.locator('body').innerText()).slice(0,1700)); print(await kit.pressable(g));
+await g.getByRole('textbox',{name:'Your name'}).fill('Test Buyer');
+await g.getByRole('button',{name:'Show address'}).dispatchEvent('click'); await new Promise(r=>setTimeout(r,7000));
+print((await g.locator('body').innerText()).slice(0,2000)); print(await kit.pressable(g));
+await g.screenshot({path:'/tmp/w5988-look/gh/phone-guest-address.png', fullPage:true});
