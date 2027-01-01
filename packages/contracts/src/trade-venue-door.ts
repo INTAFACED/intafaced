@@ -819,7 +819,8 @@ export const venuePublicFeesSchema = z.object({
       .object({ feeBps: decimalSchema, saleFeeBps: decimalSchema.nullable(), waitingFeeBps: decimalSchema, mostFeeBps: decimalSchema })
       .nullable(),
     markets: z.array(feeRatesSchema.extend({ symbol: z.string(), kind: z.enum(['spot', 'perpetual']) })),
-    withdrawal: z.object({ asset: z.string(), fee: maybeKnown(decimalSchema) }).nullable(),
+    /** What the exchange takes beside the amount, and what the network takes out of it. Both are paid. */
+    withdrawal: z.object({ asset: z.string(), fee: maybeKnown(decimalSchema), networkFee: maybeKnown(decimalSchema) }).nullable(),
   }),
 });
 export type VenuePublicFees = z.infer<typeof venuePublicFeesSchema>;

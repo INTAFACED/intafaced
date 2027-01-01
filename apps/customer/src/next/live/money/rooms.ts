@@ -1,7 +1,7 @@
 /** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { venuePublicFeesSchema, type VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
-import { dec, str, sub, times, ZERO } from '../../../data/decimal';
+import { add, dec, str, sub, times, ZERO } from '../../../data/decimal';
 import { begins } from '../../base/begins.ts';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { Dec, Live, MarketId, Range, Refused, Time, Trade } from '../../plug';
@@ -30,7 +30,7 @@ import { oursOn } from '../our-fee';
 import { handsIn, isHandedIn, isHandedInHome } from '../moves/sending/hands-in';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
-import { keeperOf, stays } from '../moves/sending/ways';
+import { costOf, keeperOf, stays } from '../moves/sending/ways';
 import { answered, api, firstStep, owner, read, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, lazyLive, live, LOADING, map, perKey, perKeyLately, perObject, type Answer, type Get } from '../store';
 import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
@@ -550,14 +550,14 @@ export function feesForAnybody({ schedule, ours, markets, withdrawal }: VenuePub
   const up = { builder: ours && { ...ours, address: '' } };
   const trade = ours ? share(oursOn(up, 'trade')) : '0';
   if (trade === null) return null;
-  const leaving = withdrawal?.asset === 'USDC' && withdrawal.fee.known ? withdrawal.fee.value : null;
+  const leaving = withdrawal?.asset === 'USDC' ? costOf({ fees: withdrawal }) : null;
   return {
     trading: ratesOf(markets, { trade, sale: ours ? share(oursOn(up, 'sale')) : '0' }),
     ...postOnly(up, trade),
     volume: null,
     next: nextTier(schedule.tiers, '0', trade),
     agreed: null,
-    ...(leaving === null ? {} : { leaving }),
+    ...(leaving === null ? {} : { leaving: str(add(leaving.networkFee, leaving.beside)) }),
   };
 }
 

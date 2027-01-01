@@ -70,7 +70,7 @@ it('says to somebody without an account what trading costs, and our part only wh
       { symbol: 'HYPE-USDC', kind: 'spot', ...rates('7', '4') },
       { symbol: 'xyz:NEW-PERP', kind: 'perpetual', takerFeeBps: UNKNOWN, makerFeeBps: UNKNOWN },
     ],
-    withdrawal: { asset: 'USDC', fee: known('1') },
+    withdrawal: { asset: 'USDC', fee: known('0.25'), networkFee: known('1') },
   };
   expect(feesForAnybody(told)).toEqual({
     trading: [
@@ -86,9 +86,10 @@ it('says to somebody without an account what trading costs, and our part only wh
     volume: null,
     next: { volume: '5000000', now: { exchange: '0.0004', ours: '0.00025' }, waits: { exchange: '0.00012', ours: '0.00025' } },
     agreed: null,
-    leaving: '1',
+    leaving: '1.25',
   });
-  expect(feesForAnybody({ ...told, ours: null, withdrawal: { asset: 'USDC', fee: UNKNOWN } })).toMatchObject({
-    trading: [{ now: { ours: '0' } }, { name: 'Coins to own' }],
-  });
+  const free = feesForAnybody({ ...told, ours: null, withdrawal: { asset: 'USDC', fee: known('0'), networkFee: UNKNOWN } });
+  expect(free).toMatchObject({ trading: [{ now: { ours: '0' } }, { name: 'Coins to own' }] });
+  // not known is not free
+  expect(free).not.toHaveProperty('leaving');
 });

@@ -2142,6 +2142,7 @@ live/money/rooms.ts
   .into → value ×2
   .label → value
   .leaves → value ×2 | value.leaves
+  .leaving → add#0:networkFee | add#1:beside
   .movedByUs → value
   .openedAt → from
   .profit → unrealisedPnl
@@ -2156,7 +2157,6 @@ live/money/rooms.ts
   =flies → value
   =gaps → value
   =isCopied → value
-  =leaving → fee.value | fee
   =main → up
   =moved → open
   =out → value ×5
