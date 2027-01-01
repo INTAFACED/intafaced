@@ -4,6 +4,7 @@ import { Fragment, useCallback, useContext, useEffect, useState, type JSX } from
 import type { Known, Plug } from '../../plug.ts';
 import { still, NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
+import type { PaydayPlan } from '../../plug/payday.ts';
 import type { CardPart } from '../../plug/rooms/card.ts';
 import type { PayPart } from '../../plug/rooms/pay.ts';
 import type { SavingsPart } from '../../plug/rooms/savings.ts';
@@ -45,8 +46,10 @@ const readOf = <T,>(at: { is: T | null | undefined; lost: number | null }): Know
     : at.lost === null
       ? { is: 'loading' }
       : { is: 'unknown', why: '' };
+/** Where the money of a bill goes back to: where their dollars live. */
+const atHome = (bills: Known<PaydayPlan>): boolean => 'value' in bills && bills.value.dollarsIn === 'wallet';
 /** `when`: before the press, while it is frozen, or once it is open again. Then only what still waits for a decision is asked for, and nothing else is loaded. */
-function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolean; again(): void } {
+function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolean; home: boolean; again(): void } {
   const plug = usePlug(),
     frozen = when === 'frozen',
     all = when !== 'after',
@@ -87,12 +90,17 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolea
       }, [pay]),
       frozen ? 15_000 : null,
     );
+  const fromWallet = useAsked(
+    useCallback(async () => (all && room.part ? room.part.underWay() : null), [all, room.part]),
+    frozen ? 15_000 : null,
+  );
   // Nobody reads that their card is stopped who never had one. One that is closed can still have a purchase on its way.
   const none = !!cards.is && !cards.is.some((one) => one.status !== 'closed') && 'value' in approved && !approved.value.length;
   const left = leftOf(
     {
       card: card.offered === false || none ? undefined : cards.lost === null ? approved : unsure(approved),
       paid: plug.pay ? paid : undefined,
+      underWay: !all || room.offered === false ? undefined : room.lost ? { is: 'unknown', why: '' } : readOf(fromWallet),
       moves: all && plug.money ? moves : undefined,
       bills: plug.payPlan ? bills : undefined,
       bank: room.offered === false ? undefined : room.lost ? { is: 'unknown', why: '' } : readOf(bank),
@@ -108,7 +116,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { bankAway: boolea
     },
     frozen,
   );
-  return { ...left, bankAway: bank.is?.unavailable === true, again: () => void bank.again() };
+  return { ...left, bankAway: bank.is?.unavailable === true, home: atHome(bills), again: () => void bank.again() };
 }
 /** Stops one that waits, asked once more first. What came of it stands in its place, and never more than the answer said. */
 function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element {
@@ -175,6 +183,7 @@ function PayOrNot({
   answered?: ((words: string) => void) | undefined;
 }): JSX.Element {
   const plug = usePlug(),
+    home = atHome(useLive(plug.payPlan ?? NOT_YET)),
     [sure, ask] = useState<'resume' | 'release' | null>(null),
     [done, tell] = useState(''),
     one = useOne();
@@ -191,7 +200,8 @@ function PayOrNot({
         );
       if (answer === 'day') throw new Error('That is more than today’s limit leaves. Try again tomorrow, or take the money back.');
       if (answer !== true) throw new Error('No sure answer came. Look at this bill again before you pay it another way.');
-      const words = action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid';
+      const back = home ? 'Going back to your wallet' : 'Going back to Spending',
+        words = action === 'release' ? back : later ? 'It goes out after its waiting day' : 'Being paid';
       tell(words);
       answered?.(words);
       again();
@@ -324,7 +334,13 @@ export function WhatIsLeft({
   if (!frozen)
     return asks || decided.length ? (
       <div className="y-left-over" role="status">
-        {left.bankAway ? <p className="y-say">The bank is unavailable. You can still return money to Spending.</p> : null}
+        {left.bankAway ? (
+          <p className="y-say">
+            {left.home
+              ? 'The bank is unavailable. You can still return money to your wallet.'
+              : 'The bank is unavailable. You can still return money to Spending.'}
+          </p>
+        ) : null}
         <Lines
           title={asks === 1 ? 'You decide this' : 'You decide these'}
           of={left.decide}

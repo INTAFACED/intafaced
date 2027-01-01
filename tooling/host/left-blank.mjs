@@ -68,7 +68,7 @@ export const LEFT_BLANK = {
 
   "The chart feed has no second source, and the beta's is made up.": `TRADE_CHART_FEED_FALLBACK_SOURCES`,
 
-  'No company that sends text messages, and no bot of ours at Telegram.': `NOTIFY_TELEGRAM_BOT_NAME NOTIFY_TELEGRAM_WEBHOOK_SECRET`,
+  'A bot of ours at Telegram says its own name, and we ask it for what came instead of being called.': `NOTIFY_TELEGRAM_BOT_NAME NOTIFY_TELEGRAM_WEBHOOK_SECRET`,
 
   "A list of known passwords has to be found first. The beta's holds one made-up line.": `IDENTITY_BREACHED_PASSWORDS_FILE`,
 

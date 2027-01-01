@@ -508,70 +508,73 @@ function Plan({ plan, setup, asking, inline }: { plan: PaydayPlan; asking: boole
             Asking the bank again. Nothing can be changed until it answers.
           </p>
         ) : null}
-        <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">
-          {desk.is?.home.unavailable ? (
-            <p>New bank payments will be available when the bank is back.</p>
-          ) : desk.is?.open ? (
-            <BillAccount
-              key={generation}
-              form={form}
-              desk={desk.is}
-              listed={open}
-              seed={{ label: name, amount, day }}
-              refresh={desk.again}
-              blocked={!!ask || busy || !!desk.lost}
-            />
-          ) : (desk.is === undefined && plug.more) || open.some((b) => b.bankRouted) ? (
-            <p>
-              {desk.is
-                ? 'The bank takes no new bills right now. Those on the list stay as they are.'
-                : desk.lost && money.inHand && isZero(money.inHand)
-                  ? 'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.'
-                  : 'Checking your bank…'}
-            </p>
-          ) : (
-            <>
-              <div className="pd-grid bill">
-                <label>
-                  Bill name
-                  <input disabled={!!ask} value={name} maxLength={60} onChange={(e) => label(e.target.value)} />
-                </label>
-                <label>
-                  Bill in dollars
-                  <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
-                </label>
-                <label>
-                  Due date (UTC)
-                  <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
-                </label>
-                <button
-                  type="button"
-                  className="press"
-                  disabled={!!ask || !canReserve}
-                  onClick={() =>
-                    start({
-                      kind: 'bill',
-                      action: 'reserve',
-                      id: crypto.randomUUID(),
-                      name: name.trim(),
-                      amount,
-                      dueAt: day + 'T00:00:00.000Z',
-                    })
-                  }
-                >
-                  Review bill
-                </button>
-              </div>
-              {!checkingDay ? (
-                <>
-                  <Delay amount={amount} date={day} />
-                  <p>No bank is connected here, so it goes to a made-up company. Nobody real is paid.</p>
-                </>
-              ) : null}
-            </>
-          )}
-          {asked('bill')}
-        </Opens>
+        {/* A bill is set aside in Spending. Whoever pays from the wallet alone pays one in Pay, and nothing waits here for it. */}
+        {desk.is?.home.onlyWallet ? null : (
+          <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">
+            {desk.is?.home.unavailable ? (
+              <p>New bank payments will be available when the bank is back.</p>
+            ) : desk.is?.open ? (
+              <BillAccount
+                key={generation}
+                form={form}
+                desk={desk.is}
+                listed={open}
+                seed={{ label: name, amount, day }}
+                refresh={desk.again}
+                blocked={!!ask || busy || !!desk.lost}
+              />
+            ) : (desk.is === undefined && plug.more) || open.some((b) => b.bankRouted) ? (
+              <p>
+                {desk.is
+                  ? 'The bank takes no new bills right now. Those on the list stay as they are.'
+                  : desk.lost && money.inHand && isZero(money.inHand)
+                    ? 'Bills are paid from Spending, and nothing is there yet. Move dollars in, then set one aside.'
+                    : 'Checking your bank…'}
+              </p>
+            ) : (
+              <>
+                <div className="pd-grid bill">
+                  <label>
+                    Bill name
+                    <input disabled={!!ask} value={name} maxLength={60} onChange={(e) => label(e.target.value)} />
+                  </label>
+                  <label>
+                    Bill in dollars
+                    <input disabled={!!ask} value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
+                  </label>
+                  <label>
+                    Due date (UTC)
+                    <input disabled={!!ask} type="date" value={day} onChange={(e) => date(e.target.value)} />
+                  </label>
+                  <button
+                    type="button"
+                    className="press"
+                    disabled={!!ask || !canReserve}
+                    onClick={() =>
+                      start({
+                        kind: 'bill',
+                        action: 'reserve',
+                        id: crypto.randomUUID(),
+                        name: name.trim(),
+                        amount,
+                        dueAt: day + 'T00:00:00.000Z',
+                      })
+                    }
+                  >
+                    Review bill
+                  </button>
+                </div>
+                {!checkingDay ? (
+                  <>
+                    <Delay amount={amount} date={day} />
+                    <p>No bank is connected here, so it goes to a made-up company. Nobody real is paid.</p>
+                  </>
+                ) : null}
+              </>
+            )}
+            {asked('bill')}
+          </Opens>
+        )}
       </div>
     </section>
   );

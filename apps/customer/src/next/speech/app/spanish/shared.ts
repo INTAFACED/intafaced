@@ -665,6 +665,7 @@ export default {
   '{action} at {at} or higher.': '{action} a {at} o más.',
   'Current estimate': 'Estimación actual',
   'Limit price': 'Precio límite',
+  'Limit price, post only': 'Precio límite, solo maker',
   'Est. fill': 'Ejec. est.',
   'The account changed. Nothing was sent.': 'La cuenta cambió. No se envió nada.',
   'This needs your account.': 'Esto necesita tu cuenta.',

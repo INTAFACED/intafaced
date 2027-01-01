@@ -541,6 +541,9 @@ function groundNow(key: string, firstOnly: boolean) {
     const empty = of === 'everything' ? emptyOf(get, lists.value) : [];
     const gap = lists.value.gaps.find((one) => (!atExchange(of) || one.of === 'trading') && !empty.includes(one));
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
+    // On paper what came there would stand as a correction while its list is away, and a month that ends then keeps it for good.
+    const away = of === 'recorded' && seen.value.holdings.some((one) => one.where === 'orders') ? lists.value.orders?.unread : null;
+    if (away) return { missing: 'unread', why: `${away}.` };
     if (get(unlisted)) return LOADING;
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t report your trading PnL.' };
     const { everything, holdings } = seen.value;

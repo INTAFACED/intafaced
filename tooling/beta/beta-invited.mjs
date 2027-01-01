@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { keepFilled, keptWhole } from './active-account-kept.mjs';
 import { viewerToken } from './beta-front.mjs';
-import { atHome, bringHome, homeChain, homeFile, payFirst, planFirst, readHome, staysFor } from './beta-home.mjs';
+import { atHome, bringHome, homeChain, homeFile, payFirst, payForgotten, planFirst, readHome, staysFor } from './beta-home.mjs';
 import { actorHash } from './beta-rewind-scrub.mjs';
 import { deleteActorTapes, loadOrCreateSalt } from './beta-rewind-store.mjs';
 import { CHAIN_HOST, CHAIN_PORTS } from '../scripts/local-test-facts.mjs';
@@ -264,6 +264,7 @@ export async function bringFirst({
   tokens,
   files,
   first = (one) => payFirst({ url: `http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-deliver`, ...one }),
+  forgotten = () => payForgotten(`http://${CHAIN_HOST}:${CHAIN_PORTS.relay}/payin-again`),
   chainOf = homeChain,
   door = partnerToolDoor,
   log = (l) => console.log(l),
@@ -284,6 +285,16 @@ export async function bringFirst({
     } catch (err) {
       log(`invited ${one.user}: the first dollars are NOT in their wallet yet: ${err.message}`);
     }
+  }
+  try {
+    const again = await forgotten();
+    if (again) log(`invited: the TEST chain had forgotten ${again} payments, and they are made again`);
+    // Each first payment is asked for once more under its name, so that it stands in the chain's own list, also one from before there was a list. From then on
+    // the line above looks after it.
+    for (const [user, g] of Object.entries(readJson(files.granted, {})).filter(([, one]) => one.homeAt && !one.homeNamed))
+      keep(user, { homeTx: await first({ user, wallet: g.homeWallet, amount: g.amount }), homeNamed: true });
+  } catch (err) {
+    log(`invited: what the TEST chain may have forgotten could not be looked for: ${err.message}`);
   }
   const home = readHome(homeFile(root)).people,
     moved = new Set(Object.keys(home).filter((user) => !home[user].stays)),

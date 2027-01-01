@@ -1,5 +1,31 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  'Sign-in changes': 'Cambios de inicio de sesión',
+  'Sign-in changes are locked': 'Los cambios de inicio de sesión están bloqueados',
+  'Whether they are locked can’t be read right now.': 'Ahora no se puede leer si están bloqueados.',
+  'You locked them.': 'Los bloqueaste tú.',
+  'You locked them and asked to unlock. The lock ends {dateWords} at {timeWords}.':
+    'Los bloqueaste tú y pediste desbloquearlos. El bloqueo termina el {dateWords} a las {timeWords}.',
+  'You locked them. Unfreeze the account first.': 'Los bloqueaste tú. Primero descongela la cuenta.',
+  'You locked them. Unlocking needs a passkey or an authenticator, and your account has none.':
+    'Los bloqueaste tú. Para desbloquearlos hace falta una llave de acceso o un autenticador, y tu cuenta no tiene ninguno.',
+  'Support locked them. Only Support can unlock them.': 'Los bloqueó Soporte. Solo Soporte puede desbloquearlos.',
+  'Who locked them can’t be read right now.': 'Ahora no se puede leer quién los bloqueó.',
+  'You locked them. Whether you can unlock them can’t be read right now.':
+    'Los bloqueaste tú. Ahora no se puede leer si puedes desbloquearlos.',
+  Unlock: 'Desbloquear',
+  'Unlock sign-in changes': 'Desbloquear los cambios de inicio de sesión',
+  'Confirm that it’s you, and the wait begins. You see when the lock ends. Until then no sign-in change goes through.':
+    'Confirma que eres tú y empieza la espera. Verás cuándo termina el bloqueo. Hasta entonces no se acepta ningún cambio de inicio de sesión.',
+  'The wait has begun. The lock ends {dateWords} at {timeWords}.':
+    'La espera ha empezado. El bloqueo termina el {dateWords} a las {timeWords}.',
+  'Sign-in changes are unlocked.': 'Los cambios de inicio de sesión están desbloqueados.',
+  'Sign-in changes are locked, so nothing changed.': 'Los cambios de inicio de sesión están bloqueados, así que no cambió nada.',
+  'Sign-in changes aren’t locked.': 'Los cambios de inicio de sesión no están bloqueados.',
+  'Whether sign-in changes are locked can’t be read right now.':
+    'Ahora no se puede leer si los cambios de inicio de sesión están bloqueados.',
+  'We haven’t set how long the wait is, so the lock can’t be ended here.':
+    'No hemos fijado cuánto dura la espera, así que el bloqueo no se puede terminar aquí.',
   'Dollars not known now': 'Aún no se conocen los dólares',
   ', and some of it is with your ideas': ', y una parte está con tus ideas',
   ', {gets} of it with your ideas': ', {gets} de ellos con tus ideas',
@@ -188,6 +214,14 @@ export default {
   'It left before you froze your account.': 'Salió antes de que congelaras tu cuenta.',
   'It has left already.': 'Ya salió.',
   'It may have left already. Nobody can say yet.': 'Puede que ya haya salido. Aún nadie puede decirlo.',
+  'We can’t see right now whether it has left or is paid.': 'Ahora no podemos ver si ya salió o si está pagado.',
+  'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself.':
+    'Salió de tu billetera y se está pagando. Si eso falla, vuelve solo a tu billetera.',
+  'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself, from {billTime}.':
+    'Salió de tu billetera y se está pagando. Si eso falla, vuelve solo a tu billetera, a partir del {billTime}.',
+  'You signed it, and it may have left already. If it hasn’t, it only goes with a new yes from you.':
+    'Lo firmaste, y puede que ya haya salido. Si no, solo sale si vuelves a aceptarlo.',
+  'You signed it, and it may have left already.': 'Lo firmaste, y puede que ya haya salido.',
   'It never reached us, and it may still go out for a few minutes.': 'Nunca nos llegó, y aún puede salir durante unos minutos.',
   'You stopped it, and the network has to confirm that. That usually takes a minute. Until then it can still go out.':
     'Lo detuviste, y la red tiene que confirmarlo. Suele tardar un minuto. Hasta entonces aún puede salir.',
@@ -297,6 +331,7 @@ export default {
   'Keep it': 'Conservarlo',
   'Yes, stop it': 'Sí, detenerlo',
   'Going back to Spending': 'Volviendo a Spending',
+  'Going back to your wallet': 'Volviendo a tu billetera',
   'It goes out after its waiting day': 'Sale después de su día de espera',
   'Being paid': 'Pagándose',
   'Not pay it at all?': '¿No pagarlo?',
@@ -310,6 +345,8 @@ export default {
     'No pudimos comprobar {listed}, así que aquí puede faltar algo. Seguimos preguntando.',
   'This goes on, also after a freeze': 'Esto sigue, también después de congelar',
   'The bank is unavailable. You can still return money to Spending.': 'El banco no está disponible. Aún puedes devolver dinero a Spending.',
+  'The bank is unavailable. You can still return money to your wallet.':
+    'El banco no está disponible. Aún puedes devolver dinero a tu billetera.',
   'You decide this': 'Esto lo decides tú',
   'You decide these': 'Estos los decides tú',
   Decided: 'Decidido',
@@ -449,8 +486,23 @@ export default {
   'this device and {others} others': 'este dispositivo y otros {others}',
   '{others} other devices': 'otros {others} dispositivos',
   'On {placesOf} you hear of {listed}, also with the app closed.': 'En {placesOf} te avisamos de {listed}, también con la app cerrada.',
-  'On Telegram you hear of your alerts, of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.':
-    'En Telegram te avisamos de tus alertas, de las órdenes que se ejecutan, del uso de margen al 80% y al 90%, y de tu objetivo de ganancia de la semana, y de nada más.',
+  'On Telegram you hear of your alerts, of orders that fill, of low margin and a trade in danger, of a bill that didn’t go out and of a request on your own protected money.':
+    'En Telegram te avisamos de tus alertas, de las órdenes que se ejecutan, del margen bajo y de una operación en peligro, de un pago que no salió y de una petición sobre tu propio dinero protegido.',
+  'On Telegram': 'En Telegram',
+  'Your Telegram chat': 'Tu chat de Telegram',
+  'Open Telegram': 'Abrir Telegram',
+  'Disconnecting…': 'Desconectando…',
+  'Asking for your address…': 'Pidiendo tu enlace…',
+  'Your alerts, orders that fill and a trade in danger. The bot answers /positions and /pnl, and never trades.':
+    'Tus alertas, las órdenes que se ejecutan y una operación en peligro. El bot responde a /positions y /pnl, y nunca opera.',
+  'Your alerts, orders that fill and a trade in danger, in a private chat with our bot. It can’t trade or move money.':
+    'Tus alertas, las órdenes que se ejecutan y una operación en peligro, en un chat privado con nuestro bot. No puede operar ni mover dinero.',
+  'Press Start there. The address works once, for five minutes.': 'Pulsa Iniciar allí. El enlace funciona una vez, durante cinco minutos.',
+  'Send this to our bot on Telegram: {command}': 'Envía esto a nuestro bot en Telegram: {command}',
+  'Nothing more comes on Telegram.': 'Ya no llega nada por Telegram.',
+  'Telegram doesn’t pass our messages on to you. Unblock our bot there, or write to it.':
+    'Telegram no te entrega nuestros mensajes. Desbloquea nuestro bot allí, o escríbele.',
+  'Fills, price alerts and a trade in danger': 'Ejecuciones, alertas de precio y una operación en peligro',
   'It stands in What happened, and reaches you {listed} too. Nothing comes {listed2}.{device}{chat}':
     'Está en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.{device}{chat}',
   'It stands in What happened, and reaches you {listed} too. Nothing comes {listed2}.{device}':
