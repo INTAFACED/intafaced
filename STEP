@@ -1,1 +1,5 @@
-globalThis.S2 = await kit.another('laptop', 'second'); print('second ' + S2.user);
+const q = S2.page, tx = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+await S2.go('/money'); await q.waitForTimeout(3000);
+await q.getByRole('button', { name: /^(Pay somebody|People)$/ }).first().click({ timeout: 4000 }).catch((e) => print('people ' + e.message.slice(0, 100))); await q.waitForTimeout(2000);
+await q.getByRole('button', { name: 'Let others find me' }).first().click({ timeout: 5000 }).catch((e) => print('find ' + e.message.slice(0, 200))); await q.waitForTimeout(3000);
+const a = await tx(q); print((a.match(/@[a-z_0-9]+/g) ?? []).join(',')); const i = a.indexOf('Between you'); print(a.slice(i, i + 300));
