@@ -1,4 +1,7 @@
 .summit {
+  & .alertSound .spread {
+    min-height: 30px;
+  }
   & .alertSound input[type='range'] {
     flex: 0 1 160px;
     min-width: 0;

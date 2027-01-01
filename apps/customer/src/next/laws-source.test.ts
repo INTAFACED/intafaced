@@ -854,7 +854,6 @@ live/index.ts
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
   .safeMoneyTarget → value.target | value
-  .said → value
   .send → size.amount | size
   .signs → here
   .soFar → value
@@ -887,6 +886,7 @@ live/index.ts
   =room → value
   =roomOf → value
   =runsNow → value
+  =saysFrozen → value
   =turnedDown → value
   =up → up
   =waiting → value
