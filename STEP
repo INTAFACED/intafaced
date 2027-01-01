@@ -1,4 +1,5 @@
-await dp.reload(); await dp.waitForTimeout(9000);
+await dp.waitForTimeout(150000);
+await dp.reload(); await dp.waitForTimeout(8000);
 await dp.screenshot({ path: '/tmp/ck-pics/gh2/desk-closed.png' });
 const b = await dp.locator('body').innerText();
-return [b.slice(0,900), (b.match(/.{0,300}(Matched|Mismatch|could not be compared|Couldn’t|couldn’t).{0,200}/gs)||[]).slice(0,3)]
+return [b.slice(0,700), (b.match(/.{0,300}(Matched|Mismatch|could not be compared).{0,200}/gs)||[]).slice(0,3)]
