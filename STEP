@@ -1,5 +1,1 @@
-t = await home('phone')
-await page.waitForTimeout(2000)
-await t.snap('p1-home')
-const names = await page.getByRole('button').evaluateAll(a=>a.map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\n/g,' ').slice(0,40)).filter(Boolean).slice(0,30))
-return { url: page.url(), names }
+return { k: Object.keys(t), hasPage: !!t.page, vp: t.page?.viewportSize(), url: t.page?.url() }
