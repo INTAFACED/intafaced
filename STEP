@@ -1,3 +1,8 @@
-print(await page.evaluate(() => [...document.querySelectorAll('.prints .printsList .level')].slice(0, 12).map((r) => r.innerText.replace(/\n/g, ' '))));
-print(await page.evaluate(() => [...document.querySelectorAll('.prints .tapeFrom')].map((r) => r.value)));
-await t.snap('tape-eth');
+const longs = ['BTC', 'ETH', 'SOL', 'DOGE', 'HYPE'];
+for (const c of longs) await t.long(c, 200, { stop: false });
+print({ held: longs });
+for (const words of ['sell my position', 'close my long']) {
+  await t.ask(words);
+  const text = await page.locator('body').innerText();
+  print({ words, offered: longs.filter((c) => new RegExp(`(close|sell)[^\\n]*${c}|${c}[^\\n]*(close|sell)`, 'i').test(text)) });
+}
