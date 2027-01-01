@@ -1,7 +1,0 @@
-const l = await open('laptop'); const q = await l.ctx.newPage(); await q.goto(new URL('/money', l.page.url()).href); await kit.wait(3500);
-const read = async (pg) => { const s = (await pg.locator('body').innerText({timeout:3000}).catch(()=>'')).replace(/\n+/g,' | '); return (s.match(/Everything you have \| [^|]*/)?.[0] ?? 'no total').replace('Everything you have | ','') + ' way ' + (s.match(/On its way \|[^|]*/)?.[0] ?? '-'); };
-const t0 = Date.now(); let on = true; const log = []; let was = '';
-const watch = (async () => { let next = Date.now() + 4000; while (on) { const s = await read(q); if (s !== was) { log.push('+' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + s); was = s; } if (Date.now() > next) { await q.reload().catch(()=>{}); log.push('reload'); next = Date.now() + 7000; } await kit.wait(200); } })();
-print('back ' + JSON.stringify(await l.back(100).catch((e) => 'ERR ' + e.message.slice(0, 300)))); log.push('BACK DONE'); await kit.wait(9000);
-print('out ' + JSON.stringify(await l.out(200).catch((e) => 'ERR ' + e.message.slice(0, 300)))); log.push('OUT DONE'); await kit.wait(14000);
-on = false; await watch; print(log.join('\n')); await q.close();
