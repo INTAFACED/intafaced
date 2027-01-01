@@ -37,7 +37,7 @@ import {
   protectedMoves,
   protectedReads,
 } from './protected';
-import { askWallet, credits, depositRoute, intoSpending, spending, theirWallets, wallet } from './reads';
+import { askWallet, asOpen, credits, depositRoute, intoSpending, spending, theirWallets, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
 
@@ -681,11 +681,6 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 });
 export const places: Live<readonly Place[]> = part((now) => written(now).places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
-/** The same reads, asked as if that wallet were the open one. */
-const asOpen =
-  (get: Get, address: string): Get =>
-  <U>(one: Store<U>): U =>
-    one === (owner as Store<unknown>) ? ({ address, unknown: false } as U) : get(one);
 /**
  * Their wallets beside the open one, each worth what it is when it is open. Every list and month above is of the open one, so these aren't in the total: a
  * sum that jumped with no move behind it would stand in the month as money that came. They are named with it instead. None beside a copy, which is a

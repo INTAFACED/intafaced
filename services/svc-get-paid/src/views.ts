@@ -493,6 +493,7 @@ function toSendOf(app: App, own: PaymentRow | null): Came['toSend'] {
     amount: toAmount(BigInt(own.units)),
     until: iso(own.valid_before),
     over: !isToSend(own) || (now !== null && own.valid_before <= now),
+    ...(own.from_wallet === null ? {} : { from: own.from_wallet }),
   };
 }
 export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: Line): Came => ({

@@ -12,6 +12,8 @@ interface At {
   readonly identity: string;
   readonly secret: string;
   readonly front: Readonly<Record<string, string>>;
+  /** How often it looks at the network, in milliseconds. */
+  readonly pollMs?: number;
 }
 /** The real svc-money in a process of its own, on the same network and with a database of its own, as they stand beside each other on the beta. */
 export class Money {
@@ -26,7 +28,7 @@ export class Money {
     return { GET_PAID_MONEY_URL: this.url, INTERNAL_SERVICE_BODY_BIND: 'require' };
   }
 
-  static async on(database: string, { network, identity, secret, front }: At): Promise<Money> {
+  static async on(database: string, { network, identity, secret, front, pollMs = 40 }: At): Promise<Money> {
     const admin = postgres(database, { max: 1, onnotice: () => undefined });
     await admin`CREATE ROLE svc_money LOGIN PASSWORD 'test' CONNECTION LIMIT 6`;
     await admin`CREATE SCHEMA money AUTHORIZATION svc_money`;
@@ -48,7 +50,7 @@ export class Money {
       MONEY_RPC_URL: network.url,
       MONEY_TOKEN: network.token,
       MONEY_ROOMS: 'people-pay,get-paid',
-      MONEY_POLL_MS: '40',
+      MONEY_POLL_MS: String(pollMs),
       INTERNAL_SERVICE_SECRET: secret,
       IDENTITY_URL: identity,
       INTERNAL_SERVICE_BODY_BIND: 'require',

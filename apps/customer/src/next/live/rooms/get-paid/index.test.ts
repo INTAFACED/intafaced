@@ -436,6 +436,9 @@ it('one that their wallet didn’t send says so, and is sent later without signi
   expect(await later.part.sendBack(waiting)).toEqual({ done: { id: 'b' } });
   expect([later.signed.length, later.sent.length, later.asked.map((a) => a.path)]).toEqual([0, 1, ['/v1/backs/b/send']]);
   expect(await later.part.sendBack({ ...waiting, toSend: null })).toMatchObject({ refused: 'next.no_refund' });
+  const left = { ...waiting, toSend: { ...waiting.toSend, from: `0x${'9'.repeat(40)}` } };
+  expect(await later.part.sendBack(left)).toMatchObject({ refused: 'next.other_wallet' });
+  expect(later.sent.length).toBe(1);
 });
 
 it('one link for each form, and the link says whom a leader brought', async () => {

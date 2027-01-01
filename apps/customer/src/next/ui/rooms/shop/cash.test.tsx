@@ -118,9 +118,9 @@ it('says the change before the press, and a second press stays one cash sale', a
   await write('45.000');
   await press('Paid in cash');
   for (const [given, says] of [
-    ['50.000', 'ChangeRp 5,000'],
+    ['50.000', 'Change dueRp 5,000'],
     ['44.999', 'Rp 1 is still missing.'],
-    ['100000', 'ChangeRp 55,000'],
+    ['100000', 'Change dueRp 55,000'],
   ] as const) {
     await write(given);
     expect(host.textContent).toContain(says);

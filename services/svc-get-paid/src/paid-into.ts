@@ -47,8 +47,8 @@ export async function refundsFrom({ sql }: Pick<App, 'sql'>, { user_id, wallet }
 }
 
 /**
- * What we were to send for somebody who has signed and not paid yet stays here for good, like a payment whose time is over. A member goes on paying by what
- * they signed.
+ * What we were to send for somebody who has signed a one-off payment and not paid yet stays here for good, like a payment whose time is over. Members go on
+ * paying by what they signed, also those whose first payment is still to come after their free days.
  */
 async function change(app: App, who: Who, paidInto: Address | null, wallet: Address): Promise<PaidInto> {
   await notFrozen(app, [who.id]);
@@ -61,9 +61,8 @@ async function change(app: App, who: Who, paidInto: Address | null, wallet: Addr
       WHERE owner = ${who.id} AND state <> 'ended'`;
     await tx`
       UPDATE payments p SET dead_at = now() FROM offers o
-      WHERE o.id = p.offer_id AND o.owner = ${who.id} AND o.moved_at IS NOT NULL AND p.kind = 'pay' AND p.how = 'wallet' AND NOT p.wallet_card
-        AND p.signature IS NOT NULL AND NOT p.own_send AND NOT p.was_sent AND p.dead_at IS NULL AND p.outcome IS NULL AND p.seen IS NULL
-        AND NOT EXISTS (SELECT 1 FROM payments paid WHERE paid.member_id = p.member_id AND paid.kind = 'pay' AND (paid.seen = 'paid' OR paid.outcome = 'paid'))`;
+      WHERE o.id = p.offer_id AND o.owner = ${who.id} AND o.moved_at IS NOT NULL AND o.kind <> 'member' AND p.kind = 'pay' AND p.how = 'wallet' AND NOT p.wallet_card
+        AND p.signature IS NOT NULL AND NOT p.own_send AND NOT p.was_sent AND p.dead_at IS NULL AND p.outcome IS NULL AND p.seen IS NULL`;
   });
   app.promises?.tellSoon();
   return paidIntoOf(app, who.id);

@@ -429,6 +429,7 @@ export const BACK_SEND = defineProcedure({
     ...INPUT,
     ...NOT_FOUND,
     ...WARD,
+    'get_paid.refund_waits': 'CONFLICT',
     'get_paid.more_than_came': 'CONFLICT',
     ...NETWORK,
     ...OVER,

@@ -24,6 +24,12 @@ const opens = async (code: string, months = 1): Promise<{ sam: Stranger; id: str
 };
 const morning = (who: Human) => w.ok(who, call.MORNING_READ);
 const elsewhere = () => privateKeyToAccount(generatePrivateKey());
+const changes = async (seller: Human, own: ReturnType<typeof elsewhere>) => {
+  const at = Math.floor(Date.now() / 1000);
+  const typedData = call.paidIntoData({ wallet: own.address, seller: seller.handle, at, network: (await morning(seller)).network });
+  const { signatures } = await w.signed(own, [{ id: randomUUID(), typedData }]);
+  await w.ok(seller, call.PAID_INTO_SET, { body: { wallet: own.address, at, signature: signatures[0]?.signature } });
+};
 const rest = async (sam: Stranger, id: string, to: string, amount: string, one = randomUUID()) => {
   const { toSign } = await w.ok(sam, call.OPEN_REST_CREATE, { params: { id }, body: { id: one, to, amount } });
   return w.ok(sam, call.OPEN_REST_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
@@ -70,10 +76,7 @@ describe('somebody pays from an exchange', () => {
     const [maya, own] = [await w.person('maya'), elsewhere()];
     const offer = await w.offer(maya);
     const { sam, id } = await opens(offer.code);
-    const at = Math.floor(Date.now() / 1000);
-    const typedData = call.paidIntoData({ wallet: own.address, seller: maya.handle, at, network: (await morning(maya)).network });
-    const { signatures } = await w.signed(own, [{ id, typedData }]);
-    await w.ok(maya, call.PAID_INTO_SET, { body: { wallet: own.address, at, signature: signatures[0]?.signature } });
+    await changes(maya, own);
     await sends(sam, 50);
     await w.until('the money to be seen', sam, id, (p) => p.address?.rest === '50');
     await w.rounds(3);
@@ -81,6 +84,21 @@ describe('somebody pays from an exchange', () => {
     const to = elsewhere();
     await rest(sam, id, to.address, '50');
     await until('it to go on', () => has(to), { good: (units) => units === usd(50) });
+  });
+
+  // Catches: everybody in their free days dropped without a word, because nothing of theirs had been paid yet when the seller changed wallets.
+  it('a member in their free days pays by what they signed, also after the seller changed wallets', async () => {
+    const [maya, own, sam, id] = [await w.person('maya'), elsewhere(), await w.stranger(100), randomUUID()];
+    const { offer } = await w.club(maya, { every: 'week', freeDays: 7 });
+    const body = { id, wallet: sam.wallet.address, name: '@sam' };
+    const { toSign } = await w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    await w.sign(sam, id, toSign.slice(0, 1));
+    await w.join(sam, id);
+    await w.until('them to be in', sam, id, (p) => p.seat?.state === 'in');
+    await changes(maya, own);
+    await w.wait(7n * 86_400n + 1_000n);
+    await w.until('the first week', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    expect([await w.balance(maya), await has(own)]).toEqual([usd(50), 0n]);
   });
 
   it('sent too little: says what is missing, takes it once it is there, and what is too much goes where they say', async () => {
