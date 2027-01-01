@@ -1,7 +1,5 @@
-globalThis.op = await kit.sameAt('phone', o, o.who, { shotName: (x)=>`second-phone-${x}.webp` }).catch(e=>String(e.message))
-if (typeof op === 'string') return op
 const p = op.page
-await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(9000)
-await op.snap('37-pay-frozen')
-const a = (await p.locator('body').innerText()).slice(0,1200)
-return {url:p.url(), s:a, p:(await kit.pressable(p)).slice(0,900)}
+await p.getByRole('button',{name:'T trader_e94cbc0f3018 16:07'}).click({timeout:8000}); await p.waitForTimeout(3000)
+await p.getByRole('textbox',{name:/They get|Amount/}).first().fill('200').catch(()=>0); await p.waitForTimeout(3000)
+await op.snap('38-frozen-sheet')
+return {s:(await p.locator('body').innerText()).slice(0,300), dialog: await p.locator('dialog[open]').allInnerTexts(), p:(await kit.pressable(p)).slice(-500)}
