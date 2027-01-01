@@ -1,7 +1,6 @@
-await page.getByRole('button',{name:'Leave',exact:true}).click().catch(()=>{}); await page.waitForTimeout(4000);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(6000); await t.snap('savings');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{6,}[^ ·]*/g,'[acct]');
-const btns=(await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean)));
-const i=a.indexOf('Savings');
-return {a:a.slice(-1200), btns:btns.slice(-20)};
+await page.getByRole('textbox',{name:/Keep in wallet/}).fill('175.50'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(3000);
+const btns=async()=>(await page.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(8);
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
+await t.snap('savings-on');
+return {a:a.slice(-900), btns: await btns()};
