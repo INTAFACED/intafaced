@@ -1,4 +1,6 @@
-await sp.getByLabel('Amount in rupiah').fill('120000'); await sp.getByRole('button',{name:'Show code'}).click(); await sp.waitForTimeout(3000);
-await sp.screenshot({path: kit.here.out+'/shop-code.png'}); 
-print((await sp.locator('body').innerText()).slice(90,700)); const html = await sp.locator('body').innerHTML(); globalThis.code = (html.match(/000201[0-9A-Za-z .\-]+6304[0-9A-F]{4}/)||[])[0]; print(code ?? 'no code in html');
-print(await sp.evaluate(() => [...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText||b.ariaLabel).join(' | ')));
+await sp.evaluate(() => { window.__c=''; navigator.clipboard.writeText = async (x) => { window.__c = x; }; });
+await sp.getByRole('button',{name:'Copy code'}).click(); await sp.waitForTimeout(400); globalThis.code = await sp.evaluate(() => window.__c); print(code);
+globalThis.ph = await home('phone'); globalThis.pp = ph.page;
+await pp.goto(new URL('/my/pay/shop', page.url()).href); await pp.waitForTimeout(3000);
+await pp.getByLabel(/Paste the code/).fill(code); await pp.waitForTimeout(3500);
+await pp.screenshot({path: kit.here.out+'/phone-bill.png'}); print((await pp.locator('.py-bill').innerText()).replace(/\n+/g,' | '));
