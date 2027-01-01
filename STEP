@@ -1,7 +1,0 @@
-const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview|preferences/.test(r.url())) posts.push(new URL(r.url()).pathname.replace('/api/v1/venue/','')); }; page.on('request',on);
-const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,260):'(no window)'};
-if(!/trade/.test(page.url())) await page.getByRole('button',{name:/desk/i}).last().click(); await page.waitForTimeout(1500); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByText('BTC',{exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(900); await page.evaluate(()=>document.activeElement?.blur());
-posts.length=0; await page.keyboard.press('e'); await page.waitForTimeout(800); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print('11 E review: '+await win()); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); print('11 posts '+JSON.stringify(posts)+' :: '+await win()); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-print((await page.locator('table').first().innerText()).replace(/\s+/g,' ').slice(0,300)); await t.snap('job11');
-page.off('request',on);
