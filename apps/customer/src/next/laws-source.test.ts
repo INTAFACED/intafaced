@@ -8171,6 +8171,7 @@ ui/glass/index.tsx
   =gated → value ×2
   =who → value
   Glass() set#0 → part
+  Glass() visit#0 → room
   leave=<ReplayRoom → room
 ui/glass/lean.ts
   =e → min·1
