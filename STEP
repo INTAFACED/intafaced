@@ -1,6 +1,2 @@
-await page.getByRole('button',{name:/Everything lent out/}).click(); await page.waitForTimeout(6000);
-await t.go('/money'); await page.waitForTimeout(8000);
-await t.snap('p-money-savings-held');
-const txt = await page.locator('body').innerText();
-const els = await page.getByText(/held in|in savings|with your ideas|for orders|Can leave|Can move/).allInnerTexts();
-return JSON.stringify(els) + '\n' + txt.slice(0,900);
+await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(3000);
+return (await page.locator('body').innerText()).slice(0,900) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,900);
