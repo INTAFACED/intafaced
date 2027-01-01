@@ -2,7 +2,8 @@ const fs = await import('node:fs'); const path = await import('node:path'); cons
 const K = (globalThis.K = {}); K.print = print;
 K.state = kit.here.state; K.user = user;
 K.rec = (n) => JSON.parse(fs.readFileSync(path.join(K.state, 'run', 'processes.json'), 'utf8'))[n];
-K.take = (n) => { const r = K.rec(n); const env = Object.fromEntries(fs.readFileSync(`/proc/${r.pid}/environ`, 'utf8').split('\0').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])); return { pid: r.pid, argv: fs.readFileSync(`/proc/${r.pid}/cmdline`, 'utf8').split('\0').filter(Boolean), cwd: fs.readlinkSync(`/proc/${r.pid}/cwd`), env }; };
+K.live = (end) => Number(fs.readdirSync('/proc').find((p) => { if (!/^\d+$/.test(p)) return false; try { return fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').split('\0').filter(Boolean).at(-1)?.endsWith(end); } catch { return false; } }));
+K.take = (n) => { const r = { pid: K.live('svc-trade/dist/index.mjs') }; const env = Object.fromEntries(fs.readFileSync(`/proc/${r.pid}/environ`, 'utf8').split('\0').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])); return { pid: r.pid, argv: fs.readFileSync(`/proc/${r.pid}/cmdline`, 'utf8').split('\0').filter(Boolean), cwd: fs.readlinkSync(`/proc/${r.pid}/cwd`), env }; };
 K.trade = K.take('trade'); K.venuePid = K.rec('test-venue').pid;
 const secrets = JSON.parse(fs.readFileSync(path.join(K.state, 'secrets.json'), 'utf8'));
 const u = new URL(K.trade.env.DATABASE_URL); u.username = 'local_test_admin'; u.password = secrets.pgAdmin; u.search = '';
