@@ -185,7 +185,7 @@ it('leaves out one month after a second press, by its own number, and says when 
   expect(f.el.textContent).toMatch(/Every month\. This one is for .*31.*, the one after for .*28/);
   await f.press('Skip this month');
   expect(skipMonth).not.toHaveBeenCalled();
-  expect(f.el.textContent).toContain('We’ll put the money back in Spending once the cancellation is confirmed.');
+  expect(f.el.textContent).toContain('We’ll put the money back once the cancellation is confirmed.');
   expect(f.el.textContent).toMatch(/The one for .*28.* still comes\./);
   await f.press('Skip ');
   expect(skipMonth).toHaveBeenCalledExactlyOnceWith('rent', 'jan');
@@ -251,7 +251,7 @@ it('keeps the ordinary stop wording for an unsent cancellation even when another
 it('says that a month didn’t go out where its time ran out, and keeps the next one', async () => {
   const f = await line({ ...january, stage: 'cancelled', expired: true }, {});
   expect(f.el.textContent).toMatch(/This month didn’t go out\. The next one is for .*28.*Feb/);
-  expect(f.el.textContent).toContain('What was set aside is back in Spending.');
+  expect(f.el.textContent).toContain('What was set aside is free again.');
   expect(f.el.textContent).not.toContain('skipped');
 });
 it('keeps the ways to change it on the newest month alone, and none once it is stopped', async () => {

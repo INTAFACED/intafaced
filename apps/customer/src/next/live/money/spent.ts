@@ -156,10 +156,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
   const isSale = row.kind === 'sale';
   const isShop = row.kind === 'shop';
   const paid = done(isShop ? HOW.shop : 'Paid');
-  const began = done(
-    isSale ? 'Paid by card' : isIn ? 'Seen by the bank' : row.kind === 'card' ? 'Approved' : 'Set aside in Spending',
-    one.at,
-  );
+  const began = done(isSale ? 'Paid by card' : isIn ? 'Seen by the bank' : row.kind === 'card' ? 'Approved' : 'Set aside', one.at);
   const by: Record<Stage, readonly [Move['state'], Move['now']['where'], string, readonly MoveStep[]]> = {
     held: isSale
       ? [
@@ -170,7 +167,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
         ]
       : ['moving', 'spending', 'Held in Spending until the shop takes or releases it', [began, next(`${who} takes it`)]],
     // Not "until its day": a frozen account or a limit can hold it back past that.
-    set_aside: ['moving', 'spending', `Set aside in Spending, ${due ? `due ${due}` : 'not sent yet'}`, [began, next(`It goes to ${who}`)]],
+    set_aside: ['moving', 'spending', `Set aside, ${due ? `due ${due}` : 'not sent yet'}`, [began, next(`It goes to ${who}`)]],
     on_way: [
       'moving',
       'on its way',
@@ -183,7 +180,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
     partly_returned: [
       'arrived',
       'outside',
-      `${back} of it is back in Spending`,
+      `${back} of it is back`,
       [began, paid, done(isShop ? `The shop gave back ${back}` : `${back} came back`)],
     ],
     returned: isSale
@@ -193,7 +190,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
         : [
             'came back',
             'spending',
-            row.undone ? upper(UNDONE[row.undone]) : 'All of it is back in Spending',
+            row.undone ? upper(UNDONE[row.undone]) : 'All of it is back',
             [
               began,
               ...(row.undone === 'unpaid' ? [] : [paid]),

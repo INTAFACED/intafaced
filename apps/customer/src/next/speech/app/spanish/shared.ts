@@ -1255,7 +1255,7 @@ export default {
   'not sent yet': 'todavía no enviado',
   'In Spending, being returned to the payer': 'En Spending, en devolución a quien pagó',
   'Held in Spending until the shop takes or releases it': 'Retenido en Spending hasta que la tienda lo cobre o lo libere',
-  'Set aside in Spending, not sent yet': 'Apartado en Spending, todavía no enviado',
+  'Set aside, not sent yet': 'Apartado, todavía no enviado',
   'Canceled. It never left Spending': 'Cancelado. Nunca salió de Spending',
   'In Spending. The sending bank has asked for it back': 'En Spending. El banco que lo envió pidió la devolución',
   'Your saved months can’t be read right now, so these figures were recalculated.':

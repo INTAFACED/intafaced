@@ -676,7 +676,7 @@ const FROZEN_BILL = 'This bill won’t be paid. The money stays set aside until 
 export const billWords = (b: DueBill, now = Date.now(), frozen = false): string =>
   billSays(b, now, frozen) ??
   (b.stage === 'cancelled'
-    ? 'Cancelled. What was set aside is back in Spending.'
+    ? 'Cancelled. What was set aside is free again.'
     : b.receipt
       ? 'Paid. Receipt ' + b.receipt
       : 'The bank is checking its receipt. Don’t pay it a second time.');
