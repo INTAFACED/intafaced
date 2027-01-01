@@ -1,19 +1,18 @@
-await page.getByRole('button',{name:/^XRP 2/}).first().click(); await page.waitForTimeout(1500);
-const cb=page.getByRole('checkbox',{name:'Spread over time'}); if(!(await cb.isChecked())) await cb.check(); await page.waitForTimeout(1000);
-const size=page.locator('input:visible:not([type=checkbox])').first();
-await size.fill('900'); await page.locator('input[type=number]:visible').first().fill('5'); await page.waitForTimeout(1500);
-await t.snap('sp-filled');
-await page.locator('button:visible',{hasText:/^Review/}).click(); await page.waitForTimeout(2000);
-await t.snap('sp-review');
-const a=await page.locator('body').innerText();
-const al=page.getByRole('button',{name:/Allow (trading|stops)/}); if(await al.count()){ await al.first().click(); await page.waitForTimeout(3000); }
-const cdp=await page.context().newCDPSession(page); const log=[];
-try{
- await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*spread*',requestStage:'Response'}]});
- let n=0; cdp.on('Fetch.requestPaused', async e=>{ const post=e.request.method==='POST'; log.push(e.request.method+' '+new URL(e.request.url).pathname+' '+e.responseStatusCode+(post&&n===0?' DROPPED':'')); if(post&&n++===0) await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'ConnectionReset'}).catch(()=>{}); else await cdp.send('Fetch.continueRequest',{requestId:e.requestId}).catch(()=>{}); });
- await page.locator('button:visible',{hasText:/confirm/i}).first().dblclick();
- await page.waitForTimeout(12000);
- await t.snap('sp-lost');
-} finally { await cdp.send('Fetch.disable').catch(()=>{}); await cdp.detach().catch(()=>{}); }
-const b=await page.locator('body').innerText();
-return a.slice(a.indexOf('Review ·'),a.indexOf('Review ·')+800)+'\nLOG '+log.join('; ')+'\n'+b.split('\n').filter(l=>/spread|piece|sent|answer|started|running|reach/i.test(l)).slice(-14).join(' / ');
+const xrp=async()=>(await kit.venueBook(user)).positions.filter(p=>p.symbol==='XRP-PERP').map(p=>p.size).join();
+await page.getByRole('button',{name:/^done/i}).click({timeout:3000}).catch(()=>{});
+await page.getByRole('button',{name:'Pause'}).first().click(); await page.waitForTimeout(2000);
+const a=await xrp(); await page.waitForTimeout(40000); const b=await xrp();
+await t.snap('sp-paused');
+const line=(await page.locator('body').innerText()).split('\n'); const pick=()=>line.filter(l=>/filled|left|pause|Resume|spread/i.test(l)).slice(0,8).join(' / ');
+const pz=pick();
+await page.getByRole('button',{name:'Resume'}).first().click(); await page.waitForTimeout(35000);
+const c=await xrp(); await t.snap('sp-resumed');
+const p = await home('phone'); const pg=p.page;
+await pg.goto(new URL('/home',pg.url()).href); await pg.waitForTimeout(6000);
+await p.snap('sp-ph-home');
+await pg.getByRole('button',{name:/^XRP1×/}).first().click(); await pg.waitForTimeout(2500);
+await p.snap('sp-ph-coin');
+const d=(await pg.locator('[role=dialog]').last().innerText()).split('\n').filter(l=>/filled|left|pause|Resume|spread/i.test(l)).join(' / ');
+const st=pg.getByRole('button',{name:'Stop spread'}); let e='no stop button';
+if(await st.count()){ await st.first().click(); await pg.waitForTimeout(4000); await p.snap('sp-ph-stopped'); const f=await xrp(); await pg.waitForTimeout(40000); e='stopped at '+f+' later '+await xrp()+' | '+(await pg.locator('[role=dialog]').last().innerText()).split('\n').filter(l=>/filled|stop|spread/i.test(l)).slice(0,8).join(' / '); }
+return 'paused '+a+' -> '+b+'\n'+pz+'\nresumed '+c+'\nPH '+d+'\n'+e;
