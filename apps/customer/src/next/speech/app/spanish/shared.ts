@@ -4472,4 +4472,10 @@ export default {
   'It closes what it holds and doesn’t start again.': 'Cierra lo que tiene y no vuelve a empezar.',
   'Open the idea and press **Stop it**.': 'Abre la idea y pulsa **Detenerlo**.',
   'Ideas that trade by themselves': 'Ideas que operan solas',
+  'No response yet.': 'Todavía no hay respuesta.',
+  'It may be on its way, so check your payments before you send it again.':
+    'Puede estar en camino, así que mira tus pagos antes de enviarlo otra vez.',
+  'Name search isn’t available right now.': 'La búsqueda por nombre no está disponible ahora mismo.',
+  'Until the network confirms the stop, the remaining payments can still go out.':
+    'Hasta que la red confirme la detención, los pagos restantes todavía se pueden pagar.',
 };
