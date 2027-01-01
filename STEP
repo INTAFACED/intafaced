@@ -1,9 +1,12 @@
-const { a } = mm;
-print(await a.long('BTC', 1000));
-await a.snap('b7-3-trade');
-await a.go('/home');
-await a.page.getByRole('button', { name: 'Your account' }).first().click();
-await kit.wait(2500);
-print((await a.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
-print(await kit.pressable(a.page));
-await a.snap('b7-4-account');
+const { a } = mm; const p = a.page;
+mm.card = async () => { if (!(await kit.vis(p.getByRole('dialog', { name: /wallet/i })))) { await p.getByRole('button', { name: /^Your wallet 0x/ }).click(); await kit.wait(1200); } };
+mm.says = async () => (await p.getByRole('dialog').last().innerText().catch(() => '(no dialog)')).replace(/\s+/g, ' ').slice(0, 900);
+mm.wins = () => mm.ctx.pages().map((x) => x.url().replace(mm.id, 'MM').slice(0, 110));
+await mm.card();
+print('card:', await mm.says()); await a.snap('b7-5-card');
+await p.getByRole('dialog').getByRole('button', { name: /^MetaMask/ }).click();
+await kit.wait(4000);
+print('after press:', await mm.says()); print(mm.wins());
+await a.snap('b7-6-card-asks');
+const note = mm.ctx.pages().find((x) => /notification|sidepanel|popup/.test(x.url()));
+if (note) { print(await mm.ids(note)); await note.screenshot({ path: kit.here.out + '/b7-7-metamask-asks.png' }); }
