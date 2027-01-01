@@ -40,12 +40,15 @@ const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so no
 const CHANGED = 'Something changed since you pressed, so nothing left your wallet. Press again.';
 const OFF = 'You stopped payments from your wallet, so nothing left it. “What can leave” turns them on again.';
 const OVER_DAY = 'That is more than your limit for a day lets go now. Nothing left. “What can leave” shows how much still can.';
+/** As the browser names it, by `createWalletPasskey`. */
+const OTHER_PASSKEY = 'That passkey doesn’t open your wallet. If your device offers more than one, take the one called “wallet”.';
 const LIMIT_UNREAD = 'We couldn’t check your limit for a day, so nothing left your wallet. Try again in a moment.';
 
 /** Where the wallet is asked like any other in the browser. */
 const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> = {
   passkey: () => 'The passkey check did not pass. Nothing was signed or sent.',
   refused: () => 'The wallet provider refused the passkey check. Nothing was signed or sent.',
+  other_passkey: () => `${OTHER_PASSKEY} Nothing was signed or sent.`,
   unsupported: ({ nothingSent }) => `This wallet cannot sign or send here yet.${nothingSent ? ' Nothing was signed or sent.' : ''}`,
   down: ({ nothingSent, ...lost }) =>
     lostWords(lost) ??
@@ -82,6 +85,7 @@ const WHO_PAYS: Readonly<Record<ClientFailure, (waits?: WaitsFor) => string>> = 
   passkey: () =>
     'Your passkey didn’t confirm it. Nothing left. If it isn’t on this device, press again and point the phone that has it at the code your browser shows.',
   refused: () => 'Your wallet didn’t send it. Nothing left.',
+  other_passkey: () => `${OTHER_PASSKEY} Nothing left.`,
   busy: () => 'Your wallet is asked too often right now. Nothing left. Try again in a minute.',
   unsupported: () => 'Your wallet can’t send this. Nothing left.',
   spent: () => `${spentWords()} Nothing left.`,

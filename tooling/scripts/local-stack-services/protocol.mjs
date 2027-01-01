@@ -68,6 +68,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       ...(['hl-testnet', 'hl-recorded'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
         ? { PROTOCOL_VENUE_CHAIN_ID: String(HL_TESTNET_WALLET_NODE.chainId) }
         : {}),
+      // The practice exchange lends on coins (`testVenueEnv` tells it the same), so a loan can be paid back while the account is frozen.
+      ...(process.env.PRACTICE_VENUE_LENDS === 'on' ? { PRACTICE_VENUE_LENDS: 'on' } : {}),
       ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { INTAFACED_TEST_BUSINESS_BLOCKS: 'TEST:AA' } : {}),
       ...(process.env.LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS === 'off'
         ? {}

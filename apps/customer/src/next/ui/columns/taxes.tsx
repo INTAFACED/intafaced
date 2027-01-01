@@ -1,4 +1,5 @@
 /** Every year as a tax form asks for it, each with its file: the same figures on a wide screen's card, on this page and in the answer to "taxes". */
+import { missingCost } from '../../base/tax-words.ts';
 import { nearest } from '../../base/cents.ts';
 import { useState, type JSX } from 'react';
 import { add, isZero, sub } from '../../base/dec.ts';
@@ -8,25 +9,23 @@ import { Fact, Head, Part, Row, Sign, Words, cash, tone, useKnown, usePlug } fro
 import { keep } from './paper.tsx';
 import { Why } from './state.tsx';
 
-export const YEAR_FILE = 'Every trade as a file';
-export const NO_YEAR = 'No trade has ended yet.';
+export const YEAR_FILE = 'Download tax report';
+export const NO_YEAR = 'No tax reports yet.';
 /** Each part of a year as its file rounds to, then the sum. What the roundings leave over has a line of its own: hidden in a part, that one would differ from the file. */
 export function yearLines(y: Year): readonly (readonly [string, Dec])[] {
   const parts: readonly (readonly [string, Dec])[] = [
-      ['Trades', nearest(sub(y.closed, y.sold ?? '0'))],
+      ['Closed futures trades', nearest(sub(y.closed, y.sold ?? '0'))],
       ...(y.sold ? [['Coins you sold', nearest(y.sold)] as const] : []),
       ['Funding', nearest(y.funding)],
       ['Fees', nearest(y.fees)],
     ],
     whole = nearest(y.booked),
     rest = sub(whole, add('0', ...parts.map(([, v]) => v)));
-  return [...parts, ...(isZero(rest) ? [] : [['Rounding', rest] as const]), [y.running ? 'So far' : 'Together', whole]];
+  return [...parts, ...(isZero(rest) ? [] : [['Rounding', rest] as const]), [y.running ? 'Net result so far' : 'Net result', whole]];
 }
 /** What isn't in a year, in the words of its file. */
 export const yearLacks = (y: Year | undefined): string =>
-  y?.blind?.length
-    ? `What you made on the ${y.blind.join(', ')} you sold isn’t in it. Some of it wasn’t bought here, so its cost isn’t known.`
-    : 'Coins you kept and trades still open aren’t in it.';
+  y?.blind?.length ? missingCost(y.blind) : 'Open trades and coins you still hold aren’t included.';
 
 export function Taxes(): JSX.Element {
   const plug = usePlug(),
@@ -53,7 +52,7 @@ export function Taxes(): JSX.Element {
             <Words>{yearLacks(y)}</Words>
           </section>
         ))}
-        {all.length ? null : <Why what="Your years" of={[plug.money?.years]} none={NO_YEAR} />}
+        {all.length ? null : <Why what="Your tax reports" of={[plug.money?.years]} none={NO_YEAR} />}
       </div>
     </>
   );

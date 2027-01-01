@@ -1168,6 +1168,30 @@ body {
     min-height: 176px;
   }
 }
+/* The stop a trade lacks stands at the end of the quiet line, so nothing under it moves when the verdict comes. */
+.ph .quiet-row {
+  display: flex;
+  align-items: center;
+  & .quiet-line {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.ph .quiet-act {
+  flex: none;
+  position: relative;
+  min-height: 28px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 560;
+  line-height: 18px;
+  color: var(--w1);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+}
 /* Nothing needs them: one line on the liquid, without a card, and as high while it is still being read. */
 .ph .quiet-line {
   display: flex;
@@ -2257,10 +2281,10 @@ body {
   }
 }
 /* what would change stands in light, and the rest steps back for that moment */
-.ph .home :is(.ln-row, .presses, .tiles, .needs, .quiet-line, .coming, .while) {
+.ph .home :is(.ln-row, .presses, .tiles, .needs, .quiet-row, .coming, .while) {
   transition: opacity 0.28s;
 }
-.ph.asks .home :is(.presses, .tiles, .needs, .quiet-line, .coming, .while) {
+.ph.asks .home :is(.presses, .tiles, .needs, .quiet-row, .coming, .while) {
   opacity: 0.34;
 }
 .ph.asks .home :is(.trades, .coins) .ln-row:not(.would) {
@@ -2523,6 +2547,38 @@ body {
       text-align: end;
     }
   }
+}
+/* The beta's own button: in the first line of Home, beside the name of a room, and beside the cross of a page. */
+.ph .feedback {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--w1);
+  border: var(--hl) solid rgba(var(--t3), 0.3);
+  border-radius: var(--r);
+  touch-action: manipulation;
+  /* A finger gets more than it sees. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px -5px;
+  }
+}
+.ph .top .feedback {
+  margin-left: auto;
+  & + * {
+    margin-left: 0;
+  }
+}
+.ph .lead-in .feedback {
+  position: absolute;
+  right: 10px;
+  top: 28px;
+}
+.ph .sh-head .feedback {
+  position: absolute;
+  right: 52px;
+  top: 17px;
 }
 .ph .sh-x {
   position: absolute;

@@ -11,6 +11,7 @@ import type { Leaving, Walk } from '../../plug/waits.ts';
 import { cell } from '../../live/cell.ts';
 import { GlassHome, While as WhileOnMac } from '../glass/home.tsx';
 import { PhoneHome, While as WhileOnPhone } from '../phone/home.tsx';
+import { Opens } from '../phone/opens.ts';
 import { BehindSheet } from '../phone/pool.tsx';
 import { Line } from '../sheet/moment.ts';
 import { HouseIs, type House } from './kit.tsx';
@@ -165,6 +166,47 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
       expect(box.querySelector('.quiet-line')).toBe(line);
       expect(line.textContent).toBe('Before you leave');
     });
+  });
+
+  // Catches: a card that says a trade has no stop loss and leaves no way to set one.
+  it('sets the missing stop loss from Home, at the price the check found, and moves nothing for it', async () => {
+    const walk: Walk = {
+        is: 'not yet',
+        words: 'Not yet',
+        line: 'Your ETH trade has no stop loss.',
+        fix: { do: 'protect', market: 'ETH-PERP', stop: '2850', target: 'keep' },
+        bare: ['ETH-PERP'] as never,
+      },
+      naked = live([{ ...HELD, stop: null }]),
+      away = live(partial<Leaving>({ words: '', bare: [], walk }));
+    for (const [said, place] of [
+      [false, ['trades', 'line']],
+      [true, oneLine ? ['card: Before you leave', 'trades'] : ['trades', 'line']],
+    ] as const) {
+      const { plug, answer } = visit(said),
+        opened: unknown[] = [];
+      await on(
+        { ...plug, positions: naked, walkAway: away },
+        () => <Opens.Provider value={(page) => void opened.push(page)}>{phone(false)}</Opens.Provider>,
+        async (box) => {
+          await answer(null);
+          expect(parts(box)).toEqual(place);
+          const buttons = [...box.querySelectorAll('button')].filter((b) => b.textContent === 'Set stop loss' && !b.closest('.trades'));
+          expect(buttons).toHaveLength(1);
+          await act(async () => buttons[0]!.click());
+          expect(opened).toEqual([expect.objectContaining({ k: 'exit', market: 'ETH-PERP', what: 'stop', at: '2850' })]);
+        },
+      );
+      // Whose stops aren't read is never told that one is missing.
+      await on(
+        { ...plug, positions: live([{ ...HELD, stop: null, guardsRead: 'unknown' as never }]), walkAway: away },
+        phone,
+        async (box) => {
+          await answer(null);
+          expect([...box.querySelectorAll('button')].filter((b) => b.textContent === 'Set stop loss' && !b.closest('.trades'))).toEqual([]);
+        },
+      );
+    }
   });
 
   if (!oneLine) return;

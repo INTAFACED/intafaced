@@ -63,7 +63,7 @@
  * amount, address or name in them (the page takes those out, and so does this front), and not whose they were.
  * beta-asked.mjs prints them as a list.
  *
- * What people tell us: every page a person opens gets one small button (beta-tell-page.js, by TELL_SCRIPT_PATH), and what they say, type or add goes to
+ * What people tell us: the app's top bar has a Feedback button on every page a person opens (beta-tell-page.js, by TELL_SCRIPT_PATH), and what they type, say or add goes to
  * TELL_PATH and lies in a quiet inbox on this machine (beta-tell.mjs). "Weird: …" in Search ends in the same place. Nothing starts by itself.
  *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
@@ -439,7 +439,7 @@ export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
 export const ASKED_PATH = '/__beta/asked';
-/** One sentence somebody has to tell us, from the app's search. It lands in the quiet inbox, as what they say with the button does: beta-tell.mjs. */
+/** One sentence somebody has to tell us, from the app's search. It lands in the quiet inbox, as what they say behind the Feedback button does: beta-tell.mjs. */
 export const FELT_PATH = '/__beta/felt';
 const FELT_PER_MINUTE = 10;
 const ANSWER_PATH = '/__beta/answer';
@@ -730,7 +730,7 @@ function holdPage(kind, status = null) {
 
 /** What we keep of whoever comes in, said where it is switched on. The app has the same words at its own door (apps/customer/src/next/base/felt-here.ts). */
 export const TOLD =
-  'Something off, or an idea? Press the button at the right edge and just say it. So that we can look at that moment, we keep what you press and see here for seven days, and longer with what you send us. Never a password or a code.';
+  'Something off, or an idea? Press “Feedback” at the top and tell us. So that we can look at that moment, we keep what you press and see here for seven days, and longer with what you send us. Never a password or a code.';
 export const WATCH_SCRIPT =
   `(()=>{let seen;const edits=new WeakSet();if(typeof addEventListener==='function')addEventListener('input',e=>edits.add(e.target),true);
 ` +
@@ -747,7 +747,7 @@ export const WATCH_SCRIPT =
   `(()=>{if(typeof addEventListener!=='function')return;addEventListener('intafaced:felt',(e)=>{const{answer,...d}=e.detail;fetch('${FELT_PATH}',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(d)}).then((r)=>answer(r.status===204),()=>answer(false))})})();\n` +
   // Whoever is recorded is told so once in this browser, beside whatever stands there. It goes by itself. Its name in their storage begins otherwise than the
   // app's own, or the app would take somebody new for somebody who has been here.
-  `(()=>{if(typeof document==='undefined'||document.documentElement?.dataset?.felt!=='seen')return;const K='beta-told-it-is-kept-2';try{if(localStorage.getItem(K))return}catch{return}` +
+  `(()=>{if(typeof document==='undefined'||document.documentElement?.dataset?.felt!=='seen')return;const K='beta-told-it-is-kept-3';try{if(localStorage.getItem(K))return}catch{return}` +
   `const show=()=>{const p=document.createElement('p'),x=document.createElement('button'),small=innerWidth<720;p.setAttribute('role','note');p.append(${JSON.stringify(TOLD)});x.type='button';x.textContent='OK';p.append(x);` +
   `Object.assign(p.style,{position:'fixed',left:'50%',transform:'translateX(-50%)',zIndex:'2147483000',boxSizing:'border-box',margin:'0',width:small?'calc(100vw - 20px)':'min(760px,92vw)',display:'flex',gap:'14px',alignItems:'center',padding:'10px 10px 10px 16px',fontFamily:'inherit',fontSize:'12.5px',lineHeight:'1.45',color:'#d5dcd9',background:'#151918',border:'1px solid #2c3331',borderRadius:'10px',boxShadow:'0 8px 30px #0008',[small?'top':'bottom']:small?'calc(env(safe-area-inset-top, 0px) + 8px)':'36px'});` +
   `Object.assign(x.style,{flex:'none',minWidth:'44px',minHeight:small?'44px':'30px',font:'inherit',color:'#fff',background:'#262d2b',border:'1px solid #3a4340',borderRadius:'7px',cursor:'pointer'});` +
@@ -767,7 +767,10 @@ function withWatch(html, tour = false, tell = false) {
   return at < 0
     ? null
     : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`
-        .replace(/<html(?=[\s>])/i, `<html data-felt="${html.includes(REWIND_PROBE_PATH) ? 'seen' : 'on'}"`)
+        .replace(
+          /<html(?=[\s>])/i,
+          `<html data-felt="${html.includes(REWIND_PROBE_PATH) ? 'seen' : 'on'}"${tell ? ' data-feedback=""' : ''}`,
+        )
         // Before the app's own script, so that no key pressed while somebody types to us is heard by the desk. What records or opens a preview comes first.
         .replace(/<head[^>]*>(?:<script src="\/__beta\/[^"]*"><\/script>)*/i, (head) =>
           tell ? `${head}<script src="${TELL_SCRIPT_PATH}" defer></script>` : head,

@@ -452,6 +452,12 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
     '{"84532":"0x00000000000000000000000000000000000A11cE"}',
     'on',
   ]);
+  // Catches: an exchange that lends while the wallet doesn't know it, so nobody could pay a loan back out of a frozen account.
+  assert.equal(stackSettings(betaPaths('/home/x')).PRACTICE_VENUE_LENDS, 'on');
+  assert.deepEqual(
+    [beside, { ...beside, PRACTICE_VENUE_LENDS: 'on' }].map((more) => protocolEnv(more).PRACTICE_VENUE_LENDS),
+    [undefined, 'on'],
+  );
   const onChain = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }, () => ({ rpcUrl: 'http://127.0.0.1:8545' }));
   assert.deepEqual(
     JSON.parse(onChain.PROTOCOL_WALLET_NODE_URLS),
