@@ -15,7 +15,12 @@ fn or_null<T: ToString>(one: Option<T>) -> Json {
     one.map_or(Json::Null, |v| Json::str(v.to_string()))
 }
 /// `no` and `closed` are null for what came since the last close.
-fn summary(no: Option<i32>, closed: Option<i64>, sales: i64, gross: i64, back: i64) -> Json {
+fn summary(
+    no: Option<i32>,
+    closed: Option<i64>,
+    sales: i64,
+    [gross, back, guests]: [i64; 3],
+) -> Json {
     let fee = FEE * sales;
     Json::obj([
         ("no", or_null(no)),
@@ -24,13 +29,15 @@ fn summary(no: Option<i32>, closed: Option<i64>, sales: i64, gross: i64, back: i
         ("gross", number(gross)),
         ("fee", number(fee)),
         ("back", number(back)),
-        ("net", number(gross - fee - back)),
+        ("guests", number(guests)),
+        ("net", number(gross - fee - back - guests)),
     ])
 }
 const OPEN: &str = "
 SELECT (SELECT count(*) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL)::int8,
   (SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL)::int8,
-  (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL)::int8";
+  (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL AND NOT new_guest)::int8,
+  (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL AND new_guest)::int8";
 /// Every rupiah that came, less what went back. Nothing is paid out from the partner, so all of it lies there.
 const HELD: &str = "
 SELECT ((SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL)
@@ -47,7 +54,7 @@ SELECT 'sale',t.made_ms,t.arrived_ms,t.receipt,NULL::text,t.minor,t.what,w.name,
   LEFT JOIN bank.till_staff w ON w.id=t.staff WHERE t.user_id=$1 AND t.arrived_ms IS NOT NULL
   AND CASE WHEN $2::int4 IS NULL THEN t.arrived_ms>=$3 AND t.arrived_ms<$4 ELSE t.day=$2 END
 UNION ALL
-SELECT 'back',f.made_ms,f.gave_ms,f.ref::text,t.receipt,f.minor,t.what,NULL,f.day FROM bank.shop_refunds f
+SELECT CASE WHEN f.new_guest THEN 'guest' ELSE 'back' END,f.made_ms,f.gave_ms,f.ref::text,t.receipt,f.minor,t.what,NULL,f.day FROM bank.shop_refunds f
   JOIN bank.till_sales t ON t.user_id=f.user_id AND t.id=f.sale WHERE f.user_id=$1 AND f.gave_ms IS NOT NULL
   AND CASE WHEN $2::int4 IS NULL THEN f.gave_ms>=$3 AND f.gave_ms<$4 ELSE f.day=$2 END
 ORDER BY 3,4 LIMIT $5";
@@ -63,14 +70,19 @@ impl Bank {
             let open = c.query_one(OPEN, &[&owner]).map_err(|e| pg(&e))?;
             let closed = c
                 .query(
-                    "SELECT no,closed_ms,sales::int8,gross,back FROM bank.till_days WHERE user_id=$1 ORDER BY no DESC LIMIT $2",
+                    "SELECT no,closed_ms,sales::int8,gross,back,guests FROM bank.till_days WHERE user_id=$1 ORDER BY no DESC LIMIT $2",
                     &[&owner, &DAYS_SHOWN],
                 )
                 .map_err(|e| pg(&e))?;
             Ok((open, closed))
         })?;
         let day = |r: &postgres::Row| {
-            summary(Some(r.get(0)), Some(r.get(1)), r.get(2), r.get(3), r.get(4))
+            summary(
+                Some(r.get(0)),
+                Some(r.get(1)),
+                r.get(2),
+                [3, 4, 5].map(|at| r.get(at)),
+            )
         };
         let gap = |g: &super::days::Gap| {
             Json::obj([
@@ -82,7 +94,7 @@ impl Bank {
         Ok(Json::obj([
             (
                 "open",
-                summary(None, None, open.get(0), open.get(1), open.get(2)),
+                summary(None, None, open.get(0), [1, 2, 3].map(|at| open.get(at))),
             ),
             (
                 "gaps",
@@ -152,20 +164,22 @@ impl Bank {
                     "SELECT (SELECT count(*) FROM bank.till_sales WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND day IS NULL)::int8,
                        (SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND id=ANY($2::text[]::uuid[]) AND day IS NULL)::int8,
                        (SELECT count(*) FROM bank.shop_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL)::int8,
-                       (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL)::int8",
+                       (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL AND NOT new_guest)::int8,
+                       (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND id=ANY($3::text[]::uuid[]) AND day IS NULL AND new_guest)::int8",
                     &[&owner, &sold, &gave],
                 )
                 .map_err(|e| pg(&e))?;
             let (sales, gross, backs, back): (i64, i64, i64, i64) =
                 (sums.get(0), sums.get(1), sums.get(2), sums.get(3));
+            let guests: i64 = sums.get(4);
             if sales == 0 && backs == 0 {
                 return Ok(());
             }
             let no: i32 = tx
                 .query_one(
-                    "INSERT INTO bank.till_days(user_id,no,id,closed_ms,sales,gross,fee,back)
-                     SELECT $1,COALESCE(max(no),0)+1,$2::text::uuid,$3,$4::int8::int4,$5,$6,$7 FROM bank.till_days WHERE user_id=$1 RETURNING no",
-                    &[&owner, &id, &now, &sales, &gross, &(FEE * sales), &back],
+                    "INSERT INTO bank.till_days(user_id,no,id,closed_ms,sales,gross,fee,back,guests)
+                     SELECT $1,COALESCE(max(no),0)+1,$2::text::uuid,$3,$4::int8::int4,$5,$6,$7,$8 FROM bank.till_days WHERE user_id=$1 RETURNING no",
+                    &[&owner, &id, &now, &sales, &gross, &(FEE * sales), &back, &guests],
                 )
                 .map_err(|e| pg(&e))?
                 .get(0);
@@ -203,9 +217,10 @@ impl Bank {
         }
         let line = |r: &postgres::Row| {
             let (kind, minor): (&str, i64) = (r.get(0), r.get(5));
-            let back = kind == "back";
+            let back = kind != "sale";
             Json::obj([
                 ("back", Json::Bool(back)),
+                ("guest", Json::Bool(kind == "guest")),
                 ("madeMs", number(r.get(1))),
                 ("bankMs", number(r.get(2))),
                 ("receipt", Json::str(r.get::<_, String>(3))),

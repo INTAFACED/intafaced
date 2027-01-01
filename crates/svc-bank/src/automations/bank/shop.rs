@@ -34,8 +34,12 @@ struct Shop {
     name: String,
     city: String,
     tail: String,
-    /// Whole rupiah. Nothing: the customer types it.
+    /// Whole rupiah, with what the till adds. Nothing: the customer types it.
     minor: Option<String>,
+    /// What the till adds to its bill, such as service.
+    charge: Option<String>,
+    /// The code asks for a tip, so more than its bill may be paid.
+    asks_tip: bool,
     /// The code is one bill.
     once: bool,
     taken: bool,
@@ -67,6 +71,18 @@ fn known_by(
     })
 }
 
+impl Shop {
+    /// A code that names its amount is paid exactly that. More goes only where it asks for a tip, and less never.
+    fn takes(&self, minor: &str) -> bool {
+        let Some(bill) = self.minor.as_deref() else {
+            return true;
+        };
+        bill == minor
+            || self.asks_tip
+                && matches!((positive(minor), positive(bill)), (Ok(pays), Ok(bill)) if pays > bill)
+    }
+}
+
 impl Bank {
     /// Nothing: the partner doesn't know this shop, or something in the code was changed.
     fn read_shop(&self, code: &str) -> Result<Option<Shop>, Refusal> {
@@ -84,6 +100,16 @@ impl Bank {
             Some(Json::Null) => None,
             _ => Some(field(&said, "minor")?.to_owned()),
         };
+        let charge = match said.get("charge") {
+            None | Some(Json::Null) => None,
+            _ => Some(field(&said, "charge")?.to_owned()),
+        };
+        // A charge is a part of the amount it stands in.
+        if let Some(charge) = &charge
+            && !matches!(&minor, Some(minor) if positive(charge)? < positive(minor)?)
+        {
+            return Err(invalid());
+        }
         if let Some(minor) = &minor {
             positive(minor)?;
         }
@@ -95,6 +121,8 @@ impl Bank {
             city: field(&said, "city")?.to_owned(),
             tail: field(&said, "tail")?.to_owned(),
             minor,
+            charge,
+            asks_tip: yes("asksTip"),
             once: yes("once"),
             taken: yes("taken"),
             closed: yes("closed"),
@@ -106,6 +134,7 @@ impl Bank {
         let Some(shop) = self.read_shop(code)? else {
             return Ok(Json::obj([("shop", Json::Null)]));
         };
+        super::ours::learn(d, user)?;
         let usual = known_by(d, user, &shop)?;
         if let Some((number, Some(owner))) = &usual {
             // Told again with the next scan if it didn't get through now. Who scanned it is nobody's business.
@@ -144,6 +173,8 @@ impl Bank {
                 ("tail", Json::str(shop.tail)),
                 ("usual", or_null(usual.map(|(number, _)| tail(&number)))),
                 ("minor", or_null(shop.minor)),
+                ("charge", or_null(shop.charge)),
+                ("asksTip", Json::Bool(shop.asks_tip)),
                 ("once", Json::Bool(shop.once)),
                 ("taken", Json::Bool(shop.taken)),
                 ("closed", Json::Bool(shop.closed)),
@@ -204,7 +235,7 @@ impl Bank {
             return Err(invalid());
         }
         let shop = self.read_shop(code)?.ok_or_else(invalid)?;
-        if shop.token != token || shop.minor.as_deref().is_some_and(|m| m != v("minor")) {
+        if shop.token != token || !shop.takes(v("minor")) {
             return Err(invalid());
         }
         // Asked again for a payment that is written down already, it gets the answer to that one.
@@ -254,8 +285,8 @@ pub(super) fn record(
     tx: &mut postgres::Transaction<'_>,
     plan: &str,
     user: &str,
-    code: &str,
-    once: bool,
+    (code, once): (&str, bool),
+    ours: i64,
 ) -> Result<(), Refusal> {
     if once {
         tx.execute(
@@ -275,8 +306,8 @@ pub(super) fn record(
         }
     }
     tx.execute(
-        "INSERT INTO bank.shop_payments(plan,user_id,code,once) VALUES($1::text::uuid,$2,$3,$4)",
-        &[&plan, &user, &code, &once],
+        "INSERT INTO bank.shop_payments(plan,user_id,code,once,ours) VALUES($1::text::uuid,$2,$3,$4,$5)",
+        &[&plan, &user, &code, &once, &ours],
     )
     .map(|_| ())
     .map_err(|e| pg(&e))

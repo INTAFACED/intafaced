@@ -2849,11 +2849,23 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       expect(waits?.startsAt).toEqual({ price: a('1900.5'), above: false });
     });
 
+    // Catches: one row of an order from long ago, or of one its stop price ended, hiding those that run now (187 of 1,064 accounts on 1 January 2027).
+    it('reads the list of an account whose old orders have no number, and of one whose stop price ended an order', async () => {
+      const fake = fakeVenue();
+      const { twapId: _none, ...old } = row(0, 'activated', { timestamp: STARTED - 31 * 60_000 });
+      fake.info.twapHistory = () => [row(8, 'stopped', { stopPx: '1900' }), row(8, 'activated'), row(7, 'activated'), old];
+      fake.info.userTwapSliceFillsByTime = () => [piece(7, 1, '0.1')];
+      const list = (await venueWith(fake).ordersOverTime(account)).value;
+      expect(list.map(({ venueOrderId, filled }) => [venueOrderId, filled])).toEqual([['7', a('0.1')]]);
+    });
+
     // Catches: a list nobody could read, or only half of it, told as "none runs".
     it.each([
       ['the list fails', { twapHistory: undefined }],
       ['the pieces fail', { userTwapSliceFillsByTime: undefined }],
       ['it is in a state we don’t know', { twapHistory: () => [row(7, 'paused')] }],
+      ['one without a number may still run', { twapHistory: () => [{ ...row(7, 'activated'), twapId: undefined }] }],
+      ['one without a number waits for its price', { twapHistory: () => [{ ...row(7, 'waitingForTrigger'), twapId: undefined }] }],
       ['it is another account’s', { twapHistory: () => [row(7, 'activated', { user: `0x${'9'.repeat(40)}` })] }],
       ['its pieces come to more than it was sent for', { userTwapSliceFillsByTime: () => [piece(7, 1, '3.1')] }],
     ])('refuses when %s', async (_why, broken) => {

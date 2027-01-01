@@ -1904,6 +1904,15 @@ live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
   =onPage → from
+live/money/spent.ts
+  .back → cents | waits
+  .fee → waits
+  .sum → cents
+  .taken → add#1:waits
+  .waits → waits
+  =amount → cents
+  =left → sub#0:ZERO
+  deposit withdrawal .amount → sub#0:ZERO | sub#1:taken
 live/money/stands.ts
   .everything → everything ×2
   .exchange → seen.exchange
@@ -3623,8 +3632,6 @@ live/rest/fees.ts
   .amount → amount
   .fee → cost
   =exact → fee
-  =fees → exact
-  =over → sub#0:fees | sub#1:cents
   feeOfFill() dec#0 → price
   feeOfFill() → add#0:venue | add#1:ours
 live/rest/index.ts
@@ -5076,6 +5083,7 @@ ui/columns/holds.tsx
 ui/columns/home.tsx
   # ### targets from, # of it# .at → trigger
   # ### targets from, # of it# .near → trigger
+  # of → filled
   # you own, ## stop loss partial stop loss .at → stop.trigger | stop
   # you own, ## stop loss partial stop loss .near → stop.trigger | stop
   , # of it → size
@@ -5083,7 +5091,7 @@ ui/columns/home.tsx
   .bought → amount
   .came → arrives
   .coin → size
-  .name → on.says
+  .name → size | on.says
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
@@ -5115,11 +5123,9 @@ ui/columns/home.tsx
   Made() listed#1 → amount
   Money arrives Money lands .brings → arrives
   Pays ## .brings → neg#0:amount
-  TWAP · # of → filled
   Your idea’s # ## .at → stop
   Your idea’s # ## .brings → neg#0:stop.loss | neg#0:stop
   Your idea’s # ## .near → stop
-  of # → size
   shareText() tenthsText#2 → whole
   soon() known#0 → waits
   soon() sort#0 → near ×2
@@ -5553,6 +5559,8 @@ ui/columns/times.tsx
   Stretch() size#0 → current
   leftFor() → max·0 | max#1:left
   onPointerMove=The time, or a move of every price → moved
+ui/columns/to-entry.tsx
+  …, fees included → at
 ui/columns/today-scale.ts
   =down → max·0
   =isCut → abs#0:by
@@ -6960,6 +6968,7 @@ ui/desk/parts/Ledger.tsx
   …Exits not checked → from
   …Move stop → stop | target | key
   …has no → bare
+  …with fees → at
   ▲ Long ▼ Short × → value | entry | mark | pct·1 | share | liquidation
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Levels.tsx
@@ -11535,11 +11544,11 @@ ui/rooms/get-paid/buying.tsx
   …one-time , to → amount
   …one-time . Includes # on #.# the group → amount
 ui/rooms/get-paid/kit.tsx
+  # · refunded## · # refunded## · sent without a purchase# → amount
   .run → done
   =gone → left
   of=<Letter → from
   …# · refunded## · # refunded## · sent without a purchase# → from
-  …confirming → amount
 ui/rooms/get-paid/offer.tsx
   # Nobody is charged meanwh → says
   Change() useState#0 → amount
@@ -11634,6 +11643,8 @@ ui/rooms/pay/phone.tsx
   Receive money → sum
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
+  # of it, at most 2% → ours
+  .back → cents
   .warned → usual
   =code → target.value | target
   =here → elsewhere
@@ -11646,10 +11657,14 @@ ui/rooms/pay/shop-pay.tsx
   Spending is # short. → lacks
   You pay → costs
   is known here by the number ending in → usual
+  left Spending, # of it for us. → ours
   onChange=<input → target.value | target
   onChange=Amount in rupiah → target.value | target
+  onChange=Tip in rupiah → target.value | target
   onClick=<button → leaves
+  · bills up to → upTo
   …Hide code Show code to scan → about
+  …on → cents
 ui/rooms/pay/state.ts
   # bills → many
   # in Savings, withdrawn au → amount
@@ -11764,6 +11779,7 @@ ui/rooms/till/sale.tsx
   =asking → lost
   =came → amount
   =cents → plain#0:amount
+  =gone → value
   =lies → amount
   =off → short
   =offered → amount ×2
@@ -11780,12 +11796,26 @@ ui/rooms/till/sale.tsx
   Seller() → value
   Spending has Your wallet has → noBetter#0:amount
   amount=<Ticket → amount ×2
+  …: not paid. → amount
   …back in Spending back in your wallet returned → back
   …going back → backComing
   …more is coming in for this sale. → amount
 ui/rooms/till/ticket.tsx
   Ticket() cash#0 → amount
   onFocus=Payment link → target
+ui/rooms/till/today.tsx
+   be missing here. more came that isn’t a sale. Give it back. → amount
+  # given back → back
+  .kept → sub#0:took | sub#1:returned
+  =day → value
+  =owed → add#1:left
+  =returned → add#0:back | add#1:backComing
+  =took → amount
+  Newest today Today → kept
+  not paid, the network took it back → amount
+  taken, # given back → returned
+  · # taken, → took
+  …more came that isn’t a sale. Give it back. → owed
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -12153,6 +12183,7 @@ live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
+live/money/spent.ts → 1 | 1
 live/money/stands.ts → 10 | 1
 live/money/then.ts → 126 | 36
 live/money/unlisted.ts → 13 | 1
@@ -12187,7 +12218,7 @@ live/orders/keep.ts → 0 | 1
 live/orders/ladder.ts → 2 | 3
 live/orders/margin.ts → 0 | 7
 live/orders/moved.ts → 2 | 0
-live/orders/over-time.feature.ts → 0 | 1
+live/orders/over-time.feature.ts → 0 | 2
 live/orders/over-time.ts → 5 | 2
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 4
@@ -12329,6 +12360,7 @@ ui/columns/state.tsx → 17 | 28
 ui/columns/sure.tsx → 0 | 9
 ui/columns/taken.ts → 6 | 8
 ui/columns/times.tsx → 32 | 3
+ui/columns/to-entry.tsx → 0 | 1
 ui/columns/trade-amount.ts → 1 | 2
 ui/columns/trail.ts → 1 | 3
 ui/columns/waiting.ts → 1 | 0
@@ -12340,6 +12372,7 @@ ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
 ui/desk/Moved.tsx → 2 | 2
 ui/desk/Review.tsx → 38 | 39
+ui/desk/after/Away.tsx → 4 | 1
 ui/desk/after/Holding.tsx → 1 | 0
 ui/desk/after/Line.tsx → 2 | 2
 ui/desk/after/PicturePanel.tsx → 2 | 0
@@ -12564,8 +12597,10 @@ ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 3
 ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/shop/shop.tsx → 0 | 5
+ui/rooms/till/counter.tsx → 0 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
+ui/rooms/till/today.tsx → 1 | 1
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7
 ui/sheet/figures.ts → 0 | 1

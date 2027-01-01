@@ -295,6 +295,41 @@
   justify-content: center;
   column-gap: 24px;
 }
+/* Each new guest: the bill at the start, what it costs at the end. */
+.rm .till .till-new {
+  display: grid;
+  list-style: none;
+  text-align: start;
+  & li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 8px;
+  }
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & li > span:last-child {
+    text-align: end;
+  }
+  & b,
+  & small {
+    display: block;
+  }
+  & b {
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+  }
+  & small {
+    color: var(--w2);
+    font-size: var(--rk-small);
+  }
+}
+.rm .till .till-hours {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
 /* Everybody who works at the till. */
 .rm .till .till-staff {
   display: grid;

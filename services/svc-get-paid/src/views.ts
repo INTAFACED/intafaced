@@ -16,6 +16,7 @@ import type {
   Seat,
   Trading,
   Why,
+  Undone,
 } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { nowOf, sees } from './app.js';
@@ -34,6 +35,7 @@ import {
   isDearer,
   isGone,
   isIn,
+  isUndone,
   isNearEnd,
   isOnlyOnce,
   isProven,
@@ -91,6 +93,7 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
     state,
     why,
     final: p.outcome !== null,
+    ...(isUndone(p) ? { undone: true as const } : {}),
     startsAt: iso(p.valid_after === 0n ? BigInt(Math.floor(p.created_at.getTime() / 1000)) : p.valid_after + 1n),
     payBefore: iso(p.valid_before),
     covers: p.covers_from === null || p.covers_until === null ? null : { from: iso(p.covers_from), until: iso(p.covers_until) },
@@ -440,6 +443,20 @@ export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came
   transaction: transactionOf(app, p.seen_tx),
   left: toAmount(cameUnits(p) - back - coming),
 });
+/** What had come and is gone again, the newest first: it stands in no list of what came, and its seller was told that it is paid. */
+export const undoneOf = (app: App, all: readonly Whole[]): Undone[] =>
+  all
+    .flatMap(({ offer, payments }) => payments.flatMap((p) => (isUndone(p) && p.undone_at ? [{ offer, p, at: p.undone_at }] : [])))
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .map(({ offer, p, at }) => ({
+      id: p.id,
+      for: offer.title,
+      kind: offer.kind,
+      code: offer.code,
+      amount: toAmount(BigInt(p.units)),
+      at: at.toISOString(),
+      again: p.outcome === null && p.stop_asked_at === null && p.dead_at === null && p.valid_before > (nowOf(app) ?? 0n),
+    }));
 const MOST_MOVED = 2_000;
 /**
  * What the newest transactions of this person were. Only one that somebody had said yes to here has a name, or whoever sends money by themselves would
@@ -566,6 +583,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
           },
     came,
     more: lines.length - came.length,
+    undone: undoneOf(app, mine).filter(({ at }) => Date.parse(at) >= since.getTime()),
     needs: needsOf(judged, { groups, lines }),
     short: judged
       .filter(({ v }) => v.state === 'short' && v.inUntil !== null)

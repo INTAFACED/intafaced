@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { bookFile, monthOf, named } from '../../../live/rooms/shop/file.ts';
 import { HOLD } from '../../../base/use-hold.ts';
 import type { Plug } from '../../../plug.ts';
-import type { Book, Cashier, Gap, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { Book, Cashier, Gap, Guests, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
 import { asCode } from './shop.tsx';
 import { leftOf } from './back.tsx';
@@ -347,9 +347,9 @@ it('makes a file of whole rupiah that adds up', () => {
       'Asia/Makassar',
     ).split('\r\n');
   expect(text[0]).toContain('Time (Asia/Makassar)');
-  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,300000,2027-01-01,18:40:01,,1");
-  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,,0,0,100000,-100000,2027-01-01,18:40:01,r1,1');
-  expect(text[3]).toBe(',,,Total,,,300000,0,100000,200000,,,,');
+  expect(text[1]).toBe("2027-01-01,18:40:00,r1,Sale,'=1+1,Made,300000,0,0,0,300000,2027-01-01,18:40:01,,1");
+  expect(text[2]).toBe('2027-01-01,18:40:00,r2,Given back,,,0,0,100000,0,-100000,2027-01-01,18:40:01,r1,1');
+  expect(text[3]).toBe(',,,Total,,,300000,0,100000,0,200000,,,,');
   expect(text.join('\n')).not.toMatch(/\$|USD|dollar/i);
   const january = monthOf('last', new Date(2027, 1, 1));
   expect([january.name, january.to - january.from]).toEqual(['2027-01', 31 * 86_400_000]);
@@ -399,4 +399,59 @@ it('opens one code for a part, also when the bill was read again before the seco
   await send();
   expect(sell.mock.calls.every(([one]) => one.id === first.id)).toBe(true);
   await close();
+});
+
+// Catches: a limit that isn't set, a stop that takes more than one press, a dollar or a name on the shop's side.
+it('switches new guests on with a limit, stops it with one press, and says what each one costs in rupiah', async () => {
+  let is: Guests = { offer: null, guests: [] };
+  const offer = vi.fn<ShopPart['offer']>(async (set) => {
+      is = {
+        offer: { ...set, spent: '30000' },
+        guests: [
+          { receipt: 'r', atMs: now, minor: '300000', cost: '30000', state: 'waiting', takenMs: String(Number(now) + 7 * 86_400_000) },
+        ],
+      };
+    }),
+    { host, write, send, press, close } = await draw('guests', { ...till([]), guests: async () => is, offer });
+  await write('4,999', 2);
+  await send();
+  expect(offer).not.toHaveBeenCalled();
+  await write('500,000', 2);
+  await send();
+  expect(offer.mock.calls[0]![0]).toMatchObject({ on: true, from: '14:00', to: '17:00', most: '500000' });
+  for (const words of ['Rp 30,000 of Rp 500,000 used', 'New guest · Rp 300,000', 'Will be taken on'])
+    expect(host.textContent).toContain(words);
+  expect(host.textContent).not.toMatch(/\$|USDC|dollar/i);
+  await send();
+  expect(offer).toHaveBeenCalledTimes(1);
+  await press('Stop');
+  expect(offer.mock.calls[1]![0]).toMatchObject({ on: false, most: '500000' });
+  expect(host.textContent).toContain('What you promised to earlier new guests stays.');
+  await close();
+});
+it('has what a new guest costs on a line and in a column of its own', async () => {
+  const day = { no: null, closedMs: null, sales: '1', gross: '300000', fee: '0', back: '100000', guests: '20000', net: '180000' },
+    { host, close } = await draw('book', {
+      ...till([]),
+      book: async () => ({ open: day, gaps: [], days: [] }),
+      guests: async () => ({ offer: null, guests: [] }),
+    });
+  expect(host.textContent).toContain('New guestsRp 20,000');
+  await close();
+  const line = {
+      back: true,
+      guest: true,
+      madeMs: now,
+      bankMs: now,
+      receipt: 'r',
+      of: 's',
+      minor: '20000',
+      fee: '0',
+      what: '',
+      by: null,
+      day: '1',
+    },
+    file = bookFile([line], 'UTC');
+  expect(file).toContain('New guest');
+  expect(file).toMatch(/"?0"?,"?0"?,"?0"?,"?20000"?,"?-20000"?/);
 });

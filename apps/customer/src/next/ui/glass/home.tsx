@@ -60,6 +60,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { ToEntry } from '../columns/to-entry.tsx';
 import { EndedIdeas } from '../columns/ended-idea.tsx';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
@@ -86,6 +87,7 @@ import { Today, useVisits } from '../columns/today.tsx';
 import { Fits, Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Below } from './below.tsx';
+import { AGAIN, useAgainSince } from '../columns/again.ts';
 import { notYet } from './reach.ts';
 import { hasTrades, told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
@@ -426,6 +428,7 @@ function GlassBody({
               {!reading ? <Coming1 /> : null}
             </div>
             <Below rows={trades.map((p) => p.market)} />
+            {!reading && !scenario ? <ToEntry review={(draft) => open('', { k: 'sure', draft })} /> : null}
             {!reading && !scenario ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
             <Holds name="trades" waits={false} />
           </Pane>
@@ -815,6 +818,7 @@ export function While(): JSX.Element {
     { from, away, came, is, checking, blank, without, last, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     ended = useKnown(plug.trades),
+    again = useAgainSince(from, came),
     big = innerHeight > 1300,
     slim = innerWidth < 1300,
     t = is ? told(is, big ? 5 : 3) : null;
@@ -834,6 +838,13 @@ export function While(): JSX.Element {
       <span className="n far">{when(e.at)}</span>
     </Item>
   ));
+  // The way back into the largest loss of that time, once ten minutes of prices have followed it.
+  const lived = again ? (
+    <Item press={again} className="soon">
+      <Sign of="clock" />
+      <span className="name">{AGAIN}</span>
+    </Item>
+  ) : null;
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -854,6 +865,7 @@ export function While(): JSX.Element {
         {!is || !t ? (
           <>
             {happened}
+            {lived}
             {why ? <p className="words">{notYet(why)}.</p> : <WhatChanged of={[plug.account, of]} />}
           </>
         ) : (
@@ -891,6 +903,7 @@ export function While(): JSX.Element {
               </Item>
             ) : null}
             {happened}
+            {lived}
             {without ? (
               <p className="words">{without}</p>
             ) : !t.each.length && !Number(t.rest) && !trades && !did.length ? (

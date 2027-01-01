@@ -73,6 +73,7 @@ function desk() {
   const moves: AccountMove[] = [];
   const liveEvents: Array<[string, boolean]> = [];
   const ticks: (() => void)[] = [];
+  const waits: { begun: (end: () => void) => void } = { begun: () => {} };
   const reader = new Reader({
     fetch,
     clock: () => new Date(now),
@@ -89,7 +90,10 @@ function desk() {
           ticks.push(tick);
           return () => {};
         },
-        after: () => () => {},
+        after: (_ms, end) => {
+          waits.begun(end);
+          return () => {};
+        },
       },
     },
   });
@@ -99,6 +103,7 @@ function desk() {
     rest,
     asked,
     moves,
+    waits,
     sockets,
     socket: () => sockets.at(-1)!,
     pass: (ms: number) => {
@@ -172,6 +177,45 @@ describe("the trader's own account, as the venue pushes it", () => {
     d.pass(11_000);
     expect(await largest()).toBe(parseAmount('3'));
     expect(rooms()).toBe(3);
+  });
+
+  // Catches: a long TWAP whose oldest pieces the venue no longer has, shown with the sum of the rest as if that were all of it (16 of 31 that ran on
+  // 1 January 2027, one with 51 of 144 done), and one that is whole made unknown.
+  it('what is done of a TWAP is never the sum of a part of its pieces: the live connection says it, and without that nobody knows', async () => {
+    const d = desk();
+    const START = 1_000_000 - 3_600_000;
+    const twap = (twapId: number, timestamp: number) => ({
+      time: 1,
+      twapId,
+      status: { status: 'activated' },
+      state: { coin: 'BTC', user: USER, side: 'B', sz: '200', executedSz: '0', minutes: 90, reduceOnly: false, timestamp, trigger: null },
+    });
+    const piece = (twapId: number, time: number, tid: number) => ({ twapId, fill: { ...fill(time, tid), sz: '10' } });
+    Object.assign(d.rest, {
+      meta: { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] },
+      spotMeta: { tokens: [], universe: [] },
+      twapHistory: [twap(8, 500_000), twap(7, START)],
+      userTwapSliceFillsByTime: [piece(7, 400_000, 1), piece(8, 503_000, 2), piece(7, 510_000, 3)],
+    });
+    const account = { venueId: 'hyperliquid-testnet', owner: USER, subAccount: null };
+    const done = async () => (await d.reader.ordersOverTime(account)).value.map((one) => [one.venueOrderId, one.filled]);
+    d.waits.begun = (end) => end();
+    expect(await done(), 'nothing said within the second').toEqual([
+      ['8', parseAmount('10')],
+      ['7', null],
+    ]);
+    d.socket().goesLive();
+    expect(d.socket().sent).toContainEqual({ method: 'subscribe', subscription: { type: 'twapStates', user: USER, dex: 'ALL_DEXS' } });
+    const say = (executedSz: string) =>
+      d.socket().push('twapStates', { user: USER, dex: 'ALL_DEXS', states: [[7, { ...twap(7, START).state, executedSz }]] });
+    d.waits.begun = () => say('144.168');
+    expect(await done()).toEqual([
+      ['8', parseAmount('10')],
+      ['7', parseAmount('144.168')],
+    ]);
+    d.pass(10_000);
+    expect((await done())[1], 'the live connection went quiet').toEqual(['7', null]);
+    expect(d.asked).not.toContain('twapStates');
   });
 
   // Catches: a push made before a fill drawn after it, so a position the trader just opened vanishes or never shows until the

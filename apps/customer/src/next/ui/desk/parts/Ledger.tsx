@@ -7,6 +7,7 @@ import { coverAll, coverOf, unsureSays } from '../../../base/cover.ts';
 import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
 import { stopEntry } from '../../../base/distance.ts';
+import { TO_ENTRY, useEntryOffer, type EntryOffer } from '../../../base/stop-to-entry.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
 import { ManualMark } from '../../../base/manual-mark';
@@ -63,12 +64,14 @@ const PositionRow = memo(function PositionRow({
   stopKeys,
   coming,
   against,
+  offer,
 }: {
   row: Position;
   spread: boolean;
   /** Only on a borrowed account: what the trade makes if its price moves against it. Null: it can't be told. */ against?: string | null;
   old?: boolean;
   /** Waiting for the current position or its stop. */ coming: boolean;
+  /** This trade is ahead by what it risked, and its stop can go to the entry. */ offer?: EntryOffer | null;
   stopKeys: ReturnType<typeof useStopKeys>;
 }) {
   const { market, go, popup, review } = useShell(),
@@ -89,9 +92,11 @@ const PositionRow = memo(function PositionRow({
     part = !old && !watching && !coming && cover.is === 'part' ? cover : null,
     rest = part && coverAll(r);
   const usual =
-    bare && !result
-      ? usualFor(p, m, habit, r.side, r.entry, (at) => ({ do: 'protect', market: r.market, stop: at, target: 'keep' }))
-      : null;
+      bare && !result
+        ? usualFor(p, m, habit, r.side, r.entry, (at) => ({ do: 'protect', market: r.market, stop: at, target: 'keep' }))
+        : null,
+    // A stop that is being moved already needs no offer.
+    toEntry = !old && !coming && !result ? offer : null;
   return (
     <>
       <tr
@@ -211,7 +216,7 @@ const PositionRow = memo(function PositionRow({
           </td>
         </tr>
       )}
-      {(usual || rest) && (
+      {(usual || rest || toEntry) && (
         <tr className="offerRow">
           {/* The same columns as the row above it, so it stands under the stop at every width. */}
           <td />
@@ -224,6 +229,16 @@ const PositionRow = memo(function PositionRow({
           <td className="extra" />
           <td>
             {usual && <UsualLine of={usual} m={m} tab={!tabbed} take={() => review(usual.draft)} />}
+            {toEntry && (
+              <span className="offer">
+                <button type="button" onClick={() => review(toEntry.draft)}>
+                  {TO_ENTRY}, {price(toEntry.at, m)} with fees
+                </button>
+                <button type="button" className="muted" onClick={toEntry.leave}>
+                  Leave it
+                </button>
+              </span>
+            )}
             {part && rest && (
               <button type="button" className="offer" onClick={() => review(rest)}>
                 <span className="keep" data-own>
@@ -361,6 +376,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
   if (isPositions && !ps?.length) FirstSteps.near();
   const comingMarkets = useMemo(() => (isPositions && os?.length ? marketsComing(os) : null), [isPositions, os]);
   const against = useAgainst(isPositions ? ps : undefined);
+  const offer = useEntryOffer(p, isPositions && !watching ? ps : null);
   const missing = ps?.find((r) => urgency(r) === -1)?.market;
   const scroll = useRef<HTMLDivElement>(null),
     panel = useRef<HTMLElement>(null);
@@ -549,6 +565,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                           row={visible.is === 'known' ? r : aged(r)}
                           old={visible.is === 'old'}
                           against={against?.of.get(r.market)}
+                          offer={offer?.market === r.market ? offer : null}
                         />
                       ))}
                     </tbody>

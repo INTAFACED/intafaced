@@ -4,6 +4,7 @@ import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { bankAmount } from '../../../base/bank-amount.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
+import { hoursSay } from '../../../base/offer-hours.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { BankOrder, TillShop } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -26,6 +27,8 @@ export const scan = (code: string | null): void => {
 };
 const NOT_NOW = 'Shops can’t be paid right now. Nothing was sent. Pay another way.';
 type Bank = PayPart['bank'];
+/** A part of nothing is none. */
+const taken = (ours: string | undefined): boolean => !!ours && ours !== '0';
 type HoldOf = (p: { off: boolean; go(): void; words: string }) => ReactNode;
 interface Props {
   readonly engine: PayPart;
@@ -79,6 +82,10 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
       useCallback(() => bank.shopsOpen(), [bank]),
       5_000,
     ).is,
+    offers = useAsked(
+      useCallback(() => bank.shopOffers(), [bank]),
+      30_000,
+    ).is,
     [shown, show] = useState<string | null>(null),
     hear = useRef(read),
     seen = useCallback((code: string) => hear.current(code.trim()), []);
@@ -119,6 +126,27 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
           This isn’t a whole QRIS code yet.
         </p>
       ) : null}
+      {offers?.length ? (
+        <section className="py-tries py-firsts">
+          <h3>5% of your first bill comes back</h3>
+          <ul>
+            {offers.map((one) => (
+              <li key={`${one.name} ${one.city}`}>
+                <Letter of={one.name} />
+                <span>
+                  <b>
+                    {one.name}, {one.city}
+                  </b>
+                  <small>
+                    {one.now ? 'Now · ' : ''}
+                    {hoursSay(one)} · bills up to {rupiah(one.upTo)}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {codes?.length ? (
         <section className="py-tries">
           <h3>No code at hand? Try one of these</h3>
@@ -147,6 +175,19 @@ function Scan({ engine, read, back }: { engine: PayPart; read(code: string): voi
       ) : null}
     </>
   );
+}
+
+/** Why our part is what it is. Nothing where nobody could say whether they trade here. */
+function Terms({ ours, free }: { ours?: string | undefined; free?: string | undefined }): JSX.Element | null {
+  const why =
+    free === undefined
+      ? taken(ours)
+        ? 'Our part is already in the price. If you trade here, your first $300 a month in shops has none.'
+        : null
+      : free === '0'
+        ? 'You have paid shops $300 this month without our part. That starts again with the new month.'
+        : `You trade here, so your first $300 a month in shops has no part of ours. ${cash(fromMinor(free))} of it is left.`;
+  return why ? <p className="rk-note">{why}</p> : null;
 }
 
 interface BillProps {
@@ -202,9 +243,12 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     [sure, be] = useState(false),
     { leave } = useContext(HouseIs),
     frozen = useFreeze(usePlug()),
-    minor = shop.minor ?? wholeRupiah(typed),
+    [more, tip] = useState(''),
+    bill = shop.minor ?? wholeRupiah(typed),
+    extra = /^0*$/.test(more.trim()) ? '0' : wholeRupiah(more),
+    minor = bill && extra ? String(BigInt(bill) + BigInt(extra)) : null,
     asked = useAsked(
-      useCallback(async () => (minor ? bank.quote(shop.payee, minor) : null), [bank, shop.payee, minor]),
+      useCallback(async () => (minor ? bank.quote(shop.payee, minor, code) : null), [bank, shop.payee, minor, code]),
       minor ? 10_000 : null,
     ),
     price = asked.is?.minor === minor && asked.is.currency === 'IDR' ? asked.is : null,
@@ -215,6 +259,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     short = missing !== null,
     over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
     notNow = !!preview?.notNow,
+    first = preview?.back,
     // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
     still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
@@ -241,10 +286,14 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           ...{ payee, debit, currency, fee, minor: price.minor, id },
           ...{ source: 'new', cadence: 'once', times: '1', firstMs: 'now', shopCode: code },
           ...(shop.usual ? { warned: shop.usual } : {}),
+          ...(first ? { back: first.cents } : {}),
         });
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
-        if (error instanceof Error && error.name === 'BankRefusal') throw error;
+        if (error instanceof Error && error.name === 'BankRefusal') {
+          void asked.again();
+          throw error;
+        }
       }
       to(`shop/${id}`);
     });
@@ -288,9 +337,37 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           />
         </label>
       )}
-      {typed && !minor ? <p className="rk-note">Enter whole rupiah.</p> : null}
+      {shop.charge ? (
+        <p className="rk-note">{`${rupiah(String(BigInt(shop.minor!) - BigInt(shop.charge)))}, and the shop adds ${rupiah(shop.charge)}.`}</p>
+      ) : null}
+      {shop.asksTip ? (
+        <label className="py-tip">
+          <span>Tip, if you like</span>
+          <span>Rp</span>
+          <input
+            aria-label="Tip in rupiah"
+            inputMode="numeric"
+            placeholder="0"
+            autoComplete="off"
+            maxLength={12}
+            disabled={!!busy}
+            value={more}
+            onChange={(e) => {
+              hush();
+              tip(e.target.value);
+            }}
+          />
+        </label>
+      ) : null}
+      {(typed && !bill) || !extra ? <p className="rk-note">Enter whole rupiah.</p> : null}
       {minor ? (
         <dl className="py-sums">
+          {extra !== '0' ? (
+            <div>
+              <dt>The shop gets</dt>
+              <dd>{rupiah(minor)}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>You pay</dt>
             <dd>
@@ -306,8 +383,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
             <dd>Up to the next cent</dd>
           </div>
           <div>
-            <dt>Fee</dt>
-            <dd>{price ? 'None' : '…'}</dd>
+            <dt>Our part</dt>
+            <dd>{preview ? (taken(preview.ours) ? `${cash(fromMinor(preview.ours!))} of it, at most 2%` : 'None') : '…'}</dd>
           </div>
           <div>
             <dt>From Spending</dt>
@@ -315,8 +392,18 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
               {missing && costs ? canUse(sub(costs, missing)) : costs ? afterSays(still ? undefined : has, costs).words : canUse(has)}
             </dd>
           </div>
+          {first ? (
+            <div>
+              <dt>Back to you</dt>
+              <dd>
+                {cash(fromMinor(first.cents))} on {dayDate(Number(first.atMs))}
+              </dd>
+            </div>
+          ) : null}
         </dl>
       ) : null}
+      {first ? <p className="rk-note">Your first bill at this shop. It is yours after seven days, if the bill isn’t given back.</p> : null}
+      {preview ? <Terms {...preview} /> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
       {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
@@ -383,7 +470,11 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
     if (back === null)
       return {
         state: 'Paid',
-        means: order.inDoubt ? `${costs} left Spending. Paid another way too? Then you get it back.` : `${costs} left Spending. No fee.`,
+        means: order.inDoubt
+          ? `${costs} left Spending. Paid another way too? Then you get it back.`
+          : taken(order.ours)
+            ? `${costs} left Spending, ${cash(fromMinor(order.ours!))} of it for us.`
+            : `${costs} left Spending. No fee.`,
       };
     return order.elsewhere
       ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in your Spending.` }
@@ -395,6 +486,15 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
   if (order.elsewhere) return { state: 'Checking', means: `If this went through too, you get ${costs} back. You don’t have to stay here.` };
   if (order.inDoubt) return { state: 'Checking', means: 'Pay another way. If this went through, you get it back.' };
   return { state: 'Checking', means: 'Don’t pay this again. The result shows here by itself.' };
+}
+/** What the shop gives them for their first bill there. */
+function backSays({ cents, state, atMs }: NonNullable<BankOrder['newGuest']>): string {
+  if (state === 'none') return 'Nothing comes back for your first bill, because the shop gave this one back.';
+  if (state === 'owed') return `Your first bill here: the shop still owes you ${cash(fromMinor(cents))}. It isn’t in your Spending yet.`;
+  const day = atMs ? ` on ${dayDate(Number(atMs))}` : '';
+  return state === 'came'
+    ? `Your first bill here: ${cash(fromMinor(cents))} came back to your Spending${day}.`
+    : `Your first bill here: ${cash(fromMinor(cents))} comes back to your Spending${day}.`;
 }
 function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX.Element {
   const [since] = useState(Date.now),
@@ -438,6 +538,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
         {here ? <span>{`${dayDate(at)}, ${clockTime(at)}`}</span> : null}
       </p>
       <p className="rk-note">{means}</p>
+      {order.newGuest && here ? <p className="rk-note">{backSays(order.newGuest)}</p> : null}
       {order.inDoubt ? (
         <button
           type="button"

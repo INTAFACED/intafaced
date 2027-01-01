@@ -42,6 +42,7 @@ describe('the exam for payment partners', { concurrency: 3 }, () => {
     file: [[9], /the lines of .* come to/],
     twice: [[9], /its file has 2 lines for .*, not 1/],
     unasked: [[9], /-Rp 5,000 under .*, and nobody asked for that/],
+    nameless: [ALL, /doesn’t say which national number the shop has/],
   };
   assert.deepEqual(Object.keys(fails), Object.keys(broken.WAYS));
   for (const [how, [questions, why]] of Object.entries(fails))

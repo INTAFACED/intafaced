@@ -26,6 +26,8 @@ export interface RealisedRead {
   readonly asOf: string;
   readonly realised: string;
   readonly accounts: readonly { readonly owner: string; readonly realised: string; readonly asOf: string }[];
+  /** How many times something was bought or sold on these accounts in that time. Not counted where `net`. */
+  readonly trades?: number;
 }
 
 export interface RealisedVenue extends Pick<UserVenue, 'fundingPayments' | 'practiceEarnings'> {
@@ -61,6 +63,7 @@ export async function readRealised(
   let total: Amount = ZERO;
   let oldest: Date | null = null;
   const lines: { owner: string; realised: string; asOf: string }[] = [];
+  let trades = 0;
   for (const { owner } of accounts) {
     const account = { venueId, owner, subAccount: null };
     let realised: Amount = ZERO;
@@ -73,7 +76,9 @@ export async function readRealised(
       const read = await venue.fills(account, since);
       asOf = read.asOf;
       for (const f of read.value) {
-        if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
+        if (f.filledAt < since || f.filledAt >= until) continue;
+        trades++;
+        if (f.realisedPnl === null) continue;
         if (quoteOf.get(f.symbol) !== asset) continue;
         realised = add(realised, f.realisedPnl);
       }
@@ -84,7 +89,7 @@ export async function readRealised(
   }
   lines.sort((a, b) => a.owner.localeCompare(b.owner));
   return {
-    ...(net ? { basis: 'net' as const } : {}),
+    ...(net ? { basis: 'net' as const } : { trades }),
     venueId,
     asset,
     since: since.toISOString(),
