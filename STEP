@@ -1,0 +1,7 @@
+globalThis.T = await import(process.cwd() + '/apps/mobile/iphone/played/together.mjs'); globalThis.began = Date.now();
+globalThis.nap = (ms) => new Promise((r) => setTimeout(r, ms));
+globalThis.S = async (name) => { await P.snap(kit.here.out + '/iphone-' + name + '.png'); };
+globalThis.labels = async (app) => (await P.screen(app)).split('\n').map((l) => l.split('|')).filter((x) => x[1]).map((x) => `${x[0]}:${x[1]}`).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
+globalThis.seen = async (words, ms = 20000) => { const end = Date.now() + ms; for (;;) { const l = await labels(); if (l.includes(words)) return l; if (Date.now() > end) throw new Error(`no "${words}": ${l.slice(0, 500)}`); await nap(400); } };
+T.phoneFor(kit).then((p) => { globalThis.P = p; globalThis.bootedAfter = Math.round((Date.now() - began) / 1000); }, (e) => { globalThis.bootNo = e.message; });
+print('phone starting', (await (await fetch(kit.PUBLIC + '/register').catch((e) => ({ text: () => e.message }))).text()).length);
