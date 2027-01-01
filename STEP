@@ -1,0 +1,21 @@
+const at = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
+const stack = await at('stack.mjs');
+const venue = await at('venue.mjs');
+const settings = { LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_CLOSE_WHILE_FROZEN: 'on', LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' };
+await stack.startService('test-venue', settings);
+const like = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false, targetsByPart: true, trailsStopsUnnamed: true };
+const sw = await venue.testVenue('/test/switches', like);
+print('exchange mode', sw.status, sw.body);
+for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
+  print(symbol, (await venue.testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status, (await venue.testVenue('/test/market-minimum', { symbol, minOrderNotional: '10' })).status);
+}
+await stack.restartService(['trade', 'protocol'], settings);
+print('services restarted', await venue.venueInfo());
+const ref = '31337:0x' + Date.now().toString(16).padStart(64, '0') + ':0';
+print('test dollars', await venue.testDeposit(user, 'USDC', '1000', ref));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');
+await t.settle();
+const status = await page.evaluate(() => fetch('/api/v1/venue/status').then(async (r) => [r.status, (await r.text()).slice(0, 900)]));
+print('page status', status);
+print(await kit.pressable(page));
+print(await t.snap('1-desk-before'));
