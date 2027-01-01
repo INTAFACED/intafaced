@@ -451,7 +451,8 @@ export class PeoplePay implements Part {
   bill(who: Human): Promise<unknown> {
     const { dice } = this.parts;
     const [id, marker] = [randomUUID(), this.marker()];
-    const shares = this.others(who).filter(() => dice.chance(0.7));
+    const others = this.others(who);
+    const shares = others.filter(() => dice.chance(Math.min(0.7, 4 / others.length)));
     const units = shares.map(() => BigInt(dice.whole(1, 20_000_000)));
     const own = BigInt(dice.whole(0, 5_000_000));
     const total = units.reduce((a, b) => a + b, own);

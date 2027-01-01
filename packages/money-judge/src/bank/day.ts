@@ -7,9 +7,9 @@ import postgres from 'postgres';
 import { Look } from './look.js';
 import { A_DAY, GONE, leftToday, most } from './allowance.js';
 import { aDayOlder } from './around.js';
-import { dollars, type Card, type Dated, type Somebody, type Wire } from './people.js';
+import { dollars, strangers, type Card, type Dated, type Somebody, type Wire } from './people.js';
 import { Paydays } from './paydays.js';
-import { SCENES } from './scenes.js';
+import { SCENES, CROWDS } from './scenes.js';
 import { DAY_MS, pause, Story, type Wrong } from './story.js';
 import { BankTown } from './town.js';
 import { Wallets } from './wallets.js';
@@ -52,7 +52,17 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   const began = Date.now();
   const { seed, steps } = options;
   const dice = new Dice(`bank day ${seed}`);
-  const story = new Story(seed, dice);
+  const crowd = options.scene === undefined ? undefined : CROWDS[options.scene];
+  const story = new Story(
+    seed,
+    dice,
+    crowd === undefined
+      ? undefined
+      : strangers(
+          seed,
+          Array.from({ length: crowd }, (_, i) => `p${i + 1}`),
+        ),
+  );
   story.live = options.live ?? null;
   const look = new Look(story);
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-bank-'));

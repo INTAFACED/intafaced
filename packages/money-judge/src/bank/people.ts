@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
@@ -151,6 +152,10 @@ export interface Visit {
   isClear?: boolean;
   isOver: boolean;
 }
+/** People of whom nothing is known but a name. Their wallets are made up from the number of the day. */
+export const strangers = (seed: number, names: readonly string[]): Somebody[] =>
+  names.map((name, i) => new Somebody(randomUUID(), name, `0x${String(seed).padStart(34, '0')}${i.toString(16).padStart(4, '0')}0a`));
+
 export class Somebody {
   readonly funds: Moved[] = [];
   /** What was sent to their Spending over the network, by themselves or by the exchange. */
