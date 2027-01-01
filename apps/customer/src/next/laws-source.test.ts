@@ -9084,6 +9084,7 @@ ui/glass/held-line.ts
   () → add#0:f
 ui/glass/hero-ink.ts
   .amount → amount
+  .out → out
   =X → max·0
   =at → min#1:below
   =b → move
@@ -9111,6 +9112,7 @@ ui/glass/hero-ink.ts
   drawRight() steps#1 → far
   drawRight() steps#2 → max·2
   drawRight() y#0 → move
+  drawRight() → stops
 ui/glass/hero.tsx
    your trading account Value of your copy Everything you have → figure
   # fills~~~ → price

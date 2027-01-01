@@ -2499,4 +2499,6 @@ export default {
   'stop losses and targets': 'stop losses y objetivos',
   'Others can’t find {name} yet': 'Otros aún no pueden encontrar a {name}',
   'You are {name}': 'Eres {name}',
+  '{coin} stop loss{a}': 'Stop loss de {coin}{a}',
+  '{coin} take profit{a}': 'Take profit de {coin}{a}',
 };
