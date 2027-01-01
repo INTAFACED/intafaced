@@ -1,4 +1,7 @@
-const txt=async(q,s='body')=>(await q.locator(s).first().innerText()).replace(/\s+/g,' ');
-await page.goto('/uc/account');await page.waitForTimeout(3000);await page.getByRole('button',{name:/^Freeze everything/}).first().click();
-const h=page.getByRole('button',{name:/^Hold to freeze/}).first();await h.waitFor();print('ASK',((await txt(page)).match(/\$\d+ you borrowed.{0,330}/)??[])[0]);await page.locator('input[type=password]').last().fill(t.who.password);await h.click({delay:2500});await page.waitForTimeout(5000);
-print('AFTER',page.url().replace(/^https?:..[^/]+/,''),(await txt(page)).slice(0,300));
+const txt=async(q,s='body')=>(await q.locator(s).first().innerText()).replace(/\s+/g,' ');const B='main[data-room=borrow]';
+globalThis.T=await home();const p=T.page;await p.setViewportSize({width:1366,height:768});await p.goto('/my/borrow').catch(()=>{});await p.waitForTimeout(6000);
+const go=p.getByRole('button',{name:/^Go on/});if(await go.count()){await go.first().click();await p.waitForTimeout(4000);await p.goto('/my/borrow');await p.waitForTimeout(5000);}
+print('FROZEN ROOM',(await txt(p)).slice(0,900));
+await p.getByRole('textbox',{name:/^Pay back/}).fill('100');await p.locator(B).getByRole('button',{name:'Pay back $100'}).click();await p.waitForTimeout(6000);print('PART',(await txt(p,B)).slice(0,1100));print(await T.snap('frozen-part'));
+await p.locator(B).getByRole('button',{name:'Pay all of it back'}).click();await p.waitForTimeout(6000);print('ALL',(await txt(p,B)).slice(0,900));
+const f=p.getByRole('textbox',{name:/Borrow on your BTC/});if(await f.count()){await f.fill('50');await p.waitForTimeout(400);const b=p.locator(B).getByRole('button',{name:'Borrow $50'});if(await b.count()){await b.click();await p.waitForTimeout(6000);print('NEW LOAN',(await txt(p,B)).slice(-300));}}print(await T.snap('frozen-after'));
