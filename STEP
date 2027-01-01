@@ -1,11 +1,7 @@
 const c = S.cashier, g = S.g1; const P = (k, v) => print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v)));
-for (const x of [c, g]) x.page.setDefaultTimeout(20000); await S.net(c, true); await S.net(g, true);
-S.pg ??= S.W.person(g, 'g'); await g.page.reload(); await S.pay0(g);
-for (const [rp, cutAt] of [[66000, 900], [68000, 2500]]) {
-  const k = await S.code(c, rp); await S.B(g, 'Done').click({ timeout: 1500 }).catch(() => {}); await S.bill(g, k.code); await S.pay(g); await S.wait(cutAt); await S.net(g, 'cut'); await S.wait(9000); P('cut' + cutAt, (await S.text(g)).slice(60, 700)); P('till' + cutAt, (await S.text(c)).slice(0, 130));
-  await S.net(g, true); const again = g.page.getByRole('button', { name: /^Hold to pay \$/ }).first(); let held = false; for (let i = 0; i < 8 && !held; i++) { if (await again.isVisible().catch(() => false) && await again.isEnabled().catch(() => false)) { await S.hold(g, /^Hold to pay \$/); held = true; } else await S.wait(500); }
-  await S.wait(12000); P('heldAgain' + cutAt, held); P('guestEnd' + cutAt, (await S.text(g)).slice(60, 330)); P('tillEnd' + cutAt, (await S.text(c)).slice(0, 130));
-  const l = await S.pg.read('bankPay.orders'); P('orders' + cutAt, l.orders.filter((o) => o.minor === String(rp)).map((o) => [o.stage, o.debit]));
-  await S.B(c, 'Take another payment').click({ timeout: 3000 }).catch(async () => { await S.B(c, 'New sale').click(); }); await S.see(S.amt(c));
-}
-await g.snap('19-retry');
+const ord = async (rp) => { const l = await S.pg.read('bankPay.orders'); return (l.orders ?? l).filter((o) => o.minor === String(rp)).map((o) => [o.stage, o.debit, Number(o.dueMs)]); };
+P('first', await ord(66000)); P('firstNow', (await S.text(g)).slice(60, 300));
+await S.B(c, 'New sale').click().catch(() => {}); await S.see(S.amt(c)); await S.pay0(g);
+const k = await S.code(c, 68000); await S.bill(g, k.code); await S.pay(g); await S.wait(2500); await S.net(g, 'cut'); await S.wait(9000); P('cut', (await S.text(g)).slice(60, 700)); P('till', (await S.text(c)).slice(0, 130)); await g.snap('19-cut-2500');
+await S.net(g, true); const b = S.now(); let end = null; for (let i = 0; i < 90; i++) { const t = await g.page.locator('.py-state').innerText().catch(() => ''); if (/^\s*(Paid|Not paid)/.test(t)) { end = [t.trim().slice(0, 30), S.now() - b]; break; } await S.wait(1000); }
+P('endsAfterLineBack', end); P('orders', await ord(68000)); P('guest', (await S.text(g)).slice(60, 260)); P('tillEnd', (await S.text(c)).slice(0, 130));
