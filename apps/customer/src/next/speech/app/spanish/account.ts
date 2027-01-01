@@ -327,6 +327,8 @@ export default {
   'Whoever has the wallet that owns it can take {sum} a day, and all of it later':
     'Quien tenga la billetera dueña de ella puede sacar {sum} al día, y todo más tarde',
   'Only your main key can take something out of it': 'Solo tu clave principal puede sacar algo',
+  'Your main key can take something out of it, and so can whoever has an allowance':
+    'Tu clave principal puede sacar algo, y también quien tenga una asignación',
   'A stolen everyday wallet could take {sum} today': 'Una billetera diaria robada podría sacar {sum} hoy',
   'People you help{a}': 'Personas a las que ayudas{a}',
   'Accounts on your list{a}': 'Cuentas de tu lista{a}',
@@ -378,8 +380,8 @@ export default {
     '¿Falta aquí otra cuenta tuya? Su clave principal la trae de vuelta.',
   'Or send to this address from any wallet, on {network} only.': 'O envía a esta dirección desde cualquier billetera, solo en {network}.',
   'The address as a code': 'La dirección como código',
-  'Stolen? Switch it off. Then only your main key can withdraw, until it names another.':
-    '¿Robada? Desactívala. Entonces solo tu clave principal puede retirar, hasta que nombre otra.',
+  'Stolen? Switch it off. Then it withdraws nothing, until your main key names it again.':
+    '¿Robada? Desactívala. Entonces no retira nada, hasta que tu clave principal la nombre de nuevo.',
   'Switch it off': 'Desactivarla',
   'Hold to switch it off': 'Mantén pulsado para desactivarla',
   'No everyday wallet. Name one here, and never one that was stolen or is still on a phone you lost.':

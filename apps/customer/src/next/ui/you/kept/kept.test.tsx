@@ -848,6 +848,27 @@ it('says what the wallet can take that owns an account itself', async () => {
   expect(said).not.toContain('could take $0');
   expect(said).toContain('all of it after 3 days');
 });
+// Catches: "only your main key can take something out" beside somebody who takes up to a limit by themselves, and a thief of an everyday wallet that is over.
+it('names whoever has an allowance among those who can take something out', async () => {
+  const one = partial<Allowance>({ who: friends[0]!, asset: 'USDC', aDay: '20', total: '600', left: '20', until: 900, only: [] }),
+    says = (more: Partial<Account>) => show({ accounts: some(account({ now: 100, everyday: null, ...more })) }, 'kept money'),
+    alone = 'Only your main key can take something out of it',
+    both = 'Your main key can take something out of it, and so can whoever has an allowance';
+  expect(await says({})).toContain(alone);
+  expect(await says({ allowances: [{ ...one, until: 99 }] })).toContain(alone);
+  for (const more of [{ allowances: [one] }, { allowances: null }, { allowances: [one], everyday: '0xday', everydayUntil: 99 }]) {
+    const said = await says(more);
+    expect(said).toContain(both);
+    expect(said).not.toContain(alone);
+  }
+  const over = await says({ everyday: '0xday', everydayUntil: 99, canTake: '0' });
+  expect(over).toContain(alone);
+  expect(over).not.toContain('stolen everyday wallet');
+  expect(await says({ key: 'main', everyday: '0xday', everydayUntil: 900 })).toContain('A stolen everyday wallet could take $500 today');
+  const row = [...document.querySelectorAll<HTMLButtonElement>('.y-row')].find((one) => one.textContent?.startsWith('Everyday wallet'));
+  await act(async () => row!.click());
+  expect(document.body.textContent).toContain('Then it withdraws nothing, until your main key names it again');
+});
 // Catches: "everyday key" in the offer and the account's row, beside lines that call the same thing the everyday wallet (#20507).
 it('calls the everyday wallet that in the offer, in the account and on its row', async () => {
   const drawn = async (...accounts: Account[]) => {

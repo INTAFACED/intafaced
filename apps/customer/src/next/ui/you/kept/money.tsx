@@ -8,6 +8,7 @@ import {
   frozenReach,
   protectedWords,
   restsWords,
+  running,
   stopsWith,
   endsClaim,
   toStop,
@@ -165,12 +166,17 @@ const Tell = ({ account, who }: { account: Account; who: string }): JSX.Element 
     <Copy of={linkHelp(account.address)}>Copy the link for them</Copy>
   </>
 );
+/** An everyday wallet is named, and its end hasn't come. */
+const paysDaily = ({ everyday, everydayUntil, now }: Account): boolean =>
+  everyday !== null && (everydayUntil === undefined || everydayUntil > now);
 /** What the easiest theft gets. With one of their wallets as its owner, as after an inheritance, that is all of it, and no everyday wallet stands before it. */
 export const riskOf = (account: Account, offer: Offer | null): string =>
   account.key === 'wallet' || account.key === 'wallet, closed'
     ? `Whoever has ${account.key === 'wallet' ? 'the wallet that is open here' : 'the wallet that owns it'} can take ${sum(account.byMainKey.aDay)} a day, and all of it ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
-    : account.everyday === null
-      ? 'Only your main key can take something out of it'
+    : !paysDaily(account)
+      ? account.allowances === null || running(account).length > 0
+        ? 'Your main key can take something out of it, and so can whoever has an allowance'
+        : 'Only your main key can take something out of it'
       : `A stolen everyday wallet could take ${sum(account.canTake)} today`;
 /** The first thing they see of it, in the account beside how they get in. */
 export function State({ go }: { go: Go }): JSX.Element | null {
@@ -452,7 +458,7 @@ function Everyday({ account, offer, phone }: { account: Account; offer: Offer; p
           <p className="y-lead">
             {over
               ? `It withdraws nothing since ${dayOf(account.everydayUntil!)}. Give it a new end below, or switch it off.`
-              : `${account.everydayUntil === undefined ? 'It has no end.' : `It withdraws until ${dayOf(account.everydayUntil)}.`} Stolen? Switch it off. Then only your main key can withdraw, until it names another.`}
+              : `${account.everydayUntil === undefined ? 'It has no end.' : `It withdraws until ${dayOf(account.everydayUntil)}.`} Stolen? Switch it off. Then it withdraws nothing, until your main key names it again.`}
           </p>
           <Order order={{ do: 'everyday', ...of, wallet: null }} look="Switch it off" hold="Hold to switch it off" phone={phone} red />
         </>
