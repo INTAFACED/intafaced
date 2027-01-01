@@ -1,8 +1,7 @@
-const who = kit.freshTester(), n = await kit.openTester({ shotName: (x) => `new-${x}.webp` }); globalThis.nn = n; const q = n.page;
-let t0 = Date.now(); const at = () => ((Date.now() - t0) / 1000).toFixed(1);
-const log = []; q.on('response', async (r) => { const p = new URL(r.url()).pathname; if (!/people-pay\/v1\/overview|embeddedWallet|savings\/v1\/overview/.test(p)) return; const b = await r.json().catch(() => null); log.push(at() + ' ' + p.split('/').slice(-3).join('/').slice(0, 60) + ' ' + r.status() + (b && 'free' in b ? ' free=' + b.free + ' sees=' + b.standing?.seesNetwork : '') + (b && 'wallet' in b ? ' wallet=' + !!b.wallet : '')); });
-await kit.signUp(n, who); print('signed up after', at());
-await kit.getFunded(n).catch((e) => print('funded', String(e).slice(0, 200))); print('funded after', at());
-await q.goto(new URL(page.url()).origin + '/money'); const m0 = Date.now(); let last = '';
-while (Date.now() - m0 < 40000) { const e = q.locator('.m-spend').first(); const now = (await e.innerText().catch(() => '-')).replace(/\n+/g, ' | '); if (now !== last) { print('money +' + ((Date.now() - m0) / 1000).toFixed(1), now); last = now; if (/can’t be read/.test(now)) await n.snap('unread'); } await q.waitForTimeout(300); }
-print(log.join('\n'));
+await t.go('/home'); await page.waitForTimeout(2000);
+print(await t.long('BTC', 1000).catch((e) => 'long: ' + String(e).slice(0, 300)));
+for (let i = 0; i < 3; i++) {
+  await t.go('/home'); await page.waitForTimeout(4000); const h = (await page.locator('body').innerText()).replace(/\n+/g, ' | '); print('HOME', (h.match(/.{80}(24 hours|24h).{90}/g) ?? []).slice(0, 4).join('\n     '));
+  if (!i) await t.snap('home-day');
+  await t.go('/activity'); await page.waitForTimeout(4000); const a = (await page.locator('body').innerText()).replace(/\n+/g, ' | '); if (!i) { await t.snap('activity-day'); print('ACTIVITY', a.slice(a.indexOf('Activity |'), a.indexOf('Activity |') + 900)); } else print('ACTIVITY', (a.match(/.{40}[−+]\$[\d.]+.{60}/g) ?? []).slice(0, 3).join(' // '));
+}
