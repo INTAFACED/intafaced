@@ -18,6 +18,7 @@ import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { leadsThere } from '../../base/command/rows.ts';
 import { STOP_ENTRY } from '../../base/command/typed.ts';
+import { asksHeld, CHOICES } from '../../base/command/which.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
 import { afterNextPicture, freeMoments } from '../../base/free.ts';
@@ -281,7 +282,8 @@ export function Finds({
           : onePage(
               typed.rows.filter((r) => !endsHere(r)),
               plug,
-            ).slice(0, 8),
+              // The question, and every answer to it.
+            ).slice(0, typed.rows.some((r) => asksHeld(r.off)) ? CHOICES + 1 : 8),
     /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
     says = typed.groups.find((g) => g.says)?.title,
     /** One of the lines has its price beside it. */ priced = rows.map((r) => r.thing).find((t) => t.is === 'market')?.market.id,
