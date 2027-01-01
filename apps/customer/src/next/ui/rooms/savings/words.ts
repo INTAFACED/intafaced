@@ -27,6 +27,14 @@ export const paidBy = ({ rate }: SavingsNow): string | null =>
     ? 'Interest comes from a borrower we simulate. None of this is real money.'
     : 'Interest is paid by borrowers.');
 
+const placeOf = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
+/** For whoever has another wallet since. What lies at the one before it comes back there, and is no money that they can pay with here. */
+export const elsewhereSays = ({ elsewhere, state }: SavingsNow): string | null =>
+  elsewhere === undefined
+    ? null
+    : state === 'off'
+      ? `Savings is off. Withdrawals went to your previous wallet, ${placeOf(elsewhere)}.`
+      : `Held by your previous wallet, ${placeOf(elsewhere)}. Withdrawals go to that wallet. Payments from your current wallet can’t use this balance.`;
 /** What of it can be spent now, and why the rest can't. */
 export function reach(now: SavingsNow): { readonly line: string; readonly warn: boolean } {
   const s = now.savings;
@@ -39,8 +47,9 @@ export function reach(now: SavingsNow): { readonly line: string; readonly warn: 
     case 'lent_out':
       return { line: `${can}. ${none ? 'All of it' : 'The rest'} is lent out and becomes available as borrowers repay.`, warn: true };
     case 'on_its_way':
-      return { line: 'A withdrawal is on its way to your wallet.', warn: false };
+      return { line: `A withdrawal is on its way to your ${now.elsewhere ? 'previous ' : ''}wallet.`, warn: false };
     case 'must_sign':
+      if (now.elsewhere) return { line: `${can}. Your previous wallet’s approval has expired.`, warn: true };
       return {
         line: `${can}. Your approval has expired. ${
           now.state === 'stopping'

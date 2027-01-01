@@ -1470,10 +1470,16 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const row of arr(await this.info({ type: 'twapHistory', user }), 'orders over time')) {
       const entry = obj(row, 'order over time');
       const status = str(obj(entry.status, 'order over time status').status, 'order over time status');
-      const over = status === 'finished' || status === 'terminated' || status === 'error';
+      // External: `stopped` is the end of one whose stop price was reached.
+      const over = status === 'finished' || status === 'terminated' || status === 'error' || status === 'stopped';
       if (typeof entry.twapId !== 'number') {
-        // External: the oldest ones have no number. One that isn't over can't be told from another, nor can its pieces.
         if (over) continue;
+        // External: the ones from before October 2025 have no number, and the row of their start stays beside the one of their end. None runs past
+        // its time. One that could still run can't be told from another, nor can its pieces.
+        const state = obj(entry.state, 'order over time state');
+        const started = int(state.timestamp, 'order over time start');
+        const endsMs = started + int(state.minutes, 'order over time minutes') * 60_000;
+        if (status === 'activated' && endsMs < this.clock().getTime()) continue;
         throw unreadable('it has no number');
       }
       if (over) ended.add(entry.twapId);

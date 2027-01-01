@@ -127,6 +127,11 @@ export const overviewSchema = z.object({
   asOf: z.object({ block: z.string().regex(/^\d+$/), at: instantSchema }).nullable(),
   /** Whether they have a wallet here that savings can belong to. Without one there are none, and nothing that couldn't be read. */
   wallet: z.boolean(),
+  /**
+   * They have another wallet since, and their savings lie at this one, the one before it. All of it stays there and comes back there, so none of it can be
+   * paid with from the new one, and what this says of a wallet (`free`, `coming`, `spokenFor`) is null. Left out: they lie at the wallet they have now.
+   */
+  elsewhere: addressSchema.optional(),
   coin: z.string(),
   network: z.string(),
   /** Which dollars these are. What the wallet signs is held against it. */

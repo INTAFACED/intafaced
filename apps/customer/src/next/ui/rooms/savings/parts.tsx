@@ -6,7 +6,21 @@ import type { Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
-import { earned, firstMove, heldSays, inIt, lossSays, moveNow, moveSays, nextSays, paidBy, rateSays, stateSays, reach } from './words.ts';
+import {
+  earned,
+  elsewhereSays,
+  firstMove,
+  heldSays,
+  inIt,
+  lossSays,
+  moveNow,
+  moveSays,
+  nextSays,
+  paidBy,
+  rateSays,
+  stateSays,
+  reach,
+} from './words.ts';
 import './savings.css';
 
 export function useSavings(engine: SavingsPart) {
@@ -50,21 +64,25 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
     says = reach(now),
     loss = lossSays(now),
     next = nextSays(now),
-    held = heldSays(now);
+    held = heldSays(now),
+    elsewhere = elsewhereSays(now);
   return (
     <div className="sv-there">
       <h2>Savings balance</h2>
       <Sum>{s ? inIt(s.worth) : '–'}</Sum>
       <p className={says.warn ? 'rk-warn' : 'rk-note'}>{says.line}</p>
+      {elsewhere ? <p className="rk-note">{elsewhere}</p> : null}
       <dl>
         <div>
           <dt>Interest earned</dt>
           <dd>{s?.earned ? earned(s.earned) : '–'}</dd>
         </div>
-        <div>
-          <dt>Available in wallet</dt>
-          <dd>{canUse(now.free)}</dd>
-        </div>
+        {elsewhere ? null : (
+          <div>
+            <dt>Available in wallet</dt>
+            <dd>{canUse(now.free)}</dd>
+          </div>
+        )}
         {plan ? (
           <div>
             <dt>Kept in wallet</dt>
@@ -91,9 +109,28 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
     </div>
   );
 }
-/** One sum and one press. The same form changes the level later. */
 /** Whether the level and its button stand there. Switched off they don't, unless what is inside can only come back after a new yes. */
-export const isAsking = ({ state, savings }: SavingsNow): boolean => state !== 'stopping' || savings?.why === 'must_sign';
+const isAsking = ({ state, savings }: SavingsNow): boolean => state !== 'stopping' || savings?.why === 'must_sign';
+/** They never had any: nothing moved, and none lie at another wallet of theirs. */
+export const isNew = ({ state, moves, elsewhere }: SavingsNow): boolean => state === 'off' && !moves.length && !elsewhere;
+const Off = ({ is, engine }: { is: Savings; engine: SavingsPart }): JSX.Element => (
+  <button type="button" className="press quiet" disabled={is.busy !== null} onClick={() => void is.press('off', () => engine.off())}>
+    {is.busy === 'off' ? 'Turning off…' : 'Turn off and withdraw all'}
+  </button>
+);
+/** What they can do about it. At the wallet they had before, the one thing left is to switch it off. */
+export function Acts(at: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element | null {
+  const { plan, elsewhere, state } = at.now;
+  if (!elsewhere) return isAsking(at.now) ? <Level key={plan?.keep ?? 'off'} {...at} /> : null;
+  return state === 'off' || state === 'stopping' ? null : (
+    <div className="sv-level">
+      <div className="sv-do">
+        <Off {...at} />
+      </div>
+    </div>
+  );
+}
+/** One sum and one press. The same form changes the level later. */
 export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; now: SavingsNow }): JSX.Element {
   const on = now.state === 'on' || now.state === 'starting',
     first = now.plan?.keep ?? now.offers.keep ?? '',
@@ -136,11 +173,7 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
                   : 'Turn on savings'}
           </button>
         ) : null}
-        {on || now.state === 'must_sign' ? (
-          <button type="button" className="press quiet" disabled={busy} onClick={() => void is.press('off', () => engine.off())}>
-            {is.busy === 'off' ? 'Turning off…' : 'Turn off and withdraw all'}
-          </button>
-        ) : null}
+        {on || now.state === 'must_sign' ? <Off is={is} engine={engine} /> : null}
       </div>
     </form>
   );

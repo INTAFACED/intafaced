@@ -153,7 +153,8 @@ export function asksSavings(deps: SavingsDeps) {
     mine: Dec,
     coming: Scaled = ZERO,
   ): Dec | null {
-    if (one && !one.wallet) return '0';
+    // What lies at the wallet they had before comes back there, and pays for nothing here.
+    if (one && (!one.wallet || one.elsewhere)) return '0';
     if (!one?.asOf || !one.savings || one.free === null) return null;
     if (Date.now() - at > (failure ? MISSED_MS : LATE_MS)) return null;
     const [can, free, there] = [one.savings.canLeaveNow, one.free, mine].map((x) => dec(x)!) as [Scaled, Scaled, Scaled];
