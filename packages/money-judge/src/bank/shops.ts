@@ -34,6 +34,8 @@ interface Counter {
  */
 export class Shops {
   private readonly counters = new Map<Somebody, Counter>();
+  /** Bills of which money went back to somebody who can't look just now. */
+  private readonly unseen = new Set<Sale>();
   constructor(
     private readonly story: Story,
     readonly owners: readonly Somebody[],
@@ -224,9 +226,8 @@ export class Shops {
     await story.listsWires(who);
     if (isOver() || who.isShut(Date.now(), Date.now())) return;
     for (const one of who.wires) if (one.from === 'wallet' && !ENDS.includes(one.stage)) await this.pays(one, false);
-    // What nobody signed in time is called off two minutes after it was asked for.
-    const most = who.wires.some((one) => one.from === 'wallet') ? 160_000 : 90_000;
-    await story.stays(`a bill at a shop of ${who.name} comes to no end`, async () => (await story.listsWires(who), isOver()), most);
+    // What nobody signed in time, or had no money for, is called off two minutes after it was asked for.
+    await story.stays(`a bill at a shop of ${who.name} comes to no end`, async () => (await story.listsWires(who), isOver()), 200_000);
   }
   /** What the owner reads of every bill, held against who paid it. Then they close the day. */
   async closes(owner: Somebody): Promise<{ readonly gross: bigint; readonly held: bigint } | null> {
@@ -245,6 +246,13 @@ export class Shops {
     const data = heard.sales?.data;
     if (!isRead) return null;
     const rows = rowsOf(at(data, 'sales'));
+    for (const row of rows) {
+      const wire = mine.sales.find((one) => one.id === row['id'])?.payers.find((one) => one.id === row['receipt']);
+      if (wire === undefined || ENDS.includes(wire.stage)) continue;
+      await story.listsWires(wire.owner);
+      // Whoever lost their phone today can't look. The shop has the money all the same, and their own list has to say so when they are back.
+      if (!ENDS.includes(wire.stage) && wire.owner.isShut(Date.now(), Date.now())) story.hearsWire(wire, 'arrived');
+    }
     for (const row of rows) this.reads(owner, row);
     for (const sale of rows.length < SHOWN ? mine.sales : [])
       if (sale.code !== null && !rows.some((row) => row['id'] === sale.id))
@@ -313,20 +321,37 @@ export class Shops {
       if (shown !== undefined) back.took = shown['state'] !== 'refused';
     }
   }
-  /** Whatever a shop gave back is in the payer's Spending, to the cent. */
+  /** At the end everybody can look again, so nobody is waited for any longer: all that shops ever gave back has to be there. */
+  async allBack(): Promise<void> {
+    await this.comesBack([...new Set([...this.unseen, ...this.sales])]);
+    for (const sale of this.unseen) this.story.wrong('6 settles', `nobody could see whether ${sale.minor} rupiah came back`, sale.id);
+  }
+  /** Whatever a shop gave back is where the payer paid from, to the cent. */
   private async comesBack(sales: readonly Sale[]): Promise<void> {
     const { story } = this;
     for (const sale of sales) {
       const [wire] = this.paidBy(sale);
       if (sale.isBack || sale.backs.length === 0 || wire === undefined) continue;
-      const given = sale.backs.reduce((sum, one) => (one.took === true ? sum + one.minor : sum), 0n);
-      const due = backOf(wire, given);
+      const taken = sale.backs.filter((one) => one.took === true);
+      const due = backOf(
+        wire,
+        taken.reduce((sum, one) => sum + one.minor, 0n),
+      );
+      // Only the payer can see it, and whoever lost their phone today can't look. It stays owed until somebody has.
+      if (wire.owner.isShut(Date.now(), Date.now())) {
+        this.unseen.add(sale);
+        continue;
+      }
+      this.unseen.delete(sale);
+      // Each has a minute. To a wallet they go one after the other: the next one of a payment leaves when the last is there for good.
       const isThere = await story.stays(
         `${dollars(due)} of ${wire.name} don't come back`,
         async () => (await story.listsWires(wire.owner), wire.backCents === due),
-        60_000,
+        60_000 * (wire.from === 'wallet' ? Math.max(1, taken.length) : 1),
       );
-      if (isThere) sale.isBack = true;
+      if (!isThere) continue;
+      sale.isBack = true;
+      story.say(`${dollars(due)} of ${wire.name} came back, in ${taken.length}`);
     }
   }
   /** The partner's own list: every payment that left somebody, once, and nothing else. */
