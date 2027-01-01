@@ -1,12 +1,7 @@
 const p = await home('phone');
-const box = p.page.getByRole('combobox', { name: 'Search or say what to do' });
-await box.click(); await box.fill(''); await box.fill('alert me when ETH is above 1900'); await p.page.waitForTimeout(1500);
-await p.page.getByRole('option', { name: /Tell me when ETH rises/ }).click();
-await p.page.waitForTimeout(2000);
-await p.snap('alert-form');
-const set = p.page.getByRole('button', { name: /^Set it|Tell me/ }).last();
-print((await p.page.locator('body').innerText()).slice(-600));
-await set.click();
-await p.page.waitForTimeout(3500);
-await p.snap('alert-set');
-print((await p.page.locator('body').innerText()).split('\n').filter(l=>/shall we|Yes, tell me|Not now|Set\. |app is open|app closed|too\?|Tell me|on this/i.test(l)).join(' | '));
+await p.page.getByRole('button', { name: 'Close this page' }).click(); await p.page.waitForTimeout(3000);
+await p.snap('after-done');
+print('bar:', await p.page.locator('.tellme').allInnerTexts());
+await p.page.getByRole('button', { name: /Alert · ETH/ }).first().click(); await p.page.waitForTimeout(2500);
+await p.snap('alert-card');
+print('card:', await p.page.locator('.tellme').allInnerTexts());
