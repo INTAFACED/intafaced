@@ -1,5 +1,1 @@
-await t.snap('se-closed-app2');
-t = await home('phone');
-await page.waitForTimeout(2000);
-await t.snap('ph-home');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n'+(await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,900);
+return Object.keys(t).join(',')+'\n'+(await t.snap('ph-check'))+'\n'+JSON.stringify(page.viewportSize());
