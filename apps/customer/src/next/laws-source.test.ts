@@ -8978,7 +8978,7 @@ ui/follow/copy-words.ts
   =bare → stop
   =by → sub#0:byCopy | sub#1:byPage
   =cut → noLess#0:of | noBetter#0:of
-  =total → noBetter#0:made.total | noBetter#0:made
+  =total → made.total | made
   =traded → size
   At a loss of *#*, copying stops permanen → mul·ceil | mul#0:money | mul#1:mostLoss
   Every order has a stop loss *# away*. → stop
@@ -11065,7 +11065,7 @@ ui/lab/alone/parts.tsx
   =first → began
   =hasAlone → here
   =left → asRun.open
-  =lies → worth ×2
+  =lies → worth | noBetter#0:worth
   =made → inAll ×2
   =ms → max·0 | max#1:from
   =one → each
@@ -11086,7 +11086,7 @@ ui/lab/alone/parts.tsx
   Its test used # of → asRun.each
   Limits() line#2 → limits.total
   Limits() lost#0 → made.today | made | inAll
-  Over, and # ## only you can close still holdsOver## since ## → noBetter#0:inAll
+  Over, and # ## only you can close still holdsOver## since ## → inAll
   Start() → each | limits.total
   Stopping everything… → says
   Strategy balance #. → noBetter#0:worth
@@ -11101,7 +11101,7 @@ ui/lab/alone/parts.tsx
   in a day or # in all it closes what it → limits.total
   ither one it closes what it holds and stops for good. It has → each
   key=<section → wallet
-  lost made → noBetter#0:made
+  lost made → abs#0:made
   more than that, but never more than the # it got. → money
   of #. → start
   of → most
@@ -11119,7 +11119,7 @@ ui/lab/alone/state.ts
   .free → free
   .least → minValue
   .mostEach → mostEach
-  .words → noBetter#0:amount
+  .words → amount
   =asked → last ×2
   =free → free
   =goes → sub#0:money | sub#1:asked
