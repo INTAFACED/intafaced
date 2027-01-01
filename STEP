@@ -1,4 +1,4 @@
-const id = new URL(mm.t.ctx.serviceWorkers()[0].url()).host; globalThis.set = await mm.t.ctx.newPage();
-globalThis.say = async () => (await set.locator('#app-content').innerText()).replace(/\s+/g, ' ').slice(0, 1500);
-for (const at of ['settings', 'settings/security-and-privacy', 'settings/privacy', 'settings/transactions', 'settings/advanced']) { await set.goto(`chrome-extension://${id}/home.html#${at}`); await kit.wait(1800); print(at, '=>', set.url().split('#')[1], await say()); }
-print('TOGGLES', JSON.stringify(await set.locator('[data-testid*="toggle"], [data-testid*="smart"]').evaluateAll((all) => all.map((e) => e.dataset.testid)).catch((e) => e.message.slice(0, 80))));
+const id = new URL(mm.t.ctx.serviceWorkers()[0].url()).host, toggles = () => set.locator('.toggle-button, [role=switch], input[type=checkbox]');
+for (const at of ['transactions', 'privacy']) { await set.goto(`chrome-extension://${id}/home.html#settings/${at}`); await kit.wait(1800); print(at, 'SWITCHES', await toggles().count()); await set.screenshot({ path: kit.here.out + `/set-${at}-a.webp`, type: 'webp' }).catch((e) => print(e.message.slice(0, 80)));
+  const first = set.locator('.toggle-button').first(); print('CLASS', await first.getAttribute('class').catch((e) => e.message.slice(0, 80))); await first.click({ timeout: 4000 }).catch((e) => print('no click', e.message.slice(0, 120))); await kit.wait(1500);
+  print('NOW', await toggles().first().getAttribute('class').catch(() => ''), (await say()).slice(-700)); await set.screenshot({ path: kit.here.out + `/set-${at}-b.webp`, type: 'webp' }).catch(() => 0); }
