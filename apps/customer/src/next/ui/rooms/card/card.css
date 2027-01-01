@@ -89,7 +89,8 @@
 /* Their cards, a line each. */
 .cd-pile {
   padding: 0 8px 8px;
-  & > button {
+  & > button,
+  & > div > button {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -707,6 +708,90 @@
     & .cd-bought {
       grid-row: span 2;
     }
+  }
+}
+
+/* The everyday wallet card, its limits, and the cards beside it. */
+.glass .cd.three {
+  grid-template-columns: minmax(0, 620px) minmax(280px, 340px) minmax(300px, 380px);
+  place-content: center;
+}
+.cd-more {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  & h2 {
+    font-size: 17px;
+    font-weight: 580;
+    color: var(--w1);
+  }
+  & h3 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  & .cd-pile {
+    margin-inline: -8px;
+    padding: 0;
+    & > div {
+      border-radius: 9px;
+      &.open {
+        background: rgba(var(--t3), 0.06);
+      }
+    }
+  }
+}
+.glass .cd-more {
+  padding: 26px 22px;
+  overflow: hidden auto;
+}
+.ph .cd-more {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  & .press {
+    align-self: stretch;
+  }
+  & :is(.m-copy, .cd-act) {
+    min-height: 44px;
+  }
+}
+.cd-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 4px 10px 12px;
+  & dl {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+  & dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  & dt {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--w2);
+  }
+  & dt small {
+    display: block;
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & dd {
+    flex: none;
+    color: var(--w1);
   }
 }
 

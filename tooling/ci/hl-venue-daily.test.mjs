@@ -77,12 +77,12 @@ test('the daily wallets are three different ones, and the first is the one whose
     assert.throws(() => hlLiveKey({ HL_TESTNET_TRADER_KEY: stored, HL_DAILY_WALLET: wallet }), /HL_DAILY_WALLET/);
 });
 
-test('a run of only some files, or of the first trade alone, never touches the red-run issue: their green says nothing about the others', () => {
+test('a run of only some files, of the first trade or of the wallets alone, never touches the red-run issue: their green says nothing about the others', () => {
   const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
   const issue = daily.slice(daily.indexOf('\n  issue:'));
   assert.match(
     issue,
-    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade \}\}/,
+    /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files && !inputs\.only_first_trade && !inputs\.only_wallets \}\}/,
   );
 });
 

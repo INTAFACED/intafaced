@@ -107,7 +107,7 @@ it('says that nothing is open where an idea reached its limit between two trades
   await w.first.runs.tick();
   expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'total_loss' });
   expect((await w.first.store.latestSignal(run))?.outcome).toMatch(
-    /^not opened: this trade can lose \$\d+\.\d\d, and \$\d+\.\d\d is left of the \$25 you let it lose in total$/,
+    /^not opened: this trade risks \$\d+\.\d\d, and \$\d+\.\d\d is left of its \$25 loss limit in total$/,
   );
   const bus = new MemoryEventBus('svc-trade');
   await tellEnded(db.sql, busRunEnded(bus, w.first.signals), w.now);

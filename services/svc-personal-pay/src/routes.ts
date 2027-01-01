@@ -6,6 +6,7 @@ import { shopsClosed, type ShopsAbroad } from './abroad/index.js';
 import type { App } from './app.js';
 import { leave, pressed } from './leave.js';
 import { changeCard, readCard } from './card.js';
+import { endCard, listCards, makeCard } from './held-cards.js';
 import * as links from './links.js';
 import * as payments from './payments.js';
 import { lookUp, nobody, somebody } from './people.js';
@@ -56,6 +57,9 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
 
   serve(call.WALLET_CARD_READ, ({ req }) => readCard(app, who(req.headers)));
   serve(call.WALLET_CARD_CHANGE, ({ req, input }) => changeCard(app, who(req.headers), input));
+  serve(call.HELD_CARDS_LIST, ({ req }) => listCards(app, who(req.headers)));
+  serve(call.HELD_CARD_MAKE, ({ req, input }) => makeCard(app, who(req.headers), input));
+  serve(call.HELD_CARD_END, ({ req, params, input }) => endCard(app, who(req.headers), idOf(params), input.signature));
   serve(call.OVERVIEW_READ, async ({ req }) => {
     const me = who(req.headers);
     return overviewOf(app, me.id, (await app.people.me(me)).wallet);
