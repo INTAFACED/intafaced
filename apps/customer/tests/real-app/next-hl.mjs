@@ -15,6 +15,13 @@ import { signedOnVenue, venueNow } from './venue-door.mjs';
 /** TEST: what a trade is worth in USDC. Its half is still above the exchange's smallest order (10). */
 const HALF_WORTH = '13';
 const SCALE = toUnits('1');
+/**
+ * TEST: what the wallet keeps beside its trades, and what trading needs for one day. Every withdrawal takes dollars out of trading, and what stays of it
+ * on the way lies with the coins. Four days ran red because trading was short while the same wallet held enough there.
+ */
+const COINS_KEEP = toUnits('20');
+const TRADING_NEEDS = toUnits('40');
+const WORTH_A_MOVE = toUnits('1');
 const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20, mergesSameId: false };
 
 /** `open` calls hyperliquidForThisFile with the file's own name, which the daily run reads in the file itself. */
@@ -62,6 +69,7 @@ export function nextOnHyperliquid(name, open) {
     });
     if (!exchange.live) return;
     await endPermissions(privateKeyToAccount(venue.key));
+    await purse(privateKeyToAccount(venue.key));
     const page = await browser.newPage();
     try {
       await deskOnceRead(page);
@@ -69,6 +77,28 @@ export function nextOnHyperliquid(name, open) {
       await page.close();
     }
   });
+
+  /** Live: what lies idle with the coins goes back to trading, and a wallet that can't pay for the day says so before any walk needs it. */
+  async function purse(key) {
+    const owner = key.address.toLowerCase();
+    const spare = toUnits((await exchange.coins(owner, 'PURR')).dollars) - COINS_KEEP;
+    if (spare >= WORTH_A_MOVE)
+      await signedOnVenue(await venueNow(), key, {
+        kind: 'spot_perps_transfer',
+        direction: 'spot_to_perps',
+        asset: 'USDC',
+        amount: fromUnits(spare - (spare % (SCALE / 100n))),
+        moveKey: `test-purse:${Date.now()}`,
+      });
+    const trading = async () => toUnits((await exchange.account(owner)).equity);
+    await expect
+      .poll(async () => (await trading()) >= TRADING_NEEDS, {
+        timeout: 30_000,
+        message: `the TEST wallet ${owner} holds ${fromUnits(TRADING_NEEDS)} test USDC for trading. Else send it some: hl-testnet-send.yml`,
+      })
+      .toBe(true);
+    console.log(`TEST wallet ${owner}: ${fromUnits(await trading())} test USDC for trading. One day costs about 10.`);
+  }
 
   /** Nothing of an earlier run is left: a run that was cut off can leave an order or a position on the funded wallet. */
   async function clear(key) {

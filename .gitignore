@@ -53,6 +53,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
+# the commit an image was built from (Dockerfile)
+.built-from
+
 # infra volumes
 .docker-data/
 

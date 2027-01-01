@@ -18,6 +18,11 @@ const DEC_RE = /^([+-])?(\d+)(?:\.(\d+))?$/;
 export const NO_STOP_FALLBACK_MOVE = '0.1';
 const FALLBACK_MOVE_SCALED = 10n ** BigInt(SCALE_DIGITS - 1); // 0.1 * 10^18
 
+/** How far from liquidation a trade is called near: under 10%, and told again under 5% and under 2%. */
+export const NEAR_LIQUIDATION = ['0.1', '0.05', '0.02'] as const;
+/** Only from so far away does it begin anew, so a price that hovers at a step tells it once. */
+export const NEAR_LIQUIDATION_AGAIN = '0.15';
+
 export interface NoStopGateInput {
   readonly side: 'long' | 'short';
   /** Current mark price as an exact decimal string, or null when unread. */
