@@ -239,7 +239,8 @@ export async function iphone({ say }) {
         }
         const box = await hand('GET', `/element/${Object.values(list)[0]}/rect`);
         const x = box.x + box.width / 2;
-        const foot = Math.min(box.y + box.height, height) - 90;
+        // Further down lies Safari's bar: a finger that starts there opens its tabs.
+        const foot = Math.min(box.y + box.height, height - 110) - 80;
         await touch([move(x, foot), { type: 'pointerDown' }, move(x, box.y + 40, 250), { type: 'pointerUp' }]);
         await wait(500);
       }
