@@ -1,9 +1,9 @@
-const b = globalThis.B; const p = b.page; const red = (s) => s.replaceAll(b.who.email, '[mail]').replaceAll(b.who.password, '[pw]');
-await p.reload(); await p.waitForTimeout(9000);
-const lines = async () => red(await p.locator('body').innerText()).split('\n').filter(Boolean);
-const before = new Set(await lines());
-const btn = p.getByRole('button', { name: /^Unfreeze account Trading/ }).first();
-await btn.click(); await p.waitForTimeout(6000);
-await b.snap('b-unfreeze3');
-const after = await lines();
-return { added: after.filter(x=>!before.has(x)).slice(0,30), dialogs: (await p.locator('[role=dialog],[role=alertdialog],dialog[open]').allInnerTexts()).map(red).map(s=>s.slice(0,500)), disabled: await btn.isDisabled().catch(()=>null), html: red(await btn.evaluate(e=>e.outerHTML)).slice(0,300) };
+const c = await kit.another(); globalThis.C = c;
+await c.out(300);
+await c.page.setViewportSize({ width: 390, height: 844 });
+await c.page.goto('https://app.local-test.invalid/money'); await c.page.waitForTimeout(12000);
+const f = c.page.getByRole('button', { name: 'Let others find me' }).first();
+if (await f.count()) { await f.evaluate(e => e.click()); await c.page.waitForTimeout(5000); }
+const txt = await c.page.locator('body').innerText();
+await c.snap('c-phone-money');
+return { name: (txt.match(/trader_[0-9a-f]+/)||[])[0], head: txt.slice(0,300) };
