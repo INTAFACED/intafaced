@@ -3,6 +3,8 @@ import { fills, overviews } from '@intafaced/savings-contract/examples';
 import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@intafaced/savings-pool';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
+import type { RoomDeps } from '../index';
+import { createSavings } from './index';
 import { wrongPlan, wrongStop } from './may-sign';
 import { asksSavings, since, type SavingsDeps } from './reading';
 
@@ -152,6 +154,8 @@ describe('money that comes back for a payment', () => {
     expect(come({ ...overviews.on, savings: { ...saved, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
     expect(come({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
     expect(come(null)).toBeNull();
+    // Catches: $800 to pay with that would come out to the wallet they had before.
+    expect(come(overviews.elsewhere)).toBe('0');
     // Catches: a figure that still counts on savings which stopped answering, and one that jumps because a single look got lost.
     const failure = { ok: false, reason: 'unreachable', message: '' } as const,
       since = (ms: number) => ({ data: overviews.on, failure, at: Date.now() - ms });
@@ -261,4 +265,36 @@ describe('money that comes back for a payment', () => {
     expect(both('0', before)).toBe(500);
     expect(both('900', before)).toBe(900);
   });
+});
+
+// Catches: savings at the wallet they had before that are never ended for good, because the open wallet was asked for the signature of the other.
+it('asks the wallet that savings lie at to end them, and no other', async () => {
+  const before = overviews.elsewhere.elsewhere,
+    dollars = { chainId: 84532, token: TOKEN };
+  const off = async (person: string) => {
+    const signed: unknown[] = [],
+      handed: unknown[] = [];
+    const data = { toSign: [{ part: 'stop', typedData: stopTypedData(AT, person as `0x${string}`, 3n) }] };
+    const savings = createSavings(
+      partial<RoomDeps>({
+        api: () =>
+          partial<ApiClient>({
+            scopedRest: async <T>(_: string, path: string, __: unknown, { body }: { body?: unknown } = {}) => {
+              const overview = { ...overviews.elsewhere, dollars };
+              if (path === '/v1/off/sign') handed.push(body);
+              return { ok: true, data: path === '/v1/off' ? { ...data, overview } : overview } as ApiResult<T>;
+            },
+          }),
+        userId: { read: () => 'me', watch: () => () => undefined },
+        address: { read: () => ME, watch: () => () => undefined },
+        alone: async (_, work) => ({ done: await work() }),
+        sign: async (_, __, by) => (signed.push(by), { status: 'signed', signature: '0x5' }),
+        read: () => ({ read: () => ({ data: null, failure: null, at: 0 }), watch: () => () => undefined }),
+        again: () => undefined,
+      }),
+    );
+    return { said: await savings.off(), signed, handed };
+  };
+  expect(await off(before)).toEqual({ said: null, signed: [before], handed: [{ signature: '0x5' }] });
+  expect(await off(ME)).toMatchObject({ said: { refused: 'next.savings_differ' }, signed: [], handed: [] });
 });

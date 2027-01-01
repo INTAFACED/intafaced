@@ -26,13 +26,15 @@ export function createSavings(deps: RoomDeps): SavingsPart {
     return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
   }
   const OTHER = no('next.other_account', 'Another account or wallet is open now. Nothing was signed.');
-  async function signAll(all: readonly ToSign[], mine: () => boolean): Promise<Signed[] | Refused> {
+  /** `by`: another wallet of theirs than the open one. */
+  async function signAll(all: readonly ToSign[], mine: () => boolean, by?: string): Promise<Signed[] | Refused> {
     const done: Signed[] = [];
     for (const { part, typedData } of all) {
       if (!mine()) return OTHER;
       const answer = await sign(
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
+        by,
       );
       if (answer.status === 'rejected') return no('next.wallet_rejected', 'You declined in your wallet. Nothing changed.');
       if (answer.status !== 'signed')
@@ -72,9 +74,11 @@ export function createSavings(deps: RoomDeps): SavingsPart {
         if (!answer.ok) return refusalOf(answer);
         const { toSign, overview } = answer.data;
         if (toSign.length === 0) return null;
-        const wrong = await wrongStop(toSign, { person, dollars: overview.dollars });
+        // Savings that lie at the wallet they had before are ended by that one, whichever is open here.
+        const by = overview.elsewhere,
+          wrong = await wrongStop(toSign, { person: by ?? person, dollars: overview.dollars });
         if (wrong) return no('next.savings_differ', `Your savings are off. ${wrong}`);
-        const signed = await signAll(toSign, mine);
+        const signed = await signAll(toSign, mine, by);
         const [stop] = 'refused' in signed ? [] : signed;
         // It is off all the same. Signed, it is off even if somebody took over our service.
         if (!stop) return null;
