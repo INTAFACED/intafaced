@@ -1,11 +1,8 @@
 const r = [];
-const ph = t.page; r.push(ph.viewportSize());
-await ph.reload(); await ph.waitForTimeout(9000);
-await t.go('/lab'); await ph.waitForTimeout(9000);
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+const ph = (await open('phone')).page; r.push(ph.viewportSize(), ph.url().replace(/[?#].*/,''));
 const x = await ph.locator('body').innerText();
-r.push(/Trading by itself|Stop everything|couldn.t be read|can.t be checked/i.test(x), x.slice(0,250));
-await t.snap('lab-unread');
-await t.ask('stop everything').catch(async e=>r.push(e.message.slice(0,100))); await ph.waitForTimeout(2000);
-r.push((await kit.pressable(ph)).slice(0,300));
-await t.snap('lab-unread-ask');
+r.push(x.match(/.*(Trading by itself|Stop everything|couldn.t be read|can.t be checked|traded by itself).*/gi), x.slice(0,300));
+await ph.getByRole('button', { name: /Home/ }).first().click().catch(()=>{});
+await ph.waitForTimeout(1500);
 return r;
