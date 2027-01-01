@@ -1,0 +1,4 @@
+await t.ask('long 2000 SOL trail 2%');
+await t.draws(30);
+await t.snap('b1-search-trail');
+return await kit.squash(page.locator('body'))
