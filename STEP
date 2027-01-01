@@ -1,0 +1,35 @@
+const vis = (l) => l.filter({ visible: true }).first();
+const mk = (t) => { const p = t.page;
+const text = () => p.evaluate(() => document.body.innerText.replace(/0x[0-9a-fA-F]{8,}/g, '[address]').replace(/\n+/g, ' | '));
+const names = async () => (await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 40));
+const seen = []; p.on('response', async (r) => { const u = new URL(r.url()); if (/people-pay|embedded|money/.test(u.pathname) && r.request().method() === 'POST') seen.push(`${r.status()} ${u.pathname.replace(/[0-9a-f-]{36}/g, '<id>')}`); });
+const send = async (amount, shot) => {
+  await t.go('/money'); await kit.wait(2000);
+  const byName = p.getByRole('button', { name: 'Pay by name', exact: true }).filter({ visible: true });
+  if (!(await byName.count())) { await vis(p.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(2500); }
+  if (!(await byName.count())) { await vis(p.getByRole('button', { name: 'To an address', exact: true })).click(); await kit.wait(1500); }
+  const to = p.getByPlaceholder('0x…').filter({ visible: true }), tile = p.getByRole('button', { name: /^(\+ ?)?0x5e5e/i }).filter({ visible: true });
+  if (await to.count()) await to.first().fill('0x' + '5e'.repeat(20)); else if (await tile.count() && (await tile.first().getAttribute('aria-pressed')) !== 'true') await tile.first().click();
+  await kit.wait(500);
+  await vis(p.getByRole('button', { name: 'Your wallet', exact: true })).click(); await kit.wait(600);
+  await vis(p.locator('input[inputmode=decimal]')).fill(amount); await kit.wait(2500);
+  const review = p.getByRole('button', { name: /^review/i }).filter({ visible: true });
+  if (!(await review.count()) || !(await review.first().isEnabled())) { print(amount, 'NO REVIEW', (await names()).slice(-10).join(' | '), (await text()).slice(-900)); await t.snap(shot); return false; }
+  await review.first().click(); await kit.wait(4000); await t.snap(`${shot}-review`); print('REVIEW', (await text()).slice(-900));
+  for (const box of await p.getByRole('checkbox').filter({ visible: true }).all()) if (!(await box.isChecked())) await box.click();
+  if (/last four/i.test(await text())) await p.getByRole('textbox').filter({ visible: true }).last().fill('5e5e');
+  await kit.wait(700);
+  const h = vis(p.getByRole('button', { name: /hold/i }));
+  if (!(await h.count())) { print(amount, 'NO HOLD', (await names()).slice(-10).join(' | ')); return false; }
+  const box = await h.boundingBox();
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await kit.wait(2800); await p.mouse.up();
+  return true;
+};
+return { p, text, names, seen, send }; };
+await t.out(700);
+const { p, text, seen, send } = mk(t);
+if (await send('60', 'm-60')) { await kit.wait(9000); await t.snap('m-60-after'); print('AFTER', (await text()).slice(-700)); }
+print(seen.join('; '));
+await t.go('/money'); await kit.wait(2500); print('MOVED', (await text()).split('What moved lately')[1]?.slice(0, 500)); await t.snap('m-money');
+await t.go('/'); await vis(p.getByText('Everything you can do')).click(); await kit.wait(1500); await vis(p.getByText('What can leave')).click(); await kit.wait(3000);
+print('LIMITS', (await text()).replace(/^.*?What can leave/, 'What can leave').slice(0, 500)); await t.snap('m-limits');
