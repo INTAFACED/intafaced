@@ -1,0 +1,17 @@
+const lt=t, ph=await home('phone');
+await lt.long('BTC', 500, { stop: 58000 });
+await lt.long('SOL', 1000, { stop: 140 });
+await kit.price('SOL', 165);
+print(await lt.close('SOL'));
+await ph.page.goto(kit.PUBLIC+'/money'); await kit.settlePage(ph.page);
+print('MONEY', (await ph.page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,1500));
+await ph.page.goto(kit.PUBLIC+'/money/activity'); await kit.settlePage(ph.page);
+await ph.page.getByText('SOL sold').last().tap();
+await ph.page.getByText('View trade history').last().tap();
+await kit.wait(4000);
+print('DEAL', await kit.pressable(ph.page));
+print((await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,1200));
+await ph.snap('deal');
+await ph.page.goto(kit.PUBLIC+'/home'); await kit.settlePage(ph.page);
+print('ASK', await ph.ask('pay myself'));
+print(await kit.pressable(ph.page));
