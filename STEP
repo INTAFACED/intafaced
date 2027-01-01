@@ -1,0 +1,23 @@
+const s = await open('laptop');
+await s.page.setViewportSize({ width: 1710, height: 980 });
+for (const lang of ['en', 'es']) {
+  await s.page.evaluate((l) => localStorage.setItem('if.speech', l), lang);
+  for (const words of ['what protects my money', 'What protects my money?'])
+    for (const what of ['row', 'button']) {
+      await s.page.goto('/home');
+      await s.page.waitForTimeout(1000);
+      await s.ask(words);
+      await s.page.waitForTimeout(800);
+      const box = s.page.locator('.found').filter({ visible: true }).last();
+      const one = what === 'row' ? box.getByRole('option').first() : box.getByRole('button', { name: /^(Open|Abierta|Abrir)/ }).last();
+      const tab = s.page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null);
+      const name = (await one.innerText()).replace(/\s+/g, ' ');
+      await one.click({ timeout: 5000 });
+      const got = await tab;
+      if (got) await got.waitForLoadState('domcontentloaded').catch(() => {});
+      const to = got ? new URL(got.url()).pathname : 'nothing opened';
+      await got?.close();
+      print(`${lang} laptop | ${words} | click ${what} "${name}" -> ${to}`);
+      if (to !== '/security') throw new Error('not opened');
+    }
+}
