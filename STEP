@@ -1,3 +1,4 @@
-await page.goto(new URL('/markets', page.url()).href); await page.waitForTimeout(3000);
-print(page.url(), (await page.locator('body').innerText()).slice(0,800));
-await t.snap('markets');
+await page.goto(`${new URL(page.url()).origin}/coin/BTC`); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(-1500));
+print(await page.getByRole('button').allInnerTexts());
+await t.snap('coin');
