@@ -14,6 +14,5 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-print(page.url(), await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].map(d=>d.className+' '+d.open+' '+d.innerText.slice(0,80))));
-await page.getByRole('button',{name:'Skip'}).filter({visible:true}).first().click({timeout:3000}).catch(e=>print(String(e).slice(0,600)));
-await page.waitForTimeout(1500); print(await btns(6)); await t.snap('c0');
+await run(()=>press('Desk settings'),()=>btns(50)); await t.snap('c1');
+await run(()=>at('/home',10),()=>press('View a public account'),()=>btns(10)); await page.waitForTimeout(6000); await run(()=>diff(1500),()=>btns(10)); await t.snap('c2');
