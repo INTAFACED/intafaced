@@ -51,6 +51,10 @@ export default {
               'A [limit order](order-types) that waits for its price has a lower rate than one that fills at once.',
             ],
             ['It holds two parts:', 'the exchange’s fee and ours. The app shows them as one figure.'],
+            [
+              'A referral lowers the exchange’s part.',
+              'Once you have money to trade with, Money asks whether we may be named as yours. Your wallet signs the yes, and it can’t be changed later.',
+            ],
           ],
         },
       ],

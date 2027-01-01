@@ -45,6 +45,7 @@ import {
   venueLeverageSchema,
   venueOpeningRoomSchema,
   venueFeeTierSchema,
+  venueReferralSchema,
   venuePreviewSchema,
   type VenueOutcome,
   type VenueWithdrawalAsset,
@@ -631,7 +632,7 @@ export function venueApi(api: ApiClient) {
     },
     builderFeeApproval: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/builder-fee-approval', asOf(decimalSchema), { owner, venueId }, signal),
-    referral: (owner: string, signal?: AbortSignal) => read('/referral', asOf(venueReferralSchema), { owner }, signal),
+    referral: (owner: string, signal?: AbortSignal) => ownRead('referral', '/referral', asOf(venueReferralSchema), { owner }, signal),
     feeTier: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('feeTier', '/fee-tier', venueFeeTierSchema, { owner, venueId }, signal),
     ordersByClientIdOn: (venueId: string, owner: string, clientOrderId: string, signal?: AbortSignal) =>
