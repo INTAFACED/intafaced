@@ -1,8 +1,3 @@
-const { execFileSync: x } = await import('node:child_process'); const fs = await import('node:fs');
-const sh = (c) => { try { return x('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1<<28, stdio: ['ignore','pipe','pipe'] }).trim(); } catch (e) { return 'ERR ' + (e.stderr||e.message).slice(0,500); } };
-print(sh('git fetch -q --depth=1 https://github.com/INTAFACED/intafaced.git chaos/bombadil && D=$RUNNER_TEMP/src-$(date +%s) && mkdir -p $D && git archive FETCH_HEAD tooling/bombadil | tar -x -C $D && ln -sfn $D $RUNNER_TEMP/src && echo $D'));
-const src = sh('readlink $RUNNER_TEMP/src');
-const { play } = await import(src + '/tooling/bombadil/play.mjs'); const { story } = await import(src + '/tooling/bombadil/tested.mjs');
-const seen = (r) => fs.readFileSync(r.out + '.jsonl','utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((s) => s.metadata);
-const pics = (r, all) => { for (const n of all) sh(`mkdir -p ${r.out}-p && ${r.bin} trace ${r.out} --state ${n} --screenshots ${r.out}-p --json > /dev/null && cp ${r.out}-p/${n}.jpeg ${kit.here.out}/seen-${n}.jpeg`); };
-try { const r = await play({ kit, minutes: 0.15, mood: 'fair' }); print(r.states, r.tested, r.broken, r.orders); } catch (e) { print('ERR', e.message); }
+const post = async (at, more) => { const r = await fetch(kit.here.exchange + at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(more) }); return [r.status, (await r.text()).slice(0, 1500)]; };
+const k = globalThis.__ready; const v = await (await fetch(kit.here.exchange + '/venue')).json(); const account = { venueId: v.venue.id, owner: k.owner, subAccount: null };
+print('positions', await post('/positions', { account })); const f = JSON.parse((await fetch(kit.here.exchange + '/fills', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account }) }).then((r) => r.text()))); print((f.value ?? []).filter((x) => x.symbol === 'ETH-PERP').slice(-12).map((x) => [x.side, x.amount, x.price, x.positionBefore, x.origin]));
