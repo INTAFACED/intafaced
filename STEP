@@ -1,3 +1,4 @@
-const urls = []; const f = async (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api')) { let has = ''; try { const x = await r.text(); has = x.includes('stop_loss') ? ' <stop_loss>' : ''; } catch {} urls.push((u.pathname + u.search).slice(0, 260) + has + (r.request().serviceWorker?.() ? ' sw' : '')); } };
-page.on('response', f); await page.reload(); await page.waitForTimeout(8000); page.off('response', f);
-print(urls.filter((x) => /order|stop_loss|stream|together/.test(x)).slice(0, 20));
+await page.unrouteAll({ behavior: 'ignoreErrors' });
+const got = []; const f = async (r) => { try { const x = await r.text(); if (x.includes('stop_loss')) { const i = x.indexOf('stop_loss'); got.push({ url: decodeURIComponent(r.url()).slice(0, 900), type: r.headers()['content-type'], head: x.slice(0, 60), around: x.slice(Math.max(0, i - 500), i + 60) }); } } catch {} };
+page.on('response', f); await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(9000); page.off('response', f);
+print(got.slice(0, 4)); await t.snap('normal-desk');
