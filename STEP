@@ -13,5 +13,15 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
+// signs up from the invitation, comes back to it and joins
 const nu = sololaptop, p = nu.page;
-await p.goto('https://app.local-test.invalid/join/26Dd4kaA4Cm_EOYP'); await nu.settle(); await p.waitForTimeout(1500); await nu.snap('invitation'); await left(p, 'laptop invitation'); print(await p.evaluate(() => document.body.innerText.slice(0, 1500))); print(await esnames(p));
+await p.getByRole('button', { name: 'Crea una cuenta para unirte' }).click(); await p.waitForTimeout(1500); await nu.snap('join-door'); print(await p.evaluate(() => [location.pathname, document.querySelector('main, .dr')?.innerText.slice(0, 400)]));
+const who = { email: `walk-es-${Date.now()}@local-test.invalid`, password: 'Walk-es-' + Date.now() + '-x!' };
+await p.getByLabel('Correo').first().fill(who.email); await p.getByRole('button', { name: 'Enviar código' }).click();
+const code = await nu.mailedCode(who.email, 'signup-code');
+await p.getByLabel('Código de 6 dígitos').first().fill(code); await p.getByLabel('Nombre legal completo').fill('TEST Walk Person');
+await p.getByLabel('Nacimiento · DDMMAAAA').fill('01051990');
+for (const list of ['Nacionalidad', 'País de residencia']) await p.getByLabel(list).selectOption('DE');
+await p.getByRole('radio', { name: 'No', exact: true }).check(); await p.getByLabel('Elige una contraseña').fill(who.password);
+await p.getByRole('button', { name: 'Crear cuenta' }).click(); await p.waitForURL((u) => !/^\/(login|register)/.test(u.pathname)); await p.waitForTimeout(4000);
+await nu.snap('join-back'); await left(p, 'back at the invitation'); print(await p.evaluate(() => [location.pathname, document.body.innerText.slice(0, 900)])); print(await esnames(p));
