@@ -1,7 +1,8 @@
 const { execSync } = await import('node:child_process');
 const q = (s) => execSync(`psql "${globalThis.db}" -x -c "${s}" 2>&1 || true`).toString();
 print(new Date().toISOString());
-print(q('select state, result, left(body::text, 900) from partner_desk.statements'));
-print(execSync(`grep -h '"level":[45]0' ${process.env.RUNNER_TEMP}/rooms/rooms/desks/service.log | tail -5`).toString());
-await t.page.waitForTimeout(2000);
+print(q('select state, result, left(body::text, 1500) from partner_desk.statements'));
+print(q('select * from partner_desk.accounts').slice(0,1500));
+await t.page.reload(); await t.page.waitForTimeout(4000);
 await t.snap('leader-6');
+print((await t.page.locator('body').innerText()).match(/Is it really paid\?[\s\S]{0,600}/)?.[0]);
