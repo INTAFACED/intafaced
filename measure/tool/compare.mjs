@@ -252,37 +252,31 @@ function makeMockFetch(record, metaRaw) {
 export function buildPracticeMarkets(metaRaw) {
   const markets = new Map();
   const marks = new Map();
-  const both = metaRaw.metaAndAssetCtxs[''];
-  if (Array.isArray(both)) {
-    const univ = both[0]?.universe || [];
-    const ctxs = both[1] || [];
-    const tables = new Map();
-    for (const [id, t] of both[0]?.marginTables || []) {
-      tables.set(
-        Number(id),
-        (t.marginTiers || []).map((mt) => ({ from: parseAmount(String(mt.lowerBound)), maxLeverage: Number(mt.maxLeverage) })),
-      );
-    }
-    univ.forEach((u, i) => {
+  // Every list, in the shape the app's exchange takes today. Nothing is swallowed: a market in an old shape once left all of them out, and no trade of
+  // a public account was held to anything.
+  for (const [list, both] of Object.entries(metaRaw.metaAndAssetCtxs)) {
+    const tables = new Map((both?.[0]?.marginTables ?? []).map(([id, t]) => [Number(id), t.marginTiers]));
+    (both?.[0]?.universe ?? []).forEach((u, i) => {
       if (u.isDelisted) return;
-      const coin = String(u.name);
-      const sym = symbolOf(coin);
-      const mtId = Number(u.marginTableId ?? u.maxLeverage ?? 1);
-      const steps = tables.get(mtId) ?? [{ from: 0n, maxLeverage: Number(u.maxLeverage ?? 1) }];
-      try {
-        markets.set(
-          sym,
-          practiceMarket({
-            coin,
-            sizeDecimals: Number(u.szDecimals),
-            steps,
-            ownMarginOnly: u.onlyIsolated === true,
-            takerRate: parseAmount('0.00045'),
-          }),
-        );
-        const mpx = ctxs[i]?.markPx;
-        if (typeof mpx === 'string') marks.set(sym, parseAmount(mpx));
-      } catch {}
+      const coin = String(u.name),
+        maxLeverage = Number(u.maxLeverage);
+      const marginTiers = (tables.get(Number(u.marginTableId)) ?? [{ lowerBound: '0', maxLeverage }]).map((one) => ({
+        from: String(one.lowerBound),
+        maxLeverage: Number(one.maxLeverage),
+      }));
+      markets.set(
+        symbolOf(coin),
+        practiceMarket({
+          coin,
+          dex: list || null,
+          szDecimals: Number(u.szDecimals),
+          maxLeverage,
+          onlyIsolated: u.onlyIsolated === true,
+          marginTiers,
+        }),
+      );
+      const mark = both[1]?.[i]?.markPx;
+      if (typeof mark === 'string') marks.set(symbolOf(coin), parseAmount(mark));
     });
   }
   return { markets, marks };
@@ -915,6 +909,46 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
           actual: fmtDec(found.there, 6),
         });
       }
+      // Each trade on the page of a public account, as the exchange prints it. Its dollars have six decimals.
+      for (const [, state] of record.ws.allDexsClearinghouseState?.clearinghouseStates ?? [])
+        for (const { position: p } of state.assetPositions) {
+          const shown = found.positions.find((one) => one.symbol === symbolOf(p.coin));
+          if (!shown) {
+            inc(counts, 'copyTradeNotThere');
+            continue;
+          }
+          const near = (name, app, said) => {
+            inc(counts, 'comparisons');
+            if (absB(app - said) > UNIT / 500000n) {
+              problem(name);
+              fs.appendFileSync(
+                path.join(SCRATCH, 'today-copy.jsonl'),
+                JSON.stringify({
+                  file: record.__file,
+                  k: name,
+                  coin: p.coin,
+                  mode: oracle.mode,
+                  kind: p.leverage.type,
+                  app: fmtDec(app),
+                  said: fmtDec(said),
+                  value: p.positionValue,
+                  size: p.szi,
+                }) + '\n',
+              );
+            }
+          };
+          inc(counts, 'copyTrades');
+          near('copyEntry', shown.entry, parseAmount(String(p.entryPx)));
+          near('copySize', shown.size, absB(parseAmount(p.szi)));
+          near('copyValue', shown.value, parseAmount(p.positionValue));
+          near('copyResult', shown.result, parseAmount(p.unrealizedPnl));
+          near(
+            'copyMargin',
+            shown.margin,
+            parseAmount(p.marginUsed) - (p.leverage.type === 'isolated' ? parseAmount(p.unrealizedPnl) : 0n),
+          );
+          near('copyEnd', shown.liquidation ?? 0n, parseAmount(String(p.liquidationPx ?? 0)));
+        }
       // Check for NEGATIVE isolated position margin (which corrupts bookFill partial close!)
       for (const [sym, pos] of tx.state.positions) {
         const setting = tx.state.settings.get(sym);
@@ -2460,14 +2494,19 @@ async function fitsItsMinute(flag) {
   const marks = new Map(metaRaw.spotMetaAndAssetCtxs[1].map((one) => [one.coin, dec(one.markPx)]));
   let low = dec(flag.actual),
     high = low;
-  const moves = async (coin, much, was) => {
+  // What nobody traded in those minutes: the exchange still moves its price, and lists no trade that would tell.
+  const quiet = [];
+  const moves = async (coin, much, was, digits = 0) => {
     const answer = await fetch('https://api.hyperliquid.xyz/info', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ type: 'candleSnapshot', req: { coin, interval: '1m', startTime: from, endTime: to } }),
     });
     const rows = answer.ok ? await answer.json() : [];
-    if (!rows.length) return;
+    if (!rows.length) {
+      if (answer.ok && digits) quiet.push({ much, was, step: UNIT / 10n ** BigInt(digits) });
+      return;
+    }
     const [least, most] = [
       rows.map((x) => dec(x.l)).reduce((x, y) => (x < y ? x : y)),
       rows.map((x) => dec(x.h)).reduce((x, y) => (x > y ? x : y)),
@@ -2488,7 +2527,7 @@ async function fitsItsMinute(flag) {
     const pair = metaRaw.spotMeta.universe.find((one) => one.tokens[0] === token && one.tokens[1] === 0)?.name,
       was = marks.get(pair);
     if (!was || much === 0n || (absB(much) * was) / UNIT < UNIT) continue;
-    await moves(pair, much, was);
+    await moves(pair, much, was, 8 - metaRaw.spotMeta.tokens.find((one) => one.index === token).szDecimals);
   }
   // An open trade moves it too: 17.24 BTC short, and $17 on the price are $293.
   for (const [, state] of record.ws.allDexsClearinghouseState.clearinghouseStates)
@@ -2497,7 +2536,16 @@ async function fitsItsMinute(flag) {
       if (size !== 0n && dec(p.positionValue) >= UNIT) await moves(p.coin, size, (dec(p.positionValue) * UNIT) / absB(size));
     }
   const said = dec(flag.expected);
-  return said >= low - 2n * UNIT && said <= high + 2n * UNIT;
+  if (said >= low - 2n * UNIT && said <= high + 2n * UNIT) return true;
+  // One such coin and nothing else that moved: what the exchange wrote down has to be a whole step of that coin's price, to the cent, and within a
+  // twentieth of the price before. Only where one step is worth a hundred dollars or more, so that no other amount lands on a step by chance.
+  const [one] = quiet;
+  if (quiet.length !== 1 || low !== high || one.much <= 0n || (one.much * one.step) / UNIT < 100n * UNIT) return false;
+  const { much, was, step } = one,
+    off = ((said - low) * UNIT) / much,
+    price = was + off,
+    whole = ((price + step / 2n) / step) * step;
+  return absB(off) * 20n < was && absB(((whole - price) * much) / UNIT) <= UNIT / 100n;
 }
 async function again() {
   const rows = fs
