@@ -1,5 +1,5 @@
-for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(150);}
-// breakout by button: SOL from the watchlist, Stop Entry
-await page.getByRole('button',{name:/^SOL 5/}).first().click(); await kit.wait(1500);
-await page.getByText('Stop Entry',{exact:true}).first().click(); await kit.wait(600); print(await t.snap('16-sol-stopentry')); print(String(await kit.pressable(page)).match(/textbox "[^"]*"/g));
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Order \| (Cross|Isolated).{0,700}/)?.[0]);
+const q=async(s)=>{for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(120);} await page.keyboard.press('Control+k');await kit.wait(400);await page.keyboard.type(s,{delay:12});await kit.wait(1000);};
+for(const s of ['long sol $1500 stop entry 60.5 stop 59.3','buy sol $1500 stop entry at 60.5 stop 59.3','long sol $1500 above 60.5 stop 59.3']){await q(s);print(s,'=>',(await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,330));}
+print(await t.snap('16-sol-sentence'));
+for(const [c,s] of [['hype','long hype risk $50 stop 3% target 2r'],['zec','short zec risk $50 stop 3%']]){await q(s);await page.keyboard.press('Enter');await kit.wait(1500);const b=page.getByRole('button',{name:/^Confirm/});if(await b.count()){const t0=Date.now();await b.last().click();await page.getByText(/Order filled|Order placed/).first().waitFor({timeout:8000}).catch(()=>print('none'));print(c,'ms',Date.now()-t0);}else print('no confirm '+c, await t.snap('17-'+c));}
+print(kit.bookLine(await kit.venueBook(user)));
