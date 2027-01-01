@@ -1,5 +1,3 @@
-const p = await home('phone'); await p.go('/money'); await p.page.waitForTimeout(6000);
-await p.page.getByRole('button', { name: /0x0000…dead received \$133\.50|dead.*133\.50/ }).first().click(); await p.page.waitForTimeout(5000); await p.snap('h1-record-phone');
-print((await p.page.locator('body').innerText()).split('\n').filter(l=>/paid|fee/i.test(l)).join(' | ').slice(0,400));
-await p.page.keyboard.press('Escape');
-print(await t.close('ETH', { half: true }));
+await t.go('/money'); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^BitcoinBTC .* Buy$/ }).first().click(); await page.waitForTimeout(6000); await t.snap('i1-buycoin');
+print((await kit.pressable(page)).split('tab "Activity", ')[1]?.slice(0,300)); print((await kit.pressable(page)).slice(-600));
