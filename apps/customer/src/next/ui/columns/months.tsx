@@ -53,7 +53,7 @@ export function MonthLines({ s, low = false }: { s: Statement; low?: boolean }):
   return (
     <>
       <dl className="month-lines">
-        <div className="ends">
+        <div className="month-end">
           <dt>
             Opening balance
             <small>{everywhere(s.from)}</small>
@@ -67,7 +67,7 @@ export function MonthLines({ s, low = false }: { s: Statement; low?: boolean }):
             <dd>{isZero(x.v) ? '–' : cash(x.v, true)}</dd>
           </div>
         ))}
-        <div className="ends">
+        <div className="month-end">
           <dt>
             {s.running ? 'You have now' : 'It ended with'}
             {s.running ? null : <small>{everywhere(s.to)}</small>}

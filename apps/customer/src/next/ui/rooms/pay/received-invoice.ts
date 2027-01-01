@@ -84,6 +84,8 @@ export function dueDay(day: string) {
   return date.getTime();
 }
 
+/** An invoice without a day can be paid now. Only one that waits for its day needs one. */
+export const DAY_LIKE = 'Use a due date like 2027-01-15.';
 export function inspect(fields: InvoiceFields, home: BankHome, withoutReference = false) {
   const name = nameOf(fields.name),
     account = clean(fields.account),
@@ -97,7 +99,11 @@ export function inspect(fields: InvoiceFields, home: BankHome, withoutReference 
   const prior = home.payees.find((p) => p.id === previous?.payee);
   const reference = withoutReference ? '' : fields.reference.trim().toUpperCase();
   const existing = home.orders.find(
-    (o) => o.stage !== 'cancelled' && o.reference === reference && home.payees.some((p) => p.id === o.payee && nameOf(p.name) === name),
+    (o) =>
+      o.stage !== 'cancelled' &&
+      !(o.fromWallet && o.stage === 'returned') &&
+      o.reference === reference &&
+      home.payees.some((p) => p.id === o.payee && nameOf(p.name) === name),
   );
   const due = dueDay(fields.due);
   const problem = !home.invoices
@@ -108,17 +114,22 @@ export function inspect(fields: InvoiceFields, home: BankHome, withoutReference 
         ? 'This name and account don’t match one bank record.'
         : !price || price.currency !== destination.currency
           ? 'Check the total and currency. This account takes ' + destination.currency + '.'
-          : !due
-            ? 'Use a due date like 2027-01-15.'
+          : !due && fields.due.trim()
+            ? DAY_LIKE
             : !withoutReference && !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(reference)
               ? 'Check the invoice reference. Use up to 48 letters, digits, dots, slashes, underscores or dashes.'
               : null;
   return { destination, price, previous, prior, existing, reference, due, invoiceDueDay: fields.due, problem };
 }
 
-export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, reading: ReturnType<typeof inspect>) {
+type Reading = ReturnType<typeof inspect>;
+/** `D`: whoever sets a bill aside has its day, and only one that is paid now can be without. */
+export async function checkInvoice<D extends number | null>(
+  bank: Pick<BankPart, 'save' | 'quote'>,
+  reading: Omit<Reading, 'due'> & { readonly due: D },
+) {
   const { destination, price, previous, reference, problem, due, existing } = reading;
-  if (problem || existing || !destination || !price || !due) throw new Error('Check the invoice details again.');
+  if (problem || existing || !destination || !price) throw new Error('Check the invoice details again.');
   const { name, account, country, bank: code } = destination;
   const saved = await bank.save({ id: crypto.randomUUID(), name, account, country, bank: code });
   if (saved.match !== 'exact' || !saved.id) throw new Error('The bank couldn’t verify that name and account.');
@@ -132,7 +143,9 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
     source: 'new',
     cadence: 'once',
     times: '1',
-    ...(reference ? { reference, invoiceDueDay: reading.invoiceDueDay, previousInvoice: previous?.plan ?? 'first' } : {}),
+    ...(reference
+      ? { reference, ...(due ? { invoiceDueDay: reading.invoiceDueDay } : {}), previousInvoice: previous?.plan ?? 'first' }
+      : {}),
   };
   return { terms, preview, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
 }
@@ -155,7 +168,7 @@ export function recentPayment(orders: readonly BankOrder[], plan: Pick<BankPlan,
 const DAY_MS = 86_400_000;
 /** The room for it, as the bank counts: what goes within a day shares it with all else that leaves, a later one counts with the bills. */
 export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkInvoice>>, 'preview' | 'due'>, when: 'now' | 'due') {
-  const soon = when === 'now' || due <= Number(preview.atMs) + DAY_MS;
+  const soon = when === 'now' || due === null || due <= Number(preview.atMs) + DAY_MS;
   return { soon, left: soon ? preview.nowLeft : preview.dayLeft };
 }
 
@@ -180,9 +193,19 @@ const LEFT: Partial<Record<BankOrder['stage'], string>> = {
   returned: 'Returned by the bank.',
   cancelled: 'Cancelled.',
 };
+/** One that goes from their own wallet: its dollars wait in the payment contract, and Spending never has them. */
+const FROM_WALLET: Partial<Record<BankOrder['stage'], string>> = {
+  waiting: 'It hasn’t left your wallet yet. After about 10 minutes it ends by itself.',
+  on_way: 'The bank has paid it. This is being written down.',
+  arrived: 'Arrived in their account.',
+  cancelling: 'Not paid. The money is on its way back to your wallet.',
+  cancelled: 'Not paid. Nothing left your wallet.',
+  returned: 'Not paid. The money is back in your wallet.',
+};
 export const receiptLine = (o: BankOrder, frozen = false): string =>
-  billSays(o, Date.now(), frozen) ??
-  (o.expired ? 'It didn’t go out in time. What was set aside is back in Spending.' : (LEFT[o.stage] ?? 'Checking with the bank.'));
+  (o.fromWallet && (FROM_WALLET[o.stage] ?? 'Set aside for them. We’re waiting to hear that it arrived. Don’t pay it a second time.')) ||
+  (billSays(o, Date.now(), frozen) ??
+    (o.expired ? 'It didn’t go out in time. What was set aside is back in Spending.' : (LEFT[o.stage] ?? 'Checking with the bank.')));
 
 /** Whether a monthly bill goes on after this one. Null: it was for one time. */
 export function monthsAfter(order: BankOrder, orders: readonly BankOrder[]): string | null {

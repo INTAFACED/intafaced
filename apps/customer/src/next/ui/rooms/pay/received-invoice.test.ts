@@ -138,3 +138,24 @@ it('says the day printed on the bill beside when its money went and came', () =>
   expect(datesOf({ leftMs: at, arrivedMs: at })).toMatch(/^Sent 12 Jan 2099, .* · arrived 12 Jan 2099/);
   expect(datesOf({})).toBeNull();
 });
+
+// Catches: a bill from the wallet that reads as paid, or as back, before it is.
+it('says how far a bill from the wallet is', () => {
+  const says = (stage: BankHome['orders'][number]['stage']) =>
+    receiptLine({
+      ...{ id: 'o', plan: 'o', payee: 'old', number: '1', minor: '1', debit: '1', fee: '0', currency: 'GBP', cadence: 'once', times: '1' },
+      ...{ dueMs: String(Date.now() - 90_000_000), stage, fromWallet: true },
+    });
+  expect(says('arrived')).toBe('Arrived in their account.');
+  for (const stage of ['waiting', 'submitting', 'review', 'on_way', 'cancelling', 'cancelled', 'returned'] as const)
+    expect(says(stage)).not.toMatch(/Arrived|Spending/);
+  expect(says('cancelling')).toContain('on its way back to your wallet');
+  expect(says('returned')).toContain('back in your wallet');
+  expect(says('cancelled')).toContain('Nothing left your wallet');
+});
+
+it('still asks for a day that it can’t read', () => {
+  expect(inspect({ ...fields, due: '' }, home)).toMatchObject({ problem: null, due: null });
+  for (const due of ['15/01/2027', '2027-02-30', 'soon'])
+    expect(inspect({ ...fields, due }, home).problem).toContain('Use a due date like');
+});

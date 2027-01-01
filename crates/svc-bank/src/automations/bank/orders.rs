@@ -1,6 +1,7 @@
 //! The plan lock serializes cancellation with dispatch. A separate partner
 //! journal survives a crash between a money move and saving its receipt.
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavailable, with};
+mod bill;
 mod wallet;
 use crate::automations::dated::{self, Decision};
 use crate::{
@@ -39,7 +40,7 @@ fn select() -> String {
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
         CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL,
-        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,s.offer
+        g.cents,g.cost>0,g.back_ms,g.arrived_ms,g.refused_ms IS NOT NULL,o.wallet,COALESCE(s.offer,o.offer)
      FROM bank.bank_orders o LEFT JOIN bank.dated_bills b ON b.id=o.bill JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id LEFT JOIN bank.new_guests g ON g.plan=p.id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -359,7 +360,9 @@ impl Order {
             if changed != 1 {
                 return Err(unavailable());
             }
-            if stage == "cancelled" && self.reference.is_some() {
+            // One that came back to their wallet can be paid again under its number.
+            let is_free = stage == "cancelled" || (self.wallet && stage == "returned");
+            if is_free && self.reference.is_some() {
                 tx.execute("UPDATE bank.received_invoices SET cancelled=true WHERE plan=$1::text::uuid AND user_id=$2",&[&self.plan,&self.user]).map_err(|e|pg(&e))?;
             }
             if self.wallet {
@@ -713,6 +716,8 @@ impl Order {
         }
         if self.code.is_some() {
             bank.note_head(d, &self.plan, answer)?;
+        } else if self.wallet {
+            self.note_head(d, answer)?;
         }
         // A restored book can be missing an already accepted transfer. A
         // counter can grow back to the same height, so claim the reference
@@ -736,18 +741,19 @@ impl Order {
         }
         said
     }
-    /// How many payments the partner had then, and its own day. Nothing of a payment that isn't at a till, or hasn't gone yet.
+    /// How many payments the partner had then, and its own day. Nothing of a bill from Spending, or of a payment that hasn't gone yet.
     fn before_it_went(&self, d: &Deps<'_>) -> Result<(Option<i64>, Option<String>), Refusal> {
-        if self.code.is_none() {
-            return Ok((None, None));
-        }
+        let from = match (&self.code, self.wallet) {
+            (Some(_), _) => {
+                "SELECT head,sent_day FROM bank.shop_payments WHERE plan=$1::text::uuid"
+            }
+            (None, true) => "SELECT head,sent_day FROM bank.bank_orders WHERE plan=$1::text::uuid",
+            (None, false) => return Ok((None, None)),
+        };
         with(d.store(), |c| {
-            c.query_opt(
-                "SELECT head,sent_day FROM bank.shop_payments WHERE plan=$1::text::uuid",
-                &[&self.plan],
-            )
-            .map(|row| row.map_or((None, None), |r| (r.get(0), r.get(1))))
-            .map_err(|e| pg(&e))
+            c.query_opt(from, &[&self.plan])
+                .map(|row| row.map_or((None, None), |r| (r.get(0), r.get(1))))
+                .map_err(|e| pg(&e))
         })
     }
 

@@ -55,6 +55,7 @@ function draw() {
         make: vi.fn(),
         buy,
         giveBack,
+        sendBack: vi.fn(),
       },
     };
     act(() => root.render(<Counter plug={partial<Plug>({})} at={path + '/' + code} engine={engine} to={to} door={vi.fn()} />));
@@ -288,6 +289,7 @@ it('shows what each way leaves, starts with the one that can pay, and pays with 
           urlOf: ({ code: c }) => c,
           make: vi.fn(),
           giveBack: vi.fn(),
+          sendBack: vi.fn(),
           buy,
           cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send },
         },
@@ -407,6 +409,7 @@ it('keeps what somebody is about to pay on the page while the sale is read again
       urlOf: ({ code: c }) => c,
       make: vi.fn(),
       giveBack: vi.fn(),
+      sendBack: vi.fn(),
       buy: vi.fn(),
     },
   };
