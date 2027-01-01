@@ -9,6 +9,7 @@
 //
 // Usage: GH_TOKEN=… GITHUB_REPOSITORY=… node tooling/ci/main-trust.mjs <run id> [--print]
 import { createHash } from 'node:crypto';
+import { packagesReached } from './ci-affected.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 import { isMainRun, JOURNEYS_ARTIFACT, JOURNEYS_FILE, nameOf, testsOf } from './journey-verdict.mjs';
 import { building } from './phase.mjs';
@@ -61,6 +62,23 @@ export const newlyFailing = (red, before) => {
 /** The pull requests whose squash commits came in between the two runs. */
 export const mergedIn = (commits) =>
   commits.map((c) => Number(/\(#(\d+)\)$/.exec(c.commit.message.split('\n')[0])?.[1])).filter(Number.isInteger);
+
+const COMPARE_FILES_MAX = 300; // GitHub lists no more files of a comparison
+/**
+ * Whether what came in, `files`, can reach the test that fails. Of 98 alarms in two days 43 were a test that failed by chance, and
+ * each named the change that happened to come in just before, whose builder then left their work for it. What can't be told counts as
+ * reached: a walk, a build, a long list of files. `reached`: the packages a change's tests run in, null for all of them.
+ */
+export function canReach(f, files, reached = packagesReached) {
+  if (!f.packages?.length || !files || files.length >= COMPARE_FILES_MAX) return true;
+  try {
+    const names = reached(files)?.map((name) => name.replace(/^@intafaced\//, ''));
+    return !names || f.packages.some((name) => names.includes(name));
+  } catch (e) {
+    console.log(`what came in counts as the cause, because its reach could not be read: ${e.message}`);
+    return true;
+  }
+}
 
 const quoted = (text) => `\`${String(text).replace(/[`\r\n]+/g, ' ').trim().slice(0, 240)}\``; // prettier-ignore
 const named = (pulls) => pulls.map((n) => `#${n}`).join(', ');
@@ -156,8 +174,11 @@ export function sort({ red, failing, known, alarms }) {
 export const pullsOf = (alarm) =>
   [...(/^Between the two came ([^.]*)\./m.exec(alarm.body ?? '')?.[1] ?? '').matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
 
-/** The alarm. `again`: the one that was closed although this still fails. `before`: null when it began longer ago than we look. */
-export function repairOf({ red, before, failing, also = [], pulls, again = null, repo }) {
+/**
+ * The alarm. `again`: the one that was closed although this still fails. `before`: null when it began longer ago than we look.
+ * `unreached`: what came in, when none of it can reach what fails. It stands there without the # that wakes its builder.
+ */
+export function repairOf({ red, before, failing, also = [], pulls, again = null, unreached = [], repo }) {
   const [first] = failing;
   const more = failing.length > 1 ? ` and ${failing.length - 1} more` : '';
   const lost = first.lost && first.cause ? `${first.cause}: ` : '';
@@ -178,15 +199,17 @@ export function repairOf({ red, before, failing, also = [], pulls, again = null,
         ? [`- ${also.length} more never ran because of these, or fail in another way than the open alarm about them says`]
         : []),
       '',
-      pulls.length
-        ? `Between the two came ${named(pulls)}. Find out first which of them it is, or whether the test itself is wrong.`
-        : before
-          ? 'No pull request came in between the two: it may be a machine or the network.'
-          : 'Which change it is, nobody has looked at yet.',
+      unreached.length
+        ? `What came in between the two (pull request ${unreached.join(', ')}) can't reach this test, so it is nobody's change: look for the clock, the order of events, a busy machine, or an older fault that only shows now and then.`
+        : pulls.length
+          ? `Between the two came ${named(pulls)}. Find out first which of them it is, or whether the test itself is wrong.`
+          : before
+            ? 'No pull request came in between the two: it may be a machine or the network.'
+            : 'Which change it is, nobody has looked at yet.',
       ...(lost ? ['Its machine stopped before a walk began, which is rarely the change: read its log first.'] : []),
       ...(failing.some((f) => f.state === 'flaky') ? ['What passed when it was run again may be older than these changes.'] : []),
       '',
-      `Repair it, or take the change back: \`gh pr revert <number> -R ${repo}\`. If newer runs on main pass it, say what made it fail and close this; if another alarm has the same cause, close this as its duplicate. An amount that was wrong, an order sent twice or somebody else's data on a screen is never closed as chance.`,
+      `${unreached.length ? 'Repair its cause, in the test or in the code it runs.' : `Repair it, or take the change back: \`gh pr revert <number> -R ${repo}\`.`} If newer runs on main pass it, say what made it fail and close this; if another alarm has the same cause, close this as its duplicate. An amount that was wrong, an order sent twice or somebody else's data on a screen is never closed as chance.`,
     ].join('\n'),
   };
 }
@@ -221,13 +244,35 @@ async function gh(path, body, method = 'POST') {
   return res.json();
 }
 
-/** What a CI run fails: each red job by its own name. */
+/**
+ * What a CI run fails: each test file by its name, and a red job that names none by its own. One name for all tests put whatever broke
+ * next into the alarm of a test that had failed by chance: on 1 January a real break of svc-trade stood in the one about svc-partner-desk.
+ */
 export function redsOf(jobs) {
-  // Which machine a test lands on changes from run to run, so its number says nothing.
-  const what = (j) => j.name.replace(/ \(\d+\/\d+\)$/, '');
-  const why = (j) =>
-    j.steps?.find((s) => s.name.startsWith('Failing: '))?.name.slice(9) ?? j.steps?.find((s) => RED.has(s.conclusion))?.name;
-  const rows = jobs.filter((j) => RED.has(j.conclusion)).map((j) => ({ what: what(j), why: why(j) }));
+  const rows = [];
+  for (const j of jobs.filter((j) => RED.has(j.conclusion))) {
+    // Which machine a test lands on changes from run to run, so its number says nothing.
+    const job = j.name.replace(/ \(\d+\/\d+\)$/, '');
+    const said = j.steps?.find((s) => s.name.startsWith('Failing: '))?.name.slice(9);
+    const packages = [...(said?.split(';')[0] ?? '').matchAll(/([\w.-]+)#test\b/g)].map((m) => m[1]);
+    const files = Map.groupBy([...(said ?? '').matchAll(/ FAIL {2}([^\s;]+)([^;]*)/g)], (m) => m[1]);
+    const log = j.html_url && { log: j.html_url };
+    if (packages.length)
+      for (const [file, tests] of files)
+        rows.push({
+          what: `${packages.join(', ')} › ${file}`,
+          why: tests.map((t) => t[2].replace(/^ > /, '').trim()).join('; '),
+          packages,
+          ...log,
+        });
+    if (!packages.length || !files.size)
+      rows.push({
+        what: job,
+        why: said ?? j.steps?.find((s) => RED.has(s.conclusion))?.name,
+        ...(packages.length && { packages }),
+        ...log,
+      });
+  }
   return [...new Map(rows.map((t) => [t.what, t])).values()];
 }
 
@@ -321,7 +366,8 @@ async function main(id, print) {
 
   const ask = (query) => gh(`/repos/${repo}/issues?labels=${REPAIR}&${query}`);
   const alarms = [...(await ask('state=open&per_page=100')), ...(await ask('state=closed&sort=updated&direction=desc&per_page=100'))];
-  const between = async (a, b) => mergedIn((await gh(`/repos/${repo}/compare/${a.head_sha}...${b.head_sha}`)).commits);
+  const since = (a, b) => gh(`/repos/${repo}/compare/${a.head_sha}...${b.head_sha}`);
+  const between = async (a, b) => mergedIn((await since(a, b)).commits);
   const failing = (r) => failingIn(repo, r);
   const open = async (about) => {
     const issue = repairOf({ ...about, repo });
@@ -355,7 +401,15 @@ async function main(id, print) {
     console.log(
       `run ${red.run_number} fails ${found?.length ?? 'without saying what'}: ${fresh.length} new, ${old.length} not new and in no alarm, ${count(lost)} that did not run, ${count(joins)} more of an open alarm`,
     );
-    if (fresh.length) await tell({ red, before, failing: fresh, also, pulls: await between(before, red) });
+    if (fresh.length) {
+      const { commits, files } = await since(before, red);
+      const pulls = mergedIn(commits);
+      const paths = files?.flatMap((f) => [f.filename, f.previous_filename ?? []].flat());
+      const theirs = fresh.filter((f) => !pulls.length || canReach(f, paths));
+      const nobodys = fresh.filter((f) => !theirs.includes(f));
+      if (theirs.length) await tell({ red, before, failing: theirs, also, pulls });
+      if (nobodys.length) await open({ red, before, failing: nobodys, also: theirs.length ? [] : also, pulls: [], unreached: pulls });
+    }
     for (const rows of lost.values()) await open({ red, before, failing: rows, pulls: await between(before, red) });
     for (const about of await oldAlarms({ old, red, earlier, failing, between })) await (about.again ? open : tell)(about);
     for (const [alarm, rows] of joins) {

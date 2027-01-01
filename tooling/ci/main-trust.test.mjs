@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  canReach,
   joined,
   lastThatSays,
   mergedIn,
@@ -266,7 +267,40 @@ test('a red job of CI is told once by its own name, with what failed in it', () 
     job('Gitleaks', 'Scan', 'success'),
   ];
   assert.deepEqual(redsOf(jobs), [
-    { what: 'Tests', why: 'svc-pay#test' },
+    { what: 'Tests', why: 'svc-pay#test', packages: ['svc-pay'] },
     { what: 'Typecheck & build', why: 'Install' },
   ]);
+});
+
+// Catches: 1 January 2027, #22339: a real break of svc-trade that stood unseen in the alarm of a test that had failed by chance.
+test('a test of CI is told by its own file', () => {
+  const job = (name, step) => ({ name, conclusion: 'failure', html_url: 'https://log', steps: [{ name: step, conclusion: 'success' }] });
+  const failing = redsOf([
+    job('Tests (8/118)', 'Failing: Failed:    svc-partner-desk#test; FAIL  test/e2e/fair.test.ts > a busy group is asked to wait;'),
+    job('Tests (9/118)', 'Failing: Failed:    svc-trade#test; FAIL  src/env.test.ts > one; FAIL  src/env.test.ts > two;'),
+  ]);
+  const [fair, env] = failing;
+  assert.deepEqual(env, { what: 'svc-trade › src/env.test.ts', why: 'one; two', packages: ['svc-trade'], log: 'https://log' });
+  assert.deepEqual(told([env], { known: [fair], alarms: [alarmOf(20, [fair])] }), { fresh: [env.what] });
+});
+
+// Catches: a builder called away for a test their change can't reach, and a break that is theirs told to nobody.
+test('a change is named only when it can reach what fails', () => {
+  const f = { what: 'svc-savings › test/by-number.test.ts', packages: ['svc-savings'] };
+  const reached = (files) => (files.includes('pnpm-lock.yaml') ? null : files.map((file) => `@intafaced/${file.split('/')[1]}`));
+  assert.equal(canReach(f, ['services/svc-trade/src/a.ts'], reached), false);
+  assert.equal(canReach(f, ['services/svc-trade/src/a.ts', 'services/svc-savings/src/b.ts'], reached), true);
+  for (const [why, row, files] of [
+    ['everything is tested', f, ['pnpm-lock.yaml']],
+    ['the files are unknown', f, undefined],
+    ['GitHub cut the list', f, Array(300).fill('docs/a.md')],
+    ['a walk or a build', { what: 'next-a.pw.mjs › one' }, ['docs/a.md']],
+  ])
+    assert.equal(canReach(row, files, reached), true, why);
+  const broken = () => assert.fail('the packages could not be read');
+  assert.equal(canReach(f, ['docs/a.md'], broken), true, 'a fault in here never costs the alarm');
+  const issue = repairOf({ red: run(2, 'failure'), before: run(1, 'success'), failing: [f], pulls: [], unreached: [22437], repo: 'o/r' });
+  assert.match(issue.body, /\(pull request 22437\) can't reach this test/);
+  assert.doesNotMatch(issue.body, /#\d{4}|gh pr revert/, 'project-state wakes the builder of every number it finds');
+  assert.deepEqual(issue.labels, [REPAIR], 'it is still an alarm');
 });
