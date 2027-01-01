@@ -169,8 +169,6 @@ export class GetPaid implements Part {
   private readonly letGo = new Set<Deal>();
   /** They read that a freeze kept these back, and haven't said yes to them since. */
   private readonly kept = new Set<Deal>();
-  /** Each time that its buyer said that they want it now, in their order. Only they can sign it. `isNo`: that was refused. */
-  private readonly saidNow = new Map<Deal, { isNo: boolean }[]>();
   /** The first of the days that each is for, as its buyer read it last. Nothing leaves before that, also where it was signed for an earlier moment. */
   private readonly daysFrom = new Map<Deal, bigint>();
   /** They don't look at their page again, whatever it asks of them. Only a scene says so. */
@@ -725,7 +723,9 @@ export class GetPaid implements Part {
     const signatures = await Promise.all(some.map(async (one) => ({ id: one.id, signature: await signWords(who, one) })));
     // The words are the same as before the freeze. That they want it now has to be said beside it, and now and then somebody doesn't say it.
     const isKept = some.some(({ id }) => purchase.payments.some((p) => p.id === id && p.why === 'frozen'));
-    const payNow = isKept && dice.chance(0.65);
+    // While a press that didn't say it is still on its way, nobody could tell later which of the two got the yes. So until then they don't say it.
+    const isPressed = deals.some((d) => this.kept.has(d) && d.handing > 0);
+    const payNow = isKept && !isPressed && dice.chance(0.65);
     const own = some.flatMap(({ id }) => parts.get(id) ?? []);
     const agreed = () => {
       for (const part of own) {
@@ -852,21 +852,18 @@ export class GetPaid implements Part {
     const once = () => {
       const [asked, from] = [world.newest, Date.now()];
       const fresh = book.presses(deals);
-      const now = { isNo: false };
       if (payNow)
         for (const d of deals) {
-          this.saidNow.set(d, [...(this.saidNow.get(d) ?? []), now]);
           [d.held, d.agreed] = [null, null];
           this.mustWait.delete(d);
           this.kept.delete(d);
         }
       // Whoever signs it once more after the freeze wants it, unless they are told that they have to say so.
       const waited = who.frozen.now ? [] : deals.filter((d) => this.mustWait.delete(d));
-      const wereKept = deals.flatMap((d) => (this.kept.has(d) ? [{ d, before: this.saidNow.get(d)?.length ?? 0 }] : []));
+      const wereKept = deals.filter((d) => this.kept.has(d));
       let press: Press | undefined;
       const done = (heard: Heard): void => {
         for (const d of deals) d.handing--;
-        if (heard.is === 'no') now.isNo = true;
         if (heard.is === 'no') for (const d of waited) this.mustWait.add(d);
         if (heard.is === 'no') this.noIsRight(deals, { code: heard.code, from, first: asked, costs, payNow });
         if (heard.is === 'no') for (const d of deals) if (!d.yes && d.handing === 0) d.no = heard.code;
@@ -875,12 +872,10 @@ export class GetPaid implements Part {
         book.say(
           `${who.key} signed ${names}: ${heard.is === 'no' ? heard.code : heard.is}${heard.is === 'yes' && !isAgreed ? ', and waits' : ''}`,
         );
-        // This yes is right only if its buyer has said in another press since this one left that they want it now, and that wasn't refused.
-        const still = wereKept.find(({ d, before }) => !(this.saidNow.get(d) ?? []).slice(before).some((one) => !one.isNo))?.d;
         book.must(
           '5 off',
-          !isAgreed || still === undefined,
-          () => `${still?.name} was kept back in a freeze, and got a yes from somebody who hadn't said that they want it now`,
+          !isAgreed || wereKept.length === 0,
+          () => `${wereKept[0]?.name} was kept back in a freeze, and got a yes from somebody who hadn't said that they want it now`,
         );
         if (heard.is === 'yes') agreed?.();
         if (!isAgreed || fresh.length === 0) return;
