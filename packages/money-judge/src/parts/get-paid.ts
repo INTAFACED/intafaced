@@ -455,6 +455,7 @@ export class GetPaid implements Part {
       part: PART,
     });
     b.deal.isBack = true;
+    b.deal.gives = b.of;
     this.looksAt(b.deal, one);
     const signatures = [{ id: one.id, signature: await signWords(b.by, one) }];
     await this.hands(this.me(b.by), [b.deal], { record: call.BACK_SIGN, id: b.id, signatures });
@@ -614,7 +615,14 @@ export class GetPaid implements Part {
     }
     await until(next.validAfter + 5n);
     if (dice.chance(0.5)) await until(next.validBefore - BigInt(dice.whole(60, 2_900)));
-    if (how === 'freezes' && b.who.hasAccount && dice.chance(0.6)) people.freeze(b.who, false);
+    if (how === 'freezes' && b.who.hasAccount && dice.chance(0.6)) {
+      people.freeze(b.who, false);
+      // Whoever opens it again mostly looks at once at what it kept back, and wants that month after all.
+      if (dice.chance(0.7)) {
+        await rounds();
+        await this.goesOn(b, { all: true });
+      }
+    }
     if (dice.chance(0.5)) await world.blocks(2);
   }
   /** They get what there is to sign, look at it and sign all of it or the first months. */
@@ -678,7 +686,7 @@ export class GetPaid implements Part {
     const signatures = await Promise.all(some.map(async (one) => ({ id: one.id, signature: await signWords(who, one) })));
     // The words are the same as before the freeze. That they want it now has to be said beside it, and now and then somebody doesn't say it.
     const isKept = some.some(({ id }) => purchase.payments.some((p) => p.id === id && p.why === 'frozen'));
-    const payNow = isKept && dice.chance(0.8);
+    const payNow = isKept && dice.chance(0.65);
     const own = some.flatMap(({ id }) => parts.get(id) ?? []);
     const agreed = () => {
       for (const part of own) {
