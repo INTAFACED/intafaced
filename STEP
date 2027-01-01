@@ -1,5 +1,3 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin;
-await pg.goto(base+'/my/card'); await t.draws(90); await s(10000); await t.draws(30);
-await pg.getByRole('button',{name:'Freeze',exact:true}).click(); await t.draws(90); await s(15000); await t.draws(60);
-await t.snap('card-frozen'); print((await pg.locator('main').last().innerText()).slice(0,500)); print((await kit.pressable(pg)).slice(-400));
-t = await home('phone'); const p = t.page; await p.goto(base+'/my/card'); await t.draws(90); await s(12000); await t.draws(30); await t.snap('card-frozen-phone'); print('PHONE', (await p.locator('body').innerText()).slice(0,500)); print((await kit.pressable(p)).slice(-400));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend; await q.bringToFront(); await q.setViewportSize({width:390,height:844}); const base = new URL(q.url()).origin;
+await q.goto(base+'/my/till'); await s(15000); print((await q.locator('body').innerText()).slice(-700)); print((await kit.pressable(q)).slice(-500));
+await q.locator('button:visible',{hasText:'Two coffees'}).first().click({force:true}); await s(6000); const a = await q.locator('body').innerText(); print('SALE', a.slice(-600)); print((await kit.pressable(q)).slice(-300)); await q.screenshot({path:'/tmp/w5988-look/gh/phone-till-sale.png'}).catch(e=>print('shot fail'));
