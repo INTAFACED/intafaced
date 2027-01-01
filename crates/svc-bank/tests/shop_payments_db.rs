@@ -194,7 +194,7 @@ fn somebody_new_reads_the_bill_and_what_is_missing_and_pays_it_once_the_dollars_
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
     let new = uuid();
-    let code = code_of(&k, "Simulated Kopi Satu");
+    let code = code_of(&k, "Kopi Satu");
     let open = call(&k, &new, CUSTOMER, "bankPay.shopsOpen", &Json::Null).ok();
     assert_eq!(open.get("open"), Some(&Json::Bool(true)));
     let shop = scan(&k, &new, &code);
@@ -243,7 +243,7 @@ fn somebody_new_reads_the_bill_and_what_is_missing_and_pays_it_once_the_dollars_
 fn an_account_that_is_switched_off_is_no_new_one() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
-    let code = code_of(&k, "Simulated Kopi Satu");
+    let code = code_of(&k, "Kopi Satu");
     let shop = scan(&k, HOLDER, &code);
     crate::support::switch(k.money().0, HOLDER, |s| "on".clone_into(&mut s.custody));
     assert_ne!(quote(&k, HOLDER, &shop, "45000").0, 200);
