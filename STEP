@@ -1,11 +1,6 @@
-await page.getByRole('textbox', { name: 'Amount in dollars' }).fill('12.34');
-await page.getByRole('textbox', { name: 'What for?' }).fill('Coffee and a pastry');
-await page.waitForTimeout(1500); await t.snap('till-typed');
 const p = await open('phone');
-await p.go('/money'); await p.page.waitForTimeout(2000);
-await p.page.getByRole('button', { name: /^Get paid/ }).first().click(); await p.page.waitForTimeout(4000);
-await p.page.getByRole('button', { name: /^Take a payment/ }).first().click(); await p.page.waitForTimeout(3000);
-const nn = p.page.getByRole('button', { name: 'Not now' }); if (await nn.count()) { await p.snap('ph-till-0'); await nn.click(); await p.page.waitForTimeout(2000); }
-await p.page.getByRole('textbox', { name: 'Amount in dollars' }).fill('12.34');
-await p.page.waitForTimeout(1500); await p.snap('ph-till-typed');
-return (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700);
+const en = await p.page.getByRole('button', { name: /Show code/ }).isEnabled();
+await page.reload(); await page.waitForTimeout(6000);
+await t.go('/money'); await page.getByRole('button', { name: /^Pay yourself/ }).first().click(); await page.waitForTimeout(5000); await t.snap('payday-0');
+let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200);
+return 'enabled '+en+'\n'+s + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
