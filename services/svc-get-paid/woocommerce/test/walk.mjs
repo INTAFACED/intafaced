@@ -50,7 +50,7 @@ export async function walk({ t, page, home, print, shop, out }) {
   await office.goto(`${shop.url}/wp-admin/plugin-install.php?tab=upload`);
   await office.setInputFiles('#pluginzip', `${out}/${zip.suggestedFilename()}`);
   await office.click('#install-plugin-submit');
-  await office.getByRole('link', { name: /^Replace installed with uploaded/ }).click();
+  await office.getByRole('link', { name: /^Replace \w+ with uploaded/ }).click();
   await office.getByText('Plugin updated successfully.').waitFor();
   await office.goto(`${shop.url}/wp-admin/admin.php?page=wc-settings&tab=checkout&section=intafaced`);
   const field = (name) => office.locator(`[name="woocommerce_intafaced_${name}"]`);
@@ -88,6 +88,7 @@ export async function walk({ t, page, home, print, shop, out }) {
     ])
       await buyer.getByLabel(name, { exact: true }).fill(value);
     const place = buyer.getByRole('button', { name: 'Place Order' });
+    await buyer.getByText('wallet ends in').waitFor();
     await place.scrollIntoViewIfNeeded();
     if (film) await buyer.screenshot({ path: into('05-checkout') });
     await place.click();
