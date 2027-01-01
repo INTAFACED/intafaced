@@ -13,12 +13,10 @@ const left = async (p, name) => {
   const big = all.filter((a) => !all.some((b) => b !== a && b.includes(a)));
   print({ at: name, url: p.url().replace(/^https?:\/\/[^/]+/, ''), wide: await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), english: big });
 };
-globalThis.esnames = (p) => p.evaluate(() => [...document.querySelectorAll('button,a,input,select')].filter((e) => e.checkVisibility() && !e.closest('[inert]')).map((e) => `${e.tagName[0]}:${e.getAttribute('aria-label') || e.textContent.trim().slice(0, 60)}`));
-globalThis.eshold = async (p, b) => { const box = await b.boundingBox(); await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up(); };
-const speaksEs = () => { Object.defineProperty(Navigator.prototype, 'languages', { get: () => ['es-MX', 'es'] }); Object.defineProperty(Navigator.prototype, 'language', { get: () => 'es-MX' }); };
-for (const size of ['laptop', 'phone']) {
-  const nu = await kit.openTester({ size, shotName: (x) => `solo-${size}-${x}.webp` }); globalThis['solo' + size] = nu; const p = nu.page;
-  await p.addInitScript(speaksEs); await p.goto('https://app.local-test.invalid/');
-  const seen = []; for (let i = 0; i < 12; i++) { seen.push(await p.evaluate(() => (document.querySelector('#around-ahead,#phone-around,.ar-hello,.opening')?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 150)).catch(() => '-')); if (i === 3) await nu.snap('welcome-soon'); await p.waitForTimeout(150); }
-  await p.waitForTimeout(2500); await nu.snap('welcome'); print({ size, kept: await p.evaluate(() => localStorage.getItem('if.speech')), seen: [...new Set(seen)], now: await p.evaluate(() => document.body.innerText.slice(0, 500)) }); await left(p, size + ' welcome'); print(await esnames(p));
-}
+// the invitation on the laptop, then sign-up from it, and into the group
+const nu = sololaptop, p = nu.page;
+await p.goto('https://desks.local-test.invalid/'); await p.waitForTimeout(1200); print(await p.evaluate(() => document.body.innerText.slice(0, 200)));
+await p.getByRole('button', { name: 'Make your link' }).first().click(); await p.waitForTimeout(600);
+await p.getByLabel('Name of your group').fill('Grupo Sur'); await p.getByLabel('Your name or handle, as your members know it').fill('Marta');
+const made = p.getByRole('button', { name: /one made here/ }); if (await made.count()) await made.first().click(); await p.waitForTimeout(400);
+print(await esnames(p)); await nu.snap('desks-form');
