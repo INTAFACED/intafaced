@@ -1,4 +1,0 @@
-await page.goto(new URL('/home', page.url()).href);
-await page.waitForTimeout(9000);
-print((await page.locator('body').innerText()).split('\n').filter((x) => /final|in a block|arrived|Sent|4\.27/i.test(x)).slice(0, 12).join(' | '));
-await t.snap('home-after');
