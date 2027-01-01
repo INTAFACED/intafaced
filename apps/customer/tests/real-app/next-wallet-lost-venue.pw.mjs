@@ -102,7 +102,10 @@ async function openCard(page) {
   return card(page);
 }
 const ASKED = 'Someone asked for a new passkey to your wallet';
-const notices = (who, change) => mailedLines(who.email, 'factor-changed').filter((line) => line.includes(` change=${change}`)).length;
+// The one that can still be stopped is written as its own notice, with the moment it can be stopped until.
+const notices = (who, change) =>
+  mailedLines(who.email, 'factor-changed').filter((line) => line.includes(` change=${change}`) || line.includes(` notice=${change}`))
+    .length;
 
 // Catches: a wallet that is gone with its only phone, one that somebody with the mailbox opens without its owner hearing of it, and a new wallet handed
 // out as the old one.
