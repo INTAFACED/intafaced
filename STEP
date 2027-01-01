@@ -1,5 +1,10 @@
-// laptop Home: open on the desk, close on Home.
-await t.long('SOL', 600, { stop: 140 });
-t = await home(); await t.page.waitForTimeout(5000);
-await t.page.locator('button:visible', {hasText:'Long 1×'}).first().click(); await t.page.waitForTimeout(2500); await t.snap('n8-home-trade');
-const c = t.page.getByRole('button',{name:/^Close( SOL)?$/}); print(await c.count(), (await t.page.locator('button:visible').allInnerTexts()).slice(-16).join(' | '));
+t = await home(); await t.page.waitForTimeout(4000);
+await t.page.locator('button:visible', {hasText:'Long 1×'}).first().click(); await t.page.waitForTimeout(2500);
+await t.page.getByRole('button',{name:/^Close$/}).last().click(); await t.page.waitForTimeout(3000);
+const b = t.page.locator('button:visible', {hasText:/Hold to close/}).last(); print(await b.count());
+if (!(await b.count())) print((await t.page.locator('button:visible').allInnerTexts()).slice(-8).join(' | '));
+const r = await b.boundingBox(); await t.page.mouse.move(r.x+r.width/2, r.y+r.height/2); await t.page.mouse.down(); await t.page.waitForTimeout(2500); await t.page.mouse.up(); await t.page.waitForTimeout(7000); await t.snap('n9-home-receipt');
+print('WRITE', await t.page.locator('button:visible', {hasText:'Write why you took it'}).count());
+await t.go('/trade/futures'); await t.page.waitForTimeout(4000);
+const n = t.page.locator('.after .noteWord:visible'); print('desk note', await n.count());
+if (await n.count()) { await n.first().click(); await t.page.waitForTimeout(1500); await t.snap('n10-desk-note'); }
