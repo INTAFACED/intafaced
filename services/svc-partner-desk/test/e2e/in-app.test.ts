@@ -27,6 +27,8 @@ import { World } from '../support/world.js';
 /** What the app takes, in tenths of a basis point: less than the desk's own page asks for, so that a mix-up of the two shows. */
 const APP_FEE = 5;
 const SHARE = 60_000;
+/** Our fee account. On that exchange it begins without a cent, as on the beta. */
+const OURS = `0x${'0f'.repeat(20)}`;
 
 const ends: (() => Promise<unknown> | unknown)[] = [];
 afterEach(async () => {
@@ -58,6 +60,7 @@ async function practiceExchange() {
       },
     ],
     start: parseAmount('10000'),
+    noStart: [OURS],
     addresses: null,
     warn: () => undefined,
     history: {
@@ -115,7 +118,13 @@ const refused = (ask: Promise<unknown>) =>
 
 async function open() {
   const { venue, url, aMinuteLater } = await practiceExchange();
-  const world = await World.open({ INTERNAL_SERVICE_SECRET: SECRET, HL_API_URL: url, PARTNER_DESK_PRACTICE: 'on' });
+  const world = await World.open({
+    INTERNAL_SERVICE_SECRET: SECRET,
+    HL_API_URL: url,
+    PARTNER_DESK_PRACTICE: 'on',
+    PARTNER_DESK_APP_URL: 'https://app.test',
+    PARTNER_DESK_BUILDER_ADDRESS: OURS,
+  });
   ends.push(() => world.close());
   const leader = await world.person();
   const desk = await leader.createDesk('Night desk', [{ address: leader.address, share: SHARE }]);
@@ -141,7 +150,7 @@ async function open() {
     joinAs: (who: Person, over: object = {}) =>
       group(PARTNER_DESK_JOIN_FROM_APP.path, { account: who.address, code, version: 1, agreedMaxTenthsBp: APP_FEE, ...over }),
     leaveAs: (who: Person) => group(PARTNER_DESK_LEAVE_FROM_APP.path, { account: who.address, code }),
-    agree: (who: Person) => send(who, { kind: 'approve_builder_fee', builder: world.builder, maxFeeBps: parseAmount('0.5') }),
+    agree: (who: Person) => send(who, { kind: 'approve_builder_fee', builder: OURS, maxFeeBps: parseAmount('0.5') }),
     /** Buys on the app's exchange as svc-trade signs it, and gives back what svc-trade tells the desk of it. */
     async buy(
       who: Person,
@@ -158,7 +167,7 @@ async function open() {
         amount: parseAmount(size),
         reduceOnly: false,
         clientOrderKey: `order:test:${(orders += 1)}`,
-        builderFee: { builder: world.builder, feeBps: parseAmount('0.5'), ...(shares.length > 0 ? { shares } : {}) },
+        builderFee: { builder: OURS, feeBps: parseAmount('0.5'), ...(shares.length > 0 ? { shares } : {}) },
       });
       return {
         network: PRACTICE_VENUE_ID,
@@ -199,6 +208,8 @@ it('a trade in the app reaches the leader as exactly what it paid them, and says
     (rows) => rows.length > 0,
   );
   await aMinuteLater();
+  // Catches: a desk that calls itself not ready over money that nobody there asks for.
+  expect(await fetch(`${world.serviceUrl}/ready`).then((r) => r.json())).toMatchObject({ ok: true });
   const member = await world.person();
   await agree(member);
   expect(await joinAs(member)).toMatchObject({ name: 'Night desk', terms: { version: 1, agreedMaxTenthsBp: APP_FEE } });
@@ -257,7 +268,7 @@ it('joins on what was read and on nothing else, once', async () => {
     terms: {
       deskId: desk.id,
       version: 1,
-      builder: world.builder,
+      builder: OURS,
       agreedMaxTenthsBp: 50,
       recipients: [{ address: leader.address, share: SHARE }],
     },
