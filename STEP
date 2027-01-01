@@ -1,0 +1,4 @@
+await page.setViewportSize({width:1710,height:980});
+await t.go('/trade/futures'); await t.settle();
+print(new Date().toISOString(), await t.ask('btc leaders charts and notify'));
+await t.snap('ask');
