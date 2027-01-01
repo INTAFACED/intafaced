@@ -72,7 +72,25 @@ it('doesn’t say “to spend” while they have stopped payments, and does agai
     stops = 'You stopped payments, so nothing goes out.';
   for (const bills of [[], [bill('waiting', '5')], undefined]) expect(said(leftOver(at('0'), bills))).toBe(stops);
   expect(leftOver(at('0'), []).sum).toBe('50');
-  expect(said(leftOver(at('20'), []))).toBe('to spend');
+  expect(said(leftOver(at('20'), []))).toBe('to spend. Now, with payments stopped: $20');
+});
+// Catches: "$2,999.00 to spend" here, while Money says that the limit lets $1,000.00 go (#22998).
+it('says what the 24-hour limit lets go, as soon as that is less than what is left', () => {
+  const at = (today?: string) =>
+    moneyOf(
+      { ...plan({}), paydayTo: 'wallet' },
+      known({ now: '2999', ...(today ? { today } : {}), atShop: null, stillComing: '0', bills: null, parts: [] }),
+      { is: 'loading' },
+    );
+  expect(leftOver(at('1000'), []).sum).toBe('2999');
+  expect(said(leftOver(at('1000'), []))).toBe('to spend. Now, within your 24-hour limit: $1000');
+  expect(said(leftOver(at('1000'), undefined))).toBe('to spend, without knowing your bills. Now, within your 24-hour limit: $1000');
+  expect(said(leftOver(at('1000'), [bill('waiting', '800')]))).toBe('to spend, after Rent. Now, within your 24-hour limit: $1000');
+  // The bill leaves less than the limit lets go, so the limit holds nothing of it back.
+  expect(said(leftOver(at('1000'), [bill('waiting', '1999')]))).toBe('to spend, after Rent');
+  expect(said(leftOver(at(), []))).toBe('to spend');
+  // Spending isn't under the wallet's limit.
+  expect(said(leftOver({ ...at('1000'), to: 'spending' }, []))).toBe('free in Spending');
 });
 it('counts neither a paid nor a cancelled bill, and says while one is being checked', () => {
   expect(promised([bill('paid', '5'), bill('cancelled', '6'), bill('cancelling', '7')]).sum).toBe('0');

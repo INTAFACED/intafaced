@@ -51,6 +51,7 @@ export default {
     'services/svc-get-paid/test/discord.test.ts',
     'services/svc-get-paid/test/promises.test.ts',
     'services/svc-get-paid/test/beside.test.ts',
+    'services/svc-get-paid/test/right-after.test.ts',
     'services/svc-get-paid/test/freeze.test.ts',
     'services/svc-get-paid/test/free.test.ts',
     'services/svc-get-paid/test/address.test.ts',

@@ -1,6 +1,7 @@
 /** The one field for an amount in rupiah. It groups the thousands while somebody types, and the cursor stays behind the digit they typed. */
 import { useLayoutEffect, useRef, type JSX } from 'react';
 import { typedRupiah } from '../../../base/rupiah.ts';
+import { useSpeech } from '../../../speech/speech.ts';
 
 const digitsIn = (text: string): number => text.replace(/\D/g, '').length;
 export function RupiahIn({
@@ -19,7 +20,8 @@ export function RupiahIn({
   const field = useRef<HTMLInputElement>(null),
     // How many digits stand behind the cursor: that is the same before and after the grouping.
     behind = useRef<number | null>(null),
-    shown = typedRupiah(value);
+    own = useSpeech().lang === 'id' ? '.' : undefined,
+    shown = typedRupiah(value, '', own);
   useLayoutEffect(() => {
     const after = behind.current;
     behind.current = null;
@@ -44,7 +46,7 @@ export function RupiahIn({
         disabled={busy}
         value={shown}
         onChange={({ target }) => {
-          const next = typedRupiah(target.value, shown);
+          const next = typedRupiah(target.value, shown, own);
           // What they wrote in a way of their own keeps its cursor by itself.
           if (next !== target.value) behind.current = digitsIn(target.value.slice(target.selectionStart ?? target.value.length));
           set(next);

@@ -24,7 +24,7 @@ import { askPassages, coinsReadAt, departsOn, landedIn, leftWallet, listed, pass
 import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
 import { doorIn } from '../../../features/protocol/plain';
-import { createOnce, type Lying, type Way } from './once';
+import { asksNext, createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
 import { inSavings, waysOfSavings, type InSavings } from './savings';
@@ -37,7 +37,7 @@ import {
   protectedMoves,
   protectedReads,
 } from './protected';
-import { askWallet, credits, depositRoute, intoSpending, spending, theirWallets, wallet } from './reads';
+import { askWallet, asOpen, credits, depositRoute, intoSpending, spending, theirWallets, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
 
@@ -497,10 +497,9 @@ function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, '
 
 const once = createOnce();
 /** While nobody can tell whether something has arrived yet, the lists and places that tell are asked again, and not at their next turn. */
-const ASKS_EVERY_MS = 2_500;
 let askedAt = 0;
-function asksAgain(get: Get) {
-  if (Date.now() - askedAt >= ASKS_EVERY_MS) {
+function asksAgain(get: Get, from?: Time) {
+  if (Date.now() >= asksNext(askedAt, from)) {
     askedAt = Date.now();
     const whose = owner.read().address;
     queueMicrotask(() => {
@@ -510,7 +509,7 @@ function asksAgain(get: Get) {
       if (whose !== null) reloadVenueReads(`next-withdrawals:${whose}`, `next-deposits:${whose}`);
     });
   }
-  get(reached(askedAt + ASKS_EVERY_MS));
+  get(reached(asksNext(askedAt, from)));
 }
 let whole: { readonly whose: string; readonly seen: Answer<Seen> } | null = null;
 /** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
@@ -526,7 +525,7 @@ function seenNow(get: Get): Answer<Seen> {
     coins.map((one) => one.chainId),
   );
   const moving = once(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
-  if (moving.asks) asksAgain(get);
+  if (moving.asks) asksAgain(get, moving.asksFrom);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
   if (moving.apart && has(seen)) {
     if (whole?.whose === whose && has(whole.seen)) return whole.seen;
@@ -681,11 +680,6 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 });
 export const places: Live<readonly Place[]> = part((now) => written(now).places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
-/** The same reads, asked as if that wallet were the open one. */
-const asOpen =
-  (get: Get, address: string): Get =>
-  <U>(one: Store<U>): U =>
-    one === (owner as Store<unknown>) ? ({ address, unknown: false } as U) : get(one);
 /**
  * Their wallets beside the open one, each worth what it is when it is open. Every list and month above is of the open one, so these aren't in the total: a
  * sum that jumped with no move behind it would stand in the month as money that came. They are named with it instead. None beside a copy, which is a

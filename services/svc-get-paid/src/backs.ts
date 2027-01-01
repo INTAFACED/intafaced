@@ -9,7 +9,7 @@ import { DAY, READY } from './months.js';
 import { madeBefore, notFound, positive } from './offers.js';
 import { AT_LEAST, isSigned, lastLook, paysFee } from './own-send.js';
 import { isOverdue, notFrozen, walletOf, type Who } from './people.js';
-import { saidNo, unseen } from './promises.js';
+import { early, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import { cameUnits, isGone, isIn, isToSend, termsOf, type PaymentRow } from './rows.js';
 import { stir } from './shop-door.js';
@@ -135,16 +135,19 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
 
 /** The same for a refund, right before the seller's wallet sends it. However often this is asked, the token takes its number once. */
 export async function sendBack(app: App, who: Who, id: string): Promise<{ back: Back; send: ToSend | null }> {
-  const { back, pay } = await mine(app.sql, who, id);
+  const first = await mine(app.sql, who, id);
+  const isEarly = first.back.asks && (await app.promises?.isEarly(first.back.id)) === true;
+  const { back, pay } = first.back.asks ? await mine(app.sql, who, id) : first;
   const said = async (send: ToSend | null) => {
     const now = await mine(app.sql, who, id);
     return { back: await backOf(app, now.back, now.pay), send };
   };
   if (isIn(back)) return said(null);
-  if (!isSigned(back)) throw over('There is nothing to send here.');
+  // A no that came while they waited has thrown the signature away.
+  if (!isSigned(back)) throw (first.back.asks ? saidNo(back.no_code) : null) ?? over('There is nothing to send here.');
   if (!isToSend(back) || pay.outcome !== 'paid') throw over('This refund is over. Nothing was sent. Start it again.');
   // Signed, and there is no yes yet that this money is free. Where the last answer was a no that can still change, they read which one.
-  if (back.asks) throw (back.problem === null ? null : saidNo(back.no_code)) ?? unseen();
+  if (back.asks) throw (back.problem === null ? null : saidNo(back.no_code)) ?? (isEarly ? early() : unseen());
   await notFrozen(app, [who.id]);
   // Whoever got into an account may have signed it. What was signed before a freeze ended never goes afterwards.
   const pause = await app.freeze.paused(who.id).catch(() => {
