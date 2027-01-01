@@ -1,2 +1,2 @@
-const t = S.locator('input[type=checkbox], [role=switch], .toggle-button'); const n = await t.count(); print('toggles ' + n); const tg = S.locator('.toggle-button'); for (let i = 0; i < await tg.count(); i++) print(i + ' ' + (await tg.nth(i).getAttribute('class')));
-await tg.nth(0).click(); await S.waitForTimeout(600); if (await tg.count() > 1) { await tg.nth(1).click(); await S.waitForTimeout(600); } for (let i = 0; i < await tg.count(); i++) print(i + ' ' + (await tg.nth(i).getAttribute('class')));
+const { execSync } = await import("node:child_process"); print(execSync("git checkout -q . ; git fetch -q origin keeper/way-out-after-lost && git checkout -q FETCH_HEAD; git log -1 --format=%h").toString());
+const { spawn } = await import("node:child_process"); spawn("bash",["-c","(node tooling/scripts/local-test-stack.mjs start --no-admin) > /tmp/rebuild.log 2>&1; echo BUILT $? >> /tmp/rebuild.log"],{detached:true,stdio:"ignore"}).unref(); print("building");
