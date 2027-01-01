@@ -1,5 +1,6 @@
 const ph = await open('phone'); t = ph; const p=ph.page;
-for (const f of ['0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333','0x4444444444444444444444444444444444444444']) { await p.getByRole('textbox',{name:/^A friend/}).fill(f); await p.getByRole('button',{name:'Add',exact:true}).first().click(); await p.waitForTimeout(1500); }
-await p.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(5000);
+let n=0;
+for (const f of ['0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333','0x4444444444444444444444444444444444444444']) { n++; await p.getByRole('textbox',{name:/^A friend/}).fill(f); const nm=p.getByRole('textbox',{name:'Name for them'}); await nm.waitFor({timeout:5000}); await nm.fill('Friend '+n); await p.getByRole('button',{name:'Add',exact:true}).first().click(); await p.waitForTimeout(1500); }
+await p.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(6000);
 await ph.snap('g-ph-prot-review');
 return [(await p.locator('body').innerText()).slice(-1500), await p.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>s.length<60).slice(-6).join(' | '))];
