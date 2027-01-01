@@ -969,7 +969,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         }
         set={(text) => set({ text })}
       />
-      {coins.some((c) => c !== t.asset) ? (
+      {[t.asset, ...coins].some((c) => !usd(c)) ? (
         <div className="m-coins" role="radiogroup" aria-label="What you send">
           {coins.map((c) => (
             <button
