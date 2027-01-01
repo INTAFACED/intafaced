@@ -1,21 +1,12 @@
-const dex = await import(process.cwd() + '/apps/customer/tests/real-app/dex.mjs').catch((e) => ({ err: String(e) }));
-let url = null; try { url = dex.testChain().url ?? dex.testChain().gateUrl; } catch (e) { print('chain', dex.err ?? String(e).slice(0,200), Object.keys(process.env).filter((k) => /RPC|CHAIN|NODE_URL/.test(k)).join(' ')); }
-const rpc = async (method, params) => (await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
-if (url) {
-  const friend = '0x' + 'b7'.repeat(18) + 'c1d2';
-  const top = Number(await rpc('eth_blockNumber', []));
-  for (let n = top; n > top - 400 && n >= 0; n--) {
-    const b = await rpc('eth_getBlockByNumber', ['0x' + n.toString(16), true]);
-    const tx = b?.transactions.find((x) => x.to?.toLowerCase() === friend);
-    if (!tx) continue;
-    const r = await rpc('eth_getTransactionReceipt', [tx.hash]);
-    const before = BigInt(await rpc('eth_getBalance', [tx.from, '0x' + (n - 1).toString(16)])), after = BigInt(await rpc('eth_getBalance', [tx.from, '0x' + n.toString(16)]));
-    print('CHAIN value', BigInt(tx.value).toString(), 'gas fee', (BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice)).toString(), 'l1Fee', r.l1Fee ?? 'none', 'wallet went down by', (before - after).toString());
-    break;
-  }
-}
-const body = async () => (await page.locator('main, body').first().innerText()).replace(/\s+/g, ' ');
-await page.getByRole('button', { name: 'Back', exact: true }).first().click().catch(() => {});
-await t.go('/activity'); await page.waitForTimeout(3000);
-print('ACTIVITY', (await body()).slice(0, 2200));
+const fs = await import('node:fs');
+const text = async () => (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+await page.getByRole('tab', { name: 'Activity', exact: true }).click(); await page.waitForTimeout(3500);
+const a = await text(); print('ACTIVITY', a.slice(60, 1900));
 await t.snap('activity');
+const save = page.getByRole('button', { name: /Save (this list|it) as a file/ }).first();
+if (await save.count()) { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), save.click()]); print('FILE activity\n' + fs.readFileSync(await d.path(), 'utf8').slice(0, 1800)); } else print('no save here');
+await t.go('/money'); await page.waitForTimeout(2500);
+const m = await text(); print('MONTH', m.slice(m.indexOf('What moved lately'), m.indexOf('What moved lately') + 700));
+const s2 = page.getByRole('button', { name: 'Save it as a file' }).first();
+const [d2] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), s2.click()]); print('FILE month\n' + fs.readFileSync(await d2.path(), 'utf8'));
+await t.snap('money');
