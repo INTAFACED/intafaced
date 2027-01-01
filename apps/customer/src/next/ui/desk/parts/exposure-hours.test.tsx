@@ -11,6 +11,7 @@ import { Exposure } from './Exposure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = Date.parse('2027-01-05T12:00:00Z');
+const partial = <T,>(some: Partial<T>): T => some as T;
 const known = <T,>(value: T) => cell<T>({ is: 'known', value, at: NOW });
 afterEach(() => vi.useRealTimers());
 
@@ -22,8 +23,8 @@ it.each<[string, Market['home'], string]>([
   ['open', { open: true, opens: null }, ''],
 ])('a Korean share: %s', async (_name, home, said) => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
-  const market = { id: 'xyz:SKHX-PERP', base: 'SKHX', group: 'stock', ...(home ? { home } : {}) } as Market;
-  const plug = { markets: known([market]), orders: known([]), positions: known([]) } as unknown as Plug;
+  const market = partial<Market>({ id: 'xyz:SKHX-PERP', base: 'SKHX', group: 'stock', ...(home ? { home } : {}) });
+  const plug = partial<Plug>({ markets: known([market]), orders: known([]), positions: known([]) });
   const box = document.createElement('div');
   const root = createRoot(box);
   await act(async () =>
