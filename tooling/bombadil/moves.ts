@@ -39,7 +39,7 @@ const steps = extract((state) => {
   // Every other room has the same door back to the desk.
   if (!form) add('desk', all('button').filter((e) => e.innerText.trim() === 'Desk'));
   const box = document.activeElement;
-  return { found, typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false, form: !!form };
+  return { found, typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false, form: !!form, review: !!document.querySelector('dialog.review[open]') };
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
 
@@ -138,11 +138,16 @@ const books = offers(() => ['ETH', 'SOL'].flatMap((coin) => [50, 1000000].map((d
 const storms = offers(() => [lost, never, slow, down, half, cut].map((storm) => storm('BTC', 1)));
 const others = offers(() => COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))));
 
-const safe = clicks.filter((one) => !(isAction(one, 'Click') && ENDS.test(called(one.Click.fingerprint))));
+const safe = clicks.filter((one) => !(isAction(one, 'Click') && (ENDS.test(called(one.Click.fingerprint)) || steps.current.review)));
+/** In a review a person mostly reads on until its button is there. Everything else in it, Dismiss too, comes now and then. */
+const inReview = clicks.filter(() => steps.current.review);
+const patience = offers(() => (steps.current.review && !steps.current.found.some((one) => one.is === 'confirm') ? [settle()] : []));
 
 export const actions = weighted([
   [60, press('confirm')],
   [14, press('confirm', 'DoubleClick')],
+  [80, patience],
+  [8, inReview],
   [30, press('tick')],
   [30, press('review')],
   [30, press('window')],
