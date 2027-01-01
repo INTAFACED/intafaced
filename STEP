@@ -1,12 +1,6 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-const o = new URL(page.url()).origin;
-const on = () => page.evaluate(() => [...document.querySelectorAll('[aria-selected="true"],[aria-current="page"],[aria-pressed="true"]')].map((e) => e.textContent.trim()).filter(Boolean).slice(0, 2));
-await page.context().clearCookies();
-await page.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); });
-await page.goto(o + '/trade/futures', { waitUntil: 'load' }); await page.waitForTimeout(9000);
-const a = { plain: await on() };
-await t.snap('visitor-1710');
-const ph = await home('phone');
-const pg = page;
-await t.draws(2).catch(()=>{});
-return JSON.stringify(a);
+t = await open('phone');
+const ph = page;
+const o = new URL(ph.url()).origin;
+await ph.goto(o + '/trade/futures', { waitUntil: 'load' }); await ph.waitForTimeout(9000);
+await t.snap('phone-desk');
+return ph.url() + ' ' + JSON.stringify(ph.viewportSize()) + ' ' + (await ph.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300);
