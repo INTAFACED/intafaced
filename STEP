@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","45","Nothing popped up to allow, the screen just changed. Now it says 'A stop loss can fill at a worse price or fail to fill.' Fail?! Then what's the point, could I lose everything? And 'cross margin' - no idea. The numbers also moved: now $99.03 and stop -$2.84, on the chart -$2.83. The button: 'Hold to long BTC'. Hold? Like keep it? I'll just press it."]);
+await globalThis.nc.do(print, ["press","Hold","to","long","BTC"]);
