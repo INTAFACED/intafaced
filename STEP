@@ -15,7 +15,7 @@ const btns=(await pg.getByRole('button').allInnerTexts()).filter(Boolean).slice(
 const cdp=await p.ctx.newCDPSession(pg); const log=[];
 await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*api/v1/venue/submit*',requestStage:'Response'}]});
 cdp.on('Fetch.requestPaused', async e=>{ log.push('dropped answer '+e.responseStatusCode); await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'ConnectionReset'}).catch(()=>{}); });
-const hold=pg.getByRole('button',{name:/hold/i}).last();
+const al=pg.getByRole('button',{name:'Allow trading'}); if(await al.count()){ await al.click(); await pg.waitForTimeout(3000);} await p.snap('eth-review2'); const hold=pg.getByRole('button',{name:/hold/i}).last();
 await hold.click({delay:2500});
 await pg.waitForTimeout(6000);
 await p.snap('eth-lost');
