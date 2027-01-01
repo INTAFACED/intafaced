@@ -1,9 +1,9 @@
-// A link whose address somebody changed on the way.
-const bad = linkA.replace(/#to=0x.{40}$/, '#to=0x' + '12'.repeat(20)); globalThis.s = await guest('swapped'); await s.page.goto(bad); print('SWAPPED', await until(s.page, /another address|Payment method/, 60)); await kit.wait(600); print((await words(s.page)).match(/(This page names|Payment method).{0,300}/)?.[0], 'WALLETS', await s.page.getByRole('button', { name: 'Foxy' }).count()); await s.snap('1');
-await g.page.getByRole('button', { name: 'Foxy' }).click(); print('READY', await until(g.page, /Last 6 characters/, 30)); await kit.wait(500);
-const six = g.page.getByLabel(/Last 6 characters/), pay = g.page.getByRole('button', { name: /^Pay \$1,200/ }); print('PAY WITHOUT', await pay.count(), (await pay.count()) ? await pay.isDisabled() : ''); await g.snap('2-six');
-await six.fill('AAAAAA'); await kit.wait(300); print('WRONG', (await pay.count()) ? await pay.isDisabled() : 'no button'); print((await words(g.page)).match(/Last 6 characters.{0,300}/)?.[0]);
-if (!(await pay.isDisabled())) { await pay.click(); await kit.wait(1500); print('AFTER WRONG', (await words(g.page)).match(/Last 6 characters.{0,400}/)?.[0], await g.page.evaluate(() => window.foxyLog.filter((x) => /sign|send/i.test(x)).join())); } await g.snap('3-wrong');
-const right = linkA.slice(-6); await six.fill(right.toUpperCase()); await kit.wait(300); const t0 = Date.now(); await pay.click(); print('RECEIVED', await until(g.page, /Received|Paid @/, 60), Date.now() - t0); await g.snap('4-received');
-print('SELLER', await until(page, /Received|Paid/, 30)); print((await words(page)).slice(50, 700)); await t.snap('a2-received');
-print('FINAL', await until(g.page, /Save receipt/, 100), Date.now() - t0); await kit.wait(300); await g.snap('5-paid'); print((await words(g.page)).match(/Paid @.{0,200}/)?.[0]);
+print('FINAL', (await words(g.page)).match(/(Paid|Received) @.{0,120}/)?.[0]);
+// A one-time link from Get paid, and a buyer without any wallet.
+await page.goto(site + '/my/get-paid'); print('ROOM', await until(page, /Product and price|Create link|Get paid/, 60)); await kit.wait(1200);
+const box = page.getByLabel('Product and price'); print('BOX', await box.count()); await box.fill('One guitar lesson 45'); await kit.wait(600);
+await page.getByRole('button', { name: 'Create link' }).click(); print('MADE', await until(page, /Copy link/, 40)); await kit.wait(900); print((await words(page)).slice(50, 700)); await t.snap('b1-link');
+globalThis.linkB = await linkOf(page); print(linkB.replace(/\/[^/]*#/, '/CODE#'));
+globalThis.n = await kit.openTester({ hidden: [], size: 'phone', shotName: (x) => `new-${x}.webp` }); await n.page.goto(linkB); print('PAGE', await until(n.page, /Payment method/, 60)); print((await words(n.page)).slice(0, 500));
+await n.page.getByRole('button', { name: /Use a new wallet/ }).click(); print('READY', await until(n.page, /Pay \$45/, 40)); await kit.wait(500); print((await words(n.page)).match(/At most.{0,200}/)?.[0]); await n.snap('1-ready');
+const t1 = Date.now(); await n.page.getByRole('button', { name: 'Pay $45' }).click(); print('RECEIVED', await until(n.page, /Received @|Paid @/, 60), Date.now() - t1); await n.snap('2-received'); print((await words(n.page)).match(/(Received|Paid) @.{0,200}/)?.[0]);
