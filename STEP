@@ -1,8 +1,8 @@
 const r = [];
-await page.getByRole('button', { name: 'Confirm this device' }).click().catch(e => r.push('ERR ' + e.message.slice(0,500)));
+const code = kit.phone().at(-1).body.match(/code: (\d{6})/)?.[1];
+await page.getByLabel('6-digit verification code').fill(code);
+await page.getByRole('button', { name: 'Confirm this device' }).click().catch(e => r.push('ERR ' + e.message.slice(0,300)));
 await page.waitForTimeout(6000);
-await t.snap('lap-confirm-device');
-let b = await page.locator('body').innerText(); r.push(b.slice(b.indexOf('On this device')-200, b.indexOf('On this device')+900));
-r.push('PHONE ' + JSON.stringify(kit.phone().map(p=>[p.kind,p.body])));
-r.push(await page.evaluate(() => [...document.querySelectorAll('input')].map(e => e.placeholder + '/' + e.getAttribute('aria-label') + '/' + e.type).join(' | ')));
+await t.snap('lap-device-confirmed');
+let b = await page.locator('body').innerText(); r.push(b.slice(b.indexOf('On this device')-100, b.indexOf('On this device')+900));
 return r.join('\n===\n');
