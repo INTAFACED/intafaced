@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["wait","3"]);
+await globalThis.nc.do(print, ["say","4","ETH short is open, filled 1,619.1, SL covers all 2.3318 ETH at 1,651.5, and it's listed under Upcoming. Done."]);
