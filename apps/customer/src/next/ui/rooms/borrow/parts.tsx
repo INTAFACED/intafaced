@@ -143,7 +143,7 @@ export function Lend({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
         .press(
           'borrow',
           () => engine.borrow({ amount, coin: coin.coin, behind: needs, changes: now.changes }),
-          `${brief(amount)} added to Trading. To spend it, transfer it to your wallet or Spending in Money. You see the fee before you confirm.`,
+          `${brief(amount)} added to Trading. To spend it, transfer it to your wallet in Money. You see the fee before you confirm.`,
         )
         .then((ok) => ok && type(''));
     };

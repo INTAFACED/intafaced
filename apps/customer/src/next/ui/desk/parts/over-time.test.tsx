@@ -8,7 +8,7 @@ import { cell } from '../../../live/cell';
 import type { Known, Market, Order, OverTime, Plug, Position, Quote, Spread } from '../../../plug';
 import { asked, useAskedTime } from '../../glass/asked';
 import { useKept } from '../../columns/kept';
-import { soon } from '../../columns/home';
+import { soon, useSoonLines } from '../../columns/home';
 import { SpreadRows } from '../../columns/spread';
 import { Engine, Shell } from '../core';
 import { TicketLink } from '../Link';
@@ -184,4 +184,60 @@ test.each(['my orders', 'what do i have open'])('%s follows in-app spreads indep
   act(() => orders.set(UNREAD));
   expect(document.body.textContent).toContain('Spread orders couldn’t be read');
   expect(soon(plug)[0]?.name).toContain('Spread orders couldn’t be read');
+});
+
+// Catches: a full Search answer crowding out the only order that can still fill after a close.
+test('both answers keep a place per schedule and count only the lists that have reconnected', () => {
+  const orders = cell<readonly Spread[]>();
+  const row = partial<Spread>({ id: RUNS.id, symbol: RUNS.market, status: 'active', side: 'buy', totalQty: '1', filled: '0.25' });
+  const many = Array.from({ length: 9 }, (_, i) => ({ ...RUNS, id: String(i) }));
+  const plug = { ...account(known(many)), holdings: cell(known([])), spreads: { orders, change: async () => true } };
+  for (const text of ['my orders', 'what do i have open']) {
+    const answer = () => asked(plug, text, false)!;
+    orders.set({ is: 'old', at: AT, value: [row] });
+    expect(soon(plug).some((x) => x.name.includes('Last read · Buy BTC spread'))).toBe(true);
+    expect(answer().title).toContain('9 orders');
+    expect(answer().foot).toContain('Spread orders are being checked');
+    orders.set(UNREAD);
+    expect(answer().foot).toContain('Spread orders couldn’t be read');
+    orders.set(known([{ ...row, filled: '0.5' }]));
+    expect(answer().title).toContain('10 orders');
+    expect(answer().lines).toHaveLength(6);
+    expect(answer().lines.map((x) => x.words)).toContain('5 more TWAP orders');
+    expect(answer().lines.at(-1)?.text).toContain('0.5 left');
+    expect(soon(plug)).toHaveLength(10);
+  }
+});
+
+// Catches: Home reopening before the exchange has enabled spreads, then missing fills until another page reads them.
+test('an open Home and Search follow a schedule that becomes available after sign-in', async () => {
+  const orders = cell<readonly Spread[]>();
+  const plug = { ...account(known([])), holdings: cell(known([])) };
+  function Home() {
+    useSoonLines(plug);
+    return <output>{soon(plug)[0]?.name}</output>;
+  }
+  function Question() {
+    const current = useAskedTime(plug, 'my orders');
+    const answer = useKept([current], () => asked(plug, 'my orders', false));
+    return <output>{answer?.lines[0]?.text}</output>;
+  }
+  const view = () =>
+    shown(
+      plug,
+      <>
+        <Home />
+        <Question />
+      </>,
+    );
+  await view();
+  plug.spreads = { orders, change: async () => true };
+  await view();
+  act(() =>
+    orders.set(known([partial<Spread>({ id: '7', symbol: RUNS.market, status: 'active', side: 'buy', totalQty: '1', filled: '0.25' })])),
+  );
+  expect([...document.querySelectorAll('output')].map((el) => el.textContent)).toEqual([
+    expect.stringContaining('0.75 left'),
+    expect.stringContaining('0.75 left'),
+  ]);
 });

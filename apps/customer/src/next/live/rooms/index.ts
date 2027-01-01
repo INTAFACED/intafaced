@@ -12,6 +12,7 @@ import type { Dec, Refused } from '../../plug';
 import type { Connector } from '../../plug/rooms/ai';
 import type { BorrowPart } from '../../plug/rooms/borrow';
 import type { CardPart } from '../../plug/rooms/card';
+import type { FeesPart } from '../../plug/rooms/fees';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { GroupPart } from '../../plug/rooms/group';
 import type { PassesPart } from '../../plug/rooms/passes';
@@ -224,6 +225,17 @@ export const ROOMS: readonly RoomOf[] = [
     emptyFor: (deps) => lazyLive(() => import('./group').then((m) => m.groupOf(deps).none)),
     engine: (deps) => import('./group').then((m) => m.groupOf(deps)),
     goes: (group) => group.waits,
+  }),
+  roomOf<FeesPart>({
+    name: 'fees',
+    title: ROOM_NAMES.fees,
+    called: ['all fees', 'fee page', 'fee schedule', 'what does it cost'],
+    also: 'fee tier maker taker commission costs prices',
+    tells: 'What trading, swapping and moving money cost, and who gets it.',
+    sign: 'line',
+    under: 'keep',
+    needs: [],
+    engine: (deps) => import('./fees').then((m) => m.createFees(deps)),
   }),
 ];
 

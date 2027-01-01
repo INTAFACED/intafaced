@@ -76,6 +76,14 @@ async function draw(bank: Partial<BankPart>, of: BankHome = home) {
   const values = () => [...el.querySelectorAll('input')].map((i) => i.value);
   return { el, form, button, press, values };
 }
+
+// Catches: a button on an old bill that fills in a form which isn't there, so nothing happens.
+it('offers it not where only the wallet pays, and no bill is set aside', async () => {
+  const words = async (of: BankHome) => (await draw({}, of), document.body.textContent);
+  expect(await words(home)).toContain('Same again');
+  document.body.replaceChildren();
+  expect(await words({ ...home, onlyWallet: true })).not.toContain('Same again');
+});
 it('fills the form with the same bill and tells the bank nothing', async () => {
   const save = vi.fn(),
     schedule = vi.fn();
