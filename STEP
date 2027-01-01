@@ -1,3 +1,5 @@
-await page.bringToFront(); await page.getByRole('button', { name: 'Your account' }).first().click(); await page.getByRole('button', { name: /^Somebody got in/ }).last().click();
-const x = await til(page, /Every card that you shared/, 12); print('SAYS ' + (/.{0,500}Every card that you shared.{0,250}/.exec(x)?.[0] ?? x.slice(-900))); await t.snap('somebody-got-in-shared-card');
-print('inputs ' + (await page.locator('input[type=password]').count()) + ' who ' + Object.keys(t.who ?? {}).join(',')); print('BTN ' + (await page.getByRole('button', { name: /Hold|[Ff]reeze/ }).allInnerTexts()).join(' / ').replace(/\n/g, ' '));
+const f = F.page; await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay'); await page.getByRole('button', { name: /^Let others find me/ }).first().click(); await page.waitForTimeout(1500);
+const mine = /you are @(\w+)/.exec(await txt(page))?.[1] ?? 'trader_730b02b09240'; await f.bringToFront(); await f.goto(kit.PUBLIC + '/my/card'); await f.getByRole('button', { name: 'Share a card' }).click();
+await f.getByLabel('Who pays with it').fill('@' + mine); await f.getByLabel('Card name').fill('Travel'); await f.getByLabel('Per day').last().fill('10'); await f.getByRole('button', { name: 'Continue' }).click(); await f.getByRole('button', { name: 'Share card', exact: true }).click();
+print('OWNER ' + (/Cards you share.{0,160}/.exec(await til(f, /Cards you share.{0,80}left/, 30))?.[0] ?? (await txt(f)).slice(-500)));
+await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/card'); print('HOLDER ' + (/Cards shared with you.{0,160}/.exec(await til(page, /Cards shared with you/, 12))?.[0])); await t.snap('holder-before-freeze');
