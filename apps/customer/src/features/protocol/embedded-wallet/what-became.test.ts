@@ -220,8 +220,7 @@ describe('what became of a number, in a wallet that they brought', () => {
     net.finals();
     expect(await asks()).toEqual({ is: 'replaced' });
   });
-  // Catches: "it never went" about one whose number another page had taken a moment before, so that their wallet gave it a later one. Whoever does it again
-  // has done it twice.
+  // Catches: "it never went" about one that is there under the number that their wallet chose.
   it('finds it under a later number, which their wallet gave it by itself', async () => {
     for (const [since, between] of [
       [3, 0],
@@ -230,7 +229,7 @@ describe('what became of a number, in a wallet that they brought', () => {
     ] as const) {
       const net = network();
       const one = sent(0);
-      const real = sent(1 + between, one);
+      const real = sent(1 + between, { ...one, nonce: 1 + between });
       net.mine(sent(0), ...Array.from({ length: between }, (_, n) => sent(n + 1)));
       net.mine();
       net.mine(real);
@@ -245,7 +244,7 @@ describe('what became of a number, in a wallet that they brought', () => {
   it('finds it under a later number in the very block of the one that took its own', async () => {
     const net = network();
     const one = sent(0);
-    const real = sent(1, one);
+    const real = sent(1, { ...one, nonce: 1 });
     net.mine(sent(0), real);
     net.rests(3);
     expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash: null })).toEqual({ is: 'done', hash: real.hash, block: 6 });
@@ -268,7 +267,7 @@ describe('what became of a number, in a wallet that they brought', () => {
   it('says of one under a later number that it was turned down, and only once that is over', async () => {
     const net = network({ chain: 8453 });
     const one = sent(0);
-    const real = sent(1, { ...one, fails: true });
+    const real = sent(1, { ...one, nonce: 1, fails: true });
     net.mine(sent(0));
     net.finals();
     net.mine(real);

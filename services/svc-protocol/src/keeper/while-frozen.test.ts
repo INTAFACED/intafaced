@@ -411,7 +411,7 @@ describe('a freeze at any moment', () => {
     expect(await use().check(ANNA, { chainId: CHAIN, from: main.address, data: GOES['stops what waits']! })).toMatchObject({ is: 'good' });
   });
 
-  // Catches: an allowance that still pays after its owner froze everything, because the wallet that takes it hands it in without us.
+  // Catches: a look that says something else than the hand-in.
   it('by the owner is said at the look to whoever is known to have the wallet with the allowance', async () => {
     expect(await look(THIEF, thiefs)).toMatchObject({ is: 'good' });
     frozen.add(ANNA);
