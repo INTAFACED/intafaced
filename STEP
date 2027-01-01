@@ -1,7 +1,9 @@
 const p = t2.page;
-await p.getByRole('button',{name:'Go on'}).click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Your account Frozen'}).click(); await p.waitForTimeout(6000);
-await t2.snap('k2-account-frozen');
-const a = await p.locator('body').innerText();
-const btn = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ').slice(0,80)).filter(s=>/happened|XRP|SOL|stop|open|froz|freeze/i.test(s)));
-return a.replace(/\n+/g,' | ').slice(0,2500).replace(/\S+@local-test\.invalid/g,'[mail]').replace(/0x[0-9a-fA-F]{6,}/g,'[addr]') + '\n' + JSON.stringify(btn);
+await t2.snap('k2-frozen-page');
+await p.getByRole('button',{name:'Sign out',exact:true}).last().click(); await p.waitForTimeout(4000);
+await p.getByRole('button',{name:/^Sign out/}).last().click({timeout:3000}).catch(()=>{}); await p.waitForTimeout(3000);
+try { await kit.signIn(t2, t2.who); } catch {}
+await p.waitForTimeout(6000);
+await t2.snap('k2-signin-again');
+const d = await p.getByRole('dialog').last().innerText({timeout:3000}).catch(()=> 'no dialog');
+return d.replace(/\n+/g,' | ').replace(/\S+@local-test\.invalid/g,'[mail]');
