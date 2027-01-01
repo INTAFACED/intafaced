@@ -2,7 +2,7 @@
 import type { Lang } from './speech.ts';
 
 const KEPT = 'if.speech';
-export const isLang = (it: unknown): it is Lang => it === 'en' || it === 'es';
+export const isLang = (it: unknown): it is Lang => it === 'en' || it === 'es' || it === 'id';
 let here: Lang | null = null;
 const hears = new Set<() => void>(),
   follows = new Set<(whole: boolean) => void>();

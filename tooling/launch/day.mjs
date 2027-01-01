@@ -21,6 +21,8 @@ const { generatePrivateKey, privateKeyToAccount } = createRequire(new URL('../..
 const WORST_BEGINS = '21:12:00';
 const TRADE_DIES = '21:18:30';
 const MACHINE_DIES = '21:20:05';
+/** An order whose sender died is free again within seconds of trading coming back. */
+const HELD_AT_MOST = 6_000;
 const START = units('10000');
 const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const middle = (all) => all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)];
@@ -129,13 +131,22 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
   for (const symbol of ['BTC-PERP', 'ETH-PERP']) await there('/exchange/test/set-depth', { symbol, dollars: 20_000 });
   await until(TRADE_DIES);
   const lasting = services().filter((name) => !OUTSIDE.includes(name) && !/migrate|streams/.test(name));
+  const pressed = ask('press');
+  await pause(2_000);
   const died = Date.now();
   kill(['svc-trade']);
+  const dead = Date.now();
+  const [[middleOf]] = sql(
+    `SELECT count(*) FROM trade.user_venue_actions WHERE sending_until > now() AND (last_outcome->>'definite') IS DISTINCT FROM 'true'`,
+  );
+  work.postMessage('enough');
   await pause(3_000);
   const down = await healthy(lasting, 80, { patient: true });
   for (const one of down) fail(`${one.name} did not come back after svc-trade died: ${JSON.stringify(one)}`);
   const healed = Date.now();
   await tell(`svc-trade died in the middle of it and was healthy again after ${s(healed - died)}`);
+  await pressed;
+  await longestWait({ got, dead, inside: Number(middleOf), note: tell, fail });
 
   await until(MACHINE_DIES);
   const lost = Date.now();
@@ -244,6 +255,20 @@ async function offSwitch({ note, fail, got }) {
     await note(
       `the off switch took ${s(typed - from)}; while it stood ${opens.length} new orders were refused and ${closes.length} closing ones went through; after it people opened trades again`,
     );
+}
+
+/** Trading died while people pressed: how long the slowest of them had to wait for a yes or no, and how much of it only because nobody knew that the sender was dead. */
+async function longestWait({ got, dead, inside, note, fail }) {
+  const over = got.asked.filter((one) => one.from < dead && one.from + one.ms > dead);
+  const slowest = (all, what) => Math.max(0, ...all.map((one) => one[what]));
+  if (!inside || !over.length) return fail('nobody was in the middle of an order when svc-trade died, so this day says nothing about it');
+  const held = slowest(over, 'held');
+  const calm = got.asked.filter((one) => one.from + one.ms < dead);
+  await note(
+    `${over.length} people had pressed and heard nothing yet when svc-trade died, ${inside} of their orders were on the way out; the slowest waited ${s(slowest(over, 'ms'))} for a yes or no, and ${s(held)} of that only because the dead process still held their order; before that the slowest press of the day took ${s(slowest(calm, 'ms'))}`,
+  );
+  if (over.some((one) => one.lost)) fail(`${over.filter((one) => one.lost).length} of them never got a yes or no`);
+  if (held > HELD_AT_MOST) fail(`a dead process held somebody's order for ${s(held)} after trading was back`);
 }
 
 /** Each stop against the prices that were really there: did it go off when it had to, at what price, for all of it. */

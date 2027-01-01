@@ -223,6 +223,43 @@ it('asks once for the price a line was let go at, and for nothing when the finge
   expect(asked[0]).toMatchObject({ do: 'protect', market: 'X-PERP' });
   expect(Number((asked[0] as Extract<Draft, { do: 'protect' }>).stop)).toBeCloseTo(997, 0);
 });
+// Catches: a finger that rests past the edge of the large chart and makes the price run away.
+it('asks for the price where the finger is, however long it trembles there', () => {
+  const stop = partial<NonNullable<Position['stop']>>({ orderId: 's', trigger: '995' });
+  stage = make(
+    [],
+    [
+      partial<Position>({
+        market: 'X-PERP',
+        side: 'long',
+        size: '1',
+        entry: '1000',
+        profit: '0',
+        liquidation: null,
+        stop,
+        target: null,
+        guardsRead: 'known',
+      }),
+    ],
+  );
+  stage.frame(16);
+  const edge = stage.plot + 20,
+    past = (trembles: number): string => {
+      const y = stage.yAt(995),
+        finger = stage.hand(edge, y)!;
+      for (let i = 0; i <= trembles; i++) {
+        finger.go(edge + (i % 2), 290, false);
+        stage.frame(32 + i * 16);
+      }
+      finger.end(edge, 290, true);
+      stage.answered(false);
+      for (let i = 0; i < 40; i++) stage.frame(5000 + i * 16);
+      return (asked.at(-1) as Extract<Draft, { do: 'protect' }>).stop as string;
+    };
+  const once = past(0);
+  expect(Number(once)).toBeLessThan(990);
+  expect(past(120)).toBe(once);
+});
 // Catches: a shape that stands elsewhere than the finger said, and a half-drawn one that stays when two fingers zoom.
 it('draws in one pull or point by point, and leaves nothing behind when something else begins', () => {
   stage = make();

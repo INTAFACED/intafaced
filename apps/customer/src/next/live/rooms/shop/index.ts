@@ -18,6 +18,7 @@ import {
   BANK_PAY_TILL_VOID,
 } from '@intafaced/contracts/bank-pay-procedures';
 import type { CashKept, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import { lang } from '../../../speech/lang.ts';
 import { keeper } from '../../kept.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 
@@ -170,6 +171,8 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     },
     async file(of, shop) {
       const { bookFile, monthOf, named } = await import('./file'),
+        // Its columns are read by whoever reads the till.
+        says = !till && lang() === 'id' ? (await import('../../../speech/indonesian.ts')).INDONESIAN.heard : undefined,
         month = 'month' in of ? monthOf(of.month) : null,
         lines = await asMe(() =>
           api().call(BANK_PAY_TILL_BOOK, {
@@ -182,7 +185,7 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       return {
         name: named(shop, 'day' in of ? `day-${of.day}` : month!.name),
         type: 'text/csv;charset=utf-8',
-        text: bookFile(lines.data, undefined, till),
+        text: bookFile(lines.data, undefined, till, says && ((english) => says(english))),
       };
     },
     async hire(cashier) {
