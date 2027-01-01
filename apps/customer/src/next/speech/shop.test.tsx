@@ -106,6 +106,7 @@ function till(path: string, args: Args = {}, more: Partial<TillPart['sales']> = 
       sale: () => live(args.sale ?? { offer, came: [] }),
       doing: live(null),
       wallet: { read: () => null, watch: () => () => {} },
+      receipt: vi.fn(),
       urlOf: ({ code: c }) => 'https://shop.test/pay/' + c,
       make: vi.fn(),
       buy: vi.fn(),

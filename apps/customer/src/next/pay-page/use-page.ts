@@ -456,6 +456,11 @@ export function usePayPage(code: string | null) {
       }
       return handIn();
     });
+  const receipt = async () => {
+    const own = code === null ? null : boughtHere(code),
+      said = await ask(get.OPEN_BUY_RECEIPT, { params: { id: own?.id ?? '' }, key: key() });
+    return said.ok ? { done: said.value } : { refused: said.code, words: said.words };
+  };
   /** The payment that waits for their wallet. Null: none, or it is out already. */
   const unsent = (): Payment | null => {
     const { bought } = latest.current;
@@ -686,6 +691,7 @@ export function usePayPage(code: string | null) {
     seePlace,
     asNew,
     buy,
+    receipt,
     send,
     unsent,
     find,

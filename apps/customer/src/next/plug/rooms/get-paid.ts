@@ -111,6 +111,9 @@ export interface GetPaidPart {
   /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
 
+  /** The receipt as a file (base64), once the payment is final. `sold`: a payment that came. `bought`: a purchase of theirs. Both give the same bytes. */
+  receipt(of: { readonly sold: string } | { readonly bought: string }): Promise<Done<{ readonly name: string; readonly pdf: string }>>;
+
   // ---- whoever buys
   /** The place that their leader keeps for them, with the day of its first payment. Nothing is signed, and nobody is in by it. */
   place(page: Page, how: { readonly opened: number; readonly invite: string }): Promise<Done<Purchase>>;

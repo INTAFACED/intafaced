@@ -86,6 +86,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
         }),
       ),
       members: () => live(members),
+      receipt: vi.fn(),
       urlOf: ({ code }) => `https://here.test/pay/${code}`,
       page: () => live(opens),
       doing: live(null),

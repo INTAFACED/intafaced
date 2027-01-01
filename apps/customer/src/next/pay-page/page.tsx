@@ -31,6 +31,7 @@ import { SpeechSwitch } from '../speech/switch';
 import { SpeechIs, useSpeech, type Speech } from '../speech/speech';
 import { Pane, Pool } from '../ui/glass/pool';
 import { Six } from '../ui/rooms/pays-to';
+import { ReceiptFile } from '../ui/rooms/receipt-file';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
 import { asksSix, lastSix } from '../get-paid/whose';
@@ -640,6 +641,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           </button>
         )
       ) : null}
+      {bought.kind !== 'member' && first?.state === 'paid' ? <ReceiptFile get={p.receipt} /> : null}
       {page.backTo && bought.state === 'on' ? (
         <a className="press" href={page.backTo.url} rel="noreferrer">
           {say('Back to {shop}', { shop: page.backTo.shop })}

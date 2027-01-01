@@ -195,6 +195,8 @@ export const SENTENCES = {
       'Es una suma grande: quien te compra tiene que escribir los últimos 6 caracteres de tu dirección. Leéselos, en persona o por teléfono:',
     'Something small you can hand over now. For something valuable, wait until this says Paid.':
       'Si es algo chico, ya podés entregarlo. Si es algo valioso, esperá a que diga Pagado.',
+    'Save receipt (PDF)': 'Guardar comprobante (PDF)',
+    'The receipt can’t be read right now. Try again in a moment.': 'Ahora no podemos leer el comprobante. Probá de nuevo en un momento.',
     'Not sent yet': 'Todavía sin enviar',
     'You’ve signed it, and your wallet hasn’t sent it. Send it by {time}, or it’s over and nothing is paid.':
       'Ya lo firmaste y tu billetera no lo envió. Envialo antes de las {time}; si no, se termina y no se paga nada.',

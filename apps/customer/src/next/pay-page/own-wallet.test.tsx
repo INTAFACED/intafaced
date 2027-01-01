@@ -157,6 +157,7 @@ class World {
         this.id = JSON.parse(body).id;
         return { purchase: this.purchase(), toSign: [await this.words()] };
       }
+      if (path.endsWith('/receipt')) return { name: 'receipt-one.pdf', pdf: btoa('%PDF') };
       if (path.endsWith('/sign')) this.is = 'yours';
       if (path.endsWith('/send')) {
         this.is = 'sending';
@@ -222,6 +223,7 @@ afterEach(async () => {
   await close();
   window.removeEventListener('eip6963:requestProvider', announce);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 async function open(hash = ''): Promise<void> {
   history.replaceState(null, '', `/pay/${CODE}${hash}`);
@@ -271,9 +273,16 @@ test('their wallet signs once and sends once, also after a no and a closed page,
   expect([...at.querySelectorAll('h2')].map((h) => h.textContent)).not.toContain('Paid');
   expect(at.textContent).toContain('For a few more minutes the network could still undo it.');
   await close();
+  expect(button('Save receipt (PDF)')).toBeUndefined();
   w.is = 'paid';
   await open();
   await sees(() => expect([...at.querySelectorAll('h2')].map((h) => h.textContent)).toContain('Paid'));
+  const saved = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:one');
+  // Here a click would leave the page of this test.
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  await press('Save receipt (PDF)');
+  await sees(() => expect(saved).toHaveBeenCalledOnce());
+  expect(await (saved.mock.calls[0]?.[0] as Blob).text()).toBe('%PDF');
 });
 
 test('a wallet that gives no clear answer is never said to have sent nothing, and it can be sent again', async () => {

@@ -517,6 +517,26 @@ const [readMine, readTheirs] = both(
 export const BUY_READ = defineProcedure(readMine);
 export const OPEN_BUY_READ = defineProcedure(readTheirs);
 
+/** One file for both sides: whoever asks, and whenever, gets the same bytes. Only once the payment is final. */
+const RECEIPT = { method: 'GET', output: z.object({ name: z.string(), pdf: z.string() }) } as const;
+const [receiptMine, receiptTheirs] = both(
+  { name: 'receipt', path: '/receipt' },
+  { ...RECEIPT, access: signedIn, refusals: { ...WHO, ...NOT_FOUND, ...OVER } },
+  { ...RECEIPT, access: open, refusals: { ...KEY, ...NOT_FOUND, ...OVER } },
+);
+export const BUY_RECEIPT = defineProcedure(receiptMine);
+export const OPEN_BUY_RECEIPT = defineProcedure(receiptTheirs);
+/** The same file for whoever was paid, by the number of the payment. */
+export const CAME_RECEIPT = defineProcedure({
+  ...base,
+  ...RECEIPT,
+  name: 'get_paid.came.receipt',
+  path: '/v1/came/:id/receipt',
+  params: byId,
+  access: signedIn,
+  refusals: { ...WHO, ...NOT_FOUND, ...OVER },
+});
+
 const SIGNING = { method: 'POST', input: yes, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },

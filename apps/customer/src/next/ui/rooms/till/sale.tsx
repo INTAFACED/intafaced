@@ -16,6 +16,7 @@ import { isAgain, MAY_BE_UNDONE, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix } from '../../../get-paid/whose.ts';
 import { PaysTo, Six } from '../pays-to.tsx';
+import { ReceiptFile } from '../receipt-file.tsx';
 import { Letter, ReceiptNo, afterSays, useOne, useAsked } from '../family.tsx';
 import { Code, Ticket } from './ticket.tsx';
 
@@ -239,7 +240,9 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
       <Ticket title={offer.title} amount={offer.amount} />
       {line ? (
         <>
-          <Receipt line={line} at={line.at} />
+          <Receipt line={line} at={line.at}>
+            {line.final ? <ReceiptFile className="till-back" get={() => sales.receipt({ sold: line.id })} /> : null}
+          </Receipt>
           <button className="press" onClick={() => to('')}>
             {say('Take another payment')}
           </button>
@@ -428,6 +431,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
     until = Date.parse(page.dueAt),
     paid = 'value' in mine ? mine.value.buys.filter((b) => b.code === code).flatMap((b) => b.payments) : [],
     line = paid.find((p) => ((p.final && p.state === 'paid') || p.state === 'arrived') && p.why !== 'stray'),
+    theirs = 'value' in mine ? mine.value.buys.find((b) => b.code === code && b.payments.some((p) => p === line)) : undefined,
     gone = paid.find((p) => p.undone),
     short = paid.find((p) => p.why === 'money'),
     held = paid.some((p) => p.why === 'paused'),
@@ -450,6 +454,7 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
       ) : line ? (
         <Receipt line={line} at={line.paidAt} buyer>
           {line.final ? <Left plug={plug} byCard={'how' in line && line.how === 'card'} /> : null}
+          {line.final && theirs ? <ReceiptFile className="till-back" get={() => sales.receipt({ bought: theirs.id })} /> : null}
         </Receipt>
       ) : unread !== null && !payable ? null : short ? (
         <p role="status">
@@ -480,7 +485,8 @@ export function Buyer({ sales, code, plug }: SaleProps & { plug: Plug }): JSX.El
         <summary>{say('Details')}</summary>
         <p>
           {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
-          {page.leader.wallet}
+          {/* For a large sum the seller reads its end to them, so it doesn't stand here. */}
+          {asksSix(page) && !line ? `${page.leader.wallet.slice(0, -6)}……` : page.leader.wallet}
         </p>
         <p>{say('{coin} on {network}', { coin: page.network.coin, network: page.network.name })}</p>
       </details>

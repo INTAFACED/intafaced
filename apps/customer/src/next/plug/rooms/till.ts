@@ -8,7 +8,7 @@ export interface TillCards {
 }
 export interface TillPart {
   readonly owner: { read(): string | null; watch(onChange: () => void): () => void };
-  readonly sales: Pick<GetPaidPart, 'sale' | 'wallet' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'doing'> & {
+  readonly sales: Pick<GetPaidPart, 'sale' | 'receipt' | 'wallet' | 'morning' | 'page' | 'urlOf' | 'make' | 'buy' | 'giveBack' | 'doing'> & {
     cards?: TillCards;
   };
 }
