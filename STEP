@@ -1,3 +1,12 @@
-const fs = await import('node:fs'); const { execSync } = await import('node:child_process'); const dir = process.env.RUNNER_TEMP + '/bombadil';
-const f = execSync(`ls -t ${dir}/*.jsonl | head -1`, { encoding: 'utf8' }).trim(); const l = fs.readFileSync(f,'utf8').split('\n').filter(Boolean); const js = l.map((x) => JSON.parse(x));
-print(l.length, js.filter((x) => !x.metadata).map((x) => JSON.stringify(x).slice(0,600))); print(fs.readFileSync(f.replace('.jsonl','.log'),'utf8').split('\n').filter((x) => !/picked action/.test(x)).slice(-25).join('\n').slice(-5000));
+const { execFileSync: x } = await import('node:child_process'); const fs = await import('node:fs');
+const sh = (c) => { try { return x('bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1<<28, stdio: ['ignore','pipe','pipe'] }).trim(); } catch (e) { return 'ERR ' + (e.stderr||e.message).slice(0,500); } };
+print(sh('git fetch -q --depth=1 https://github.com/INTAFACED/intafaced.git chaos/bombadil && D=$RUNNER_TEMP/src-$(date +%s) && mkdir -p $D && git archive FETCH_HEAD tooling/bombadil | tar -x -C $D && ln -sfn $D $RUNNER_TEMP/src && echo $D'));
+const src = sh('readlink $RUNNER_TEMP/src');
+const { play } = await import(src + '/tooling/bombadil/play.mjs'); const { story } = await import(src + '/tooling/bombadil/tested.mjs');
+const seen = (r) => fs.readFileSync(r.out + '.jsonl','utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const pics = (r, all) => { for (const n of all) sh(`mkdir -p ${r.out}-p && ${r.bin} trace ${r.out} --state ${n} --screenshots ${r.out}-p --json > /dev/null && cp ${r.out}-p/${n}.jpeg ${kit.here.out}/seen-${n}.jpeg`); };
+const r = await play({ kit, minutes: 0.7 });
+const { said, log, out, bin, ...rest } = r; print(JSON.stringify(rest, null, 1)); print('SENT', JSON.stringify(log.sent).slice(0,2500));
+const st = seen(r); for (const [rule, b] of Object.entries(r.broken).slice(0,4)) print(rule, story(st, b.at).slice(-14).join('\n'));
+pics(r, [...new Set([20, Math.floor(st.length/2), ...Object.values(r.broken).slice(0,5).map((b) => b.at)])]);
+print(said.split("\n").filter((l) => /ERROR|WARN|error/.test(l)).slice(-15).join("\n").slice(-3000));
