@@ -1,1 +1,7 @@
-await t.snap('121-laptop-sheet'); const d=await page.locator('body').innerText(); await page.getByRole('button',{name:'Close',exact:true}).last().click(); await page.waitForTimeout(3000); return {url:page.url(), hits:d.match(/[^\n]*(put away|can still arrive|isn’t here)[^\n]*/gi), p:(await kit.pressable(page)).match(/Buy ETH[^"]*/g)}
+
+await page.getByRole('button',{name:/Buy ETH for \$7/}).first().click(); await page.waitForTimeout(5000)
+await t.snap('121-laptop-order')
+const before = (await page.locator('body').innerText()).match(/[^\n]*(Put it away|Not finished|wallet is|still open|Hold to)[^\n]*/gi)
+await page.getByRole('button',{name:'Put it away'}).click(); await page.waitForTimeout(6000)
+await t.snap('122-laptop-put-away')
+return {before, after:(await page.locator('body').innerText()).match(/[^\n]*(put away|can still arrive|isn’t here)[^\n]*/gi), p:(await kit.pressable(page)).slice(-300)}
