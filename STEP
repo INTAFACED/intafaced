@@ -13,5 +13,6 @@ globalThis.fill = async (name,v)=>{ const x=page.getByRole('textbox',{name}).fil
 globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).slice(-n).join(' ¦ ');
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
-globalThis.ph = await home('phone'); const p2 = ph.page; print(p2.url());
-for (const p of ['/home','/coin/ETH','/follow','/lab','/my/borrow','/my']) { await p2.goto('https://app.local-test.invalid'+p); await p2.waitForTimeout(4000); print('PHONE '+p+': '+(await p2.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,p==='/home'?1800:500)); await ph.snap('p'+p.replaceAll('/','-')); }
+await run(()=>at('/money/move?do=deposit')); await t.snap('add1'); await run(()=>btns(16));
+await run(()=>at('/money/move?do=withdraw'),()=>fill(/^Amount/,'500'),()=>press('Review'),()=>btns(6)); await t.snap('wd1');
+await run(()=>hold(/^Hold to/)); await page.waitForTimeout(14000); await run(()=>diff()); await t.snap('wd2');
