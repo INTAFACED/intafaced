@@ -135,14 +135,14 @@ export function Soonest({ most, ended = null }: { most: number; ended?: MarketId
     .slice(0, Math.max(4, most));
   return all.length ? (
     <>
-      <Part name="Comes next" a="at" b="from now" c="away" />
+      <Part name="Upcoming" a="at" b="from now" c="away" />
       {all.map((x) => (
         <SoonRow key={x.id} x={x} />
       ))}
     </>
   ) : null;
 }
-export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Element {
+export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
   const all = useKnown(usePlug().money?.moves) ?? [],
     none = useNoMoves();
   return (

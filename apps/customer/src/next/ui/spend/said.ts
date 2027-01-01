@@ -4,7 +4,7 @@ import { useFrozen } from '../../base/frozen.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { everywhere } from '../../base/locale.ts';
 import { keepsSays } from '../../base/spend-day.ts';
-import { stopNoun, stopNouns } from '../../base/stop-words.ts';
+import { marginAtStops, stopNoun, stopNouns } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Known } from '../../plug.ts';
 import type { PayNow } from '../../plug/pay.ts';
@@ -85,13 +85,10 @@ export function useSpend(): Said | null {
   if (frozen) return { ...now, label: LABEL, figure: cash('0'), limit: 'Your account is frozen, so nothing goes out.', trading: null };
   // Whoever has nothing in trading hears nothing about it. While the limit or a stop keeps some here, more from there lets nobody spend more.
   if (now.limit !== null || !lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
-  const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['Nothing to pay with outside trading yet'] : now.parts;
-  if (told.is === 'loading') return { ...now, parts, trading: { words: 'Reading what trading can add…', bring: null, free: null } };
+  const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['No spendable balance outside Trading'] : now.parts;
+  if (told.is === 'loading') return { ...now, parts, trading: { words: 'Checking available funds in Trading…', bring: null, free: null } };
   if (!from) return { ...now, parts, trading: null };
-  const stop =
-    next && market && side
-      ? `${next.first ? 'Set' : 'Move'} the ${idOf(plug, market.id)} ${stopNoun(side)} to ${waitsAt(market, next.stop)}`
-      : null;
+  const stop = next && market && side ? `Review ${idOf(plug, market.id)} ${stopNoun(side)} at ${waitsAt(market, next.stop)}` : null;
   return {
     ...now,
     parts,
@@ -104,7 +101,7 @@ export function useSpend(): Said | null {
       free:
         next && stop
           ? {
-              words: `${stop}: ${cash(next.more)} more`,
+              words: `${stop} · ${cash(next.more)} more available`,
               page: { k: 'sure', draft: { do: 'protect', market: next.market, stop: next.stop, target: 'keep' } },
             }
           : null,
@@ -113,15 +110,15 @@ export function useSpend(): Said | null {
 }
 /** `stops`: what ends their open trades, by name. Empty: none is open. */
 function wordsOf({ most, arrives, fee, held, reaches, words }: FromTrading, stops: string): string {
-  if (arrives === null || most === null) return words ?? 'What trading could add can’t be read right now.';
+  if (arrives === null || most === null) return words ?? 'Available transfer from Trading unknown.';
   // The same amount as in the form that brings it over, and as the exchange lets go: the fee is told here and changes no figure.
   if (cmp(arrives, '0') > 0)
     return [
-      `Trading can add ${cash(most)}${fee && cmp(fee, '0') > 0 ? `, ${cash(fee).replace(/\.00$/, '')} of it is the fee` : ''}`,
+      `From Trading ${cash(most)} · Fee ${fee === null ? 'unknown' : cash(fee).replace(/\.00$/, '')} · You receive ${cash(arrives)}`,
       // A trade without one can't reach it: then that is said instead.
-      ...(reaches && stops ? [`Every trade still reaches its ${stops}`] : words ? [words] : []),
+      ...(reaches && stops ? [marginAtStops(stops)] : words ? [words] : []),
     ].join('. ');
-  if (held === 'missing') return `Trading can add nothing yet. ${words ?? ''}`.trim();
+  if (held === 'missing') return `No funds available from Trading. ${words ?? ''}`.trim();
   if (held === 'shut' && words) return words;
-  return held === 'trades' ? 'Trading can add nothing: your trades need all of it' : 'Trading has nothing free to add';
+  return held === 'trades' ? 'All funds in Trading are reserved for positions' : 'No funds available from Trading';
 }

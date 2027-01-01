@@ -101,12 +101,12 @@ export function targetWords(exits: readonly ExitLeg[], size: string, coin: strin
   const [one] = all;
   if (!one) return [];
   const parts = all.map(({ part }) => part);
-  if (all.length === 1 && allOf(parts, size)) return [`Target at ${shown(one.at)}.`];
+  if (all.length === 1 && allOf(parts, size)) return [`Take profit at ${shown(one.at)}.`];
   const each = all.map(({ at, part }) => `${shown(part)} ${coin} at ${shown(at)}`);
   const said = each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each.at(-1)!}` : each[0]!;
   const rest = sub(dec(size) ?? ZERO, sumOf(parts.map((part) => dec(part) ?? ZERO)));
   return [
-    `${all.length > 1 ? 'Targets' : 'Target'}: ${said}.`,
+    `${all.length > 1 ? 'Take profits' : 'Take profit'}: ${said}.`,
     ...(rest > ZERO ? [`The other ${shown(canonical(str(rest)))} ${coin} has no target.`] : []),
   ];
 }

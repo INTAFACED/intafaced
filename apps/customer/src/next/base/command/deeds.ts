@@ -917,7 +917,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         `${x.name} wants to come in`,
         'device let in allow door',
         'only if you are holding it',
-        [act('in', 'Let it in', person(s, { do: 'let in', id: x.id }, `Let ${x.name} in`, true))],
+        [act('in', 'Approve sign-in', person(s, { do: 'let in', id: x.id }, `Let ${x.name} in`, true))],
         { first: true },
       );
     // Emergencies and leaving
@@ -935,8 +935,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     }
     o(
       'broken',
-      'Somebody got into my account',
-      'hacked stolen emergency help freeze',
+      'Unauthorized account access',
+      'hacked stolen emergency help freeze somebody got into my account',
       { do: 'someone got in' },
       'signs out everything',
       true,

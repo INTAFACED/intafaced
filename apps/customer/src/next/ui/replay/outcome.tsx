@@ -305,7 +305,7 @@ function priceLine(
   if (fill?.price) {
     let verb = 'Filled';
     if (fill.what === 'stop') verb = 'Stop filled';
-    else if (fill.what === 'target') verb = 'Target filled';
+    else if (fill.what === 'target') verb = 'Take profit filled';
     else if (lastDecision?.kind === 'close_all' || (lastDecision?.kind === 'close' && lastDecision.symbol === symbol)) {
       verb = 'Closed';
     } else if (lastDecision?.kind === 'flip' && lastDecision.symbol === symbol) {

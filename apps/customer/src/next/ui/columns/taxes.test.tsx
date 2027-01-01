@@ -122,7 +122,7 @@ it.each([true, false])('opens from Money on a laptop, and each year gives its ow
     buttons = (words: string) => [...box.querySelectorAll<HTMLElement>('button')].filter((b) => b.textContent === words);
   try {
     show(<Months taxes />);
-    act(() => buttons('For your taxes')[0]!.click());
+    act(() => buttons('Tax reports')[0]!.click());
     expect(open.mock.calls[0]).toContainEqual({ k: 'taxes' });
     show(<PageOf page={{ k: 'taxes' }} />);
     expect(box.textContent).toContain('What you made on the HYPE you sold isn’t in it.');

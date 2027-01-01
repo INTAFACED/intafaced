@@ -196,7 +196,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           {order.do === 'set idle sign-out' ? <After p={p} on={after} set={setAfter} /> : null}
           {wrong ? <Wrongly of={wrong} /> : null}
           {before.refused ? null : wrong?.code === NEW_FIRST ? (
-            <Press press={() => go({ do: 'renew password' })}>Take a new password</Press>
+            <Press press={() => go({ do: 'renew password' })}>Change password</Press>
           ) : lacks ? (
             <Press press={() => go(lacks.to)}>{lacks.words}</Press>
           ) : deed.asks ? (

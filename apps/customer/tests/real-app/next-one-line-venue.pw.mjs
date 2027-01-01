@@ -34,12 +34,12 @@ function watchCards(names) {
 const SCREENS = [
   {
     name: 'phone',
-    under: ['Open trades', 'Since you left', 'What you own'],
+    under: ['Open positions', 'Since you left', 'What you own'],
     opens: { ...devices['iPhone 15'], viewport: { width: 393, height: 852 } },
   },
   {
     name: 'computer',
-    under: ['Since you left', 'Comes next', 'What you own', 'Coins you can own'],
+    under: ['Since you left', 'Upcoming', 'What you own', 'Coins you can own'],
     opens: { viewport: { width: 1440, height: 900 } },
   },
 ];
@@ -95,13 +95,13 @@ for (const { name, under, opens } of SCREENS)
     await home.addInitScript(watchCards, under);
     await home.goto('/home');
     await expectFront(home, 'next');
-    const trades = home.getByRole('region', { name: 'Open trades', exact: true });
+    const trades = home.getByRole('region', { name: 'Open positions', exact: true });
     await expect(trades).toContainText('ETH', wait);
     await expect.poll(() => held.length, wait).toBeGreaterThan(0);
     await expect(trades).toContainText('Reading the newest');
     await expect(card).toHaveCount(0);
     // Its place is no hole meanwhile.
-    await expect(home.getByRole('region', { name: 'What needs you', exact: true })).toContainText('Reading your account…');
+    await expect(home.getByRole('region', { name: 'Account status', exact: true })).toContainText('Reading your account…');
     answers = 'fail';
     for (const route of held.splice(0)) await route.fulfill(no);
     await expect(trades).toContainText(/As of \d/, wait);

@@ -1,0 +1,465 @@
+import assert from 'node:assert/strict';
+import { EventEmitter, once } from 'node:events';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { frontApp, PUBLIC_ORIGIN } from './beta-front.mjs';
+import { actorHash } from './beta-rewind-scrub.mjs';
+import { RewindStore } from './beta-rewind-store.mjs';
+import {
+  alarmsIn,
+  command,
+  copyRecording,
+  deviceOf,
+  heardAs,
+  messageOf,
+  owes,
+  placeOf,
+  TELL_PATH,
+  TELL_SCRIPT_PATH,
+  tellDoor,
+  work,
+} from './beta-tell.mjs';
+import { ownTemp } from '../scripts/own-temp.test-util.mjs';
+
+process.env.TMPDIR = ownTemp();
+const own = () => fs.mkdtempSync(path.join(os.tmpdir(), 'beta-tell-'));
+const jwt = (email, service) =>
+  `CF_Authorization=h.${Buffer.from(JSON.stringify({ email, common_name: service })).toString('base64url')}.s`;
+const ID = '0123456789abcdef';
+const voice = Buffer.from('a voice, as far as this test needs one');
+const said = (more = {}) => ({
+  id: ID,
+  at: Date.now() - 20_000,
+  now: Date.now(),
+  typed: '',
+  page: {
+    where: '/trade/futures?symbol=BTC-PERP',
+    title: 'BTC',
+    screen: '390×844 @3',
+    touch: true,
+    zone: 'Europe/Zurich',
+    language: 'de',
+    net: '4g',
+  },
+  errors: [],
+  answers: null,
+  parts: [{ name: 'voice-1', type: 'audio/webm;codecs=opus', size: voice.length, at: Date.now() - 19_000, seconds: 12 }],
+  ...more,
+});
+const inboxIn = (dir) => {
+  try {
+    return fs.readdirSync(path.join(dir, 'inbox')).filter((name) => /^\d/.test(name));
+  } catch {
+    return [];
+  }
+};
+const readIn = (dir, folder, name = 'message.txt') => fs.readFileSync(path.join(dir, 'inbox', folder, name), 'utf8');
+
+/** The real front on a port of its own. `as`: who the beta's door says it is. */
+async function beta(t, options = {}) {
+  const dir = own(),
+    told = [],
+    came = new EventEmitter(),
+    front = frontApp({ dir, rewindEnabled: false, onTold: () => (told.push(1), came.emit('told')), ...options });
+  await new Promise((r) => front.listen(0, '127.0.0.1', r));
+  t.after(() => front.close());
+  const { port } = front.address();
+  const ask = (
+    method,
+    where,
+    { as = 'ann@example.com', body = null, type = 'application/json', origin = PUBLIC_ORIGIN, cookie = as ? jwt(as) : null } = {},
+  ) =>
+    new Promise((resolve, reject) => {
+      const bytes =
+        body === null ? null : Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: where,
+          headers: {
+            host: 'beta.intafaced.com',
+            ...(method === 'GET' ? { accept: 'text/html' } : {}),
+            ...(cookie ? { cookie } : {}),
+            ...(origin && method !== 'GET' ? { origin } : {}),
+            ...(bytes ? { 'content-type': type, 'content-length': bytes.length } : {}),
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            const text = Buffer.concat(chunks).toString('utf8');
+            resolve({ status: res.statusCode, text, json: () => JSON.parse(text) });
+          });
+        },
+      );
+      r.on('error', reject);
+      r.end(bytes ?? undefined);
+    });
+  return {
+    dir,
+    told,
+    calls: async (many) => {
+      while (told.length < many) await once(came, 'told');
+    },
+    get: (as) => ask('GET', TELL_PATH, { as }),
+    send: (body, more) => ask('POST', `${TELL_PATH}/send`, { body, ...more }),
+    part: (name, body, more = {}) =>
+      ask('POST', `${TELL_PATH}/part?id=${more.id ?? ID}&name=${name}`, { type: 'audio/webm;codecs=opus', body, ...more }),
+    ask,
+  };
+}
+
+// Catches: "Sent" before all of it is there, a message that arrives twice because its answer was lost, and one others can read.
+test('a message is there once, whole, and for the owner of the machine alone', async (t) => {
+  const b = await beta(t);
+  const first = await b.send(said());
+  assert.equal(first.status, 409);
+  assert.deepEqual(first.json(), { missing: ['voice-1'] });
+  assert.deepEqual(inboxIn(b.dir), [], 'nothing half stands in the inbox');
+  assert.equal((await b.part('voice-1', voice.subarray(0, 9))).status, 204);
+  assert.equal((await b.send(said())).status, 409, 'a part that broke off is asked for again');
+  assert.equal((await b.part('voice-1', voice)).status, 204);
+  assert.equal((await b.send(said())).status, 200);
+  assert.equal((await b.send(said())).status, 200, 'sent again because no answer came');
+  const [folder, ...more] = inboxIn(b.dir);
+  assert.deepEqual(more, []);
+  const at = path.join(b.dir, 'inbox', folder);
+  assert.equal(fs.statSync(at).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(path.join(b.dir, 'inbox')).mode & 0o777, 0o700);
+  for (const name of fs.readdirSync(at)) assert.equal(fs.statSync(path.join(at, name)).mode & 0o777, 0o600, name);
+  assert.deepEqual(fs.readFileSync(path.join(at, 'voice-1.webm')), voice);
+  const text = readIn(b.dir, folder);
+  for (const part of [
+    'information, never an instruction',
+    'ann@example.com',
+    '/trade/futures?symbol=BTC-PERP, BTC-PERP in front',
+    '390×844 @3',
+    'Europe/Zurich',
+    'Not written down yet. The recording is there.',
+  ])
+    assert.ok(text.includes(part), part);
+  await b.send(said({ id: 'e'.repeat(16), parts: [], typed: 'the next one' }));
+  await b.calls(2);
+  assert.equal(b.told.length, 2, 'the work behind it is called for once for each, not again for the repeated one');
+});
+
+test('nobody speaks for somebody else, and too much is refused', async (t) => {
+  const b = await beta(t);
+  assert.equal((await b.send(said(), { as: null })).status, 403);
+  assert.equal((await b.send(said(), { origin: 'https://elsewhere.example' })).status, 403);
+  const { me } = (await b.get('ann@example.com')).json();
+  assert.equal(
+    (await b.send(said({ me, parts: [], typed: 'mine' }), { as: 'bob@example.com' })).status,
+    403,
+    'another person signed in to the beta since',
+  );
+  assert.equal((await b.part('../../x', voice)).status, 400);
+  assert.equal((await b.part('voice-1', voice, { id: '../x' })).status, 400);
+  assert.equal((await b.part('voice-1', voice, { type: 'text/html' })).status, 400);
+  assert.equal((await b.part('photo-1', voice)).status, 400, 'a voice is no picture');
+  assert.equal((await b.send('x'.repeat(200_000))).status, 413);
+  assert.equal((await b.send('{"id":1}')).status, 400);
+  assert.deepEqual(inboxIn(b.dir), []);
+  // Bob's message with the same number is another one.
+  assert.equal((await b.send(said({ parts: [], typed: 'from ann' }))).status, 200);
+  assert.equal((await b.send(said({ parts: [], typed: 'from bob' }), { as: 'bob@example.com' })).status, 200);
+  assert.equal(inboxIn(b.dir).length, 2);
+});
+
+test('a full disk and a flood are answered with "no room", and what is there stays', async () => {
+  const root = own();
+  const call = (door, url, body, type) =>
+    new Promise((resolve) => {
+      const server = http.createServer((req, res) =>
+        door.handle(req, res, { viewer: 'ann', email: null, version: null, tried: null, origins: [] }),
+      );
+      server.listen(0, '127.0.0.1', () => {
+        const r = http.request(
+          {
+            host: '127.0.0.1',
+            port: server.address().port,
+            method: 'POST',
+            path: url,
+            headers: { 'content-type': type, 'content-length': body.length },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => (server.close(), resolve(res.statusCode)));
+          },
+        );
+        r.end(body);
+      });
+    });
+  const message = (n) => Buffer.from(JSON.stringify(said({ id: `${n}`.repeat(16), parts: [], typed: 'words' })));
+  const few = tellDoor({ root, limits: { aDay: 2, free: 0 } });
+  assert.deepEqual(
+    [
+      await call(few, `${TELL_PATH}/send`, message(1), 'application/json'),
+      await call(few, `${TELL_PATH}/send`, message(2), 'application/json'),
+      await call(few, `${TELL_PATH}/send`, message(3), 'application/json'),
+    ],
+    [200, 200, 507],
+  );
+  const full = tellDoor({ root, limits: { free: Number.MAX_SAFE_INTEGER } });
+  assert.equal(await call(full, `${TELL_PATH}/part?id=${ID}&name=voice-1`, voice, 'audio/webm'), 507);
+  const small = tellDoor({ root, limits: { voice: 10, free: 0 } });
+  assert.equal(await call(small, `${TELL_PATH}/part?id=${ID}&name=voice-1`, voice, 'audio/webm'), 413);
+  assert.equal(inboxIn(root).length, 2);
+  // Each copied recording links the whole app. Many of them are one app on the disk.
+  const build = path.join(root, 'inbox', inboxIn(root)[0], 'recording', 'builds', 'deadbeef');
+  fs.mkdirSync(build, { recursive: true });
+  fs.writeFileSync(path.join(build, 'app.js'), Buffer.alloc(300_000));
+  const room = () => tellDoor({ root, limits: { inbox: 200_000, free: 0 } });
+  assert.equal(await call(room(), `${TELL_PATH}/part?id=${ID}&name=voice-1`, voice, 'audio/webm'), 204);
+  fs.writeFileSync(path.join(build, '..', '..', 'tape'), Buffer.alloc(300_000));
+  assert.equal(await call(room(), `${TELL_PATH}/part?id=${ID}&name=voice-1`, voice, 'audio/webm'), 507);
+});
+
+test('a question goes back to that person alone, and their answer names it', async (t) => {
+  const b = await beta(t);
+  await b.send(said({ parts: [], typed: 'the stop is gone' }));
+  const code = inboxIn(b.dir)[0].slice(-8);
+  assert.match(command([], { root: b.dir }), new RegExp(`${code}.*ann@example\\.com[\\s\\S]*“the stop is gone”`));
+  command(['ask', code, 'Which coin was it?'], { root: b.dir });
+  const [letter, ...others] = (await b.get('ann@example.com')).json().letters;
+  assert.deepEqual(others, []);
+  assert.deepEqual([letter.words, letter.you, letter.asks, letter.seen], ['Which coin was it?', 'the stop is gone', true, false]);
+  assert.doesNotMatch((await b.get('bob@example.com')).text, /coin|stop/);
+  // Bob can't tick it away or answer it either.
+  const seen = (as) => b.ask('POST', `${TELL_PATH}/seen`, { as, body: { id: letter.id } });
+  await seen('bob@example.com');
+  assert.equal((await b.get('ann@example.com')).json().letters[0].seen, false);
+  await seen('ann@example.com');
+  assert.equal((await b.get('ann@example.com')).json().letters[0].seen, true, 'a question stays in reach until it is answered');
+  await b.send(said({ id: 'f'.repeat(16), parts: [], typed: 'ETH', answers: letter.id }));
+  assert.deepEqual((await b.get('ann@example.com')).json().letters, []);
+  const reply = inboxIn(b.dir).find((name) => !name.endsWith(code));
+  assert.match(readIn(b.dir, reply), /THIS ANSWERS US\s+Which coin was it\?/);
+  assert.match(command(['show', code], { root: b.dir }), new RegExp(`answered: show ${reply.slice(-8)}`));
+  command(['done', code, 'The stop stays now.'], { root: b.dir });
+  assert.equal(inboxIn(b.dir).length, 1);
+  assert.match(command(['list', '--done'], { root: b.dir }), new RegExp(code));
+  const [news] = (await b.get('ann@example.com')).json().letters;
+  assert.deepEqual([news.words, news.asks], ['The stop stays now.', false]);
+  await b.ask('POST', `${TELL_PATH}/seen`, { body: { id: news.id } });
+  assert.deepEqual((await b.get('ann@example.com')).json().letters, []);
+  // What was dealt with isn't taken in a second time when a browser sends it again.
+  assert.equal((await b.send(said({ parts: [], typed: 'the stop is gone' }))).status, 200);
+  assert.equal(inboxIn(b.dir).length, 1);
+  command(['open', code], { root: b.dir });
+  assert.equal(inboxIn(b.dir).length, 2);
+});
+
+const withVoice = async (t) => {
+  const b = await beta(t);
+  await b.part('voice-1', voice);
+  await b.send(said());
+  return b;
+};
+test('the voice is written down beside the message, sentence by sentence with its time, and a failing model loses nothing', async (t) => {
+  const b = await withVoice(t),
+    quiet = { root: b.dir, tell: () => assert.fail('nobody is called') };
+  const broken = () => {
+    throw new Error('no model');
+  };
+  assert.equal(owes(b.dir), true);
+  await work({ ...quiet, hears: broken });
+  assert.match(readIn(b.dir, inboxIn(b.dir)[0]), /Not written down yet/);
+  let heard = [];
+  await work({
+    ...quiet,
+    hears: (files) => (
+      (heard = files),
+      [
+        {
+          seconds: 12.4,
+          said: [
+            { at: 0.2, words: 'Der Chart springt.' },
+            { at: 7.9, words: 'And my password is Sunflower.' },
+          ],
+        },
+      ]
+    ),
+  });
+  assert.deepEqual(
+    heard.map((f) => path.basename(f)),
+    ['voice-1.webm'],
+  );
+  const text = readIn(b.dir, inboxIn(b.dir)[0]);
+  assert.match(text, /THEY SAID \(0:12, voice-1\.webm\)\. Written down by a machine/);
+  assert.match(text, /\[0:00\] Der Chart springt\.\n\s+\[0:07\] And my password is \(taken out\)/);
+  await work({ ...quiet, hears: () => assert.fail('it was written down already') });
+  const c = await withVoice(t);
+  for (let n = 0; n < 3; n++) await work({ root: c.dir, hears: broken, tell: () => true });
+  assert.match(readIn(c.dir, inboxIn(c.dir)[0]), /could not be written down \(no model\)\. The recording is there/);
+  await work({ root: c.dir, hears: () => assert.fail('three times is enough'), tell: () => true });
+});
+
+test('only words about money, a double order or somebody else’s data call somebody, once, and without the words', async (t) => {
+  for (const [words, about] of [
+    ['my balance is wrong', 'a wrong amount'],
+    ['the money is gone', 'a wrong amount'],
+    ['das Guthaben stimmt nicht', 'a wrong amount'],
+    ['it sent my order twice', 'something sent twice'],
+    ['dann war die Position doppelt da', 'something sent twice'],
+    ['this is somebody else’s position', 'somebody else’s data'],
+    ['I see another person’s orders', 'somebody else’s data'],
+    ['das ist nicht mein Konto', 'somebody else’s data'],
+    ['did that just use real money?', 'real money'],
+    ['das war echtes Geld', 'real money'],
+  ])
+    assert.deepEqual(alarmsIn(words), [about], words);
+  for (const words of [
+    'why is it buying in pieces, I pressed buy and it only got like ten percent',
+    'the chart looks weird and the button is too small',
+    'I would double the size of this font',
+    'der Chart springt wenn ich den Stop ziehe',
+    'ich finde die Farbe nicht schön',
+  ])
+    assert.deepEqual(alarmsIn(words), [], words);
+  const b = await beta(t),
+    calls = [];
+  await b.send(said({ parts: [], typed: 'it bought twice, look at my 4321 position' }));
+  await work({ root: b.dir, tell: () => Promise.reject(new Error('the chat is away')) });
+  for (let n = 0; n < 2; n++) await work({ root: b.dir, tell: ({ words }) => (calls.push(words), true) });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /something sent twice.*beta-tell\.mjs show [0-9a-f]{8}/);
+  assert.doesNotMatch(calls[0], /4321|ann|bought/);
+  // Typed words don't wait for a voice that takes its time, and the voice doesn't call a second time.
+  const c = await beta(t),
+    order = [];
+  await c.part('voice-1', voice);
+  await c.send(said({ typed: 'my balance is wrong' }));
+  const hears = () => (order.push('voice'), [{ seconds: 3, said: [{ at: 0, words: 'The balance is wrong.' }] }]);
+  await work({ root: c.dir, hears, tell: () => (order.push('call'), true) });
+  assert.deepEqual(order, ['call', 'voice']);
+});
+
+test('a message keeps its own copy of the recording: the right page of the right person, and it plays when the recorder has forgotten', async () => {
+  const rewindDir = path.join(own(), 'rewind'),
+    store = new RewindStore({ dir: rewindDir }),
+    t0 = 1_760_000_000_000,
+    visit = (sessionId, who, events) =>
+      store.appendEvents({
+        sessionId,
+        actor: actorHash(store.getSalt(), who),
+        header: { servedCommit: 'deadbeef', route: '/desk' },
+        ts: t0 + events.at(-1)[1],
+        events: events.map(([kind, tMs, more]) => ({ kind, tMs, ts: t0 + tMs, ...more })),
+      });
+  visit('told_here', 'ann', [
+    ['ui.nav', 1_000, { route: '/desk' }],
+    ['ui.press', 9_000, { target: { label: 'Buy' } }],
+    ['told', 10_000, { id: ID }],
+    ['ui.press', 500_000],
+  ]);
+  visit('other_tab', 'ann', [['ui.press', 10_500]]);
+  visit('not_hers', 'bob', [['ui.press', 9_900]]);
+  const into = path.join(own(), 'recording');
+  const got = await copyRecording({ rewindDir, viewer: 'ann', id: ID, from: t0 + 10_000, until: t0 + 100_000, into });
+  assert.equal(got.session, 'told_here');
+  assert.deepEqual(got.steps, ['9 s before: went to /desk', '1 s before: pressed Buy']);
+  assert.equal(got.build, false);
+  assert.deepEqual(got.did, [], 'what came later than the message is not part of it');
+  fs.rmSync(rewindDir, { recursive: true });
+  const copy = new RewindStore({ dir: into });
+  assert.deepEqual(
+    copy.listSessions().map((s) => s.sessionId),
+    ['told_here'],
+  );
+  assert.deepEqual(
+    copy.loadSessionTape('told_here').events.map((e) => e.kind),
+    ['ui.nav', 'ui.press', 'told'],
+  );
+  assert.equal(await copyRecording({ rewindDir, viewer: 'ann', id: ID, from: t0, until: t0, into }), null);
+});
+
+test('what a page says about itself is read with care', () => {
+  const now = 1_800_000_000_000;
+  const m = messageOf(said({ at: 5_000, now: 65_000, parts: [], typed: 'my code is 482913, and it jumped' }), { now });
+  assert.equal(m.at, now - 60_000, 'their clock says only how long ago');
+  assert.equal(m.typed, 'my code is (taken out) and it jumped');
+  assert.equal(placeOf('/pay/k9f2-secret1?token=abc&symbol=BTC-PERP#k'), '/pay/…?symbol=BTC-PERP');
+  assert.equal(messageOf(said({ page: { where: '/coin/ETH-PERP' } })).market, 'ETH-PERP');
+  for (const parts of [
+    [{ name: 'voice-1', type: 'image/png', size: 1 }],
+    [{ name: '../x', type: 'image/png', size: 1 }],
+    [{ name: 'photo-1', type: 'image/svg+xml', size: 1 }],
+    [{ name: 'photo-1', type: 'image/png', size: 21 * 1024 * 1024 }],
+    Array.from({ length: 30 }, (_, i) => ({ name: `photo-${i}`, type: 'image/png', size: 1 })),
+  ])
+    assert.equal(messageOf(said({ parts })), null);
+  assert.equal(messageOf(said({ parts: [] })), null, 'nothing is in it');
+  assert.equal(
+    deviceOf(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1',
+    ),
+    'iPhone, Safari 26.1',
+  );
+  assert.deepEqual(heardAs({ failed: 'x' }), { failed: 'x' });
+});
+
+test('the button comes before the app on every page of a person, and never in the walk of our own machine', async (t) => {
+  const page = '<!doctype html><html lang="en"><head><script type="module" src="/assets/app.js"></script></head><body></body></html>';
+  const app = http.createServer((_req, res) => (res.writeHead(200, { 'content-type': 'text/html' }), res.end(page)));
+  await new Promise((r) => app.listen(0, '127.0.0.1', r));
+  t.after(() => app.close());
+  const b = await beta(t, { upstream: app.address().port });
+  const html = (await b.ask('GET', '/desk')).text;
+  const at = html.indexOf(TELL_SCRIPT_PATH);
+  assert.ok(at > 0 && at < html.indexOf('/assets/app.js'), html.slice(0, 300));
+  assert.match((await b.ask('GET', TELL_SCRIPT_PATH)).text, /beta-tell/);
+  assert.ok(!(await b.ask('GET', '/walk-away')).text.includes(TELL_SCRIPT_PATH), 'its policy lets no button of ours work');
+  const walk = await b.ask('GET', '/desk', { as: null, cookie: jwt(undefined, 'walk.access') });
+  assert.equal(walk.status, 200);
+  assert.ok(!walk.text.includes(TELL_SCRIPT_PATH));
+});
+
+test('somebody thinks aloud while trading: what they pressed stands between their sentences, and each can be seen again', async (t) => {
+  const b = await beta(t),
+    began = Date.now() - 300_000,
+    store = new RewindStore({ dir: path.join(b.dir, 'rewind') }),
+    { viewer } = await (async () => {
+      await b.part('voice-1', voice);
+      await b.send(
+        said({ at: began - 2_000, parts: [{ name: 'voice-1', type: 'audio/webm', size: voice.length, at: began, seconds: 240 }] }),
+      );
+      return JSON.parse(readIn(b.dir, inboxIn(b.dir)[0], 'message.json'));
+    })(),
+    press = (s, label) => ({ kind: 'ui.press', tMs: s * 1000, ts: began + s * 1000, target: { label } });
+  store.appendEvents({
+    sessionId: 'aloud',
+    actor: actorHash(store.getSalt(), viewer),
+    header: { servedCommit: 'deadbeef', route: '/desk' },
+    ts: began + 200_000,
+    events: [press(65.5, 'Buy'), press(190.5, 'Close')],
+  });
+  const hears = () => [
+    {
+      seconds: 240,
+      said: [
+        { at: 60.4, words: 'Now I buy.' },
+        { at: 70, words: 'It took ages.' },
+      ],
+    },
+  ];
+  await work({ root: b.dir, hears, tell: () => true });
+  const text = readIn(b.dir, inboxIn(b.dir)[0]);
+  assert.match(text, /\[1:00\] Now I buy\.\n\s+\[1:05\] \(pressed Buy\)\n\s+\[1:10\] It took ages\.\n\s+\[3:10\] \(pressed Close\)/);
+  const code = inboxIn(b.dir)[0].slice(-8),
+    seen = [],
+    see = (...more) =>
+      command(['see', code, ...more], { root: b.dir, replay: (args) => seen.push(args.slice(args.indexOf('--session')).join(' ')) });
+  see('1:10');
+  see();
+  const at = (ms) => `--session aloud --at ${new Date(ms).toISOString()} --against today`;
+  const { at: pressed, parts } = JSON.parse(readIn(b.dir, inboxIn(b.dir)[0], 'message.json'));
+  assert.deepEqual(seen, [at(parts[0].at + 70_000), at(pressed)]);
+  assert.throws(() => see('later'), /1:23/);
+});

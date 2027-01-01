@@ -7,6 +7,7 @@ import { suggestionFor } from '../../base/command/suggestion.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Market, Step, Draft } from '../../plug';
@@ -42,6 +43,7 @@ import {
 import { asMeant } from './parts/plan';
 import { Answer, Near, type Takes } from './Answer';
 import { chartOf, deskWish, type DeskWays, type Wishes } from './wishes';
+import { arrives, usePays } from '../rooms/payday/win-row.tsx';
 import { asksNext } from '../glass/stage-ask.ts';
 import { Picture, type Ink } from '../safe/picture.tsx';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
@@ -589,9 +591,29 @@ export function Commands({
   const says = useDeskWords(),
     [sets, keepSets] = useStored<readonly unknown[]>('chart-sets', NO_SETS),
     { offered: clickOffered, on: clickOn } = useOneClick(),
-    beside = useBeside();
+    beside = useBeside(),
+    pays = usePays(p),
+    [win] = (val(useFeed(p.money?.trades ?? p.trades ?? NOT_YET)) ?? [])
+      .slice(0, 50)
+      .flatMap((t) => pays({ is: 'closed', net: t.result, closedAt: t.closedAt }) ?? []),
+    payOut = win?.out,
+    paySays = win && `${arrives(win)}. ${win.words}`;
   const places: Place[] = useMemo(() => {
     const list: Place[] = [
+      // The newest win that still pays something, through the same review as its button. Without one the box names the rooms that pay.
+      ...(payOut
+        ? [
+            {
+              id: 'pay-myself',
+              title: 'Pay myself',
+              kind: 'room' as const,
+              whole: ['pay me', 'pay myself from my last win', 'pay myself from my last trade'],
+              also: 'win payout rent spending',
+              now: () => paySays!,
+              go: () => go('money', undefined, `safe:spending:${payOut}`),
+            },
+          ]
+        : []),
       { id: 'watchlist', title: 'Watchlist', kind: 'room', go: () => popup('watch') },
       { id: 'keys', title: 'Shortcuts', kind: 'help', also: 'shortcuts keyboard', go: () => popup('keys') },
       { id: 'settings', title: 'Desk settings', kind: 'setting', go: () => popup('settings') },
@@ -806,7 +828,26 @@ export function Commands({
       });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, p.real, p.replay, p.borrowed, store, hand, now, countCharts, chart, market, clickOn, clickOffered]);
+  }, [
+    shell,
+    popup,
+    go,
+    out,
+    p.person,
+    p.real,
+    p.replay,
+    p.borrowed,
+    store,
+    hand,
+    now,
+    countCharts,
+    chart,
+    market,
+    clickOn,
+    clickOffered,
+    payOut,
+    paySays,
+  ]);
   useLayoutEffect(() => {
     if (alerts && !alerts.handle.current) alerts.mount(<ScanObserver alerts={alerts} />);
   }, [alerts]);

@@ -698,7 +698,7 @@ test('adding to a position labels both whole-position estimates from entry', asy
   const shown = document.querySelector('.wholeRisk')!.textContent;
   expect(shown).toContain('Whole position');
   expect(shown).toContain('At stop loss from entry−$16.85');
-  expect(shown).toContain('At target from entry+$18.50');
+  expect(shown).toContain('At take profit from entry+$18.50');
 });
 
 // Catches a label that follows the closing order instead of the position (#19688).
@@ -769,6 +769,15 @@ test('what waiting orders on the other side keep already is a line of its own', 
   expect(shown).toContain('Margin · fee on fill$4,838.16 · $0.97');
   expect(shown).toMatch(/Kept for waiting (sales|purchases) already−\$4,000\.00/);
   expect(shown).toContain('Available after$5,701.67');
+});
+
+test('the ticket leads with the loss at the estimated fill and labels the loss at the worst entry', async () => {
+  await showTicket();
+  says = { filled: { ifStop: '-10.25', ifTarget: null } };
+  await act(async () => box().focus());
+  await typeIntoFocus('500');
+  expect(document.querySelector('.resultScale b')?.textContent).toBe('−$10.25');
+  expect(document.querySelector('.resultScale small')?.textContent).toBe('−$12.75 at worst entry 100.55');
 });
 
 // Catches: "−$2,597 if it only fills at 52,326" where the exchange closes the trade by force: the stop never fills there.
@@ -1243,7 +1252,8 @@ describe('the margin and the leverage in the head of the ticket', () => {
   });
 });
 
-const priceField = (name: 'Stop loss price' | 'Target price') => document.querySelector<HTMLInputElement>(`[data-label="${name}"] input`)!;
+const priceField = (name: 'Stop loss price' | 'Take profit price') =>
+  document.querySelector<HTMLInputElement>(`[data-label="${name}"] input`)!;
 const distances = () => [...document.querySelectorAll('.exitChips button')].map((one) => one.textContent);
 const tick = (words: string) => [...document.querySelectorAll('label')].find((one) => one.textContent === words)?.querySelector('input');
 
@@ -1272,28 +1282,28 @@ test.each([
   await press(side);
   expect(distances()).toEqual([]);
   // One press: the target is on, and its distances are there to be pressed.
-  await press('+ Target');
+  await press('+ Take profit');
   await nextFrame();
-  expect(document.activeElement).toBe(priceField('Target price'));
+  expect(document.activeElement).toBe(priceField('Take profit price'));
   expect(distances()).toEqual(want.target);
   await act(async () => priceField(want.stopLabel).focus());
   expect(distances()).toEqual(want.stop);
   await press(want.stop[2]);
   expect(priceField(want.stopLabel).value).toBe(want.at.stop);
   expect(document.activeElement).toBe(priceField(want.stopLabel));
-  await act(async () => priceField('Target price').focus());
+  await act(async () => priceField('Take profit price').focus());
   expect(distances()).toEqual(want.target);
   const chip = document.querySelector('.exitChips button')!;
   // The browser moves the focus on the way down, unless the chip says no.
   expect(chip.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
   await press(want.target[2]);
-  expect(priceField('Target price').value).toBe(want.at.target);
+  expect(priceField('Take profit price').value).toBe(want.at.target);
   await act(async () => box().focus());
   expect(distances()).toEqual([]);
   await send();
   expect(review.mock.lastCall?.[0]).toMatchObject({ stop: want.at.stop, target: want.at.target });
   // Taking the target off leads nowhere.
-  await press('− Target');
+  await press('− Take profit');
   await nextFrame();
   expect(document.activeElement).toBe(box());
   expect(distances()).toEqual([]);
@@ -1302,38 +1312,38 @@ test.each([
 // Catches: distances of the stop that lie over the target, so that a press on the target moves the stop.
 test('the distances of the stop stand under both fields, and say whose they are', async () => {
   await showTicket();
-  await press('+ Target');
+  await press('+ Take profit');
   await nextFrame();
   const chips = () => document.querySelector('.exitChips')!;
-  expect(chips().querySelector('small')!.textContent).toBe('Target');
+  expect(chips().querySelector('small')!.textContent).toBe('Take profit');
   await act(async () => priceField('Stop loss price').focus());
   expect(chips().querySelector('small')!.textContent).toBe('Stop loss');
   expect(distances()).toEqual(['−1%', '−2%', '−3%', '−5%']);
-  expect(priceField('Target price').compareDocumentPosition(chips()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(chips().previousElementSibling).toBe(priceField('Target price').closest('.exitFields > div'));
+  expect(priceField('Take profit price').compareDocumentPosition(chips()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(chips().previousElementSibling).toBe(priceField('Take profit price').closest('.exitFields > div'));
   const stood = priceField('Stop loss price').value;
-  await pointer('pointerdown', priceField('Target price'));
-  await act(async () => priceField('Target price').focus());
-  await pointer('pointerup', priceField('Target price'));
-  await act(async () => priceField('Target price').click());
-  expect(document.activeElement).toBe(priceField('Target price'));
-  expect(chips().querySelector('small')!.textContent).toBe('Target');
+  await pointer('pointerdown', priceField('Take profit price'));
+  await act(async () => priceField('Take profit price').focus());
+  await pointer('pointerup', priceField('Take profit price'));
+  await act(async () => priceField('Take profit price').click());
+  expect(document.activeElement).toBe(priceField('Take profit price'));
+  expect(chips().querySelector('small')!.textContent).toBe('Take profit');
   expect(priceField('Stop loss price').value).toBe(stood);
   // With the target gone they stand under the stop, and none are left of a field that went.
-  await press('− Target');
+  await press('− Take profit');
   expect(distances()).toEqual([]);
   await act(async () => priceField('Stop loss price').focus());
   expect(chips().previousElementSibling).toBe(priceField('Stop loss price').closest('.exitFields > div'));
 });
 
 // Catches: + Target in one ticket that puts the cursor in another, where the next key changes an order nobody looks at.
-test('+ Target goes to the target of its own ticket', async () => {
+test('+ Take profit goes to the target of its own ticket', async () => {
   copies = 2;
   await showTicket();
   const tickets = [...document.querySelectorAll('.ticket')],
-    target = (i: number) => tickets[i]!.querySelector<HTMLInputElement>('[data-label="Target price"] input')!,
+    target = (i: number) => tickets[i]!.querySelector<HTMLInputElement>('[data-label="Take profit price"] input')!,
     add = (i: number) =>
-      act(async () => [...tickets[i]!.querySelectorAll('button')].find((one) => one.textContent === '+ Target')!.click());
+      act(async () => [...tickets[i]!.querySelectorAll('button')].find((one) => one.textContent === '+ Take profit')!.click());
   await add(0);
   await nextFrame();
   expect(document.activeElement).toBe(target(0));
@@ -1459,7 +1469,7 @@ test('changing a limit from the book keeps Post only through review until explic
 });
 
 // Catches: an order that was meant to wait and takes the market's price (#5686).
-test('Post only stands beside Stop and Target on a limit order, and is what goes out', async () => {
+test('Post only stands beside Stop and Take profit on a limit order, and is what goes out', async () => {
   await showTicket();
   expect(tick('Post only')).toBeUndefined();
   await press('limit');
@@ -1944,10 +1954,10 @@ describe('several targets', () => {
     await showTicket();
     act(() => box().focus());
     await typeIntoFocus('500');
-    press1('+ Target');
-    await write(field('Target price'), '104');
+    press1('+ Take profit');
+    await write(field('Take profit price'), '104');
     press1('+ Another target');
-    expect([field('Target 1').value, field('Target 2').value]).toEqual(['104', '108']);
+    expect([field('Take profit 1').value, field('Take profit 2').value]).toEqual(['104', '108']);
     await send();
     expect(reviewed()).toMatchObject({
       target: '104',
@@ -1963,14 +1973,14 @@ describe('several targets', () => {
     press1('+ Another target');
     // Somebody chose a share, so the new one takes what was left and moves nobody else's.
     expect([0, 1, 2, 3].map((i) => field('Closes', i).value)).toEqual(['20', '33', '33', '14']);
-    press1('− Target');
+    press1('− Take profit');
     await send();
     expect(reviewed()).not.toHaveProperty('targets');
     expect(reviewed()).toMatchObject({ target: 'none' });
   });
   test('are no choice where the exchange takes one', async () => {
     await showTicket();
-    press1('+ Target');
+    press1('+ Take profit');
     expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Another target')).toBe(false);
   });
 });
