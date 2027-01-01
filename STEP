@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","30","An invitation to 'Night Shift' from @nightshift? My friend just said buy a little Bitcoin. 'Trade futures' - I don't know what futures are. 'Led by wallet 0xc6a0...8f8e. INTAFACED hasn't checked the name. Join only if you know who sent you the link.' That sounds a bit scary. I think my friend sent it, so I'll create an account."]);
+await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
