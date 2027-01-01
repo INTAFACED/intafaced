@@ -115,6 +115,16 @@ it.each([
   expect(`Trade: ${row!.title} · ${row!.off ?? row!.note}`).toMatch(is);
   desk.close();
 });
+// Catches: “Who may act for you” taken for a question, so that Enter opened Activity (#22980).
+it('the whole name of a row is that row and no question', () => {
+  const who = { ...plug, person: { ...plug.person!, traders: live([]) } } as Plug;
+  for (const phone of [false, true]) {
+    for (const typed of ['who may act for you', 'Who may act for you?'])
+      expect(first(phone, typed, who)).toMatch(/^Do: Who may act for you ·/);
+    // Neither has a window for what this rule still asks, so the answer stays.
+    expect(first(phone, 'limit how many trades I open in a day', who)).toMatch(/^told: /);
+  }
+});
 // Catches: a hundred coins bought by whoever put a hundred dollars into one (review of #21183).
 it('never makes coins of a sum that is put into a coin', () => {
   for (const typed of ['put 5 in sol', 'put 100 in sol', 'invest 500 into eth', 'put 5 on sol going up'])

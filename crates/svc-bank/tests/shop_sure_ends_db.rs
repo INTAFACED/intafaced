@@ -263,3 +263,46 @@ fn a_partner_that_lost_its_book_is_sent_nothing_again() {
     }
     assert_eq!(has(&k, HOLDER), "37");
 }
+
+/// Catches: a double payment that rings for ever, because nothing ever said that the shop had given the rupiah back.
+#[test]
+fn a_payment_made_twice_is_over_once_the_shop_gave_all_of_it_back() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let sale = uuid();
+    let code = text(&till(&k, OTHER, &sale, "18522").ok(), "code");
+    let (shop, id) = (scan(&k, HOLDER, &code), uuid());
+    bank.rehearse(&["lose", "submit", "1"]);
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "18522",
+        debit: "100",
+    };
+    let _unsure = pay(&k, HOLDER, &shop, &bill);
+    waited(&k, &id);
+    assert_eq!(text(&elsewhere(&k, &id), "stage"), "arrived");
+    let twice = || {
+        alarms(&k)
+            .iter()
+            .filter(|a| text(a, "kind") == "paid_twice")
+            .map(|a| a.get("endedAt") == Some(&Json::Null))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(twice(), [true]);
+    assert!(sales(&k, OTHER).0, "the shop reads that it was paid");
+    for (part, open) in [("10000", true), ("8522", false)] {
+        let back = Json::obj([
+            ("id", Json::str(uuid())),
+            ("sale", Json::str(&sale)),
+            ("minor", Json::str(part)),
+        ]);
+        let said = call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back).ok();
+        assert_eq!(text(&said, "state"), "done");
+        // Each later look at the payment says the same, and raises nothing anew.
+        elsewhere(&k, &id);
+        tick(&k);
+        assert_eq!(twice(), [open]);
+    }
+}

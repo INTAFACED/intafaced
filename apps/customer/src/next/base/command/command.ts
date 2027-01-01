@@ -257,10 +257,7 @@ export class Command {
       return;
     }
     // Somebody who typed before the pages were here gets the answer that knows them.
-    if (!manual.heads().length)
-      void bringManual().then(
-        () => this.s.open && this.s.step === 'list' && (pageHow(this.s.text) || manualSays(this.s.text)) && this.list(this.s.text, null),
-      );
+    if (!manual.heads().length) void bringManual().then(() => this.paged());
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));
@@ -462,6 +459,17 @@ export class Command {
   /** Looks for these words as typing them would, for nobody: nothing opens, changes or is said. The browser has prepared the code by the time somebody types. */
   rehearse(text: string): void {
     find(this.seen, text);
+  }
+  /** The manual's pages are here. Whoever already opened the actions or chose another row keeps what is under their hand. */
+  private paged(): void {
+    const { open, step, text, hint, menu, rows, at } = this.s;
+    if (!open || step !== 'list' || !(pageHow(text) || manualSays(text))) return;
+    // A late page must not erase a refusal or take the place of a saved scan under Enter.
+    const selected = rows[at]?.thing;
+    if (hint || menu || at > 0 || (selected?.is === 'place' && selected.place.kind === 'scan')) return this.refresh();
+    this.list(text, null);
+    // Enter may already be on its way to the row that stood here.
+    this.s.rows.forEach((r, i) => rows[i]?.id === r.id || this.changed.set(r.id, this.now()));
   }
   private list(text: string, choose: string | null, requireChoice = false): void {
     let groups: readonly Group[] = [],

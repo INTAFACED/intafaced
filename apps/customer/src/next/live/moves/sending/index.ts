@@ -2,6 +2,7 @@
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
+import { PROTOCOL_PROTECTED_ACCOUNT_STAYS } from '@intafaced/contracts/protocol-protected-account-procedures';
 import { openSchema } from '@intafaced/money-contract/schemas';
 import { someRead } from '../../../base/known';
 import { has, type Answer, derive, type Get, live, LOADING, perKey } from '../../store';
@@ -447,6 +448,10 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
       return now.ok ? now.data.frozen : null;
     },
     limit: limitNow,
+    staysTheirs: async (chainId, address) => {
+      const now = await api.read().call(PROTOCOL_PROTECTED_ACCOUNT_STAYS, { chainId, account: address });
+      return now.ok && now.data.stays;
+    },
     passed: passedOn,
     till: async (kept) => {
       const now = await askTill();
