@@ -1,3 +1,3 @@
-await page.getByRole('button',{name:/^RSI 14 · 1h/}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/RSI.14/}).first().click(); await page.waitForTimeout(1500);
 await t.snap('m-scan-rsi');
-const s = String(await kit.pressable(page)); const i=s.search(/RSI 14/); return { around: s.slice(i-100, i+700), msgs: kit.phone().slice(n1).map(m=>[m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,90)]) }
+return { msgs: kit.phone().slice(n1).map(m=>[m.title, m.body.replace(/^TEST[^.]*\. /,'').slice(0,90)]) }
