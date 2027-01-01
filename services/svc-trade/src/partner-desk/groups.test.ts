@@ -147,14 +147,14 @@ describe('in and out of a group inside the app', () => {
   });
 
   // Catches: a part ten times too large on the page about fees, and a zero where nobody set one or nobody could say.
-  it('says the most a leader gets of our fee, to anybody', async () => {
+  it('says a leader’s usual part of our fee, to anybody', async () => {
     const { state, ask } = open();
     const read = () => ask('GET', '/api/v1/groups/leaders-part');
-    expect(await read()).toMatchObject({ status: 200, most: '0.25' });
+    expect(await read()).toMatchObject({ status: 200, usual: '0.25' });
     state.part = 12_345;
-    expect(await read()).toMatchObject({ most: '0.12345' });
+    expect(await read()).toMatchObject({ usual: '0.12345' });
     state.part = null;
-    expect(await read()).toMatchObject({ status: 200, most: null });
+    expect(await read()).toMatchObject({ status: 200, usual: null });
     state.fails = new DeskUnavailable('away');
     expect(await read()).toMatchObject({ status: 503, intafacedCode: 'trade.group_unread' });
   });

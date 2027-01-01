@@ -262,7 +262,7 @@ it('joins on what was read and on nothing else, once', async () => {
   const { world, leader, desk, byCode, joinAs, of, agree, buy } = await open();
   const member = await world.person();
   // What the app's page about fees says of a leader's part is the owner's setting, and no other number.
-  expect(await asService<{ most: number | null }>(world, PARTNER_DESK_LEADERS_PART.path, {})).toEqual({ most: 80_000 });
+  expect(await asService<{ usual: number | null }>(world, PARTNER_DESK_LEADERS_PART.path, {})).toEqual({ usual: 80_000 });
   expect(await byCode()).toEqual({
     code: desk.inviteCode,
     name: 'Night desk',

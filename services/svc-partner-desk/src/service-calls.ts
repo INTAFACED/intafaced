@@ -48,7 +48,7 @@ export function serviceCalls(
   app.post(PARTNER_DESK_LEADERS_PART.path, async (req) => {
     mayCall(PARTNER_DESK_LEADERS_PART, req);
     parsed(PARTNER_DESK_LEADERS_PART.input, req.body);
-    return { most: ctx.env.PARTNER_DESK_LEADER_SHARE_MAX ?? null };
+    return { usual: ctx.env.PARTNER_DESK_LEADER_SHARE_MAX ?? null };
   });
   app.post(PARTNER_DESK_GROUP_BY_CODE.path, async (req) => {
     mayCall(PARTNER_DESK_GROUP_BY_CODE, req);

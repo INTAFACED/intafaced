@@ -117,7 +117,7 @@ it('shows no leader’s part where the owner set none, and what was agreed to wh
   const cost = { exchange: '0.00045', leader: '0.0000625', ours: '0.0001875', alone: '0.00025', most: '0.001' };
   const { lines } = await page({ mine: partial<Group>({ name: 'Night desk', cost }) });
   expect(lines).toMatchObject({ Leader: '0.00625%', INTAFACED: '0.01875%', Exchange: '0.045%' });
-  expect(lines['Leader’s partOf INTAFACED’s fee on a member’s trade']).toBe('up to 25%');
+  expect(lines['Leader’s usual partOf INTAFACED’s fee on a member’s trade. Some leaders agreed another one.']).toBe('25%');
 });
 
 it('names only the parts of the app that run', async () => {

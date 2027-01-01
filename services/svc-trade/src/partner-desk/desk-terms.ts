@@ -72,7 +72,7 @@ export interface DeskGroups {
   ofAccount(account: string): Promise<GroupInApp | null>;
   join(ask: { account: string; code: string; version: number; agreedMaxTenthsBp: number }): Promise<GroupInApp | null>;
   leave(ask: { account: string; code: string }): Promise<GroupInApp | null>;
-  /** The most of our fee that a leader gets, out of 100,000. Null: it isn't set. */
+  /** The part of our fee that a leader gets where nothing else was agreed, out of 100,000. Null: it isn't set. */
   leadersPart(): Promise<number | null>;
 }
 
@@ -168,7 +168,7 @@ export function createPartnerDeskClient(options: {
             errorOf,
             fetcher: within(REPORT_MS),
           })
-        ).most;
+        ).usual;
       } catch (error) {
         throw named(error);
       }

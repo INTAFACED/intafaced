@@ -20,7 +20,7 @@ export interface FeesNow {
   readonly head: (words: string, mark?: ReactNode) => ReactNode;
 }
 const THOUSAND = '1000';
-/** What $1,000 costs, to its last digit and never with fewer than two. */
+/** What a trade of this size costs, to its last digit and never with fewer than two. */
 const onThousand = (share: Dec): string => {
   const a = mul(share, THOUSAND, 'half-up');
   return usd(a, { places: Math.max(2, places(a)) });
@@ -68,7 +68,7 @@ export function Trading({ head }: FeesNow): JSX.Element {
               <th scope="col">INTAFACED</th>
               <th scope="col">You pay</th>
               <th scope="col" className="fe-wide">
-                On $1,000
+                On {usd(THOUSAND, { places: 0 })}
               </th>
             </tr>
           </thead>
@@ -139,7 +139,7 @@ export function FromWallet({ head }: FeesNow): JSX.Element | null {
       {head('From your own wallet')}
       {now ? (
         <dl className="fe-list">
-          <Line name="INTAFACED" more={`${onThousand(now.fee)} on $1,000`}>
+          <Line name="INTAFACED" more={`${onThousand(now.fee)} on ${usd(THOUSAND, { places: 0 })}`}>
             {percentOf(now.fee)}
           </Line>
           <Line name="Network" more="For a permission, a repeated buy or a stop">
@@ -155,10 +155,10 @@ export function FromWallet({ head }: FeesNow): JSX.Element | null {
 
 /** What a group's leader gets is a part of our fee. In a group of their own stands what was agreed there. */
 export function Leader({ engine, head }: FeesNow): JSX.Element | null {
-  const most = useKnown(engine.leadersPart),
+  const usual = useKnown(engine.leadersPart),
     mine = useKnown(engine.mine);
   // Nobody has set it, so there are no groups here.
-  if (most === null && 'value' in engine.leadersPart.read()) return null;
+  if (usual === null && 'value' in engine.leadersPart.read()) return null;
   return (
     <>
       {head('Trading group')}
@@ -172,10 +172,10 @@ export function Leader({ engine, head }: FeesNow): JSX.Element | null {
           <Line name="INTAFACED">{percentOf(mine.cost.ours)}</Line>
         </dl>
       ) : null}
-      {most ? (
+      {usual ? (
         <dl className="fe-list">
-          <Line name="Leader’s part" more="Of INTAFACED’s fee on a member’s trade">
-            up to {percentOf(most)}
+          <Line name="Leader’s usual part" more="Of INTAFACED’s fee on a member’s trade. Some leaders agreed another one.">
+            {percentOf(usual)}
           </Line>
           <Line name="Members">No extra fee</Line>
         </dl>

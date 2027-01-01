@@ -21,7 +21,7 @@ export function createFees(deps: RoomDeps): FeesPart {
       () => '',
       (get) => {
         const { data, failure, at } = get(part);
-        if (data) return { value: data.most, at, ...(failure ? { late: true as const } : {}) };
+        if (data) return { value: data.usual, at, ...(failure ? { late: true as const } : {}) };
         return failure ? { missing: 'unread', why: 'A leader’s part can’t be read right now.' } : LOADING;
       },
     ),
