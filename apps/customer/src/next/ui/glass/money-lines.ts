@@ -1,7 +1,7 @@
 /**
  * Where the routes between the places run. The wallet stands in the middle of its column: what comes from outside falls into it, what goes to somebody
  * leaves below it, and trading lies across the gap, with a line of its own for every direction. Spending is reached down the gap, in two lanes beside
- * the cards. All of it is worked out from where the cards really stand, on whole pixels of the screen, so a line is as sharp as the screen can show it.
+ * the cards, and only while somebody has that card. All of it is worked out from where the cards really stand, on whole pixels of the screen, so a line is as sharp as the screen can show it.
  */
 import type { Where } from '../../plug/money.ts';
 
@@ -66,7 +66,7 @@ function draw(p: readonly Pt[], r = ROUND): string {
   return `${d}L${p[n]![0] - z[0] * ARROW} ${p[n]![1] - z[1] * ARROW}`;
 }
 
-/** Reads the cards and lays the lines between them. Null as long as a card is missing. */
+/** Reads the cards and lays the lines between them. Null as long as a card is missing that everybody has. */
 export function lay(flow: HTMLElement): Lines | null {
   const f = flow.getBoundingClientRect(),
     z = f.width / (flow.offsetWidth || 1) || 1,
@@ -92,10 +92,9 @@ export function lay(flow: HTMLElement): Lines | null {
     S = box('.vessel.spending'),
     O = box('.outside'),
     P = box('.people');
-  if (!T || !W || !S || !O || !P) return null;
+  if (!T || !W || !O || !P) return null;
   const tl = sx(T.r),
     wl = sx(W.l),
-    sl = sx(S.l),
     gap = wl - tl,
     tracks: Track[] = [],
     base = { upright: false, tight: false } as const,
@@ -161,9 +160,13 @@ export function lay(flow: HTMLElement): Lines | null {
     };
   drop('outside', 'wallet', O.b, W.t);
   drop('wallet', 'somebody', W.b, P.t);
+  const laid = { w: f.width / z, h: f.height / z, hair: wide / k, tracks };
+  // Whose dollars all lie in their own wallet has no such card, and every other line stays.
+  if (!S) return laid;
   drop('spending', 'somebody', S.t, P.b);
   // Beside the column, down to spending: the inner lane goes there, the outer one comes back, and trading has its two lines below them.
-  const a = sx(W.l - LANE),
+  const sl = sx(S.l),
+    a = sx(W.l - LANE),
     b = sx(W.l - 2 * LANE),
     h = S.b - S.t,
     at = (part: number): number => sy(S.t + h * part),
@@ -210,7 +213,7 @@ export function lay(flow: HTMLElement): Lines | null {
     ],
     { ...base, over: { ...side, y: at(0.86) }, under: { ...side, y: at(0.86) }, says: says(S.t + h * 0.86) },
   );
-  return { w: f.width / z, h: f.height / z, hair: wide / k, tracks };
+  return laid;
 }
 
 /** An arrow whose point touches the card. */
