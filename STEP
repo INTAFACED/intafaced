@@ -1,3 +1,18 @@
-const l = (await (await page.request.get(new URL('/', page.url()).href).catch(() => null))?.status?.()) ?? ''; const x = await W.truth(); print('positions', JSON.stringify(x.p.map((p) => [p.symbol, p.side, p.size, p.entryPrice, p.unrealisedPnl])), 'orders', x.o.map((o) => o.symbol + ' ' + o.side + ' ' + o.remaining + ' ' + (o.trigger?.price ?? o.price)).join(', '));
-const d = await W.seen(); if (d.c) W.samples.push(...d.c); print("rows", JSON.stringify(d.rows)); print('alerts', await page.evaluate(() => [...document.querySelectorAll('.alertLine')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | ')));
-const r = page.waitForResponse((z) => /notify\.list/.test(z.url()) && z.ok(), { timeout: 30000 }).then((z) => z.json()).catch((e) => e.message); const n = await r; try { print('notices', n[0].result.data.items.map((i) => i.createdAt.slice(11, 19) + ' ' + i.title + ': ' + i.body).join('\n')); } catch { print(String(n).slice(0, 200)); }
+const fs = await import('node:fs'), { spawnSync } = await import('node:child_process'), cwd = process.cwd();
+const [{ STACK_PORTS }, { localPgBin }] = await Promise.all([import(cwd + '/tooling/scripts/local-test-facts.mjs'), import(cwd + '/tooling/scripts/local-test-state.mjs')]);
+const key = JSON.parse(fs.readFileSync(kit.here.state + '/secrets.json', 'utf8')).pgAdmin;
+const sql = (db, q) => { const r = spawnSync(localPgBin() + '/psql', ['-X', '-At', '-F', ' ', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8', env: { PATH: process.env.PATH, PGHOST: '127.0.0.1', PGPORT: String(STACK_PORTS.postgres), PGUSER: 'local_test_admin', PGPASSWORD: key, PGDATABASE: db } }); return r.status === 0 ? r.stdout.trim() : 'refused: ' + r.stderr.replaceAll(key, '').slice(0, 300); };
+const all = sql('postgres', 'select datname from pg_database where not datistemplate').split('\n');
+const has = (schema) => all.find((d) => sql(d, `select count(*) from information_schema.schemata where schema_name='${schema}'`) === '1' && sql(d, `select count(*) from information_schema.tables where table_schema='${schema}'`) !== '0');
+const N = has('notify'), I = has('identity');
+const who = sql(N, "select user_id from notify.notifications where kind='trade.fill' order by created_at desc limit 1");
+const fam = sql(I, `select family_id from identity.sessions where user_id='${who}' and not revoked order by created_at desc limit 1`);
+const ep = 'https://fcm.googleapis.com/fcm/send/walk-' + Date.now();
+print('device', sql(N, `insert into notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in) values ('${who}','${ep}','{"endpoint":"${ep}","keys":{"p256dh":"x","auth":"y"}}','en',now(),'${fam}')`));
+const t0 = Date.now(); W.held = true; await W.set("SOL", 171.5); await new Promise((r) => setTimeout(r, 1500)); await W.set("SOL", 155); W.held = false;
+const file = kit.here.state + '/push-outbox.log'; let lines = [];
+for (let i = 0; i < 80; i++) { await new Promise((r) => setTimeout(r, 500)); lines = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l.replace('LOCAL-TEST ', ''))) : []; if (lines.length) break; }
+await new Promise((r) => setTimeout(r, 3000));
+const rows = sql(N, `select id, round(extract(epoch from created_at)*1000), params->>'symbol', params->'fills'->0->>'at' from notify.notifications where user_id='${who}' and kind='trade.fill' and created_at > now() - interval '60 seconds'`);
+print('price moved', t0, 'rows', rows, 'rings', JSON.stringify(lines.map((l) => [l.notificationId, Date.parse(l.at), l.kind, l.title])));
+print('deliveries', sql(N, `select channel, status, refusal_code, detail from notify.deliveries order by 1 limit 8`));
