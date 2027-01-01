@@ -255,6 +255,40 @@ export const en = {
   'notify.protocol.protected_account.own_account.title': 'A protected account counts as yours',
   'notify.protocol.protected_account.own_account.body':
     'From {from}, money that goes from your wallet to protected account {account} no longer counts toward your limit, because you showed that its main key is yours. If that wasn’t you, somebody else is in your INTAFACED account: change your password, open “Protect your money” in your account and take this one off your list. That ends it at once.',
+  // On a phone, to the owner alone. Anybody can read a locked screen, so these name no address, no amount and nobody.
+  'notify.protocol.protected_account.payment_asked.phone.title': 'Withdrawal above your limit requested',
+  'notify.protocol.protected_account.payment_asked.phone.body':
+    'It can leave your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.leave_asked.phone.title': 'Withdrawal of everything requested',
+  'notify.protocol.protected_account.leave_asked.phone.body':
+    'All of your protected money can leave from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.change_asked.phone.title': 'Change to your protected money requested',
+  'notify.protocol.protected_account.change_asked.phone.body':
+    'It can take effect from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.daily_changed.phone.title': 'Everyday wallet changed',
+  'notify.protocol.protected_account.daily_changed.phone.body':
+    'Another wallet, or none, can pay from your protected money now. If this was not you, open INTAFACED and remove it.',
+  'notify.protocol.protected_account.owner_named.phone.title': 'New main key requested',
+  'notify.protocol.protected_account.owner_named.phone.body':
+    'It can take over your protected money from {from}. If this was not you, open INTAFACED and stop it before then.',
+  'notify.protocol.protected_account.owner_overruled.phone.title': 'Recovery started by your friends',
+  'notify.protocol.protected_account.owner_overruled.phone.body':
+    'A new main key can take over your protected money from {from}. If this was not you, open INTAFACED: you and a friend can stop it together before then.',
+  'notify.protocol.protected_account.claim_stopped.phone.title': 'Recovery stopped',
+  'notify.protocol.protected_account.claim_stopped.phone.body':
+    'Nothing leaves your protected money until {from}. If this was not you, somebody else has your main key: open INTAFACED and ask more friends to sign before then.',
+  'notify.protocol.protected_account.owner_changed.phone.title': 'Main key changed',
+  'notify.protocol.protected_account.owner_changed.phone.body':
+    'Your protected money has a new main key, and the earlier one no longer works. If this was not you, open INTAFACED and call your friends.',
+  'notify.protocol.protected_account.heir_waits.phone.title': 'Your heir asked for your protected money',
+  'notify.protocol.protected_account.heir_waits.phone.body':
+    'They can take it over from {from}. Open INTAFACED and use your main key once before then, and it stops.',
+  'notify.protocol.protected_account.unfollowed.phone.title': 'Warnings about your protected money are off',
+  'notify.protocol.protected_account.unfollowed.phone.body':
+    'If this was not you, somebody else is in your account: change your password, then switch the warnings on again.',
+  'notify.protocol.protected_account.own_account.phone.title': 'Protected money added to your account',
+  'notify.protocol.protected_account.own_account.phone.body':
+    'From {from}, what you deposit there no longer counts toward your limit. If this was not you, open INTAFACED and take it off your list.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',

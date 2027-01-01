@@ -534,6 +534,8 @@ export const protocolProtectedAccountWarned = defineEvent(
     chainId: z.number().int().positive(),
     account: evmAddressSchema,
     warning: z.enum(PROTECTED_ACCOUNT_WARNINGS),
+    /** They showed the very key that owns it. Absent: it is one they help with or inherit, or nobody could say. */
+    own: z.literal(true).optional(),
     /** From when it can happen. Null: it has happened. */
     from: z.string().datetime({ offset: true }).nullable(),
     warningKey: z.string().min(1).max(256),
