@@ -1,11 +1,6 @@
 const ph = await open('phone'); const pg=ph.page;
-await pg.goto(new URL('/money',pg.url()).href); await pg.waitForTimeout(4000);
-await pg.getByRole('button',{name:'Pay',exact:true}).first().click(); await pg.waitForTimeout(2500);
 let go; const gate=new Promise(r=>go=r);
 await pg.route('**/api/people-pay/v1/people/**', async route=>{ await gate; await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({found:false})}); });
-await pg.getByRole('textbox',{name:/They get/}).first().fill('300'); await pg.waitForTimeout(500);
-await pg.getByRole('button',{name:/trader_3bef784a0b07/}).first().click(); await pg.waitForTimeout(2000);
-await ph.snap('z7-looking');
-go(); await pg.waitForTimeout(3000); await ph.snap('z7-nobody');
-await pg.unroute('**/api/people-pay/v1/people/**');
-return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').match(/(Nobody can be found|Bring \$|Looking).{0,200}/g);
+await pg.getByRole('button',{name:/^T trader_3bef784a0b07 /}).first().click(); await pg.waitForTimeout(2000);
+await ph.snap('z7-picked');
+return [(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500), await kit.pressable(pg).then(x=>JSON.stringify(x).slice(0,700))];
