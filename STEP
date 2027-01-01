@@ -1,8 +1,5 @@
-const base = new URL(page.url()).origin
-await page.goto(base + '/status'); await page.locator('.op-parts').waitFor(); await t.snap('status')
-await page.goto(base + '/security'); await page.locator('.op-facts').first().waitFor(); await t.snap('security')
-print(await page.locator('main').innerText())
-await page.evaluate(() => document.querySelector('.op').scrollTo(0, 900)); await t.snap('security-2')
-const ph = await home('phone')
-for (const at of ['status','security']) { await ph.page.goto(base + '/' + at); await ph.page.locator('main h2').first().waitFor(); await ph.snap('phone-' + at)
- print(at, await ph.page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])) }
+const { execFileSync } = await import('node:child_process')
+const sh = (c) => { try { return execFileSync('bash', ['-c', c]).toString() } catch (e) { return 'ERR ' + e.message.slice(0,200) } }
+print(sh("ps -eo pid,args | grep -i -E 'svc-|4012|4015' | grep -v grep | cut -c1-170 | head -40"))
+print(sh("docker ps --format '{{.Names}}' | head -20"))
+print(sh("ss -ltnp | head -50"))
