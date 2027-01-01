@@ -1,4 +1,4 @@
-await t.draws(200)
-const a = await page.locator('body').innerText()
-await t.snap('20-savings')
-return a.slice(0,1500)
+await page.getByRole('textbox',{name:'Keep in wallet $'}).fill('100')
+await page.getByRole('button',{name:'Turn on savings'}).click(); await t.draws(60)
+await t.snap('21-savings-yes')
+return {s:(await page.locator('body').innerText()).slice(0,900), p:(await kit.pressable(page)).slice(-300)}
