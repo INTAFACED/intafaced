@@ -1,7 +1,6 @@
-const seen = [];
-page.on('response', async (r) => { if (/notif|inbox|notice/i.test(r.url())) { const s = await r.text().catch(() => ''); seen.push(r.url().slice(0, 160) + ' ' + r.status() + ' ' + (/stop/i.test(s) ? s.slice(0, 1500) : s.length)); } });
-await page.goto('/home').catch(() => {}); await page.waitForTimeout(5000);
-print((await kit.pressable(page)).filter?.((x) => /notif|alert|bell|news|you\b/i.test(typeof x === 'string' ? x : JSON.stringify(x))));
-print(seen);
-const b = page.getByRole('button', { name: /notif/i }).first();
-if (await b.isVisible()) { await b.click(); await page.waitForTimeout(3000); await t.snap('4-bell'); print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700)); print(seen.slice(-3)); print(await kit.pressable(page)); }
+const list = async () => page.evaluate(async () => { const r = await fetch('/api/notify/trpc/notify.list?input=' + encodeURIComponent(JSON.stringify({ limit: 20 })), { credentials: 'include' }); return (await r.json()).result?.data?.items?.map((i) => [i.createdAt.slice(11, 19), i.kind, i.severity, i.title, i.body, i.href]); });
+print(JSON.stringify(await list(), null, 1));
+const r = await page.evaluate(async (o) => { const r = await fetch('/api/v1/venue/spot-orders?owner=' + o, { credentials: 'include' }); return (await r.text()).slice(0, 900); }, user);
+print(r);
+const { readFileSync } = await import('node:fs');
+print(readFileSync('/home/runner/work/_temp/stack-state/logs/trade.log', 'utf8').split('\n').filter((l) => /"level":(40|50|"warn"|"error")|not.*handle/i.test(l)).slice(-12).map((l) => l.slice(0, 300)).join('\n'));
