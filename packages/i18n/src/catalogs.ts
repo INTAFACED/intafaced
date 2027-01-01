@@ -56,14 +56,6 @@ export function hasCatalog(code: string): boolean {
   return catalogHasWords(catalogFor(code));
 }
 
-export const TRANSLATED_LOCALES: readonly LocaleCode[] = SUPPORTED_LOCALES.filter((l) => hasCatalog(l.code)).map(
-  (l) => l.code as LocaleCode,
-);
-
-export const UNTRANSLATED_LOCALES: readonly LocaleCode[] = SUPPORTED_LOCALES.filter((l) => !hasCatalog(l.code)).map(
-  (l) => l.code as LocaleCode,
-);
-
 export interface LocaleCoverage {
   readonly code: LocaleCode;
   readonly englishName: string;

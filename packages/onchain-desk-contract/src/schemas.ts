@@ -27,7 +27,6 @@ export const tokenSchema = z.object({
   /** How old its Chainlink price may be, in seconds. */
   maxPriceAge: z.number().int(),
 });
-export type TokenInfo = z.infer<typeof tokenSchema>;
 
 /** What a wallet signs (EIP-712), in the shape `eth_signTypedData_v4` takes. */
 export const typedDataSchema = z.object({
@@ -260,7 +259,6 @@ export const elsewhereSchema = z.object({
   handler: addressSchema.nullable(),
   transaction: hashSchema.nullable(),
 });
-export type ElsewhereView = z.infer<typeof elsewhereSchema>;
 
 const approvalSchema = z.enum(['right', 'short', 'low', 'high', 'shared', 'unknown']);
 

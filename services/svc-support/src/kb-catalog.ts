@@ -135,10 +135,6 @@ export function assertKbArticle(article: SupportKbArticle): SupportKbArticle {
   return article;
 }
 
-export function listPlatformKb(): readonly SupportKbArticle[] {
-  return publishedOnly(PLATFORM_KB_SPINE).map((a) => assertKbArticle({ ...a }));
-}
-
 const shownTitles = new Map<string, string | null>();
 function publishedTitle(titleKey: string): string | null {
   if (!shownTitles.has(titleKey)) {

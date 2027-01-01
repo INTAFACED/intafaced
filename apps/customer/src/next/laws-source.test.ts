@@ -1223,7 +1223,7 @@ live/lines/safe/math.ts
   =px → price
   =r → maintenanceRate ×2
   =rem → remaining
-  =step → max·0 ×2 | max#1:min·18 ×2 | min#1:decimals ×2
+  =step → max·0 | max#1:min·18 | min#1:decimals
   =sz → size ×3
   =tick → tickSize
   =tickSize → tickSize
@@ -12674,6 +12674,7 @@ ui/rooms/pay/state.ts
   =SUM → raw
   =WORTH → raw
   =much → amount
+  =ready → lacks
   =room → lost
   =there → amount ×2
   =unread → amount
@@ -13033,6 +13034,11 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… → takes
+ui/you/kept/ends.ts
+  =atLeast → round·floor | round#0:has
+  =atMost → round·ceil | round#0:fee
+  =limitOf → aDay | canTake
+  =linkOf → dollarsADay
 ui/you/kept/friend.tsx
   =isPast → result
   From # the new key can take the → from

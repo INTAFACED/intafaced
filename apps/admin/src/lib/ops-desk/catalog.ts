@@ -338,8 +338,6 @@ export const DESKS: Readonly<Record<OpsDeskId, DeskSpec>> = {
   },
 };
 
-export const DESK_IDS = Object.keys(DESKS) as OpsDeskId[];
-
 export function allReads(desk: DeskSpec): ReadSpec[] {
   return desk.sections.flatMap((s) => [...s.reads]);
 }

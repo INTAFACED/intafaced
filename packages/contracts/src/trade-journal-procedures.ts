@@ -22,7 +22,6 @@ export const RULES_VERDICTS = [
   'cooled_down',
   'incomplete',
 ] as const;
-export type RulesVerdict = (typeof RULES_VERDICTS)[number];
 
 export const journalFillSchema = z.object({
   fillId: z.string().min(1),
@@ -115,8 +114,6 @@ export const tradeJournalSchema = z.object({
 });
 export type TradeJournal = z.infer<typeof tradeJournalSchema>;
 
-export const TRADE_JOURNAL_NOT_SIGNED = 'trade.journal_wallet_not_own';
-
 const refuse = (map: Record<string, 'BAD_REQUEST' | 'FORBIDDEN' | 'NOT_FOUND' | 'SERVICE_UNAVAILABLE'>): Refusals => Object.freeze(map);
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -157,7 +154,6 @@ export const journalAfterLossTradeSchema = z.object({
   loss: z.object({ tradeId: z.string().min(1), closedAt: z.string(), netPnl: decimal }),
   minutesAfter: z.number().int().min(0),
 });
-export type JournalAfterLossTrade = z.infer<typeof journalAfterLossTradeSchema>;
 
 export const journalAfterLossSchema = z.object({
   venue: z.object({ id: z.string(), name: z.string(), test: z.boolean() }),

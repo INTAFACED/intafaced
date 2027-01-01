@@ -23,10 +23,6 @@ export function userStake(userId: string, assetId: string, purpose: string): Acc
   return { ownerType: 'user', ownerId: userId, assetId, kind: 'stake', purpose: purpose.trim() };
 }
 
-export function tokenStakeAccount(userId: string, assetId: string, stakeId: string): AccountRef {
-  return userStake(userId, assetId, `token:stake:${stakeId}`);
-}
-
 export function userCollateral(userId: string, assetId: string, purpose: string): AccountRef {
   if (!purpose?.trim()) throw new Error('userCollateral requires a purpose (P0-3) — e.g. `loan:<id>` or `position:<id>`');
   return { ownerType: 'user', ownerId: userId, assetId, kind: 'collateral', purpose: purpose.trim() };
@@ -38,10 +34,6 @@ export function positionCollateralAccount(userId: string, assetId: string, posit
 
 export function loanReserve(assetId: string): AccountRef {
   return moduleAccount('bank', 'loan-reserve', assetId);
-}
-
-export function subAccountAvailable(subAccountId: string, assetId: string): AccountRef {
-  return { ownerType: 'subaccount', ownerId: subAccountId, assetId, kind: 'available' };
 }
 
 export function houseFees(module: string, assetId: string): AccountRef {

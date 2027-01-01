@@ -1,18 +1,14 @@
 import { z } from 'zod';
 
-export const SPOT_ORDER_TYPES_PATH = '/api/v1/order-types' as const;
-
 export const SPOT_TICKET_ORDER_TYPES = ['limit', 'stop_limit', 'stop_market', 'oco', 'bracket', 'oto', 'market'] as const;
 export type SpotTicketOrderType = (typeof SPOT_TICKET_ORDER_TYPES)[number];
 
 export const SPOT_REFUSED_ORDER_TYPES = ['trailing_stop'] as const;
-export type SpotRefusedOrderType = (typeof SPOT_REFUSED_ORDER_TYPES)[number];
 
 export const VENUE_SPOT_ORDER_TYPES = ['limit', 'market'] as const;
 export type VenueSpotOrderType = (typeof VENUE_SPOT_ORDER_TYPES)[number];
 
 export const VENUE_SPOT_OTHER_ORDER_TYPES = ['stop_limit', 'stop', 'take_profit', 'trailing_stop'] as const;
-export type VenueSpotOtherOrderType = (typeof VENUE_SPOT_OTHER_ORDER_TYPES)[number];
 
 export const VENUE_SPOT_TIME_IN_FORCE = ['GTC', 'IOC', 'FOK', 'ALO', 'GTD'] as const;
 export type VenueSpotTimeInForce = (typeof VENUE_SPOT_TIME_IN_FORCE)[number];
@@ -24,7 +20,6 @@ export type SpotTimeInForce = (typeof SPOT_TIME_IN_FORCE)[number];
 
 const ALL_SPOT_TIME_IN_FORCE = ['GTC', 'GTD', 'PO', 'IOC', 'FOK', 'ALO'] as const;
 export const ALL_SPOT_REFUSED_ORDER_TYPES = ['trailing_stop', 'stop_limit', 'stop', 'take_profit'] as const;
-export type AnySpotRefusedOrderType = (typeof ALL_SPOT_REFUSED_ORDER_TYPES)[number];
 
 export const SPOT_ORDER_TYPE_UNSUPPORTED = 'trade.order_type_unsupported' as const;
 

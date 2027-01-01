@@ -291,7 +291,6 @@ export function billSays(now: Pick<BillNow, 'bill' | 'card' | 'lost'>): { readon
       };
   }
 }
-export const sumOfBill = (bill: TillBill): string => cash(fromMinor(bill.minor));
 
 const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
 /** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */

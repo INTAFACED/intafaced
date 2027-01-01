@@ -84,7 +84,6 @@ export const protectedAccountStateSchema = z.object({
   /** Goes up with every claim, and with another owner or other guardians. It is part of what guardians sign, so nothing from before counts. */
   claim: units,
 });
-export type ProtectedAccountState = z.infer<typeof protectedAccountStateSchema>;
 
 export const protectedAccountTokenSchema = z.object({
   token: address,

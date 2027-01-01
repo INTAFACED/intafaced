@@ -43,10 +43,6 @@
   color: var(--w1);
 }
 
-.rp-quiet-sep {
-  color: var(--w4);
-}
-
 .rp-link-quiet {
   color: var(--w3);
   font-size: 11.5px;
@@ -1137,13 +1133,6 @@
 .rp-ph-mkt-id b {
   color: var(--w1);
   font-weight: 580;
-  white-space: nowrap;
-}
-
-.rp-ph-mkt-note {
-  font-size: 11.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
