@@ -10,6 +10,7 @@ import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
+import { makes } from '../columns/cents.ts';
 import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -637,7 +638,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
           {several(p, what) ? (
             `first at ${priced(m, e.trigger)}`
           ) : (
-            <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : cash(atExit(e), true)}</b>
+            <b className={tone(atExit(e))}>{atExit(e) === null ? priced(m, e.trigger) : makes(atExit(e))}</b>
           )}
           {e.ahead && !several(p, what) ? ' from now' : ''}
           {e.trail && !several(p, what) ? `, follows by ${trailShown(e.trail, (x) => priced(m, x))}` : ''}

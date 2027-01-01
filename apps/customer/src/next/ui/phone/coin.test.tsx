@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
-import type { Market, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { Exit, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { CloseHalf } from '../columns/close-half.tsx';
@@ -114,4 +114,10 @@ it('keeps the place of "Close half" while its size is not known, and opens nothi
   expect(press('0.5')).toBe('Close half0.5 BTC|null');
   expect(go).toHaveBeenCalledExactlyOnceWith({ k: 'sure', draft: { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' } });
   act(() => root.unmount());
+});
+
+// Catches: -$60.33 here beside -$60.34 in the review of the same stop loss (#21962).
+it('says what a stop loss costs in the cents of its review', () => {
+  const view = renderMine({ stop: partial<Exit>({ trigger: '85000', ahead: '-60.331' }) });
+  expect(view.buttons[0]).toBe('Stop loss −$60.34 from now');
 });
