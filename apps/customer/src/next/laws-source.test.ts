@@ -13201,7 +13201,7 @@ ui/rooms/pay/bring.tsx
   .left → sub#0:ROUND | noLess#0:lacks
   .most → noBetter#0:most
   =fee → noLess#0:fee
-  =isFree → add#0:round | add#1:safe | fee
+  =isFree → spend | add#0:round | add#1:safe | fee
   =isOut → from | to
   =lands → sub#0:most | sub#1:fee
   =leaves → noLess#0:lacks
@@ -13214,7 +13214,7 @@ ui/rooms/pay/bring.tsx
   needs=<Much → noLess#0:needs
   onBlur=Amount to receive in your wallet → left
   useSafeLacks() → shortfall
-  useTopUp() useLive#0 → spend.trading
+  useTopUp() useLive#0 → spend.trading | spend
   value=Amount to receive in your wallet → value
   …available → most
 ui/rooms/pay/camera.tsx
@@ -13265,6 +13265,13 @@ ui/rooms/pay/parts.tsx
   You can spend You can spend now → sum
   onChange=Pay to → target.value | target
   to # → to
+ui/rooms/pay/pay-from.tsx
+  # more is in Savings. → saved
+  .lacks → sub#0:costs | sub#1:has
+  =has → sub#0:most | sub#1:saved
+  =left → today.left | today
+  Your wallet is # short. → sub#0:costs | sub#1:has
+  yment from your wallet to a shop can be # at most. → shop.most
 ui/rooms/pay/phone.tsx
   =shown → done | max·0
   =stands → needs
@@ -13278,13 +13285,14 @@ ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
   # leaves Trading and → leaves
   # of it, at most 2% → ours
-  # stays in Spending after → left
+  # stays in → left
   , # of it for us. → ours
   .back → cents
   .ours → ours
   .warned → usual
   =code → target.value | target
   =here → elsewhere
+  =onlyOwn → spend
   =read → is.price
   =ready → lost
   Bring → arrives
@@ -14802,6 +14810,7 @@ ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/parts.tsx → 29 | 18
+ui/rooms/pay/pay-from.tsx → 1 | 2
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15

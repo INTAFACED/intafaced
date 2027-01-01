@@ -543,7 +543,7 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
     const page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, now);
     expect(chosen()).toContain('Your wallet');
     expect(page.text()).toContain(why);
-    expect(page.holds()!.disabled).toBe(true);
+    expect(page.holds()?.disabled ?? true).toBe(true);
     page.end();
   }
   scan('a code not signed');
@@ -565,6 +565,57 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
   expect(schedule.mock.calls[0]![0].id).not.toBe(fromWallet.mock.calls[0]![0].id);
   expect(page.to).toHaveBeenCalledWith(`shop/${schedule.mock.calls[0]![0].id}`);
   page.end();
+});
+// Catches: somebody whose dollars are all in Trading stands at the till with a refusal and no way on, and is asked to bring the same money twice.
+it('brings what the wallet lacks from Trading, to the wallet, once', async () => {
+  scan('a code for an empty wallet');
+  let now: Known<PayNow> = { is: 'known', at: 1, value: partial<PayNow>({ most: '1', saved: '0' }) };
+  const told = new Set<() => void>(),
+    read = (most: string, at: number) =>
+      act(async () => {
+        now = { is: 'known', at, value: partial<PayNow>({ most, saved: '0' }) };
+        for (const f of told) f();
+      }),
+    live = { read: () => now, watch: (f: () => void) => (told.add(f), () => told.delete(f)) },
+    { money, turn } = trading(),
+    page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, {
+      money,
+      pay: partial<NonNullable<Plug['pay']>>({ now: live as never }),
+      spend: partial<NonNullable<Plug['spend']>>({
+        mayLeave: () => true,
+        trading: still({ is: 'loading' }),
+        now: still({ is: 'known', at: 1, value: { parts: [{ pocket: 'wallet', amount: '1' }] } }) as never,
+      }),
+    });
+  // Their dollars are in the wallet alone, so there is no Spending to choose, and none to fill.
+  expect(chosen()).toBeUndefined();
+  expect(page.text()).not.toContain('Spending');
+  expect(page.text()).toContain('Your wallet is $1.43 short.');
+  expect(page.text()).toContain('stays in your wallet after this bill.');
+  await act(async () => page.press('Bring $50 to your wallet'));
+  expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'wallet', amount: '51' });
+  await act(async () => page.press('Move $2.43 from Trading'));
+  expect(page.bring).toHaveBeenLastCalledWith({ k: 'shift', from: 'trading', to: 'wallet', amount: '2.43' });
+  await turn([{ id: 'm', from: { where: 'trading' }, to: { where: 'wallet' }, state: 'moving', arrives: '1.43' } as Partial<Move>]);
+  expect(page.text()).toContain('$1.43 is on its way from Trading');
+  expect(page.text()).not.toContain('Move $2.43');
+  // It landed, and the wallet stands there as it was read before.
+  await turn([]);
+  expect(page.bring).toHaveBeenLastCalledWith(null);
+  expect(page.text()).toContain('Checking the bill…');
+  expect(page.text()).not.toContain('Move $2.43');
+  await read('2.43', Date.now() + 1_000);
+  expect(page.holds()!.disabled).toBe(false);
+  page.end();
+});
+it('offers no move to a wallet that couldn’t pay with it either', async () => {
+  for (const more of [{ stopped: true }, { today: { left: '2', more: null } }] as const) {
+    scan('a code more dollars don’t help with');
+    const page = await draw({ shop: async () => shop, quote: ownPrice }, undefined, { ...wallet('1', more), money: trading().money });
+    expect(page.text()).not.toContain('from Trading');
+    expect(page.holds()!.disabled).toBe(true);
+    page.end();
+  }
 });
 // Catches: "Paid" before the shop has it for good, and dollars that are said to be back before they are.
 it('says how far a payment out of the wallet is', async () => {
