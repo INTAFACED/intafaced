@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","Different from OKX. It asks how much I lose, not how many ETH. 'Loss at the stop loss, 1,644.3' - so the stop is already set at 1,644.3? Who set it? I don't see it on the chart. About 1.8% above, OK for me. I'll risk 100 dollars."]);
+await globalThis.nc.do(print, ["press","$100.00"]);
