@@ -1,5 +1,2 @@
-print('old: '+JSON.stringify(await one('eth_sendRawTransaction',[raws[1]])));
-await one('evm_setAutomine',[true]); await one('evm_mine'); await one('evm_setIntervalMining',[5]); await page.waitForTimeout(12000);
-print('old afterwards: '+JSON.stringify(await one('eth_sendRawTransaction',[raws[1]])));
-print((await text()).slice(100,600)); await t.snap('savings-back');
-await page.goto(`${kit.PUBLIC}/my/get-paid`); await page.waitForTimeout(8000); print((await text()).slice(0,1500)); print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,900)); await t.snap('get-paid');
+await page.getByRole('button',{name:/One hour with me/}).click(); await page.waitForTimeout(3000);
+print((await text()).slice(60,1500)); print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,600)); print(JSON.stringify(await page.locator('input,textarea').evaluateAll(a=>a.map(x=>[x.getAttribute('aria-label'),x.placeholder,x.value]))));
