@@ -1,13 +1,7 @@
 t = await open('phone'); const p = t.page;
-await p.keyboard.press('Escape'); await t.draws(30);
-await p.getByRole('button',{name:'Close this page'}).first().click({timeout:3000}).catch(()=>{}); await t.draws(30);
-await t.ask('am I safe'); await t.draws(60);
-await t.snap('p10-safe');
-const safe = (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700);
-await p.keyboard.press('Escape'); await t.draws(30);
-await p.getByRole('tab',{name:'Home'}).or(p.getByRole('button',{name:'Home',exact:true})).first().click({timeout:4000}).catch(()=>{}); await t.draws(30);
-await t.snap('p11-home');
+await p.getByRole('button',{name:'Clear'}).click({timeout:3000}).catch(()=>{}); await p.keyboard.press('Escape'); await t.draws(30);
+await p.locator('body').click({position:{x:5,y:100}}).catch(()=>{}); await t.draws(30);
 await p.getByRole('button',{name:/XRP1× Long/}).first().click(); await t.draws(60);
 await p.getByRole('button',{name:'Move stop loss'}).click(); await t.draws(60); await p.waitForTimeout(3000);
 await t.snap('p12-xrp-stop');
-return [safe, (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-400)]
+return [(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-400)]
