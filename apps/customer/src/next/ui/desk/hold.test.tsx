@@ -469,7 +469,7 @@ test('what was left after a part was closed is told as open only while it is, an
     past = [made, 'Open after fill0.25 ETH', ...unread],
     over = [made, 'Open after fill0.25 ETH', 'PositionClosed since this order'];
   try {
-    Object.assign(plug, { orders: at([]) as never, records: live([order({})]) });
+    Object.assign(plug, { orders: at([]) as never, records: live([order({})]), noticeScope: live('one') });
     // The first list is from before the trade was there.
     now = at([]);
     await act(async () => button('Half').click());
@@ -502,8 +502,16 @@ test('what was left after a part was closed is told as open only while it is, an
     // Somebody opens the same again.
     await reads([{ openedAt: 3_000 }], [order({ id: 'n', side: 'buy', did: 'opened', from: 3_000, at: 3_000 }), stop, order({})]);
     expect(facts()).toEqual(over);
+    // On another account its trades and its orders say nothing about this one, not even with the same size.
+    Object.assign(plug, { noticeScope: live('other') });
+    await reads([{}], [stop, order({})]);
+    expect(said()).toContain('Sold 0.25 ETH at 3,000');
+    expect(facts().slice(1)).toEqual(past.slice(1));
+    Object.assign(plug, { noticeScope: live('one') });
+    await reads([], [stop, order({})]);
+    expect(facts()).toEqual(over);
   } finally {
-    Object.assign(plug, { orders: none, records: undefined });
+    Object.assign(plug, { orders: none, records: undefined, noticeScope: undefined });
   }
 });
 

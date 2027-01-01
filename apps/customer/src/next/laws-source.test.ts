@@ -6085,6 +6085,7 @@ ui/columns/made.ts
   .alone → brings
   .amount → brings
   =closed → did ×2
+  =closedSince → did ×3 | from
   =ended → did ×2
   =left → many·8 | open
   =main → asked.trigger
@@ -6728,6 +6729,7 @@ ui/desk/Review.tsx
   =requested → preview.size
   =rest → value
   =run → abs#0:mark
+  =same → size ×2
   =spot → value
   =stands → stop.trigger | stop ×2
   =startedBy → did
@@ -6753,8 +6755,8 @@ ui/desk/Review.tsx
   Break-evenStop loss # · Est. loss## ## , about → stopResult
   Buy Sell at ( ) → value
   Buy Sell → size
-  Checking → room
   Close# → pct·2 | share
+  Closed since this order Checking Checking → room
   Confirm() cash#0 → less
   Confirm() dollars#0 → change | no | line | words
   Confirm() map#0 → fits
@@ -6805,7 +6807,7 @@ ui/desk/Review.tsx
   Sold Bought back of at → stop
   Sold Bought back → filled
   Spread order received · → spread
-  Still Still open → size
+  Still open Still Open after fill → size
   Stop Take profit · Active Waiting Sent Missing → covers
   Stop loss # · Est. loss → at
   Stop on remainder → stopTo

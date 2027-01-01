@@ -1520,7 +1520,7 @@ function Rest({
       sees,
     ] = useState(false);
   if (now && !seen) sees(true);
-  const stands = now || (early && !seen && !another);
+  const stands = now || (early && !seen && !another && !gone);
   return (
     <div className="facts">
       {records && (made.reads || (made.record && closes(made.record))) ? (
@@ -1529,7 +1529,7 @@ function Rest({
         </Pair>
       ) : null}
       {(left || !gone) && (
-        <Pair name={!left ? 'Still open' : stands && !gone ? 'Still ' + left.side : 'Open after fill'}>
+        <Pair name={!left ? 'Still open' : stands ? 'Still ' + left.side : 'Open after fill'}>
           {left ? units(left.size) + ' ' + b : 'Checking'}
         </Pair>
       )}
