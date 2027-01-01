@@ -1,4 +1,2 @@
-await page.getByRole('button', { name: 'Open the desk' }).click();
-await page.waitForTimeout(4000);
-await t.snap('desk0');
-return [(await kit.pressable(page)).slice(0,4000)];
+const s = await kit.pressable(page);
+return [s.slice(4000,9000), (await page.locator('body').innerText()).match(/[\s\S]{0,200}(Cross|Isolated)[\s\S]{0,300}/)?.[0]];
