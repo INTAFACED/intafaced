@@ -198,7 +198,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
         : [
             'came back',
             'spending',
-            'All of it is back in Spending',
+            row.undone ? upper(UNDONE[row.undone]) : 'All of it is back in Spending',
             [
               began,
               ...(row.undone === 'unpaid' ? [] : [paid]),
@@ -230,7 +230,7 @@ function spentMove(one: Moved, row: SpendingRow): Move {
     endedAt: state === 'moving' || state === 'asking' ? null : one.at,
     state,
     late: false,
-    ...(row.stage === 'returned' ? { returned: true as const } : {}),
+    ...(row.stage === 'returned' ? { returned: row.undone ? ('undone' as const) : (true as const) } : {}),
     ...(row.waits === '0' ? {} : { waits: str(inUnits(row.waits)) }),
     now: { where, words: `${words}.` },
     steps,

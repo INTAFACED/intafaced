@@ -154,6 +154,17 @@ describe('what was paid from Spending', () => {
     }
     const unpaid = line({ ...shop, stage: 'returned', gone: '0', undone: 'unpaid' });
     expect(unpaid.move.steps.map((s) => s.words)).not.toContain('Paid at the shop by QRIS');
+    for (const [undone, under] of [
+      ['elsewhere', 'You paid another way, so it came back'],
+      ['unpaid', 'The shop couldn’t be paid, so it came back'],
+    ] as const)
+      expect(outcomeOf(line({ ...shop, stage: 'returned', gone: '0', undone }).move)).toEqual({
+        lead: 'Back in Spending',
+        figure: '$2.47',
+        under,
+        line: '$2.47 for Kopi Satu came back',
+      });
+    expect(outcomeOf(line({ ...shop, stage: 'returned', gone: '0' }).move).lead).toBe('Kopi Satu gave it back');
     for (const stage of ['on_way', 'review'] as const)
       expect(line({ ...shop, stage }).move.now.words).toBe('The payment is being checked. Don’t pay it again.');
   });
