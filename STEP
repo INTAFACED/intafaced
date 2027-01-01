@@ -1,5 +1,9 @@
-const p = await home('phone'); const pg = p.page; const d = pg.locator('[role=dialog]:visible').last();
-const txt = async () => (await d.innerText().catch(()=>pg.locator('body').innerText())).replace(/\s+/g, ' ').slice(0, 900);
-print('N', await pg.locator('[role=dialog]').count());
-const btn = async () => (await pg.locator('button:visible, input:visible,[role=radio]:visible').evaluateAll((a) => a.map((e) => e.tagName + ':' + (e.getAttribute('role')||'') + ':' + (e.ariaLabel || e.innerText || e.name || '').replace(/\s+/g, ' ').slice(0, 40) + ':' + (e.ariaChecked ?? e.ariaPressed ?? '')))).slice(-22).join(' | ');
-print(await btn());
+const p = await home('phone'); const pg = p.page; await p.go('/money'); await kit.wait(4000);
+await pg.getByRole('button', { name: 'Transfer from Trading' }).first().click({ timeout: 8000 }); await kit.wait(2000);
+const tail = async (n) => print(n, (await pg.locator('body').innerText()).replace(/\s+/g, ' ').replace(/^.*Home Markets Money Activity/, '').slice(0, 700));
+const shot = (n) => pg.screenshot({ path: kit.here.out + '/mv-' + n + '.png' });
+const w = pg.getByRole('button', { name: 'Wallet', exact: true }); print('walletbuttons', await w.count(), await pg.getByRole('radio', { name: 'Wallet', exact: true }).count());
+await (await w.count() ? w : pg.getByRole('radio', { name: 'Wallet', exact: true })).last().click(); await kit.wait(1500); await tail('TO WALLET');
+await pg.getByLabel('Amount', { exact: true }).last().fill('20'); await kit.wait(1500); await tail('20'); await shot('1');
+await pg.getByRole('button', { name: 'Review' }).last().click(); await kit.wait(2500); await tail('REVIEW'); await shot('2');
+print((await pg.locator('button:visible').evaluateAll((a) => a.map((e) => (e.ariaLabel || e.innerText).replace(/\s+/g, ' ').slice(0, 50)))).slice(-6).join(' | '));
