@@ -22,6 +22,7 @@ struct Sale {
     state: &'static str,
     backs: Vec<(String, &'static str, bool)>,
     back_open: &'static str,
+    refused_until: Option<&'static str>,
 }
 type Sales = Arc<Mutex<BTreeMap<String, Sale>>>;
 fn said(id: &str, sale: &Sale) -> Json {
@@ -44,6 +45,10 @@ fn said(id: &str, sale: &Sale) -> Json {
         ("at", only(AT)),
         ("backs", Json::Array(sale.backs.iter().map(back).collect())),
         ("backOpen", Json::str(sale.back_open)),
+        (
+            "refusedUntil",
+            sale.refused_until.map_or(Json::Null, Json::str),
+        ),
     ])
 }
 /// Every call of it can be made again. The first answer to a sale gets lost.
@@ -70,6 +75,7 @@ fn counter() -> (String, Sales) {
                         state: "open",
                         backs: vec![],
                         back_open: "0",
+                        refused_until: None,
                     });
                     said(&id, sale)
                 }
@@ -180,8 +186,19 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
     assert_eq!(sales.lock().unwrap()[&coffee].amount, "4.50");
     assert_eq!(sales.lock().unwrap()[&coffee].owner, HOLDER);
 
-    // On its way it isn't paid. Then it is, whoever looks.
     let seen = |user: &str| list(&ask(&k, user, "tillSales", &[]).ok(), "sales");
+    // A refused payment keeps the code for a while, and whoever stands at the till reads until when.
+    for (until, says) in [(Some(AT), Json::str("1798804800000")), (None, Json::Null)] {
+        sales
+            .lock()
+            .unwrap()
+            .get_mut(&coffee)
+            .unwrap()
+            .refused_until = until;
+        assert_eq!(seen(OTHER)[0].get("refusedUntilMs"), Some(&says));
+    }
+
+    // On its way it isn't paid. Then it is, whoever looks.
     set(&sales, &coffee, "received");
     assert_eq!(text(&seen(OTHER)[0], "onWay"), "received");
     assert_eq!(seen(OTHER)[0].get("arrivedMs"), Some(&Json::Null));
@@ -237,6 +254,7 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
             state: "paid",
             backs: vec![(uuid(), "1.255", true)],
             back_open: "3",
+            refused_until: None,
         },
     );
     // Of this till's own sale it is named, and never rounded into the day.

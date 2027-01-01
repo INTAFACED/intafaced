@@ -57,7 +57,10 @@ describe('one link, once', () => {
     await w.until('it to arrive', sam, id, (p) => p.state === 'on');
     const hash = (await morning(maya)).came[0]?.transaction?.hash;
     expect(await moved(maya)).toEqual([{ hash, did: 'sold', who: '@sam', for: 'One hour' }]);
-    expect(await moved(sam)).toEqual([{ hash, did: 'bought', who: '@maya', for: 'One hour' }]);
+    // Whoever paid straight from their wallet reads the payment itself too: nothing else keeps it for them.
+    const [own] = (await w.ok(sam, call.BUY_READ, { params: { id } })).payments;
+    const paid = { id: own?.id, amount: '5', at: expect.any(String), final: false };
+    expect(await moved(sam)).toEqual([{ hash, did: 'bought', who: '@maya', for: 'One hour', paid }]);
 
     await w.finish();
     await back(maya, (await morning(maya)).came[0]?.id ?? '', '2');
@@ -70,6 +73,10 @@ describe('one link, once', () => {
       ['got_back', '@maya'],
       ['bought', '@maya'],
     ]);
+    // Whoever paid also reads of which payment it was, how much and when. Their seller has that in what came.
+    expect((await moved(sam)).map((one) => one.back)).toEqual([{ of: own?.id, amount: '2', at: expect.any(String) }, undefined]);
+    expect((await moved(sam)).map((one) => one.paid)).toEqual([undefined, { ...paid, final: true }]);
+    expect((await moved(maya)).map((one) => one.back ?? one.paid)).toEqual([undefined, undefined]);
     expect(await moved(eve)).toEqual([]);
     expect(await w.no(null, call.MOVED_READ)).toMatch(/^401 /);
   });

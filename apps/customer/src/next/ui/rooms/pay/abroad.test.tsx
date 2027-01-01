@@ -292,6 +292,44 @@ it.each<[string | undefined, string]>([
   await page.end();
 });
 
+// Catches: a receipt that still says all of it left the wallet, and an open one that never hears of a later refund.
+it('the receipt of a card at our own till says each part that came back, and goes on asking until all of it has', async () => {
+  vi.useFakeTimers({ now: 1_798_900_000_000 });
+  const back = (amount: string, at: number) => ({ amount, at });
+  let backs: AbroadPaid['backs'] = [];
+  const look = vi.fn(async () => ({
+    ...paid,
+    way: 'card' as const,
+    ours: null,
+    total: 'Coffee',
+    state: 'paid' as const,
+    final: true,
+    backs,
+  }));
+  const later = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+  try {
+    const page = await draw({ look }, { id: 'from-wallet-1' });
+    expect(page.text()).toContain('$14.95 left your wallet.');
+    expect(page.text()).not.toContain('came back');
+    backs = null;
+    await later(10_000);
+    expect(page.text()).toContain('Refunds couldn’t be read. Activity may have them.');
+    backs = [back('3.33', 1_798_800_000_000)];
+    await later(10_000);
+    expect(page.text()).toMatch(/Paid\d.*\$14\.95 left your wallet\.\$3\.33 came back \d+ \w+, \d\d:\d\d/);
+    backs = [...backs, back('11.62', 1_798_890_000_000)];
+    await later(10_000);
+    expect(page.text()).toMatch(/Refunded\$14\.95 left your wallet\.\$3\.33 came back .*\$11\.62 came back/);
+    expect(document.querySelector('.py-state svg')).toBeNull();
+    look.mockClear();
+    await later(30_000);
+    expect(look).not.toHaveBeenCalled();
+    await page.end();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('says of a shop nobody here can pay what its code claims, and offers no hold', async () => {
   scan('the code');
   const page = await draw({ shop: async () => null });
@@ -334,12 +372,15 @@ it('leads back to the receipt of what was paid lately', async () => {
     codes: async () => [
       partial<Awaited<ReturnType<AbroadPart['codes']>>[number]>({ code: 'a', name: 'Som Tam', country: 'Thailand', about: '' }),
     ],
-    lately: async () => [
-      { ...paid, id: 'one' },
-      { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
-      { ...paid, id: 'three', way: 'shop', shop: 'Kopi Satu', total: 'Rp 45,000', state: 'paid' },
-      { ...paid, id: 'four', way: 'card', shop: 'Our own till', total: 'Coffee', state: 'paid' },
-    ],
+    lately: async () => ({
+      lost: false,
+      paid: [
+        { ...paid, id: 'one' },
+        { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
+        { ...paid, id: 'three', way: 'shop', shop: 'Kopi Satu', total: 'Rp 45,000', state: 'paid' },
+        { ...paid, id: 'four', way: 'card', shop: 'Our own till', total: 'Coffee', state: 'paid' },
+      ],
+    }),
   });
   expect(page.text()).toContain('Krua Nueng · THB 462.00Paying');
   // That list stands beside the codes of shops. What a card paid at our own till is under Recent payments.

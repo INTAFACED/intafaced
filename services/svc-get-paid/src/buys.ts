@@ -35,6 +35,7 @@ import {
   type PaymentRow,
   type Whole,
 } from './rows.js';
+import { takenBy } from './taken.js';
 import { purchaseOf, shutOf, theySend } from './views.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
@@ -296,21 +297,6 @@ async function seated(
       ${asked.later === true && !waits ? new Date() : null}, ${hash}) RETURNING *`;
   if (!made) throw new Error('a purchase that was made is gone');
   return made;
-}
-/**
- * Of what is paid once: whether somebody has paid it, or is paying it. An address that no money has come to keeps nobody from it. `declined`: nobody is paying
- * it, and until the time of that payment is over nobody else can either, because its number could still be used.
- */
-export type Taken = 'paid' | 'busy' | 'declined' | null;
-export async function takenBy(db: Db, offer: OfferRow): Promise<Taken> {
-  // What came without anybody's yes here is no sale: it is the seller's to give back, and whoever stands at the till can still pay.
-  const [taken] = !isOnlyOnce(offer)
-    ? []
-    : await db<{ came: boolean; declined: boolean }[]>`
-        SELECT outcome IS NOT DISTINCT FROM 'paid' OR seen IS NOT DISTINCT FROM 'paid' AS came, declined_at IS NOT NULL AS declined FROM payments
-        WHERE offer_id = ${offer.id} AND kind = 'pay' AND NOT waits AND (signature IS NOT NULL OR how = 'card' OR agreed)
-          AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR dead_at IS NULL))) ORDER BY came DESC, declined LIMIT 1`;
-  return taken === undefined ? null : taken.came ? 'paid' : taken.declined ? 'declined' : 'busy';
 }
 export async function shutNow(app: App, db: Db, offer: OfferRow) {
   const [group] =

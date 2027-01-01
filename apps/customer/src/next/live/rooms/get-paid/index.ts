@@ -393,7 +393,7 @@ export function createGetPaid(
   const change: GetPaidPart['change'] = (offer, to) =>
     act('Saving', async () => {
       const done = await sure(OFFER_CHANGE, { id: offer }, to);
-      look(`members:${offer}`);
+      look(`members:${offer}`, ...('done' in done ? [`sale:${done.done.code}`] : []));
       return done;
     });
   const connect: GetPaidPart['connect'] = (chat, opened) =>

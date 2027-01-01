@@ -12,7 +12,7 @@ import { Meant } from '../../../speech/meant.tsx';
 import { useSpeech } from '../../../speech/speech.ts';
 import { Sign, cash, useKnown } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
-import { isAgain, MAY_BE_UNDONE, thereSays, undoneSays } from '../../../get-paid/words.ts';
+import { isAgain, MAY_BE_UNDONE, REFUSED, thereSays, undoneSays } from '../../../get-paid/words.ts';
 import { TestMoney } from '../test-money.tsx';
 import { asksSix, isLarge, isTheirs, isSwapped, scannedWith } from '../../../get-paid/whose.ts';
 import { PaysTo, Six } from '../pays-to.tsx';
@@ -253,11 +253,12 @@ export function TakenBack({ sales, but }: { sales: TillPart['sales']; but?: stri
 export function Seller({ sales, code, to }: SaleProps & { to(where: string): void }): JSX.Element {
   const status = useLive(sales.sale(code)),
     morning = useLive(sales.morning),
-    { say, money } = useSpeech(),
-    now = useNow();
+    { say, money, no } = useSpeech(),
+    now = useNow(),
+    { busy, bad, run } = useOne();
   // What was read last stays on the page when a read fails, and says that it is old. What may have changed since isn't said as if it were so now.
   if (!('value' in status)) return <Checking loading={status.is === 'loading'} />;
-  const { offer, came, undone } = status.value,
+  const { offer, came, undone, refusedUntil } = status.value,
     // The one that paid for it stands first. Whatever else came for the same sale stands under it, and can go back as well.
     line = came.find((c) => !c.stray),
     others = came.filter((c) => c !== line),
@@ -308,10 +309,30 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
         <h2 role="status">{say(expired ? 'Expired' : 'Closed')}</h2>
       ) : (
         <>
-          <h2 role="status">{say('Waiting for payment')}</h2>
+          {refusedUntil ? (
+            <p role="status">{say(REFUSED, { time: clock(refusedUntil) })}</p>
+          ) : (
+            <h2 role="status">{say('Waiting for payment')}</h2>
+          )}
           <p>USDC · {say('Expires at {time}', { time: clock(offer.dueAt) })}</p>
           <HeldOut url={sales.urlOf(offer)} />
           <PaysTo of={offer} wallet={sales.wallet} />
+          {bad ? <p role="alert">{bad}</p> : null}
+          {refusedUntil ? (
+            <button
+              type="button"
+              className="till-back"
+              disabled={!!busy}
+              onClick={() =>
+                void run('cancel', async () => {
+                  const ended = await sales.change(offer.id, { state: 'ended' });
+                  if ('refused' in ended) throw new Error(no(ended.refused, ended.words));
+                })
+              }
+            >
+              {say(busy ? 'Cancelling…' : 'Cancel this code')}
+            </button>
+          ) : null}
         </>
       )}
       {!unread && !gone && !line && !offer.paid && (expired || offer.state !== 'open') ? (

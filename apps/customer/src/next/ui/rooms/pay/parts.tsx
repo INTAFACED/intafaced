@@ -174,12 +174,14 @@ export function Line({
   begins,
   said = '',
   figure = false,
+  phone = false,
   children,
 }: {
   engine: PayPart;
   begins: Begins;
   /** What somebody pressed instead of typing it. */ said?: string;
   /** What they can pay with stands over the line, and follows whom they type. */ figure?: boolean;
+  /** Beside Scan there is room for a shorter hint only. */ phone?: boolean;
   /** What stands there while nothing is typed. */ children: ReactNode;
 }): JSX.Element {
   const [text, put] = useState(said),
@@ -244,7 +246,7 @@ export function Line({
           spellCheck={false}
           enterKeyHint="go"
           aria-label="Pay to"
-          placeholder={hasPasses ? 'Name, shop, address or link' : 'Name, address or link'}
+          placeholder={!hasPasses ? 'Name, address or link' : phone ? 'Name, shop or address' : 'Name, shop, address or link'}
           onChange={(e) => type(e.target.value)}
           onPaste={(e) => {
             // One line would run an invoice's facts into each other.

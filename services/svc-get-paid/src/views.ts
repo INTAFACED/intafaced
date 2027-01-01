@@ -26,6 +26,7 @@ import { LASTS } from './months.js';
 import type { Row, Who } from './people.js';
 import { saidNo } from './promises.js';
 import { freeAt, liesNow } from './purse.js';
+import { takenNow } from './taken.js';
 import { EXAMPLE_TRADING } from './trading.js';
 import {
   caseOf,
@@ -233,12 +234,10 @@ async function keptUntil({ sql }: App, { id }: OfferRow): Promise<string | null>
  * The same of a payment with a card that won't be made any more. `null`: somebody may still be paying. `over`: the sale has run out by then, so nobody can pay
  * it any more.
  */
-async function refusedUntil({ sql }: App, { id, due_at }: OfferRow): Promise<string | null> {
-  const [row] = await sql<{ until: bigint | null }[]>`
-    SELECT max(valid_before) AS until FROM payments
-    WHERE offer_id = ${id} AND kind = 'pay' AND declined_at IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
-  if (row?.until == null) return null;
-  return due_at !== null && Number(row.until) >= Math.floor(due_at.getTime() / 1000) ? 'over' : iso(row.until);
+async function refusedUntil({ sql }: App, offer: OfferRow): Promise<string | null> {
+  const { refusedUntil: until } = await takenNow(sql, offer);
+  if (until === null) return null;
+  return offer.due_at !== null && Number(until) >= Math.floor(offer.due_at.getTime() / 1000) ? 'over' : iso(until);
 }
 export async function pageOf(
   app: App,
@@ -550,9 +549,24 @@ export async function movedOf(app: App, who: Who): Promise<{ moved: MovedFor[] }
   const { sql } = app,
     me = who.id,
     wallet = await theirWallet(app, who);
-  const rows = await sql<{ hash: string; back: boolean; sells: boolean; buyer: string; seller: string | null; title: string }[]>`
+  interface Found extends Pick<PaymentRow, 'id' | 'back_of' | 'units' | 'seen_units' | 'seen_at' | 'outcome'> {
+    readonly hash: string;
+    readonly back: boolean;
+    readonly sells: boolean;
+    /** They paid it themselves, with their own dollars. */
+    readonly own: boolean;
+    /** Something bought once, straight from a wallet. */
+    readonly direct: boolean;
+    readonly buyer: string;
+    readonly seller: string | null;
+    readonly title: string;
+  }
+  const rows = await sql<Found[]>`
     SELECT p.seen_tx AS hash, p.kind = 'back' AS back, o.owner = ${me} AS sells, m.name AS buyer,
-      coalesce(o.shop, '@' || l.handle) AS seller, o.title
+      coalesce(o.shop, '@' || l.handle) AS seller, o.title,
+      coalesce(m.user_id = ${me} AND paid.back_to IS NULL, false) AS own,
+      p.kind = 'pay' AND p.how = 'wallet' AND NOT p.wallet_card AND o.kind <> 'member' AS direct,
+      p.id, p.back_of, p.units, p.seen_units, p.seen_at, p.outcome
     FROM members m JOIN offers o ON o.id = m.offer_id JOIN payments p ON p.member_id = m.id LEFT JOIN people l ON l.user_id = o.owner
       LEFT JOIN payments paid ON paid.id = p.back_of
     WHERE (o.owner = ${me} OR (m.user_id = ${me} AND paid.back_to IS NULL) OR paid.back_to = ${wallet})
@@ -560,11 +574,17 @@ export async function movedOf(app: App, who: Who): Promise<{ moved: MovedFor[] }
       AND (p.outcome = 'paid' OR (p.outcome IS NULL AND p.seen = 'paid'))
     ORDER BY p.seen_at DESC, p.id LIMIT ${MOST_MOVED}`;
   return {
-    moved: rows.map(({ hash, back, sells, buyer, seller, title }) => ({
+    moved: rows.map(({ hash, back, sells, own, direct, buyer, seller, title, ...p }) => ({
       hash,
       did: sells ? (back ? 'gave_back' : 'sold') : back ? 'got_back' : 'bought',
       who: !sells ? seller : buyer === NOBODY ? null : buyer,
       for: title,
+      ...(back && own && !sells && p.back_of !== null && p.seen_at !== null
+        ? { back: { of: p.back_of, amount: toAmount(cameUnits(p)), at: iso(p.seen_at) } }
+        : {}),
+      ...(direct && own && !sells && p.seen_at !== null
+        ? { paid: { id: p.id, amount: toAmount(cameUnits(p)), at: iso(p.seen_at), final: p.outcome !== null } }
+        : {}),
     })),
   };
 }

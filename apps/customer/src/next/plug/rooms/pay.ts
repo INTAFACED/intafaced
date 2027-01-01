@@ -47,9 +47,10 @@ export interface AbroadSaid {
   readonly amount?: string | undefined;
   readonly tip?: string | undefined;
 }
-/** A payment to a shop in another country, or with a card at our own till, as far as it is. */
+/** A payment to a shop in another country, or at our own till, as far as it is. */
 export interface AbroadPaid {
-  readonly way: WayId;
+  /** `till`: at our own, straight from the wallet and without a card. */
+  readonly way: WayId | 'till';
   readonly state: SpendState;
   /** Nothing can change it any more. */
   readonly final: boolean;
@@ -59,6 +60,8 @@ export interface AbroadPaid {
   /** What of it came out of savings. Left out: nothing did. */
   readonly savings?: string;
   readonly refunded: string;
+  /** What a shop at our own till gave back of it, the first one first. Null: it can't be read right now. Left out: there is none to read. */
+  readonly backs?: readonly { readonly amount: string; readonly at: number }[] | null;
   readonly shop: string;
   /** What the shop gets, as it is written: "THB 462.00". At our own till it gets the dollars, and this is what it was for. */
   readonly total: string;
@@ -87,8 +90,8 @@ export interface AbroadPart {
   ): Promise<void>;
   /** Null: there is no such payment. */
   look(id: string): Promise<AbroadPaid | null>;
-  /** All that went out, the newest first. */
-  lately(): Promise<readonly (AbroadPaid & { readonly id: string })[]>;
+  /** All that went out. `lost`: what was paid at our own till, or what came back from there, can't be read right now. */
+  lately(): Promise<{ readonly paid: readonly (AbroadPaid & { readonly id: string })[]; readonly lost: boolean }>;
   codes(): Promise<readonly AbroadCode[]>;
 }
 /** A payment from their own wallet to a partner that is neither made nor back yet. */
