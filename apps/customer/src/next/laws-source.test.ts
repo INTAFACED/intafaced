@@ -5554,6 +5554,7 @@ ui/columns/can.ts
   =placesWith → amount
   =sells → amount | money.sale
   =sendable → to
+  =shutOut → from | to
   =stay → amount
   =ways → off.closed
   You can use # → free
@@ -9710,7 +9711,6 @@ ui/glass/money-form.tsx
   =both → from
   =brings → move
   =cents → noBetter#0:x
-  =coins → out | from
   =exp → max#0:floorExp | max#1:exp
   =fee → fee ×2
   =go → safeMoney | move
@@ -9721,6 +9721,7 @@ ui/glass/money-form.tsx
   =most → most
   =moved → amount | arrives
   =need → needs
+  =ok → out
   =other → to | from
   =out → min#0:toStep·floor | toStep#0:mul·floor | mul#0:most | mul#1:k | min#1:cap
   =own → from | to
@@ -9730,7 +9731,6 @@ ui/glass/money-form.tsx
   =raw → target.value | target
   =safeDip → safeMoney ×2
   =safeOn → safeMoney ×2
-  =shut → from | to
   =sixth → div·floor | div#0:most
   =sumOf → x ×2 | many·8
   =way → from ×3 | to ×2 | asset
@@ -11630,7 +11630,7 @@ ui/phone/forms.tsx
   =wallet → money.sale
   =was → was
   =way → from ×2 | to
-  =ways → to | most
+  =ways → to | most | from
   All it costs, fees included → cost
   Arrives → arrives ×2
   At all take profitsAt take profit, ## Take profit → t
