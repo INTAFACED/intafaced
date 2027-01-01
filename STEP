@@ -1,8 +1,5 @@
 const p = t.page; const out = [];
-const ans = async (q, name) => { await t.ask(q); await p.waitForTimeout(3500); await t.snap(name); const s = await p.locator('body').innerText(); const head = await p.locator('#found-list, [role=listbox]').first().locator('xpath=..').innerText().catch(()=>''); out.push(q + ': ' + head.replace(/\n+/g,' | ').slice(0,700)); await p.keyboard.press('Escape'); await p.waitForTimeout(500); };
-await ans('am I safe','k-mix-safe');
-await ans('can I walk away','k-mix-walk');
-await ans('what am I waiting for','k-mix-waiting');
-await ans('which trades have no stop','k-mix-nostop');
-await t.go('/'); await p.waitForTimeout(3000); await t.snap('k-mix-home');
+const ans = async (q, name) => { await t.ask(q); await p.waitForTimeout(2000); await p.keyboard.press('Enter'); await p.waitForTimeout(3500); await t.snap(name); const s = await p.locator('body').innerText(); const d = await p.getByRole('dialog').last().innerText({timeout:1500}).catch(()=>''); out.push(q + ': ' + (d || s.slice(0,0)).replace(/\n+/g,' | ').slice(0,700)); await p.keyboard.press('Escape'); await p.waitForTimeout(800); };
+await ans('can I walk away?','k-mix-walk2');
+await ans('which trades have no stop?','k-mix-nostop2');
 return out.join('\n');
