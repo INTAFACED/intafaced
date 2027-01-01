@@ -57,10 +57,10 @@ export async function phones() {
       try {
         mine.from ??= sentBy(req.headers.authorization);
         if (sentBy(req.headers.authorization) !== mine.from) throw new Error('from somebody this phone never said yes to');
-        heard.push({ at, phone: mine.name, ...opened(Buffer.concat(pieces), mine) });
+        mine.heard.push({ at, phone: mine.name, ...opened(Buffer.concat(pieces), mine) });
         res.writeHead(201).end();
       } catch (err) {
-        heard.push({ at, phone: mine.name, broken: err.message });
+        mine.heard.push({ at, phone: mine.name, broken: err.message });
         res.writeHead(400).end();
       }
     },
@@ -70,12 +70,12 @@ export async function phones() {
     heard,
     close: () => server.close(),
     /** What a browser gives us when somebody says yes to notifications. */
-    phone(name) {
+    phone(name, own = heard) {
       const ecdh = createECDH('prime256v1');
       ecdh.generateKeys();
       const auth = randomBytes(16);
       const path = `/${randomBytes(12).toString('hex')}`;
-      all.set(path, { name, ecdh, auth });
+      all.set(path, { name, ecdh, auth, heard: own });
       return {
         endpoint: `https://${HOST}${path}`,
         keys: { p256dh: ecdh.getPublicKey('base64url'), auth: auth.toString('base64url') },

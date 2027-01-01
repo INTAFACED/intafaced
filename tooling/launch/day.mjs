@@ -121,6 +121,7 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
   await tell(
     `${got.came.length} of ${many} people came through the link in ${minutes} minutes (${kinds.join(', ')}); ${got.trades.length} entries, ${got.spreads.length} orders over time, ${got.outs.length} withdrawals; half of the people were in within ${s(middle(got.came.map((one) => one.ms)))}; the machine holds ${weight()}`,
   );
+  const rings = theirPhones({ phone, founders, note });
   if (heard.length) fail(`phones rang although nothing was wrong: ${heard.map((one) => one.title).join(', ')}`);
 
   await tell(
@@ -176,7 +177,7 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
   await everyCent({ got, note, fail });
   await nothingTwice({ got, note, fail });
   await everyPayout({ got, note, fail });
-  await told({ stops, note, fail, back });
+  await told({ stops, note, fail, back, rings });
   const strangers = await ask('strangers');
   if (strangers.got.length)
     fail(
@@ -190,9 +191,9 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
   // The leaders' desks start only when the owner names them, so they are on no fixed list of what has to answer.
   const stopped = Date.now();
   compose(['stop', 'svc-partner-desk'], { quiet: true });
-  const rings = () => heard.find((one) => one.alarm?.id === 'app-down' && one.at > stopped);
-  while (!rings() && Date.now() - stopped < 120_000) await pause(500);
-  if (rings()) note(`the leaders' desks stand still, and a founder's phone rang after ${s(rings().at - stopped)}: "${rings().title}"`);
+  const silent = () => heard.find((one) => one.alarm?.id === 'app-down' && one.at > stopped);
+  while (!silent() && Date.now() - stopped < 120_000) await pause(500);
+  if (silent()) note(`the leaders' desks stand still, and a founder's phone rang after ${s(silent().at - stopped)}: "${silent().title}"`);
   else fail("the leaders' desks stood still for two minutes and no phone rang");
   await planted({ got, moved, lost, back, note, fail });
   for (const one of heard.filter((one) => one.broken)) fail(`a push that ${one.phone} could not open: ${one.broken}`);
@@ -514,11 +515,27 @@ async function everyPayout({ got, note, fail }) {
 }
 
 /** Everybody whose stop went off has to hear of it, also of one that went off while we were gone. */
-async function told({ stops, note, fail, back }) {
+/** Everybody who traded says yes to notifications on one phone. What each of them rings with is kept apart from the founders'. */
+function theirPhones({ phone, founders, note }) {
+  const rings = [];
+  const ours = founders.map(({ userId }) => `'${userId}'`).join(',');
+  const people = sql(
+    `SELECT DISTINCT ON (user_id) user_id, family_id FROM identity.sessions WHERE NOT revoked AND user_id NOT IN (${ours}) ORDER BY user_id, created_at DESC`,
+  );
+  const yes = people.map(([user, signIn]) => {
+    const said = phone(user, rings);
+    return `('${user}', '${said.endpoint}', '${JSON.stringify(said)}', 'en', now(), '${signIn}')`;
+  });
+  sql(`INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in) VALUES ${yes.join(',')}`);
+  note(`${people.length} people said yes to notifications on their phone`);
+  return rings;
+}
+
+async function told({ stops, note, fail, back, rings }) {
   const fired = stops.filter((one) => one.fired);
   const read = () =>
     sql(
-      `SELECT params->>'order', extract(epoch FROM created_at) * 1000, params::text FROM notify.notifications WHERE kind = 'trade.fill' AND params->>'exit' = 'stop_loss'`,
+      `SELECT params->>'order', extract(epoch FROM created_at) * 1000, params::text, user_id FROM notify.notifications WHERE kind = 'trade.fill' AND params->>'exit' = 'stop_loss'`,
     );
   const asked = Date.now();
   const hears = (rows, one) =>
@@ -535,6 +552,20 @@ async function told({ stops, note, fail, back }) {
     if (!mine.length) fail(`nobody told ${one.owner} that their stop went off at ${new Date(one.fired).toISOString()}`);
     else waits.push(one.told);
   }
+  await pause(10_000);
+  const reached = fired.flatMap((one) => {
+    const [first] = hears(rows, one).toSorted((x, y) => x[1] - y[1]);
+    if (!first) return [];
+    const tag = `order:${createHash('sha256').update(first[0]).digest('hex').slice(0, 16)}`;
+    const ring = rings.find((each) => each.phone === first[3] && JSON.stringify(each).includes(tag));
+    one.rang = ring ? ring.at - Number(first[1]) : null;
+    return ring ? [one.rang] : [];
+  });
+  note(
+    reached.length
+      ? `${reached.length} of ${fired.length} phones rang for it: half within ${s(middle(reached))} of the notice in the app, the last after ${s(Math.max(...reached))}`
+      : `no phone rang for a stop; ${rings.length} rang for something else`,
+  );
   if (waits.length === fired.length && waits.length)
     note(
       `all ${fired.length} people whose stop went off were told; half within ${s(middle(waits))}, the last after ${s(Math.max(...waits))}; of the ${fired.filter((one) => one.gone).length} that went off while we were gone the last heard ${s(Math.max(0, ...fired.filter((one) => one.gone).map((one) => one.filledAt + one.told - back)))} after we were back`,
