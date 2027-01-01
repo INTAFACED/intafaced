@@ -1,3 +1,4 @@
-print((await t.out(300)).slice(0, 300)); await page.waitForTimeout(6000); await t.go('/'); await page.getByRole('tab', { name: 'Money', exact: true }).click(); await page.waitForTimeout(5000); await t.snap('f2-money-after');
-print((await page.locator('body').innerText()).split('\n').filter(Boolean).join(' | ').match(/Your wallet.{0,200}/)?.[0]);
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /button .*(Send|Pay|Withdraw)/i.test(l)).slice(0, 12).join('\n'));
+await page.waitForTimeout(90000); await page.reload(); await page.waitForTimeout(8000); await t.go('/money').catch(()=>{}); await page.waitForTimeout(3000); await t.snap('f3-money');
+print((await page.locator('body').innerText()).split('\n').filter(Boolean).join(' | ').match(/Your wallet.{0,120}/)?.[0]);
+await page.getByRole('button', { name: 'Pay somebody' }).first().click(); await page.waitForTimeout(2000); await t.snap('f4-pay');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /textbox|dialog|button|radio|tab /i.test(l)).slice(-22).join('\n'));
