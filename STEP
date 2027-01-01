@@ -3,7 +3,7 @@ const p = t.page ?? page;
 const url = new URL(p.url());
 for (const coin of ['OP', 'SOL']) {
   await p.goto(url.origin + '/coin/' + coin);
-  await p.getByRole('button', { name: 'Long', exact: true }).first().tap();
+  await p.getByRole('button', { name: 'Long', exact: true }).last().tap();
   const sheet = p.getByRole('dialog', { name: /^Long / }).last();
   await sheet.waitFor();
   const say = async (w) => {
