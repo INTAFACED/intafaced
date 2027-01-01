@@ -1,5 +1,9 @@
-const p = await home('phone'); const pg=p.page; const o=[];
-await p.ask('can i walk away'); await pg.waitForTimeout(2000);
-await p.snap('leave-ask');
-o.push((await pg.locator('body').innerText()).split('\n').filter(l=>/walk|leave|auto-sell|stop|target|take profit|go|hang/i.test(l)).slice(0,25).join(' / '));
-return o.join('\n');
+const p = await home('phone'); const pg=p.page;
+await pg.keyboard.press('Escape').catch(()=>{}); await pg.goto(new URL('/home',pg.url()).href); await pg.waitForTimeout(6000);
+await pg.getByRole('button',{name:'No action pending'}).click(); await pg.waitForTimeout(3000);
+await p.snap('leave-full');
+const a=await pg.locator('[role=dialog]').last().innerText();
+await t.go('/home').catch(()=>{}); await page.waitForTimeout(3000);
+await t.snap('home-desk-tg');
+const b=(await page.locator('body').innerText()).split('\n').filter(l=>/leave|pending|hang|target|take profit|stop loss|may go/i.test(l)).slice(0,20).join(' / ');
+return a.slice(0,1200)+'\n--DESK HOME\n'+page.url()+' '+b;
