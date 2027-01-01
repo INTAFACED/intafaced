@@ -1,14 +1,6 @@
-const input = page.locator('input:focus'), out = [];
-const txt = () => page.evaluate(() => { let e = document.activeElement; while (e.parentElement && e.getBoundingClientRect().height < 150) e = e.parentElement; return (e.parentElement || e).innerText.split('\nLive')[0].replace(/\n+/g,' | '); });
-for (const w of ['how do I borrow','how do I take a loan','how do I buy a coin','how do I send money','how do I add money','how do I deposit','how do I follow a trader','how do I backtest','how do I get a card','how do I pay a friend','how do I set a stop loss','how do I freeze my account','share a card','family card','team card','card for two people','shared card','what is a shared card']) {
-  await input.fill(''); await page.waitForTimeout(80);
-  await input.fill(w); await page.waitForTimeout(600);
-  const a = await txt();
-  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(500);
-  const b = await txt();
-  const help = (b.match(/Help \| ([^|]+)/) || a.match(/Help \| ([^|]+)/));
-  out.push(`== ${w}: ${a.slice(0,200)}${/Read more/.test(a) ? ' [READ MORE]' : ''}  => HELP: ${help ? help[1] : '-'}`);
-  if (w === 'how do I borrow') await t.snap('l-how-borrow');
-  if (w === 'share a card') { await input.fill(w); await page.waitForTimeout(600); await t.snap('l-share-card'); }
-}
-return out.join('\n');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await t.go('/card'); await page.waitForTimeout(1500);
+await t.snap('l-card-room');
+const text = (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700);
+const marks = await page.locator('.manualMark').evaluateAll(a => a.map(e => e.getAttribute('aria-label')));
+return text + '\nMARKS ' + marks.join('; ');
