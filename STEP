@@ -1,12 +1,5 @@
 t = await open('phone'); const pg=t.page;
-const w = pg.getByRole('textbox',{name:'Worth'});
-await w.click(); await w.fill('137'); await pg.waitForTimeout(1500);
-const sl = await pg.getByRole('textbox',{name:'Stop loss, a price'}).inputValue();
-await pg.getByRole('button',{name:'Close this page'}).last().click(); await pg.waitForTimeout(1500);
 await pg.getByRole('button',{name:'Long',exact:true}).click(); await pg.waitForTimeout(2000);
-await t.snap('p-reopened');
-const a = await w.inputValue();
-await pg.reload(); await pg.waitForTimeout(6000);
-await t.snap('p-after-reload');
-const btn = await kit.pressable(pg);
-return {sl,a,btn:btn.slice(0,900)};
+await t.snap('p-reload-sheet');
+const v = await pg.getByRole('textbox',{name:'Worth'}).inputValue();
+return {v, txt:(await pg.locator('body').innerText()).split('\n').filter(l=>/Unsent|Start again/.test(l))};
