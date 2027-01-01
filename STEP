@@ -1,0 +1,13 @@
+t = await home('phone'); const pg = t.page; const btn = (n) => pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
+const allow = async () => { for (let i=0;i<3;i++){ const a = pg.getByRole('button',{name:/^Allow/}).last(); if (await kit.vis(a)) { await a.tap(); await kit.wait(5000);} } };
+const size = pg.getByRole('textbox',{name:'Size',exact:true});
+await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(1500); const sw = pg.getByRole('switch',{name:/^Pro/}); if (await sw.getAttribute('aria-checked') !== 'true') await sw.tap(); await kit.wait(2500);
+await pg.getByRole('combobox',{name:'Size in'}).selectOption('base'); await btn('Limit').tap(); await pg.locator('.p-rows .bid').nth(2).tap(); await size.fill('0.02'); await pg.keyboard.press('Enter'); await kit.wait(500); await allow();
+// 1 the page is loaded anew in the middle: it comes back, nothing sent
+await pg.reload(); await t.settle(); await kit.wait(1500); if (!(await kit.vis(size))) { await btn('Long').tap(); await kit.wait(2500); } print('after reload', await size.inputValue(), await pg.getByRole('textbox',{name:/^Limit/}).first().inputValue(), await t.book());
+// 2 a short press sends nothing
+await btn('Review').tap(); await kit.wait(2500); const h = pg.getByRole('button',{name:/^Hold to/}).last(); await h.tap(); await kit.wait(1500); print('tapped', await t.book());
+// 3 the connection goes while it is sent
+let n = 0; pg.on('request', (r) => { if (r.method()==='POST' && /order|place|exchange/.test(r.url())) { n++; print('POST', new URL(r.url()).pathname); } });
+await kit.wait(600); await h.click({delay:1400}); await kit.wait(200); await t.ctx.setOffline(true); await kit.wait(6000); await t.snap('b-1-offline'); await t.ctx.setOffline(false); await kit.wait(9000); await t.snap('b-2-back'); print('posts', n, await t.book());
+await pg.goto('/coin/BTC'); await t.settle(); await kit.wait(1500); await t.snap('b-3-coin'); await btn('Long').tap(); await kit.wait(2500); print('opened again: size', JSON.stringify(await size.inputValue()), await t.book()); await t.snap('b-4-again');
