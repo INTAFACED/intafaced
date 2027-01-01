@@ -1,6 +1,6 @@
-await page.getByRole('button',{name:/^Ethereum 0\.001/}).first().click();
+await page.getByRole('button',{name:'Buy',exact:true}).last().click();
 await page.waitForTimeout(5000);
-await t.snap('l-eth-page');
-print((await page.locator('body').innerText()).slice(0,2500));
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,1500));
-print((await page.getByRole('radio').allInnerTexts()).join(' | '), (await page.getByRole('tab').allInnerTexts()).join(' | '));
+await t.snap('l-eth-ticket');
+print((await page.locator('body').innerText()).split('Review bills and reminders in Pay yourself.')[1]?.slice(0,2500));
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').split('Keep separate')[1]?.slice(0,800));
+print((await page.getByRole('radio').allInnerTexts()).join(' | '), '/', (await page.getByRole('tab').allInnerTexts()).join(' | '));
