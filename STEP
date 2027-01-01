@@ -1,6 +1,4 @@
-await page.getByRole('button',{name:'4 hours',exact:true}).click()
-await page.getByRole('button',{name:/They match/}).click(); await page.waitForTimeout(5000)
-const r = await rpc('tools/call',{name:'test',arguments:{market:'BTC',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'100',order:'20',stopPercent:'5'}})
-await page.waitForTimeout(6000)
-await t.snap('73-drafted')
-return {r:r.slice(0,600), s:(await page.locator('body').innerText()).slice(0,1200), p:(await kit.pressable(page)).slice(-600)}
+await page.getByRole('button',{name:'Test the first day'}).click(); await page.waitForTimeout(4000)
+const a = (await page.locator('body').innerText()).slice(0,900)
+const p1 = (await kit.pressable(page)).slice(-500)
+return {a,p1}
