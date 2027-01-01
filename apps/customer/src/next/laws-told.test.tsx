@@ -2430,10 +2430,9 @@ At or below @ phone swap → −2.0% | −1% | −2% | −3% | −5% | −1.0%
 At or below @ phone trade → −2.0%
 At or below, a price: # @ phone swap → 148.18 | 149.69
 At or below, a price: # @ phone trade → 3064.9
-At take profit → +$1,829.34
+At take profit → +$1,829.34 | +$293.55
 At take profit from entry → +$1,195.53
 At the entry limit of # → 3,143.1 | +$56.41
-At take profit → +$293.55
 At this price → 3,400.0 | 8.7%
 Limit price → 3,200.0
 At worst @ asked what → −$288.40
