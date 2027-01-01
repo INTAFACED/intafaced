@@ -1,4 +1,10 @@
-await page.getByRole('button', { name: 'Let it trade by itself' }).click();
-await page.waitForTimeout(5000);
-await t.snap('idea4');
-return [(await page.locator('body').innerText()).slice(0,2500), JSON.stringify(await kit.pressable(page)).slice(0,1500)];
+await page.getByRole('button', { name: 'I know this may be luck' }).click();
+await page.getByRole('textbox', { name: 'It gets' }).fill('1000');
+await page.getByRole('textbox', { name: 'One trade is worth' }).fill('999');
+await page.getByRole('textbox', { name: 'Stop after losing in a day' }).fill('100');
+await page.getByRole('textbox', { name: 'Stop after losing in all' }).fill('200');
+await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /^Let it trade/ }).click();
+await page.waitForTimeout(20000);
+await t.snap('idea5');
+return [(await page.locator('body').innerText()).slice(0,1800), JSON.stringify(await kit.pressable(page)).slice(0,1500)];
