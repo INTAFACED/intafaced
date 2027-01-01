@@ -1,3 +1,7 @@
+await page.getByRole('button',{name:'I know that it may be a loss'}).click()
+await page.getByRole('button',{name:'Start copying'}).dblclick()
+await page.waitForTimeout(9000)
+await t.snap('09-started')
 const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ')
 const p = await kit.pressable(page)
-return s.slice(s.indexOf('Copy settings'), s.indexOf('Copy settings')+2000) + '\n' + JSON.stringify(p).slice(600,2000)
+return s.slice(300,2600) + '\n' + JSON.stringify(p).slice(0,1500)
