@@ -1,4 +1,9 @@
-await page.getByRole('button',{name:/Take it out of savings first/}).click(); await page.waitForTimeout(25000);
-await t.snap('p-b500-taken');
+t = await home('laptop').catch(async()=>await open('laptop'));
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Open charts'}).click().catch(()=>{});
+await page.waitForTimeout(3000);
+await page.getByRole('tab',{name:/^Funding/}).first().click().catch(async()=>{await page.getByText(/^Funding$/).first().click()});
+await page.waitForTimeout(3000);
+await t.snap('l-funding');
 const txt = await page.locator('body').innerText();
-return (txt.match(/Savings\n\$[\d,.]+/)?.[0]) + '\n' + (txt.match(/0x3333[\s\S]{0,700}/)?.[0] ?? txt.slice(-900)) + '\n----\n' + (txt.match(/Recent transfers[\s\S]{0,300}/)?.[0]);
+return new Date().toISOString() + ' | ' + await page.evaluate(()=>new Date().toISOString()) + '\n' + (txt.match(/Positions[\s\S]{0,700}/)?.[0]) ;
