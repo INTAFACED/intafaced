@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Account made, back here. 0.025% fee, fine, same price either way. My friend sent this so I join. Still don't see any money or a trade button though."]);
+await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
