@@ -2,7 +2,7 @@ W.study(); const last = W.mins.slice(-3), pct = (a, q) => a.length ? [...a].sort
 print('hours open', Math.round((Date.now() - W.began) / 36000) / 100, 'now', new Date().toISOString(), JSON.stringify({ n: { ...W.n, press: undefined }, price: W.price }));
 print('wrong', JSON.stringify(W.wrong)); print('late', JSON.stringify(W.late.slice(-15)), W.late.length);
 print('lag ms median/95%/max', pct(W.lag, 0.5), pct(W.lag, 0.95), pct(W.lag, 1), 'of', W.lag.length, '· old price under "Live prices"', JSON.stringify(W.cur), JSON.stringify(W.stale.slice(-12)), W.stale.length);
-print('cuts', W.cuts.map((c) => JSON.stringify(c)).join('\n'));
-print('mem', W.mem.filter((_, i, a) => i < 2 || i > a.length - 3 || i % Math.ceil(a.length / 14) === 0).map((m) => [m.min, m.heap, m.nodes, m.ears, m.press, m.busy, m.script, JSON.stringify(m.rss)].join(' ')).join('\n'));
-print('mins', JSON.stringify(last)); print('says', JSON.stringify((W.says ?? []).slice(-25))); print('errs', JSON.stringify(W.errs)); print('exchange', kit.bookLine(await kit.venueBook(user)));
+print('cuts', W.cuts.slice(-3).map((c) => JSON.stringify(c)).join('\n'));
+print('mem', W.mem.filter((_, i, a) => i < 2 || i > a.length - 3 || i % Math.ceil(a.length / 7) === 0).map((m) => [m.min, m.heap, m.nodes, m.ears, m.press, m.busy, m.script, JSON.stringify(m.rss)].join(' ')).join('\n'));
+print('mins', JSON.stringify(last)); print('says', JSON.stringify((W.says ?? []).slice(-8))); print('events', JSON.stringify(W.events ?? []), 'phone', JSON.stringify(kit.phone()).slice(0, 900)); print('bad', JSON.stringify(Object.fromEntries(Object.entries(W.bad4 ?? {}).slice(0, 12).map(([k, v]) => [k, v.slice(-4)])))); print('errs', JSON.stringify(W.errs)); print('exchange', kit.bookLine(await kit.venueBook(user)));
 await t.snap('at-' + Math.round((Date.now() - W.began) / 60000));
