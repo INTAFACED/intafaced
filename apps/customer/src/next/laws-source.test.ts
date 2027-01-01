@@ -8107,6 +8107,7 @@ ui/desk/parts/History.tsx
   Day() compact#0 → volume24h | openInterest
   Day() end#0 → low24h | high24h
   Initial risk at stop loss · # → risk
+  Liquidation → trigger | price
   Market Funding Amount Time → amount
   Market → filled
   Maximum adverse and favorable price moves from average entry → pct·2 ×2 | against | favour
@@ -8120,7 +8121,6 @@ ui/desk/parts/History.tsx
   formatFunding() booked#0 → value
   formatFunding() cash#0 → value
   lent=<BorrowedPast → borrowed
-  liquidation → trigger | price
   of=<BorrowedPast → borrowed.before | borrowed
   onScroll=<div → min#0:total ×2
   row=<Table → result ×2 | words | shown ×2 | what
@@ -8174,7 +8174,7 @@ ui/desk/parts/Ladder.tsx
 ui/desk/parts/LastVisit.tsx
   # left → filled.remaining | filled
   # left# → filled
-  Stop entry · Waiting → trigger | price | size
+  · Waiting → trigger | price | size
   ▲ Long ▼ Short × → size | value | entry | mark | pct·1 | share
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Ledger.tsx
@@ -8198,7 +8198,6 @@ ui/desk/parts/Ledger.tsx
   None at size Unknown ⚠ → margin
   Server Unsure trails ## Late / None → against
   Server Unsure → trigger
-  Stop entry · Waiting → size
   Unknown → size
   Unrealized PnL before fees Close all → waits
   aria-label=Select → trigger | price
@@ -8211,6 +8210,7 @@ ui/desk/parts/Ledger.tsx
   trails # → stop | x
   trails ## Late → plain#0:targetFired.left | trigger
   value=<data → entry
+  · Waiting → size
   …Exits not checked → from
   …Move stop → stop | target | key
   …has no → bare

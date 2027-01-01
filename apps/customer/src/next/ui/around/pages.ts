@@ -178,8 +178,8 @@ export const PAGES: readonly Page[] = [
       'On Home, the slider moves from current prices to a 4% drop, then a 10% rise. The example account shows estimated balances, positions and coin values. Each position shows when its stop loss or take profit would trigger.',
     film: of(
       'home',
-      '6dee17ee736ec969b90e22ba544157016caec73c6eacd0fd49ef5f3999b52788',
-      '659f9093221ac9e17a1676a9525306385309d280b0de0dc6bdeb654ac133489b',
+      '0467fc576d7333814ee7fe8e24fc04fdcb7847d97ac7555ae8348c97d04cadba',
+      '52c8a8fa710fcce04d060fa905ef77ab0924db29f0b4c7079ad3177af64419cb',
       homeFirst,
       homeLast,
     ),
