@@ -1,1 +1,0 @@
-const ph = await home('phone'); const p = ph.page; await p.goto(`${new URL(p.url()).origin}/trade`); await p.waitForTimeout(3000); await p.getByText('Activity', { exact: true }).last().tap(); await p.waitForTimeout(6000); await ph.snap('activity'); print(p.url(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
