@@ -7548,6 +7548,7 @@ ui/desk/parts/Ticket.tsx
   =booked → heard.limit
   =carryOut → amount | stop | div·half-up
   =does → words
+  =equity → a.equity
   =fresh → after
   =ifStop → ownIfStop
   =ifTarget → makes ×2
