@@ -1,6 +1,10 @@
-await page.goto(kit.PUBLIC + '/'); await kit.settlePage(page); await kit.wait(1500);
-await page.keyboard.press('Control+k');
-for (const text of ['grocer one', 'gift card', 'shop pass', 'grocer']) {
-  await page.keyboard.press('Control+a'); await page.keyboard.type(text); await kit.wait(1500);
-  print(text, '→', (await kit.squash(page.getByRole('option'))).slice(0, 260));
-}
+const buy = async (shop, sum) => {
+  await page.goto(kit.PUBLIC + `/my/passes/shop/${shop}/${sum}`); await kit.settlePage(page); await kit.wait(1500);
+  const hold = page.locator('main.rm .hold-it'); const b = await hold.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await kit.wait(1500); await page.mouse.up(); await kit.wait(2500);
+  return page.locator('main.rm .pane').first();
+};
+let p = await buy('cinema-five', '15'); print('silent:', await kit.squash(p));
+p = await buy('paper-four', '12.34'); const t0 = Date.now();
+await p.getByText('Money back').waitFor({ timeout: 90000 }).catch((e) => print(kit.why(e)));
+print('none left after', Date.now() - t0, await kit.squash(p)); await t.snap('returned');
