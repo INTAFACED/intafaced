@@ -40,6 +40,32 @@ describe('sending to somebody out of the wallet', () => {
     expect(w.row().move).toMatchObject({ state: 'arrived', words: 'Sent 20 USDC to 0x5aae…eaed', now: { where: 'somebody' } });
   });
 
+  // Catches: "It arrived" about a payment whose block the network takes back a moment later, and the same money counted as leaving twice meanwhile.
+  it('has arrived only once its block is final', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    w.state.block = 1;
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    for (const height of [1, 2, 3]) {
+      w.state.block = height;
+      await tab.look();
+      const { move } = w.row();
+      expect(move).toMatchObject({ state: 'moving', endedAt: null, expected: null, now: { words: 'In a block, not final yet.' } });
+      expect(move.steps.map(({ state }) => state)).toEqual(['done', 'done', 'now']);
+    }
+    expect((await reviewed(tab, toFriend('wallet', '10'))).preview.from?.before).toBe('60');
+    const [it] = w.chain.sent.splice(0);
+    w.state.tells = false;
+    vi.setSystemTime(Date.now() + MINUTE);
+    await tab.look();
+    expect(w.row().move.now.words, 'its block was taken back').not.toMatch(/block|arrived/);
+    w.chain.sent.push(it!);
+    w.state.block = 4;
+    await tab.look();
+    expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'somebody' } });
+    expect(w.row().move.steps.every(({ state }) => state === 'done')).toBe(true);
+  });
+
   it('keeps the network’s fee back when it sends the network’s own coin, also when it sends all of it', async () => {
     const w = world();
     const tab = w.tab();
