@@ -4,7 +4,7 @@ const to = page.getByRole('textbox',{name:'To'})
 if (await to.count()) { await to.fill(''); await to.pressSequentially('@trader_e1f1358365a8',{delay:10}); await page.waitForTimeout(1000)
   await page.getByRole('button',{name:/trader_e1f1358365a8/}).filter({hasNotText:/every week|\$/}).first().click(); await page.waitForTimeout(1000) }
 await page.getByRole('textbox',{name:/They get/}).fill('5'); await page.waitForTimeout(800)
-await page.getByRole('button',{name:'Every week'}).click(); await page.waitForTimeout(800)
+await page.getByRole('button',{name:'Every week',exact:true}).click(); await page.waitForTimeout(800)
 await page.getByRole('button',{name:'Review Enter'}).click({timeout:8000}); await page.waitForTimeout(2000)
 const again = page.getByRole('button',{name:'Pay again anyway'})
 if (await again.count()) { await again.click(); await page.waitForTimeout(800) }
