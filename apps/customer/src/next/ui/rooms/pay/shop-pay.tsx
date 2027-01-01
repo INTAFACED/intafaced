@@ -283,7 +283,11 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
   const costs = cash(fromMinor(order.debit)),
     back = order.backCents ? cash(fromMinor(order.backCents)) : null;
   if (order.stage === 'arrived') {
-    if (back === null) return { state: 'Paid', means: `${costs} left Spending. No fee.` };
+    if (back === null)
+      return {
+        state: 'Paid',
+        means: order.inDoubt ? `${costs} left Spending. Paid another way too? Then you get it back.` : `${costs} left Spending. No fee.`,
+      };
     return order.elsewhere
       ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in your Spending.` }
       : { state: 'Paid', means: `${costs} left Spending. The shop gave back ${back}, and it is in your Spending.` };

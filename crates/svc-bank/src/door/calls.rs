@@ -324,7 +324,7 @@ pub static CALLS: [Call; 139] = [
         has_input: true,
     },
     Call {
-        path: "bankPay.shopsOpen",
+        path: "bankPay.shopCodes",
         kind: Kind::Query,
         access: Access::Scope(Scoped {
             scope: "bank:read",
@@ -358,7 +358,7 @@ pub static CALLS: [Call; 139] = [
         has_input: true,
     },
     Call {
-        path: "bankPay.shopCodes",
+        path: "bankPay.shopsOpen",
         kind: Kind::Query,
         access: Access::Scope(Scoped {
             scope: "bank:read",

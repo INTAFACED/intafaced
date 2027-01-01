@@ -83,6 +83,17 @@ pub(super) fn stopped(d: &Deps<'_>) -> Result<bool, Refusal> {
         .map_err(|e| pg(&e))
     })
 }
+/// They had been told to pay another way by the time we heard that it went through, so they can still say that they did.
+pub(super) fn settled_late(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.shop_payments SET late_ms=$2 WHERE plan=$1::text::uuid AND late_ms IS NULL",
+            &[&plan, &d.now().0],
+        )
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    })
+}
 /// The shop was paid, and so was it another way: the customer has their dollars back, and somebody here asks the shop for its rupiah.
 pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
     alarm(
