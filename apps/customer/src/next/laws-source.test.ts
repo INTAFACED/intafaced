@@ -5121,6 +5121,7 @@ live/spend/index.ts
   =moves → amount
   =noFee → noFee
   =paid → today.left | today
+  =pays → value
   =promised → promised
   =read → goes
   =room → day.left
@@ -14288,7 +14289,7 @@ live/services.ts → 18 | 6
 live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 12
-live/spend/index.ts → 27 | 18
+live/spend/index.ts → 31 | 18
 live/spend/plug.ts → 1 | 0
 live/spend/you-can-spend.feature.ts → 0 | 1
 live/standing.ts → 1 | 0
