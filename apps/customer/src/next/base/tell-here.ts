@@ -34,7 +34,11 @@ const toldNow = (live: Live<Telling> | undefined): Telling | null => {
   const now = live?.read();
   return now && 'value' in now ? now.value : null;
 };
-const WHILE_OPEN = ', while the app is open';
+export const PRICE_ALERT = 'Set price alert';
+export const ALERT_SAVING = 'Saving alert. Not active yet.';
+export const alertCondition = (name: string, way: 'up' | 'down', price: string): string =>
+  `${name} ${way === 'up' ? 'rises' : 'falls'} to ${price}`;
+const WHILE_OPEN = '. Notifications only while the app is open';
 /** The end of a sentence that promises an alert: nothing where it reaches them with the app closed too. */
 export const whileOpen = (plug: Pick<Plug, 'person'>): string => (reachesClosed(toldNow(plug.person?.telling)) ? '' : WHILE_OPEN);
 const UNREAD: Live<Telling> = still<Telling>({ is: 'loading' });

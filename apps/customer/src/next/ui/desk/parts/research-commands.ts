@@ -5,7 +5,7 @@ import { settingsHere } from './scan-charts';
 import { scannerFeed } from './scanner-feed';
 import { scanCharts } from './scan-matches';
 import type { useScanWatch } from './scan-watch';
-import { alike, BTC_LEADERS, called, type Scan, type useScans } from './scans';
+import { alike, BTC_LEADERS, called, SCAN_ALERT, SCAN_ACTIVE, type Scan, type useScans } from './scans';
 
 type Watch = ReturnType<typeof useScanWatch>;
 const rules = 'Beats BTC over 4 closed hours · Hourly volume rising · RSI 14 below 40';
@@ -19,11 +19,7 @@ export function watchAction(scan: Scan, alerts: Watch) {
   return {
     on,
     away: alerts.away(),
-    title: on
-      ? 'Stop watching for new matches'
-      : alerts.away()
-        ? 'Tell me of new matches, also with the app closed'
-        : 'Notify me of new matches on this desk',
+    title: on ? 'Stop watching for new matches' : alerts.away() ? SCAN_ALERT : 'Notify me of new matches on this desk',
     run: () => alerts.toggle(scan),
   };
 }
@@ -109,14 +105,14 @@ export function researchPlaces(
       ...(!off && !active ? { notify: { title: 'Watch BTC leaders without changing charts', run: start } } : {}),
       now: () =>
         [
-          active ? (alerts.away() ? 'Watched, also with the app closed' : 'Watching on this desk') : previous ? '' : 'Save scan',
+          active ? (alerts.away() ? SCAN_ACTIVE : 'Watching on this desk') : previous ? '' : 'Save scan',
           off ? rules : (plan.now?.() ?? rules),
           active || off
             ? ''
             : plan.off
               ? 'Type “watch btc leaders” to watch without charts'
               : alerts.away()
-                ? 'Tells you of new matches, also with the app closed'
+                ? SCAN_ALERT
                 : 'Watch new matches on this desk',
         ]
           .filter(Boolean)

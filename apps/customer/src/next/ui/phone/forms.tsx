@@ -52,7 +52,7 @@ import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '.
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
-import { useWhileOpen } from '../../base/tell-here.ts';
+import { ALERT_SAVING, PRICE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
@@ -1909,7 +1909,7 @@ export function MarginForm({
 
 // ---------------------------------------------------------------- an alert
 /** It trades nothing, so it is set with one press. What was set takes the place of the form: putting it away leads back to where the person began. */
-const ALERT_SET = 'Your alert is set';
+const ALERT_SET = 'Alert set';
 export function AlertForm({ id, market, first, at }: { id: string; market: MarketId; first?: Dec; at: number }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
@@ -1929,7 +1929,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     [stood, told] = useState<{ title: string; words: string } | null>(null),
     [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
     [no, refuse] = useState<string | null>(null),
-    // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Set it" back.
+    // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Set price alert" back.
     [stays, keep] = useState<string | null>(null),
     busy = useRef(false);
   const value = text ?? first ?? offer.current,
@@ -1946,7 +1946,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     door = useDoor(),
     ready = !!price && !bad && !!bells;
   const lines = useMemo<readonly Mark[]>(
-      () => [...all, ...(price ? [{ price, word: 'Tell me', kind: 'new' as const }] : [])],
+      () => [...all, ...(price ? [{ price, word: 'Price alert', kind: 'new' as const }] : [])],
       [all, price],
     ),
     mine = (k?.list ?? []).filter((x) => a?.markets.includes(x.market) && hasPlace(x)),
@@ -2022,12 +2022,12 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   if (kind === 'more' && m)
     return (
       <div className="sh-body">
-        {top('Tell me when')}
+        {top('Alert condition')}
         <Chips of={KINDS} on={kind} set={choose} />
         <Condition
           plug={plug}
           market={m}
-          done={(x) => told({ title: ALERT_SET, words: `We tell you: ${name}, ${x.on?.says ?? `at ${priced(m, x.price)}`}` })}
+          done={(x) => told({ title: ALERT_SET, words: `${name} · ${x.on?.says ?? `at ${priced(m, x.price)}`}` })}
           waits={(words) => told({ title: 'Your order waits', words })}
         />
         <div className="sh-end" />
@@ -2040,8 +2040,8 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
           {top(stands.id === null ? 'Saving your alert' : ALERT_SET)}
           <p className="lead" role="status">
             {stands.id === null
-              ? `At ${priced(m, stands.price)}. It is being saved and doesn’t watch yet.`
-              : `We tell you when ${name} ${stands.way === 'up' ? 'rises' : 'falls'} to ${priced(m, stands.price)}${opened}.`}
+              ? `${priced(m, stands.price)} · ${ALERT_SAVING}`
+              : `${alertCondition(name, stands.way, priced(m, stands.price))}${opened}.`}
           </p>
           {only ? <p className="f-say">{only}</p> : null}
           {stands.id === null ? null : <TellInside plug={plug} market={market} />}
@@ -2067,7 +2067,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   return (
     <>
       <div className="sh-body">
-        {top('Set price alert')}
+        {top(PRICE_ALERT)}
         {m && bells && !door ? <Chips of={KINDS} on={kind} set={choose} /> : null}
         <label className={`f-amount${bad ? ' wrong' : ''}`}>
           <span>When it reaches</span>
@@ -2100,10 +2100,10 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
           </Finger>
         </div>
         <label className="f-amount note">
-          <span>Your own words</span>
+          <span>Alert note</span>
           <input
             value={note}
-            placeholder="Take half off"
+            placeholder="Optional"
             autoComplete="off"
             enterKeyHint="done"
             onChange={(e) => write(e.target.value)}
@@ -2149,7 +2149,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         <div className="sh-end" />
       </div>
       <GoBar off={!ready} press={go} step={door} note={door ? 'Sign in first. An alert is kept with your account.' : only}>
-        Set it
+        {PRICE_ALERT}
       </GoBar>
     </>
   );

@@ -20,7 +20,7 @@ import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
-import { useWhileOpen } from '../../base/tell-here.ts';
+import { ALERT_SAVING, PRICE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
 import { marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
@@ -1566,7 +1566,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     lines: [
       ...others(all),
       ...(kind === 'price' && price && !stands && !saves
-        ? [{ id: 'new:alert', price, word: 'Tell me', kind: 'new' as const, bright: true, drag: put }]
+        ? [{ id: 'new:alert', price, word: 'Price alert', kind: 'new' as const, bright: true, drag: put }]
         : []),
     ],
   });
@@ -1601,14 +1601,14 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       'refused' in r
         ? { words: r.words, good: false }
         : {
-            words: `Set. You hear from us when ${a?.name ?? id} ${r.way === 'up' ? 'rises' : 'falls'} to ${priced(m, r.price)}`,
+            words: `Alert set · ${alertCondition(a?.name ?? id, r.way, priced(m, r.price))}`,
             good: true,
             alert: true,
           },
     );
   };
   const drop = async (x: Alert): Promise<void> => {
-    // "You hear from us" doesn't stay beside an alert that is being taken away.
+    // Clear the confirmation when the alert is removed.
     tell(null);
     const { alerts } = plug.daily!,
       r = await alerts.remove(x.id),
@@ -1647,12 +1647,12 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     );
   return (
     <div className="form">
-      <Head more={<small>{kind === 'more' ? 'Nothing is sent without your yes' : 'It only tells you, it trades nothing'}</small>}>
-        <b>Tell me</b>
+      <Head more={<small>{kind === 'more' ? 'Orders require confirmation' : 'Alerts don’t place orders'}</small>}>
+        <b>{kind === 'more' ? 'Alert condition' : PRICE_ALERT}</b>
       </Head>
       {m && plug.daily && !door ? (
         <Picks
-          label="What it follows"
+          label="Alert type"
           on={kind}
           of={KINDS}
           set={(x) => {
@@ -1684,7 +1684,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           done={(x) => {
             gone(false);
             tell({
-              words: `Set. You hear from us: ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}`,
+              words: `Alert set · ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}`,
               good: true,
               alert: true,
             });
@@ -1716,14 +1716,14 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
             of={[-0.1, -0.05, -0.02, 0.02, 0.05, 0.1].map((x) => [`${x < 0 ? '−' : '+'}${Math.abs(x * 100)}%`, by(x)] as const)}
             set={put}
           />
-          <Small label="Your own words" wide value={note} set={write} placeholder="Take half off here" go={() => void go()} />
+          <Small label="Alert note" wide value={note} set={write} placeholder="Optional" go={() => void go()} />
           {look?.problem && !said ? <Say warn>{look.problem}</Say> : null}
           {door ? (
-            <Say>Sign in first. An alert is kept with your account.</Say>
+            <Say>Sign in to save alerts to your account.</Say>
           ) : (
             <div role="status" className="alert-said">
               {saves ? (
-                <Say>Being saved. It doesn’t watch yet.</Say>
+                <Say>{ALERT_SAVING}</Say>
               ) : said ? (
                 <>
                   <Say warn={!said.good} lead={said.good}>
@@ -1736,7 +1736,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
             </div>
           )}
           <Press press={() => void go()} off={!price || !!look?.problem || stands || saves} step={door}>
-            {saves ? 'Being saved…' : stands ? 'It is set' : 'Set it'}
+            {saves ? 'Saving…' : stands ? 'Alert set' : PRICE_ALERT}
           </Press>
         </>
       ) : null}

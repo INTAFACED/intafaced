@@ -370,11 +370,11 @@ describe('being asked for a way to be told with the app closed', () => {
   });
 
   it('promises an alert with the app closed only where it gets out of the app', () => {
-    expect(whileOpen(makePlug().plug)).toBe(', while the app is open');
-    expect(whileOpen({})).toBe(', while the app is open');
+    expect(whileOpen(makePlug().plug)).toBe('. Notifications only while the app is open');
+    expect(whileOpen({})).toBe('. Notifications only while the app is open');
     expect(whileOpen(makePlug({ state: 'on' }).plug)).toBe('');
     expect(whileOpen(makePlug({ state: 'on', here: false }).plug)).toBe('');
-    expect(whileOpen(makePlug({ state: 'on', on: false }).plug)).toBe(', while the app is open');
+    expect(whileOpen(makePlug({ state: 'on', on: false }).plug)).toBe('. Notifications only while the app is open');
   });
 
   it('turns the alerts on again where only they were switched off', async () => {

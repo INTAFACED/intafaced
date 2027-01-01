@@ -342,7 +342,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
                 ? { to: 'told', words: r.words, good: false }
                 : {
                     to: 'told',
-                    words: `You will hear when ${name}: ${says}${whileOpen(s.plug)}.`,
+                    words: `Alert set · ${name} · ${says}${whileOpen(s.plug)}.`,
                     good: true,
                     undo: {
                       words: `the ${name} alert`,

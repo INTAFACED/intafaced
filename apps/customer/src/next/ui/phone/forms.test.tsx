@@ -816,7 +816,7 @@ test('while money is away from trading the usual size made smaller stands under 
 });
 
 type Bells = NonNullable<NonNullable<Plug['daily']>['alerts']>;
-// Catches: a refused removal of an alert whose words stay after the next one went through, and which keeps "Set it" off meanwhile (#19912).
+// Catches: a refused removal of an alert whose words stay after the next one went through, and which keeps "Set price alert" off meanwhile (#19912).
 test('an alert that could not be taken away leaves the form usable, and its words go with the next try', async () => {
   const partial = <T,>(some: Partial<T>): T => some as T,
     live = <T,>(value: T): Live<T> => {
@@ -853,7 +853,7 @@ test('an alert that could not be taken away leaves the form usable, and its word
     }),
     box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
-    set = () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Set it')!,
+    set = () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Set price alert')!,
     off = () => set().getAttribute('aria-disabled') === 'true',
     cross = () => box.querySelector<HTMLButtonElement>('[aria-label="Take this alert away"]')!;
   try {
