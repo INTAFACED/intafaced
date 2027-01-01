@@ -1,5 +1,4 @@
-const ticket = page.locator('[class*=ticket]').first();
-await ticket.getByRole('textbox').first().fill('5'); await page.waitForTimeout(1200);
-print(await ticket.innerText()); await t.snap('market-before');
-print('worst is a button:', await ticket.locator('button',{hasText:/^0\.5%$/}).count());
-await t.long('BTC', 1000); await page.waitForTimeout(1500); await page.setViewportSize({width:1710,height:980});
+await t.close('BTC'); await page.waitForTimeout(1500);
+await open('/money/activity'); await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(4000);
+print((await page.locator('main').innerText().catch(()=>page.locator('body').innerText())).slice(0,1500)); await t.snap('activity-before');
+await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(1500); await t.snap('uw-activity-before');
