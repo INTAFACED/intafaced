@@ -1,8 +1,5 @@
 const l = await home('laptop');
-await l.page.keyboard.press('Enter'); await l.page.waitForTimeout(3000); await l.snap('alert-set');
-print((await l.page.locator('body').innerText()).match(/.{0,80}60,000.{0,120}/g)?.slice(0,5));
-await l.page.keyboard.press('Escape');
-const p = await home('phone');
-print('phone: ' + JSON.stringify(await p.ask('my alerts')).slice(0, 400)); await p.snap('phone-alerts');
-await l.go('/money'); await l.page.waitForTimeout(1500);
-print((await l.page.locator('button:visible').allInnerTexts()).join(' | ').slice(0, 900));
+await l.page.getByRole('button', { name: /^Savings/ }).first().click(); await l.page.waitForTimeout(2000); await l.snap('sav1');
+print((await l.page.locator('button:visible').allInnerTexts()).slice(-25).join(' | '));
+const p = await home('phone'); await p.snap('phone-now');
+print((await p.page.locator('body').innerText()).slice(0,600));
