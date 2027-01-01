@@ -1,9 +1,6 @@
-await dp.getByRole('button', { name: 'Sign in', exact: true }).last().click();
-await dp.waitForTimeout(6000);
-for (let i=0;i<4;i++) {
-  const asks = dp.getByRole('button', { name: /^(Sign|Approve|Yes|Confirm|Allow|Agree)/ });
-  if (await asks.count() && await dp.locator('text=/Your wallet asks/').count()) { await asks.last().click(); await dp.waitForTimeout(5000); }
-}
-await dp.screenshot({ path: '/tmp/ck-pics/gh2/desk-made.png' });
-const body = await dp.locator('body').innerText();
-return [dp.url(), body.slice(0,900), (body.match(/\S*\/join\/\S+/g)||[]).slice(0,3), await dp.locator('a[href*="join"], input[value*="join"]').evaluateAll(e=>e.map(x=>x.href||x.value))]
+who2 = kit.freshTester();
+s = await kit.openTester({ size: 'phone', shotName: (x) => `stranger-phone-${x}.webp` });
+await s.page.goto('https://app.local-test.invalid/join/az1zQm3E5cVpWPN6');
+await s.page.waitForTimeout(6000);
+await s.snap('01-link-before-account');
+return [s.page.url(), (await s.page.locator('body').innerText()).slice(0,900), await kit.pressable(s.page).then(x=>String(x).slice(0,600))]
