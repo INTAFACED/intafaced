@@ -1,3 +1,1 @@
-const p = L.page; print(p.url(), await sq(p, 700)); print(await kit.pressable(p)); await L.snap('dialog');
-const styles = await p.evaluate(() => [...document.querySelectorAll('[role=tab], .main-do')].slice(0, 6).map((e) => { const s = getComputedStyle(e); return [e.className, e.parentElement.className, s.padding, s.border, s.background.slice(0, 60)]; })); print(styles);
-print(await p.evaluate(() => [...document.styleSheets].map((s) => { try { return [s.href, s.cssRules.length]; } catch (e) { return [s.href, String(e)]; } })));
+const p = L.page; await press(p, 'Sign in'); await kit.wait(4000); print(p.url(), await sq(p, 2500)); print(await kit.pressable(p)); await L.snap('leader-home');
