@@ -57,6 +57,9 @@ interface Used {
   readonly moved: { readonly id: string; readonly from: string; readonly to: string; readonly units: bigint } | null;
 }
 
+/** What a shop said to go back. `isAway`: a newer one stands in its place. */
+type Draft = Announced & { readonly userId: string; readonly wallet: string; readonly isAway: boolean };
+
 /**
  * THE SAME ANSWERS WITHOUT A SERVICE, for the tests of a part of the app, with a small network of its own. A signature is somebody's word here: `pay` is
  * the network taking a payment that was signed. It refuses exactly what the token would.
@@ -75,7 +78,7 @@ export class MemoryMoney {
   /** What each key was told for good. */
   private readonly refused = new Map<string, TakeNo>();
   /** What was said to go back, by its own number. */
-  private readonly announced = new Map<string, Announced & { readonly userId: string; readonly wallet: string }>();
+  private readonly announced = new Map<string, Draft>();
   private readonly elsewhere = new Map<string, Elsewhere & { readonly userId: string }>();
   private block = 1_000n;
   private sent = 0;
@@ -243,7 +246,7 @@ export class MemoryMoney {
     const numbers = new Map<string, Numbered>();
     for (const one of this.of(userId)) {
       const name = `${one.wallet} ${one.terms.nonce}`;
-      const back = this.announced.get(name);
+      const back = this.announcedNow(name);
       const isSure = back !== undefined && this.came(back.came)?.isSure === true;
       const its = { ...NO_WAY, back: isSure ? { ...back, diesAt: Number(back.diesAt) * 1000 } : null };
       // Whatever else stands under that number stays beside it.
@@ -263,6 +266,13 @@ export class MemoryMoney {
     const used = this.used.get(`${from} ${nonce}`);
     return used?.moved ? { ...used.moved, isSure: used.block <= this.block - FINAL_AFTER } : null;
   }
+  /** What was said to go back under a number, unless a newer one took its place. */
+  private announcedNow(name: string): Draft | undefined {
+    const one = this.announced.get(name);
+    return one?.isAway ? undefined : one;
+  }
+  private readonly isAsked = ({ wallet, nonce }: Draft): boolean =>
+    this.used.has(`${wallet} ${nonce}`) || this.all().some((it) => it.wallet === wallet && it.terms.nonce === nonce);
   /** What of an announcement went, or can still go. */
   private readonly backStill = ({ wallet, nonce, to, units, diesAt }: Announced & { readonly wallet: string }): bigint => {
     const used = this.used.get(`${wallet} ${nonce}`);
@@ -382,7 +392,7 @@ export class MemoryMoney {
           refunded,
           announced: new Map(
             takes.flatMap(({ nonce }) => {
-              const one = this.announced.get(`${wallet} ${nonce}`);
+              const one = this.announcedNow(`${wallet} ${nonce}`);
               return one
                 ? [[nonce, { ...one, diesAt: Number(one.diesAt) * 1000, sure: this.came(one.came)?.isSure === true }] as const]
                 : [];
@@ -461,18 +471,21 @@ export class MemoryMoney {
         if (!this.sees) throw new MoneyUnanswered('the network can’t be seen');
         const asked = { nonce, to, units: toUnits(amount), diesAt: toSeconds(diesAt), came };
         const isPromisedElsewhere = this.all().some((it) => it.room !== room && it.wallet === came.from && it.terms.nonce === came.nonce);
+        const others = [...this.announced.values()].filter(
+          (it) => !it.isAway && it.came.from === came.from && it.came.nonce === came.nonce,
+        );
         const is = goesBack(
           { ...asked, wallet },
           {
             before: this.announced.get(`${wallet} ${nonce}`) ?? null,
             came: this.isTheirs({ userId, wallet }) && !isPromisedElsewhere ? this.came(came) : null,
-            others: [...this.announced.values()]
-              .filter((it) => it.came.from === came.from && it.came.nonce === came.nonce)
-              .map(this.backStill),
+            others: others.map((it) => ({ units: this.backStill(it), isAsked: this.isAsked(it) })),
           },
         );
         if (typeof is === 'object') return this.answered({ ok: false, code: is.no });
-        if (is === 'fresh') this.announced.set(`${wallet} ${nonce}`, { ...asked, userId, wallet });
+        if (is === 'instead')
+          for (const it of others) if (!this.isAsked(it)) this.announced.set(`${it.wallet} ${it.nonce}`, { ...it, isAway: true });
+        if (is !== 'same') this.announced.set(`${wallet} ${nonce}`, { ...asked, userId, wallet, isAway: false });
         return this.answered({ ok: true });
       },
     };
