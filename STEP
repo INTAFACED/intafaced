@@ -4,6 +4,6 @@ const tail=async(n=900)=>(await body(0,60000)).slice(-n);
 const press=async(n=1200)=>String(await kit.pressable(page)).slice(0,n);
 const hold=async(n)=>{const b=page.getByRole('button',{name:n}).last(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await kit.wait(2200); await page.mouse.up();};
 const t0=Date.now(), el=()=>((Date.now()-t0)/1000).toFixed(1)+'s';
-for (const d of ['1','2','3','4']) { const f='0x'+(d.repeat(3)+'a').repeat(10); await page.getByRole('textbox',{name:/^A friend/}).fill(f); await page.getByRole('textbox',{name:'What you call them'}).first().fill(['Ada','Beni','Citra','Dani'][d-1]); await page.getByRole('button',{name:'Add',exact:true}).last().click(); await kit.wait(900); }
-print(el(),'FRIENDS', (await tail(1000)).slice(0,520)); print('PRESS', await press(500)); await t.snap('p-friends');
-await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(1500); print(el(),'REVIEW', await tail(1300)); print('PRESS', await press()); await t.snap('p-review');
+for (const d of [1,2,3,4]) { const f='0x'+(String(d).repeat(3)+'a').repeat(10); await page.getByRole('textbox',{name:/^A friend/}).fill(f); await page.getByRole('textbox',{name:/^(What you call them|Name for them)$/}).first().fill(['Ada','Beni','Citra','Dani'][d-1]); await page.getByRole('textbox',{name:/^A friend/}).press('Enter'); await kit.wait(1200); }
+print(el(),'FRIENDS', (await tail(1100)).match(/Friends.{0,260}/)?.[0]); await t.snap('p-friends');
+await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(1500); print(el(),'REVIEW', await tail(1200)); print('PRESS', await press()); await t.snap('p-review');
