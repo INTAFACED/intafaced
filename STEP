@@ -1,14 +1,13 @@
-const ph = globalThis.ph; const b = (ph.b = await kit.openTester({ size: 'phone', shotName: (x) => 'phone-' + x + '.webp' })); b.user = ph.user;
-const q = b.page; q.setDefaultTimeout(8000);
-await q.goto('https://app.local-test.invalid/login?redirect=/coin/ETH'); await b.settle();
-await q.getByRole('button', { name: 'Password', exact: true }).tap();
-await q.getByLabel('Email, phone or handle', { exact: true }).fill(ph.who.email); await q.getByLabel('Password', { exact: true }).fill(ph.who.password);
-await q.getByRole('button', { name: 'Sign in', exact: true }).tap();
-const code = q.getByRole('heading', { name: 'Verify this browser', exact: true }); const on = q.getByRole('button', { name: 'Go on', exact: true });
-await code.or(on).first().waitFor({ timeout: 15000 });
-if (await kit.vis(code)) { print('asked for a mailed code'); await q.getByLabel('6-digit code', { exact: true }).fill(await b.mailedCode(ph.who.email, 'new-device-code')); }
-await on.tap(); await q.waitForURL((u) => !u.pathname.startsWith('/login')); await b.settle();
-print('at', new URL(q.url()).pathname, '|', await kit.pressable(q)); await b.snap('1-coin');
-const words = await b.close('ETH', { half: true, send: false }).catch((e) => 'NOT OFFERED: ' + e.message.slice(0, 700));
-print('feature off, half:', words); await b.snap('2-off');
-print('exchange', await ph.book());
+const stack = await import(process.cwd() + '/apps/customer/tests/real-app/stack.mjs');
+const ex = (await import(process.cwd() + '/apps/customer/tests/real-app/next-exchange.mjs')).exchangeOf('on');
+await stack.restartService('trade', { LOCAL_STACK_USER_VENUE: 'on', LOCAL_STACK_CLOSE_WHILE_FROZEN: 'on', LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' });
+const ph = globalThis.ph, b = ph.b, q = b.page; const calls = [];
+q.on('request', (r) => { const u = new URL(r.url()); if (r.method() === 'POST' && /venue|embeddedWallet/i.test(u.pathname)) calls.push(u.pathname.replace('/api/', '')); });
+await q.goto('https://app.local-test.invalid/coin/ETH'); await b.settle(); await kit.wait(1000);
+print('on again', await ph.book());
+print('HALF', await b.close('ETH', { half: true })); print('exchange', await ph.book(), '| calls', calls.splice(0));
+await b.snap('3-half');
+await q.keyboard.press('Escape');
+print('REST', await b.close('ETH')); await kit.wait(1000); print('exchange', await ph.book(), '| calls', calls.splice(0));
+await b.snap('4-flat');
+print('fills', (await ex.fills(ph.user, Date.now() - 900000)).map((f) => `${f.side} ${f.size} at ${f.price}`), await ex.account(ph.user));
