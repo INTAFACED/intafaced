@@ -143,7 +143,7 @@ export function everyday(t, user) {
     await atCoin(coin, side === 'long' ? 'Long' : 'Short');
     const sheet = page.getByRole('dialog', { name: /^(Long|Short) / }).last();
     const box = (name) => sheet.getByRole('textbox', { name });
-    // A new person's sheet begins with what they can lose. Against an open trade there is no such choice, and the app closes instead.
+    // A new person's sheet begins with what they buy, and the rest stands behind Details. Against an open trade there is no such choice, and the app closes instead.
     await there(button(sheet, 'Worth').or(box('Worth')).first(), `"Worth" in the ${side} sheet of ${coin}`);
     if (!(await vis(button(sheet, 'Worth'))))
       fail(
@@ -151,10 +151,13 @@ export function everyday(t, user) {
       );
     await press(button(sheet, 'Worth'));
     await box('Worth').fill(String(worth));
+    // The arrow drawn before it is part of its name.
+    const details = sheet.getByRole('button', { name: /Details$/, expanded: false });
+    if (await vis(details)) await press(details);
     // "None" first: for an order that waits the sheet asks for the permission for stops, and "None" stands there no more.
     if (stop === false || stop === null) await press(button(sheet, 'None'));
-    await press(button(sheet, limit === undefined ? 'Now' : 'At a price'));
-    if (limit !== undefined) await box(/^At or (below|above), a price$/).fill(String(limit));
+    await press(button(sheet, limit === undefined ? 'Market' : 'Limit'));
+    if (limit !== undefined) await box(/^Limit price, a price$/).fill(String(limit));
     if (leverage) await press(button(sheet, `${leverage}×`));
     if (stop) await box(/^Stop loss, a price$/).fill(String(stop));
     if (target) await box('Take profit, a price').fill(String(target));
