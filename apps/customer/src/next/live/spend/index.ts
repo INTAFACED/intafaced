@@ -258,7 +258,8 @@ export function createSpend({
     if (!out) return known({ ...UNREAD, words: 'I can’t read right now how money leaves trading.' });
     if ('shut' in out) return known({ ...UNREAD, most: '0', arrives: '0', held: 'shut', words: out.shut });
     const walk = walkOf(own, days);
-    if (walk.is === 'cant tell') return known({ ...UNREAD, words: walk.line });
+    // Alone its reason, such as a program that may trade here, reads as if it had nothing to do with what can be spent.
+    if (walk.is === 'cant tell') return known({ ...UNREAD, words: `Available transfer from Trading unknown. ${walk.line}` });
     const { sight, marketOf } = lookAt(own);
     const { amount, arrives, held, reason, kept, next } = leaves(sight, out.way, { worstDay: days });
     if (sells(walk, sight))
