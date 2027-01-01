@@ -1,7 +1,5 @@
-await t.out(500);
-await page.goto('https://app.local-test.invalid/money');
+await page.getByRole('button', { name: /Move \$100 from your wallet to spending/ }).click();
 await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
-await page.waitForTimeout(2000);
-print((await page.evaluate(() => document.body.innerText)).slice(-2500));
-await t.snap('pay-room');
+print('SHEET ' + (await page.getByRole('dialog').allInnerTexts()).join('\n').slice(0,1500));
+print('BUTTONS ' + (await page.getByRole('button').allInnerTexts()).filter(x=>/hold|review|confirm|move/i.test(x)).join(' | '));
+await t.snap('to-spending');
