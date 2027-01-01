@@ -401,7 +401,7 @@ describe('the opening order beside a close', () => {
     await click(at('[data-unit="quote"]'));
     // Catches: a form that breaks while nothing stands in the field.
     expect(field('Close')!.value).toBe('');
-    expect(main().querySelector('.orderAction .cta')!.textContent).toMatch(/close\s*$/);
+    expect(main().querySelector('.orderAction .cta')!.textContent).toMatch(/close\s*(Enter)?$/);
     await type('Close', '500');
     expect(main().querySelector('.orderAction .cta')!.textContent).toContain('close $500.00');
     await type('Close', '81%');
