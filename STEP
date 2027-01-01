@@ -1,13 +1,4 @@
 const out = {};
-t = await open('phone'); await page.waitForTimeout(1500);
-const close = async () => { for (let i=0;i<3;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(300);} };
-const text = async () => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ');
-await close();
-await page.screenshot(); 
-await t.snap('p3-start');
-out.half = await t.close('BTC', { half: true, send: false }).catch(e=>e.message.slice(0,500));
-await t.snap('p3-half-review');
-await close();
-await t.snap('p3-coin');
-out.btns = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).filter(x=>x.length<40).slice(0,60);
+t = await open('phone'); await page.waitForTimeout(500);
+const pg = t.page; out.haspage = !!pg; out.keys = Object.keys(t).slice(0,30);
 return out;
