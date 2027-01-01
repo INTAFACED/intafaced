@@ -17,11 +17,12 @@ import { createPortal, flushSync } from 'react-dom';
 import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { leadsThere } from '../../base/command/rows.ts';
+import { rehearse } from '../../base/command/rehearse.ts';
 import { STOP_ENTRY } from '../../base/command/typed.ts';
 import { asksHeld, CHOICES } from '../../base/command/which.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
-import { afterNextPicture, freeMoments } from '../../base/free.ts';
+import { afterNextPicture } from '../../base/free.ts';
 import { manual } from '../../base/manual.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
@@ -527,33 +528,6 @@ function answersLate(c: Command) {
         off();
       };
     },
-  };
-}
-/** So long the page rests before this. */
-const RESTED_MS = 1_500;
-/**
- * The first letter costs what reads it several times what the next one does, because the browser prepares that code only then. So each part reads one letter
- * before anybody types, in a free moment of its own, and nobody hears what it found: a letter alone is never an order. Twice, because the browser finishes
- * its patterns at the second reading.
- */
-function rehearse(parts: readonly (() => unknown)[]): () => void {
-  const over = new AbortController(),
-    free = freeMoments(over.signal),
-    t = setTimeout(async () => {
-      for (const part of [...parts, ...parts]) {
-        await free();
-        if (over.signal.aborted) return;
-        try {
-          part();
-        } catch {
-          // Whoever types these words hears of it where they are read.
-        }
-      }
-      over.abort();
-    }, RESTED_MS);
-  return () => {
-    clearTimeout(t);
-    over.abort();
   };
 }
 function put(on: Element | null, all: Readonly<Record<string, string | null>>): void {

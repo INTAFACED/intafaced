@@ -6041,12 +6041,14 @@ ui/desk/CommandRow.tsx
   …gone → soundAlike.label
 ui/desk/Commands.tsx
   .far → pct·1 | of
+  .net → result
   .open → open
   .price → of
   .title → short
-  .visit → room | part
+  .visit → room ×2 | part ×2
   =a → state.ask
   =next → value ×2
+  =payOut → out
   =whole → value
   Add .go → add#0:kind
   At the #, #about# stop loss from now → makes
