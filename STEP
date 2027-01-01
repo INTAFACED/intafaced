@@ -1,0 +1,4 @@
+await t.out(500);
+await t.go('/money');
+await t.snap('money');
+print(await page.getByRole('button').evaluateAll((all) => all.map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().slice(0, 60)).filter(Boolean)));
