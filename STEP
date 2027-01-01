@@ -1,5 +1,2 @@
-await page.goto(kit.PUBLIC + '/home'); await kit.wait(3000);
-await t.ask('fees'); await page.keyboard.press('Enter'); await kit.wait(6000); await t.snap('fees-again');
-print((await page.locator('body').innerText()).includes('own wallet'));
-await t.ask('get paid'); await page.keyboard.press('Enter'); await kit.wait(4000); await t.snap('getpaid');
-print(page.url()); print(await kit.pressable(page));
+await page.getByRole('button', { name: /Trading group 50 a month/ }).click(); await kit.wait(3000); await t.snap('gp-1');
+print(await kit.pressable(page));
