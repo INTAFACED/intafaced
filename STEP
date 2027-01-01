@@ -1,3 +1,5 @@
-await page.mouse.click(920,506); await page.waitForTimeout(1500);
-await t.snap('m-scan-rsi-open');
-return String(await kit.pressable(page)).slice(-900)
+await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+const inp = page.locator('input:focus'); 
+const boxes = page.getByRole('textbox').or(page.getByRole('spinbutton'));
+await t.snap('m-scan-atmost');
+return { n: await boxes.count(), labels: await boxes.evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')||x.placeholder)) }
