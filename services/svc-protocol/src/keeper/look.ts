@@ -310,9 +310,11 @@ export function protectedAccountLook({ open, since }: LookDeps) {
           ...told,
           at: await timeOf(client, { chainId, block, head: blockNumber }),
           tx,
+          block: Number(block),
         })),
     );
-    if (raw.owner === zeroAddress) return { now, state: null, tokens: [], waiting: [], changes, whole };
+    const of = { now, block: Number(blockNumber) };
+    if (raw.owner === zeroAddress) return { ...of, state: null, tokens: [], waiting: [], changes, whole };
 
     const { heirFrom, next, nextFrom, byGuardians, overrules, frozenUntil, claims, ...state } = raw;
     const until = nextFrom + OPEN;
@@ -371,7 +373,7 @@ export function protectedAccountLook({ open, since }: LookDeps) {
       }),
     );
     return {
-      now,
+      ...of,
       state: {
         ...state,
         heirFrom: heirFrom === 0 ? null : heirFrom,

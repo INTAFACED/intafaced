@@ -70,8 +70,8 @@ function useSafeLacks({ safeMoney }: Plug): Dec | null {
   if (!now || now.coming || now.unknownReason) return null;
   return now.target === null ? '0' : now.shortfall;
 }
-/** `landed`: what came from Trading is there now, or is back. `readAt`: when `lacks` was last read. `into`: what the bill is paid with. */
-export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, landed: () => void): TopUp {
+/** `landed`: what came from Trading is there now (`arrived`), or is back. `readAt`: when `lacks` was last read. `into`: what the bill is paid with. */
+export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, landed: (arrived: boolean) => void): TopUp {
   const moved = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from: 'trading', to: into }) as const;
   const plug = usePlug(),
     { money } = plug,
@@ -95,9 +95,9 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, into: From, l
     if (id) follow((was) => (was?.id === id && was.goneAt === null ? was : { id, goneAt: null }));
     else if (isRead && last?.goneAt === null) {
       follow({ ...last, goneAt: Date.now() });
-      tell.current();
+      tell.current(list.some((one) => one.id === last.id && one.state === 'arrived'));
     }
-  }, [id, isRead, last]);
+  }, [id, isRead, last, list]);
   const settling = !coming && last !== null && (last.goneAt === null || readAt === null || readAt < last.goneAt),
     none = { coming, settling, more: null, less: null };
   // One move for one bill: while one is out, neither amount is there to press.

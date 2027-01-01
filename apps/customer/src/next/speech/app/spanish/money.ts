@@ -22,6 +22,9 @@ export default {
   '{cash} of it can go from {clock}.': 'De ahí pueden salir {cash} desde las {clock}.',
   '{cash} of it can go from tomorrow {clock}.': 'De ahí pueden salir {cash} desde mañana a las {clock}.',
   '{cash} of it can go from {day}, {clock}.': 'De ahí pueden salir {cash} desde el {day}, {clock}.',
+  'By {clock} it is {cash}.': 'Para las {clock} son {cash}.',
+  'By tomorrow {clock} it is {cash}.': 'Para mañana a las {clock} son {cash}.',
+  'By {day}, {clock} it is {cash}.': 'Para el {day}, {clock} son {cash}.',
   'Your limit is {cash} in {n} hours, so {cash2} has to wait.': 'Tu límite es de {cash} en {n} horas, así que {cash2} tienen que esperar.',
   'A signed payment counts until its signature runs out, and {n} hours more.':
     'Un pago firmado cuenta hasta que vence su firma, y {n} horas más.',
@@ -519,8 +522,8 @@ export default {
   'Existing members {a}': 'Miembros existentes {a}',
   'Fee included {a}{b}': 'Comisión incluida {a}{b}',
   'Fell at most': 'Cayó como máximo',
-  'Find one simple idea for {coin}, test it with {cash} and {cash2} a trade, and prepare a run for one week that stops after losing {cash3}.':
-    'Busca una idea simple para {coin}, pruébala con {cash} y {cash2} por operación, y prepara una ejecución de una semana que se detenga tras perder {cash3}.',
+  'Find one simple idea for {coin}, test it with {cash} and {cash2} a trade, and prepare a run until this connection ends that stops after losing {cash3}.':
+    'Busca una idea simple para {coin}, pruébala con {cash} y {cash2} por operación, y prepara una ejecución hasta que termine esta conexión, que se detenga tras perder {cash3}.',
   'Finding your invite': 'Buscando tu invitación',
   'Finish the open review below first.': 'Termina primero la revisión abierta aquí abajo.',
   'First {n} friends sign, {n2} have. Then nothing leaves for {n3} days. Then it is yours.':

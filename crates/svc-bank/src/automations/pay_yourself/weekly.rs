@@ -17,7 +17,8 @@ fn gross(net: Amount, high: Amount, cap: Amount, share: bool) -> Amount {
     };
     // Only the practice venue is allowed here. One dollar comes out of the gross withdrawal.
     let gross = ask.saturating_add(Amount::ONE).min(fresh);
-    let step = Amount::from_scaled(1_000_000_000_000);
+    // Whole cents, always down: what somebody reads is what moves, and the rest of a cent stays in their trading.
+    let step = Amount::from_scaled(10_000_000_000_000_000);
     let rounded = Amount::from_scaled(gross.scaled() - gross.scaled() % step.scaled());
     if rounded > Amount::ONE {
         rounded
@@ -412,6 +413,24 @@ mod tests {
             None
         );
         assert_eq!(source_wallet(&[], Amount::ZERO, None), None);
+    }
+
+    // Catches: "$4.33" in the offer and $4.333594 in the wallet.
+    #[test]
+    fn a_payday_is_whole_cents_and_never_more_than_was_won() {
+        let won = Amount::from_scaled(5_333_594_000_000_000_000);
+        for (share, cap, cents) in [(false, 50, 533), (true, 100, 533), (true, 50, 366)] {
+            assert_eq!(
+                gross(won, Amount::ZERO, Amount::whole(cap), share),
+                Amount::from_scaled(cents * 10_000_000_000_000_000)
+            );
+        }
+        // Less than a cent would be left after the dollar it costs.
+        let little = Amount::from_scaled(1_009_999_000_000_000_000);
+        assert_eq!(
+            gross(little, Amount::ZERO, Amount::whole(50), false),
+            Amount::ZERO
+        );
     }
 
     #[test]

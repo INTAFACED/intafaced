@@ -28,7 +28,7 @@ import { createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
 import { inSavings, waysOfSavings, type InSavings } from './savings';
-import { type InProtected, inProtected, outOfProtected, protectedMoves } from './protected';
+import { askProtected, type InProtected, inProtected, outOfProtected, protectedMoves, protectedReads } from './protected';
 import { askWallet, credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
@@ -236,6 +236,12 @@ function between(get: Get): Answer<readonly Way[]> {
       const row = gone.find((one) => one.hash === tx);
       return row?.block === undefined ? {} : { debit: { id: `wallet-${row.chainId}`, block: row.block } };
     };
+    const reads = protectedReads(get);
+    /** The same block for its new place, where that is a protected account: what was read there at that block or later has it already. */
+    const lands = (to: string, { debit }: Pick<Way, 'debit'>): Pick<Way, 'read' | 'block'> => {
+      const read = reads.get(to.toLowerCase());
+      return read && debit && read.id === debit.id ? { read, block: debit.block } : {};
+    };
     const isSent = new Set(sent.flatMap((one) => (one.tx ? [one.tx.toLowerCase()] : [])));
     const own = has(says) ? doorIn(says.value) : null;
     /** Paid in at the exchange's own address, in the coin it takes there. */
@@ -269,7 +275,7 @@ function between(get: Get): Answer<readonly Way[]> {
             leftAt: one.at,
             ...leaves(one.hash),
             // one transaction takes it out of one and puts it into the other
-            ...(to === 'protected' ? { there: true, cameAt: one.at } : {}),
+            ...(to === 'protected' ? { there: true, cameAt: one.at, ...lands(one.with, leaves(one.hash)) } : {}),
             ...(to === 'trading' && has(coming) ? { heardAt: coming.at } : {}),
           },
         ];
@@ -312,8 +318,20 @@ function between(get: Get): Answer<readonly Way[]> {
         const id = one.tx.toLowerCase();
         const departs = one.door ? { ...leaves(id), departs: departsOn(get, one.door.chainId, one.coin) } : {};
         const when = { ...(one.sentAt === null ? {} : { leftAt: one.sentAt }), ...(inBlock === null ? {} : { cameAt: inBlock }) };
+        const blocks = lands(one.to ?? '', leaves(id));
         return [
-          { id, from: 'wallet', to: 'protected', asset: one.coin, amount: one.amount, takes: one.amount, ...departs, ...when, ...end },
+          {
+            id,
+            from: 'wallet',
+            to: 'protected',
+            asset: one.coin,
+            amount: one.amount,
+            takes: one.amount,
+            ...departs,
+            ...when,
+            ...end,
+            ...blocks,
+          },
         ];
       }),
       ...outOfProtected(get, address),
@@ -423,18 +441,16 @@ function lyingNow(
     ...(bank
       ? [{ id: 'spending', where: 'spending' as const, coins: known(map(bank, (one) => one.coins)), at: atOf(bank), silent: silent(bank) }]
       : []),
-    ...(behind
-      ? [
-          {
-            id: 'protected',
-            where: 'protected' as const,
-            coins: known(map(behind, (one) => one.coins)),
-            at: atOf(behind),
-            silent: silent(behind),
-          },
-        ]
-      : []),
-    // an account that isn't there yet holds nothing, so the first money that goes to an idea is seen to arrive
+    // An account that this device hasn't heard of yet holds nothing. So its first money is seen to arrive, and the wallet is read again before it counts.
+    {
+      id: 'protected',
+      where: 'protected',
+      ...(behind && has(behind) && behind.value.read ? { read: behind.value.read } : {}),
+      coins: behind ? known(map(behind, (one) => one.coins)) : [],
+      at: behind ? atOf(behind) : Date.now(),
+      silent: behind ? silent(behind) : false,
+    },
+    // the same for the first money that goes to an idea
     {
       id: 'ideas',
       where: 'ideas',
@@ -476,6 +492,7 @@ function asksAgain(get: Get) {
     queueMicrotask(() => {
       askPassages();
       askWallet();
+      askProtected();
       if (whose !== null) reloadVenueReads(`next-withdrawals:${whose}`, `next-deposits:${whose}`);
     });
   }

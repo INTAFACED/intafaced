@@ -978,7 +978,8 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       (draft.orders === 'all' ? !isExit(o) : draft.orders.some((id) => id === o.venueClientOrderId || id === o.venueOrderId)),
   );
   const ids = namesOf(wanted);
-  if (wanted.length === 0) return no('next.no_such_order', 'That order is no longer open.');
+  if (wanted.length === 0)
+    return no('next.no_such_order', draft.orders === 'all' ? `You have no ${coin} order that waits.` : 'That order is no longer open.');
   if (ids.length !== wanted.length)
     return no('next.order_not_ours', "One of these orders wasn't placed here, so it can't be cancelled here.");
   const position = positionIn(f);

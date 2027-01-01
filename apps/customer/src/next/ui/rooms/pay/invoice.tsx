@@ -591,6 +591,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   <dl className="py-sums">
                     <FromBoth of={both} />
                   </dl>
+                  {own.after(both) ? <p className="rk-note">{own.after(both)}</p> : null}
                   <p className="rk-note">{BACK_TO_WALLET} No fee.</p>
                 </>
               ) : (
