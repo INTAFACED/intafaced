@@ -89,6 +89,7 @@ async function serve(t) {
   const conf = fs
     .readFileSync(path.join(customer, 'nginx.conf'), 'utf8')
     .replaceAll('/etc/nginx/snippets/', `${path.join(temp, 'snippets')}/`)
+    .replace('/etc/nginx/countries/*.conf', fileURLToPath(new URL('../caller-country.conf', import.meta.url)))
     .replace('/usr/share/nginx/html', root)
     .replaceAll('svc-edge:4000', '127.0.0.1:1')
     .replaceAll('svc-ws:4014', '127.0.0.1:1')

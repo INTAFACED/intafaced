@@ -185,7 +185,7 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
               one.key === 'wallet' || one.key === 'wallet, closed'
                 ? 'The wallet that owns it gives nothing away either, if we made it for you. Whoever has the key of one that you brought, or whose key you took out,'
                 : 'Whoever has your main key'
-            } can go to the network without us: only your limit a day and the waits hold them.`,
+            } can go to the network without us: they can take your limit a day, and more after the wait if you don’t stop it.`,
             at,
           },
         }

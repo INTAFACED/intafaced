@@ -217,7 +217,7 @@ function assertReconPeriod(from: Date, to: Date): void {
 interface Side {
   venueAccount: string;
   fillId: string;
-  venue: (UserVenueFill & { userId: string; ourPart: Amount }) | null;
+  venue: (UserVenueFill & { userId: string; ourPart: Amount; ours: boolean }) | null;
   logged: LoggedBuilderFee | null;
 }
 
@@ -235,7 +235,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
   }
 
   let venue: UserVenue;
-  const reported: (UserVenueFill & { userId: string; venueAccount: string; ourPart: Amount })[] = [];
+  const reported: (UserVenueFill & { userId: string; venueAccount: string; ourPart: Amount; ours: boolean })[] = [];
   const inPeriod: UserVenueFill[] = [];
   let asOf = now;
   let markets: ReadonlyMap<string, FeeMarket>;
@@ -252,8 +252,15 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
       const ours = await deps.ourOrders(venue.venue.id, account, ids);
       for (const fill of these) {
         inPeriod.push(fill);
-        const ourPart = ourPartOf(fill, ours) ?? fill.builderFee;
-        if (fill.builderFee > 0n) reported.push({ ...fill, ourPart, userId, venueAccount: builderFeeVenueAccount(account) });
+        const part = ourPartOf(fill, ours);
+        if (fill.builderFee > 0n)
+          reported.push({
+            ...fill,
+            ourPart: part ?? fill.builderFee,
+            ours: part !== null,
+            userId,
+            venueAccount: builderFeeVenueAccount(account),
+          });
       }
     }
     venueSide = await readVenueTotals(venue, deps.builder);
@@ -309,8 +316,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
       status = 'ledger_missing';
     } else if (venueAmount === null) status = 'not_reported_by_venue';
     else if (ledgerAmount === null)
-      status =
-        side.logged?.status === 'refused' ? 'ledger_refused' : side.logged?.status === 'not_our_order' ? 'not_our_order' : 'not_in_ledger';
+      status = side.logged?.status === 'refused' ? 'ledger_refused' : side.venue?.ours ? 'not_in_ledger' : 'not_our_order';
     else status = ledgerAmount === venueAmount && ledgerAsset === side.venue!.feeAsset ? 'matched' : 'amounts_differ';
     if (venueAmount !== null && status !== 'not_our_order') add(side.venue!.feeAsset, venueAmount, 0n);
     if (ledgerAmount !== null) add(ledgerAsset ?? assetId, 0n, ledgerAmount);

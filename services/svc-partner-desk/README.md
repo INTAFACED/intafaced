@@ -63,6 +63,19 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
 
 `pnpm local --practice` shows it on this computer.
 
+## On the real servers
+
+`APP_ENV=prod` refuses (`production.switched_off`) unless `PARTNER_DESK_PRODUCTION=on`. Then:
+
+- **Members join and trade in INTAFACED's app alone.** `PARTNER_DESK_APP_URL` has to be its https address, and a leader's link opens it. This
+  service refuses to let anybody join, accept terms or place an order here (`member.only_in_the_app`), so no order leaves from it and no wallet
+  lives on its page. Leaders sign in and read their pay. Whoever is in a group can still leave here and end the fee.
+- **It still reads the test network and nothing else.** The switch opens no network. The real one waits for the lock that the founders open
+  (project-state#6129), and until then there is no real pay to show. `/ready` and the page name the network.
+- Practice refuses to start beside it.
+
+`test/e2e/production.test.ts` and `src/env.test.ts` hold this.
+
 ## Where things are
 
 | Path                                            | What                                                                                                                                                               |
@@ -268,6 +281,7 @@ back. On desks whose page nobody opens it moved by at most 6½ minutes at a time
 | `PARTNER_DESK_OPEN_CALLS_PER_MINUTE`         | 300                     | How often one caller may ask for a sign-in, sign in or open an invitation, together. An IPv6 caller counts by their /64                                                                                                                                                                                                                  |
 | `PUBLIC_ORIGIN`                              | `http://localhost:4030` | Written into the sign-in message                                                                                                                                                                                                                                                                                                         |
 | `PARTNER_DESK_APP_URL`                       | blank                   | Where INTAFACED’s app is, when members join and trade there. A leader’s link opens it then, and this page has the leader’s side alone. Blank: members join and trade here                                                                                                                                                                |
+| `PARTNER_DESK_PRODUCTION`                    | blank                   | `on`: it may start with `APP_ENV=prod`, and members join and trade in the app alone. See "On the real servers"                                                                                                                                                                                                                           |
 | `HL_API_URL`                                 | the testnet             | Anything else refuses at the start, except a fake on `127.0.0.1` with `APP_ENV=test`                                                                                                                                                                                                                                                     |
 | `ORDER_TTL_MS`                               | 60000                   | How long a prepared order can be signed and placed                                                                                                                                                                                                                                                                                       |
 | `ORDER_GONE_MARGIN_MS`                       | 15000                   | How long after that the first look counts for "not placed"                                                                                                                                                                                                                                                                               |

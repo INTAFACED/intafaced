@@ -37,7 +37,8 @@ export const pieceKeys = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slic
   const entry = entryKeyOf(piece);
   const stop = exitKeyBesideEntry(entry, 'stop_loss');
   if (stop === null) throw new TypeError('An entry always has a name for its stop.');
-  return { entry, stop, closed: `${piece}:closed-again` };
+  const closed = `${piece}:closed-again`;
+  return { entry, stop, closed: (n: number) => (n === 1 ? closed : `${closed}:${n}`) };
 };
 /** The name the exchange gives the fills of a piece. */
 export const pieceFillKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'> & ItsStop, slice: number): string =>

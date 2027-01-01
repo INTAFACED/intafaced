@@ -6,6 +6,7 @@ import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { useOne } from '../family.tsx';
+import { RupiahIn } from './rupiah-in.tsx';
 
 /** What can still go back. What nobody has answered for yet counts as gone. */
 export const leftOf = ({ minor, refunds }: Pick<ShopSale, 'minor' | 'refunds'>): string =>
@@ -67,21 +68,15 @@ export function GiveBack({ engine, sale, again }: { engine: ShopPart; sale: Shop
     <div className="till-form till-giveback">
       <label>
         Give back
-        <span className="till-amount">
-          <span aria-hidden>Rp</span>
-          <input
-            aria-label="Give back in rupiah"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={16}
-            disabled={!!busy}
-            value={typed}
-            onChange={(e) => {
-              hush();
-              type(e.target.value);
-            }}
-          />
-        </span>
+        <RupiahIn
+          label="Give back in rupiah"
+          value={typed}
+          busy={!!busy}
+          set={(to) => {
+            hush();
+            type(to);
+          }}
+        />
       </label>
       {typed && !minor ? <p role="alert">Use whole rupiah, without cents.</p> : null}
       {over ? <p role="alert">Only {rupiah(left)} of this sale can still go back.</p> : null}

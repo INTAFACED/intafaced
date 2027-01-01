@@ -200,6 +200,15 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
       return onBehalfOf(payer, () => (fair ? inItsGroupsPart(account)(run) : run()));
     };
   const inItsGroupsPart = fairBetweenGroups(ctx);
+  /** What a member does in INTAFACED's app alone on the real servers. Leaving and ending the fee stay open here too: nobody is held in a group. */
+  const byMembersHere =
+    ctx.env.PARTNER_DESK_PRODUCTION === 'on'
+      ? {
+          preHandler: async () => {
+            throw new Refusal('member.only_in_the_app', `Members join and trade in INTAFACED’s app: ${ctx.env.PARTNER_DESK_APP_URL}`);
+          },
+        }
+      : {};
   const lastRead = new Map<string, number>();
 
   app.setErrorHandler((error, req, reply) => {
@@ -288,12 +297,14 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
   app.post(
     '/v1/desks/:id/members',
+    byMembersHere,
     signedIn(async (me, req) =>
       join(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_JOIN.input, req.body) }),
     ),
   );
   app.post(
     '/v1/desks/:id/members/me/split',
+    byMembersHere,
     signedIn(async (me, req) =>
       acceptSplit(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_ACCEPT_SPLIT.input, req.body) }),
     ),
@@ -315,6 +326,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
 
   app.post(
     '/v1/orders/prepare',
+    byMembersHere,
     signedIn(async (me, req) => {
       const key = req.headers['idempotency-key'];
       const input = parsed(PARTNER_DESK_PREPARE_ORDER.input, req.body);
@@ -328,6 +340,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   );
   app.post(
     '/v1/orders/:id/submit',
+    byMembersHere,
     signedIn(async (me, req) => {
       const id = idOf(req, 'order.not_found');
       return submitOrder(ctx, {

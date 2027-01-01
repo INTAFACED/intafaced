@@ -6,6 +6,9 @@ import { sheet } from '../../money/files';
 export interface BookLine {
   back: boolean;
   guest?: boolean | null | undefined;
+  cash?: boolean | null | undefined;
+  /** No sale: what a count found more or less than the book said. */
+  off?: boolean | null | undefined;
   madeMs: string;
   bankMs: string;
   receipt: string;
@@ -35,13 +38,20 @@ export const named = (shop: string, part: string): string =>
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'shop'
   }-${part}.csv`;
+function kindOf({ back, guest, cash, off }: BookLine): string {
+  if (off) return back ? 'Cash missing' : 'Cash too much';
+  if (guest) return 'New guest';
+  return (cash ? 'Cash ' : '') + (back ? (cash ? 'given back' : 'Given back') : cash ? 'sale' : 'Sale');
+}
 export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone()): string {
   const rows = lines.map((one) => {
-    const gross = one.back ? '0' : one.minor,
-      back = one.back && !one.guest ? one.minor : '0',
+    // Cash never came from the partner, so it has a column of its own and is in no other.
+    const gross = one.back || one.cash ? '0' : one.minor,
+      back = one.back && !one.guest && !one.cash ? one.minor : '0',
       guest = one.guest ? one.minor : '0',
-      net = sub(gross, add(one.fee, back, guest));
-    return { one, gross, back, guest, net };
+      net = sub(gross, add(one.fee, back, guest)),
+      cash = !one.cash ? '0' : one.back ? sub('0', one.minor) : one.minor;
+    return { one, gross, back, guest, net, cash };
   });
   const sum = (of: (row: (typeof rows)[number]) => string): string => add('0', ...rows.map(of));
   return sheet([
@@ -57,23 +67,25 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone()): s
       'Given back, Rp',
       'New guests, Rp',
       'Net, Rp',
+      'Cash in the drawer, Rp',
       'At the partner on',
       'At the partner at',
       'Given back from',
       'Closed day',
     ],
-    ...rows.map(({ one, gross, back, guest, net }) => [
+    ...rows.map(({ one, gross, back, guest, net, cash }) => [
       ...at(one.madeMs, zone),
       one.receipt,
-      one.guest ? 'New guest' : one.back ? 'Given back' : 'Sale',
+      kindOf(one),
       one.what,
-      one.back ? '' : (one.by ?? 'Owner'),
+      one.back && !one.cash ? '' : (one.by ?? 'Owner'),
       gross,
       one.fee,
       back,
       guest,
       net,
-      ...at(one.bankMs, zone),
+      cash,
+      ...(one.cash ? ['', ''] : at(one.bankMs, zone)),
       one.of,
       one.day ?? 'still open',
     ]),
@@ -89,6 +101,7 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone()): s
       sum((r) => r.back),
       sum((r) => r.guest),
       sum((r) => r.net),
+      sum((r) => r.cash),
       '',
       '',
       '',
