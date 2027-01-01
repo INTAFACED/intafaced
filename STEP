@@ -1,13 +1,6 @@
-const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
-  const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
-  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(3000); };
 const out = {};
-await room(/^Pay Pay people/); await t.snap('pay-card');
-out.pay = (await page.locator('body').innerText()).slice(0, 2500);
-out.payP = (await kit.pressable(page)).slice(0, 2000);
-await t.go('/money'); await page.waitForTimeout(2000); await t.snap('money-card');
-out.money = (await page.locator('body').innerText()).slice(0, 2500);
-await room(/^Take a payment/); await t.snap('till');
-out.till = (await page.locator('body').innerText()).slice(0, 2500);
-out.tillP = (await kit.pressable(page)).slice(0, 2000);
+await t.go('/money'); await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(3500);
+await t.snap('payday');
+out.payday = (await page.locator('body').innerText()).slice(0, 3000);
+out.paydayP = (await kit.pressable(page)).slice(0, 2500);
 return JSON.stringify(out, null, 1);
