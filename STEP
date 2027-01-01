@@ -1,5 +1,7 @@
-const lap=await open('laptop'); t=lap; const q=lap.page; const d=q.locator('input[type=date]:visible').first();
-const out=[];
-for (const day of ['2027-01-03','2027-01-05','2027-01-15']) { await d.fill(day); await q.waitForTimeout(3000); out.push(day+' '+(await q.getByRole('button',{name:'Review bill'}).isDisabled())); }
-const why=await q.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.innerText==='Review bill'); return [b.title, b.getAttribute('aria-describedby'), b.closest('form')?.innerText]});
-return [out, why];
+const lap=await open('laptop'); t=lap; const q=lap.page;
+await q.locator('input[type=date]:visible').first().fill('2027-01-03'); await q.waitForTimeout(2000);
+await q.getByRole('button',{name:'Review bill'}).click(); await q.waitForTimeout(6000);
+await lap.snap('g-bill-review');
+const a=(await q.locator('body').innerText()).match(/Set aside a bill[\s\S]{0,900}/)?.[0];
+const btns=await q.evaluate(()=>[...document.querySelectorAll('[role=dialog] button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | '));
+return [a, btns];
