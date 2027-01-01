@@ -210,4 +210,6 @@ const schema = serviceEnvSchema
       TRADE_FEE_SCHEDULE: z.string().default(''),
     }),
   );
+
+export const tradeEnvSchema = schema;
 export const env = loadEnv(schema);
