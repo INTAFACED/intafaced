@@ -40,16 +40,21 @@ export function useDeskWords(): (text: string) => Place | null {
   };
 }
 
-/** "Show me nvidia and gold": the charts beside the main one take them, and with too few of those the line says who is left out. */
+/**
+ * "Show me nvidia and gold": the charts beside the main one take them, and with too few of those the line says who is left out. What the main chart shows
+ * takes no second one from a market that would be left out.
+ */
 export function useBeside(): NonNullable<Host['beside']> {
   const { store } = useBench(),
     p = usePlug(),
-    { popup } = useShell();
-  return (markets) => {
+    { market, popup } = useShell();
+  return (named) => {
     const by = marketsOf(p).by,
+      room = store.beside().length,
+      markets = named.length > room ? named.filter((m) => m.id !== market) : named,
       { title, note, off } = besideWords(
         markets.map((m) => label(m, by)),
-        store.beside().length,
+        room,
       );
     return {
       id: 'beside',
