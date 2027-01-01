@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:/Set BTC stop to 54,988/}).first().click();
-await t.draws(30);
-await t.snap('a8-moved');
-const b=await page.locator('body').innerText();
-return (b.match(/[^\n]*(Stop below|Late|54,988|Stop close)[^\n]*/g)||[]).join(' | ');
+globalThis.p = await home('phone');
+const out=[];
+const r = await p.long('BTC', 30000, { leverage: 20, stop: 40000, send: false }).then(x=>x, e=>({err:String(e.message).slice(0,900)}));
+out.push(JSON.stringify(r).slice(0,900));
+await p.snap('b1-late');
+return out.join('\n');
