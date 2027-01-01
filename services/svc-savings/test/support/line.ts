@@ -36,6 +36,7 @@ export interface Handed {
   readonly number: number;
   /** What it offers at most for one unit of work. */
   readonly most: bigint;
+  readonly raw: Hex;
 }
 function handedOf(raw: Hex): Handed | null {
   const { data, nonce = 0, maxFeePerGas = 0n } = parseTransaction(raw);
@@ -50,6 +51,7 @@ function handedOf(raw: Hex): Handed | null {
     at: Date.now(),
     number: nonce,
     most: maxFeePerGas,
+    raw,
   };
 }
 
@@ -63,6 +65,8 @@ export class Line {
    * about the fee comes from here, and the line that waits is Anvil's own. Null: what Anvil says.
    */
   fee: bigint | null = null;
+  /** The node that answers doesn't know what was handed in and is in no block yet, as another one than we handed it to. */
+  isBlind = false;
   readonly handed: Handed[] = [];
   private readonly server: Server;
   private constructor(
@@ -91,6 +95,7 @@ export class Line {
   clear(): void {
     this.ahead = 0n;
     this.fee = null;
+    this.isBlind = false;
     for (const stop of this.stops.splice(0)) stop.goOn();
   }
   end(): void {
@@ -138,6 +143,7 @@ export class Line {
       if (BigInt(last) > newest) return { jsonrpc: '2.0', id: (asked as { id?: unknown }).id, error: { code: -32602, message } };
     }
     const said = (await this.send(its)) as { result?: { timestamp?: string } };
+    if (this.isBlind && asked.method === 'eth_getTransactionByHash') return { ...said, result: null };
     const time = said.result?.timestamp;
     if (asked.method !== 'eth_getBlockByNumber' || asked.params?.[0] !== 'latest' || time === undefined) return said;
     const wrongTime = this.ahead === 0n ? {} : { timestamp: toHex(BigInt(time) + this.ahead) };

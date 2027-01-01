@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { lowerHex, messageOf, type Pause } from '@intafaced/feature-kit';
+import { feesFor, isCall, messageOf, waitingOf, type Pause, type Waiting } from '@intafaced/feature-kit';
 import { claimCall, giveBackCall, openCall, takeBackCall } from '@intafaced/personal-pay-vault';
 import type { PendingQuery, Row } from 'postgres';
-import { keccak256, TransactionNotFoundError, type Address, type Hex, type PrivateKeyAccount } from 'viem';
+import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
@@ -19,27 +19,11 @@ interface Call {
 type LinkCall = Call & { readonly leaves: boolean };
 /** Fails once this service doesn't have the turn to send any more. */
 type Still = () => Promise<void>;
-/** One of ours that the network has and that is in no block yet. All of ours stand in one line there, and nothing passes the one in front of it. */
-interface Waiting extends Call {
-  readonly tx: Hex;
-  /** Its place: the network takes one for each number, and never a second. */
-  readonly number: number;
-  readonly most: bigint;
-  readonly tip: bigint;
-  /** It offers less than the network asks for now. */
-  readonly tooLow: boolean;
-  /** It or one in front of it is too low, so it doesn't get in. */
-  readonly stuck: boolean;
-  /** We know all that stand in front of it. */
-  readonly known: boolean;
-}
 type Line = ReadonlyMap<Hex, Waiting>;
 type Handed = Pick<PaymentRow, 'sent_tx' | 'before_tx'>;
 /** The place that this very call has in the line, by either of the two that may hold it. Another call is never put there. */
-const placeOf = (line: Line, { sent_tx, before_tx }: Handed, { to, data }: Call): Waiting | null =>
-  [sent_tx, before_tx]
-    .flatMap((tx) => (tx === null ? [] : (line.get(tx) ?? [])))
-    .find((one) => one.data === data.toLowerCase() && one.to === to.toLowerCase()) ?? null;
+const placeOf = (line: Line, { sent_tx, before_tx }: Handed, call: Call): Waiting | null =>
+  [sent_tx, before_tx].flatMap((tx) => (tx === null ? [] : (line.get(tx) ?? []))).find((one) => isCall(one, call)) ?? null;
 /** What is written down about it, before it goes out and afterwards. */
 interface Steps {
   /** Where it waits on the network already. Then it doesn't go out a second time behind itself. */
@@ -77,9 +61,6 @@ class TurnLost extends Error {
     super('another service of ours may be sending by now');
   }
 }
-/** What a node asks for at least, before it lets one take the place of another, is a tenth more. */
-const raised = (was: bigint): bigint => (was * 9n) / 8n + 1n;
-const larger = (a: bigint, b: bigint): bigint => (a > b ? a : b);
 /** Read side by side, so that one round stays short. */
 const AT_ONCE = 100;
 
@@ -264,35 +245,8 @@ export class Watch {
     const rows = await sql<Handed[]>`
       SELECT sent_tx, before_tx FROM payments WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM links WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsCall(sql, head)} LIMIT 500`;
-    if (rows.length === 0) return new Map();
-    const { client } = network;
-    const count = (blockTag: 'latest' | 'pending') => client.getTransactionCount({ address: relayer.address, blockTag });
-    const [next, end, block] = await Promise.all([count('latest'), count('pending'), client.getBlock({ blockTag: 'latest' })]);
-    if (end <= next) return new Map();
-    const hashes = [...new Set(rows.flatMap((r) => [r.sent_tx, r.before_tx]))].filter((tx) => tx !== null);
-    const found = await Promise.all(
-      hashes.map((hash) =>
-        client.getTransaction({ hash }).catch((err: unknown) => {
-          if (err instanceof TransactionNotFoundError) return null;
-          throw err;
-        }),
-      ),
-    );
-    const fee = block.baseFeePerGas ?? 0n;
-    const all = found.flatMap((one): Omit<Waiting, 'stuck' | 'known'>[] => {
-      // Behind a gap it waits for one that is lost, and never gets in by itself.
-      if (one === null || one.blockNumber !== null || one.to === null || one.nonce < next || one.nonce >= end) return [];
-      const [most, tip] = [one.maxFeePerGas ?? one.gasPrice ?? 0n, one.maxPriorityFeePerGas ?? 0n];
-      const to = lowerHex(one.to);
-      return [{ tx: one.hash, number: one.nonce, to, data: lowerHex(one.input), most, tip, tooLow: most < fee + tip }];
-    });
-    return new Map(
-      all.map((one) => {
-        const upTo = all.filter((x) => x.number <= one.number);
-        const known = new Set(upTo.map((x) => x.number)).size === one.number - next + 1;
-        return [one.tx, { ...one, stuck: upTo.some((x) => x.tooLow), known }];
-      }),
-    );
+    const handed = rows.flatMap((r) => [r.sent_tx, r.before_tx]).flatMap((tx) => (tx === null ? [] : [{ tx }]));
+    return new Map((await waitingOf(network.client, relayer.address, handed)).map((one) => [one.tx, one]));
   }
   /**
    * Sends what is signed, one after the other. Sending twice is harmless: the token takes each number once and the contract pays each link once, so the
@@ -491,8 +445,7 @@ export class Watch {
         data: call.data,
         nonce,
         gas: (gas * 3n) / 2n,
-        maxFeePerGas: larger(fees.maxFeePerGas * 2n, there === null ? 0n : raised(there.most)),
-        maxPriorityFeePerGas: larger(fees.maxPriorityFeePerGas, there === null ? 0n : raised(there.tip)),
+        ...feesFor(fees, there),
       });
       // The network may have been slow to answer, and whoever has the turn by now takes the same number.
       await still();
