@@ -1,4 +1,12 @@
-const r = await t.out(100, { send: false });
-const btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean);
-await t.snap('review-out-laptop');
-return { r: String(r).slice(0,900), btns: btns.slice(-14) };
+await page.waitForTimeout(2000);
+const b = page.getByRole('button', { name: /Hold to withdraw/ });
+const box = await b.boundingBox();
+const press = async (ms) => { await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
+await press(2200);
+await press(2200);
+await page.keyboard.press('Enter').catch(()=>{});
+await page.waitForTimeout(15000);
+const m = (await page.evaluate(() => document.body.innerText));
+await t.snap('after-double-laptop');
+const i = m.indexOf('Everything you have');
+return { head: m.slice(0, 600), transfers: m.slice(m.indexOf('Recent transfers'), m.indexOf('Tax reports')) };
