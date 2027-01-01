@@ -1,0 +1,8 @@
+globalThis.words = (p) => p.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+globalThis.until = async (p, re, n = 50) => { for (let i = 0; i < n && !re.test(await words(p)); i++) await kit.wait(400); return re.test(await words(p)); };
+// A Spanish browser: the language it asks for is the browser's own, as in its settings.
+globalThis.spanish = async (one) => { const ua = await one.page.evaluate(() => navigator.userAgent); const s = await one.page.context().newCDPSession(one.page); await s.send('Network.setUserAgentOverride', { userAgent: ua, acceptLanguage: 'es-AR,es' }); await one.page.reload(); return one.page.evaluate(() => navigator.languages.join()); };
+await page.goto(new URL('/my/till', page.url()).href); await spanish(t); await until(page, /Cobrar|comercio/); await kit.wait(500); const l = page.getByRole('button', { name: 'Ahora no' }); if (await l.count()) await l.click(); await kit.wait(500); print((await words(page)).slice(60, 600)); await t.snap('1-till');
+globalThis.ph = await home('phone'); await spanish(ph); const q = ph.page; await q.goto(page.url()); await until(q, /Cobrar|comercio/); await kit.wait(600); const l2 = q.getByRole('button', { name: 'Ahora no' }); if (await l2.count()) await l2.click(); await kit.wait(400); print((await words(q)).slice(0, 300)); await ph.snap('1-till');
+await q.getByRole('button', { name: 'English' }).click(); await kit.wait(500); print((await words(q)).slice(0, 400)); await q.getByRole('button', { name: 'Español' }).click(); await kit.wait(300);
+await q.getByRole('button', { name: /Volver/ }).first().click(); await kit.wait(800); print('BACK', q.url());
