@@ -1,9 +1,4 @@
 const fs = await import('node:fs'); const { execSync } = await import('node:child_process');
-const dir = process.env.RUNNER_TEMP + '/bombadil';
-const f = execSync(`ls -t ${dir}/*.jsonl | head -1`, { encoding: 'utf8' }).trim();
-const js = fs.readFileSync(f,'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-print(typeof js[78].metadata.state.screenshot, js[78].metadata.state.screenshot.slice?.(0,80)); print(execSync(`ls -la ${dir} ${f.replace('.jsonl','')} | head -40`, { encoding:'utf8' }));
-print(execSync(`${dir}/bombadil trace --help`, { encoding:'utf8' }));
-await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(kit.PUBLIC + '/trade/futures'); await t.settle(); await t.shot?.('desk-1440');
-await page.setViewportSize({ width: 1710, height: 980 }); await t.settle(); await t.shot?.('desk-1710');
-print(await page.evaluate(() => [...document.querySelectorAll('button,a')].filter((e) => /^(Desk|Trade|Home|Money)$/.test(e.innerText.trim())).map((e) => e.outerHTML.slice(0,200))));
+const dir = process.env.RUNNER_TEMP + '/bombadil'; const f = execSync(`ls -t ${dir}/*.jsonl | head -1`, { encoding: 'utf8' }).trim().replace('.jsonl','');
+for (const n of [30, 84, 100, 200]) execSync(`${dir}/bombadil trace ${f} --state ${n} --screenshots ${dir}/p --json > /dev/null && cp ${dir}/p/${n}.jpeg ${kit.here.out}/seen-${n}.jpeg`);
+print(fs.readdirSync(kit.here.out));
