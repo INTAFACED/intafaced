@@ -1,11 +1,6 @@
-print(await t.out(549));
-await t.go('/money');
-await t.snap('money');
-print((await page.locator('body').innerText()).slice(0, 1800));
-const ph = await home('phone');
-const f = ph.page.locator('input').first();
-await f.click().catch(() => {});
-await ph.page.keyboard.type('pay myself', { delay: 60 });
-await wait(2500);
-await ph.snap('phone-pay-myself');
-print('PHONE', (await ph.page.locator('body').innerText()).slice(0, 900));
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+await t.go('/pay').catch((e) => print('go', e.message.slice(0, 200)));
+await nap(3000);
+await t.snap('pay-before');
+print(page.url(), (await page.locator('main, body').first().innerText()).slice(0, 1200));
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 1500));
