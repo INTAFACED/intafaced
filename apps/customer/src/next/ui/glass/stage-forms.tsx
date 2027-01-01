@@ -11,7 +11,7 @@ import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
-import { goesItself } from '../../base/distance.ts';
+import { goesItself, stopEntry } from '../../base/distance.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
@@ -1787,7 +1787,9 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     [asked, ask, back] = useAsk<Draft>(),
     b = o ? baseOf(plug, o.market) : '';
   if (there) last.current = there;
-  const at = o?.price ?? o?.trigger ?? '',
+  /** It goes once the price breaks through its trigger, which is what moves. Every other order waits for its own price or a better one. */
+  const breaks = !!o && stopEntry(o),
+    at = o?.trigger ?? o?.price ?? '',
     value = text ?? at,
     price = good(value),
     changed = !!price && price !== at,
@@ -1796,7 +1798,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     },
     by = (x: number): string => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     name = o ? `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)} ${b}` : '',
-    mineAt = o ? all.findIndex((x) => x.price === o.price && x.kind === o.side) : -1;
+    mineAt = o ? all.findIndex((x) => x.price === (o.trigger ?? o.price) && x.kind === o.side) : -1;
   useShown({
     lines: [
       ...others(all).filter((l) => l.id !== `${o?.side}:${mineAt}`),
@@ -1805,7 +1807,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
             {
               id: 'new:order',
               price,
-              word: o.side === 'buy' ? 'Buy here' : 'Sell here',
+              word: breaks ? (o.side === 'buy' ? 'Buy above' : 'Sell below') : o.side === 'buy' ? 'Buy here' : 'Sell here',
               kind: o.side,
               bright: true,
               drag: asked ? undefined : set,
@@ -1835,11 +1837,11 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     );
   return (
     <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
-      <Head more={<small>{o.closesOnly ? 'It can only make your trade smaller' : 'It waits for its price'}</small>}>
+      <Head more={<small>{o.closesOnly ? 'It can only make your trade smaller' : breaks ? 'Stop entry' : 'It waits for its price'}</small>}>
         <b>{name}</b>
       </Head>
       <Big
-        label={o.side === 'buy' ? 'At or below' : 'At or above'}
+        label={breaks ? 'Trigger price' : o.side === 'buy' ? 'At or below' : 'At or above'}
         dollars
         value={value}
         set={set}
@@ -1870,6 +1872,8 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
         of={[-0.05, -0.02, -0.01, 0.01, 0.02, 0.05].map((x) => [`${x < 0 ? '−' : '+'}${Math.abs(x * 100)}%`, by(x)] as const)}
         set={set}
       />
+      {breaks ? <Say>{goesItself(o.side === 'buy')}</Say> : null}
+      {breaks && o.price ? <Say>Its limit, {priced(m, o.price)}, moves with it.</Say> : null}
       <Press press={go} off={!changed}>
         {changed ? 'Review the new price' : 'It stands here'}
       </Press>

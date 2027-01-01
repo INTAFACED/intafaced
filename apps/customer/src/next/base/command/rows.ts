@@ -58,8 +58,7 @@ import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numb
 import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
-import { STOP_ENTRY } from './stop-entry.ts';
-import { typedRow, typedToo, WHAT_IF } from './typed.ts';
+import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';

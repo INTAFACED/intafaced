@@ -1295,7 +1295,9 @@ export interface Plug {
   /** The exchange takes several targets, each for a part. Absent or false: no screen offers it. */
   manyTargets?: Live<boolean>;
   /** The exchange holds an entry until the price breaks through, and its stop is set as it fills. Absent or false: no screen offers it. */
-  stopEntries?: Live<boolean>;
+  stopEntries?: Live<boolean> & {
+    /** What reads a typed one. It comes late, with the reader of every other line. */ reader?(): typeof import('./base/command/stop-entry.ts') | null;
+  };
 
   who: Live<Who>;
   markets: Live<readonly Market[]>;

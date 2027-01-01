@@ -8548,7 +8548,7 @@ ui/glass/stage-forms.tsx
   =liq → liquidation.after | liquidation
   =mark → mark ×4
   =mine → amount
-  =mineAt → price ×2
+  =mineAt → price ×2 | trigger
   =name → size
   =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:by
   =other → gets | gives

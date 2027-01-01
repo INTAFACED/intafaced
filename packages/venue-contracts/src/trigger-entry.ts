@@ -37,7 +37,7 @@ export function triggerEntryProblem(order: TriggerEntry): string | null {
 
 /** Why these exits can't follow this entry. Each is judged against the price the entry may get in at that lies nearest to it. */
 export function exitsOnFillProblem(order: PlaceUserOrderIntent): string | null {
-  const exits: unknown = order.exitsOnFill;
+  const exits: readonly Partial<ExitOnFill>[] | undefined = order.exitsOnFill;
   if (exits === undefined) return null;
   if (!isTriggerEntry(order)) return 'only an entry that waits for its price brings exits that are set once it fills';
   if (!Array.isArray(exits) || exits.length < 1 || exits.length > 2) return 'an entry brings one stop loss, one take profit, or both';
@@ -45,7 +45,7 @@ export function exitsOnFillProblem(order: PlaceUserOrderIntent): string | null {
   const { price: fires } = order.trigger;
   const limit = order.type === 'limit' ? order.price : fires;
   const roles = new Set<unknown>();
-  for (const exit of exits as readonly Partial<ExitOnFill>[]) {
+  for (const exit of exits) {
     if (!exit || (exit.role !== 'stop_loss' && exit.role !== 'take_profit')) return 'an exit is a stop_loss or a take_profit';
     if (roles.has(exit.role)) return 'an entry brings at most one stop loss and one take profit';
     roles.add(exit.role);

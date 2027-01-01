@@ -9,11 +9,10 @@ import { size as coins, price } from '../format.ts';
 import { label, type Shelf } from './markets.ts';
 import { make } from './newer-lines.ts';
 import { val, type Row, type Seen } from './rows.ts';
-import { marketBy } from './typed.ts';
+import { marketBy, STOP_ENTRY } from './typed.ts';
 import { amountOf } from './words.ts';
 
 type Open = Extract<Draft, { do: 'open' }>;
-export const STOP_ENTRY = 'stop-entry';
 const NUM = String.raw`\$?\d[\d.,]*k?(?![\w%])(?!\s*(?:%|percent))`,
   ASKS = String.raw`^(?:(?:please|pls|i want to|i'd like to|can you|let's)\s+)*(?:(?:place|set|put|enter|open|add|make)\s+)?(?:an?\s+|my\s+)?`,
   KIND = String.raw`(?:stop|breakout)(?:[\s-]+(?:entry|order|limit|market))*(?![\s-]*loss)`,
@@ -27,7 +26,7 @@ const NUM = String.raw`\$?\d[\d.,]*k?(?![\w%])(?!\s*(?:%|percent))`,
   SIDELESS = new RegExp(`${ASKS}(?:stop[\\s-]+entry|breakout[\\s-]+entry)(?:[\\s-]+order)?\\s+(.+)$`, 'i'),
   /** "Buy $1000 btc above 52000 stop 2%", "short btc on a break below 48000". */
   THROUGH = new RegExp(
-    `${ASKS}(buy|sell|long|short)\\s+(.*?)\\s*\\b(?:on\\s+(?:a|the)\\s+(?:break(?:out)?|move)\\s+)?(above|over|below|under)\\s+(${NUM})(.*)$`,
+    `${ASKS}(buy|sell|long|short)\\s+(.*?)\\s*\\b(?:on\\s+(?:a|the)\\s+(?:break(?:out)?|move)\\s+)?(above|over|below|under)\\s+(${NUM})(?!\\s*(?:s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|months?)\\b)(.*)$`,
     'i',
   ),
   /** Where the exits and the rest of the order begin. */

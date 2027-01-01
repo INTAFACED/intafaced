@@ -4,6 +4,7 @@ import { readWait } from '../../live/waits/read.ts';
 import { mul, ONE, parse } from '../../live/say/seen.ts';
 import type { Draft, Known, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import { Command } from './command.ts';
+import * as reader from './stop-entry.ts';
 
 (globalThis as { reportError?: unknown }).reportError ??= (e: unknown) => {
   throw e;
@@ -63,10 +64,10 @@ function plugOf({ offers = true, held = null as 'long' | 'short' | null } = {}):
     watchlist: { ...live([]), set: () => undefined },
     quotes: live({}),
     trades: live([]),
-    stopEntries: live(offers),
+    stopEntries: { ...live(offers), reader: () => reader },
     who: live({ as: 'person', name: null, blocked: null }),
     quote: (id: string) => live(partial<Quote>({ mark: PRICES[id]! })),
-    preview: (draft: Draft) => ({ problems: [], ...sized(draft) }) as unknown as Preview,
+    preview: (draft: Draft) => partial<Preview>({ problems: [], ...sized(draft) }),
     say: () => ({ draft: null, parts: [], problems: [], next: [] }),
     waits: {
       ...live([]),
@@ -87,7 +88,7 @@ function plugOf({ offers = true, held = null as 'long' | 'short' | null } = {}):
             look,
             all: markets,
             now: Date.parse('2026-12-13T10:20:00.000Z'),
-            at: (draft: Draft) => ({ problems: [], ...sized(draft) }) as unknown as Preview,
+            at: (draft: Draft) => partial<Preview>({ problems: [], ...sized(draft) }),
           },
           line,
           here,
