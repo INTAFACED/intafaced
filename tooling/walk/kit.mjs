@@ -43,6 +43,7 @@ let shopping = null;
 /**
  * A real WordPress with WooCommerce and our plugin beside the app, with three things to buy for dollars. Its owner signs in at `/wp-admin` with
  * `owner` and `password`. The plugin still has to be connected, as a seller does it. Takes about half a minute, and ends with the machine.
+ * `browser` is for the shop and whoever buys there: the walk's own draws only the pages it opened itself.
  */
 export const webShop = () =>
   (shopping ??= (async () => {
@@ -56,7 +57,17 @@ export const webShop = () =>
       ['Gift card', '50.00'],
     ])
       await shop.addProduct(stands, { name, price });
-    return { url: stands.url, password: 'test-only-password', order: (id) => shop.readOrder(stands, id), log: stands.log };
+    const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
+    const browser = await chromium.launch({
+      args: [
+        `--host-resolver-rules=MAP *.${ZONE}:443 ${here.door}`,
+        `--ignore-certificate-errors-spki-list=${here.spki}`,
+        '--font-render-hinting=none',
+      ],
+    });
+    const { walk } = await import(path.resolve('services/svc-get-paid/woocommerce/test/walk.mjs'));
+    const stand = { url: stands.url, browser, password: 'test-only-password', order: (id) => shop.readOrder(stands, id), log: stands.log };
+    return { ...stand, walk: (person) => walk({ ...person, shop: stand, out: here.out }) };
   })());
 
 const LEFT_OUT = '(left out)';
@@ -234,6 +245,16 @@ export async function price(coin, to) {
     body: JSON.stringify({ symbol: `${coin}-PERP`, price: String(to) }),
   });
   if (!r.ok) fail(`the price of ${coin} can't be moved to ${to}: only a walk with --own-prices has prices of its own`);
+  await wait(3000);
+}
+/** Leaves this many dollars at each price of one book in a walk with --own-prices: after `kit.depth('SOL', 50)` a large order fills only in part. */
+export async function depth(coin, dollars) {
+  const r = await fetch(`${here.exchange}/test/set-depth`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: `${coin}-PERP`, dollars: String(dollars) }),
+  });
+  if (!r.ok) fail(`the book of ${coin} can't hold ${dollars} at each price: only a walk with --own-prices has a book of its own`);
   await wait(3000);
 }
 /** Moves what a long pays an hour in a walk with --own-prices: `kit.funding('ETH', '0.0002')` is 0.02 %. */
