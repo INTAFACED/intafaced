@@ -1,3 +1,5 @@
-print(String(await kit.pressable(page)).match(/button "[^"]*(Freeze|freeze)[^"]*"/g));
-const b = await page.locator('body').innerText(); print(b.match(/.{0,200}Freeze.{0,200}/gs)?.slice(0,3));
-await t.snap('account2');
+const hold = async (re) => { const b = page.getByRole('button', { name: re }).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
+await page.getByRole('button', { name: /^Freeze everything/ }).click(); await page.waitForTimeout(5000);
+await t.snap('freeze-review');
+print(String(await kit.pressable(page)).slice(-500));
+const b = await page.locator('body').innerText(); const i = b.lastIndexOf('Freeze'); print(b.slice(-1500).replace(/\n+/g,' | '));
