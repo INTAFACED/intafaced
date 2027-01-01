@@ -7,7 +7,7 @@ await page.waitForTimeout(9000);
 const steps = [];
 for (let i = 0; i < 8; i++) {
   const go = page.getByRole('button', { name: /^(Continue|Open my desk)$/ }).filter({ visible: true }).first();
-  if (i === 0 && !(await go.count())) await page.getByRole('button', { name: 'Watch the tour' }).filter({ visible: true }).first().click({ timeout: 5000 }).catch(() => steps.push('nowatch'));
+  if (i === 0) await page.getByRole('button', { name: 'Watch the tour' }).filter({ visible: true }).first().click({ timeout: 5000 }).catch(() => steps.push('nowatch'));
   if (!(await go.count())) break;
   const name = await go.innerText();
   steps.push(name);
