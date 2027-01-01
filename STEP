@@ -1,3 +1,2 @@
 const lines = async () => page.evaluate(async()=>{ const a=await (await fetch('/api/trade/trpc/facts.hourlyRsi?input=%7B%7D')).json(); const b=await (await fetch('/api/trade/trpc/facts.dayLines?input='+encodeURIComponent(JSON.stringify({every:'1h'})))).json(); const m=a.result.data.markets, l=b.result.data.lines; return ['BTC','ETH','SOL','LINK','ADA','XRP'].map(s=>s+' '+(m[s+'-PERP']?.rsi)+' read '+l[s+'-PERP']?.readAt.slice(11,19)+' v '+l[s+'-PERP']?.volume.slice(-3).join('/')).join('\n')+'\nrsi known '+Object.keys(m).length; });
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const t0=Date.now(); let last=''; while (Date.now()-t0<8*60e3) { const s=await lines(); if (s!==last) print(new Date().toISOString(), s.split('\n').slice(0,5).join(' ; '), s.split('\n').at(-1)); last=s; if (/^BTC \d/.test(s) && /ADA \d/.test(s)&& /LINK \d/.test(s)) break; await kit.wait(5000); }
+print(new Date().toISOString(), await lines());
