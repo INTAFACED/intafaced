@@ -555,7 +555,10 @@ const [readMine, readTheirs] = both(
 export const BUY_READ = defineProcedure(readMine);
 export const OPEN_BUY_READ = defineProcedure(readTheirs);
 
-/** One file for both sides: whoever asks, and whenever, gets the same bytes. Only once the payment is final. */
+/**
+ * One file for both sides: whoever asks, and whenever, gets the same bytes. Only once the payment is final. What went back of a payment with a shared card is
+ * the card's owner's to know, and isn't in the file of whoever paid.
+ */
 const RECEIPT = { method: 'GET', output: z.object({ name: z.string(), pdf: z.string() }) } as const;
 const [receiptMine, receiptTheirs] = both(
   { name: 'receipt', path: '/receipt' },

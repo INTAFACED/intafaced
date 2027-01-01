@@ -554,7 +554,7 @@ export type Book = z.infer<typeof bookSchema>;
 
 /**
  * What a transaction of theirs was, so that a list of what moved in their wallet says a name and not only an address. `did`: `sold` and `bought` are the
- * payment, `gave_back` and `got_back` what went back of one, each as whoever asks sees it.
+ * payment, `gave_back` and `got_back` what went back of one, each as whoever asks sees it. Paid with a shared card, only the card's owner `got_back`.
  */
 export const movedSchema = z.object({
   hash: z.string(),

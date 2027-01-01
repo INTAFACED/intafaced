@@ -96,7 +96,12 @@ async function shared(owner: Human, holder: Human, limit: bigint): Promise<Hex> 
 }
 
 it('a sale paid with a shared card goes back to the card’s owner, and never to who held it', async () => {
-  const [seller, owner, holder] = [await w.person('shop', 5), await w.person('owner', 600), await w.person('holder', 10)];
+  const [seller, owner, holder, eve] = [
+    await w.person('shop', 5),
+    await w.person('owner', 600),
+    await w.person('holder', 10),
+    await w.person('eve', 10),
+  ];
   const partner = seller.wallet.address;
   const card = await shared(owner, holder, 20_000_000n);
   const till = async (amount: string) => {
@@ -159,6 +164,20 @@ it('a sale paid with a shared card goes back to the card’s owner, and never to
   });
   await until('the owner’s purse to see it', () => money.people.purse(whose), { good: (p) => p.has === '100' && p.promised === '0' });
 
+  // What each of them reads of it, in the list of what moved.
+  const moved = async (who: Human) => (await w.ok(who, call.MOVED_READ)).moved.map((one) => [one.did, one.who, one.for]);
+  const bought = ['bought', '@shop', 'Camera'];
+  const sold = ['sold', 'Wallet card', 'Camera'];
+  const all = async () => [await moved(seller), await moved(owner), await moved(holder), await moved(eve)];
+  expect(await all()).toEqual([[sold], [], [bought], []]);
+  // And what whoever paid can open of it: the purchase, the same in their list, and its receipt.
+  const opens = async () => {
+    const buys = (await w.ok(holder, call.MORNING_READ)).buys;
+    const params = { id: buys.find((one) => one.code === buy(holder)[2].params.code)?.id ?? '' };
+    return JSON.stringify([buys, await w.ok(holder, call.BUY_READ, { params }), await w.ok(holder, call.BUY_RECEIPT, { params })]);
+  };
+  const opened = await opens();
+
   // All of it back: to whoever paid, and no limit of the seller's counts it.
   const [came] = sale.came;
   expect(came?.wallet).toBe(owner.wallet.address.toLowerCase());
@@ -170,6 +189,12 @@ it('a sale paid with a shared card goes back to the card’s owner, and never to
   expect([await w.balance(holder), await w.balance(seller)]).toEqual([10_000_000n, 5_000_000n]);
   const sellers = { userId: seller.id, wallet: partner.toLowerCase() };
   expect((await money.people.purse(sellers)).day.frees).toEqual([]);
+  // Also an owner who never opened Get paid, so that this service doesn't know their wallet yet.
+  await w.app.sql`DELETE FROM people WHERE user_id = ${owner.id}`;
+  // Whose dollars it was reads what came back and from which shop. Whoever paid reads what they read before, to the letter, and a stranger nothing.
+  const gave = ['gave_back', 'Wallet card', 'Camera'];
+  expect(await all()).toEqual([[gave, sold], [['got_back', '@shop', 'Camera']], [bought], []]);
+  expect(await opens()).toBe(opened);
   // A second one is refused: nothing is left of it.
   expect(
     await w.no(seller, call.BACKS_CREATE, { params: { id: came?.id ?? '' }, body: { id: randomUUID(), amount: '1', left: '500' } }),
