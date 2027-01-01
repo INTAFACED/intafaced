@@ -58,7 +58,6 @@ const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(
 
 const READ = { caller: 'scope', scope: 'support:read' } as const;
 const WRITE = { caller: 'scope', scope: 'support:write' } as const;
-const PUBLIC = { caller: 'public' } as const;
 const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
 
 const TICKET = '11111111-1111-4111-8111-111111111111';

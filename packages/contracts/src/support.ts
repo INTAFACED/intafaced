@@ -187,9 +187,6 @@ export const supportTicketPropertiesSchema = z.object({
 });
 export type SupportTicketProperties = z.infer<typeof supportTicketPropertiesSchema>;
 
-export const SUPPORT_CUSTOMER_PROPERTIES = ['priority', 'type'] as const;
-export type SupportCustomerProperty = (typeof SUPPORT_CUSTOMER_PROPERTIES)[number];
-
 export const SUPPORT_VIEW_SORT_KEYS = ['created', 'updated', 'subject', 'status', 'priority', 'score'] as const;
 export const supportViewSortSchema = z
   .object({

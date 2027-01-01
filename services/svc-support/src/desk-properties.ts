@@ -40,14 +40,16 @@ export class SqlPropertiesBook implements PropertiesBook {
   constructor(private readonly sql: Sql) {}
 
   async get(ticketId: string): Promise<SupportTicketProperties> {
-    const rows = await this.sql<Row[]>`
+    const { sql } = this;
+    const rows = await sql<Row[]>`
       SELECT ticket_id, priority, ticket_type, labels, updated_at FROM support.ticket_properties WHERE ticket_id = ${ticketId}
     `;
     return rows[0] ? fromRow(rows[0]) : empty(ticketId);
   }
 
   async ticketsWithLabel(label: string): Promise<Set<string>> {
-    const rows = await this.sql<{ ticket_id: string }[]>`SELECT ticket_id FROM support.ticket_properties WHERE ${label} = ANY(labels)`;
+    const { sql } = this;
+    const rows = await sql<{ ticket_id: string }[]>`SELECT ticket_id FROM support.ticket_properties WHERE ${label} = ANY(labels)`;
     return new Set(rows.map((r) => r.ticket_id));
   }
 }

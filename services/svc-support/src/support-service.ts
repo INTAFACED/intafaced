@@ -1,6 +1,5 @@
 import { MemoryResponseTargetBook, type ResponseTargetBook } from './response-targets.js';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
-import type { SupportCustomerProperty } from '@intafaced/contracts';
 import {
   SUPPORT_CATEGORY_ROUTES,
   SUPPORT_FRAUD_REPORT_KEY_REQUIRED,
@@ -151,7 +150,6 @@ export class SupportService implements SupportContract {
     private readonly ratingRequests: RatingRequestOutbox = new RatingRequestOutbox(new MemoryRatingRequestBook(), async () => null),
     private readonly commentCap: number | null = null,
     private readonly fraudGroupName: string | null = null,
-    private readonly customerSees: readonly SupportCustomerProperty[] | null = null,
   ) {}
 
   async categories(): Promise<{ categories: readonly { id: SupportTicketCategory; refusal: string | null }[] }> {

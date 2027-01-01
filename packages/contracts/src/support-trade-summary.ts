@@ -23,7 +23,3 @@ export const supportTradeOrderSchema = z
   })
   .strict();
 export type SupportTradeOrder = z.infer<typeof supportTradeOrderSchema>;
-
-function section<T extends z.ZodTypeAny>(item: T) {
-  return z.object({ items: z.array(item), truncated: z.boolean() }).strict();
-}

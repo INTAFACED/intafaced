@@ -90,14 +90,16 @@ export class SqlResponseTargetBook implements ResponseTargetBook {
   constructor(private readonly sql: Sql) {}
 
   async policy(): Promise<ResponseTargetPolicy> {
-    const rows = await this.sql`SELECT first_reply_minutes, active, revision, updated_at FROM support.sla_policy`;
+    const { sql } = this;
+    const rows = await sql`SELECT first_reply_minutes, active, revision, updated_at FROM support.sla_policy`;
     return policyOf(rows[0]);
   }
 
   async startClock(ticketId: string, createdAt: string, policy: ResponseTargetPolicy): Promise<void> {
     const clock = clockFor(ticketId, createdAt, policy);
     if (!clock) return;
-    await this.sql`
+    const { sql } = this;
+    await sql`
       INSERT INTO support.sla_clocks (ticket_id, metric, target_minutes, started_at, due_at, policy_revision)
       VALUES (${clock.ticketId}, 'first_reply', ${clock.targetMinutes}, ${clock.startedAt}, ${clock.dueAt}, ${clock.policyRevision})
       ON CONFLICT (ticket_id, metric) DO NOTHING
@@ -106,8 +108,9 @@ export class SqlResponseTargetBook implements ResponseTargetBook {
 
   async clocks(ticketIds: readonly string[]): Promise<ReadonlyMap<string, ResponseClock>> {
     if (ticketIds.length === 0) return new Map();
+    const { sql } = this;
     const rows = ClockRow.array().parse(
-      await this.sql`
+      await sql`
         SELECT ticket_id, target_minutes, started_at, due_at, policy_revision FROM support.sla_clocks
         WHERE metric = 'first_reply' AND ticket_id = ANY(${[...ticketIds]}::uuid[])
       `,

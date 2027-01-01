@@ -657,24 +657,8 @@ const TicketStatusCategoryRow = z.object({ status: supportTicketStatusSchema, ca
 const TicketOwnerRow = z.object({ user_id: z.string() });
 const CaseReasonRow = z.object({ reason: supportEscalationReasonSchema });
 
-const DEFAULT_KB_CACHE_MS = 10_000;
-
-export interface PostgresSupportStoreOptions {
-  readonly kbCacheMs?: number;
-  readonly nowMs?: () => number;
-}
-
 export class PostgresSupportStore implements SupportStore {
-  private readonly kbCacheMs: number;
-  private readonly nowMs: () => number;
-
-  constructor(
-    private readonly sql: Sql,
-    options?: PostgresSupportStoreOptions,
-  ) {
-    this.kbCacheMs = options?.kbCacheMs ?? DEFAULT_KB_CACHE_MS;
-    this.nowMs = options?.nowMs ?? Date.now;
-  }
+  constructor(private readonly sql: Sql) {}
 
   async createTicket(input: CreateTicketRow): Promise<SupportTicket> {
     return this.sql.begin(async (tx) => insertTicketWithOpened(tx, input));

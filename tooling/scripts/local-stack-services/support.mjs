@@ -13,7 +13,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
       ? {}
       : { SUPPORT_OFFICIAL_CHANNELS: loadProfile().values.SUPPORT_OFFICIAL_CHANNELS.value }),
     SUPPORT_ALL_GROUPS_ROLES: 'lead',
-    SUPPORT_CUSTOMER_SEES: 'priority,type',
     NOTIFY_URL: urlOf('notify'),
     NOTIFY_SUPPORT_SERVICE_SECRET: secrets.notifySupportService,
     SUPPORT_PUBLIC_ORIGIN: CUSTOMER_ORIGIN,

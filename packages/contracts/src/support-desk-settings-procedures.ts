@@ -46,12 +46,6 @@ const STATUS = {
 } as const satisfies Record<string, RefusalStatus>;
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
-const FILES = [
-  'support.not_found',
-  'support.attachments_unconfigured',
-  'support.attachment_scan_refused',
-  'support.attachment_scan_unknown',
-] as const;
 const GATE = [
   'support.not_found',
   'support.ticket_closed',
@@ -61,10 +55,8 @@ const GATE = [
 ] as const;
 
 const base = { service: 'svc-support', module: 'support', transport: 'trpc' } as const;
-const PUBLIC = { caller: 'public' } as const;
 const DESK = { caller: 'scope', scope: 'support:ops' } as const;
 const TICKET = '11111111-1111-4111-8111-111111111111';
-const FILE = '22222222-2222-4222-8222-222222222222';
 
 export const SUPPORT_DESK_VERIFICATION_CHECKS = defineProcedure({
   ...base,

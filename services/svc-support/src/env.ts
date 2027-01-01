@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
-import { supportCustomerSeesEnv } from './customer-sees-env.js';
 
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
@@ -25,7 +24,6 @@ const schema = serviceEnvSchema
       SUPPORT_COMMENT_CAP: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
       /** How many check attempts one request may take at the balance disclosure gate (RC-support-public-01). Blank is an owner value left unset: every check refuses support.verification_attempts_unset. Never defaulted. */
       SUPPORT_VERIFICATION_ATTEMPTS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
-      SUPPORT_CUSTOMER_SEES: supportCustomerSeesEnv,
       /** The name of the desk group fraud reports go to (SP-tickets-01). Blank refuses every fraud report with support.fraud_route_unset; a name the desk has no group for refuses support.fraud_route_missing. Never defaulted. */
       SUPPORT_FRAUD_GROUP: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).max(80).optional()),
       /** The guest path (SP-tickets-01). The link lifetime, the per-address rate and its window, how long a guest's address is kept, and the key (32 bytes as hex) that seals it. Each blank refuses every guest request by name (support.guest_link_ttl_unset, support.guest_rate_limit_unset, support.guest_retention_unset, support.guest_address_key_unset). Never defaulted. */

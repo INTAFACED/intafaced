@@ -71,21 +71,6 @@ const STATUS = {
 } as const satisfies Record<string, RefusalStatus>;
 type Code = keyof typeof STATUS;
 const refuse = (...codes: Code[]): Refusals => Object.freeze(Object.fromEntries(codes.map((c) => [c, STATUS[c]])));
-
-const CLAIM = [
-  'support.claim.not_found',
-  'support.claim.not_queueable',
-  'support.claim.already_claimed',
-  'support.claim.invalid_operator',
-  'support.claim.not_assignee',
-] as const;
-const RELEASE = [
-  'support.release.not_found',
-  'support.release.not_queueable',
-  'support.release.already_claimed',
-  'support.release.invalid_operator',
-  'support.release.not_assignee',
-] as const;
 const TRANSITION = [
   'support.transition_illegal',
   'support.transition_same_status',
@@ -98,9 +83,6 @@ const OPS = { caller: 'scope', scope: 'support:ops' } as const;
 const TICKET = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const guid = z.string().guid();
-const pageSize = z.number().int().positive().max(500).optional();
-
-const availability = z.enum(['online', 'busy', 'offline']);
 const groupRef = z.object({ id: z.string(), name: z.string() });
 
 export const supportDeskGroupSchema = z.object({
@@ -114,7 +96,6 @@ export const supportDeskScopeSchema = z.object({ restricted: z.boolean(), groups
 export const supportGroupLogSchema = z.array(
   z.object({ groupId: z.string(), action: z.string(), subject: z.string().nullable(), by: z.string(), at: z.string() }),
 );
-const skill = z.string().trim().min(1).max(40);
 
 export const supportTicketLinkSchema = z.object({
   ticketId: z.string(),

@@ -13,7 +13,7 @@ Support desk for `ops.support`: refunds are requests only, no ledger posts or ba
 - Balance disclosure (RC-support-public-01, J-support-public-20 #2): refusal is `support.verification_checks_required` (journey test on main wins over the spec's name); no owner door exists, so checks refuse `support.disclosure_unwired`; add none. Only a sha256 digest is stored.
 - A request about money stays open: a case file already stored with the reason `money_request` keeps it from being resolved or closed. Nothing writes new case files.
 - Once any desk group exists, agents see only their groups' tickets and ones assigned to them, ungrouped ones only for a lead, and roles in `SUPPORT_ALL_GROUPS_ROLES` see every group (others read as not found); a lead can join any group, so scope limits agents, not leads.
-- Internal notes never reach the ticket owner; agent-set `ticket_properties` reach them only as `priority` and `ticketType`, where `customerSees` allows.
+- Internal notes never reach the ticket owner.
 
 ## Events
 

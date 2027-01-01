@@ -129,7 +129,6 @@ const support = new SupportService(
   ratingRequests,
   env.SUPPORT_COMMENT_CAP ?? null,
   env.SUPPORT_FRAUD_GROUP ?? null,
-  env.SUPPORT_CUSTOMER_SEES ?? null,
 );
 const guests = new GuestRequests(
   sql,
