@@ -1,9 +1,6 @@
-await page.getByRole('button',{name:/^Set SOL targets/}).click(); await page.waitForTimeout(8000);
-await t.snap('tp-receipt');
-await page.locator('button:visible',{hasText:/^Done/}).first().click(); await page.waitForTimeout(1500);
-await t.snap('tp-positions');
-const p=await home('phone'); 
-await p.page.reload(); await p.page.waitForTimeout(8000);
-await p.snap('tp-phone-home');
+const p=await home('phone');
+await p.page.getByText('160.00',{exact:true}).first().click().catch(()=>{}); await p.page.waitForTimeout(6000);
+await p.snap('tp-phone-page');
 const txt=await p.page.locator('body').innerText();
-return txt.slice(0,2000);
+const i=txt.search(/Change the targets|target/i);
+return txt.slice(Math.max(0,i-300),i+900);
