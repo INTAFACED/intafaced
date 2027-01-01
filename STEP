@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Run backtest' }).click();
-await page.waitForTimeout(25000);
-await t.snap('idea3');
-return [(await page.locator('body').innerText()).slice(0,3000), JSON.stringify(await kit.pressable(page)).slice(0,1800)];
+await page.getByRole('button', { name: 'Let it trade by itself' }).click();
+await page.waitForTimeout(5000);
+await t.snap('idea4');
+return [(await page.locator('body').innerText()).slice(0,2500), JSON.stringify(await kit.pressable(page)).slice(0,1500)];
