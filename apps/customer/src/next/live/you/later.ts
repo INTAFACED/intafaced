@@ -73,6 +73,7 @@ export function personLater(
       rated,
       rate: (id, helped) => work(person, (now) => now.letters.rate(id, helped)),
     },
+    data: () => import('./my-data').then((it) => it.myData(api(), userId.read)),
     leftStanding: () => import('./left-standing').then((it) => it.leftStanding(api())),
     async closing() {
       const now = acts.here() ?? (await acts.get().catch(() => null));

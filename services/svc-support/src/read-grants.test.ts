@@ -122,6 +122,20 @@ describe('what is written on a request', () => {
     expect(await read({ userId: ANN, asOperator: true })).toEqual(hers);
   });
 
+  it('a customer takes only their own requests with them, and another one’s reads as not there', async () => {
+    const { support, ticketId } = await request();
+    const limit = 50;
+    await support.comment({ userId: DESK, ticketId, body: 'TEST we are on it', asOperator: true });
+    expect((await support.listMyTickets({ userId: ANN, limit })).map((one) => one.id)).toEqual([ticketId]);
+    expect(await support.listMyTickets({ userId: BEN, limit })).toEqual([]);
+    for (const asOperator of [undefined, false])
+      await expect(
+        support.listComments({ userId: BEN, ticketId, limit, ...(asOperator === undefined ? {} : { asOperator }) }),
+      ).rejects.toMatchObject({
+        code: 'support.not_found',
+      });
+  });
+
   it.each(['TEST my card is 4111 1111 1111 1111', `TEST ${PHRASE}`])('refuses and stores nothing of: %s', async (body) => {
     const { support, ticketId } = await request();
     const all = () => support.listComments({ userId: DESK, ticketId, asOperator: true, limit: 50 });

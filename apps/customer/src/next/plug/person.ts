@@ -11,7 +11,7 @@
  * 3. **`before` says what an order takes away, or why it can't be done.** Show it before the press, never after.
  */
 import type { AssistantInvite, AssistantDecision, AssistantJob, AssistantReply } from '@intafaced/contracts/identity-assistant-procedures';
-import type { Dec, Live, Time } from '../plug.ts';
+import type { Dec, Live, Refused, Time } from '../plug.ts';
 import type { Letters } from './letters.ts';
 
 // ---------------------------------------------------------------- answers
@@ -572,9 +572,14 @@ export type PersonOrder =
   | {
       do: 'set';
       settings: Partial<Pick<Settings, 'language' | 'currency' | 'hideAmounts' | 'clearColours' | 'sounds' | 'keys' | 'size' | 'calm'>>;
-    }
-  /** Everything we keep about this person, as one file on their machine. No password, key or code is in it. */
-  | { do: 'take my data' };
+    };
+
+/** A file for the person, to be saved on their device. */
+export interface DataFile {
+  name: string;
+  type: string;
+  text: string;
+}
 
 /** What closing the account would meet right now: at the exchange, in our own books, and in what still runs for them. */
 export interface Closing {
@@ -629,6 +634,11 @@ export interface Person {
   settings: Live<Settings>;
   /** What still stands in the way of closing the account, and what stays the person's own. Asked fresh each time; `no`: why nobody can say. */
   closing(): Promise<Closing | { no: string }>;
+  /**
+   * What we keep about their account, as one file: how they get in, their devices, what happened, their letters and price alerts. No password, key or code is
+   * in it. Trades and money have a file of their own (`money.file`).
+   */
+  data(): Promise<DataFile | Refused>;
   /** What their freeze left at the exchange. Asked fresh each time, and it fails where nobody can say. */
   leftStanding(): Promise<LeftStanding>;
 

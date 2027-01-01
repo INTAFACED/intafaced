@@ -2984,6 +2984,16 @@ export default {
   '{a}. Resolved. A reply reopens it.': '{a}. Resuelto. Si respondes, se reabre.',
   '{a}. Closed.': '{a}. Cerrado.',
   Conversation: 'Conversación',
+  'Download my data': 'Descargar mis datos',
+  'sign-in methods, devices, recent sign-ins and changes, letters, price alerts':
+    'formas de entrar, dispositivos, accesos y cambios recientes, cartas, alertas de precio',
+  'Trades and money': 'Operaciones y dinero',
+  'everything that stands in Activity': 'todo lo que aparece en Actividad',
+  'No password, code or key is in them. Documents you sent us and your saved desks aren’t either.':
+    'No incluyen contraseñas, códigos ni claves. Tampoco los documentos que nos enviaste ni tus escritorios guardados.',
+  'Part of your data can’t be read right now. Nothing was saved. Try again in a minute.':
+    'Ahora no se puede leer parte de tus datos. No se guardó nada. Inténtalo de nuevo en un minuto.',
+  'Another account is open now. Nothing was saved.': 'Ahora hay otra cuenta abierta. No se guardó nada.',
   'Did this help?': '¿Te sirvió?',
   'You said this helped.': 'Dijiste que te sirvió.',
   'You said this didn’t help.': 'Dijiste que no te sirvió.',

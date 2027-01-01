@@ -355,6 +355,7 @@ export function titleOfAct(act: Act | undefined, security: Security | null, spee
   if (act.do === 'letters') return 'Write to us';
   if (act.do === 'letter') return 'Your letter';
   if (act.do === 'dollars') return 'The money here';
+  if (act.do === 'my data') return 'Download my data';
   if (act.do === 'protect') return 'Protect your money';
   if (act.do === 'kept money') return 'Protected money';
   if (act.do === 'help friend') return 'A friend asks you';
