@@ -1,5 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: /^Take a payment/ }).click(); await page.waitForTimeout(5000);
-await t.snap('p-till');
-print(String(await kit.pressable(page)).slice(-500));
-const b = await page.locator('body').innerText(); print(b.slice(-600).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: 'Not now' }).click(); await page.waitForTimeout(3000);
+await t.snap('p-till2'); print(String(await kit.pressable(page)).slice(-500));
+const amt = page.locator('input:visible').first(); if (await amt.count()) { await amt.fill('4.50'); await page.waitForTimeout(1000); }
+print(String(await kit.pressable(page)).slice(-300));
