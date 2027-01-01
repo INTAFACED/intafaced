@@ -1,11 +1,5 @@
-await t.tap('Allow trading');
-const h = await t.there(/^Hold to/, { most: 30000 });
-await kit.wait(600);
-print(h.name, t.snap('17-hold'));
-await t.js(() => { window.__heard.length = 0; });
-await t.hold(/^Hold to/, 1500);
-await kit.wait(200); print(t.snap('18-held'));
-await kit.wait(5000);
-print(t.snap('19-after'), (await t.text()).slice(-600), await t.names());
-print((await t.heard()).join('\n'));
-print('selected', JSON.stringify(await t.js(() => String(getSelection()))));
+const { execFileSync } = await import('node:child_process');
+const sh = (c) => execFileSync('sh', ['-c', c + ' 2>&1 || true'], { encoding: 'utf8' });
+print(sh('tail -c 1500 $RUNNER_TEMP/boot.log'));
+print(sh('sudo dmesg | tail -15 | cut -c1-200'));
+print(sh('free -m; adb devices; ps aux --sort=-rss | head -12 | cut -c1-150; ls /tmp/android* ~/.android 2>/dev/null | head -20'));
