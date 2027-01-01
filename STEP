@@ -1,5 +1,8 @@
-await t.go('/money'); await page.waitForTimeout(9000);
-const body = await page.locator('body').innerText();
-const move = await page.getByRole('button',{name:/Moved to your walletFrom trading \$296.05/}).count();
-await t.snap('l-money-after-payday');
-return 'paid-for mentions: ' + JSON.stringify(body.match(/[^\n]*(paid for|This win|Friday.s)[^\n]*/gi)) + ' | move row: '+move;
+const ph = await home('phone');
+await ph.page.goto(new URL('/money', page.url()).href); await ph.page.waitForTimeout(12000);
+await ph.snap('phone-money-after-payday');
+const body = await ph.page.locator('body').innerText();
+await ph.page.goto(new URL('/activity', page.url()).href); await ph.page.waitForTimeout(8000);
+await ph.snap('phone-activity-after-payday');
+const b2 = await ph.page.locator('body').innerText();
+return 'money: ' + JSON.stringify(body.match(/[^\n]*(What this win|paid for|Moved to your wallet)[^\n]*/gi)) + '\nactivity: '+ JSON.stringify(b2.match(/[^\n]*(What this win|paid for|Moved to your wallet|296)[^\n]*/gi))+'\n'+b2.slice(0,300);
