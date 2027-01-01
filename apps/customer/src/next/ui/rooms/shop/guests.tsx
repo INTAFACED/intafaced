@@ -1,7 +1,7 @@
 /** Why a shop joins: what it gives for somebody who has never paid there, when, and the most of it. Who they are is never said here. */
 import { useCallback, useState, type JSX } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
-import { hoursSay, zoneHere } from '../../../base/offer-hours.ts';
+import { hoursSay, ZONES, zoneHere } from '../../../base/offer-hours.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { Guests, GuestOffer, NewGuest, ShopPart } from '../../../plug/rooms/shop.ts';
 import { Chips, useAsked, useOne } from '../family.tsx';
@@ -99,10 +99,13 @@ function Offer({ engine, offer, again }: { engine: ShopPart; offer: GuestOffer |
           }}
         />
         {hours === 'quiet' ? (
-          <div className="till-hours">
-            {time('From', from, begin)}
-            {time('To', to, end)}
-          </div>
+          <>
+            <div className="till-hours">
+              {time('From', from, begin)}
+              {time('To', to, end)}
+            </div>
+            <p>{ZONES[zone]}</p>
+          </>
         ) : null}
         <label>
           At most in seven days
@@ -111,7 +114,7 @@ function Offer({ engine, offer, again }: { engine: ShopPart; offer: GuestOffer |
             <input
               aria-label="At most in seven days, in rupiah"
               inputMode="numeric"
-              placeholder="500,000"
+              placeholder="0"
               autoComplete="off"
               maxLength={16}
               disabled={!!busy}
