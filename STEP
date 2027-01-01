@@ -1,6 +1,0 @@
-R.print = print; await t.draws(30); await R.away();
-const settle = (ms = 3500) => page.waitForTimeout(ms);
-const yes = async () => { await R.yes().waitFor({ timeout: 8000 }); await R.confirm(); await settle(); return R.words + ' | ' + (await t.book()); };
-await R.do('J15', async () => { await R.drag([826, 374], [826, 400], 'drag order'); await t.snap('j15'); return yes(); });
-await R.do('J04', async () => { await R.drag([826, 297], [826, 260], 'drag stop'); await t.snap('j04'); return yes(); });
-await t.snap('drags-after');
