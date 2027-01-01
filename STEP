@@ -1,0 +1,4 @@
+print(await t.long('BTC', 600, { stop: 58800, target: 63000 }));
+t = await home('phone');
+print(await t.ask('long btc $500 stop 58800'));
+await t.snap('search-phone');
