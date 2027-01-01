@@ -20,11 +20,13 @@
     margin-bottom: -8px;
     background: var(--panel);
   }
-  & .askAlert .cond-go {
-    background: none;
-  }
-  & .askAlert {
-    width: 286px;
+  /* As high as the whole form where there is room, and it scrolls under its buttons where there isn't. */
+  & .floating.askAlert {
+    width: 300px;
+    max-width: calc(100 * var(--vw, 1vw) - 8px);
+    max-height: calc(100 * var(--vh, 1vh) - 8px);
+    padding: 0;
+    background: var(--panel);
   }
   & .alertsBox {
     display: flex;

@@ -7359,8 +7359,8 @@ ui/desk/boxes/words.ts
   =size → volume24h
 ui/desk/chart/AskAlert.tsx
   =left → max·4 | min#0:x
+  =place → style.left
   =top → max·4 | min#0:y
-  AskAlert() useLayoutEffect#0 → style.left
   at # → price
 ui/desk/chart/Cards.tsx
   , at worst# → worst
@@ -7568,15 +7568,17 @@ ui/desk/chart/profile.ts
   drawProfile() → high | low
 ui/desk/chart/scale.ts
   .from → from
-  .hi → abs#0:hi
-  .lo → abs#0:lo
+  .hi → abs#0:hi | max#0:hi | max#1:from | max#0:range.hi | max#1:to
+  .lo → abs#0:lo | min#0:lo | min#1:from | min#0:range.lo | min#1:to
   .want → min#0:bottom | max#0:top | max#1:y
   =bend → max·1e-12 | max#0:v
   =date → month
   =hi → max#0:hi | max#1:price
   =lo → min#0:lo | min#1:price
+  =past → min·0
   =room → min#0:gap | min#1:max·1
   =step → max#1:finest
+  =to → max#0:min·2 | abs#0:past
   fullTime() → month
   piece() floor#0 → month
   place() → max#0:top
@@ -7614,11 +7616,12 @@ ui/desk/chart/snap.ts
   =snapped → toFixed·10
 ui/desk/chart/stage.ts
   # more# .value → value
+  () Number#0 → from
   () arc#2 → min·1.7
   () bodies#2 → min#0:to
   () clip#3 → add#0:id
   () cross#4 → price
-  () exact#0 → value
+  () exact#0 → value | to
   () exp#0 → max#1:min·140 | min#1:dy
   () fillRect#1 → min#0:at | min#1:zero | min#0:from ×2 | min#1:y ×2
   () fillRect#2 → max·1
@@ -7648,7 +7651,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → fonts.ready | anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → fonts.ready | anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -7677,8 +7680,8 @@ ui/desk/chart/stage.ts
   =barTo → min·18 | max#0:THIN ×3 | min#0:WIDE ×2 | min#1:max·20 | max#1:apart
   =base → max·0
   =busy → moved
-  =by → max#0:step
-  =color → fall | up
+  =by → used | max#0:step
+  =color → used | fall | up
   =count → max·24
   =draft → quote.mark
   =dx → round#0:left | left
@@ -7720,6 +7723,7 @@ ui/desk/chart/stage.ts
   =put → max#0:most | max#1:finer.at
   =right → anchor ×2
   =room → min·34
+  =s → used
   =seen → feed.whole | price ×2
   =share → size
   =stands → stands
@@ -7730,10 +7734,10 @@ ui/desk/chart/stage.ts
   =text → toFixed·12 | value ×2
   =thick → max·1 | round#0:dpr
   =throwing → max#1:min·4 | min#1:speed
-  =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y | drag.from
+  =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y
   =top → min#0:yo | min#1:yc
   =until → min#0:to
-  =v → max·1e-9 | max#0:value | from
+  =v → max·1e-9 | max#0:value
   =val → value
   =value → drag.to | value
   =w → max·1
@@ -12644,10 +12648,12 @@ ui/phone/study-said.ts
   =MANY → raw
   =key → plain#0:word
 ui/phone/study-stage.ts
+  () calledOf#0 → used
   () drawImage#1 → max·0
   () figure#1 → value
   () loose#0 → value
   () near#1 → left ×2
+  () values#0 → used
   () → picked | pointed | anchor
   .from → p | value
   .go → moved | to
@@ -12661,14 +12667,15 @@ ui/phone/study-stage.ts
   =barTo → max·1 | max#1:min·42
   =d → picked
   =it → left
+  =its → used
   =left → left
   =now → v
+  =over → used
   =place → max·0 | min#0:x
   =said → value
   =strokeStyle → last
   =there → price
   =throwing → max#1:min·4 | min#1:speed
-  =to → from
   =two → round#0:v
   =way → up | down
   =word → left
