@@ -37,6 +37,7 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
 import { dollars, freesOf, limitSays } from './limit-says';
 import { STOPPED } from '../../base/stopped.ts';
+import { otherOpen } from '../../base/brought.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -97,6 +98,8 @@ export interface PayDeps {
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   /** The wallet they brought shows them each thing it signs. */
   readonly asksThem: () => boolean;
+  /** Its name, while that one is open. */
+  readonly brought?: Store<string | null>;
   readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
   readonly again: (...keys: string[]) => void;
   /** Money of theirs arrived somewhere or left, so what shows the wallet reads it now and not at its next turn. */
@@ -496,6 +499,7 @@ export function createPay(deps: PayDeps): Pay {
     const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
+  const named = (brought: string | null): Pick<PayNow, 'brought'> => (brought === null ? {} : { brought });
   const now = live(whose, (get): Answer<PayNow> =>
     map(overview(get), ({ standing: s, held, day }) => ({
       ...keepsOf(day),
@@ -505,6 +509,7 @@ export function createPay(deps: PayDeps): Pay {
       ...stateOfSavings(get),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
+      ...named(deps.brought ? get(deps.brought) : null),
       // A wallet that somebody brought pays an address by itself (`moves/sending`).
       ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
       ...(!get(deps.runs) || (s.service !== 'off' && !s.seesNetwork) ? { away: true as const } : {}),
@@ -640,6 +645,7 @@ export function createPay(deps: PayDeps): Pay {
     // Before any amount, and alone: no other one goes either.
     if (here?.stopped) return [{ field: 'account', words: STOPPED, weight: 'stops' }];
     if (here?.off) all.push({ field: 'account', words: here.off, weight: 'stops' });
+    else if (here?.brought) all.push({ field: 'account', words: otherOpen(here.brought), weight: 'stops' });
     if (n !== null && most !== null && compare(n, dec(most)!) > 0)
       all.push({
         field: 'amount',

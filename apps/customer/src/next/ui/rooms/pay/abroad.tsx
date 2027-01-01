@@ -3,6 +3,7 @@ import { useCallback, useContext, useRef, useState, type JSX, type ReactNode } f
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
+import { otherOpen } from '../../../base/brought.ts';
 import { nearest, usd } from '../../../base/cents.ts';
 import { cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
@@ -166,7 +167,15 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
     limit = price && limitNo(now, price.amount),
-    stops = frozen ? FROZEN : now?.halted ? HALTED : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
+    stops = frozen
+      ? FROZEN
+      : now?.halted
+        ? HALTED
+        : now?.stopped
+          ? 'You stopped payments, so nothing goes out.'
+          : now?.brought
+            ? otherOpen(now.brought)
+            : null,
     ready = !!price && !busy && frozen === false && !stops && !over && !limit && has !== undefined && has !== null && !lacks,
     brings = bringFor(now, lacks),
     isShort = !!lacks && !stops && !over && !limit,

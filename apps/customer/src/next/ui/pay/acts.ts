@@ -29,7 +29,9 @@ const partOf = (items: readonly PayItem[] | null, id: string): PayItem | undefin
   items?.flatMap((x) => [x, ...(x.parts ?? [])]).find((x) => x.id === id);
 /** What is missing in the wallet for it. Null: nothing is, or nobody can say. */
 export function useLack(amount: Dec | null): Dec | null {
-  const most = useKnown(usePlug().pay?.now)?.most ?? null;
+  const now = useKnown(usePlug().pay?.now),
+    // What is brought lands in the wallet that is open, and that one pays for nothing.
+    most = now?.brought ? null : (now?.most ?? null);
   return amount !== null && most !== null && cmp(amount, most) > 0 ? sub(amount, most) : null;
 }
 /** Where the dollars for a payment can come from: Spending first, which takes nothing for it, and else trading. */

@@ -1,5 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { otherOpen } from '../../../base/brought.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
@@ -106,11 +107,13 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
     source = useSource(plug),
     coming = useComing(),
     { leave } = useContext(HouseIs),
+    // What comes out of trading lands in the wallet they brought, and Pay takes nothing from there.
+    isOther = !!now?.brought,
     none =
       sent || !all
         ? !!now && !now.off && now.most !== null && isZero(now.most)
         : isZero((all.earlier?.of ?? all).now) && all.parts.every((one) => one.amount !== null);
-  if (!none) return null;
+  if (!none || isOther) return null;
   return source || coming ? (
     <Bring goes={begins.bring} />
   ) : (
@@ -122,7 +125,7 @@ function Empty({ sent, begins }: { sent: boolean; begins: Begins }): JSX.Element
 const canSay = (now: PayNow | null, besides: Dec | null, { lang, say, money, heard }: Speech = ENGLISH): string =>
   now === null
     ? say('Loading wallet balance')
-    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : null) ??
+    : ((now.off ? heard(now.off, 'Payments can’t go out right now.') : now.brought ? heard(otherOpen(now.brought)) : null) ??
       (now.most === null
         ? say('Wallet balance unavailable. We’ll keep checking.')
         : now.saved && lang !== 'en'

@@ -5,7 +5,7 @@ import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Said } from './said.ts';
 import './spend.css';
 
-export function GlassSpend({ said: { label, figure, limit, parts, trading } }: { said: Said }): JSX.Element {
+export function GlassSpend({ said: { label, figure, limit, parts, trading, move } }: { said: Said }): JSX.Element {
   const open = useOpen(),
     [whole, cents] = figure.split('.');
   return (
@@ -19,6 +19,13 @@ export function GlassSpend({ said: { label, figure, limit, parts, trading } }: {
         {cents ? <i>{`.${cents}`}</i> : null}
       </strong>
       <p>{[limit, parts.join(', ')].filter(Boolean).join(' ') || ' '}</p>
+      {move ? (
+        <p className="from">
+          <button type="button" onClick={() => open('', move)}>
+            Move to Spending
+          </button>
+        </p>
+      ) : null}
       {trading ? (
         <p className="from">
           {trading.words}{' '}

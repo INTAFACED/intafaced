@@ -199,6 +199,8 @@ export interface PayNow {
   today?: { left: Dec; limit?: Dec; more: { from: Time; amount: Dec } | null; later?: readonly { from: Time; amount: Dec }[] };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;
+  /** The name of the open wallet, where it is one they brought: what can go lies in the one we made, and only that one signs for it. Left out: it is ours, or none is open. */
+  brought?: string;
   /** Payments are paused for everybody: not one of a shop, a bill or a pass goes before that is over, whatever pays it. Left out: nobody has said so. */
   halted?: true;
   /**
