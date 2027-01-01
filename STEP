@@ -1,0 +1,9 @@
+const { spawnSync } = await import('node:child_process');
+const { DatabaseSync } = await import('node:sqlite');
+const state = process.env.LOCAL_STACK_STATE;
+const run = (...a) => { const r = spawnSync('node', a, { encoding: 'utf8', env: { ...process.env, ACTIVE_ACCOUNT_OWNERS: owner }, maxBuffer: 1e8 }); print(a.slice(0,4).join(' '), r.status, (r.stdout + r.stderr).slice(-700)); return r.status; };
+const me = await page.evaluate(async () => null);
+let owner = user;
+await kit.wait(10);
+print(Object.keys(process.env).filter((k) => k.startsWith('LOCAL_STACK')).join(' ').slice(0, 800));
+run('tooling/beta/active-account.mjs', 'read');
