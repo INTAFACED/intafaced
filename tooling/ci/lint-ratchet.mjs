@@ -17,7 +17,6 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isEntry } from '../scripts/is-entry.mjs';
-import { building } from './phase.mjs';
 
 const ROOT = process.cwd();
 export const LINTABLE = /\.(?:[cm]?[jt]sx?)$/u;
@@ -26,6 +25,10 @@ export const PLUGIN_DIR = 'tooling/lint';
 export const STARTS = 'tooling/lint/ratchet.json';
 const COMMIT_SHA = /^[0-9a-f]{40,64}$/iu;
 const READY_VERSION = 1;
+/** As in the pre-push hook: a phase file that is missing, broken or says anything else is as strict as the launch. */
+const { PHASE } = await import('./phase.mjs').catch(() => ({}));
+const building = PHASE === 'building';
+
 /**
  * Code style: until the launch (phase.mjs; project-state decision PR #6094) these are counted and told, and stop nobody. Each says why it can't hide a fault. Every other rule stops as before,
  * also the ones on types (`any`, a cast, `!`) and a variable or a parameter that nobody uses: that can be an order nobody waited for, or a fee left out.
