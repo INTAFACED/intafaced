@@ -1,3 +1,15 @@
-print('later', await page.evaluate(() => window.__rang));
-await page.goto('https://app.local-test.invalid/alerts'); await page.waitForTimeout(4000); await t.snap('alerts');
-print((await page.locator('main').last().innerText().catch(()=>'-')).slice(0,900));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
+await page.waitForTimeout(3000);
+for (const b of await page.getByRole('button', { name: 'Close', exact: true }).all()) await b.click().catch(()=>{});
+await t.ask('alert btc 61500'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+for (const b of await page.getByRole('button', { name: 'Close', exact: true }).all()) await b.click().catch(()=>{});
+const asked = []; const hear = (r) => { if (/notify/.test(r.url())) asked.push([Date.now() % 1e6, r.url().slice(-80)]); };
+page.on('request', hear);
+await page.waitForTimeout(12000); print('visible asks', asked.splice(0));
+await page.evaluate(() => { window.__rang.length = 0; Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
+await page.waitForTimeout(25000); print('hidden asks', asked.splice(0));
+await kit.price('BTC', 61600);
+await page.waitForTimeout(25000); print('hidden asks after', asked.splice(0));
+print('rang', await page.evaluate(() => window.__rang));
+page.off('request', hear);
+await t.snap('hidden');
