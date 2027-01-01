@@ -30,7 +30,12 @@ const elsewhere = () => shut('The sale has changed. Open it again.');
 type Asked = z.output<(typeof WALLET_CARD_BUY)['input']>;
 
 /** `card` is one of those beside the everyday one. A try again is always the payment that was reserved, with the card it was reserved for. */
-function payment(app: App, offer: OfferRow, { id, payer, end, card }: { id: string; payer: Address; end: bigint; card: Hex | null }) {
+function payment(
+  app: App,
+  offer: OfferRow,
+  seller: string | null,
+  { id, payer, end, card }: { id: string; payer: Address; end: bigint; card: Hex | null },
+) {
   const { chainId, token } = app.network.at;
   const pay = payOnceAddress(token);
   const guard = (card === null ? walletCardAddress : moreCardsAddress)(pay);
@@ -48,7 +53,7 @@ function payment(app: App, offer: OfferRow, { id, payer, end, card }: { id: stri
     request: {
       id,
       way: 'card' as const,
-      payee: offer.shop || offer.title,
+      payee: offer.shop || (seller === null ? offer.title : `@${seller}`),
       title: offer.title,
       partner,
       payer,
@@ -128,6 +133,9 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
     version: BigInt(asked.version),
     ask: asked.ask === true,
   });
+  // Whoever is asked for this payment reads to whom it goes, and not only what it is for.
+  const [theirs] = await app.sql<{ handle: string | null }[]>`SELECT handle FROM people WHERE user_id = ${sale.owner}`;
+  const seller = theirs?.handle ?? null;
   const buyer = buyerOf(who);
   const kept = await transact(app.sql, async (tx) => {
     await oneAtATime(tx, `offer:${sale.id}`);
@@ -145,7 +153,7 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
       if (old.seen || old.valid_before <= time) return { state: 'checking' as const, id: old.id };
       // Its number, its card and its end were written down. Another card never takes them over.
       if (old.card !== card) throw shut('You started paying this with another card. Finish with that one, or wait five minutes.');
-      return { state: 'ready' as const, ...payment(app, offer, { id: old.id, payer: wallet, end: old.valid_before, card }) };
+      return { state: 'ready' as const, ...payment(app, offer, seller, { id: old.id, payer: wallet, end: old.valid_before, card }) };
     }
     const closed = await shutNow(app, tx, offer);
     if (closed !== null) throw shut(SHUT[closed]);
@@ -163,7 +171,7 @@ export async function walletCardSale(app: App, who: Who, code: string, asked: As
     if (end <= time) throw shut('This code has expired.');
     const member = idFrom(offer.id, `wallet-card:${who.id}:${prior.length}`);
     const id = idFrom(member, 1);
-    const details = payment(app, offer, { id, payer: wallet, end, card });
+    const details = payment(app, offer, seller, { id, payer: wallet, end, card });
     const request = hashOf([details.nonce, end.toString()]);
     await tx`
       INSERT INTO members(id,given,offer_id,buyer,user_id,wallet,name,door,request_hash)

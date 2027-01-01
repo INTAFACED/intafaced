@@ -89,6 +89,24 @@ it('looks again after a few minutes, so a program let in elsewhere ends the calm
   one.close();
 });
 
+// Catches: "I couldn’t read your fee on BTC" on Home for five minutes after the fee was read again (issue #22515).
+it('asks again within seconds where a read was missing, and corrects itself', () => {
+  const one = card();
+  const UNREAD: Walk = { is: 'cant tell', words: 'I can’t tell', line: 'I couldn’t read your fee on ETH.', fix: null, soon: true };
+  act(() => one.walkAway.set(leaving(UNREAD)));
+  expect([one.says(), one.walkAway.listeners()]).toEqual([`Before you leave: ${words} ${UNREAD.line}`, 0]);
+  // still unread: it goes on asking
+  act(() => void vi.advanceTimersByTime(10_000));
+  expect(one.says()).toContain(UNREAD.line);
+  one.walkAway.set(leaving(GO));
+  act(() => void vi.advanceTimersByTime(10_000));
+  expect(one.says()).toBe(`No action pending: ${words}`);
+  one.walkAway.set(leaving(PROGRAM));
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(one.says()).toContain('No action pending');
+  one.close();
+});
+
 // Catches: "You can leave it alone" from before the connection went, still there without one, or back at once before anybody checked again.
 it.each(['positions', 'orders'] as const)('takes the verdict back while %s are of before, and asks again once they are read', (which) => {
   const one = card(),

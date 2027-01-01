@@ -101,6 +101,12 @@ export const manualFits = (id: string, text: string): boolean => {
     page = heads.find((one) => `manual-${one.id}` === id);
   return !said.includes(' ') || (!!page && [page.title, ...page.asked].some((one) => plain(one).includes(said)));
 };
+/** These words are one of its own, whole: then it stands above the pages that only hold them, "phone" above "lost my phone". */
+export const manualNamed = (id: string, text: string): boolean => {
+  const said = plain(text),
+    page = heads.find((one) => `manual-${one.id}` === id);
+  return !!page && [page.title, ...page.asked].some((one) => plain(one) === said);
+};
 /** Every page as a line of Search, under whatever else the words find. */
 export const manualPlaces = (): readonly Place[] =>
   heads.map(({ id, title, opens, asked }) => ({

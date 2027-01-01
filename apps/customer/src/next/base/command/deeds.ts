@@ -1305,14 +1305,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         state === 'waits for you' ? { first: true } : {},
       );
     }
-    if (r.status)
-      one(
-        'status',
-        'Is everything working?',
-        'status down broken outage trouble',
-        room(s, 'help', 'status'),
-        val(r.status.read())?.words ?? 'Not known right now',
-      );
   }
 
   function promise(): void {

@@ -133,6 +133,7 @@ function nowSays(m: Move, { say, date }: Speech): string {
   if (m.late) return say('It takes longer than usual. Don’t bring it over a second time.');
   if (!hasLeft(m)) return say('It is being sent.');
   if (m.unread) return say('Reading whether it has arrived…');
+  if (m.inBlock) return say('It is there. For a few more minutes the network could still undo it.');
   if (m.expected === null) return say('When it arrives isn’t known');
   return m.expected <= Date.now()
     ? say('Should be there any moment')

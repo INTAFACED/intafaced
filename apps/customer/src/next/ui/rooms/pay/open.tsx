@@ -192,7 +192,7 @@ export function Lately({
               <span>
                 <b>{says.title}</b>
                 <small className={x.state === 'arrived' ? '' : says.tone}>
-                  {x.state === 'arrived' && x.kind === 'payment' ? (x.note ?? 'Arrived') : says.under}
+                  {x.state === 'arrived' && x.kind === 'payment' && x.final ? (x.note ?? says.under) : says.under}
                 </small>
               </span>
               <span className="py-much">

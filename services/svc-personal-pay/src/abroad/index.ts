@@ -19,6 +19,7 @@ import {
 import { formatUnits, type Hex } from 'viem';
 import type { z } from 'zod';
 import type { App } from '../app.js';
+import { mayStillGo } from '../freeze.js';
 import { toAmount } from '../money.js';
 import type { Who } from '../people.js';
 import { inTime } from '../in-time.js';
@@ -166,12 +167,14 @@ export class ShopsAbroad {
       }),
     );
   }
-  /** Null: it isn't certain yet that the dollars are held, or it is too late for the partner's word to count. */
+  /** Null: it isn't certain yet that the dollars are held, it is too late for the partner's word to count, or their account was paused since. */
   private async ask(id: string): Promise<{ word: 'made' | 'not_made'; signature: Hex } | null> {
     const { app } = this;
     const { spend, askBefore } = await seen(app, { id });
     const row = await spendById(app.sql, id);
     if (spend.state !== 'held' || askBefore === null || !isFixed(row) || Date.now() >= Date.parse(askBefore)) return null;
+    // As with a shop pass: otherwise the partner isn't asked, and the dollars go back to their wallet by themselves.
+    if (!(await mayStillGo(app, row.owner, row.signed_at ?? row.created_at))) return null;
     const at = { chainId: app.network.at.chainId, pay: app.network.pay };
     const { made, signature } = await inTime(
       this.partner.pay({ id, at, terms: spendTermsOf(row), agreed: row.agreed, before: Date.parse(askBefore) }),

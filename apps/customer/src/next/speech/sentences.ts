@@ -151,6 +151,15 @@ export const SENTENCES = {
     'Balance unavailable': 'Saldo no disponible',
     '{now} now, {after} after': '{now} ahora, {after} después',
     '{now}, {missing} short': '{now}, faltan {missing}',
+    'Your money is on its way from Trading. You can pay as soon as it’s here.':
+      'Tu dinero viene en camino desde Trading. Podés pagar apenas llegue.',
+    'Your transfer from Trading waits for you.': 'Tu transferencia desde Trading te espera.',
+    'View transfer': 'Ver transferencia',
+    'Checking your wallet…': 'Comprobando tu billetera…',
+    'Checking Trading…': 'Comprobando Trading…',
+    'Trading doesn’t have enough either. Add money first.': 'En Trading tampoco alcanza. Agregá dinero primero.',
+    'Move {amount} from Trading': 'Mover {amount} desde Trading',
+    'Includes a {fee} fee, the same for any amount.': 'Incluye una comisión de {fee}, la misma para cualquier importe.',
     'Hold to pay': 'Mantené apretado para pagar',
     'Hold to confirm {amount}': 'Mantené apretado para confirmar {amount}',
     'Wallet card frozen': 'Tarjeta de la billetera congelada',
@@ -164,6 +173,7 @@ export const SENTENCES = {
     'Waiting for @{owner}': 'Esperando a @{owner}',
     'Nothing is paid before they say yes. No answer within 5 minutes is a no.':
       'No se paga nada antes de que diga que sí. Si no responde en 5 minutos, es un no.',
+    'You can pay another way from {time}.': 'Podés pagar de otra forma desde las {time}.',
     '@{owner} didn’t say yes. Nothing was paid.': '@{owner} no dijo que sí. No se pagó nada.',
     'This costs more than your limit per purchase.': 'El importe supera tu límite por compra.',
     'This would take you over your daily card limit.': 'Con esta compra superarías el límite diario de tu tarjeta.',

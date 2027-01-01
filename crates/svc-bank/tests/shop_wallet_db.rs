@@ -13,12 +13,14 @@ use crate::till_db::{joins, sales, till};
 use service_kit::{
     http::{Fetch, FetchError, HttpRequest, HttpResponse},
     json::{self, Json},
+    money::parse_amount,
     s2s::CallSigner,
     time::Instant,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use svc_bank::automations::{Wiring, bank::Spends, pay_yourself};
+use svc_bank::partner::AccountRef;
 
 struct Waits {
     offer: Json,
@@ -712,8 +714,37 @@ fn where_dollars_lie_in_the_wallet_a_bill_is_only_paid_from_there() {
         let Some((k, _)) = start_where(&bank, at_home) else {
             return;
         };
-        let home = call(&k, OTHER, CUSTOMER, "bankPay.home", &Json::Null).ok();
-        assert_eq!(home.get("onlyWallet"), Some(&Json::Bool(at_home)));
+        let only = || {
+            let home = call(&k, OTHER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+            home.get("onlyWallet").cloned()
+        };
+        assert_eq!(only(), Some(Json::Bool(at_home)));
+        // Catches: dollars somebody still has in Spending, and no way left to pay a bill with them (2 Jan 2027, about 250 accounts on the beta).
+        let main = AccountRef::main(OTHER, "USDC");
+        let pot = AccountRef {
+            space_id: Some("bill:rent".to_owned()),
+            ..main.clone()
+        };
+        for account in [main, pot] {
+            let lies = |is: &str| {
+                k.door
+                    .partner()
+                    .partner
+                    .as_ref()
+                    .unwrap()
+                    .lock()
+                    .book
+                    .add(&account, parse_amount(is).unwrap())
+                    .unwrap();
+            };
+            lies("0.01");
+            assert_eq!(only(), Some(Json::Bool(false)));
+            lies("-0.01");
+            assert_eq!(only(), Some(Json::Bool(at_home)));
+        }
+        // A bill of theirs waits for dollars there.
+        k.db.client().execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at) VALUES(gen_random_uuid(),$1,'Rent',5,now()+interval '9 days','waiting',now()+interval '9 days')", &[&OTHER]).unwrap();
+        assert_eq!(only(), Some(Json::Bool(false)));
     }
 }
 

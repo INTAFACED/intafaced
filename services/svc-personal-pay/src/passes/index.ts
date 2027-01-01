@@ -7,7 +7,7 @@ import type { Hex } from 'viem';
 import type { z } from 'zod';
 import type { App } from '../app.js';
 import { transact, type Db } from '../db.js';
-import { awake } from '../freeze.js';
+import { awake, mayStillGo } from '../freeze.js';
 import { inTime } from '../in-time.js';
 import { toAmount, toUnits } from '../money.js';
 import type { Who } from '../people.js';
@@ -187,6 +187,8 @@ export class ShopPasses {
     const { spend, askBefore } = await seen(app, { id });
     const row = await spendById(app.sql, id);
     if (spend.state !== 'held' || askBefore === null || !isFixed(row) || Date.now() >= Date.parse(askBefore)) return null;
+    // A freeze since they signed, or nobody can say: no pass is made for it, and the dollars go back to their wallet by themselves.
+    if (!(await mayStillGo(app, row.owner, row.signed_at ?? row.created_at))) return null;
     const at = { chainId: app.network.at.chainId, pay: app.network.pay };
     const its = await inTime(this.supplier.make({ id, at, terms: spendTermsOf(row), agreed: row.agreed, before: Date.parse(askBefore) }));
     // Without a code that a till can read there is no pass, whatever they signed. Nothing of it is handed on, and the dollars come back.

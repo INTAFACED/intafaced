@@ -39,7 +39,7 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'> & Parti
       },
       payWalletCard: async (page, choice, confirmed) =>
         (await import('./checkout.ts')).payWithCard({ ...deps, sign }, page, choice, confirmed),
-      heardOwner: async (page) => (await import('./checkout.ts')).heardOwner(deps, page),
+      heardOwner: async (page, payment) => (await import('./checkout.ts')).heardOwner(deps, page, payment),
     }),
     async offer(amount, shop) {
       try {

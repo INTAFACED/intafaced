@@ -161,7 +161,11 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
       await onePerson(tx, userId);
       await oneAtATime(tx, wallet);
       const [ward, whose, latest, refused] = await Promise.all([
-        allowed(tx, app, { userId, wallet, nonces }),
+        allowed(tx, app, {
+          userId,
+          wallet,
+          takes: numbers.map(({ nonce, by }, i) => ({ nonce, by, units: toUnits(takes[i]?.amount ?? '0') })),
+        }),
         owned(tx, wallet),
         proven(tx),
         tx<Refused[]>`SELECT key, code FROM refused WHERE room = ${room} AND key IN ${tx(keys)}`,

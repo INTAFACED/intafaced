@@ -35,7 +35,7 @@ import type { z } from 'zod';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
-import { awake } from './freeze.js';
+import { awake, isOverdue, pauseNow } from './freeze.js';
 import type { CardRow } from './held-cards.js';
 import { cardOver, isShared, mayPayWith, paysItself, spentToday } from './held-cards.js';
 import { hashOf } from './ids.js';
@@ -137,6 +137,7 @@ export interface RefundRow {
   readonly signed_at: Date | null;
   readonly seen: 'arrived' | null;
   readonly seen_tx: Hex | null;
+  readonly seen_block: bigint | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'arrived' | 'missed' | null;
   readonly sent_tx: Hex | null;
@@ -266,7 +267,7 @@ function spendOf(app: App, s: SpendRow & { readonly shared_by?: string | null },
       ...(s.left_tx !== null && s.seen === 'returned' && s.seen_tx !== null ? [{ hash: s.seen_tx, way: 'back' as const }] : []),
       ...refunds.flatMap((r) => (refundState(r) === 'arrived' && r.seen_tx !== null ? [{ hash: r.seen_tx, way: 'back' as const }] : [])),
     ],
-    ...(s.shared_by != null && { sharedBy: s.shared_by }),
+    ...(s.shared_by != null && { sharedBy: s.shared_by, ...(s.ask_at !== null && { asked: true as const }) }),
     createdAt: s.created_at.toISOString(),
   };
 }
@@ -363,6 +364,8 @@ export async function said(app: App, input: z.output<(typeof SPEND_SAID)['input'
   return seenBy(app, row.id);
 }
 
+/** One at a time moves the mark up to where the refunds of our contract were read. */
+export const refundsReadLock = (tx: Db) => tx`SELECT pg_advisory_xact_lock(hashtextextended('personal-pay:refunds-read', 0))`;
 /**
  * What our contract says has come back of a payment, asked before anything is locked. Somebody can have handed it a refund without us. The watch writes that
  * down; where it has looked through all those blocks and doesn't have it, the network had shown it too little, and it looks through them again.
@@ -380,8 +383,16 @@ async function cameBack(app: App, { id, refund: number }: { id: string; refund: 
   ]).catch(() => {
     throw unseen();
   });
-  const sum = all.filter((r) => r.outcome === 'arrived').reduce((of, r) => of + BigInt(r.units), 0n);
-  if (isOld && final > sum) await app.sql`UPDATE refunds_read SET block = ${row.seen_block - 1n} WHERE block >= ${finalBlock}`;
+  // Ours up to that same block: a later one of ours would hide that an earlier one is missing.
+  const sum = all.filter((r) => r.outcome === 'arrived' && (r.seen_block ?? 0n) <= finalBlock).reduce((of, r) => of + BigInt(r.units), 0n);
+  if (isOld && final > sum) {
+    const before = row.seen_block - 1n;
+    await app.sql.begin(async (tx) => {
+      // Never between the two halves of a page that the watch writes down, which would undo it.
+      await refundsReadLock(tx);
+      await tx`UPDATE refunds_read SET block = ${before} WHERE block >= ${finalBlock}`;
+    });
+  }
   return now;
 }
 /** Made once under its id. Another one of the same payment waits until this one has arrived, or its time ran out: each number follows from the one before. */
@@ -647,10 +658,12 @@ async function writeDown(
 ): Promise<bigint | null> {
   if (!isFixed(row) || row.outcome !== null || row.held_at !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
   if (!(await signedBy(row.from_wallet, words(app, row).typedData, given))) throw wrongSignature();
-  await awake(app, row.owner).catch((err: unknown) => {
-    // What its holder did to their own account is theirs.
-    throw approved && err instanceof Refusal ? tooLate() : err;
-  });
+  if (approved) {
+    // Its holder signed when they asked. Frozen since then, also if it is open again, it doesn't go: whoever got in may have asked. What they did to their
+    // own account is theirs, so its owner isn't told.
+    const pause = await pauseNow(app, row.owner);
+    if (pause === null || row.ask_at === null || isOverdue(pause, row.ask_at)) throw tooLate();
+  } else await awake(app, row.owner);
   const payer = payerOfSpend(row);
   if (payer.id !== row.owner) await awake(app, payer.id);
   if (row.card !== null) {

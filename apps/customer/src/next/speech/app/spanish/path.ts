@@ -272,6 +272,10 @@ export default {
   'Spending history is out of date.': 'El historial de Spending no está al día.',
   'Wallet and savings history is out of date.': 'El historial de la billetera y de los ahorros no está al día.',
   'Activity is out of date.': 'La actividad no está al día.',
+  'The wallet and savings balances at the start of the day are unknown.':
+    'Se desconocen los saldos de la billetera y de los ahorros al empezar el día.',
+  'What savings earned today is unknown.': 'Se desconoce cuánto han ganado hoy los ahorros.',
+  'Nothing came in or went out today.': 'Hoy no entró ni salió nada.',
   'Wallet activity does not reach midnight.': 'La actividad de la billetera no llega hasta medianoche.',
   'Came into Spending': 'Llegó a Spending',
   Paid: 'Pagado',
@@ -886,6 +890,8 @@ export default {
   'The {stopNoun} on {coinOf} fired, and {num} is still {x}. Nothing guarantees its price.':
     'El {stopNoun} de {coinOf} se activó, y {num} todavía está {x}. Nada garantiza su precio.',
   'I couldn’t read the money behind your {coinOf} position.': 'No pude leer el dinero detrás de tu posición de {coinOf}.',
+  'I couldn’t read the margin rules of {name}.': 'No pude leer las reglas de margen de {name}.',
+  'I couldn’t read your fee on {name}.': 'No pude leer tu comisión en {name}.',
   'Moving the {g} closer isn’t enough.': 'Acercar el {g} no es suficiente.',
   'One more thing is missing.': 'Falta una cosa más.',
   '{more} more things are missing.': 'Faltan {more} cosas más.',

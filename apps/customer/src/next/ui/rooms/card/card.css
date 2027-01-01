@@ -792,11 +792,20 @@
         background: rgba(var(--t3), 0.06);
       }
     }
+    /* A name and what is left: an amount is never cut off. */
+    & small {
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
   }
 }
 .glass .cd-more {
   padding: 26px 22px;
   overflow: hidden auto;
+}
+/* Somebody waits for an answer, and has five minutes: that comes first. */
+.ph .cdp > .cd-more:has(.cd-asks) {
+  order: -1;
 }
 .ph .cd-more {
   display: flex;

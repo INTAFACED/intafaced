@@ -176,10 +176,15 @@ it('has arrived only once our service says that it is final', async () => {
   for (const _ of [1, 2]) {
     s.comes('arrived');
     await tab.look();
-    expect(w.row().move).toMatchObject({ state: 'moving', endedAt: null, inBlock: true, now: { words: 'In a block, not final yet.' } });
+    expect(w.row().move).toMatchObject({
+      state: 'moving',
+      endedAt: null,
+      inBlock: true,
+      now: { words: 'It is there. For a few more minutes the network could still undo it.' },
+    });
     Object.assign(s.only(), { state: 'sending', tx: null });
     await tab.look();
-    expect(w.row().move?.now.words, 'its block was taken back').not.toMatch(/block|arrived/);
+    expect(w.row().move?.now.words, 'its block was taken back').not.toMatch(/there|arrived/);
   }
   // Or once the network itself says so, as for one that the wallet hands in.
   s.comes('arrived');

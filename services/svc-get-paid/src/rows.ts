@@ -86,7 +86,10 @@ export interface PaymentRow {
   readonly wallet_card?: boolean;
   /** Which one of the cards beside the everyday one. Null: that one, or none. */
   readonly card: Hex | null;
-  /** Whose dollars it was, where whoever signed only holds the card. What goes back goes there. Null: to `from_wallet`. */
+  /**
+   * Whose dollars it was, where whoever signed only holds the card. What goes back goes there. Once it is paid the network says it, and not
+   * what was reserved: any card of theirs fits the same number. Null: to `from_wallet`.
+   */
   readonly back_to: Address | null;
   /** Of a card: the number that whoever keeps the cards gave it. */
   readonly ref: string | null;

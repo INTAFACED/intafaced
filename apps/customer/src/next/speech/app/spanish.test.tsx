@@ -53,7 +53,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bliquidat/i, /\bliquid/i],
     ],
     time =
-      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort word\b|^You’re\s+short for the bills\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|^Money outside trading is\s+short for your bills\b|\bis still short \(|\bbill falls short\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
     book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
@@ -135,6 +135,43 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
 it('a price is never said as a time', () => {
   const at = saidBy({ 'Read at {clock}': 'Leído a las {clock}', 'Read at {price}': 'Leído a {price}' });
   expect(['Read at 14:05', 'Read at 47,037', 'Read at 1×'].map(at)).toEqual(['Leído a las 14:05', 'Leído a 47,037', 'Leído a 1×']);
+});
+// Catches: money that "reaches your wallet on Base" said as if Base were a day.
+it('a network is never said as a day', () => {
+  const on = saidBy({ 'It comes on {day}': 'Llega el {day}', 'It comes on {name}': 'Llega en {name}', Friday: 'viernes' });
+  expect(['It comes on 3 Jan', 'It comes on Friday', 'It comes on Base Sepolia'].map(on)).toEqual([
+    'Llega el 3 ene',
+    'Llega el viernes',
+    'Llega en Base Sepolia',
+  ]);
+});
+// Catches: "Llegan Sacar 100 USDC de trading. 99 USDC", one sentence said in the middle of the other, and "El stop loss el BTC cubre 0.4 de 1".
+it('what is filled in never reaches into the sentence or the label beside it', () => {
+  const near = saidBy({
+    '{many} arrives.': 'Llegan {many}.',
+    'Take {many} out.': 'Sacar {many}.',
+    '{many} fee': 'comisión de {many}',
+    'It fell on {day}': 'Cayó el {day}',
+    'Lost {cash} since {clock}.': 'Perdiste {cash} desde las {clock}.',
+    'BTC covers {a} of {b}.': 'BTC cubre {a} de {b}.',
+    'Not sent: {many}': 'Sin enviar: {many}',
+    'Pay {name}': 'Pagar a {name}',
+  });
+  expect(
+    [
+      'Take 100 USDC out. 99 USDC arrives.',
+      'Not sent: 99 USDC · 1 USDC fee',
+      'Lost $4 since 08:00.',
+      'Pay the former @ana, and nothing else',
+      'It fell on BTC covers 0.4 of 1. 50% lower',
+    ].map(near),
+  ).toEqual([
+    'Sacar 100 USDC. Llegan 99 USDC.',
+    'Sin enviar: 99 USDC · comisión de 1 USDC',
+    'Perdiste $4 desde las 08:00.',
+    'Pay the former @ana, and nothing else',
+    'It fell on BTC covers 0.4 of 1. 50% lower',
+  ]);
 });
 it('a day keeps its figures', () => {
   expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([

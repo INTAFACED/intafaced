@@ -647,6 +647,15 @@ export default {
   'Wallet balance unavailable. We’ll keep checking.': 'Saldo de la billetera no disponible. Seguiremos comprobando.',
   '{amount} of it is earning in savings.': '{amount} de ahí rinden en ahorros.',
   'From your wallet.': 'Desde tu billetera.',
+  'From savings': 'De tus ahorros',
+  'If it isn’t paid, all of it comes back to your wallet, not to savings.': 'Si no se paga, todo vuelve a tu billetera, no a tus ahorros.',
+  '{cash} of it came from savings.': '{cash} salieron de tus ahorros.',
+  'What can come out of your savings has changed. Nothing was sent. Look at it again.':
+    'Ha cambiado lo que puede salir de tus ahorros. No se envió nada. Vuelve a revisarlo.',
+  'What came back takes something else out of your savings. Nothing was signed.':
+    'La respuesta saca otra cantidad de tus ahorros. No se firmó nada.',
+  'What has to be signed takes something else out of your savings than you read. Nothing was signed.':
+    'Lo que hay que firmar saca de tus ahorros algo distinto de lo que leíste. No se firmó nada.',
   '{amount} more is in Spending.': 'Hay {amount} más en Spending.',
   'Name, address or link': 'Nombre, dirección o enlace',
   'Close camera': 'Cerrar cámara',
@@ -737,6 +746,10 @@ export default {
   'With {brief}, {cash} stays in Spending after this bill.': 'Con {brief}, quedan {cash} en Spending después de esta factura.',
   'With {brief}, {cash} leaves Trading and {cash2} stays in Spending after this bill.':
     'Con {brief}, salen {cash} de Trading y quedan {cash2} en Spending después de esta factura.',
+  'With {brief}, {cash} stays in your wallet after this bill.': 'Con {brief}, quedan {cash} en tu billetera después de esta factura.',
+  'With {brief}, {cash} leaves Trading and {cash2} stays in your wallet after this bill.':
+    'Con {brief}, salen {cash} de Trading y quedan {cash2} en tu billetera después de esta factura.',
+  'Bring {brief} to your wallet': 'Trae {brief} a tu billetera',
   'This shop can’t be checked right now. Nothing was paid.': 'Ahora no se puede comprobar esta tienda. No se pagó nada.',
   'The code says {name}. Only simulated shops can be paid so far. Nothing left your account.':
     'El código dice {name}. Por ahora solo se puede pagar a tiendas simuladas. No salió nada de tu cuenta.',
@@ -999,6 +1012,10 @@ export default {
   'Your {a} is ready': 'Tus {a} están listos',
   'From your net wins, after the {booked} fee.': 'De tus ganancias netas, después de la comisión de {booked}.',
   'It can’t leave trading right now. It waits here until it can.': 'Ahora no puede salir de Trading. Espera aquí hasta que pueda.',
+  'No new wins to pay out this week yet.': 'Esta semana aún no hay nuevas ganancias que pagar.',
+  'Pay yourself {a} for this week now': 'Págate {a} por esta semana ahora',
+  'Ready. Move it at the top of Money.': 'Listo. Muévelo en la parte de arriba de Dinero.',
+  'Nothing was prepared. Check your Friday, then try again.': 'No se preparó nada. Revisa tu viernes e inténtalo de nuevo.',
   'Move {a} to wallet': 'Mover {a} a la billetera',
   'loss under one cent': 'pérdida de menos de un centavo',
   'under one cent': 'menos de un centavo',

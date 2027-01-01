@@ -1,6 +1,7 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
 import { bankAmount } from '../../base/bank-amount.ts';
 import { carried } from '../../base/carried.ts';
+import { MAY_BE_UNDONE, thereSays } from '../../get-paid/words.ts';
 import { cmp, isZero } from '../../base/dec.ts';
 import { A_LINK, YOUR_LINK } from '../../base/pay-link-names.ts';
 import type { Dec } from '../../plug.ts';
@@ -110,7 +111,17 @@ export function moveAmounts(m: Move): MoveAmount[] {
   }
   if (m.from.where !== 'outside')
     facts.push([hasLeft(m) ? 'Left' : 'Leaves', wholeIn(m.asset, m.left ?? m.amount) + most(m)], ['Fee', feeOf(m)]);
-  const name = m.state === 'arrived' ? 'Arrived' : m.state === 'not credited' ? 'Credited' : 'Arrives';
+  const isThere = m.state === 'arrived' || m.inBlock === true,
+    // What a bank delivers out of Spending is in no block, and the bank says when it arrived.
+    byBank = m.from.where === 'spending' && m.to.where === 'outside',
+    name =
+      m.kind === 'send' && isThere && !byBank
+        ? thereSays(m.state === 'arrived' && !m.inBlock)
+        : isThere
+          ? 'Arrived'
+          : m.state === 'not credited'
+            ? 'Credited'
+            : 'Arrives';
   facts.push([name, deliveryOf(m, wholeIn), true]);
   return facts;
 }
@@ -154,10 +165,16 @@ export function outcomeOf(m: Move): Outcome {
       if (got === null)
         return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${left} to ${to}` };
       return {
-        lead: paid ? `${big(to)} should receive` : `Should arrive ${there}`,
+        lead: m.inBlock
+          ? paid
+            ? `${big(to)} received`
+            : `Arrived ${there}`
+          : paid
+            ? `${big(to)} should receive`
+            : `Should arrive ${there}`,
         figure: got,
         under: hasLeft(m) ? gone : goes,
-        line: `${got} to ${to}`,
+        line: m.inBlock && paid ? `${big(to)} received ${got}` : `${got} to ${to}`,
       };
     case 'asking':
       return { lead: 'Unconfirmed', figure: sum, under: `If it went through: ${should}`, line: `${sum} to ${to}, no answer yet` };
@@ -198,7 +215,7 @@ export function dueWords(m: Move, now = Date.now()): string {
   if (m.state === 'asking') return 'Unconfirmed. Don’t send it again';
   if (!hasLeft(m)) return plain(m.now.words);
   if (m.unread) return 'Checking arrival…';
-  if (m.inBlock) return 'In a block, not final yet';
+  if (m.inBlock) return `${thereSays(false)}. ${MAY_BE_UNDONE}`;
   if (m.expected === null) return 'Arrival time unknown';
   const same = new Date(m.expected).toDateString() === new Date(now).toDateString();
   return m.expected <= now ? 'Should be there any moment' : `Should arrive ${same ? 'at' : `on ${day(m.expected)},`} ${hour(m.expected)}`;

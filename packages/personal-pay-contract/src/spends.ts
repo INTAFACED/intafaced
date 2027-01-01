@@ -57,6 +57,8 @@ export const spendSchema = z.object({
   moved: z.array(z.object({ hash: z.string(), way: z.enum(['out', 'back']) })).optional(),
   /** Paid with a card that somebody shared with them, by that one's name: none of it left their own wallet. Left out: it did. */
   sharedBy: z.string().optional(),
+  /** That person was asked for this one, because the card doesn't pay it by itself. */
+  asked: z.literal(true).optional(),
   createdAt: instantSchema,
 });
 export type Spend = z.infer<typeof spendSchema>;

@@ -15,7 +15,7 @@ import {
 } from '@intafaced/personal-pay-vault';
 import { getAddress, parseUnits, type Address, type Hex } from 'viem';
 import type { WalletCardView } from '../../../plug/rooms/card.ts';
-import type { TillChoice } from '../../../plug/rooms/till.ts';
+import type { OwnerSays, TillChoice } from '../../../plug/rooms/till.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import { checkCards, readCards } from './more.ts';
 import { byOwner, cardSignature, checkCard, readWalletCard, type CardDeps } from './wallet.ts';
@@ -239,15 +239,18 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
   return result.done;
 }
 
-/** Asked while they wait. Only a yes of its owner moves anything, and whatever can't be read is no answer. */
-export async function heardOwner(deps: CheckoutDeps, page: Page): Promise<'waits' | 'taken' | 'declined'> {
+/** Asked while they wait. Only a yes of its owner moves anything, and whatever can't be read throws: it is no answer. */
+export async function heardOwner(deps: CheckoutDeps, page: Page, payment?: string): Promise<OwnerSays> {
   const check = byOwner(deps);
-  const id = asking.get(askOf(deps, page));
-  if (id === undefined) return 'waits';
+  const id = payment ?? asking.get(askOf(deps, page));
+  if (id === undefined) return { is: 'none' };
   const answer = await deps.api().scopedRest('people-pay', SPEND_READ.path.replace(':id', id), SPEND_READ.output, { method: 'GET' });
   check();
-  if (!answer.ok || (answer.data.state === 'to_sign' && !answer.data.no)) return 'waits';
+  if (!answer.ok) throw new Error('What its owner said can’t be read right now.');
+  const { state, no, sharedBy: by, asked } = answer.data;
+  if (by === undefined || !asked) return { is: 'none' };
+  if (state === 'to_sign' && !no) return { is: 'waits', by };
   asking.delete(askOf(deps, page));
   deps.again(`next-get-paid:${deps.userId.read()}:morning`, `next-get-paid::page:${page.code}`, 'card');
-  return answer.data.no || answer.data.state === 'missed' || answer.data.state === 'returned' ? 'declined' : 'taken';
+  return no || state === 'missed' || state === 'returned' ? { is: 'declined', by } : { is: 'none' };
 }

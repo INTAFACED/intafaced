@@ -263,33 +263,47 @@ interface Lot {
   readonly bare: Scaled;
   readonly size: Scaled;
 }
+/** What a sale made before any fee, and what buying the coins that were sold had cost in fees. */
+export interface Sold {
+  readonly made: Scaled;
+  readonly buying: Scaled;
+}
 /**
  * What every sale of a coin for dollars made, by the id of its move: what came back less what those coins had cost on average, both without their
  * fees, because a fee is counted on the day it was paid. Null: some of these coins didn't come from a purchase here, so nobody knows their cost.
  * What the sales take away together is to the last digit what the purchases brought in, so together with the fees they come to the dollars that moved.
+ * `buying` is their share of the fees of those purchases. The rest of them belongs to the coins that are still there, whose gain has it inside.
  */
-export function soldOf(moved: readonly Moved[]): ReadonlyMap<string, Scaled | null> {
-  const made = new Map<string, Scaled | null>();
+export function soldOf(moved: readonly Moved[]): ReadonlyMap<string, Sold | null> {
+  const made = new Map<string, Sold | null>();
   for (const steps of everyStep(moved).values()) {
     /** How many are there, and what they cost without fees. Null: not known. */
     let held: Scaled = ZERO;
     let cost: Scaled | null = ZERO;
+    /** What buying them took in fees. It means something only while `cost` is known. */
+    let fees: Scaled = ZERO;
     /** More went than ever came: the lists begin after the first of them, so nobody can say either when none is left. */
     let lost = false;
     for (const step of steps) {
       if (step.many > ZERO) {
         held = add(held, step.many);
-        cost = cost === null || step.paid === null ? null : add(cost, sub(step.bare, step.fee));
+        const bare = sub(step.bare, step.fee);
+        cost = cost === null || step.paid === null ? null : add(cost, bare);
+        if (step.paid !== null) fees = add(fees, sub(step.paid, bare));
         continue;
       }
       const left = add(held, step.many);
       if (left < -ROUNDED) lost = true;
       const last = left <= ROUNDED;
       // a part takes its share along, rounded up so that no gain is told larger than it is, and the last ones take all that is left
-      const share: Scaled | null = lost || cost === null ? null : last ? cost : (cost * -step.many + held - 1n) / held;
-      if (step.traded) made.set(step.id, share === null || step.paid === null ? null : sub(sub(step.fee, step.bare), share));
+      const shareOf = (all: Scaled): Scaled => (last ? all : (all * -step.many + held - 1n) / held);
+      const share = lost || cost === null ? null : shareOf(cost);
+      const buying = share === null ? ZERO : shareOf(fees);
+      if (step.traded)
+        made.set(step.id, share === null || step.paid === null ? null : { made: sub(sub(step.fee, step.bare), share), buying });
       // what is bought once they are gone has nothing to do with those
       [held, cost] = last && !lost ? [ZERO, ZERO] : [left, share === null || cost === null ? null : sub(cost, share)];
+      fees = last && !lost ? ZERO : sub(fees, buying);
     }
   }
   return made;

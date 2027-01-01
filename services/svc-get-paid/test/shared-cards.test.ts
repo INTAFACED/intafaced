@@ -18,6 +18,7 @@ import {
   purposeOf,
   setCardCall,
   sharedPayCall,
+  spendCall,
   spendId,
   spendTypedData,
   walletCardDeployment,
@@ -176,4 +177,42 @@ it('a sale paid with a shared card goes back to the card’s owner, and never to
     { good: (all) => all.receipts?.[0]?.refunded === '500' },
   );
   expect(receipts.receipts).toMatchObject([{ amount: '500', refunded: '500' }]);
+});
+
+it('reserved with one card and paid with another: what goes back follows the card that really paid', async () => {
+  const [seller, owner, holder] = [await w.person('till', 5), await w.person('lender', 100), await w.person('both', 50)];
+  const lent = await shared(owner, holder, 20_000_000n);
+  const own = await shared(holder, holder, 20_000_000n);
+  for (const [reserved, used, payer] of [
+    [own, lent, owner],
+    [lent, own, holder],
+  ] as const) {
+    const { code } = await w.offer(seller, { kind: 'sale', title: 'Lamp', amount: '10' });
+    const body = { amount: '10', partner: seller.wallet.address, version: '1', card: reserved };
+    const held = await w.ok(holder, call.WALLET_CARD_BUY, { params: { code }, body });
+    const r = asked.get(held.id);
+    if (!r) throw new Error('never offered');
+    const terms = termsOf(r);
+    const before = BigInt(Date.parse(r.signBefore ?? '') / 1000);
+    const paymentId = spendId({ chainId: at().chainId, pay }, terms);
+    const payment = { cardId: used, paymentId, to: terms.partner, amount: terms.amount, deadline: before };
+    const signed = {
+      validBefore: before,
+      signature: await signWith(holder.wallet, spendTypedData(w.app.network.domain, pay, { terms, validBefore: before })),
+      proof: heldCardProof(payment, await signWith(holder.wallet, heldCardPaymentTypedData(at(), payment))),
+    };
+    await (used === lent ? w.chain.stranger(guard, sharedPayCall(terms, signed)) : w.chain.stranger(pay, spendCall(terms, signed)));
+    await w.finish();
+    const sale = await until('the till to see it', () => w.ok(seller, call.SALE_READ, { params: { code } }), {
+      good: (s) => s.came.some((c) => c.final),
+    });
+    const [came] = sale.came;
+    expect(came?.wallet).toBe(payer.wallet.address.toLowerCase());
+    const back = randomUUID();
+    const made = await w.ok(seller, call.BACKS_CREATE, { params: { id: came?.id ?? '' }, body: { id: back, amount: '10', left: '10' } });
+    await w.ok(seller, call.BACK_SIGN, { params: { id: back }, body: await w.signed(seller.wallet, made.toSign) });
+    await until('the refund to arrive', () => w.balance(seller), { good: (now) => now === 5_000_000n });
+    await w.finish();
+    expect([await w.balance(owner), await w.balance(holder)]).toEqual([100_000_000n, 50_000_000n]);
+  }
 });

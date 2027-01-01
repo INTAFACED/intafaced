@@ -13,7 +13,7 @@ export default {
   'Sign in to check your account.': 'Inicia sesión para revisar tu cuenta.',
   'Your current risk can’t be confirmed.': 'Tu riesgo actual no se puede confirmar.',
   'Add a bill reminder': 'Añadir un recordatorio de factura',
-  'In Money, under Safe money': 'En Dinero, en Dinero seguro',
+  'In Money, under Safe money': 'En Dinero, en Dinero a salvo',
   'A stop for every open trade': 'Un stop para cada operación abierta',
   'Read from what you pasted. Check it.': 'Leído de lo que pegaste. Revísalo.',
   'There is nothing to do again yet.': 'Todavía no hay nada que repetir.',
@@ -353,7 +353,7 @@ export default {
   'Your copy is worth {v}': 'Tu copia vale {v}',
   'Moving {move} out leaves less money behind your trades, but every stop still holds':
     'Sacar {move} deja menos dinero detrás de tus operaciones, pero cada stop sigue aguantando',
-  'Show safe money': 'Mostrar dinero seguro',
+  'Show safe money': 'Mostrar dinero a salvo',
   'Needs attention': 'Requiere atención',
   'your {kindOf} holds {coin}, and nothing protects it': 'tu {kindOf} tiene {coin}, y nada lo protege',
   'You have no open trades': 'No tienes operaciones abiertas',
@@ -388,7 +388,7 @@ export default {
   'Your trading account is worth {v}': 'Tu cuenta de trading vale {v}',
   'You can withdraw {v} now': 'Ahora puedes retirar {v}',
   'I need your bills and the money set aside outside trading to check that':
-    'Para comprobar eso necesito tus facturas y el dinero apartado fuera de trading',
+    'Para comprobar eso necesito tus facturas y el dinero a salvo fuera de trading',
   'You’re {cents} short for the bills you entered': 'Te faltan {cents} para las facturas que anotaste',
   'Money outside trading covers the bills you entered through {date}':
     'El dinero fuera de trading cubre las facturas que anotaste hasta el {date}',

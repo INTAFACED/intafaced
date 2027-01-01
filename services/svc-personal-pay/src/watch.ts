@@ -24,6 +24,7 @@ import {
   fromWallet,
   isFixed,
   payerOfSpend,
+  refundsReadLock,
   spendRefundOf,
   spendTermsOf,
   togetherStep,
@@ -339,7 +340,7 @@ export class Watch {
       const toBlock = done < finalBlock - PAGE ? done + PAGE : finalBlock;
       const made = toBlock > done ? await network.refundsIn({ fromBlock: done + 1n, toBlock }) : [];
       const isOurTurn = await sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(hashtextextended('personal-pay:refunds-read', 0))`;
+        await refundsReadLock(tx);
         // Another one of us can have been here meanwhile.
         if ((await upTo(tx)) !== was) return false;
         for (const { id, back, before, trace } of made) {

@@ -269,7 +269,9 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
     [walk, setWalk] = useState<{ text: string; at: number } | null>(null),
     walked = walks && walk?.text === s.text && walk.at < walks ? walk.at : null;
   const { text } = s,
-    near = useCallback(() => c.near(text), [c, text]);
+    near = useCallback(() => c.near(text), [c, text]),
+    /** Only pages of the manual fit: what the desk can answer itself stands above them. */
+    pages = s.rows.length > 0 && s.rows.every((r) => r.id.startsWith('place:manual-'));
   let i = -1;
   return (
     <>
@@ -398,6 +400,11 @@ function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: b
               c.run(match);
             }}
           />
+        )}
+        {pages && !s.loading && (
+          <Near.Provider value={null}>
+            <Answer text={s.text} clear={() => c.type('')} />
+          </Near.Provider>
         )}
         {alone ? (
           <div className="inkAnswer" id={box.row(alone, 0).id} role="option" aria-selected="true" aria-live="polite">

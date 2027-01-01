@@ -22,10 +22,15 @@ import {
   heldCardProof,
   heldCardTypedData,
   leaveTypedData,
+  purposeOf,
+  sharedPayCall,
+  spendId,
+  spendTypedData,
   walletCardId,
 } from '@intafaced/personal-pay-vault';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { leavesDoor, toInstant } from '@intafaced/money-contract';
 import { maxUint256, type Hex } from 'viem';
 import type { Money } from './support/money.js';
 import { signWith, until, usd, World, type Human } from './support/world.js';
@@ -37,7 +42,7 @@ let shop: SpendDoor;
 const partner = privateKeyToAccount(generatePrivateKey());
 beforeAll(async () => {
   w = await World.create();
-  money = await w.withMoney();
+  money = await w.withMoney({ MONEY_DAY_MOST: '1000' });
   await w.start();
   await until('the contracts to be there', () => w.app.moreCards && w.app.spends, { good: (is) => is });
   shop = spendDoor({ url: w.url, service: 'svc-get-paid', secret: money.secret });
@@ -248,6 +253,14 @@ it('a no, no answer and a late yes pay nothing, and a frozen owner stops the car
   const much = await asks('400');
   expect(await w.no(bo, CARD_ASK_ANSWER, await yes(bo, much))).toBe('409 personal_pay.not_enough');
 
+  // Asked, then frozen by its holder and opened again: whoever got in may have asked, so that question is over.
+  const before = await asks('60');
+  w.frozen.add(rae.id);
+  w.frozen.delete(rae.id);
+  w.thawed.set(rae.id, new Date());
+  expect(await w.no(bo, CARD_ASK_ANSWER, await yes(bo, before))).toBe('409 personal_pay.over');
+  w.thawed.delete(rae.id);
+
   const small = offer(rae, id, '5');
   await shop.offer(small);
   const pressed = await press(rae, small);
@@ -295,4 +308,74 @@ it('one press ends every shared card, also in a frozen account, and the leave in
   const again = await card(cy, rex, '3');
   await pay(rex, again, '3');
   expect(await w.balance(cy)).toBe(usd(96));
+});
+
+it('the owner’s own limit of the day counts all that a shared card can take, for as long as it lives', async () => {
+  const [di, ray] = [await w.person('di', { dollars: 3000 }), await w.person('ray')];
+  const gate = leavesDoor({ url: money.url, secret: money.secret });
+  const { at: coin, pay: payOnce, moreCards } = w.app.network;
+  // As whoever keeps the wallets asks before one signs.
+  const maySign = async (nonce: string, to: string, amount: string) => {
+    const asked = {
+      ...{ from: 'signature' as const, coin: { chainId: coin.chainId, token: coin.token.toLowerCase() }, nonce, amount, validFrom: null },
+      ...{ wallet: di.wallet.address.toLowerCase(), to: to.toLowerCase(), diesAt: toInstant(BigInt((await list(di)).time) + 240n) },
+    };
+    return (await gate.ask({ userId: di.id, send: asked })).no;
+  };
+  const left = (is: string) =>
+    until('so much to be left of the day', () => money.people.purse({ userId: di.id, wallet: di.wallet.address.toLowerCase() }), {
+      good: (p) => p.day.left === is,
+    });
+  const finish = async () => {
+    await w.chain.finish();
+    await w.rounds(3);
+  };
+  const body = await shared(di, ray, '600');
+  expect(await maySign(body.slot, moreCards, '600')).toBe(null);
+  await w.ok(di, HELD_CARD_SHARE, { body });
+  const id = walletCardId(di.wallet.address, body.slot);
+  await ready(di, id);
+  await left('400');
+  // What was signed is long over, and the card lives on. A second one of that size doesn't fit beside it, tomorrow either.
+  await w.wait(86_400n);
+  await finish();
+  await left('400');
+  expect(await maySign(`0x${randomBytes(32).toString('hex')}`, moreCards, '600')).toBe('over_day');
+
+  // What it pays by itself is a part of its limit, and what its owner said yes to comes on top.
+  await pay(ray, id, '100');
+  await left('400');
+  const dear = offer(ray, id, '300');
+  await shop.offer(dear);
+  await w.ok(ray, SPEND_SIGN, await press(ray, dear, true));
+  expect(await maySign(hexOf((await shop.seen({ id: dear.id })).payment ?? ''), payOnce, '300')).toBe(null);
+  await w.ok(di, CARD_ASK_ANSWER, await yes(di, dear));
+  await paid(dear);
+  await finish();
+  await left('100');
+
+  // Handed straight to the network, past all of us.
+  const before = BigInt((await list(ray)).time) + 250n;
+  const terms = {
+    ...{ payer: ray.wallet.address, partner: partner.address, guard: moreCards, amount: usd(50), ours: 0n },
+    ...{ purpose: purposeOf(randomUUID(), '{}'), until: 0n },
+  };
+  const pays = {
+    ...{ cardId: id, paymentId: spendId({ chainId: coin.chainId, pay: payOnce }, terms), to: partner.address },
+    ...{ amount: usd(50), deadline: before },
+  };
+  const call = sharedPayCall(terms, {
+    validBefore: before,
+    signature: await signWith(ray.wallet, spendTypedData(w.app.network.domain, payOnce, { terms, validBefore: before })),
+    proof: heldCardProof(pays, await signWith(ray.wallet, heldCardPaymentTypedData(at(), pays))),
+  });
+  await w.chain.stranger(moreCards, call);
+  await finish();
+  await left('100');
+  // Once it is over only what really went counts: 100 and 50 by itself, and 300 with a yes.
+  await w.ok(di, HELD_CARD_END, { at: { id }, body: {} });
+  await until('the card to be over', () => list(di), { good: ({ cards }) => cards.every((c) => c.state === 'ended') });
+  await finish();
+  await left('550');
+  expect(await w.balance(di)).toBe(usd(2550));
 });
