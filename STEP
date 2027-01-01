@@ -1,2 +1,3 @@
-const ph = await open('phone'); const p=ph.page; await ph.snap('p-payday');
-const s=await p.locator('body').innerText(); print((s.match(/Pay yourself[^]{0,500}/)||['?'])[0].replace(/\n+/g,' / '));
+const ph = await open('phone'); const p=ph.page; await p.keyboard.press('Escape'); await p.waitForTimeout(1500); await ph.go('/money'); await p.waitForTimeout(3000);
+await p.getByText('What your wins can pay for').first().scrollIntoViewIfNeeded(); await p.getByText('What your wins can pay for').first().click(); await p.waitForTimeout(6000); await ph.snap('p-payday');
+const s=await p.locator('body').innerText(); print(p.url().replace(/0x[0-9a-fA-F]{40}/g,'[a]'), (s.match(/Comes in[^]{0,420}/)||['?'])[0].replace(/\n+/g,' / '));
