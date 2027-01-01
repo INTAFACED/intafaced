@@ -1,5 +1,5 @@
-await page.keyboard.press('Enter');
-await page.waitForTimeout(3000);
-await t.snap('22-stop-entry-review');
+await page.getByRole('button',{name:'Allow stops'}).click();
+await page.waitForTimeout(6000);
+await t.snap('23-stop-entry-allowed');
 const d=await page.getByRole('dialog').last().innerText().catch(()=> '');
 return d.slice(0,1800);
