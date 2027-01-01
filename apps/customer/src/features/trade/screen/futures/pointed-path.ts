@@ -194,10 +194,10 @@ function walked(
   const closing = position.side === 'long' ? 'sell' : 'buy';
   const stillOpen = walk.open !== 0n && walk.open > 0n === (position.side === 'long') ? size(walk.open) : ZERO;
   const takes = closes === null ? ZERO : closes < stillOpen ? closes : stillOpen;
-  if (takes > ZERO) walk.fill(closing, takes, price, rates.closeFeeBps);
+  const last = rates.staysFeeBps ?? rates.closeFeeBps;
+  if (takes > ZERO) walk.fill(closing, takes, price, last);
   const left = walk.open === 0n ? null : { side: walk.open > 0n ? ('long' as const) : ('short' as const), size: str(size(walk.open)) };
-  if (closes !== null && closes >= whole && left)
-    walk.fill(left.side === 'long' ? 'sell' : 'buy', size(walk.open), price, rates.closeFeeBps);
+  if (closes !== null && closes >= whole && left) walk.fill(left.side === 'long' ? 'sell' : 'buy', size(walk.open), price, last);
   const closed = walk.closed < whole ? walk.closed : whole;
   const net = basis?.ok && closes !== null && !guessed ? walk.net : null;
   return { net, closes: closes === null ? null : str(closed), met, left, open: str(stillOpen), exited: str(exited) };

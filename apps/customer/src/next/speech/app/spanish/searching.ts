@@ -713,8 +713,16 @@ export default {
   'Read from the orders that wait at the exchange now.': 'Leído de las órdenes que esperan ahora en el exchange.',
   'From the prices of now and before fees, assuming each order fills at its price.':
     'Con los precios de ahora y antes de comisiones, suponiendo que cada orden se ejecuta a su precio.',
+  'From the prices of now and with fees on fills, assuming each order fills at its price.':
+    'Con los precios de ahora y con comisiones de lo ejecutado, suponiendo que cada orden se ejecuta a su precio.',
+  'From the prices of now and before some fees, assuming each order fills at its price.':
+    'Con los precios de ahora y antes de algunas comisiones, suponiendo que cada orden se ejecuta a su precio.',
   'From the prices of now and before fees, assuming each order fills at its price. Coins without a price now aren’t counted.':
     'Con los precios de ahora y antes de comisiones, suponiendo que cada orden se ejecuta a su precio. Las monedas sin precio ahora no se cuentan.',
+  'From the prices of now and with fees on fills, assuming each order fills at its price. Coins without a price now aren’t counted.':
+    'Con los precios de ahora y con comisiones de lo ejecutado, suponiendo que cada orden se ejecuta a su precio. Las monedas sin precio ahora no se cuentan.',
+  'From the prices of now and before some fees, assuming each order fills at its price. Coins without a price now aren’t counted.':
+    'Con los precios de ahora y antes de algunas comisiones, suponiendo que cada orden se ejecuta a su precio. Las monedas sin precio ahora no se cuentan.',
   'With its fees and funding.': 'Con sus comisiones y funding.',
   'Everything you paid in fees since Monday, the same as in Activity.':
     'Todo lo que pagaste en comisiones desde el lunes, igual que en Actividad.',

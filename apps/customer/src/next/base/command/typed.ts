@@ -8,7 +8,7 @@ import { dayOf, spanWords } from '../day.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { wholeOf } from '../aside.ts';
-import { atThat, ifClosed } from '../at-price.ts';
+import { atThat, ifClosed, netThere } from '../at-price.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { entry, ifMoved, type Coin } from '../if-moved.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
@@ -470,12 +470,12 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       (p) =>
         `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${metNoun(p.ends!)}`}`,
     ),
-    ...(w.opened ?? []).map(({ market, met, profit }) => {
+    ...(w.opened ?? []).map(({ market, met, profit, ...one }) => {
       const m = names.by.get(market),
         name = m?.base ?? market;
       return profit === null
         ? `the order that waits in ${name} isn’t counted`
-        : `${name} ${met.map((x) => `${metNoun(x.what)} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
+        : `${name} ${met.map((x) => `${metNoun(x.what)} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(netThere({ ...one, profit }), true)}`;
     }),
     ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${metNoun(what)}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),

@@ -1131,6 +1131,10 @@ export default {
   'Edit {name} exits. {title}': 'Editar salidas de {name}. {title}',
   'From now, before fees. Your coins in trading and the orders that fill on the way are counted.':
     'Desde ahora, sin comisiones. Se cuentan tus monedas en trading y las órdenes que se ejecutan en el camino.',
+  'From now, with fees on fills. Your coins in trading and the orders that fill on the way are counted.':
+    'Desde ahora, con comisiones de lo ejecutado. Se cuentan tus monedas en trading y las órdenes que se ejecutan en el camino.',
+  'From now, before some fees. Your coins in trading and the orders that fill on the way are counted.':
+    'Desde ahora, antes de algunas comisiones. Se cuentan tus monedas en trading y las órdenes que se ejecutan en el camino.',
   'Waiting for the newest figures': 'Esperando las cifras más recientes',
   '{uncounted} waiting order not counted': '{uncounted} orden en espera sin contar',
   '{uncounted} waiting orders not counted': '{uncounted} órdenes en espera sin contar',

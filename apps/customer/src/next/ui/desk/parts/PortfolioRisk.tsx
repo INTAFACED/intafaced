@@ -1,4 +1,5 @@
 /** Everything that is open, by what can go wrong with it: how far each trade is from being closed by force, whether its stop holds, and what that costs. */
+import { feesOf, feesSay } from '../../../base/at-price.ts';
 import { hundredths } from '../../../base/cents.ts';
 import { memo, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { shareCovered, several } from '../../../base/cover';
@@ -575,7 +576,9 @@ function IfAll({
   );
   return (
     <div className="riskAll">
-      <span title="From now, before fees. Your coins in trading and the orders that fill on the way are counted.">
+      <span
+        title={`From now, ${feesSay(feesOf((all ?? []).map((one) => one.fees)))}. Your coins in trading and the orders that fill on the way are counted.`}
+      >
         If every price moves
       </span>
       {all ? all.map((one) => <Then key={one.move} {...one} />) : <span className="muted">Waiting for the newest figures</span>}

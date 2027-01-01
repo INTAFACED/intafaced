@@ -127,6 +127,8 @@ export interface If {
   /** The coins of which something is sold or bought on the way. */ own: readonly CoinThere[];
   /** Of what their ideas hold: closed at its stop on the way. */ stopped: readonly IdeaStopped[];
   /** It can't be ruled out that some of them are closed by force. */ unsure: boolean;
+  /** Only where something fills on the way: whether its fees are counted (`feesSay`). */
+  fees?: WhatIf['fees'];
   /** Where some are: all of it when the exchange keeps what was left behind them too. Null: not known. */ worst?: number | null;
 }
 /**
@@ -224,6 +226,7 @@ function ifAt(move: number, x: ReturnType<typeof projectAll>): If {
     own: x.own,
     stopped: x.stopped,
     unsure: x.unsure,
+    ...(x.fees === undefined ? {} : { fees: x.fees }),
     ...(x.worst === undefined ? {} : { worst: x.worst === null ? null : toPixel(x.worst) }),
   };
 }

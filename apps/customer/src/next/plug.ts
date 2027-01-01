@@ -543,8 +543,8 @@ export interface Owned {
   cost: Dec | null;
   /** `result` is what selling there makes or loses against what it cost. */
   stop: Exit | null;
-  /** Every stop that stands, each with what it sells: `stop` is the one the price meets first. */
-  guards?: readonly { price: Dec; size: Dec }[];
+  /** Every stop that stands, each with what it sells and the fee of that sale: `stop` is the one the price meets first. Without `fee` it isn't known. */
+  guards?: readonly { price: Dec; size: Dec; fee?: Dec }[];
   target: Exit | null;
   /** `unknown`: the stops couldn't be read. Then nobody may say "no stop". */
   stopsRead: 'known' | 'old' | 'unknown';
@@ -1296,12 +1296,20 @@ export interface WhatIf {
    * that is isn't known.
    */
   worst?: Dec | null;
+  /**
+   * Only where something fills on the way. True: what each of them pays is in `change` and `equity`, as it is in the line of each stop. False: none of those
+   * fees is known, so none is counted. `some`: not every one. Whoever shows a figure says so (`feesSay`).
+   */
+  fees?: boolean | 'some';
   /** In dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
   openProfit: Dec | null;
   free: Dec | null;
   positions: readonly {
     market: MarketId;
+    /** What the price makes of it, before fees. */
     profit: Dec;
+    /** The fees of what fills on the way there, as far as they are known: in `change`, and not in `profit` (`netThere`). Absent: none is due. */
+    feesThere?: Dec;
     /** What the trade makes from its first fill when it closes there: all fees, funding and what closed before. The same sum as `ifStop`. */
     whole?: Dec;
     /** How many waiting orders fill on the way there. What they add or close is counted. Absent: none does. */
@@ -1321,6 +1329,8 @@ export interface WhatIf {
   opened?: readonly {
     market: MarketId;
     profit: Dec | null;
+    /** As above. */
+    feesThere?: Dec;
     met: readonly { what: 'buy' | 'sell' | 'stop' | 'target' | 'liquidation'; price: Dec }[];
     ends: 'stop' | 'target' | 'liquidation' | null;
   }[];

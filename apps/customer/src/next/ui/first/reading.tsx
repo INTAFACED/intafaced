@@ -4,14 +4,16 @@
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, type ComponentType, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
+import { feesSay } from '../../base/at-price.ts';
 import { usePart } from '../../base/use-live.ts';
 import { HouseIs, seenOf, useKnown, usePlug, type House } from '../columns/kit.tsx';
 import { later, Waits } from '../columns/later.tsx';
+import { useAt } from '../columns/times.tsx';
 import type { Open } from '../phone/opens.ts';
 import type { Read } from './book.tsx';
 import type { First } from './entry.ts';
 import { isOwn } from './own.ts';
-import { Scenario, useQuestion } from './scenario.tsx';
+import { Scenario, useQuestion, useScenario } from './scenario.tsx';
 // The sheet stays with the page: one that comes later would win over the page's own.
 import './before.css';
 
@@ -40,6 +42,14 @@ export const ReadingIs = createContext<
   | null
 >(null);
 export const useReading = () => useContext(ReadingIs);
+/** What stands beside the sum of the open positions, of now or at the prices that were asked about. */
+export function SumFees() {
+  const scenario = useScenario(),
+    reading = useReading(),
+    scrubbed = useAt((t) => (t.at.is === 'if' ? feesSay(t.ahead?.fees) : null)),
+    asked = scenario ? scenario.result?.answer.fees : reading?.project ? reading.answer?.fees : undefined;
+  return <span className="dim">{(scenario || reading?.project ? null : scrubbed) ?? feesSay(asked)}</span>;
+}
 /** When the account that stands here was copied, also once the reading was closed and Home is their ordinary one. Null: it is no copy, or only read. */
 export function useCopiedAt(): number | null {
   const { copy } = usePlug(),

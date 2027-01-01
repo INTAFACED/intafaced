@@ -53,6 +53,8 @@ export default {
   'Drag the stop loss': 'Arrastra el stop loss',
   'Edit take profits': 'Editar take profits',
   'Everything, before fees': 'Todo, antes de comisiones',
+  'Everything, with fees on fills': 'Todo, con comisiones de lo ejecutado',
+  'Everything, before some fees': 'Todo, antes de algunas comisiones',
   'Exponential average': 'Media exponencial',
   'Fee inside it': 'Comisión incluida',
   'Fill price': 'Precio de ejecución',

@@ -6,7 +6,7 @@ import { dayIn } from '../../base/day.ts';
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
+import { FirstHome, useCopiedAt, SumFees, useReading } from '../first/reading.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
@@ -426,7 +426,7 @@ function GlassBody({
             <Title
               more={
                 <>
-                  <span className="dim">before fees</span> <Sum />
+                  <SumFees /> <Sum />
                 </>
               }
             >

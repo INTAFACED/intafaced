@@ -16,6 +16,8 @@ import { coverOf } from '../../base/cover.ts';
 import { metNoun, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { alsoNow } from '../../base/also.ts';
 import { ideasMoved } from '../../base/ideas-moved.ts';
+import { feesSay, netThere } from '../../base/at-price.ts';
+import { cap } from '../../base/command/words.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
@@ -211,7 +213,10 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   // Keep owned coins in the balance chart and separate from the per-trade comparison.
   const held = !every && answer && cmp(answer.coins, '0') !== 0;
   const project = move !== null && move !== 0 && !!answer?.change;
-  const projected = (id: string) => (project ? answer?.ends.find((p) => p.market === id) : undefined);
+  const projected = (id: string) => {
+    const there = project ? answer?.ends.find((p) => p.market === id) : undefined;
+    return there && { ...there, profit: netThere(there) };
+  };
   const info = state?.at === 'read' ? state.found : made;
   return {
     first,
@@ -797,7 +802,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
               {cmp(row.change, '0') < 0 ? 'Loss' : cmp(row.change, '0') > 0 ? 'Gain' : 'Change'} from now{' '}
               <b className={tone(row.change)}>{cash(abs(row.change))}</b>.
             </h2>
-            <small>Before fees</small>
+            <small>{cap(feesSay(typed.result?.answer.fees))}</small>
             {!snapshot ? (
               <div className="price-profit">
                 <span>P&amp;L at that price</span>
@@ -890,7 +895,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             )}
           </h2>
           <small>
-            {asOf(late) ? `${asOf(late)} · before fees` : 'From now · before fees'}
+            {`${asOf(late) ?? 'From now'} · ${feesSay(answer?.fees)}`}
             {!every && end?.ends && end.ends !== 'liquidation'
               ? ' · ' + metNoun(end.ends, focus?.side) + ' at ' + priced(m, end.price)
               : ''}

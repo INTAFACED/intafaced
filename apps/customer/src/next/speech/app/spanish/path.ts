@@ -1290,6 +1290,8 @@ export default {
   'Drag the line': 'Arrastra la línea',
   'Liquidation could come before this {stopNoun}.': 'La liquidación podría llegar antes que este {stopNoun}.',
   'From the last price · before fees': 'Desde el último precio · antes de comisiones',
+  'From the last price · with fees on fills': 'Desde el último precio · con comisiones de lo ejecutado',
+  'From the last price · before some fees': 'Desde el último precio · antes de algunas comisiones',
   'Waiting for a valid {stopNoun} price.': 'Esperando un precio de {stopNoun} válido.',
   'Open {stopNoun} form': 'Abrir el formulario del {stopNoun}',
   'Only a look. No order is placed.': 'Solo una muestra. No se coloca ninguna orden.',
@@ -1448,6 +1450,8 @@ export default {
   'Look only': 'Solo mirar',
   'Read {hour}': 'Leída {hour}',
   'before fees': 'antes de comisiones',
+  'with fees on fills': 'con comisiones de lo ejecutado',
+  'before some fees': 'antes de algunas comisiones',
   'From now': 'Desde ahora',
   'Last reading': 'Última lectura',
   'one trade at a time': 'una operación a la vez',
@@ -1880,23 +1884,57 @@ export default {
   'P&amp;L at that price': 'P&L a ese precio',
   '{asOf} · before fees · {ends} at {priced} · {joins} waiting order fills on the way':
     '{asOf} · sin comisiones · {ends} a {priced} · {joins} orden en espera se ejecuta en el camino',
+  '{asOf} · with fees on fills · {ends} at {priced} · {joins} waiting order fills on the way':
+    '{asOf} · con comisiones de lo ejecutado · {ends} a {priced} · {joins} orden en espera se ejecuta en el camino',
+  '{asOf} · before some fees · {ends} at {priced} · {joins} waiting order fills on the way':
+    '{asOf} · antes de algunas comisiones · {ends} a {priced} · {joins} orden en espera se ejecuta en el camino',
   '{asOf} · before fees · {ends} at {priced} · {joins} waiting orders fill on the way':
     '{asOf} · sin comisiones · {ends} a {priced} · {joins} órdenes en espera se ejecutan en el camino',
+  '{asOf} · with fees on fills · {ends} at {priced} · {joins} waiting orders fill on the way':
+    '{asOf} · con comisiones de lo ejecutado · {ends} a {priced} · {joins} órdenes en espera se ejecutan en el camino',
+  '{asOf} · before some fees · {ends} at {priced} · {joins} waiting orders fill on the way':
+    '{asOf} · antes de algunas comisiones · {ends} a {priced} · {joins} órdenes en espera se ejecutan en el camino',
   '{asOf} · before fees · {joins} waiting order fills on the way':
     '{asOf} · sin comisiones · {joins} orden en espera se ejecuta en el camino',
+  '{asOf} · with fees on fills · {joins} waiting order fills on the way':
+    '{asOf} · con comisiones de lo ejecutado · {joins} orden en espera se ejecuta en el camino',
+  '{asOf} · before some fees · {joins} waiting order fills on the way':
+    '{asOf} · antes de algunas comisiones · {joins} orden en espera se ejecuta en el camino',
   '{asOf} · before fees · {joins} waiting orders fill on the way':
     '{asOf} · sin comisiones · {joins} órdenes en espera se ejecutan en el camino',
+  '{asOf} · with fees on fills · {joins} waiting orders fill on the way':
+    '{asOf} · con comisiones de lo ejecutado · {joins} órdenes en espera se ejecutan en el camino',
+  '{asOf} · before some fees · {joins} waiting orders fill on the way':
+    '{asOf} · antes de algunas comisiones · {joins} órdenes en espera se ejecutan en el camino',
   'From now · before fees · {ends} at {priced} · {joins} waiting order fills on the way':
     'Desde ahora · sin comisiones · {ends} a {priced} · {joins} orden en espera se ejecuta en el camino',
+  'From now · with fees on fills · {ends} at {priced} · {joins} waiting order fills on the way':
+    'Desde ahora · con comisiones de lo ejecutado · {ends} a {priced} · {joins} orden en espera se ejecuta en el camino',
+  'From now · before some fees · {ends} at {priced} · {joins} waiting order fills on the way':
+    'Desde ahora · antes de algunas comisiones · {ends} a {priced} · {joins} orden en espera se ejecuta en el camino',
   'From now · before fees · {ends} at {priced} · {joins} waiting orders fill on the way':
     'Desde ahora · sin comisiones · {ends} a {priced} · {joins} órdenes en espera se ejecutan en el camino',
+  'From now · with fees on fills · {ends} at {priced} · {joins} waiting orders fill on the way':
+    'Desde ahora · con comisiones de lo ejecutado · {ends} a {priced} · {joins} órdenes en espera se ejecutan en el camino',
+  'From now · before some fees · {ends} at {priced} · {joins} waiting orders fill on the way':
+    'Desde ahora · antes de algunas comisiones · {ends} a {priced} · {joins} órdenes en espera se ejecutan en el camino',
   'From now · before fees · {joins} waiting order fills on the way':
     'Desde ahora · sin comisiones · {joins} orden en espera se ejecuta en el camino',
+  'From now · with fees on fills · {joins} waiting order fills on the way':
+    'Desde ahora · con comisiones de lo ejecutado · {joins} orden en espera se ejecuta en el camino',
+  'From now · before some fees · {joins} waiting order fills on the way':
+    'Desde ahora · antes de algunas comisiones · {joins} orden en espera se ejecuta en el camino',
   'From now · before fees · {joins} waiting orders fill on the way':
     'Desde ahora · sin comisiones · {joins} órdenes en espera se ejecutan en el camino',
+  'From now · with fees on fills · {joins} waiting orders fill on the way':
+    'Desde ahora · con comisiones de lo ejecutado · {joins} órdenes en espera se ejecutan en el camino',
+  'From now · before some fees · {joins} waiting orders fill on the way':
+    'Desde ahora · antes de algunas comisiones · {joins} órdenes en espera se ejecutan en el camino',
   'One open trade has no {stopNoun}.': 'Una operación abierta no tiene {stopNoun}.',
   'Peak, {number}, {time}, {hour}': 'Máximo, {number}, {time}, {hour}',
   'From entry · before fees': 'Desde la entrada · sin comisiones',
+  'From entry · with fees on fills': 'Desde la entrada · con comisiones de lo ejecutado',
+  'From entry · before some fees': 'Desde la entrada · antes de algunas comisiones',
   'If every price falls {Number}%': 'Si todos los precios caen {Number}%',
   'If every price rises {Number}%': 'Si todos los precios suben {Number}%',
   'This account, if every price falls {Number}%': 'Esta cuenta, si todos los precios caen {Number}%',

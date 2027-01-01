@@ -10,7 +10,7 @@ import { opens } from '../../base/opens.ts';
 import { metNoun, stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { FirstHome, useCopiedAt, useReading } from '../first/reading.tsx';
+import { FirstHome, useCopiedAt, SumFees, useReading } from '../first/reading.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
@@ -567,7 +567,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
                 <span className="dim">{last.from}</span>
               ) : notSent ? null : (
                 <>
-                  <span className="dim">before fees</span> <Sum />
+                  <SumFees /> <Sum />
                 </>
               )
             }

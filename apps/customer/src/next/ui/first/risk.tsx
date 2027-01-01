@@ -7,6 +7,7 @@ import type { Mark } from '../columns/chart.tsx';
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
 import { useEffect, useMemo, useReducer, useRef, useState, type PointerEvent } from 'react';
 import { behindEnd } from '../../base/cover.ts';
+import { feesSay, netThere } from '../../base/at-price.ts';
 import { abs, add, cmp, div, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
 import { atStop } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
@@ -347,13 +348,13 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
           <>
             {scenario?.change !== undefined ? (
               <div className="ft-row">
-                <span>{updating ? 'From the last price · before fees' : 'From now · before fees'}</span>
+                <span>{`${updating ? 'From the last price' : 'From now'} · ${feesSay(scenario.fees)}`}</span>
                 <b className={tone(scenario.change)}>{makes(scenario.change)}</b>
               </div>
             ) : null}
             <div className="ft-row">
-              <small>From entry · before fees</small>
-              <span>{makes(result.profit)}</span>
+              <small>From entry · {feesSay(scenario?.fees)}</small>
+              <span>{makes(netThere(result))}</span>
             </div>
           </>
         ) : (

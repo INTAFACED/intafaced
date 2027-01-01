@@ -4,6 +4,7 @@
  */
 import type { Dec, Holding, Market, MarketId, Order, Owned, Plug, Position, WhatIf } from '../plug.ts';
 import { abs, add, cmp, div, max, min, mul, sub } from './dec.ts';
+import { feesOf, netThere } from './at-price.ts';
 import { forAll } from './cover.ts';
 import { waitingSize } from './distance.ts';
 
@@ -12,6 +13,8 @@ export interface Waits {
   readonly what: 'buy' | 'sell' | 'stop';
   readonly price: Dec;
   readonly size: Dec;
+  /** What all of it pays when it fills. Not there: not known. */
+  readonly fee?: Dec;
 }
 /** A coin somebody has, or would have once their order fills, with what waits on it. */
 export interface Coin extends Pick<Holding, 'asset' | 'value'> {
@@ -32,6 +35,8 @@ export interface CoinThere {
   readonly left: Dec;
   /** The dollars that were got for what was sold, less those that were paid. */
   readonly cash: Dec;
+  /** Only where something fills: whether its fees are in these figures, as in `WhatIf`. */
+  readonly fees?: WhatIf['fees'];
   /** Nothing that is worth saying is left: it was all sold at a stop, or by a sale that waited. */
   readonly ends: 'stop' | 'target' | null;
 }
@@ -46,6 +51,8 @@ export interface IfMoved {
   readonly unsure: boolean;
   /** Only where some are closed by force: `change` when the exchange keeps what was left behind them too. Null: not known. */
   readonly worst?: Dec | null;
+  /** Only where something fills on the way: whether its fees are counted, as in `WhatIf`. */
+  readonly fees?: WhatIf['fees'];
   /** Each open trade there: at its stop, at its target, closed by force, or still open. */
   readonly ends: WhatIf['positions'];
   /** Where a waiting order opens a trade on the way. What it makes is in `trades`. */ readonly opened: NonNullable<WhatIf['opened']>;
@@ -66,8 +73,8 @@ export const resting = (orders: readonly Order[]): { market: MarketId; side: Ord
 export const entry = (o: Order): boolean => (o.role ?? 'entry') === 'entry' && !o.closesOnly && !o.waitsFor;
 /** What the open trades alone make there: what a waiting order's trade makes is in `trades`, and stands in no row of them. */
 export const heldOnly = ({ opened }: Pick<IfMoved, 'opened'>, trades: Dec): Dec =>
-  sub(trades, add('0', ...opened.flatMap((one) => one.profit ?? [])));
-export const guarding = (owned: readonly Owned[] | null): { market: MarketId; price: Dec; size: Dec }[] =>
+  sub(trades, add('0', ...opened.flatMap(({ profit, ...one }) => (profit === null ? [] : [netThere({ ...one, profit })]))));
+export const guarding = (owned: readonly Owned[] | null): { market: MarketId; price: Dec; size: Dec; fee?: Dec }[] =>
   (owned ?? []).flatMap((x) =>
     (x.guards ?? (x.stop ? [{ price: x.stop.trigger, size: mul(x.size, x.stop.covers ?? '1', 'floor') }] : [])).map((one) => ({
       market: x.market,
@@ -94,7 +101,7 @@ export function withWaits(
     by.set(asset, there);
   };
   for (const { market, side, price, size } of orders) put(market, { what: side, price, size });
-  for (const { market, price, size } of stops) put(market, { what: 'stop', price, size });
+  for (const { market, ...one } of stops) put(market, { what: 'stop', ...one });
   const all = holdings.map((one): Coin => {
     const there = one.where === 'trading' && !one.onItsWay ? by.get(one.asset) : undefined;
     if (there) by.delete(one.asset);
@@ -109,7 +116,7 @@ export function withWaits(
 
 /** The same price, in the units of this coin. The future of a cheap coin counts it by the thousand. */
 const NEAR = '0.02';
-/** One coin once its price has moved, with what fills on the way there: the nearest first, and never more sold than there is. Before fees. */
+/** One coin once its price has moved, with what fills on the way there: the nearest first, and never more sold than there is. What fills pays its fee. */
 function coinThere(one: Coin, move: Dec, to: Dec | null): CoinThere {
   const { asset, market = null, value, amount, price: now, waits = [] } = one,
     still = (): CoinThere => ({ asset, market, change: mul(value!, move, 'half-up'), met: [], left: amount ?? '0', cash: '0', ends: null }),
@@ -123,16 +130,21 @@ function coinThere(one: Coin, move: Dec, to: Dec | null): CoinThere {
       .sort((a, b) => (falls ? cmp(b.price, a.price) : cmp(a.price, b.price)));
   let left = amount,
     cash: Dec = '0';
+  const fees: boolean[] = [];
+  const pays = (x: Waits, size: Dec): Dec => {
+    fees.push(x.fee !== undefined);
+    return x.fee === undefined ? '0' : size === x.size ? x.fee : div(mul(x.fee, size, 'ceil'), x.size, 'ceil');
+  };
   const met = way.flatMap((x): CoinThere['met'] => {
     if (x.what === 'buy') {
       left = add(left, x.size);
-      cash = sub(cash, mul(x.size, x.price, 'half-up'));
+      cash = sub(cash, add(mul(x.size, x.price, 'half-up'), pays(x, x.size)));
       return [{ ...x, makes: mul(x.size, sub(at, x.price), 'half-up') }];
     }
     const size = min(x.size, max(left, '0'));
     if (cmp(size, '0') <= 0) return [];
     left = sub(left, size);
-    cash = add(cash, mul(size, x.price, 'half-up'));
+    cash = add(cash, sub(mul(size, x.price, 'half-up'), pays(x, size)));
     return [{ ...x, size, makes: null }];
   });
   if (!met.length && at === by) return still();
@@ -144,6 +156,7 @@ function coinThere(one: Coin, move: Dec, to: Dec | null): CoinThere {
     met,
     left,
     cash,
+    ...(fees.length ? { fees: feesOf(fees) } : {}),
     ends: last && cmp(mul(left, '100', 'floor'), amount) < 0 ? (last.what === 'stop' ? 'stop' : 'target') : null,
   };
 }
@@ -152,12 +165,13 @@ export function coinAtStops(x: Owned): { change: Dec; fees: boolean } | null {
   const s = x.stop;
   if (x.stopsRead !== 'known' || !s || x.value === null || !forAll(s)) return null;
   if (s.ahead != null) return { change: s.ahead, fees: true };
-  const waits = guarding([x]).map(({ price, size }) => ({ price, size, what: 'stop' as const }));
+  const waits = guarding([x]).map(({ market: _market, ...one }) => ({ ...one, what: 'stop' as const }));
   const sold = coinThere({ asset: x.asset, amount: x.size, value: x.value, waits }, '-1', null);
   const last = sold.met.at(-1);
   if (!last) return null;
   // covers is authoritative: the exchange can sell every whole lot and still leave dust. Mark it at the last stop.
   const left = mul(sold.left, last.price, 'half-up');
+  if (sold.fees === true) return { change: add(sold.change, left), fees: true };
   if (s.result != null && x.cost != null && sold.met.every((g) => cmp(g.price, s.trigger) === 0)) {
     const paid = mul(x.cost, sub(x.size, sold.left), 'half-up');
     return { change: sub(add(paid, s.result, left), x.value), fees: true };
@@ -206,6 +220,7 @@ function moved(
   const own = coins.map((one) => coinThere(one, move, to));
   const made = there ? (there.change ?? null) : '0';
   const held = add('0', ...own.map((one) => one.change));
+  const fees = feesOf([there?.fees, ...own.map((one) => one.fees)]);
   return {
     change: made === null ? null : add(made, held),
     trades: made,
@@ -214,6 +229,7 @@ function moved(
     opened: [...(there?.opened ?? []), ...unpriced],
     own: own.filter((one) => one.met.length > 0),
     unsure: there?.unsure === true,
+    ...(fees === undefined ? {} : { fees }),
     ...(there?.worst === undefined ? {} : { worst: there.worst === null ? null : add(there.worst, held) }),
   };
 }

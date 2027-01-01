@@ -5,7 +5,7 @@
 import { dec, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
 import { aged } from '../../base/held';
-import { resting, withWaits, type Coin } from '../../base/if-moved';
+import { guarding, resting, withWaits, type Coin } from '../../base/if-moved';
 import type { Holding, Known, Live, MarketId, Plug, Position, Time, Trade } from '../../plug';
 import type { CopiedPast, CopyNow } from '../../plug/copy';
 import type { Reading } from '../../plug/reading';
@@ -17,8 +17,7 @@ import { holdings } from '../money';
 import type { Row } from '../money/activity';
 import { everyEnded } from '../money/rooms';
 import { answer } from '../money/then';
-import { stands } from '../moves/coin-stops';
-import { stopsOf } from '../moves/owned';
+import { createOwned } from '../moves/owned';
 import { stillOf, wholeAt } from '../orders/so-far';
 import { tradesCoins } from '../orders/words';
 import { listing } from '../services';
@@ -184,14 +183,15 @@ const weakIn = (risk: HurtAccount, market: MarketId, fills: Parameters<typeof co
 };
 const movesIn = (days: Answer<Readonly<Record<MarketId, Parameters<typeof daysOf>[0]>>>, market: MarketId) =>
   has(days) && days.value[market] ? daysOf(days.value[market]).moves : null;
+const owned = createOwned(holdings);
 /** The coins with the stops and the orders that wait on them, as the search counts them. */
 function lyingIn(get: Get, coins: readonly Holding[]): Coin[] {
   const listed = get(listing).data?.value ?? [];
-  const [orders, stops, now] = [answer(get(account.orders)), stopsOf(get), answer(get(quotes))];
+  const [orders, stops, now] = [answer(get(account.orders)), answer(get(owned)), answer(get(quotes))];
   return withWaits(
     coins,
     resting(has(orders) ? orders.value : []),
-    (has(stops) ? stops.value : []).filter(stands).map((one) => ({ market: one.symbol, price: one.triggerPrice!, size: one.quantity })),
+    guarding(has(stops) ? stops.value : null),
     (market) => listed.find((one) => one.symbol === market && one.kind === 'spot' && one.quoteAsset === 'USDC')?.baseAsset ?? null,
     (market) => (has(now) ? (now.value[market]?.mark ?? null) : null),
   );

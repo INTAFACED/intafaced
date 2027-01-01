@@ -217,6 +217,8 @@ export default {
   'Your own account': 'Tu propia cuenta',
   'Open positions': 'Posiciones abiertas',
   'before fees': 'antes de comisiones',
+  'with fees on fills': 'con comisiones de lo ejecutado',
+  'before some fees': 'antes de algunas comisiones',
   'Loading positions…': 'Cargando posiciones…',
   'Positions unavailable. Connect this wallet for trading.': 'Posiciones no disponibles. Conecta esta billetera para operar.',
   'This account': 'Esta cuenta',

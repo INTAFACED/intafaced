@@ -5,14 +5,16 @@ import { createRoot } from 'react-dom/client';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
-import { atItsEnd, atLiquidation, ifClosed } from '../base/at-price';
+import { atItsEnd, atLiquidation, feesSay, ifClosed } from '../base/at-price';
 import { Command } from '../base/command/command';
 import { abs, add, cmp, div, mul, neg, sub } from '../base/dec';
 import type { Account, Dec, Live, Market, Plug, Position, Preview, Quote } from '../plug';
 import type { Asset } from '../plug/markets';
 import { Yours } from '../ui/columns/coin';
 import { HouseIs, type House } from '../ui/columns/kit';
+import { projectAll, readNow } from '../ui/sheet/rows';
 import { whatIf } from './act';
+import { exitTold } from './figures';
 import type { SoFar } from './orders/so-far';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -127,7 +129,7 @@ function there(x: One, orders: VenueOrder[] = []) {
     say: () => ({ draft: null, parts: [], problems: [], next: [] }),
     whatIf: (prices) => whatIf(prices, { account, sums }),
   });
-  return { plug, trade };
+  return { plug, trade, position, account, sums };
 }
 /** The row of the coin's page, as it stands on the phone and on the Mac. */
 function row(plug: Plug): string {
@@ -247,4 +249,112 @@ it('charges resting fills and split exits exactly once without changing the gros
     profit: '-15.0964',
     whole: '-16.08349776',
   });
+});
+
+// Catches: one stop with two losses on Home, because "If every price moves" left out the fee of closing that the line of the stop counts (#22978).
+it.each([
+  ['long', '36000', '-0.02', '0.02'],
+  ['short', '62752', '0.02', '-0.02'],
+] as const)('a %s costs at its stop and makes at its target what the line of each says', (side, liquidation, against, along) => {
+  const x: One = { side, entry: '48122.7', size: '0.41557', mark: '48127.3', liquidation, margin: '4000', mode: 'isolated' },
+    out = side === 'long' ? 'sell' : 'buy',
+    [near, far, aim] = side === 'long' ? ['47911', '47613', '48501'] : ['48411', '48777', '47707'];
+  const target = (size: Dec): VenueOrder => ({
+    ...stopOrder(BTC, out, aim, size),
+    trigger: { price: aim, source: 'mark', role: 'take_profit', state: 'waiting', triggeredAt: null, failure: null },
+  });
+  const moved = (orders: VenueOrder[], move: Dec) => {
+    const it = there(x, orders);
+    return projectAll(it.plug, readNow(it.plug), move);
+  };
+  const told = (orders: VenueOrder[], role: 'stop_loss' | 'take_profit'): Dec =>
+    exitTold(there(x).position, orders, role, { sum: null, bps: known.bps })!.ahead!;
+  for (const stops of [[stopOrder(BTC, out, near, x.size)], [stopOrder(BTC, out, near, '0.2'), stopOrder(BTC, out, far, '0.21557')]]) {
+    const orders = [...stops, target(x.size)];
+    known.bps = 7_250_000_000_000_000_000n;
+    for (const [move, role] of [
+      [against, 'stop_loss'],
+      [along, 'take_profit'],
+    ] as const) {
+      const all = moved(orders, move);
+      expect([all.change, all.trades, all.fees]).toEqual([told(orders, role), told(orders, role), true]);
+      expect(there(x, orders).plug.whatIf({ [BTC]: mul(x.mark, add('1', move), 'half-up') }).equity).toBe(add('12567.7', all.change!));
+    }
+    // Nothing moved, and nothing was reached: no fee is due.
+    expect(moved(orders, '0')).toMatchObject({ change: '0', trades: '0' });
+    for (const move of ['0', '-0.001', '0.001']) expect(moved(orders, move).fees).toBeUndefined();
+    // A fee that nobody can say is never told as none.
+    known.bps = null;
+    const unsaid = moved(orders, against);
+    expect([unsaid.fees, feesSay(unsaid.fees)]).toEqual([false, 'before fees']);
+    expect(unsaid.change).toBe(
+      stops.reduce(
+        (sum, one) =>
+          add(
+            sum,
+            mul(
+              sub(gains({ ...x, size: one.remaining }, one.trigger!.price), gains({ ...x, size: one.remaining }, x.mark)),
+              '1',
+              'half-up',
+            ),
+          ),
+        '0',
+      ),
+    );
+  }
+});
+
+// Catches: a stop for a part that is told without its fee, and the fee of an order that fills on the way left out or taken from what is still open.
+it('each fill on the way pays its own fee, and what is still open pays none', () => {
+  const x: One = { ...SEEN, liquidation: '20000', mode: 'isolated' },
+    change = (orders: VenueOrder[], to: Dec) => there(x, orders).plug.whatIf({ [BTC]: to });
+  known.bps = 5_000_000_000_000_000_000n;
+  // 0.04 × 48,000 × 0.05 %
+  const part = stopOrder(BTC, 'sell', '48000', '0.04');
+  expect(change([part], '47000')).toMatchObject({ change: sub(sub('-1885.6', '54.28'), '0.96'), fees: true });
+  // A buy that rested pays the smaller fee: 0.1 × 48,500 × 0.02 %
+  const buy = waitingOrder({ symbol: BTC, side: 'buy', price: '48500', amount: '0.1', remaining: '0.1', venueClientOrderId: 'buy' });
+  expect(change([buy], '48000')).toMatchObject({ change: sub(mul('-1357', '0.84', 'half-up'), add('50', '0.97')), fees: true });
+  // In a market without a trade: the same fill, and then its stop. 0.1 × 48,400 × 0.05 %
+  const stop = { ...stopOrder(BTC, 'sell', '48400', '0.1'), waitsForEntry: true, parentClientOrderId: 'buy' };
+  const { account, sums } = there(x);
+  const markets = hurtFixture('isolated').markets!.filter((one) => one.symbol === 'ETH-PERP');
+  const none = {
+    ...account,
+    positions: [],
+    orders: [buy, stop],
+    markets: markets.map((one) => ({ ...one, symbol: BTC, mark: { known: true as const, value: '49357' } })),
+  };
+  const opens = whatIf({ [BTC]: '48000' }, { account: none, sums });
+  expect(opens.opened).toMatchObject([{ profit: '-10', feesThere: '3.39', ends: 'stop' }]);
+  expect(opens).toMatchObject({ change: '-13.39', fees: true });
+  // What somebody else pays nobody can say.
+  const theirs = whatIf({ [BTC]: '48000' }, { account: none, sums, theirs: true });
+  expect(theirs).toMatchObject({ change: '-10', fees: false });
+});
+
+// Catches: the fee of closing by force taken twice, once from the trade and once from the margin that the exchange keeps, or left out of the least it costs.
+it('closing by force pays its fee once', () => {
+  const x: One = { ...SEEN, size: '0.1', margin: '120' },
+    { account, sums, position } = there(x);
+  const markets = hurtFixture('isolated').markets!.filter((one) => one.symbol === 'ETH-PERP');
+  const own = {
+    ...account,
+    positions: [{ ...position, liquidationPrice: { known: false as const } }],
+    mode: 'standard' as const,
+    crossAvailable: '900',
+    markets: markets.map((one) => ({ ...one, symbol: BTC, mark: { known: true as const, value: x.mark } })),
+  };
+  const at = (bps: bigint | null) => {
+    known.bps = bps;
+    return whatIf({ [BTC]: '20000' }, { account: own, sums });
+  };
+  const [without, free, pays] = [at(null), at(0n), at(5_000_000_000_000_000_000n)],
+    closed = pays.positions[0]!;
+  expect([without.fees, pays.fees, closed.ends]).toEqual([false, true, 'liquidation']);
+  expect(pays.change).toBe(sub(free.change!, mul(mul(x.size, closed.price!, 'half-up'), '0.0005', 'ceil')));
+  expect(cmp(pays.worst!, pays.change!)).toBe(-1);
+  expect(pays.worst).toBe(free.worst);
+  // The account as it stands now costs nothing.
+  expect(at(5_000_000_000_000_000_000n) && whatIf({ [BTC]: x.mark }, { account: own, sums }).change).toBe('0');
 });

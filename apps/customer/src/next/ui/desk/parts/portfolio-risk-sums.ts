@@ -10,7 +10,7 @@ import { waitingSize } from '../../../base/distance.ts';
 import { stopRisk } from '../../../base/held.ts';
 import { coinIn, entry, forced, guarding, movesOf, resting, withWaits } from '../../../base/if-moved.ts';
 import { liquidationOf } from '../../../base/liquidation.ts';
-import type { Account, Danger, Dec, Known, Market, MarketId, Order, Owned, Plug, Position, Quote } from '../../../plug';
+import type { Account, Danger, Dec, Known, Market, MarketId, Order, Owned, Plug, Position, Quote, WhatIf } from '../../../plug';
 
 export type Guarded =
   /** Its stops close all of it before the liquidation. */
@@ -161,8 +161,10 @@ export function waitingIn(orders: readonly Order[], markets: ReadonlyMap<MarketI
 
 export interface Stress {
   readonly move: Dec;
-  /** What everything together makes or loses from now, before fees. Null: not known. */
+  /** What everything together makes or loses from now. Null: not known. */
   readonly change: Dec | null;
+  /** Whether the fees of what fills on the way are in it (`feesSay`). */
+  readonly fees?: WhatIf['fees'];
   /** Some of it is closed by force there, and the exchange may keep what was left behind it: `change` counts that. */
   readonly worst: boolean;
   /** "SOL, and more can’t be ruled out". Empty: nobody is closed by force, and that is sure. */
@@ -203,6 +205,7 @@ export function stressOf(
     return {
       move,
       change: then.worst === undefined ? then.change : then.worst,
+      ...(then.fees === undefined ? {} : { fees: then.fees }),
       worst: then.worst !== undefined,
       forced: forced([...new Set(gone)], then.unsure),
       uncounted: then.opened.filter((one) => one.profit === null).length,

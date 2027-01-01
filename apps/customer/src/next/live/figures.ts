@@ -113,6 +113,18 @@ interface Stands {
   /** Not all of it leaves, or stands, at that one price. */
   readonly parted: boolean;
 }
+/** What the fills on the way cost. `profit` above is the move of the price alone. */
+interface Costs {
+  /** The fees of every order that filled. Null: one did, and its fee isn't known. */
+  readonly paid: Scaled | null;
+  /** How much no order closed: still open there, or closed by force. */
+  readonly stays: Scaled;
+}
+/** What an order pays in a market, in basis points: at once, and when it rested in the book. Null: not known. */
+export interface Rates {
+  readonly close: Scaled | null;
+  readonly resting: Scaled | null;
+}
 export type Standing = Pick<Position, 'side' | 'size' | 'entry' | 'liquidation' | 'guards'> & {
   readonly [role in 'stop' | 'target']: Pick<Exit, 'trigger' | 'covers'> | null;
 };
@@ -120,7 +132,9 @@ export type Standing = Pick<Position, 'side' | 'size' | 'entry' | 'liquidation' 
  * A position when the market reaches this price. What comes first on the way there ends it, and what it made stops at that level.
  * A stop or a target for a part closes that part and no more. One that our server holds ends nothing here: nobody can count on it in a fast move.
  */
-export function standsAt(one: Standing, asked: Dec): Stands {
+export function standsAt(one: Standing, asked: Dec): Stands;
+export function standsAt(one: Standing, asked: Dec, bps: Scaled | null): Stands & Costs;
+export function standsAt(one: Standing, asked: Dec, bps?: Scaled | null): Stands & Partial<Costs> {
   const long = one.side === 'long';
   const at = dec(asked) ?? ZERO;
   const size = dec(one.size) ?? ZERO;
@@ -141,18 +155,34 @@ export function standsAt(one: Standing, asked: Dec): Stands {
   const made = (price: bigint, closes: bigint) => times(sub(price, entry), long ? closes : -closes);
   let left = size;
   let profit = ZERO;
+  let paid: Scaled | null = ZERO;
+  const costs = (stays: Scaled): Partial<Costs> => (bps === undefined ? {} : { paid, stays });
   const levels = new Set<bigint>();
   for (const { there, ends, closes } of met) {
     const gone = closes < left ? closes : left;
     if (gone > ZERO) levels.add(there);
-    profit = add(profit, made(there, gone));
+    const moved = made(there, gone);
+    profit = add(profit, moved);
+    // Each part by the sum that its own line in every list is made with (`exitTold`), so that the two are the same to the last digit.
+    if (bps !== undefined && ends !== 'liquidation' && gone > ZERO)
+      paid =
+        bps === null || paid === null
+          ? null
+          : add(paid, sub(moved, leaves({ side: one.side, entryPrice: one.entry }, str(gone), str(there), bps)));
     left = sub(left, gone);
-    if (left <= ZERO) return { price: str(there), profit, ends, parted: levels.size > 1 };
+    if (left <= ZERO) return { price: str(there), profit, ends, parted: levels.size > 1, ...costs(ends === 'liquidation' ? gone : ZERO) };
   }
-  return { price: str(at), profit: add(profit, made(at, left)), ends: null, parted: left < size };
+  return { price: str(at), profit: add(profit, made(at, left)), ends: null, parted: left < size, ...costs(left) };
 }
 
 const NO_FEES = { ok: true, openingFees: ZERO, closeFeeBps: ZERO, trade: null } as const;
+/** Each order that fills pays its fee, and what stays open pays none yet. Null: one of the two rates isn't known. */
+const ofFills = ({ close, resting }: Rates) =>
+  close === null || resting === null ? null : ({ ...NO_FEES, closeFeeBps: close, restingFeeBps: resting, staysFeeBps: ZERO } as const);
+const paidOf = (profit: Scaled, net: string | null | undefined): Scaled | null => {
+  const after = dec(net ?? null);
+  return after === null ? null : sub(profit, after);
+};
 
 /**
  * The same where other orders fill on the way: each adds to the position, or closes a part of it, at its own price. `fills`: how many do.
@@ -162,21 +192,29 @@ export function standsWith(
   position: VenuePosition,
   orders: readonly VenueOrder[],
   asked: Dec,
-): (Stands & { fills: number; met: NonNullable<WhatIf['positions'][number]['met']> }) | null {
+  rates: Rates,
+): (Stands & Costs & { fills: number; met: NonNullable<WhatIf['positions'][number]['met']> }) | null {
   const at = dec(asked) ?? ZERO;
   const end = position.liquidationPrice.known ? dec(position.liquidationPrice.value) : null;
   const over = end !== null && (position.side === 'long' ? at <= end : at >= end);
   const price = over ? str(end) : asked;
-  const path = wholeOnTheWay({ position, mark: position.markPrice, to: price, orders, basis: NO_FEES });
+  const way = { position, mark: position.markPrice, to: price, orders };
+  const path = wholeOnTheWay({ ...way, basis: NO_FEES });
   const fills = path.met.filter((one) => !isOwnExit(one)).length;
   const last = path.met.at(-1);
   const profit = dec(path.net);
   if (fills === 0 || !last || profit === null) return null;
   const met = metOn(path);
-  const open = (dec(path.open) ?? ZERO) > ZERO;
-  if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills, met };
+  const stands = dec(path.open) ?? ZERO;
+  const open = stands > ZERO;
+  const basis = ofFills(rates);
+  const costs: Costs = {
+    paid: basis && paidOf(profit, wholeOnTheWay({ ...way, basis }).net),
+    stays: open ? stands : (dec(path.left?.size) ?? ZERO),
+  };
+  if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills, met, ...costs };
   const ends = isOwnExit(last) ? (last.trigger?.role === 'stop_loss' ? 'stop' : 'target') : null;
-  return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills, met };
+  return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills, met, ...costs };
 }
 
 const metOn = (path: PathResult): NonNullable<WhatIf['positions'][number]['met']> =>
@@ -194,13 +232,23 @@ export function opensWith(
   orders: readonly VenueOrder[],
   mark: Dec | null,
   asked: Dec,
-): NonNullable<WhatIf['opened']>[number] | null {
-  if (mark === null) return { market: symbol, profit: null, met: [], ends: null };
-  const path = openedOnTheWay({ symbol, mark, to: asked, orders, basis: NO_FEES });
+  rates: Rates,
+): (NonNullable<WhatIf['opened']>[number] & Costs) | null {
+  if (mark === null) return { market: symbol, profit: null, met: [], ends: null, paid: null, stays: ZERO };
+  const way = { symbol, mark, to: asked, orders };
+  const path = openedOnTheWay({ ...way, basis: NO_FEES });
   const last = path.met.at(-1);
   if (!last) return null;
   const ends = path.left || !isOwnExit(last) ? null : last.trigger?.role === 'stop_loss' ? 'stop' : 'target';
-  return { market: symbol, profit: path.net, met: metOn(path), ends };
+  const [basis, profit] = [ofFills(rates), dec(path.net)];
+  return {
+    market: symbol,
+    profit: path.net,
+    met: metOn(path),
+    ends,
+    paid: basis && profit !== null ? paidOf(profit, openedOnTheWay({ ...way, basis }).net) : null,
+    stays: dec(path.left?.size) ?? ZERO,
+  };
 }
 
 /** Lets only so many run at once. Who is `first` goes before everybody who waits. */

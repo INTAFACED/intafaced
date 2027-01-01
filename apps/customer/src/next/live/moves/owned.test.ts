@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { dec, type Scaled } from '../../../data/decimal';
 import type { StopRow } from './coin-stops';
-import { coinAtStops } from '../../base/if-moved';
+import { coinAtStops, guarding, ifMoved, withWaits } from '../../base/if-moved';
 import { endsOf } from './owned';
 
 const parse = (text: string): Scaled => dec(text) ?? 0n;
@@ -32,6 +32,39 @@ it('counts all tradable lots at their stops and values the dust at the last pric
   expect(all.guards).toEqual([{ price: '60', size: '9.99' }]);
   expect(coinAtStops({ ...coin, ...all })).toEqual({ change: '-99.93', fees: false });
   expect(coinAtStops({ ...coin, ...ends([{ ...stop, quantity: '9.98' }], coin.size) })).toBeNull();
+});
+
+// Catches: the stop of a coin with one loss on its own line and another in "If every price moves", which left out the fee of the sale (#22978).
+it('a coin loses at its stops what its line says, in a move of every price as well', () => {
+  const coin = { market: 'SOL-USDC', asset: 'SOL', size: '9.99', value: '699.3', cost: null, stopsRead: 'known' } as const;
+  const stops = [row({ status: 'armed', quantity: '4' }), row({ id: 'b', status: 'armed', triggerPrice: '58', quantity: '5.99' })];
+  const own = (bps: Scaled | null) => ({
+    ...coin,
+    ...endsOf(parse(coin.size), { stops, lot: '0.01', least: '10', bps, cost: null }, [], null),
+  });
+  const moved = (one: ReturnType<typeof own>, move: string) =>
+    ifMoved(
+      () => ({ equity: null, openProfit: '0', free: null, positions: [] }),
+      [],
+      withWaits(
+        [{ asset: 'SOL', amount: coin.size, price: '70', value: coin.value, where: 'trading' }],
+        [],
+        guarding([one]),
+        () => 'SOL',
+        () => '70',
+      ),
+      move,
+    );
+  // 0.07 % of 240, and of 347.42
+  const known = own(parse('7'));
+  expect(known.guards).toEqual([
+    { price: '60', size: '4', fee: '0.168' },
+    { price: '58', size: '5.99', fee: '0.243194' },
+  ]);
+  expect(coinAtStops(known)).toEqual({ change: '-112.291194', fees: true });
+  expect(moved(known, '-0.2')).toMatchObject({ change: '-112.291194', fees: true });
+  expect(moved(known, '0')).toMatchObject({ change: '0', own: [] });
+  expect(moved(own(null), '-0.2')).toMatchObject({ change: '-111.88', fees: false });
 });
 
 it('a stop that was set long ago and doesn’t sell now is told, for as long as nothing replaces it', () => {

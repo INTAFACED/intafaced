@@ -2,6 +2,7 @@
  * The one line that runs through Home: to the left it goes back in time, to the right it moves every price. Its picture stands in Everything, and
  * the figures beside it follow. Each cell asks for its own figure, so that a moving line draws a few words again and never a page.
  */
+import { netThere } from '../../base/at-price.ts';
 import { someRead } from '../../base/known.ts';
 import { exactGain } from '../../base/made.ts';
 import { metNoun } from '../../base/stop-words.ts';
@@ -452,7 +453,7 @@ export class Times {
       say = (v: number, end: string | null = null) => ({ made: v, share: own ? v / own : null, end });
     if (m.is === 'if') {
       const e = this.ahead?.ends.find((x) => x.market === market);
-      return e ? say(Number(e.profit), e.ends ?? null) : none;
+      return e ? say(Number(netThere(e)), e.ends ?? null) : none;
     }
     if (m.is !== 'then') return none;
     if (p.openedAt !== null && m.t < p.openedAt) return { ...none, end: 'not open' };

@@ -642,6 +642,10 @@ export default {
   'Checking what changed since you left…': 'Comprobando qué cambió desde que te fuiste…',
   'since you left, {long} ago': 'desde que te fuiste, hace {long}',
   'Nothing happens to your money. This is only a look, before fees.': 'A tu dinero no le pasa nada. Solo es una mirada, sin comisiones.',
+  'Nothing happens to your money. This is only a look, with fees on fills.':
+    'A tu dinero no le pasa nada. Solo es una mirada, con comisiones de lo ejecutado.',
+  'Nothing happens to your money. This is only a look, before some fees.':
+    'A tu dinero no le pasa nada. Solo es una mirada, antes de algunas comisiones.',
   ', ends at its stop': ', termina en su stop',
   ', ends at its target': ', termina en su objetivo',
   'Try again in a moment. Nothing happens to your money by asking.':

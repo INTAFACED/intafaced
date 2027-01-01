@@ -257,7 +257,7 @@ function ifItMoves({ trades, coins, lying, whatIf }: Open, both: boolean, said: 
         unsure: x.unsure,
       }),
       stands: '',
-      how: say.HOW.look,
+      how: say.HOW.look(x.fees),
       figures: [
         ...(both ? [usd(say.heldName(amount, asset), x.coins, one.market)] : []),
         usd(say.tradeName({ side: one.side, ...about }), str(trade), one.market),
@@ -293,7 +293,7 @@ function ifEverythingMoves({ trades, coins, lying, opening, whatIf }: Open): Fin
       unsure: x.unsure,
     }),
     stands: '',
-    how: without ? say.HOW.unpriced : say.HOW.look,
+    how: say.HOW.look(x.fees, without),
     figures: [
       ...(dec(x.coins) === ZERO ? [] : [usd('Your coins', x.coins)]),
       usd('Your trades', x.trades ?? '0'),

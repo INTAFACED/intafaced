@@ -4,6 +4,7 @@ import { Affords } from '../columns/afford.tsx';
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
+import { feesSay } from '../../base/at-price.ts';
 import { add, cmp, neg, round, sign, sub } from '../../base/dec.ts';
 import { goesItself } from '../../base/distance.ts';
 import { AHEAD_FOOT, STOP_SAYS, reviewStop, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
@@ -295,7 +296,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   const stopEndName = stopSides.length === 1 ? 'Ends at its stop loss' : 'End at their stop losses';
   return (
     <dl className="a-sum">
-      <Pair name="Everything, before fees" t={tone(all)}>
+      <Pair name={`Everything, ${feesSay(x?.fees)}`} t={tone(all)}>
         {sum(all)}
       </Pair>
       <Pair name="Your trades" t={tone(trades)}>

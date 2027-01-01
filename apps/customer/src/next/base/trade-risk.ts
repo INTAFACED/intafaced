@@ -24,6 +24,7 @@ export function moveOf(whatIf: Plug['whatIf'] | null, trade: Pick<Position, 'mar
     change,
     ends: end?.ends ?? null,
     joins: joining(end),
+    fees: result?.fees,
     unsure: !result || result.unsure,
     liquidated: (result?.ends ?? []).filter((p) => p.ends === 'liquidation').map((p) => p.market),
   };
@@ -31,7 +32,7 @@ export function moveOf(whatIf: Plug['whatIf'] | null, trade: Pick<Position, 'mar
 
 /** Move one market at a time. The exchange model sees the *whole* account, including
  * any other trades liquidated with this one and orders filled along the way.
- * Compare changes from now, before fees, never today's P&L or a hypothetical gap. */
+ * Compare changes from now (`feesSay`), never today's P&L or a hypothetical gap. */
 export function byLoss<T extends Pick<Position, 'market' | 'mark' | 'side' | 'guardsRead'>>(
   whatIf: Plug['whatIf'] | null,
   trades: readonly T[],
@@ -39,9 +40,9 @@ export function byLoss<T extends Pick<Position, 'market' | 'mark' | 'side' | 'gu
 ) {
   return trades
     .map((trade) => {
-      const { change, joins, unsure, liquidated } = moveOf(whatIf, trade, against(trade, percent));
+      const { change, joins, fees, unsure, liquidated } = moveOf(whatIf, trade, against(trade, percent));
       const { guardsRead } = trade;
-      return { trade, change, joins, unsure: unsure || guardsRead === 'unknown' || guardsRead === 'old', liquidated };
+      return { trade, change, joins, fees, unsure: unsure || guardsRead === 'unknown' || guardsRead === 'old', liquidated };
     })
     .sort((a, b) => {
       if (a.change === null) return b.change === null ? 0 : 1;

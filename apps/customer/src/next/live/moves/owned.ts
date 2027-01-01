@@ -214,7 +214,11 @@ export function endsOf(
     mul(whole, dec(last.triggerPrice!)!, 'ceil') >= (dec(now.least) ?? ZERO) &&
     !(boughtAt !== null && boughtAt > Date.parse(last.createdAt));
   return {
-    guards: live.map((one) => ({ price: canonical(one.triggerPrice!), size: str(sells([one], whole)) })),
+    guards: live.map((one) => {
+      const sold = sells([one], whole);
+      const { fee } = soldAt(sold, dec(one.triggerPrice)!, now);
+      return { price: canonical(one.triggerPrice!), size: str(sold), ...(fee === null ? {} : { fee: str(fee) }) };
+    }),
     stop: first ? exit(first.id, first.triggerPrice!, sells(live, whole), now.bps) : null,
     target: sale ? exit(account.orderId(sale), sale.price, held < whole ? held : whole, makerRate) : null,
     ...(failed ? { failed: { stop: canonical(last.triggerPrice!), words: last.failure ? said(last.failure) : '' } } : {}),

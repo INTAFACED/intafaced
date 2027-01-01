@@ -1,5 +1,6 @@
 /** A question from the command line has one answer across the whole of Home. A chart scrub keeps its own pointer. */
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { netThere } from '../../base/at-price.ts';
 import { add, isZero, mul, sub } from '../../base/dec.ts';
 import { centsOf, centsTo, nearest } from '../../base/cents.ts';
 import { metNoun, stopCap, type ExitSide } from '../../base/stop-words.ts';
@@ -87,8 +88,10 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const total = only ? add(nearest(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
   // A trade that a waiting order opens on the way has a line in this sum like every other one.
   const then = [
-    ...answer.ends,
-    ...answer.opened.flatMap((o) => (o.profit === null ? [] : [{ market: o.market, profit: o.profit, ends: o.ends }])),
+    ...answer.ends.map((e) => ({ ...e, profit: netThere(e) })),
+    ...answer.opened.flatMap((o) =>
+      o.profit === null ? [] : [{ market: o.market, profit: netThere({ ...o, profit: o.profit }), ends: o.ends }],
+    ),
   ];
   const profits = then.map((e) => e.profit);
   const had = then.map((e) => n.positions.get(e.market)?.profit ?? '0');

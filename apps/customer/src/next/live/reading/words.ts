@@ -4,6 +4,7 @@
  * `HOW` says how something was counted, `PRESS` what a press opens.
  */
 import { roundScaled, SCALE, str, ZERO, type Scaled } from '../../../data/decimal';
+import { feesSay } from '../../base/at-price';
 import { usd } from '../../base/cents.ts';
 import { dayDate } from '../../../shared/time';
 import { stopNoun } from '../../base/stop-words';
@@ -279,8 +280,8 @@ export const HOW = {
   limit: 'It is a limit order, so a fast move can jump over it.',
   now: 'As it is now.',
   stops: 'Read from the orders that wait at the exchange now.',
-  look: 'From the prices of now and before fees, assuming each order fills at its price.',
-  unpriced: 'From the prices of now and before fees, assuming each order fills at its price. Coins without a price now aren’t counted.',
+  look: (fees: Parameters<typeof feesSay>[0], unpriced = false) =>
+    `From the prices of now and ${feesSay(fees)}, assuming each order fills at its price.${unpriced ? ' Coins without a price now aren’t counted.' : ''}`,
   trade: 'With its fees and funding.',
   week: 'Everything you paid in fees since Monday, the same as in Activity.',
   booked: 'Everything that was booked in your trades, the same as in Activity.',

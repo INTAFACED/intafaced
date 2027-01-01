@@ -4,6 +4,7 @@
  * Nothing is worked out here. What a stop costs comes from `at-stops.ts`, what a trade without one costs is the sentence's (`unprotected`), and what a
  * move does is `whatIf`'s. Only the cents are shared out, so that the lines come to the sentence as they are written.
  */
+import { netThere } from '../at-price.ts';
 import { centsTo, nearest } from '../cents.ts';
 import type { Dec, MarketId, Position, WhatIf } from '../../plug.ts';
 import { coverOf, type Cover } from '../cover.ts';
@@ -253,12 +254,12 @@ export function movePicture(
       return p ? [{ p, w }] : [];
     });
   // A waiting order that fills has a bar of its own. Without its figure the bars wouldn't add up to the sum.
-  const fills = opened.flatMap((o) => (o.profit === null ? [] : [{ ...o, profit: o.profit }]));
+  const fills = opened.flatMap((o) => (o.profit === null ? [] : [{ ...o, profit: netThere({ ...o, profit: o.profit }) }]));
   if (open.length !== there.length || !open.length || fills.length !== opened.length) return null;
   const change = nearest(sum.change),
     coins = sum.coins !== null && sign(nearest(sum.coins)) !== 0 ? sum.coins : null,
     each = centsTo(
-      [...open.map(({ p, w }) => sub(w.profit, p.profit)), ...fills.map((o) => o.profit), ...(coins === null ? [] : [coins])],
+      [...open.map(({ p, w }) => sub(netThere(w), p.profit)), ...fills.map((o) => o.profit), ...(coins === null ? [] : [coins])],
       change,
     );
   const rows = open

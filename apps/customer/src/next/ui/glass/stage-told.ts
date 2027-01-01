@@ -6,6 +6,7 @@ import { ownedOf } from '../../base/owned-of.ts';
 import { scheduleWords } from '../../base/spread.ts';
 import { scheduledOrders } from '../../base/spread-orders.ts';
 import { someRead } from '../../base/known.ts';
+import { feesSay } from '../../base/at-price.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, goesSays, isOpen } from '../../base/alerts.ts';
@@ -1802,7 +1803,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const way = zero
       ? 'goes to zero'
       : `${cmp(move, '0') < 0 ? 'falls' : 'rises'} ${pct(abs(move), cmp(abs(move), '0.1') < 0 ? 1 : 0, false)}`,
-    LOOK = 'Nothing happens to your money. This is only a look, before fees.';
+    look = (fees: Parameters<typeof feesSay>[0]): string => `Nothing happens to your money. This is only a look, ${feesSay(fees)}.`;
   const ends = (e: string | null): string =>
     e === 'stop' ? ', hits its stop loss' : e === 'target' ? ', hits its take profit' : e === 'liquidation' ? ', would be liquidated' : '';
   /** Who the exchange closes, or that nobody can rule it out, and what is gone if it keeps the rest of their margin as well. */
@@ -1846,7 +1847,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ...unpriced((known(plug.holdings.read()) ?? []).filter((h) => h.value === null && cmp(h.amount, '0') > 0).map((h) => h.asset)),
       ],
       ['Open everything', { k: 'worth' }],
-      [notAll(unread), LOOK].filter(Boolean).join(' '),
+      [notAll(unread), look(x.fees)].filter(Boolean).join(' '),
     );
   }
   const x = mineOf(plug, a!),
@@ -1932,7 +1933,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ...far.slice(0, 3).map((o) => says(`Your buy at ${said(o)}`, 'isn’t reached')),
       ],
       coin(a!),
-      LOOK,
+      look(undefined),
     );
   return say(
     `If ${nameOf(a!)} ${way}, you ${cmp(all, '0') < 0 ? 'lose' : 'make'} ${usd(abs(all), false)}${x.unread.length ? ' on what could be read' : ''}`,
@@ -1967,7 +1968,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ),
     ],
     coin(a!),
-    `${x.unread.length ? `${notAll(x.unread)} ` : ''}${LOOK}${/\d|zero|double|hal/.test(t) ? '' : ' You named no number, so this is 20%.'}`,
+    `${x.unread.length ? `${notAll(x.unread)} ` : ''}${look(w.fees)}${/\d|zero|double|hal/.test(t) ? '' : ' You named no number, so this is 20%.'}`,
   );
 }
 

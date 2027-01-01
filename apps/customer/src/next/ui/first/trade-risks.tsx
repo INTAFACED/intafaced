@@ -8,6 +8,7 @@ import { billGoes } from '../../base/bill-goes.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { feesOf, feesSay } from '../../base/at-price.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
@@ -388,13 +389,13 @@ function Comparison({
       <p className="risk-note">
         {scenario ? (
           <>
-            {'From now · before fees'}
+            {`From now · ${feesSay(forecast?.answer.fees)}`}
             {forecast?.answer.unsure ? ' · Liquidations are possible' : ''}
             {forecast?.answer.worst != null ? ' · Worst change ' + cash(forecast.answer.worst, true) : ''}
           </>
         ) : (
           <>
-            {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees
+            {updating ? 'Last reading' : 'From now'} · one trade at a time · {feesSay(feesOf(rows.map((r) => r.fees)))}
             {limited ? ` · Some margins or stop losses can’t be read` : ''}
             {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}

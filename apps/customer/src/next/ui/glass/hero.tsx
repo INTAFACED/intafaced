@@ -8,8 +8,10 @@ import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncEx
 import { isWithout } from '../../base/fired.ts';
 import { metNoun, stopNoun } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
-import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
+import { feesSay, netThere } from '../../base/at-price.ts';
+import { noBetter } from '../../base/cents.ts';
+import { cap } from '../../base/command/words.ts';
 import { add, sign, sub, toPixel } from '../../base/dec.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -546,14 +548,17 @@ function Told({
           const p = n.positions.get(e.market),
             at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price,
             endWord = e.ends === 'liquidation' ? 'liquidated' : metNoun(e.ends!, p?.side);
-          return line(`${name(e.market)} ${endWord} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`, ifClosed(e));
+          return line(
+            `${name(e.market)} ${endWord} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
+            p ? noBetter(sub(netThere(e), p.profit)) : null,
+          );
         }),
         ...i.opened.map((o) =>
           o.profit === null
             ? `${name(o.market)}, the waiting order isn’t counted~~~dim`
             : line(
                 `${name(o.market)} ${o.met.map((x) => `${metNoun(x.what)} ${priced(marketsBy(plug).get(o.market) ?? null, x.price)}`).join(', ')}`,
-                o.profit,
+                netThere({ ...o, profit: o.profit }),
               ),
         ),
         ...i.own.flatMap((c) => {
@@ -570,6 +575,7 @@ function Told({
           ),
         ),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
+        ...(i.fees === false || i.fees === 'some' ? [[cap(feesSay(i.fees)), '', '', 'dim'].join('~')] : []),
         ...(i.unsure ? [['Liquidation can’t be ruled out', '', '', ''].join('~')] : []),
         ...(i.worst != null ? [['At worst', dollars(i.worst, 0, true), '', tone(String(i.worst))].join('~')] : []),
         ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no ${bareWord}`, '', '', 'dim'].join('~')] : []),

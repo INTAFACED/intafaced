@@ -449,17 +449,22 @@ live/act.ts
   .kind → by
   .liquidation → liquidationPrice.value | liquidationPrice
   .mark → markPrice ×2
+  .market → one
   .price → mark | price
   .profit → unrealisedPnl | add#0:profit | profit ×2
   .size → size ×2
+  .stays → size
   .to → price
   .trigger → price
-  .worst → sub#0:change
   =apart → part
-  =change → sub#0:there.profit | sub#0:there | sub#1:profit
+  =change → sub#0:there.profit | sub#0:there | sub#1:paid ×2 | sub#1:profit | sub#0:one.profit | sub#0:one
+  =fees → fees
+  =forced → stays | price
   =gap → price ×2
+  =inOpened → one
+  =moves → mark
   =net → net
-  =ofOpened → profit
+  =ofOpened → one.profit | one
   =openProfit → there.profit | there
   =same → size ×2 | entry ×2
   =still → mark
@@ -738,12 +743,15 @@ live/door/words.ts
 live/figures.ts
   .ahead → sub#0:makes | sub#1:made
   .covers → sub#0:size | sub#1:bare
+  .entryPrice → entry
   .mark → markPrice
+  .paid → net ×2
   .parted → size
   .price → trigger.price | trigger | price
   .profit → add#0:profit | net
   .result → add#0:net | add#1:makes
   .size → remaining
+  .stays → left.size ×2 | left ×2
   .trigger → trigger.price | trigger
   =all → add#0:got | add#1:last
   =amount → size ×2
@@ -761,17 +769,21 @@ live/figures.ts
   =move → sub#0:to | sub#1:from
   =moved → sub#1:entry | size
   =off → sub#0:paid | sub#1:best
-  =open → open
+  =paid → add#0:paid | sub#0:moved
+  =paidOf → sub#0:profit | sub#1:after
   =part → covers
   =price → price ×2
-  =profit → add#0:profit | net
+  =profit → add#0:profit | add#1:moved | net
   =same → price
   =size → size ×2
+  =stands → open
   coinPrice() times#0 → add#0:low | add#1:high
   dayMove() dec#0 → open
   dayMove() → changePct
   dayRange() dec#0 → highPrice | lowPrice
   joined() dec#0 → price ×2
+  opensWith() dec#0 → net
+  standsAt() costs#0 → left
   standsAt() → add#0:there
   stop target .price → trigger.price | trigger | price
 live/fill-result.ts
@@ -2742,6 +2754,7 @@ live/moves/owned.ts
   .bid → bid
   .cost → cost ×3
   .covers → div·floor | div#0:sold | div#1:size
+  .guards → triggerPrice
   .has → value ×2
   .least → minOrderNotional
   .lot → lotSize
@@ -4209,7 +4222,7 @@ live/reading/index.ts
   .mark → value
   .moving → cost
   .opening → value
-  .price → price | triggerPrice
+  .price → price
   .trades → value
   .untold → value
   .watch → add#0:onChange
@@ -4232,8 +4245,8 @@ live/reading/index.ts
   beforeOf() → value.made | value
   bookedOf() sumOf#0 → closed | cost
   inPieces() work#0 → value
+  lyingIn() guarding#0 → value
   lyingIn() resting#0 → value
-  lyingIn() withWaits#2 → value
   lyingIn() withWaits#4 → mark | value
   pastOf() → value.from | value ×2
 live/reading/lately.ts
@@ -4258,7 +4271,7 @@ live/reading/open.ts
   .covered → covered
   .entry → entry
   .figures → coins ×2 | market ×4 | worst | fees | funding
-  .how → HOW.limit
+  .how → HOW.limit | HOW.stops ×2 | fees ×2
   .move → move
   .open → bare | mark
   .press → stop | PRESS.price ×2
@@ -6628,7 +6641,7 @@ ui/columns/taxes.tsx
   Funding → nearest#0:funding
   Taxes() cash#0 → v
 ui/columns/times.tsx
-  () Number#0 → profit | entry
+  () Number#0 → entry
   () cash#0 → where
   () coinsThere#0 → now.each
   () coinsThere#1 → ahead
@@ -8334,6 +8347,7 @@ ui/desk/parts/PortfolioRisk.tsx
   =way → net
   =whole → equity
   Available → free
+  From now, #. Your coins in trading a → fees
   Gross → gross ×2
   If every stop fillsIf # ## stop fills stops fill → atStops.ahead
   Isolated Cross → carry.day | carry
@@ -8768,11 +8782,12 @@ ui/desk/parts/plan.ts
   usePlan() useLayoutEffect#1 → limit
   usePlan() useState#0 → size | begunWith | leverage | limit | stop | target | from | to | spread
 ui/desk/parts/portfolio-risk-sums.ts
-  .ahead → neg#0:cost
+  .ahead → neg#0:cost | stops
   .amount → size
   .bare → mul·ceil ×2 | mul#0:bare | mul#1:mark ×2 | mul#0:fired.left | abs#0:value
   .change → change | worst
   .count → bare
+  .fees → fees
   .gross → add#0:long | add#1:short
   .move → move
   .net → sub#0:long | sub#1:short
@@ -9001,6 +9016,7 @@ ui/first/book.tsx
   About → elsewhere
   Closing half would leave you → many·32 | sub#0:size | sub#1:size
   Finding() cash#0 → abs#0:parts.coins | abs#0:result
+  Finding() feesSay#0 → answer.fees | result
   Finding() priced#1 → price | mark
   Finding() → leverage ×2
   Liquidation is about → pct·1 | room
@@ -9023,6 +9039,7 @@ ui/first/book.tsx
   …About in vaults and staking stays on Hyperliquid. → left
   …Can I walk away? Open the chart Open the desk on ↗ → entry | profit
   …If every price If it → size
+  …· at → fees
 ui/first/entry.ts
   .k → room
   =account → everything | inTrading
@@ -9056,9 +9073,12 @@ ui/first/percent.tsx
   onPointerMove=Drag sideways or type a percentage → value
   put() change#0 → max#0:min | min#0:max
 ui/first/reading.tsx
+  =asked → answer.fees ×2 | result
+  =scrubbed → ahead.fees | ahead
   =stamp → made
   useCopiedAt() → made
 ui/first/risk.tsx
+  # · ## From the last price From now → change
   .picked → picked
   .price → entry ×2
   =before → liquidation ×2
@@ -9071,10 +9091,10 @@ ui/first/risk.tsx
   =shown → round·1·half-up | round#0:div·half-up | div#0:mul·half-up | sub#0:exact | sub#1:mark | div#1:mark
   =start → value.everything | value
   =stop → stop | toStep·half-up | toStep#0:level
+  Drag the line → fees
   Drag the → stop
   Fee → fee
-  From entry · before fees → profit
-  From the last price · before fees From now · before fees → change
+  From entry · → fees
   Mark → mark
   Size → many·9 | size
   className=<b → change
@@ -9137,6 +9157,8 @@ ui/first/trade-risks.tsx
   =plan → value
   =unsure → size
   Change from now If falls rises % · → change
+  Comparison() map#0 → fees
+  From now · # → answer.fees
   Liquidation# → pct·1 | room
   Unknown − + % → change
   asks for # → amount
@@ -9926,6 +9948,7 @@ ui/glass/hero.tsx
   # fills~~~ → price
   .change → change | move
   .move → min#0:REACH | price | move
+  .profit → profit
   .stops → stops
   .v → result
   =at → move ×2 | abs#0:v
@@ -9949,7 +9972,7 @@ ui/glass/hero.tsx
   =points → value
   =put → left
   =right → value ×2
-  =s → dollars·0 ×2 | whole | to | share | deposits | withdrawals | result | pct·1 | toFixed·4 | move | change ×3 | at_ | price ×2 | profit | at | sub#1:loss
+  =s → dollars·0 ×2 | whole | to | share | deposits | withdrawals | result | pct·1 | toFixed·4 | move | change ×3 | at_ | sub#1:profit | price ×2 | at | sub#1:loss | fees
   =stops → stop | target
   =t → max·0
   =then → total
@@ -11112,6 +11135,7 @@ ui/glass/stage-told.ts
   whatWould() filter#0 → value
   whatWould() gain#0 → leverage
   whatWould() gain#1 → byIdeas | makes | change
+  whatWould() look#0 → fees ×2
   whatWould() out#2 → worst ×2 | add#0:worst | add#1:change
   whatWould() says#0 → leverage
   whatWould() usd#0 → abs#0:change | abs#0:all
@@ -11158,6 +11182,7 @@ ui/glass/sums.tsx
   At worst → worst
   DraftSum() makes#0 → other.makes | other | reach.makes | reach | limit.makes | limit
   DraftSum() → plain#0:words
+  Everything, # → fees
   Fee → fee ×2
   It brings → earns.amount
   Leaves → amount
@@ -14540,6 +14565,7 @@ ui/sheet/rows.ts
   .byIdeas → change | byIdeas
   .cents → cents
   .change → change ×3
+  .fees → fees
   .lying → mark
   .mark → mark
   .value → value ×5
@@ -15417,7 +15443,7 @@ ui/door/steps.tsx → 0 | 6
 ui/first/book.tsx → 19 | 27
 ui/first/entry.ts → 21 | 10
 ui/first/own.ts → 3 | 1
-ui/first/reading.tsx → 0 | 4
+ui/first/reading.tsx → 1 | 4
 ui/first/risk.tsx → 3 | 8
 ui/first/scenario.tsx → 8 | 8
 ui/first/trade-risks.tsx → 25 | 11

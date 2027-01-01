@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { ifMoved, withWaits } from '../../base/if-moved.ts';
 import { toPixel } from '../../base/dec.ts';
 import type { Holding } from '../../plug.ts';
-import { coinsThere, comesTo, leftFor, sampleShare, tradeShare } from './times.tsx';
+import { coinsThere, comesTo, leftFor, sampleShare, Times, tradeShare } from './times.tsx';
 
 const btc = (where: Holding['where'], price = '100') => ({ asset: 'BTC', amount: '1', price, value: price, where });
 const noTrades = (): never => {
@@ -81,4 +81,19 @@ it('puts what the ideas lose with the ideas, and what the trades lose into tradi
 it('a trade that ends on the way is called after what ends it, in the words of the answer above it', () => {
   const at = (end: string) => tradeShare({ trade: () => ({ made: 1, share: 0.1, end }) }, 'BTC-PERP')[0];
   expect(['stop', 'target', 'liquidation'].map(at)).toEqual(['stop loss', 'take profit', 'liquidation']);
+});
+
+// Catches: a trade's row at +$597 under a scrub to its take profit, beside +$593.76 on the line of that take profit (#22978).
+it('a trade that ends on the way has paid its closing fee in its own row too', () => {
+  const made = (fee?: string) => {
+    const times: Times = Object.assign(Object.create(Times.prototype), {
+      at: { is: 'if', move: 0.2 },
+      engine: { now: { positions: new Map([['BTC-PERP', { entry: '60000', size: '0.1', leverage: '1' }]]) } },
+    });
+    const ends = [{ market: 'BTC-PERP', profit: '900', ends: 'target', ...(fee ? { feesThere: fee } : {}) }];
+    Object.defineProperty(times, 'ahead', { value: { ends } });
+    return times.trade('BTC-PERP').made;
+  };
+  expect(made('3.8')).toBe(896.2);
+  expect(made()).toBe(900);
 });

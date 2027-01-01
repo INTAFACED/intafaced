@@ -13,6 +13,18 @@ export const ifClosed = (one: There): Dec => one.whole ?? one.profit;
 /** At that price: a trade that is still open has its open profit, and one that ended on the way what all of it made. */
 export const atThat = (one: There): Dec => (one.ends ? ifClosed(one) : one.profit);
 
+/** What it makes there with the fees of what filled on the way: what each of them is in the sum over all (`WhatIf.change`). */
+export const netThere = ({ profit, feesThere }: { readonly profit: Dec; readonly feesThere?: Dec }): Dec =>
+  feesThere ? sub(profit, feesThere) : profit;
+type Fees = WhatIf['fees'];
+/** Of several figures together: whether the fees of what fills on the way are in them (`WhatIf.fees`). */
+export const feesOf = (each: readonly Fees[]): Fees => {
+  const has = (x: Fees): boolean => each.includes(x);
+  return has('some') || (has(true) && has(false)) ? 'some' : has(true) ? true : has(false) ? false : undefined;
+};
+/** What stands beside a figure from now. While nothing fills on the way no fee is due, and it is the move alone. */
+export const feesSay = (fees: Fees): string => (fees === true ? 'with fees on fills' : fees ? 'before some fees' : 'before fees');
+
 /** The trade where the exchange closes it by force. `first`: its stop closes all of it before. Null: it has no such price, or nobody can say what comes before. */
 export function atLiquidation(
   whatIf: Plug['whatIf'],

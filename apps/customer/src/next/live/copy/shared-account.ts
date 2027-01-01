@@ -278,6 +278,7 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
     sums: { equity: one.account.equity, marginUsed: one.account.marginUsed, free: null },
     account: theirsOf(one),
     rates: one.account,
+    theirs: true,
   }));
   const asked = cell<Asked>({ is: 'known', value: askedOf(at) ?? { market: null, move: null, all: false }, at });
   return {

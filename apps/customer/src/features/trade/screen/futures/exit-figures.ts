@@ -9,6 +9,8 @@ export type FeeBasis =
       readonly closeFeeBps: Scaled;
       /** What an order pays that rested on the book. Absent when the venue's rate for it isn't known: then the higher one counts. */
       readonly restingFeeBps?: Scaled | undefined;
+      /** What the part pays that no order closes on the way. Absent: it counts as closed there, so the same as a close. Zero: it stays open. */
+      readonly staysFeeBps?: Scaled;
       readonly trade: string | null;
     }
   | { readonly ok: false; readonly missing: 'fees' | 'history' };
