@@ -127,14 +127,16 @@ export async function readiness(ctx: Context): Promise<ReadyView> {
     const standing = ctx.venue.builderStanding(builder.toLowerCase());
     let enough = false;
     let standard = false;
+    // Members place their orders in the app, on its practice exchange, and that one asks a fee account for nothing. Ours starts there without a cent.
+    const asksNone = ctx.env.PARTNER_DESK_PRACTICE === 'on' && ctx.env.PARTNER_DESK_APP_URL !== undefined;
     await check(
       'fee account balance',
       async () => {
         const { accountValue } = await standing;
         enough = builderHasEnough(accountValue);
-        return `${formatAmount(accountValue)} USDC (needs 100)`;
+        return `${formatAmount(accountValue)} USDC (${asksNone ? 'the practice exchange asks for none' : 'needs 100'})`;
       },
-      () => enough,
+      () => enough || asksNone,
     );
     await check(
       'fee account mode',

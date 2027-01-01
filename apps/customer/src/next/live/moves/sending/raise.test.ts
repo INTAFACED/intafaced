@@ -76,6 +76,15 @@ it('goes out with the very figure on the button, under the number and the call i
   expect(h.pay.mock.calls).toEqual([[was.call, OWNER, was.count, { ceiling: inWei('0.000975', 84_532), raise: true }]]);
   expect(h.one()).toMatchObject({ is: 'left', tx: '0xbb', count: was.count, raise: null, raisedAt: T0 + 3 * MINUTE });
   expect(h.one().gas!.most).toBe('0.000975');
+  expect(
+    h.w
+      .row()
+      .move.steps.map(({ words, state }) => [words, state])
+      .slice(0, 2),
+  ).toEqual([
+    ['Your wallet sent it', 'done'],
+    ['You raised the network’s fee to at most 0.000975 ETH', 'done'],
+  ]);
   // A second press of the same button finds nothing to raise.
   expect(await h.raises('0.000975')).toMatchObject({ refused: 'next.not_here' });
   expect(h.pay).toHaveBeenCalledTimes(1);

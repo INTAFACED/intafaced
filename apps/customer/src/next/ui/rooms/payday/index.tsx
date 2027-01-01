@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, type JSX, type ReactNode } from 'react';
+import { billsInPayday } from '../../../base/bill-asked.ts';
 import { billGoes, billTime } from '../../../base/bill-goes.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
@@ -62,7 +63,7 @@ export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told,
 export function useBillsInPayday() {
   const plug = usePlug();
   const plan = useKnown(plug.payPlan);
-  return Boolean(plug.mode === 'practice' && plug.editPayday && (plug.readPayHistory || plug.payFills) && plan?.weekly);
+  return billsInPayday(plug, plan?.weekly);
 }
 function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   const current = useLive(from);

@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { closedPart, selectionOf, selectionAt } from '../base/closed-summary.ts';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
-import type { Row } from '../base/command/index.ts';
+import { Command, type Row } from '../base/command/index.ts';
 import type { Known, Live, Plug, Preview, Trade } from '../plug.ts';
 import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
 import { deps, partial, plug } from './desk/hundred-person.testkit.ts';
@@ -84,6 +84,24 @@ it.each([
 ])('“%s” is the trade it says, or one question about it', (typed, is) => {
   for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
 });
+// Catches: "I can't answer that yet" to whoever asks whether they can afford a trade: the questions about the account answered first (#22184).
+it.each([
+  ['can i afford this?', /^Trade: .*Which trade\? Type it with its stop, and it says what you could lose/],
+  ['can i afford this trade', /^Trade: .*Which trade\?/],
+  ['can i afford long btc 5000 stop 2%', /^Trade: Long BTC, 5,000 USDC · at market · stop 98/],
+  ['can i afford a 5000 btc long', /^Trade: .*Dollars or coins\? \$5000, or 5000 BTC/],
+  ['can i afford a $5000 btc long', /^Trade: .*Where is the stop\?/],
+  ['can i afford 500 of sol stop 3%', /^Trade: Long SOL, 500 USDC · at market · stop 97/],
+  ['can i afford eth', /^Trade: .*How much\?/],
+])('“%s” leads to that trade', (typed, is) => {
+  for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
+  const desk = new Command(plug, { here: () => 'BTC-PERP' as never, open: () => undefined });
+  desk.open();
+  desk.type(typed);
+  const [row] = desk.read().rows;
+  expect(`Trade: ${row!.title} · ${row!.off ?? row!.note}`).toMatch(is);
+  desk.close();
+});
 // Catches: a hundred coins bought by whoever put a hundred dollars into one (review of #21183).
 it('never makes coins of a sum that is put into a coin', () => {
   for (const typed of ['put 5 in sol', 'put 100 in sol', 'invest 500 into eth', 'put 5 on sol going up'])
@@ -92,8 +110,18 @@ it('never makes coins of a sum that is put into a coin', () => {
       problems: [{ words: expect.stringMatching(/^(?:Dollars or coins\?|Where is the stop\?)/) }],
     });
   // More coins than the account can carry stay coins: never a trade of $2,000 that seems to answer it.
-  for (const line of [...plug.say('can I afford 2000 btc?', null).next, 'buy 2000 btc and get me out if it drops 3%'])
+  for (const line of [
+    ...plug.say('can I afford 2000 btc?', null).next,
+    ...plug.say('can I afford another 2000 btc long', null).next,
+    'buy 2000 btc and get me out if it drops 3%',
+  ])
     expect(plug.say(line, null)).not.toMatchObject({ draft: { size: { in: 'quote' } } });
+  for (const typed of ['can I afford a 2000 btc long', 'can I afford the 2000 btc long stop 2%', 'is there room for a 2000 btc long']) {
+    const said = plug.say(typed, null);
+    expect([said.draft, said.problems[0]!.words]).toEqual([null, 'Dollars or coins? $2000, or 2000 BTC.']);
+    expect(plug.say(said.next[1]!, null)).not.toMatchObject({ draft: { size: { in: 'quote' } } });
+  }
+  expect(plug.say('can I afford 2000 btc long stop 2%', null)).not.toMatchObject({ draft: { size: { in: 'quote' } } });
   expect(plug.say('put 100000 in sol no stop', null).draft).toMatchObject({ size: { in: 'quote', amount: '100000' } });
 });
 // Catches: "I don't understand that" to whoever asks for their win rate before the first trade is closed (seen on a tester, 31 Dec 2026).
@@ -462,6 +490,22 @@ it('shows the same closed trades net of costs on Home and phone, with the matchi
     c.run(row);
     expect(visit).toHaveBeenCalledWith({ room: 'activity', part: 'closed:This month::' }, expect.any(Function), false);
     c.close();
+  }
+});
+
+// Catches: "Best xyz:TSLA" in an answer, the exchange's own prefix (seen on the beta, 1 Jan 2027), and two markets of one name that nobody can tell apart.
+it('names a stock market as the rest of the screen does', () => {
+  const one = (market: string, result: string) =>
+      partial<Trade>({ market, side: 'long', result, closedAt: Date.now() - 1000, costs: { fees: '-0.1', funding: '0' } }),
+    those = (market: string, result: string) => Array.from({ length: 10 }, () => one(market, result)),
+    said = (phone: boolean, text: string, trades: readonly Trade[]) =>
+      first(phone, text, { ...plug, money: { ...plug.money!, trades: live(trades) } });
+  for (const phone of [false, true]) {
+    const plain = [...those('xyz:TSLA-PERP', '1'), ...those('BTC-PERP', '-1')];
+    expect(said(phone, 'which coin makes me money', plain)).toMatch(/^Answer: Best TSLA \+10\.00 USDC \(10\) · Worst BTC −10\.00 USDC/);
+    expect(said(phone, 'what costs me the most', plain)).toContain('Best TSLA +10.00 USDC (10)');
+    const twice = [...those('xyz:TSLA-PERP', '1'), ...those('flx:TSLA-PERP', '-1')];
+    expect(said(phone, 'which coin makes me money', twice)).toMatch(/^Answer: Best TSLA on xyz \+10\.00 .* · Worst TSLA on flx −10\.00/);
   }
 });
 

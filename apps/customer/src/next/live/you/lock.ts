@@ -50,7 +50,7 @@ export async function alone<T extends Answer | object | 'proof'>(owner: string, 
     lock ? work() : refused('other_tab', 'Another tab is changing how you get in. Finish it there first.'),
   );
 }
-const needsProof = (answer: ApiResult<unknown>): boolean => !answer.ok && answer.code === 'identity.step_up_required';
+export const needsProof = (answer: ApiResult<unknown>): boolean => !answer.ok && answer.code === 'identity.step_up_required';
 
 /**
  * What an earlier try left open is settled by the list the service has now: a passkey that stands there was added, and one that doesn't, minutes after

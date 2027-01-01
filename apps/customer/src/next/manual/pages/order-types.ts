@@ -64,7 +64,7 @@ export default {
             ['+ Ladder', 'splits one size over several limit orders between two prices. You review them once.'],
             [
               'Spread over time',
-              'sends a large order in small parts, so that it moves the price less. It goes on with the app closed, and never adds up to more than you confirmed.',
+              'sends a large order in small parts, so that it moves the price less. It goes on with the app closed, and never adds up to more than you confirmed. If our service is down the rest waits, and what filled keeps its stop loss at the exchange.',
             ],
           ],
         },

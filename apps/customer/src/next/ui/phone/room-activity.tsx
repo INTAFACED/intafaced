@@ -185,8 +185,8 @@ export function ActivityRoom(): JSX.Element {
       </Lead>
       {known ? (
         <p className="words">
-          {isZero(known.sold) ? 'Trades closed' : 'Closed and sold'} {booked(known.closed, true)} · Funding {booked(known.funding, true)} ·
-          Known fees {isZero(known.fees) ? '–' : booked(known.fees, true)}
+          {isZero(known.sold) ? 'Closed' : 'Closed and sold'} before fees {booked(known.closed, true)} · Funding{' '}
+          {booked(known.funding, true)} · Known fees {isZero(known.fees) ? '–' : booked(known.fees, true)}
         </p>
       ) : null}
       {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}

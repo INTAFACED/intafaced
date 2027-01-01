@@ -24,7 +24,8 @@ function serviceKey() {
     key: {
       kty: 'EC',
       crv: 'P-256',
-      d: own.getPrivateKey().toString('base64url').padStart(43, 'A'),
+      // One key in 256 begins with a zero, which Node leaves out. It is put back before the key is written in letters: behind them it is another key.
+      d: Buffer.from(own.getPrivateKey('hex').padStart(64, '0'), 'hex').toString('base64url'),
       x: all.subarray(1, 33).toString('base64url'),
       y: all.subarray(33).toString('base64url'),
     },

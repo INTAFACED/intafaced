@@ -6,7 +6,7 @@ import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sign, sub } from '../../base/dec.ts';
 import { goesItself } from '../../base/distance.ts';
-import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, reviewStop, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
 import { kindOf } from '../../base/also.ts';
 import { useAge } from '../../base/prices.ts';
@@ -96,7 +96,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     what = draft.do,
     /** It waits at a price of theirs. */ own = what === 'change order' || ('kind' in draft && draft.kind === 'limit'),
     waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
@@ -124,7 +124,11 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
         {waitsFor && own && 'price' in draft && draft.price ? <Pair name="Limit price">{priced(m, draft.price)}</Pair> : null}
         {v.price && what !== 'protect' && !waitsFor ? (
-          <Pair name={own ? 'Your price' : 'Price now'} dated={own ? undefined : about}>
+          <Pair
+            /* Several limit orders: their average once all have filled, named as in the review. It is no price of now. */
+            name={own ? 'Your price' : what === 'ladder' ? 'Est. fill' : 'Price now'}
+            dated={own || what === 'ladder' ? undefined : about}
+          >
             {priced(m, v.price)}
           </Pair>
         ) : null}
@@ -141,9 +145,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {stop.near ? (
-          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
-            {makes(stop.near)}
+        {stop.other ? (
+          <Pair name={stop.other.label(priced(m, stop.other.price))} t={tone(stop.other.makes)}>
+            {makes(stop.other.makes)}
           </Pair>
         ) : null}
         {stop.reach ? (

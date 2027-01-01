@@ -42,6 +42,20 @@ export function periodOf(text: string, fallback: Period) {
 }
 export const spanName = (span: Span): string =>
   span === 'All' ? 'all time' : /^\d+d$/.test(span) ? `last ${counted(Number(span.slice(0, -1)), 'day')}` : span.toLowerCase();
+const plainName = (market: MarketId): string =>
+  market
+    .split(':')
+    .pop()!
+    .replace(/-PERP$/, '');
+/** "TSLA" for "xyz:TSLA-PERP", and "TSLA on xyz" only where these trades hold another market of that name. */
+export function marketNames(trades: Known<readonly Trade[]>): (market: MarketId) => string {
+  const all = trades.is === 'known' ? [...new Set(trades.value.map((t) => t.market))] : [];
+  return (market) => {
+    const name = plainName(market),
+      twice = market.includes(':') && all.some((other) => other !== market && plainName(other) === name);
+    return twice ? `${name} on ${market.split(':')[0]}` : name;
+  };
+}
 export const closedPart = ({ span, market, side }: Selection) => `closed:${span}:${side ?? ''}:${market ?? ''}`;
 export function selectionOf(part: string): Selection | null {
   const [, name, side, ...market] = part.split(':');

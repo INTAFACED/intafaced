@@ -121,6 +121,10 @@ export const venueStatusSchema = z.union([
     severalTargets: z.boolean().optional(),
     /** Each target needs an entry of its own, which brings its own stop. */
     targetsByPart: z.boolean().optional(),
+    /** Our service works a large order off over time there. */
+    spreads: z.boolean().optional(),
+    /** Each piece brings a stop of its own, which the exchange holds. */
+    spreadStopsByPiece: z.boolean().optional(),
     entersOnTrigger: z.boolean().optional(),
     /** Our service keeps the stop and the target of such an entry, and sets them as it fills. */
     exitsOnTriggerEntry: z.boolean().optional(),

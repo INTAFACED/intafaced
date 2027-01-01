@@ -63,7 +63,12 @@ async function someDevice(browser, more = {}, isNew = true) {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
-  return { page, passkeys: await device(page), gone: () => context.close() };
+  // A page may still be loading when its device goes: what the two routes above were reading for it is lost with it, and that is no fault.
+  const gone = async () => {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+  };
+  return { page, passkeys: await device(page), gone };
 }
 const phone = () => {
   const { defaultBrowserType: _, ...it } = devices['iPhone 15'];
@@ -290,6 +295,7 @@ test('a payment that the network leaves waiting is offered more for, and arrives
     await raise.tap();
     await expect.poll(() => sent().length, wait).toBe(2);
     await expect(raise).toHaveCount(0, wait);
+    await expect(page.getByText(/^You raised the network’s fee to at most /)).toBeVisible(wait);
     await picture(page, 'raise-3-raised');
     const [first, second] = sent();
     expect([second.nonce ?? 0, second.to, second.data, second.value ?? 0n]).toEqual([

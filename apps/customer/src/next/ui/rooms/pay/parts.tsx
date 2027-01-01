@@ -53,6 +53,11 @@ export function Can(): JSX.Element {
     </div>
   );
 }
+/** What the day still lets go, only where it is what holds them back. */
+const heldToday = (now: PayNow): PayNow['today'] | null =>
+  now.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
+/** The figure under "You can send now". Whatever counts on from it takes it from here. */
+export const sendsNow = (now: PayNow): Dec | null => heldToday(now)?.left ?? now.most;
 /** What can go to a person or an address now: the wallet's own dollars. It takes the place of the first figure as soon as somebody is typed or chosen, so that nobody reckons with more than can go to them. */
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const plug = usePlug(),
@@ -64,12 +69,11 @@ export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
     { leave } = useContext(HouseIs),
     isOff = frozen === false && now?.stopped === true,
     again = isOff ? letThemGo(leave) : undefined,
-    /** Only where it is what holds them back. */
-    today = frozen === false && !isOff && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
+    today = frozen === false && !isOff && now ? heldToday(now) : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>{say('You can send now')}</h2>
-      <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : money(canUse(frozen || isOff ? '0' : today ? today.left : now.most))}</Sum>
+      <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : money(canUse(frozen || isOff ? '0' : sendsNow(now)))}</Sum>
       <p className="rk-note">
         {frozen === null ? NOTHING_YET : frozen ? say(FROZEN) : isOff ? say(STOPPED) : (after ?? canSay(now, besides, speech))}
       </p>

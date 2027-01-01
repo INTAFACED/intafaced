@@ -132,10 +132,10 @@ describe('one list of moves', () => {
         ...more,
       }) as Entry;
     /** The network's list as our service gives it: the fee is all of the receipt, a layer's own fee included. */
-    const listedBy = (fee: string | null, token: string | null = null) => {
+    const listedBy = (fee: string | null, token: string | null = null, by: string | null = OWNER) => {
       const coin = { address: token, symbol: 'USDC', decimals: 6 };
       const row = {
-        ...{ hash: HASH, blockHeight: 7, timestamp: 2, status: 'success', from: OWNER, to: token ?? FRIEND, fee },
+        ...{ hash: HASH, blockHeight: 7, timestamp: 2, status: 'success', from: by, to: token ?? FRIEND, fee },
         transfers: token ? [{ token: coin, direction: 'out', from: OWNER, to: FRIEND, amount: '25000000' }] : [],
         native: token ? [] : [{ direction: 'out', from: OWNER, to: FRIEND, amount: '157900000000000' }],
       } as Parameters<typeof costOf>[0];
@@ -175,6 +175,12 @@ describe('one list of moves', () => {
       expect(shown(known([]), one).facts.slice(0, 2)).toEqual(['$25.00', 'The network’s own']);
       expect(shown(listedBy('22612345678901', DOLLAR), one).facts.slice(0, 2)).toEqual(['$25.00', '0.000022612345678901 ETH']);
     }
+
+    // Catches: "You paid $25.00 and the network’s own fee" on another device, about a payment that we handed in and paid for (#22215).
+    const elsewhere = (by: string | null) =>
+      outcomeOf((listedBy('22612345678901', DOLLAR, by) as { value: readonly Move[] }).value[0]!).under;
+    expect(elsewhere(`0x${'E5'.repeat(20)}`)).toBe('You paid $25.00, no fee');
+    expect(elsewhere(OWNER)).toBe('You paid $25.00 and a 0.000022612345678901 ETH fee');
   });
 
   it('tells a payment once, also while only the network has seen it', () => {

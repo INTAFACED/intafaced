@@ -393,6 +393,7 @@ export function GoBar({
   beside,
   step,
   mode,
+  hold,
 }: {
   off: boolean;
   press(): void;
@@ -400,6 +401,7 @@ export function GoBar({
   children: ReactNode;
   step?: Step | undefined;
   /** A switch for the whole page, in the line over the button. */ mode?: ReactNode;
+  /** Held instead of pressed: it stands where the button would. */ hold?: ReactNode;
   note?: ReactNode;
   /** What the amount means, right over the button while the keyboard hides the rest. */ answer?: ReactNode;
   /** What this order puts in danger, and the size that is safe: it never scrolls away under this bar (#18811). */ beside?: ReactNode;
@@ -421,19 +423,21 @@ export function GoBar({
         </div>
       ) : null}
       {/* A press can already have picked its target before pointerdown (#17918). Retire that button when its job changes. */}
-      <button
-        key={step?.words ?? ''}
-        type="button"
-        className="go"
-        {...go}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          go.onPointerDown();
-          if (begins && !step && !go['aria-disabled'] && e.isPrimary) begins();
-        }}
-      >
-        {step ? step.words : children}
-      </button>
+      {(!step && hold) || (
+        <button
+          key={step?.words ?? ''}
+          type="button"
+          className="go"
+          {...go}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            go.onPointerDown();
+            if (begins && !step && !go['aria-disabled'] && e.isPrimary) begins();
+          }}
+        >
+          {step ? step.words : children}
+        </button>
+      )}
     </div>
   );
 }
@@ -710,14 +714,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
     if (less) count('worth');
   }, [less]);
   const [schedule, scheduleTo] = useState<import('../../plug').SpreadTerms | null>(was?.spread ?? null);
-  const canSpread =
-    !!plug.spreads &&
-    plug.mode === 'practice' &&
-    plug.replayAt === undefined &&
-    m?.kind === 'perp' &&
-    kind === 'now' &&
-    !against &&
-    !plug.borrowed;
+  const canSpread = !!plug.spreads && plug.replayAt === undefined && m?.kind === 'perp' && kind === 'now' && !against && !plug.borrowed;
   const spread = canSpread && !byRisk ? schedule : null;
   const [typed, put] = useState<string | null>(was ? was.stop : (page.stop ?? null)),
     /** The stop that was offered for a loss, and the price of the order it was worked out for. Nobody typed it, so it counts for that price alone. */

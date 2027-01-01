@@ -10,7 +10,7 @@ import { rateIn } from './aside.ts';
 import { atStops } from './at-stops.ts';
 import { add, cmp, isDec, neg, round, sign, sub } from './dec.ts';
 import { firstShort } from './draft-impact-words.ts';
-import { stopOf, wholeAhead } from './exits.ts';
+import { reviewStop, wholeAhead } from './exits.ts';
 import { owedTo } from './owed-to.ts';
 import { stopNoun } from './stop-words.ts';
 
@@ -75,7 +75,7 @@ export function afford(f: AffordFacts): Afford | null {
   const guard = stopNoun(draft.side),
     held = f.positions?.find((p) => p.market === draft.market) ?? null,
     adds = v.effect === 'adds',
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     othersAtRisk = f.positions?.some((p) => p.market !== draft.market),
     heldOpen = othersAtRisk ? 'your trades' : 'this trade',
     lacks = f.impact && firstShort(f.impact, f.free),

@@ -27,7 +27,7 @@ const ABOUT = [
   'packages/money-contract',
 ];
 /** Every story that once failed, whether the service was wrong or the judge. Whoever repairs one adds its number. */
-const FAILED: readonly number[] = [328373018, 1200009, 2704000];
+const FAILED: readonly number[] = [328373018, 1200009, 2704000, 52_730_460_014];
 const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 2), from: process.env.SEED, failed: FAILED, about: ABOUT });
 const [PEOPLE, STEPS] = [3, 11];
 /** So long the longest wait there is can take: a move that never happens is over after 30 seconds, or after 90 where a wrong time was believed. */
@@ -189,7 +189,8 @@ class Story {
   }
 
   /** Whoever was promised a payment fetches it. Money that was promised is there. */
-  private async collects({ who, paid }: Told, nonce: Hex): Promise<void> {
+  private async collects(told: Told, nonce: Hex): Promise<void> {
+    const { who, paid } = told;
     const terms = paid.get(nonce);
     if (terms === undefined) return;
     let last = '';
@@ -203,9 +204,12 @@ class Story {
         return false;
       }
     };
-    await until('the payment to be fetched', () => this.alone(once), { good: (is) => is, seconds: 30 }).catch(() =>
-      this.bad(who, [`$${terms.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]),
-    );
+    await until('the payment to be fetched', () => this.alone(once), { good: (is) => is, seconds: 30 }).catch(async () => {
+      this.bad(who, [`$${terms.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]);
+      const is = await this.alone(async () => judge.missing(told, await this.sees(who))).catch(() => null);
+      const sums = is === null ? 'nobody can say how much' : `${is.misses} units of it, and their pool lost ${is.lost} of theirs`;
+      this.say(`${who.key} misses of all that was promised, in the wallet and inside: ${sums}`);
+    });
   }
   private async pays(told: Told, amount: string, order?: Order): Promise<boolean> {
     const { who, paid } = told;

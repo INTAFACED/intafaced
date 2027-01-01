@@ -4,7 +4,7 @@ import { wholeOf } from '../../../base/aside';
 import { atThat } from '../../../base/at-price';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
-import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
+import { aheadAt, atExit, atStop, atTarget, lossAtStop, winsAt } from '../../../base/exits.ts';
 import type { Dec, Market, Position } from '../../../plug';
 import { cash, day, makes, pct, price, time as clock, tone, units, useFeed, usePlug, val } from '../core';
 import { OneClick } from '../one-click';
@@ -186,7 +186,7 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
       : gone
         ? madeAt(plan, from, liquidation)
         : end === 'stop'
-          ? plan.preview.ifStop
+          ? lossAtStop(plan.preview)
           : end === 'target'
             ? winsAt(plan.preview)
             : madeAt(plan, from, at);
