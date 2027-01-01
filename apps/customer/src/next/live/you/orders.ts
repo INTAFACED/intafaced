@@ -67,7 +67,7 @@ import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrPr
 import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
-import { disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
+import { disableOtherDevices, disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -214,6 +214,14 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
   }
   const told = <T>(answer: ApiResult<T>, words: string | ((data: T) => string), field?: Parameters<typeof failed>[1]): Answer =>
     answer.ok ? done(typeof words === 'string' ? words : words(answer.data)) : failed(answer, field);
+
+  /** Whoever holds a phone that was lost shouldn't go on reading on its lock screen what happens in the account. */
+  const silenceOthers = async (): Promise<boolean> => {
+    const quiet = await disableOtherDevices(api()).catch(() => null);
+    reads.told.again();
+    return quiet?.result === 'done';
+  };
+  const STILL_TOLD = 'Your other devices may still hear our messages: turn that off in What we tell you.';
 
   // ---------------------------------------------------------------- the ways in
 
@@ -508,6 +516,11 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         reads.told.again();
         return answer;
       }
+      if (to === 'others-off') {
+        const answer = await disableOtherDevices(api());
+        reads.told.again();
+        return answer;
+      }
       if (/^\d{6}$/.test(to.trim())) {
         const answer = await verifyPushCode(api(), to);
         reads.told.again();
@@ -531,6 +544,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const answer = await api().call(IDENTITY_AUTH_CHANGE_PASSWORD, { currentPassword: current, newPassword: next });
       again('sessions', 'broken');
       const field = !answer.ok && answer.code === 'auth.invalid_credentials' ? 'now' : 'password';
+      if (answer.ok && !(await silenceOthers())) return done(`Your new password works from now on. ${STILL_TOLD}`);
       return told(answer, 'Your new password works from now on. Your other devices were signed out.', field);
     },
     'renew password': async ({ next }) => {
@@ -544,7 +558,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       };
       const no = await send();
       if (no) return no;
-      const words = 'Take a new password';
+      const words = 'Change password';
       const renew = async (code: string, newPassword: string): Promise<Answer> => {
         const answer = await api().call(
           IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
@@ -642,7 +656,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
         seconds === null ? 'You stay signed in until you leave.' : `You are signed out after ${waits(seconds * 1000)} without use.`,
       );
     },
-    'sign out': () => leave(api(), owner()),
+    'sign out': () => leave(api()),
     'sign out device': async ({ id: familyId }) => {
       const answer = await api().call(IDENTITY_REVOKE_SESSION_FAMILY, { familyId });
       again('sessions', 'trusted');
@@ -660,6 +674,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'sign out the others': async () => {
       const answer = await api().call(IDENTITY_REVOKE_OTHER_SESSIONS, {});
       again('sessions', 'trusted');
+      if (answer.ok && !(await silenceOthers())) return refused('still_told', `They are signed out. ${STILL_TOLD}`);
       return told(answer, ({ revokedFamilies: n }) =>
         n === 0 ? 'Nobody else was signed in.' : n === 1 ? 'The other device is signed out.' : `${n} other devices are signed out.`,
       );
@@ -690,7 +705,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'ask to unfreeze': askToOpen,
     unfreeze,
     'someone got in': () =>
-      owned('Somebody got into my account', async (proof) => {
+      owned('Unauthorized account access', async (proof) => {
         freezesHere(true);
         const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
         if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);

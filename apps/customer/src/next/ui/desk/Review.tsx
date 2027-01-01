@@ -6,7 +6,18 @@ import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
-import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
+import {
+  aheadAt,
+  atStop,
+  atTarget,
+  sinceAt,
+  STOP_SAYS,
+  STOP_WARNING,
+  marketReview,
+  reviewLine,
+  reviewStop,
+  targetOf,
+} from '../../base/exits.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
@@ -498,7 +509,8 @@ function Confirm({
   // An order that adds with a stop of its own: beside that price stands what this order makes there, and the whole position gets its own line.
   const adds = !!opens && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
-  const { makes: stopResult, other, reach } = reviewStop(d, v);
+  const summary = marketReview(sealed);
+  const { makes: stopResult, other, reach } = reviewStop(d, v, !!summary);
   const aim = targetOf(v);
   const several = severalOf(current) > 1;
   // One key turns the stop of what is added off or on: it is asked again as a whole, so what is confirmed is always what was read.
@@ -570,7 +582,7 @@ function Confirm({
         </p>
       ))}
       <p className="statement" ref={said} tabIndex={-1}>
-        {dollars(sealed.words)}
+        {summary?.title ?? dollars(reviewLine(sealed))}
       </p>
       {!(d.do === 'open' && d.spread) && swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
@@ -610,6 +622,7 @@ function Confirm({
             <SetAside v={v} sums={sums} />
           </>
         )}
+        {summary && <Pair name="Est. fill">{price(v.price)}</Pair>}
         {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
         {(opening(d) || d.do === 'protect') && (
           <>
@@ -630,7 +643,9 @@ function Confirm({
                     ? reviewGuardCap
                     : at === 'entry'
                       ? 'Break-even'
-                      : `${reviewGuardCap} ${price(at)}` + (adds ? those + ', about' : told('stop', ' · about'))
+                      : summary
+                        ? `Stop loss ${price(at)} · Est. loss`
+                        : `${reviewGuardCap} ${price(at)}` + (adds ? those + ', about' : told('stop', ' · about'))
                 }
               >
                 {at === 'none' ? (
@@ -651,7 +666,7 @@ function Confirm({
               </Pair>
             )}
             {reach && (
-              <Pair name={STOP_SAYS.reach(reach, price(reach.price), reviewSide)}>
+              <Pair name={summary ? `If SL fills at ${price(reach.price)}` : STOP_SAYS.reach(reach, price(reach.price), reviewSide)}>
                 <span className={tone(reach.makes)}>{makes(reach.makes)}</span>
               </Pair>
             )}
@@ -721,11 +736,16 @@ function Confirm({
         )}
         {!left && d.do === 'close' && d.targetTo && <Pair name="Target on remainder">{price(d.targetTo)}</Pair>}
         {d.do === 'close' && d.kind === 'limit' && <Pair name="Limit">{price(d.price)}</Pair>}
-        {(priced || v.fee != null) && (
-          <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
-            {v.worst && price(v.worst) + ' · '}
-            {fee}
-          </Pair>
+        {summary && <Pair name="Leverage">{summary.leverage}</Pair>}
+        {summary && other ? (
+          <Pair name="Est. fee">{fee}</Pair>
+        ) : (
+          (priced || v.fee != null) && (
+            <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
+              {v.worst && price(v.worst) + ' · '}
+              {fee}
+            </Pair>
+          )
         )}
         {v.before.free === null || v.after.free === null ? (
           <Pair name="Available">{v.before.free === null ? 'Unknown' : 'Known once done'}</Pair>
@@ -752,6 +772,7 @@ function Confirm({
         {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
+      {summary && <p>{STOP_WARNING}</p>}
       <Affords plug={p} draft={d} v={v} still={busy} beside={hurts} />
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
@@ -1523,7 +1544,7 @@ function Cleared({
       {earned != null && (
         <>
           <h2 className={'earned ' + tone(earned)}>{cash(earned, true)}</h2>
-          <small>Whole trade P&L · After fees and funding</small>
+          <small>Net PnL · After fees and funding</small>
         </>
       )}
       <p className={open.length ? 'warn' : ''}>

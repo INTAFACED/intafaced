@@ -4608,7 +4608,7 @@ ui/columns/coin.tsx
   Its stop loss at # was reached and didn’t s → coinIs | failed.stop
   Moves() one#1 → week | month | quarter
   Moves() slice#1 → max·12 | max#1:min·20
-  Size and worth → size
+  Size · Value → size
   Target# → target
   Yours() slice#1 → max·0
   a=# ## Buy Sell → price | trigger
@@ -4621,28 +4621,28 @@ ui/columns/coin.tsx
   b=# a day# → neg#0:carry
   b=# ended, # won# → closed
   b=Best and worst → best
-  b=Fees and funding so far → add#0:paid.fees | add#1:paid.funding
+  b=Fees · Funding → add#0:paid.fees | add#1:paid.funding
   b=Highest ever, # ## → top.price
   b=Liquidation Liquidation, in all Liquidation, from entry → makes
   b=Long Short stop target liquidated → result
   b=Made you in 24h in ## Made you in 24h → day
   b=Next funding → carry.amount | carry
   b=No ## → brings
-  b=Size and worth → value
+  b=Size · Value → value
   b=Target## No target Target not read → target
-  b=Traded in a day → volume
-  b=What you sold, fees inside → sold
+  b=24h volume → volume
+  b=Spot PnL after fees → sold
   c=<Fact → v
   c=A usual day. #: #×# The last 24h A usual day → pct·1 | usual
   c=Best and worst → worst
   c=Highest ever, # ## → pct·0 | top.below
   c=In ## → change24h
-  c=So far, from entry → pct·1 | share
+  c=Unrealized PnL → pct·1 | share
   className=<span → change24h | share | carry.amount | carry | target | makes | sold | closed | best | worst | result | neg#0:carry
   name=# ## Buy Sell → size
   name=A usual day. #: #×# The last 24h A usual day → toFixed·1
   name=Long Short stop target liquidated → many·4 | size
-  name=Your trade × → leverage
+  name=Position × → leverage
   press=# more, further away# → open
   to=<Away → trigger ×3 | target.trigger | target | price ×2
   to=<Left → carry
@@ -6156,7 +6156,7 @@ ui/desk/index.tsx
   =watch → target ×2
   Available → free
   Margin used → marginUsed
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   SearchModal() useLayoutEffect#0 → value
   Trading account → all
   Withdrawable → withdrawable
@@ -6491,7 +6491,7 @@ ui/desk/parts/Ledger.tsx
   None at size Unknown → room ×2 | pct·1
   None at size Unknown ⚠ → margin
   Not checked Liquidation comes before this stopEdit exits · # → trigger
-  Open P&amp;L Close all → waits
+  Unrealized PnL Close all → waits
   Unknown → size
   aria-label=Select → trigger | price
   marketsComing() → add#0:id
@@ -6571,7 +6571,7 @@ ui/desk/parts/Markets.tsx
   Liq. → pct·1 | room
   Margin used → pct·1 | div·half-up | div#0:marginUsed | div#1:equity | marginUsed
   Mark → mark
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   Open interest → openInterest
   Position → size | leverage | room
   Wallet() cash#0 → made
@@ -6654,7 +6654,7 @@ ui/desk/parts/PriceStudy.tsx
   =y → min#1:max·8
   Available → free
   Equity → equity
-  Open P&L → openProfit
+  Unrealized PnL → openProfit
   at least → pct·1 | distance
   at least# → pct·2 | distance
   at → price
@@ -6676,7 +6676,7 @@ ui/desk/parts/RecordedTrade.tsx
   Entry → entryPrice
   Liq. .value → liq
   Liquidation → liq | pct·1 | room
-  Open P&amp;L → openProfit
+  Unrealized PnL → openProfit
   Price → markPrice
   className=<dd → openProfit
   height=<rect → max·1 ×2
@@ -6694,7 +6694,7 @@ ui/desk/parts/Results.tsx
   Average trade → average ×2
   Average win → averageWin ×2
   Best → best ×2
-  Deepest fall → drawdown ×2
+  Max drawdown → drawdown ×2
   Result → total ×2
   Results by ## → pct·1 | winRate | averageWin | averageLoss | average | averageR | total
   Win rate → pct·1 | winRate
@@ -6773,7 +6773,7 @@ ui/desk/parts/Shared.tsx
   Now · trade since entry → now ×2 | change ×2
   Order size → size ×2
   Since → since.added ×2
-  Stop / target → stop.price | stop ×2
+  SL / TP → stop.price | stop ×2
   Take() useState#0 → stop | target
   TakeTheirs() dollars#0 → words
   TakeTheirs() → stop.part | stop ×2
@@ -6817,7 +6817,7 @@ ui/desk/parts/StopKeys.tsx
   useStopKeys() useEffect#0 → add#0:one
 ui/desk/parts/Ticket.tsx
    fill#With an ## Use Sign in to trade Review · Market closed → open
-  . at this size Equity Est. after fees of opened at opened at → value
+   Equity Est. after fees of at worst entry at entry opened at → value
   .availableAfter → freeAfter
   .exactAfterFree → after.free | after
   .leverage → leverage
@@ -6890,8 +6890,10 @@ ui/desk/parts/Ticket.tsx
   onChange=<select → target.value | target
   onClick=<button → safeBase | fits
   onClick=Maximum order with leverage, after fees % of available as or → div·half-up
-  opened at → makes ×2 | price | limit ×2 | limit.makes
-  opened at# → price | limit.price | limit
+  at entry# → price
+  at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
+  at worst entry# → worst
+  opened at# → limit.price | limit
   orders · average → average
   says=<Cash → fee
   size=<LossLine → size
@@ -7175,7 +7177,7 @@ ui/door/parts.tsx
   .give → result ×2
   onChange=password → currentTarget.value
 ui/door/steps.tsx
-  You are in, with a limit → out
+  Signed in with restrictions → out
   onChange=<input → currentTarget.value
   onChange=username → currentTarget.value
 ui/door/typed.ts
@@ -7185,7 +7187,7 @@ ui/first/before.tsx
   =valueOf → abs#0:value
   =wide → dollars·0 | everything
   Free margin .value → free
-  Position size · Open P&L Trading account → value ×2 | result
+  Position size · Unrealized PnL Trading account → value ×2 | result
   Row() cash#0 → result
   Total → marginUsed | openProfit
   Trading equity .value → equity
@@ -7828,7 +7830,7 @@ ui/glass/found.tsx
   Size → many·6 | size
   Target at # → at
   The whole trade at its stop losses → whole
-  Usual day → pct·1 | usual
+  Median daily move → pct·1 | usual
   Week → week
   Worth → value
   at # → at
@@ -9026,10 +9028,10 @@ ui/glass/stage.tsx
   3 months → pct·1 | quarter ×2
   =hi → high24h
   =lo → low24h
-  From its top → pct·0 | top.below
+  From high → pct·0 | top.below
   Month → pct·1 | month ×2
-  Traded in 24h → volume
-  Usual day → pct·1 | usual
+  24h volume → volume
+  Median daily move → pct·1 | usual
   Week → pct·1 | week ×2
   ask=<ReviewSale → ask
   coinIn() asset#0 → ask
@@ -9320,7 +9322,7 @@ ui/night/asset.tsx
   Funding until you’re back → hold
   Long Short × → mark | change24h
   Long Short → leverage
-  Open P&amp;L → gain
+  Unrealized PnL → gain
   Open value → value
   Size → size
   Suggested → repair
@@ -9630,14 +9632,14 @@ ui/phone/coin.tsx
   =part → size
   =wallet → amount
   Close# → amount
-  From its top → pct·0 | top.below
+  From high → pct·0 | top.below
   Long Short × → pct·1 | share | stop | target
   Long Short → leverage
   Month → pct·1 | month ×2
   No price right now → lo | hi
   PhoneCoin() usePart#1 → week | month | quarter | closed | volume | usual | range.low | range.high
-  Traded → volume
-  Usual day → pct·1 | usual
+  24h volume → volume
+  Median daily move → pct·1 | usual
   Week → pct·1 | week ×2
   className=<small → share
   first at # → trigger
@@ -10134,7 +10136,7 @@ ui/phone/slide.ts
 ui/phone/sure.tsx
   # minutes → round#0:takes
   # seconds → takes
-  #Look once, then hold to send# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
+  #Review order# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
   =ends → x
   =go → preview.value | safeMoney | move
   =m → risk
@@ -10164,7 +10166,7 @@ ui/phone/sure.tsx
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move
-  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
+  …Your money now after Your money now after → many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
   …Your wallet now after → many·8 | amount | price | value | fee | gets
 ui/phone/taken.tsx
   .price → entry | target
@@ -10220,7 +10222,7 @@ ui/phone/ten/ask.tsx
   =top → max#0:v | max#1:highPrice
   Entry → entryPrice
   Liquidation → pct·1 | room
-  Open P&amp;L → profit
+  Unrealized PnL → profit
   Then # ## short long → fee
   Then # → size
   Where does the stop stand? → ifStop
@@ -10260,7 +10262,7 @@ ui/phone/ten/hour.tsx
   y=<text → price
 ui/phone/ten/offer.tsx
   =hour → value
-  Open P&amp;L → hour.openProfit | hour
+  Unrealized PnL → hour.openProfit | hour
   className=<b → hour.openProfit | hour
   of=<Hour → hour
   onClick=<button → hour
@@ -10430,7 +10432,7 @@ ui/replay/index.tsx
   =walletUsed → value
   Entry / Mark → entryPrice | markPrice
   Long Short → size | leverage
-  Open P&amp;L → unrealisedPnl
+  Unrealized PnL → unrealisedPnl
   Open positions → unrealisedPnl
   ReplayRoom() rememberReplay#0 → value
   ReplayRoom() rememberReplay#1 → value ×2
@@ -10995,7 +10997,7 @@ ui/you/form.tsx
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Take a new password Try again One moment… One moment… One mo → takes
+  …Change password Try again One moment… One moment… One mo → takes
 ui/you/letters.tsx
   =words → current.value
   =write → current.value

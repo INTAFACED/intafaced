@@ -1078,7 +1078,7 @@ function Follow({ phone }: { phone: boolean }) {
             : `${bare.length} open trades have no stop loss.`
           : (detail?.words ?? (
               <>
-                You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}
+                You entered at <b>{priced(market, focus.entry)}</b>. Unrealized PnL{' '}
                 <b className={tone(focus.profit)}>{cash(focus.profit, true)}</b>.
               </>
             ))}
