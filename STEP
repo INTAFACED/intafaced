@@ -1,8 +1,4 @@
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/my/till/dollars'); await page.waitForTimeout(7000);
-await page.getByRole('button', { name: 'Pay a supplier' }).click(); await page.waitForTimeout(3000);
-await page.getByPlaceholder('0', { exact: true }).fill('100');
-await page.getByPlaceholder('Their @handle').fill('@trader_28e5f965ad7c'); await page.waitForTimeout(2500);
-await page.getByRole('option', { name: /trader_28e5/ }).or(page.getByText('@trader_28e5f965ad7c', { exact: true })).last().click().catch(()=>{}); await page.waitForTimeout(1500);
-await t.snap('a-left-after');
+await t.snap('a-left-after2');
+const inputs = await page.locator('input:visible').evaluateAll(x => x.map(e => [e.placeholder, e.value]));
 const a = await page.locator('body').innerText();
-return a.match(/You can send now[\s\S]{0,90}/)?.[0];
+return { inputs, s: a.match(/You can send now[\s\S]*/)?.[0] };
