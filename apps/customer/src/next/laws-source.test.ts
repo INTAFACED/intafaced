@@ -8695,6 +8695,127 @@ ui/follow/copy.tsx
   className=<dd → amount
   disabled=<button → waits ×9
   key=<button → says
+ui/follow/parts.tsx
+  #ch → max·2 | max#1:money.length
+  , and → amount
+  , at worst # → least
+  .width → max·2 | max#1:percent ×2 | max·3
+  : likely #, at worst → left
+  =made → sub#0:left | sub#1:money
+  =span → min·0
+  =tones → gain
+  =up → max·0
+  Begun on #: likely → from
+  Begun on : likely , at worst → from ×2
+  Bought and sold in all → orders.dollars
+  Certain already: → soFar
+  Costs() dollars#0 → least
+  Facts() map#0 → value
+  How much is read, and the time so far → percent
+  It rests on only #, so it may just as well → orders.closed
+  Paid to INTAFACED → paid.app | paid.funding
+  Paid to the exchange → paid.exchange
+  Starts() dollars#0 → left | least
+  Starts() shortDay#0 → from
+  Stop loss → one
+  Your orders → orders.sent
+  an leave: it goes on without you, and the answer waits here. → before | soFar.trades | soFar
+  aria-pressed=<button → size | stop
+  aria-valuenow=How much is read → percent
+  at is . It rests on only #, so it may just as well be luck.# → says
+  className=<dd → sub#0:least | sub#1:money
+  disabled=<button → away ×7
+  from # → enough
+  key=<button → says
+  key=Begun on #: likely #, at worst ### → from
+  of=<Elsewhere → elsewhere
+  onChange=<input → target.value ×2 | target ×2
+  onFocus=<input → target
+ui/follow/words.ts
+  # ago → hours
+  # ended it on → sub#0:money | sub#1:mul·floor | mul#0:money | mul#1:mostLoss
+  # may just as well be luck → orders.closed
+  # on your money → onYourMoney
+  # on → trades
+  # to → least ×2
+  , a stop loss # away → stop
+  , since #, the price → from
+  , which is # on your money. → onYourMoney ×2
+  .amount → amount
+  .known → gain | least
+  .least → sub#0:least | sub#1:of
+  .most → sub#0:most | sub#1:of
+  .says → amount | percent | short
+  .sure → gain
+  .tone → short
+  =after → seconds
+  =all → from | to | range.least | range.most
+  =at → add#0:at | add#1:amount
+  =begins → sub#0:began | sub#1:money
+  =cut → round·1 | abs#0:of | mul#2:way | round#2:way | abs#0:part
+  =dollars → noBetter#0:of
+  =down → left | began
+  =gainWords → least
+  =gone → bears.worse
+  =isLuck → least
+  =isOne → least ×2 | most
+  =isOpen → least | most
+  =late → seconds
+  =least → mul·floor | mul#0:money
+  =made → sub#0:inBitcoin | sub#1:money
+  =paidWords → neg#0:of
+  =partWords → div·floor | sub#0:end | sub#1:of | div#1:of
+  =percent → money· | signed
+  =pulls → abs#0:amount ×3
+  =rangeWords → least
+  =rowTerms → money | days
+  =s → noBetter#0:of | max·0
+  =signed → neg#0:cut
+  =size → noBetter#0:of
+  =termsWords → money | days
+  =toldWords → says | unknown
+  =took → most
+  =usedUp → began | add#0:began | add#1:amount
+  =way → worse
+  And a stop loss on every order, # from its price. → stop
+  At most # in each market, so one b → money
+  Bitcoin return .says → made
+  Closed trades .value → orders.closed
+  Holding brought you → funding
+  Holding cost → funding
+  In Bitcoin return .heed → inBitcoin | between.most
+  In Bitcoin return .value → inBitcoin
+  In their last #, since → orders
+  Max drawdown .value → neg#0:fall.deepest | neg#0:fall
+  Some profit remains with # worse fills on average a → bears.worse
+  The profit disappears with # worse fills on average a → bears.worse
+  Their trades, one to one Their result .says → begins
+  They also count both sizes that # can have had, because tw → guessed
+  They themselves lost #, which is → abs#0:made
+  They themselves made #, which is → made
+  Trader return .value → made
+  Your # would have become → money
+  Your loss limit of # → mostLoss
+  Your result .to → sub#0:left | sub#1:money
+  about # → max·1 | round#0:most
+  at most # in each market → money
+  days ended above # → money
+  days surely ended above #. → money
+  ended above # → money
+  for a moment perhaps # → neg#0:fall.atMost | neg#0:fall
+  later was # on average. → worse
+  on # since → markets
+  since # → from ×2
+  some is left even at # worse → bears.worse
+  stop # → stop
+  the gain is gone at # worse → bears.worse
+  to # → most ×3
+  tookWords() ceil#0 → most
+  tookWords() floor#0 → least
+  up to # → most
+  ur trades together never cost more than #, also where they borrow. → money
+  wrongWords() many#0 → left
+  your # would have become → money ×2
 ui/from-wallet/acts.ts
   .cut → cut#0:p | cut#1:to
   .no → stop
@@ -14249,6 +14370,8 @@ ui/first/scenario.tsx → 8 | 8
 ui/first/trade-risks.tsx → 25 | 11
 ui/first/welcome.tsx → 1 | 13
 ui/follow/copy.tsx → 17 | 12
+ui/follow/parts.tsx → 6 | 19
+ui/follow/words.ts → 0 | 25
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
 ui/from-wallet/glass.tsx → 0 | 6
