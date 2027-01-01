@@ -28,12 +28,12 @@ play() { timeout ${T:-900} node dist/play.js --part ${Q:-$P} --from $1 --days 10
 known() { local part=$1 steps=$2 times=$3; shift 3; for t in $(seq $times); do for s in "$@"; do echo "$part $steps $t $s"; done; done | xargs -P 4 -L 1 bash -c 'timeout 400 node dist/play.js --part $0 --from $3 --days 1 --at-once 1 --steps $1 --out "$O/r$2-$3" > "$O/known-$2-$3.txt" 2>&1; echo "$3 $2 exit $?" >> "$O/known.txt"'; }
 plants() { local of=$1; shift; for n in "$@"; do timeout 800 node dist/plants.js --of $of --only $n --days 60 --from 3600 --out "$O/p" >> "$O/plants.txt" 2>&1; rm -rf "$O"/p/*/day-*.log; done; }
 case $MACHINE in
-1) plants get-paid 31;;
-2) timeout 800 node dist/plants.js --of get-paid --only 31 --days 60 --from 1 --out "$O/p" >> "$O/plants.txt" 2>&1;;
-3) known get-paid 50 4 1403054 1411029 1414000 1412042 1304081 1392052;;
-4) known get-paid 50 4 1373057 1356020 1266121; plants get-paid 33;;
-5) T=600 play 1640000;;
-6) T=600 play 1650000;;
+1) plants get-paid 31 33;;
+2) timeout 800 node dist/plants.js --of get-paid --only 31 --days 60 --from 1 --out "$O/p" >> "$O/plants.txt" 2>&1; plants get-paid 30 32;;
+3) known get-paid 50 6 1411029 1640008 1640013 1650044; known get-paid 50 4 1403054;;
+4) known get-paid 50 4 1414000 1412042 1304081 1392052 1373057 1356020 1266121;;
+5) T=900 play 1660000;;
+6) T=900 play 1670000;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

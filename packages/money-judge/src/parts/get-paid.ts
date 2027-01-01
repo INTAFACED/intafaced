@@ -539,16 +539,30 @@ export class GetPaid implements Part {
       const b = await this.buy(o, undefined, { leaves: true });
       if (b === undefined) return;
       await world.jump(dice.whole(1, 9) * 43_200);
-      // Once that day is final and every service has seen it twice, nobody can count from before it any more.
+      const then = world.seconds;
+      // Once that day is final and every service goes by it, nobody can count from before it any more.
       await world.blocks(16);
       await rounds();
       await rounds();
+      if (!(await this.goesBy(then, o.by))) return;
       return this.goesOn(b, { all: dice.chance(0.5) });
     }
     if (!old.isStopped) await this.stop(old);
     if (dice.chance(0.5)) await world.jump(o.freeDays * 86_400);
     await rounds();
     await this.buy(o, old.who);
+  }
+  /** Whether the service says that it has seen this second. With two of them the answer comes from either, so several in a row have to say it. */
+  private async goesBy(second: number, who: Human): Promise<boolean> {
+    for (let [tries, good] = [0, 0]; tries < 30; tries++) {
+      const heard = await this.front.ask(this.me(who), call.MORNING_READ, { query: { since: new Date(second * 1000).toISOString() } });
+      const asOf = heard.is === 'yes' ? call.MORNING_READ.output.parse(heard.json).asOf : null;
+      if (asOf === null || Date.parse(asOf) < second * 1000) {
+        good = 0;
+        await this.town.rounds();
+      } else if (++good === 6) return true;
+    }
+    return false;
   }
   /** Two people, or one on two devices, at the same moment. */
   private async atOnce(o: Offer): Promise<void> {
