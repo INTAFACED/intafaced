@@ -1,5 +1,5 @@
 set -uo pipefail
-ONE=ebbe4b6a5b8ab338a3c27adc2d39b4ac2af47188
+ONE=837ac9b9e9c8c5da04a51671ceaa1d4de2cf1e14
 D="$RUNNER_TEMP/days"; mkdir -p "$D"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
@@ -25,12 +25,15 @@ PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 if [ -f "$RUNNER_TEMP/banks/bank.tgz" ]; then mkdir -p "/tmp/bank-$ONE"; tar xzf "$RUNNER_TEMP/banks/bank.tgz" -C "/tmp/bank-$ONE"; fi
 cd packages/money-judge
-NEW=/tmp/bank-ebbe4b6a5b8ab338a3c27adc2d39b4ac2af47188
-END=$(( $(date +%s) + 1200 ))
+NEW=$(ls -d /tmp/bank-* | head -1)
+END=$(( $(date +%s) + 1320 ))
 F=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
-year() { local n=$1 c=/tmp/clock-$1; while [ $(date +%s) -lt $END ]; do echo "+0" > $c; mkdir -p $O/y$n
+year() { local n=$1 c=/tmp/clock-$1 T=$END; [ -n "${2:-}" ] && T=$(( $(date +%s) + 1 )); while [ $(date +%s) -lt $T ]; do echo "+0" > $c; mkdir -p $O/y$n
   env LD_PRELOAD=$F FAKETIME_TIMESTAMP_FILE=$c FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1 DONT_FAKE_MONOTONIC=1 node dist/bank/play.js --program $NEW/svc-bank --root $NEW --nats /tmp/nats-server --at-once 1 --scenes 'a year of rent' --from $n --out $O/y$n > $O/y$n/said.txt 2>&1; echo "$n exit $?: $(grep -a 'rent:\|^day\|wrong' $O/y$n/said.txt | head -3 | tr '\n' '|')" >> $O/said.txt; n=$((n+10)); done; }
 sudo apt-get install -y -q faketime > $O/apt.txt 2>&1 || { sudo apt-get update -q >> $O/apt.txt 2>&1; sudo apt-get install -y -q faketime >> $O/apt.txt 2>&1; }
-for k in 1 2 3; do year $((MACHINE * 1000 + 500 + k)) & done; wait
+case $MACHINE in
+1|2) for k in 1501 1512 6532; do year $k once & done; wait;;
+esac
+for k in 1 2 3; do year $((MACHINE * 1000 + 600 + k)) & done; wait
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
