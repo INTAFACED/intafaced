@@ -1,7 +1,15 @@
+const openN = async (p) => {
+  await p.page.getByRole('button', { name: 'Your account' }).click(); await p.page.waitForTimeout(1500);
+  await p.page.getByRole('button', { name: /^Notifications/ }).last().click(); await p.page.waitForTimeout(2000);
+};
+const p = await home('phone');
+await p.page.reload(); await p.page.waitForTimeout(3000);
+await openN(p);
+await p.page.getByRole('button', { name: /Alerts on this device/ }).click(); await p.page.waitForTimeout(6000);
+await p.snap('phone-off');
+print('phone =>', (await p.page.locator('body').innerText()).split('Notifications').slice(-1)[0].slice(0,420).replace(/\n/g,' / '));
 const before = kit.phone().length;
 await page.keyboard.press('Escape');
-print(await t.long('BTC', 500));
+print(await t.close('BTC', { half: true }));
 await page.waitForTimeout(20000);
-const got = kit.phone().slice(before);
-for (const m of got) print(m.kind, '|', m.title, '|', m.body, '| quiet:', m.quiet?.body ?? m.quiet);
-await t.snap('after-long');
+for (const m of kit.phone().slice(before)) print(m.kind, '|', m.title, '|', m.body.slice(-60));
