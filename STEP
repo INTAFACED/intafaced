@@ -1,0 +1,2 @@
+await t.go('/desk'); await page.waitForTimeout(1500);
+print((await page.locator('body').innerText()).slice(0,1500));
