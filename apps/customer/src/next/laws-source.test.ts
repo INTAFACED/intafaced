@@ -12752,6 +12752,7 @@ ui/rooms/pay/abroad.tsx
   =local → money·2 | amount
   =most → most
   =over → amount
+  =part → of | nearest#0:of
   =pay → price
   =price → price
   =today → today.left | today
@@ -12761,6 +12762,7 @@ ui/rooms/pay/abroad.tsx
   Hold to pay # → amount
   It is #. → amount
   One payment to a shop can be → most
+  Paid lately → total
   Rate → money·4 | perDollar
   You pay → amount
   Your wallet is → noLess#0:lacks
