@@ -7,5 +7,8 @@
     "start": "node src/issuer.mjs",
     "exam": "node --disable-warning=ExperimentalWarning src/exam/exam.mjs",
     "test": "node --test src/*.test.mjs src/exam/*.test.mjs"
+  },
+  "dependencies": {
+    "viem": "^2.58.14"
   }
 }

@@ -7,7 +7,7 @@ import type { Account, Offer, ProtectedOrder, Someone } from '../../../plug/prot
 import { many, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { atLeast, linkHelp, linkTo, long, proposed } from './ends.ts';
+import { atLeast, friendsWords, linkHelp, linkTo, long, ONE_MORE, proposed } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
@@ -279,7 +279,9 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
         account.restsUntil !== null
           ? 'nothing for now'
           : `${sum(account.coins.find((one) => one.asset === offer.dollar)?.left ?? account.canTake)} left today`,
-      Friends: account.guardians.length ? `${account.need} of ${account.guardians.length} bring you back` : 'nobody can bring you back',
+      Friends: account.guardians.length
+        ? `${account.need} of ${account.guardians.length} if you lose your key`
+        : 'nobody can bring you back',
       Heir: account.heir ? named(account.heir.who) : 'none',
       'Everyday wallet': account.everyday ? short(account.everyday) : 'none',
       'Main key':
@@ -470,6 +472,11 @@ function Change({
     return (
       <>
         {account.guardians.length ? <Tell account={account} who="each of them" /> : null}
+        {people.length < 3 ? null : (
+          <p className="y-say">
+            {friendsWords(people.length)} {people.length === 3 ? ONE_MORE : ''}
+          </p>
+        )}
         <Friends all={people} set={setPeople} />
         <Order order={order} hold="Hold to request change" phone={phone} off={people.length > 0 && people.length < 3} />
       </>
