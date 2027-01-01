@@ -1,8 +1,4 @@
-globalThis.who4 = kit.freshTester();
-const q = globalThis.t4 = await kit.another('phone', 'fourth'), p = q.page;
-await p.waitForTimeout(3000);
-await q.go('/money'); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /Your account/ }).first().click();
-await p.waitForTimeout(2000);
-await q.snap('34-phone-account');
-return (await kit.pressable(p)).slice(0,1500);
+const q = globalThis.t4, p = q.page;
+await p.getByRole('button', { name: 'Home' }).click(); await p.waitForTimeout(3000);
+await q.snap('35-phone-home');
+return (await kit.pressable(p)).slice(0,1200);
