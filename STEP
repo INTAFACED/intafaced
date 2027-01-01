@@ -1,4 +1,4 @@
-const p = op; await p.bringToFront(); await p.getByRole('button', { name: /^Allowances/ }).last().click(); await p.waitForTimeout(1500);
-print('k-in ' + (await p.locator('.k-in').count()) + ' fields ' + (await p.locator('.k-part > .k-field').count())); print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(-900));
-if (!(await p.locator('.k-part > .k-field').count())) { const g = p.getByRole('button', { name: /allowance$/i }); print('give ' + (await g.allInnerTexts()).join('|')); if (await g.count()) { await g.last().click(); await p.waitForTimeout(1000); print('fields ' + (await p.locator('.k-part > .k-field').count())); } }
-await p.screenshot({ path: kit.here.out + '/fields-0.png' });
+const p = op; const f = p.locator('.k-part > .k-field'); const at = async () => JSON.stringify(await f.evaluateAll((a) => a.map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })));
+await f.nth(1).evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(400); print('before ' + (await at())); await p.screenshot({ path: kit.here.out + '/fields-before.png' });
+await p.addStyleTag({ content: '.k-part > .k-field{display:block;width:100%}.k-part > .k-field + .k-field{margin-top:8px}' }); await f.first().fill('155.25'); await p.waitForTimeout(400); print('after ' + (await at())); await p.screenshot({ path: kit.here.out + '/fields-after.png' });
+await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(1500); print('wide ' + (await at().catch(() => 'gone'))); await p.screenshot({ path: kit.here.out + '/fields-wide.png' });
