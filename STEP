@@ -1,8 +1,10 @@
 const r=[];
-await page.waitForTimeout(45000);
-r.push(JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])));
-await page.getByRole('button',{name:'Draw'}).first().click().catch(e=>r.push('ERR '+e.message.slice(0,300)));
+await page.getByRole('menuitem',{name:'Level'}).click().catch(async e=>{ await page.getByText('Level',{exact:true}).click(); });
+await page.mouse.click(420, 383);
+await page.waitForTimeout(2000);
+await t.snap('lap-level-drawn');
+await page.mouse.click(420, 383, { button: 'right' });
 await page.waitForTimeout(1500);
-await t.snap('lap-draw-menu');
-r.push(await page.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=dialog] button, [role=menuitem]')].map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim()).filter(x=>x&&x.length<40).slice(0,40).join(' | ')));
-return r.join('\n');
+await t.snap('lap-level-menu');
+r.push(await page.evaluate(() => [...document.querySelectorAll('[role=menu] *, [role=dialog] button, [role=menuitem], [role=toolbar] button')].map(e=>(e.getAttribute('aria-label')||e.innerText||'').trim()).filter(x=>x&&x.length<60).slice(0,40).join(' | ')));
+return r.join('\n')||'none';
