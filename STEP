@@ -1,0 +1,1 @@
+const X=async(g=page,n=600)=>(await g.locator('body').innerText()).replace(/\s+/g,' ').slice(0,n); print('WHO', !!t.who, Object.keys(kit).join(',').slice(0,600)); await t.go('/my/borrow'); await page.waitForTimeout(3500); print('BORROW',page.url().split('/').slice(3).join('/'),(await X(page,1400)).slice(40)); await t.snap('700-borrow');
