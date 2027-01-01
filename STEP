@@ -1,10 +1,12 @@
-const T0=Date.now(); const el=()=>((Date.now()-T0)/1000).toFixed(1)+'s'; const book=async()=>kit.bookLine(await kit.venueBook(user));
-const step=async(n,f)=>{const a=Date.now();try{const r=await f();print(el(),'OK ',n,Date.now()-a+'ms',String(r??'').replace(/\s*\n\s*/g,' | ').slice(0,380));}catch(e){print(el(),'BAD',n,String(e).replace(/\s*\n\s*/g,' | ').slice(0,380));}};
-await step('ETH long',()=>t.long('ETH',1000)); 
-await step('limit BTC buy',()=>t.long('BTC',500,{limit:48000,stop:47000})); print(await book());
-await step('two targets by sentence',()=>t.ask('eth take half at 1800 and the rest at 2000'));
-await step('move order by sentence',()=>t.ask('move my buy order to 47500'));
-await step('waiting order by sentence',()=>t.ask('if eth rsi goes below 30 on 1h, buy $500 stop 2%'));
-await step('real trades',()=>t.ask('see my real trades'));
-await step('morning',()=>t.ask('set up my morning: ETH and SOL, risk 1% stop 2%'));
-await step('weird',()=>t.ask('this is weird')); print(await book());
+const fig = (x) => [...new Set(x.match(/[+−]?\$[\d,]+(?:\.\d+)?/g))].sort().join(' ');
+const lt = await home('laptop'), ph = await home('phone');
+await lt.long('BTC', 500, { stop: false }); await ph.long('SOL', 500, { stop: 140 });
+let odd = 0;
+for (let n = 0; n < 8; n += 1) {
+  await lt.long('ETH', 500, { stop: false }); const t0 = Date.now(); let same = false, seen = [];
+  while (Date.now() - t0 < 20000) { const r = []; for (const x of [lt, ph]) { await x.page.goto(kit.PUBLIC + '/home').catch(() => {}); await kit.settlePage(x.page); r.push(await x.ask('Can I walk away?')); }
+    if (fig(r[0]) && fig(r[0]) === fig(r[1])) { same = true; break; } seen.push('laptop ' + fig(r[0]) + ' | phone ' + fig(r[1]) + ' | ' + r[1].slice(0, 260)); }
+  print(n + ' same ' + same + ' after ' + (Date.now() - t0) + ' ms, misses ' + seen.length); if (seen.length) print(seen.at(-1)); if (!same) { odd += 1; await ph.snap('odd-' + n); await lt.snap('odd-l-' + n); }
+  await lt.close('ETH').catch((e) => print('close ' + e.message.slice(0, 120)));
+}
+print('ODD ' + odd);
