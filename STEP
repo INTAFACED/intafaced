@@ -1,5 +1,3 @@
-const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); globalThis.pt = async (n=900)=> (await pane.innerText()).replace(/\n+/g,' / ').slice(0,n);
-await pane.getByRole('textbox',{name:'To',exact:true}).fill('@'+B.who.handle.replace(/^@/,'')); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-await pane.locator('input[inputmode=decimal]').first().fill('300'); await page.waitForTimeout(2000); print('FILLED', await pt()); await t.snap('name300');
-const r = pane.getByRole('button',{name:/^(Review|Pay|Send|Hold)/}); print((await r.allInnerTexts()).join(' | '));
-const go = pane.getByRole('button',{name:/^(Review|Hold)/}).last(); if (await go.count()) { const n = await go.innerText(); if (/Hold/.test(n)) print('hold is there'); else { await go.click(); await page.waitForTimeout(1500); print('REVIEW', await pt(1200)); await t.snap('name300-review'); } }
+const pane = page.getByRole('region',{name:'Move, send, add',exact:true}); await pane.getByText('By link').first().click(); await page.waitForTimeout(700); const a=pane.locator('input[inputmode=decimal]').first(); await a.fill('300'); await page.waitForTimeout(1800);
+print('LINK', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,800)); const names=(await pane.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')); print(names.join(' | '));
+const go = pane.getByRole('button',{name:/^(Review|Make|Create)/}).last(); if (await go.count()) { await go.click(); await page.waitForTimeout(1800); print('REVIEW', (await pane.innerText()).replace(/\n+/g,' / ').slice(0,1300)); await t.snap('link300'); }
