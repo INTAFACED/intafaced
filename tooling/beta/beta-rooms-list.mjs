@@ -192,6 +192,10 @@ const EVERY_ROOM = [
         // Only with this word it knows that it is the beta, and practises nowhere else.
         INTAFACED_BETA_POSTURE: 'test-networks',
         HL_API_URL: practiceExchange,
+        // One program answers there, so no answer is older than the moment it came. With the waits for a real exchange, whose servers can be minutes
+        // behind, a day closed by hand would stand still for five minutes as soon as a member has a stop waiting.
+        VENUE_LAG_MS: '5000',
+        DEEP_READ_MS: '15000',
         // Nobody counts requests there.
         VENUE_WEIGHT_PER_MINUTE: '100000',
       },

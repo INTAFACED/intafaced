@@ -197,7 +197,7 @@ export function Enter(words, side, run, box) {
         { style: 'margin-top:11px' },
         mine
           ? `With your wallet in this browser, ${short(mine)}.`
-          : 'The page makes you a wallet, with $5,000 in it that isn’t real. It lies in this browser only, so never send money to it.',
+          : 'The page makes you a wallet. Its money isn’t real. It lies in this browser only, so never send money to it.',
         hasBrowserWallet()
           ? [
               ' Or ',

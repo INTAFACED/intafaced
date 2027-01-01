@@ -142,11 +142,11 @@ export function makeGroup() {
       const answer = await Sheet({
         title: 'Has anybody bought yet?',
         raw: 'You can close a day by hand once. Whatever is traded later is counted when the day is over. So let a member buy something first.',
-        yes: 'Go to the member’s side',
+        yes: inApp() ? 'Not yet' : 'Go to the member’s side',
         no: 'Close it now',
       });
       if (answer === null) return;
-      if (answer === 'yes') return void go('member', { code: desk.inviteCode });
+      if (answer === 'yes') return inApp() ? undefined : void go('member', { code: desk.inviteCode });
     }
     put(nowPress, `Closing ${day_}…`);
     const here = visit,
@@ -242,8 +242,9 @@ export function makeGroup() {
     nowPress.hidden = is.state !== 'ready';
     // Nothing to count yet, as far as this browser knows: then the next step is the member's, and closing stands behind it.
     const isNext = is.state === 'ready' && isToday() && !hasBought();
-    tryIt.hidden = !isNext;
-    nowPress.className = isNext ? 'press quiet' : 'main-do slim';
+    // In the app a leader can't join their own group.
+    tryIt.hidden = !isNext || inApp();
+    nowPress.className = isNext && !inApp() ? 'press quiet' : 'main-do slim';
     put(nowPress, isToday() ? 'Close today now' : `Close ${which()}`);
     put(
       r.nowNote,
@@ -256,7 +257,9 @@ export function makeGroup() {
         : is.state === 'closing'
           ? waits(is.waitsUntil)
           : isNext
-            ? ['Try it all here: join and buy something, then come back, close the day and read your pay.', Fill()]
+            ? inApp()
+              ? 'Once a member traded, close the day and read your pay.'
+              : ['Try it all here: join and buy something, then come back, close the day and read your pay.', Fill()]
             : !isToday()
               ? `Whatever was traded before ${clock(Date.parse(today()))} is in it. A new day has begun, and it can be closed after this one.`
               : desk.madeUp?.in && !desk.madeUp.free.length
@@ -380,11 +383,13 @@ export function makeGroup() {
             ? made.length === g.members
               ? 'All of them are made up.'
               : `${made.length} of them ${made.length > 1 ? 'are' : 'is'} made up.`
-            : isPractice()
-              ? 'They start with $5,000.'
-              : g.members
-                ? 'The slow step is money at Hyperliquid.'
-                : 'The slow step. Give it days.',
+            : inApp()
+              ? 'They join and trade in the app.'
+              : isPractice()
+                ? 'They start with $5,000.'
+                : g.members
+                  ? 'The slow step is money at Hyperliquid.'
+                  : 'The slow step. Give it days.',
           ['Copy the steps', () => copy(STEPS(desk), 'The three steps are copied. Paste them into your group.')],
         ],
         [
