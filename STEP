@@ -1,5 +1,4 @@
-await page.goto(page.url().replace(/(https:\/\/[^/]+).*/, '$1/my/pay'));
-await page.waitForTimeout(8000);
-await t.snap('pay-room');
-print(page.url(), (await page.locator('body').innerText()).slice(0, 2500));
-print('kit: ' + Object.keys(kit).join(' '), 'user: ' + Object.keys(user ?? {}).join(' '));
+print(await t.out(500));
+await page.waitForTimeout(6000);
+print(typeof user === 'string' ? 'user is text' : typeof user);
+await t.snap('money-out');
