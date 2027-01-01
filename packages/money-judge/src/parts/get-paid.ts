@@ -146,7 +146,8 @@ export class GetPaid implements Part {
     for (const d of this.book.deals) {
       if (d.part !== PART || d.who !== who || !d.signed || d.no !== null || this.book.everUsed(d)) continue;
       const isDue = d.validAfter + 60n < now;
-      if (!is && isDue && d.handing === 0 && !this.handed.has(d) && !d.stopping) this.mustWait.add(d);
+      // Whoever never heard that it was taken signs it once more, and that is their new yes.
+      if (!is && isDue && d.yes && d.handing === 0 && !this.handed.has(d) && !d.stopping) this.mustWait.add(d);
       // What begins only after the freeze goes as it was to.
       if (d.held !== 'surely') d.held = is || d.validAfter <= now + 60n ? 'maybe' : null;
     }

@@ -76,9 +76,9 @@ const admin = postgres(at('postgres'), { max: 1, onnotice: () => undefined });
 const written = async (database: string): Promise<string[]> => {
   const sql = postgres(database, { max: 1, onnotice: () => undefined });
   try {
-    const [has] = await sql<{ is: boolean }[]>`SELECT to_regclass('payments') IS NOT NULL AS is`;
-    if (has?.is !== true) return [];
-    const rows = await sql<{ row: Record<string, unknown> }[]>`SELECT to_jsonb(p) AS row FROM payments p`;
+    const [its] = await sql<{ of: string }[]>`SELECT table_schema AS of FROM information_schema.tables WHERE table_name = 'payments'`;
+    if (its === undefined) return [];
+    const rows = await sql<{ row: Record<string, unknown> }[]>`SELECT to_jsonb(p) AS row FROM ${sql(its.of)}.payments p`;
     return rows.map(({ row }) => {
       const some = Object.entries(row).filter(([, one]) => one !== null && !(typeof one === 'string' && one.length > 70));
       return `written: ${some.map(([name, one]) => `${name}=${String(one)}`).join(' ')}`;

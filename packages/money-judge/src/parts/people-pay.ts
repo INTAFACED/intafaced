@@ -197,6 +197,13 @@ export class PeoplePay implements Part {
           (p) => this.goesOn(p),
         ),
       },
+      {
+        weight: 6,
+        does: some(
+          () => this.pays.filter((p) => p.deal.held === 'surely'),
+          (p) => this.goesOn(p),
+        ),
+      },
       { weight: 4, does: some(repeats, (r) => this.repeatGoesOn(r)) },
       { weight: 3, does: some(links, (l) => this.linkGoesOn(l)) },
       { weight: 9, does: some(links, (l) => this.collect(who(), l)) },
@@ -300,7 +307,7 @@ export class PeoplePay implements Part {
     if (toSign.length === 0 || dice.chance(0.08)) return;
     const signed = await this.signsPayments(pay.who, toSign, () => ({ deal: pay.deal, to: paidTo }));
     // The same signature fits still. That they want it now has to be said beside it.
-    const payNow = payment.heldBack === true && dice.chance(0.8);
+    const payNow = payment.heldBack === true && dice.chance(0.6);
     const body = { signatures: signed, ...(payNow ? { payNow } : {}) };
     await this.hands(pay.who, [pay.deal], { record: call.PAYMENT_SIGN, at: { id: payment.id }, body });
   }
@@ -360,7 +367,9 @@ export class PeoplePay implements Part {
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
-        const waits = text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
+        // Or it has become one since: then it stands there to be signed again, and nothing was agreed to.
+        const isUnsigned = text.includes('"state":"to_sign"');
+        const waits = isUnsigned || text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
         for (const d of deals) {
           d.handing--;
           this.answered.set(d, Date.now());
@@ -380,7 +389,7 @@ export class PeoplePay implements Part {
         // What became of each, as the answer says it.
         const states = heard.is === 'yes' ? [...JSON.stringify(heard.json).matchAll(/"state":"(\w+)"/g)].map(([, state]) => state) : [];
         this.book.say(
-          `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
+          `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : isUnsigned ? 'to sign again' : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
         );
       };
       return this.front.ask(who, record, { ...what, done });

@@ -380,6 +380,9 @@ async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; 
   }
   book.complain(
     '7 settles',
-    `after ${looks} looks and ${Math.round((performance.now() - since) / 1000)} quiet seconds: ${left.slice(0, 6).join(' | ')}`,
+    `after ${looks} looks and ${Math.round((performance.now() - since) / 1000)} quiet seconds: ${[...left]
+      .sort((a, b) => Number(a.includes(' is planned')) - Number(b.includes(' is planned')))
+      .slice(0, 6)
+      .join(' | ')}`,
   );
 }
