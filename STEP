@@ -1,1 +1,17 @@
-print('alive', Object.keys(globalThis).includes('ph'))
+const { execFileSync } = await import('node:child_process'); const W = kit.within;
+const ps = () => execFileSync('ps', ['-eo', 'pid,stat,time,pcpu,args', '--sort=-time']).toString().split('\n').filter((l) => /--type=|load/.test(l)).map((l) => l.slice(0, 30) + (/--type=([\w-]+)/.exec(l)?.[1] ?? '')).slice(0, 8).join('\n');
+print(ps()); await new Promise((r) => setTimeout(r, 3000)); print('3 s later\n' + ps());
+print('url', ph.page.url());
+const c = ph.cdp1;
+if (!c) print('no cdp session kept');
+else {
+  print('eval:', await W(4000, c.send('Runtime.evaluate', { expression: 'innerWidth+" "+document.visibilityState+" "+Math.round(performance.now())', returnByValue: true }), 'no answer').then((x) => x.result.value, (e) => e.message));
+  await W(3000, c.send('Debugger.enable'), 'dbg enable: no answer').catch((e) => print(e.message));
+  for (let i = 0; i < 5; i++) {
+    const got = new Promise((r) => c.once('Debugger.paused', r));
+    c.send('Debugger.pause').catch(() => {});
+    const e = await W(3000, got, 'never paused').catch((x) => { print(x.message); });
+    if (e) print('STACK ' + e.callFrames.slice(0, 20).map((f) => `${f.functionName || '(anon)'}@${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(' < '));
+    await W(2000, c.send('Debugger.resume'), 'x').catch(() => {}); await new Promise((r) => setTimeout(r, 300));
+  }
+}
