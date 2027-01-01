@@ -1,7 +1,6 @@
-await page.getByRole('button', { name: 'Stop everything', exact: true }).click();
-const seen = [];
-for (let i = 0; i < 4; i++) { await page.waitForTimeout(1500); seen.push((await page.locator('body').innerText()).slice(60,600)); }
-const b = page.getByRole('button', { name: /Stop everything/ });
-seen.push('BUTTONS ' + JSON.stringify(await kit.pressable(page)).slice(0,700));
-await t.snap('stopall2');
-return seen.filter((x,i,a)=>a.indexOf(x)===i).join('\n=====\n');
+t = await open('phone');
+const p = t.page;
+await t.go('/lab');
+await p.waitForTimeout(4000);
+await t.snap('lab');
+return [(await p.locator('body').innerText()).slice(0,1200), JSON.stringify(await kit.pressable(p)).slice(0,1500)];
