@@ -1,7 +1,9 @@
-await page.getByRole('button', { name: /^Take a payment/ }).click(); await page.waitForTimeout(4000);
-print(page.url());
-print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 1500));
-await t.snap('till-first');
-const m = await open('phone'); await m.page.goto(page.url()); await m.page.waitForTimeout(5000);
+const m = await open('phone');
+await page.getByRole('button', { name: 'Choose a name' }).click(); await page.waitForTimeout(3500);
+const x = (await page.locator('body').innerText()).split('Which trade needs attention?').pop(); print(page.url(), x.slice(0, 900));
+print('field value:', await page.getByRole('textbox').evaluateAll((els) => els.map((e) => e.value + ' |' + (e.getAttribute('aria-label') ?? ''))));
+await t.snap('name-form');
+await m.page.getByRole('button', { name: 'Choose a name' }).click(); await m.page.waitForTimeout(3500);
 print('PHONE', (await m.page.locator('body').innerText()).slice(0, 900));
-await m.snap('till-first');
+print('phone field:', await m.page.getByRole('textbox').evaluateAll((els) => els.map((e) => e.value)));
+await m.snap('name-form');
