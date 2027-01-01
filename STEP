@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","1084","280"]);
+await globalThis.nc.do(print, ["say","8","$100, 0.002 BTC, stop loss -$3.12 at 48,048. 'You set $99.07 aside', why not $100? Probably the fee. Review."]);
