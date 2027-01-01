@@ -1,6 +1,12 @@
-const go = async (name, f) => { try { await f(); print('OK', name); } catch (e) { print('FAIL', name, String(e).slice(0, 250)); } };
-const title = (q) => q.evaluate(() => location.pathname + ' :: ' + document.body.innerText.replace(/\n+/g, ' | ').slice(0, 160));
-t = await home('phone'); const p = t.page; p.setDefaultTimeout(6000);
-await go('phone word', async () => { await p.goto('/home'); await p.waitForTimeout(3500); await t.ask('what is a trailing stop'); await p.waitForTimeout(2500); print('PHONE', (await p.evaluate(() => document.querySelector('.ans')?.innerText))?.replace(/\n+/g, ' | ')); await t.snap('final-word'); await p.getByRole('button', { name: 'Read more' }).click(); await p.waitForTimeout(1500); await t.snap('final-phone'); });
-await go('phone act', async () => { await p.goto('/home'); await p.waitForTimeout(3500); await t.ask('what can i spend'); await p.waitForTimeout(2000); await p.getByRole('button', { name: 'Read more' }).click(); await p.waitForTimeout(1200); await p.locator('.mn-act').click(); await p.waitForTimeout(2500); print('AFTER', await title(p)); await p.goBack(); await p.waitForTimeout(1500); print('BACK', await title(p)); });
-t = await home('laptop'); await go('laptop act', async () => { await page.goto('/home'); await page.waitForTimeout(4000); await t.ask('what can i spend'); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'Read more' }).click(); await page.waitForTimeout(1200); await page.locator('.mn-act').click(); await page.waitForTimeout(2500); print('AFTER', await title(page), '| money pane', await page.getByText('Transfer from Trading').count()); await t.snap('final-laptop-act'); });
+const fig = (x) => [...new Set(x.match(/[+−]?\$[\d,]+(?:\.\d+)?/g))].sort().join(' ');
+const lt = await home('laptop'), ph = await home('phone');
+await lt.long('BTC', 500, { stop: false }); await ph.long('SOL', 500, { stop: 140 });
+let odd = 0;
+for (let n = 0; n < 8; n += 1) {
+  await lt.long('ETH', 500, { stop: false }); const t0 = Date.now(); let same = false, seen = [];
+  while (Date.now() - t0 < 20000) { const r = []; for (const x of [lt, ph]) { await x.page.goto(kit.PUBLIC + '/home').catch(() => {}); await kit.settlePage(x.page); r.push(await x.ask('Can I walk away?')); }
+    if (fig(r[0]) && fig(r[0]) === fig(r[1])) { same = true; break; } seen.push('laptop ' + fig(r[0]) + ' | phone ' + fig(r[1]) + ' | ' + r[1].slice(0, 260)); }
+  print(n + ' same ' + same + ' after ' + (Date.now() - t0) + ' ms, misses ' + seen.length); if (seen.length) print(seen.at(-1)); if (!same) { odd += 1; await ph.snap('odd-' + n); await lt.snap('odd-l-' + n); }
+  await lt.close('ETH').catch((e) => print('close ' + e.message.slice(0, 120)));
+}
+print('ODD ' + odd);
