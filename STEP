@@ -1,1 +1,1 @@
-const j = await t.journey(print); await j.whole();
+const j = await t.journey(print); await j.alert(); await j.away(); await j.closes('Half','15-half'); await j.closes('Close','17-close'); await j.money();
