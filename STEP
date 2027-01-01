@@ -1,5 +1,6 @@
-const q = S2.page, tx = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-await S2.go('/money'); await q.waitForTimeout(3000);
-await q.getByRole('button', { name: /^(Pay somebody|People)$/ }).first().click({ timeout: 4000 }).catch((e) => print('people ' + e.message.slice(0, 100))); await q.waitForTimeout(2000);
-await q.getByRole('button', { name: 'Let others find me' }).first().click({ timeout: 5000 }).catch((e) => print('find ' + e.message.slice(0, 200))); await q.waitForTimeout(3000);
-const a = await tx(q); print((a.match(/@[a-z_0-9]+/g) ?? []).join(',')); const i = a.indexOf('Between you'); print(a.slice(i, i + 300));
+const tx = async (p = page) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+const at = page.getByPlaceholder('Their @handle').first(); if (!(await at.count())) { await page.getByRole('button', { name: /^Pay( somebody)?$/ }).first().click({ timeout: 4000 }); await page.waitForTimeout(1500); }
+await page.getByPlaceholder('0', { exact: true }).first().fill('20', { timeout: 4000 }); await at.fill('@trader_155fe790c9cd', { timeout: 4000 }); await page.waitForTimeout(2500);
+print((await page.locator('button:visible').evaluateAll((a) => a.map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\s+/g, ' ').slice(0, 50)))).slice(-16).join(' ; '));
+const r = page.locator('button:visible').filter({ hasText: /^(Review|Pay \$|Continue|Hold)/ }).last(); print('press ' + await r.innerText({ timeout: 4000 })); await r.click({ timeout: 4000 }); await page.waitForTimeout(2500);
+const a = await tx(); print(a.slice(a.indexOf('Add money | Pay') , a.indexOf('Add money | Pay') + 900)); print((await page.locator('button:visible, input:visible').evaluateAll((a) => a.map((x) => (x.getAttribute('aria-label') || x.innerText || x.type).replace(/\s+/g, ' ').slice(0, 50)))).slice(-14).join(' ; ')); await t.snap('review');
