@@ -190,6 +190,21 @@ describe('every device that said yes', () => {
   });
 });
 
+describe('a forced close that got nearer', () => {
+  // Catches: the second warning that takes the place of the first on the phone without a sound.
+  it('has a name of its own on the phone, and says that it is nearer', async () => {
+    const { push, targets, bus } = await setup();
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/one' });
+    const near = { danger: 'forced_close', basis: 'liquidation', cost: '120', distancePct: '8' } as const;
+    await bus.publish('venueUrgentNotice', makeUrgent(near));
+    await bus.publish('venueUrgentNotice', makeUrgent({ ...near, distancePct: '1.6', worse: 3, alertKey: 'urgent:nearer' }));
+    expect(push.sent.map((m) => [m.tag, m.title])).toEqual([
+      ['forced', 'BTC is near liquidation'],
+      ['forced:3', 'BTC is now even nearer to liquidation'],
+    ]);
+  });
+});
+
 describe('closed-app urgent notices (venueUrgentNotice)', () => {
   it('delivers the exact screen sentence via push only, dedupes on alertKey, and never leaks across users', async () => {
     const { push, email, sms, targets, notify, bus } = await setup();

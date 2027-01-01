@@ -71,7 +71,7 @@ const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
 
 function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
-  if (payload.danger === 'forced_close') return 'notify.trade.urgent.forced_close.title';
+  if (payload.danger === 'forced_close') return `notify.trade.urgent.forced_close.title${payload.worse ? '_nearer' : ''}`;
   return `notify.trade.urgent.${payload.danger}.title_${payload.side}`;
 }
 
@@ -1176,6 +1176,7 @@ export async function subscribeNotificationEvents(
             side: payload.side,
             ...(payload.cost !== null ? { cost: payload.cost } : {}),
             ...(payload.distancePct !== null ? { distancePct: payload.distancePct } : {}),
+            ...(payload.worse ? { worse: payload.worse } : {}),
             ...(payload.coveredShare !== null ? { coveredShare: payload.coveredShare } : {}),
           },
           href: `/trade/futures?symbol=${encodeURIComponent(payload.symbol)}&stop=1`,
