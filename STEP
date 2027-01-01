@@ -1,2 +1,0 @@
-const d=page.getByRole('dialog').last(); await d.getByText('Set aside a bill',{exact:true}).click(); await page.waitForTimeout(8000);
-print((await d.innerText()).slice(-900)); print(JSON.stringify(await kit.pressable(page)));
