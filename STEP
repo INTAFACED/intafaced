@@ -1,2 +1,1 @@
-const p = ap; await p.getByRole('button',{name:'Sign in again'}).click(); await p.waitForTimeout(6000); print(p.url()); const before = A.newestCode ? null : null; 
-try { await kit.signIn(Object.assign(Object.create(A), { page: p }), A.who); } catch (e) { print('signin', String(e).slice(0,200)); } await p.waitForTimeout(5000); print(p.url(), (await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(-1600)); await p.screenshot({path: kit.here.out + '/again.png'});
+const p = ap; await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(9000); print('KEPT', await say(p, 1500)); await p.screenshot({path: kit.here.out + '/kept-after.png'});
