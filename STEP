@@ -17,7 +17,7 @@ await page.waitForTimeout(700);
 const field = (l) => ticket.locator(`[data-label="${l}"] input`);
 const labels = await ticket.locator('[data-label]').evaluateAll(a => a.map(x => x.getAttribute('data-label')));
 out.push({ labels });
-const amount = field(labels.find(l => /risk|size|lose/i.test(l)));
+const amount = ticket.locator(`.field:has(.unitNow) input`).first();
 await amount.fill('50');
 await field('Limit price').fill('');
 await field('Limit price').blur();
