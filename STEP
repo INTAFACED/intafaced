@@ -1,6 +1,4 @@
-const S = kit.wait, p = X.ph.page;
-await p.getByLabel('They get').fill('2'); await p.getByRole('button', { name: /^T trader_a91c8f03dfc8/ }).last().click(); await S(1200); await p.getByPlaceholder('Its number, or what it is for').fill('inv 204'); await S(1500);
-print('P AGAIN ' + (await X.text(p, 3000)).slice(-500) + ' || ' + (await X.btn(p)).slice(-160)); await X.ph.snap('p4-again');
-await p.getByPlaceholder('Its number, or what it is for').fill('INV-205'); await S(1200); print('P OTHER ' + (await X.btn(p)).slice(-60)); await p.getByRole('button', { name: /^Review/ }).last().click(); await S(2000); print('P REVIEW ' + (await X.text(p, 4000)).slice(-500)); await X.ph.snap('p5-review');
-await X.hold(p, /^Hold to pay/); await S(6000); print('P SENT ' + (await X.text(p, 4000)).slice(-500)); await X.ph.snap('p6-sent');
-await p.goto(kit.PUBLIC + '/my/till/dollars'); await S(3000); print('P LIST ' + (await X.text(p, 1500))); await X.ph.snap('p7-list');
+const S = kit.wait;
+await page.goto(kit.PUBLIC + '/my/till'); await S(2500); await page.getByPlaceholder('0').first().fill('30.15'); await page.getByLabel(/What for/).first().fill('Lunch for four'); await page.getByRole('button', { name: 'Show code' }).click(); await S(3000); X.code = page.url().split('/').pop(); print('code ' + X.code);
+const a = await kit.openTester({ size: 'phone', shotName: (x) => `anon-phone-${x}.webp` }); X.a = a; const p = a.page; p.setDefaultTimeout(15000);
+await p.goto(kit.PUBLIC + '/pay/' + X.code); await S(3000); await p.getByRole('button', { name: /Use a new wallet/ }).click(); await S(6000); print('ANON ' + (await X.text(p, 2000)).slice(0, 900) + ' || ' + (await X.btn(p))); await a.snap('1-wallet');
