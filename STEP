@@ -1,3 +1,2 @@
-for (const n of ['All the money','1 hour']) await page.getByRole('button',{name:n,exact:true}).click({timeout:3000}).catch(()=>{})
-await page.getByRole('button',{name:'Run backtest'}).click(); await page.waitForTimeout(90000)
-await t.snap('lab-result'); return (await page.locator('body').innerText()).slice(0,1200) + '\n' + await kit.pressable(page)
+await page.getByRole('button',{name:'Stop',exact:true}).waitFor({state:'detached',timeout:480000}).catch(()=>{})
+await page.waitForTimeout(3000); await t.snap('lab-result'); return (await page.locator('body').innerText()).slice(0,1800) + '\n' + await kit.pressable(page)
