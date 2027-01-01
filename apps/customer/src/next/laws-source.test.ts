@@ -2743,6 +2743,7 @@ live/orders/ends.ts
 live/orders/engine.ts
   # of it filled at once. → filled ×2
   .again → before
+  .amount → preview.size
   .at → trigger
   .atOnce → AT_ONCE_MOST
   .by → by
@@ -2799,6 +2800,7 @@ live/orders/engine.ts
   =said → data.value | made
   =short → left ×2
   =size → filled
+  =sized → size | filled
   =spread → sent | by
   =sum → sum
   =takesExit → trigger
@@ -3074,13 +3076,15 @@ live/orders/plan.ts
   , you could lose more, about # → makes
   .again → price | size.amount | size
   .amount → size ×3
+  .by → by
   .closes → covers
   .free → coins.dollars
   .lot → market.lotSize
+  .name → part.size | part
   .onceSet → leverage
   .practiceCloseSpread → whole
   .price → price ×2
-  .size → size
+  .size → size ×2
   .title → size
   =all → before
   =at → ask | bid
@@ -3101,6 +3105,7 @@ live/orders/plan.ts
   =middle → add#0:before
   =most → max·1
   =near → filled.ifStop | filled
+  =parts → size
   =prices → trigger.price | trigger
   =restingIds → trigger | remaining
   =role → trigger
@@ -3118,6 +3123,7 @@ live/orders/plan.ts
   Mark trigger → trigger.price ×2 | order.trigger ×2
   Set take profit on # of your # # # at a mark price of #.# .after → size
   Size → size
+  The # follows the price.# .size → size
   The added # → adds ×2
   What still rested in # is cancelled.# .whole → whole
   Your order to close rests at #. → price
@@ -3135,6 +3141,7 @@ live/orders/plan.ts
   of your # → size ×2
   on # of your → size
   orderYour order to close rests at #.# → size
+  target # → part.target | part
   than # → price
   than #. → price
   to # → trigger.price | trigger
@@ -3383,6 +3390,18 @@ live/orders/still-trades.ts
   =total → min#0:reduces | min#1:size | add#1:other
   =when → price
   is for the # → size
+live/orders/targets.ts
+  .at → trigger.price | trigger
+  .share → remaining
+  =allOf → add#0:sum
+  =inParts → share
+  =left → sub#0:left | sub#1:part
+  =none → share
+  =rest → sub#1:size
+  =shares → share
+  =small → size
+  et here is an order of its own, and the # → size
+  for the target at # → target
 live/orders/turn.ts
   .after → liquidation.after | liquidation | after
   .amount → size

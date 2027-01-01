@@ -95,6 +95,7 @@ const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'scheduleCancel',
   'twapOrder',
   'twapCancel',
+  'trailingStop',
 ]);
 export const FILLS_GRID_MS = 3_600_000;
 const READ_HOLD_MS = 10_000;
@@ -383,6 +384,9 @@ export abstract class HyperliquidCore {
       ordersPerAction: HL_ORDERS_PER_ACTION,
       exitsWithEntry: true,
       entersOnTrigger: true,
+      trailsStops: true,
+      trailsStopsUnnamed: true,
+      targetsByPart: true,
       replacesCarryBuilderFee: false,
       // External: Hyperliquid's "Modify an order": without `always_place`, a replacement that is good till cancelled has its time in force overridden to ALO.
       replacedOrdersPostOnly: true,

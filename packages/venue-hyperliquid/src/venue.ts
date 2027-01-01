@@ -7,6 +7,7 @@ import {
   entryWithExitsOf,
   entryWithExitsProblem,
   isTriggerEntry,
+  trailProblem,
   triggerEntryProblem,
   venueClientOrderId,
   triggerChangeRule,
@@ -25,6 +26,7 @@ import {
   type VenueRefusalCode,
   type VenueSignature,
   type VenueSigner,
+  type VenueTrail,
   type VenueTrigger,
   type VenueSubmitOutcome,
   type VenueTimeInForce,
@@ -236,6 +238,7 @@ function statusLine(response: Json): StatusLine {
     return { kind: 'accepted', venueRef: address };
   }
   const data = obj(r.data, 'response.data');
+  if (r.type === 'trailingStop') return { kind: 'accepted', venueRef: String(int(data.oid, 'oid')), placed: 'resting' };
   const statuses = arr(data.statuses, 'response.data.statuses');
   if (statuses.length !== 1) throw new Error(`venue answer: expected one status, got ${statuses.length}`);
   return oneStatus(statuses[0]!);
@@ -505,9 +508,9 @@ function triggerWire(
       'not_offered',
       `${venue.displayName} judges a trigger order on its mark price only, not the ${trigger.source} price`,
     );
-  // External: Hyperliquid has a `trailingStop` action of its own (exchange endpoint page, read 31 Dec 2026). It takes no client order id, so an answer
-  // that is lost could not be looked up. Until that is settled there, nothing goes out: a plain stop in its place would stand still.
-  if (trigger.trail) throw refusal(venueId, 'not_offered', `${venue.displayName} takes no stop that follows the price from here yet`);
+  // It has an action of its own (`trailWire`). In a group or a replacement a plain stop would go out in its place and stand still.
+  if (trigger.trail)
+    throw refusal(venueId, 'not_offered', `on ${venue.displayName} a stop that follows the price goes out alone, once the trade is open`);
   const entryIssue = isTriggerEntry(intent) ? triggerEntryProblem(intent) : null;
   if (entryIssue) throw refusal(venueId, 'not_offered', entryIssue);
   if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
@@ -515,6 +518,39 @@ function triggerWire(
   const triggerIssue = priceProblem(trigger.price, m.szDecimals, m.kind);
   if (triggerIssue) throw refusal(venueId, 'venue_rejected', `${m.symbol} trigger: ${triggerIssue}`);
   return { isMarket: intent.type === 'market', triggerPx: toWire(trigger.price), tpsl: trigger.role === 'take_profit' ? 'tp' : 'sl' };
+}
+
+/**
+ * External: Hyperliquid's own trailing stop (exchange endpoint page, read 31 Dec 2026; each part tried on its test network on 1 Jan 2027). It follows
+ * the best mark price from now on. A percent carries its sign. A client order id or a builder's fee makes it unreadable there. The venue bounds the
+ * market order itself, a tenth beyond the trigger.
+ */
+function trailWire(
+  venue: { readonly id: string; readonly displayName: string },
+  m: HlMarket,
+  intent: PlaceUserOrderIntent,
+  trail: VenueTrail,
+): Record<string, MsgpackValue> {
+  if (m.kind !== 'perpetual') throw refusal(venue.id, 'not_offered', `${m.symbol} is spot: a stop is offered on perpetuals only`);
+  const problem = trailProblem(intent);
+  if (problem) throw refusal(venue.id, 'not_offered', problem);
+  if (intent.parentClientOrderKey)
+    throw refusal(venue.id, 'not_offered', `on ${venue.displayName} a stop that follows the price goes out alone, once the trade is open`);
+  if (intent.builderFee)
+    throw refusal(venue.id, 'not_offered', `${venue.displayName} takes no builder fee on a stop that follows the price`);
+  const issue =
+    sizeProblem(intent.amount, m.szDecimals) ?? (trail.by === 'price' ? priceProblem(trail.retracement, m.szDecimals, m.kind) : null);
+  if (issue) throw refusal(venue.id, 'venue_rejected', `${m.symbol}: ${issue}`);
+  const away = toWire(trail.retracement);
+  return {
+    type: 'trailingStop',
+    asset: m.asset,
+    isBuy: intent.side === 'buy',
+    sz: toWire(intent.amount),
+    reduceOnly: true,
+    retracement: trail.by === 'percent' ? { pct: `${away}%` } : { px: away },
+    activationPx: null,
+  };
 }
 
 /**
@@ -852,6 +888,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     switch (intent.kind) {
       case 'place_order': {
         const m = await this.market(intent.symbol);
+        if (intent.trigger?.trail) return l1(trailWire(this.venue, m, intent, intent.trigger.trail));
         const order = this.orderWire(m, intent);
         const action: Record<string, MsgpackValue> = { type: 'order', orders: [order], grouping: 'na' };
         if (intent.builderFee) action.builder = builderWire(venueId, intent.builderFee);
@@ -1489,7 +1526,8 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
         asOf,
       };
     }
-    const cloid = prepared.venueClientOrderId;
+    // The venue knows a stop that follows the price by its own number only.
+    const cloid = intent.kind === 'place_order' && intent.trigger?.trail ? line.venueRef : prepared.venueClientOrderId;
     const order = intent.kind === 'place_order' && cloid !== null ? await this.placed(prepared.account, cloid, { line, intent }) : null;
     return { definite: true, accepted: true, venueRef: line.venueRef, order, asOf };
   }
