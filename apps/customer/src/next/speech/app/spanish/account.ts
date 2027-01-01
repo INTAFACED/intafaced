@@ -460,8 +460,23 @@ export default {
   'this device and {others} others': 'este dispositivo y otros {others}',
   '{others} other devices': 'otros {others} dispositivos',
   'On {placesOf} you hear of {listed}, also with the app closed.': 'En {placesOf} te avisamos de {listed}, también con la app cerrada.',
-  'On Telegram you hear of your alerts, of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.':
-    'En Telegram te avisamos de tus alertas, de las órdenes que se ejecutan, del uso de margen al 80% y al 90%, y de tu objetivo de ganancia de la semana, y de nada más.',
+  'On Telegram you hear of your alerts, of orders that fill, of low margin and a trade in danger, of a bill that didn’t go out and of a request on your own protected money.':
+    'En Telegram te avisamos de tus alertas, de las órdenes que se ejecutan, del margen bajo y de una operación en peligro, de un pago que no salió y de una petición sobre tu propio dinero protegido.',
+  'On Telegram': 'En Telegram',
+  'Your Telegram chat': 'Tu chat de Telegram',
+  'Open Telegram': 'Abrir Telegram',
+  'Disconnecting…': 'Desconectando…',
+  'Asking for your address…': 'Pidiendo tu enlace…',
+  'Your alerts, orders that fill and a trade in danger. The bot answers /positions and /pnl, and never trades.':
+    'Tus alertas, las órdenes que se ejecutan y una operación en peligro. El bot responde a /positions y /pnl, y nunca opera.',
+  'Your alerts, orders that fill and a trade in danger, in a private chat with our bot. It can’t trade or move money.':
+    'Tus alertas, las órdenes que se ejecutan y una operación en peligro, en un chat privado con nuestro bot. No puede operar ni mover dinero.',
+  'Press Start there. The address works once, for five minutes.': 'Pulsa Iniciar allí. El enlace funciona una vez, durante cinco minutos.',
+  'Send this to our bot on Telegram: {command}': 'Envía esto a nuestro bot en Telegram: {command}',
+  'Nothing more comes on Telegram.': 'Ya no llega nada por Telegram.',
+  'Telegram doesn’t pass our messages on to you. Unblock our bot there, or write to it.':
+    'Telegram no te entrega nuestros mensajes. Desbloquea nuestro bot allí, o escríbele.',
+  'Fills, price alerts and a trade in danger': 'Ejecuciones, alertas de precio y una operación en peligro',
   'It stands in What happened, and reaches you {listed} too. Nothing comes {listed2}.{device}{chat}':
     'Está en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.{device}{chat}',
   'It stands in What happened, and reaches you {listed} too. Nothing comes {listed2}.{device}':

@@ -1052,6 +1052,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           'Position risk, fills and price alerts',
         );
       }
+    if (tell?.ways?.some((w) => w.way === 'telegram' && w.state === 'not set up') && p.can('tell me by'))
+      one(
+        'reach telegram',
+        'Connect Telegram',
+        'telegram chat bot alerts notifications messages',
+        room(s, 'account', 'telling'),
+        'Fills, price alerts and a trade in danger',
+      );
     for (const a of tell?.about ?? [])
       if (!a.always)
         row(
