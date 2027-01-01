@@ -1,11 +1,13 @@
-const https = await import('node:https'), fs = await import('node:fs');
 const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
-const dir = process.env.RUNNER_TEMP + '/door/'; globalThis.ev = [];
-const html = `<!doctype html><meta name=viewport content="width=device-width"><body style="font:20px system-ui;padding:60px 20px"><p>Two espressos from a shop</p><button id=a style="touch-action:none;width:100%;height:60px;font-size:20px">Hold alpha</button><p>Simulated funds.</p><script>
-const t0=performance.now();let was=t0,gap=0,down=0,log=[];const fr=()=>{const t=performance.now();if(down)gap=Math.max(gap,t-was);was=t;requestAnimationFrame(fr)};fr();
-for(const k of ['pointerdown','pointerup','pointercancel','lostpointercapture','blur','selectstart','contextmenu','touchcancel'])a.addEventListener(k,e=>{if(k=='pointerdown'){down=e.timeStamp;gap=0;log=[];was=performance.now();a.setPointerCapture(e.pointerId)}log.push(k+'@'+Math.round(e.timeStamp-down)+'(told '+Math.round(performance.now()-e.timeStamp)+' late)');if(k=='lostpointercapture'||k=='pointercancel'){fetch('/said',{method:'POST',body:log.join(' ')+' | longest still '+Math.round(gap)});}});
-addEventListener('blur',()=>log.push('window blur'));fetch('/said',{method:'POST',body:'open'});</script>`;
-const srv = https.createServer({ key: fs.readFileSync(dir + 'key.pem'), cert: fs.readFileSync(dir + 'cert.pem') }, async (q, a) => { if (q.method === 'POST') { let b = ''; for await (const c of q) b += c; ev.push(b); return a.end(); } a.writeHead(200, { 'content-type': 'text/html' }).end(html); });
-await new Promise((d) => srv.listen(8444, '0.0.0.0', d));
-await P.open(kit.PUBLIC + ':8444/'); for (let i = 0; i < 20 && !ev.includes('open'); i++) await nap(300); await nap(800);
-for (const s of ['0.7', '0.9', '1.1', '1.4', '1.4', '2']) { const n = ev.length; await P.press('Hold alpha', { text: s, seconds: 3 }).catch((e) => ev.push(s + ' ' + e.message.slice(0, 80))); for (let i = 0; i < 12 && ev.length === n; i++) await nap(200); print(s, ev.slice(n).join(' ## ') || 'heard nothing', at()); }
+const step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return r ?? true; } catch (e) { print('NO ' + name, e.message.slice(0, 300), at()); return null; } };
+await page.getByRole('button', { name: 'Take another payment', exact: true }).click().catch((e) => print(e.message.slice(0, 100)));
+shop.link = ''; globalThis.link3 = await step('sale', () => T.sell(t, shop, '1.10', 'Water'));
+await P.open(link3); await step('page', () => seen('Pay with your INTAFACED account', 15000).then(() => ''));
+await step('account', () => P.press('Pay with your INTAFACED account', { seconds: 5 }));
+await step('ready', () => seen('Hold to pay $1.10', 12000).then((l) => l.slice(l.indexOf('now') - 40, l.indexOf('now') + 60)));
+for (const s of ['0.9', '0.9', '1.4']) {
+  await step('hold ' + s, () => P.press('Hold to pay $1.10', { text: s, seconds: 3 }));
+  const a = await labels(); print('  just after:', (a.match(/Hold to pay[^·]*|Keep holding[^·]*|Received[^·]*|Paying[^·]*|Sending[^·]*/g) || [a.slice(0, 400)]).join(' ~ '), at());
+  await nap(2500); const b = await labels(); print('  later:', (b.match(/Hold to pay[^·]*|Keep holding[^·]*|Received[^·]*|Paying[^·]*|Sending[^·]*/g) || [b.slice(0, 400)]).join(' ~ '), at());
+  if (!b.includes('Hold to pay')) break;
+}
