@@ -85,8 +85,8 @@ function Offer({
 }): JSX.Element | null {
   const device = useMemo(() => deviceOf(), []),
     can = useCan(plug, moment),
-    told = useTelling(plug),
-    too = hearsElsewhere(told) || inTheirChat(told),
+    reach = useTelling(plug),
+    too = hearsElsewhere(reach) || inTheirChat(reach),
     [phase, go] = useState<Phase>({ is: 'ask' }),
     [code, type] = useState(''),
     here = useRef(true),
