@@ -221,7 +221,11 @@ export async function iphone({ say }) {
     async pick(label) {
       const { height } = await hand('GET', '/window/size');
       for (let i = 0; i < 40; i++) {
-        const one = (await native.find(label)).at(-1);
+        // Only inside the list: the page may say the same word.
+        const [one] = await hand('POST', '/elements', {
+          using: 'xpath',
+          value: `//XCUIElementTypeCollectionView//XCUIElementTypeButton[@name="${label}"]`,
+        });
         const at = one && (await hand('GET', `/element/${Object.values(one)[0]}/rect`));
         if (at && at.y > 70 && at.y + at.height < height - 50)
           return touch([

@@ -56,6 +56,8 @@ export function journey(t, print) {
       await t.tap('Create account');
       await t.there(/^Join /, { most: 60_000 });
       say('they have an account:', await still('06-account'));
+      // iOS asks over the page whether to keep the password.
+      if (t.kind === 'iphone' && (await t.native.find('Not Now')).length) await t.native.tap('Not Now');
     },
     async join() {
       await t.tap(/^Join /);
@@ -82,6 +84,56 @@ export function journey(t, print) {
       await t.tap('Allow trading');
       say(await this.holds('10-order'));
       say((await t.text()).slice(-500));
+    },
+    /** An alert, from the page that says the order stands. */
+    async alert(price = '60000') {
+      await t.tap('Set price alert');
+      await t.type('When it reaches $', price);
+      say('the alert, with the keyboard up:', await still('11-alert'));
+      await t.tap('Save alert');
+      await t.says('Alert set');
+      say('the alert:', await still('12-alert-set'), (await t.text()).split('Alert set').pop().slice(0, 300));
+      await t.tap('Done');
+      await wait(1000);
+      await t.tap('Close this page');
+    },
+    /** Put away for a while and opened again. */
+    async away(ms = 20_000) {
+      await t.away();
+      await wait(ms);
+      t.snap('13-away');
+      await t.back();
+      await wait(3000);
+      say('opened again:', t.snap('14-back'), (await t.text()).slice(0, 250));
+    },
+    /** From Home: the row is pulled aside, then the press, the review and the hold. */
+    async closes(what, name) {
+      await t.go('/home');
+      await t.says('Open positions', 40_000);
+      await wait(2500);
+      const { at, view } = await t.there(/^BTC ?1×/);
+      const y = (at.y - view.top) / view.height;
+      await t.swipe([0.75, y], [0.25, y], 300);
+      say(what, 'on the row:', await still(`${name}-row`));
+      await t.tap(what);
+      say(await this.holds(name));
+      say((await t.text()).slice(-450));
+    },
+    async money() {
+      await t.go('/money');
+      await wait(3500);
+      say('Money:', t.snap('19-money'), (await t.text()).slice(0, 400));
+    },
+    async whole() {
+      await this.invited();
+      await this.signUp();
+      await this.join();
+      await this.order();
+      await this.alert();
+      await this.away();
+      await this.closes('Half', '15-half');
+      await this.closes('Close', '17-close');
+      await this.money();
     },
   };
 }
