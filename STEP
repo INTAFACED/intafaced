@@ -1,6 +1,5 @@
 const tk = page.locator('.ticket').first();
-await tk.locator('[data-label="Size"] input').fill('1000'); await page.waitForTimeout(1500);
-await t.snap('desk3');
-await tk.getByRole('button',{name:/Review/}).first().click(); await page.waitForTimeout(3000);
+await tk.getByRole('button',{name:'Allow stops'}).click(); await page.waitForTimeout(5000);
 await t.snap('desk4');
-print(await page.locator('.summit').last().innerText().catch(e=>String(e)).then(x=>x.slice(-2500)));
+print((await tk.innerText()).slice(0,900));
+print(await page.locator('dialog[open], [role=dialog]').allInnerTexts().then(x=>x.join('\n---\n').slice(0,2000)));
