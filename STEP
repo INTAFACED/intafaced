@@ -1,1 +1,1 @@
-print(1)
+const t2=PH,p=PH.page; await at2(p,'/trade/futures?symbol=ETH-PERP',2500); print((await sq(p,300))); print(await kit.pressable(p));
