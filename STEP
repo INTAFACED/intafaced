@@ -1,12 +1,5 @@
-const p = await home(); globalThis.L = p; const g = p.page; g.setDefaultTimeout(20000); const d = g.getByRole('dialog').first();
-await kit.price('ETH', 1640); await g.getByRole('button', { name: 'Open the desk' }).click(); await g.waitForTimeout(5000);
-await g.getByRole('button', { name: /^ETH / }).first().click(); await g.waitForTimeout(3000); await kit.price('ETH', 1640);
-const f = g.locator('form:visible').first();
-await f.getByRole('button', { name: /^(Buy|Long)/ }).first().click(); await f.getByRole('button', { name: 'Market' }).first().click(); await g.waitForTimeout(800);
-const det = f.getByRole('button', { name: 'Details' }); if (await det.count() && !(await g.getByLabel('Trailing').first().isVisible())) await det.click(); await g.waitForTimeout(800);
-await f.locator('input:visible:not([type=checkbox])').first().fill('20'); await g.getByLabel('Trailing').first().check(); await g.waitForTimeout(1500);
-await f.getByRole('button', { name: /^(Review|Allow|Agree)/ }).first().click(); await g.waitForTimeout(4000);
-await d.getByRole('button', { name: /^Confirm/ }).first().click(); await g.waitForTimeout(7000); await g.keyboard.press('Escape');
-await kit.price('ETH', 1700); await g.waitForTimeout(3000); await kit.price('ETH', 1685); await g.waitForTimeout(3000);
-const b = await kit.venueBook(user); print(b.positions.map((p) => [p.symbol, p.side, p.size].join(' ')), b.orders.map((o) => [o.origin, o.amount, o.trigger?.price, o.trigger?.trail?.retracement].join(' ')));
-await p.go('/'); await g.waitForTimeout(5000); print((await g.locator('body').innerText()).slice(0, 1800)); await p.snap('home');
+const g = L.page; await kit.price('ETH', 1685);
+await g.getByText('ETH stop loss').first().click(); await g.waitForTimeout(5000); print('LAPTOP', g.url(), (await g.locator('body').innerText()).slice(0, 900)); await L.snap('laptop-page');
+const q = await home('phone'); globalThis.P = q; const h = q.page; h.setDefaultTimeout(20000); await h.waitForTimeout(5000); await kit.price('ETH', 1685); await h.waitForTimeout(1500);
+print('PHONE HOME', (await h.locator('body').innerText()).slice(0, 500));
+await h.getByText(/stop loss/i).first().click(); await h.waitForTimeout(5000); print('PHONE', (await h.locator('body').innerText()).slice(0, 1500)); await q.snap('phone-page');
