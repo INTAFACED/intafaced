@@ -9,7 +9,6 @@ import {
   givesBackSchema,
   keySchema,
   leavesSchema,
-  neverSentSchema,
   nonceSchema,
   openSchema,
   payAmountSchema,
@@ -289,7 +288,7 @@ export const MONEY_LEAVES = defineProcedure({
   output: z.object({ no: z.enum(['off', 'over_day']).nullable(), left: sumSchema.nullable(), again: z.string().datetime().nullable() }),
   samples: [
     { verdict: 'accept', input: { userId: NINA, send } },
-    { verdict: 'accept', input: { userId: NINA, send: { ...send, try: 'a1' } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...send, try: 'a1' } } },
     { verdict: 'accept', input: { userId: NINA, send: { ...send, coin: null, amount: null } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: null } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, coin: null } } },
@@ -303,22 +302,6 @@ export const MONEY_LEAVES = defineProcedure({
     { verdict: 'refuse', input: { userId: NINA } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, nonce: -1 } } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: '0' } } },
-  ],
-});
-
-const never = { userId: NINA, coin, wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5', try: 'a1' };
-/** No node ever got this try, so it counts nothing any more. The others under its number stay as they are. */
-export const MONEY_NEVER_SENT = defineProcedure({
-  ...base,
-  access: { caller: 'service', callers: ['svc-protocol'] },
-  name: 'money.leaves.never_sent',
-  path: '/s2s/v1/leaves/never-sent',
-  refusals: CALL,
-  input: neverSentSchema,
-  output: z.object({ ok: z.literal(true) }),
-  samples: [
-    { verdict: 'accept', input: never },
-    { verdict: 'refuse', input: { ...never, try: undefined } },
   ],
 });
 
