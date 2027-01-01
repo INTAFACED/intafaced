@@ -477,7 +477,8 @@ const typed: SayDeps = {
 const liveWorstDay = worstDaysOf(account.positions);
 const risk = createRisk({
   holds: orders.holds,
-  preview: orders.preview,
+  // It counts beside the exchange's own figures of each list, so in the coin of that list.
+  preview: orders.reckoned,
   setting: orders.terms,
   bills: {
     read: () => reviewBills.read(),
@@ -1453,8 +1454,10 @@ const plug: Plug = {
   ...whileLooking(withVisitors.now, {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-      const then = opensFirst(coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft));
-      return detail === 'comparison' ? then : risk.withImpact(draft, then);
+      const isCoin = coins.isMine(draft);
+      const then = opensFirst(isCoin ? coins.preview(draft) : orders.reckoned(draft));
+      const whole = detail === 'comparison' ? then : risk.withImpact(draft, then);
+      return isCoin ? whole : orders.asRead(draft, whole);
     },
     review(draft, along) {
       if (coinStops.isMine(draft)) return coinStops.review(draft);

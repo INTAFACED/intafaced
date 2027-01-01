@@ -5,7 +5,7 @@ import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/f
 import { practicePoolPlace } from '@intafaced/savings-pool';
 import type { Address } from 'viem';
 import type { App } from './app.js';
-import type { PersonRow } from './db.js';
+import { onePersonAtATime, transact, type PersonRow } from './db.js';
 
 /** Whoever is signed in, with what the front door said about them. It lasts a minute, and only for asking which wallet is theirs. */
 export interface Who {
@@ -67,15 +67,36 @@ export class People {
       if (known) return known;
       throw new Refusal('savings.wallet_unavailable', 'We can’t look up your wallet right now. Try again in a moment.');
     }
+    const at = known && wallet !== null && known.wallet !== wallet ? await this.goWith(known, wallet) : known;
     if (this.asked.size > 10_000) this.asked.clear();
     this.asked.set(who.id, Date.now());
-    if (wallet === null) return known ?? null;
-    // Somebody's savings lie at the wallet they began with. Another one is never put in its place unseen.
-    if (known && known.wallet !== wallet) throw new Error('the app says another wallet for somebody than the one their savings are at');
+    if (wallet === null) return at ?? null;
     const [row] = await sql<PersonRow[]>`
       INSERT INTO people (user_id, wallet, pool) VALUES (${who.id}, ${wallet}, ${this.poolOf(who.id)})
       ON CONFLICT (user_id) DO UPDATE SET seen_at = now() RETURNING *`;
     return row ?? null;
+  }
+  /**
+   * The app gave them another wallet since. As long as they never signed anything here, nothing of theirs lies at the one before it, so savings go with them.
+   * Words they haven't signed were for the wallet before, and go. Once they signed, their money may lie there, and another wallet never takes its place.
+   */
+  private goWith(known: PersonRow, wallet: Address): Promise<PersonRow> {
+    return transact(this.app.sql, async (tx) => {
+      await onePersonAtATime(tx, known.user_id);
+      const [signed] = await tx`SELECT 1 FROM plans WHERE user_id = ${known.user_id} AND signature IS NOT NULL LIMIT 1`;
+      if (signed !== undefined)
+        throw new Refusal(
+          'savings.wallet_unavailable',
+          'Your savings are with the wallet you had before, so they can’t be shown or used with this one. They are still yours.',
+        );
+      const [now] = await tx<PersonRow[]>`
+        UPDATE people SET wallet = ${wallet}, over_since = NULL WHERE user_id = ${known.user_id} AND wallet IN (${known.wallet}, ${wallet}) RETURNING *`;
+      // Two asked at once, and the other one heard of a wallet after this one.
+      if (now === undefined)
+        throw new Refusal('savings.wallet_unavailable', 'We can’t look up your wallet right now. Try again in a moment.');
+      await tx`DELETE FROM plans WHERE user_id = ${known.user_id} AND wallet <> ${wallet}`;
+      return now;
+    });
   }
   async me(who: Who): Promise<PersonRow> {
     const row = await this.find(who);

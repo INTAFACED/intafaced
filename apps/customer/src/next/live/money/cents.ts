@@ -12,9 +12,12 @@ import type { Have, Kept } from './have';
 
 const exact = (of: Dec | null | undefined): Scaled => dec(of) ?? ZERO;
 
-/** The open profit of each trade in the cents that come to the open profit of all of them, which the account writes above. */
-export function tradesInCents<T extends { readonly profit: Dec }>(rows: readonly T[]): (T & { cents: Dec })[] {
-  const parts = rows.map(({ profit }) => ({ of: exact(profit), last: 0 }));
+/** The open profit of each trade in the cents that come to the open profit of all of them, which the account writes above. `of`: that profit in dollars. */
+export function tradesInCents<T extends { readonly profit: Dec }>(
+  rows: readonly T[],
+  of: (row: T) => Dec = ({ profit }) => profit,
+): (T & { cents: Dec })[] {
+  const parts = rows.map((row) => ({ of: exact(of(row)), last: 0 }));
   const says = sharedCents(parts, centsNear(sumOf(parts.map((one) => one.of))));
   return rows.map((row, i) => ({ ...row, cents: str(says[i]!) }));
 }
@@ -54,8 +57,15 @@ function writtenOf({ holdings, places }: Written): Written {
     const coins = rest > ZERO ? rest : ZERO;
     if (trading) {
       const [par, other] = [rows.filter(isPar), rows.filter((one) => !isPar(one))];
-      tell(par, sub(whole, coins), () => 0);
-      tell(other, coins, () => 0);
+      // a coin that is owed is none of the coins that lie there, and stands below zero in a line of its own
+      const owes = other.filter((one) => exact(one.value) < ZERO);
+      for (const one of owes) says.set(one, centsNear(exact(one.value)));
+      tell(par, sub(sub(whole, coins), sumOf(owes.map((one) => says.get(one)!))), () => 0);
+      tell(
+        other.filter((one) => !owes.includes(one)),
+        coins,
+        () => 0,
+      );
     } else tell(rows, whole, (one) => (isPar(one) ? 1 : 0));
 
     // ---- what can leave, rounded down as in the form: a cent that isn't there is never promised. The rest is what is held, and by what

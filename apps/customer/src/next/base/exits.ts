@@ -4,9 +4,9 @@
  * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
 import type { Dec, Draft, Exit, Preview, Reviewed } from '../plug.ts';
-import { sub } from './dec.ts';
+import { add, sub } from './dec.ts';
 import { atRate } from './aside.ts';
-import { noBetter } from './cents.ts';
+import { centsTo, noBetter } from './cents.ts';
 import { OVER_TIME } from './spread.ts';
 import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
@@ -31,6 +31,16 @@ export function marketReview({ words, preview }: Pick<Reviewed, 'words' | 'previ
 }
 export const STOP_WARNING = 'Estimates include fees. A stop can fill at a worse price or fail to fill.';
 
+/**
+ * What each part makes, in the cents it is written in, so that together they are the figure for all of them as `noBetter` writes it: every screen shows the
+ * parts and the sum from here. Where one of them isn't known there is no sum either, and each keeps its own.
+ */
+export function partsInCents<T extends { readonly makes: Dec | null }>(parts: readonly T[]): readonly T[] {
+  const made = parts.flatMap(({ makes }) => (makes === null ? [] : [makes]));
+  if (!parts.length || made.length !== parts.length) return parts;
+  const cents = centsTo(made, noBetter(add('0', ...made)));
+  return parts.map((one, i) => ({ ...one, makes: cents[i]! }));
+}
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
 export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? entryAt(v, 'stop');
 export const atTarget = (v: Preview | null | undefined): Dec | null => v?.aheadIfTarget ?? entryAt(v, 'target');

@@ -81,7 +81,7 @@ it('own orders that wait keep more at a lower leverage, and less at a higher one
     closesOnly: false,
   };
   const at = (picked: string, orders: Rests[] | null = [order], set: string | null = '2') =>
-    freeAt('297.57', 'XRP-PERP', { orders, set, picked, adds: true, side: 'long' });
+    freeAt('297.57', 'XRP-PERP', { orders, set, picked, adds: true, side: 'long', rate: '1' });
   expect([at('1'), at('2'), at('4')]).toEqual(['197.63', '297.57', '347.54']);
   expect(at('1', [{ ...order, size: '1000' }])).toBe('0');
   expect(at('1', [{ ...order, filled: { remaining: '263' } }])).toBe('197.63');
@@ -103,7 +103,7 @@ it('own orders that wait keep more at a lower leverage, and less at a higher one
   // 40 for the sale at 0.8.
   const sale: Rests = { ...order, side: 'sell', size: '100', filled: '0', price: '0.8' };
   const beside = (side: 'long' | 'short', picked = '2', adds = false, free = '297.57') =>
-    freeAt(free, 'XRP-PERP', { orders: [order, sale], set: '2', picked, adds, side });
+    freeAt(free, 'XRP-PERP', { orders: [order, sale], set: '2', picked, adds, side, rate: '1' });
   expect([beside('long'), beside('short'), beside('short', '2', true)]).toEqual(['297.57', '371.57', '297.57']);
   // At 1x the purchase needs 114 more, and 80 of it are the sale's.
   expect([beside('long', '1'), beside('short', '1')]).toEqual(['183.57', '331.57']);

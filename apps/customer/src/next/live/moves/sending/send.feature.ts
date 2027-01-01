@@ -7,6 +7,7 @@ export default {
   never: [
     'The network and the whole address are shown before the wallet signs exactly that.',
     'What was sent can’t be called back, so an unanswered one is never sent again.',
+    'What the network took is told as paid only from its receipt. Until then the fee is a ceiling: “at most”.',
   ],
   reads: ['balance', 'account', 'price'],
   changes: ['transfer', 'balance'],
@@ -15,9 +16,11 @@ export default {
   code: [
     'apps/customer/src/next/live/moves/sending/send.ts',
     'apps/customer/src/next/live/moves/sending/person.ts',
+    'apps/customer/src/next/live/moves/listed.ts',
     'services/svc-protocol/src/address-book',
   ],
   proof: [
+    'apps/customer/src/next/live/moves/listed.test.ts',
     'apps/customer/src/next/live/moves/sending/person.test.ts',
     'apps/customer/src/next/live/moves/sending/spending.test.ts',
     'apps/customer/tests/real-app/next-phone-send-venue.pw.mjs',

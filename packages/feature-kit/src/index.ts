@@ -5,6 +5,7 @@ export * from './freeze.js';
 export * from './sign-in.js';
 export * from './wallet-owners.js';
 export * from './hex.js';
+export * from './our-line.js';
 export * from './person-key.js';
 export * from './serve.js';
 export * from './signed-in.js';

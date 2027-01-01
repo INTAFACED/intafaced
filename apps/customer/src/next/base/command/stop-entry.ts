@@ -4,6 +4,7 @@
  * for that one, at the price it waits for, so both say the same size and the same stop.
  */
 import type { Dec, Draft, Market } from '../../plug.ts';
+import { noBetter } from '../cents.ts';
 import { cmp, div, mul } from '../dec.ts';
 import { size as coins, price } from '../format.ts';
 import { label, type Shelf } from './markets.ts';
@@ -141,7 +142,7 @@ export function stopEntryIn(s: Seen, names: Shelf, line: string, limit: Dec | nu
     exits = [
       preview.size ? `${coins(preview.size, m.sizeStep)} ${m.base}` : null,
       draft.kind === 'limit' && draft.price ? `limit ${shown(draft.price)}` : null,
-      draft.stop === 'none' ? 'no stop' : `stop ${shown(draft.stop)}${cost ? ` (${price(cost, '0.01')} USDC)` : ''}`,
+      draft.stop === 'none' ? 'no stop' : `stop ${shown(draft.stop)}${cost ? ` (${price(noBetter(cost), '0.01')} USDC)` : ''}`,
       draft.target === 'none' ? null : `target ${shown(draft.target)}`,
     ].filter(Boolean);
   return make(

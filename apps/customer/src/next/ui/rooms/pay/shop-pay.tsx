@@ -2,16 +2,19 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { bankAmount } from '../../../base/bank-amount.ts';
-import { cmp } from '../../../base/dec.ts';
+import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze } from '../../../base/frozen.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { BankOrder, TillShop } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, usePlug } from '../../columns/kit.tsx';
+import { sumIn } from '../../columns/outcome.ts';
+import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
 import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
+import { topUpPage, useTopUp } from './bring.tsx';
 import { Camera } from './camera.tsx';
 import { useSpending } from './invoice.tsx';
 import './shop-pay.css';
@@ -29,8 +32,9 @@ interface Props {
   /** The number of a payment that was sent. None: a code is being read. */ readonly id: string | undefined;
   readonly to: (where: string) => void;
   readonly hold: HoldOf;
+  /** Money that has to come over first, over this bill. Null: it came, so back to the bill. */ readonly bring: (page: Page | null) => void;
 }
-export function ShopPay({ engine, id, to, hold }: Props): JSX.Element {
+export function ShopPay({ engine, id, to, hold, bring }: Props): JSX.Element {
   const [code, read] = useState(scanned),
     take = (next: string | null): void => {
       scanned = next;
@@ -43,7 +47,7 @@ export function ShopPay({ engine, id, to, hold }: Props): JSX.Element {
       {id ? (
         <Paid bank={engine.bank} id={id} done={() => take(null)} />
       ) : code ? (
-        <Bill key={code} engine={engine} code={code} to={to} hold={hold} back={() => take(null)} />
+        <Bill key={code} engine={engine} code={code} to={to} hold={hold} bring={bring} back={() => take(null)} />
       ) : (
         <Scan bank={engine.bank} read={take} back={() => to('')} />
       )}
@@ -53,7 +57,7 @@ export function ShopPay({ engine, id, to, hold }: Props): JSX.Element {
 
 const Top = ({ title, city, press, words }: { title: string; city?: string; press(): void; words: string }): JSX.Element => (
   <header>
-    <Letter of={title.replace(/^Simulated /, '')} />
+    <Letter of={title} />
     <h2>
       {title}
       {city ? <span>{city}</span> : null}
@@ -96,9 +100,9 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
         <section className="py-tries">
           <h3>No code at hand? Try one of these</h3>
           {codes.map((one) => (
-            <div key={one.name}>
+            <div key={one.code}>
               <button type="button" className="py-hit" onClick={() => read(one.code)}>
-                <Letter of={one.name.replace(/^Simulated /, '')} />
+                <Letter of={one.name} />
                 <span>
                   <b>{one.minor ? `${one.name} · ${rupiah(one.minor)}` : one.name}</b>
                   <small>{one.about}</small>
@@ -108,12 +112,12 @@ function Scan({ bank, read, back }: { bank: Bank; read(code: string): void; back
               <button
                 type="button"
                 className="m-copy"
-                aria-expanded={shown === one.name}
-                onClick={() => show(shown === one.name ? null : one.name)}
+                aria-expanded={shown === one.code}
+                onClick={() => show(shown === one.code ? null : one.code)}
               >
-                {shown === one.name ? 'Hide code' : 'Show code to scan'}
+                {shown === one.code ? 'Hide code' : 'Show code to scan'}
               </button>
-              {shown === one.name ? <Code url={one.code} words="Scan it in Pay on your phone." copy="Copy code" /> : null}
+              {shown === one.code ? <Code url={one.code} words="Scan it in Pay on your phone." copy="Copy code" /> : null}
             </div>
           ))}
         </section>
@@ -127,9 +131,10 @@ interface BillProps {
   readonly code: string;
   readonly to: (where: string) => void;
   readonly hold: HoldOf;
+  readonly bring: Props['bring'];
   readonly back: () => void;
 }
-function Bill({ engine, code, to, hold, back }: BillProps): JSX.Element {
+function Bill({ engine, code, to, hold, bring, back }: BillProps): JSX.Element {
   const { bank } = engine,
     asked = useAsked(
       useCallback(() => bank.shop(code), [bank, code]),
@@ -149,26 +154,29 @@ function Bill({ engine, code, to, hold, back }: BillProps): JSX.Element {
         )}
       </>
     );
-  if (shop === null || shop.paid || shop.taken)
+  if (shop === null || shop.paid || shop.taken || shop.closed)
     return shop?.paid ? (
       <Paid bank={bank} id={shop.paid} done={back} />
     ) : (
       <>
         <Top title={shop?.name ?? 'This shop can’t be paid here'} press={back} words="Done" />
         <p role="status">
-          {shop
-            ? 'This bill has already been paid. Nothing left your account.'
-            : `${says?.name ? `The code says ${says.name}. ` : ''}Only simulated shops can be paid so far. Nothing left your account.`}
+          {shop?.closed
+            ? 'The shop cancelled this code. Nothing left your account. Ask for a new one.'
+            : shop
+              ? 'This bill has already been paid. Nothing left your account.'
+              : `${says?.name ? `The code says ${says.name}. ` : ''}Only simulated shops can be paid so far. Nothing left your account.`}
         </p>
       </>
     );
-  return <Ask bank={bank} shop={shop} code={code} to={to} hold={hold} back={back} />;
+  return <Ask bank={bank} shop={shop} code={code} to={to} hold={hold} bring={bring} back={back} />;
 }
-function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & { bank: Bank; shop: TillShop }): JSX.Element {
+function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engine'> & { bank: Bank; shop: TillShop }): JSX.Element {
   const [typed, type] = useState(''),
     // One number for this scan. A second press, or one after a lost answer, asks for the same payment again.
     [id] = useState(() => crypto.randomUUID()),
     { busy, bad, run, hush } = useOne(),
+    [sure, be] = useState(false),
     { leave } = useContext(HouseIs),
     frozen = useFreeze(usePlug()),
     minor = shop.minor ?? wholeRupiah(typed),
@@ -180,9 +188,24 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
     preview = price?.preview,
     costs = price ? fromMinor(price.debit) : null,
     has = useSpending(),
-    short = !!preview?.missing,
+    missing = preview?.missing ? fromMinor(preview.missing) : null,
+    short = missing !== null,
     over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
     notNow = !!preview?.notNow,
+    // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
+    still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
+    // Nobody moves money for a bill that can't be paid afterwards either.
+    lacks = short && !over && !notNow && !frozen ? missing : null,
+    began = useRef(false),
+    { coming, move } = useTopUp(lacks, () => {
+      if (began.current) bring(null);
+      began.current = false;
+      void asked.again();
+    }),
+    goBring = (page: Page): void => {
+      began.current = true;
+      bring(page);
+    },
     ready = !!price && !!preview && !busy && frozen === false && asked.lost === null && !short && !over && !notNow;
   const pay = (): void =>
     void run('pay', async () => {
@@ -192,6 +215,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
         await bank.schedule({
           ...{ payee, debit, currency, fee, minor: price.minor, id },
           ...{ source: 'new', cadence: 'once', times: '1', firstMs: 'now', shopCode: code },
+          ...(shop.usual ? { warned: shop.usual } : {}),
         });
       } catch (error) {
         // Only a clear no leaves this bill open here. After any other answer it may have been paid, so the payment itself is looked up.
@@ -199,6 +223,23 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
       }
       to(`shop/${id}`);
     });
+  if (shop.usual && !sure)
+    return (
+      <>
+        <Top title={shop.name} city={shop.city} press={back} words="Cancel" />
+        <p className="rk-warn" role="alert">
+          This code may not be the shop’s. {shop.name} is known here by the number ending in {shop.usual}. This code pays the one ending in{' '}
+          {shop.tail}.
+        </p>
+        <p className="rk-note">Ask at the till for the shop’s own code. Nothing has left your account.</p>
+        <button type="button" className="press" onClick={back}>
+          Scan another code
+        </button>
+        <button type="button" className="m-copy" onClick={() => be(true)}>
+          The shop says {shop.tail} is right
+        </button>
+      </>
+    );
   return (
     <>
       <Top title={shop.name} city={shop.city} press={back} words="Cancel" />
@@ -245,15 +286,23 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
           </div>
           <div>
             <dt>From Spending</dt>
-            <dd>{costs ? afterSays(has, costs).words : canUse(has)}</dd>
+            <dd>
+              {missing && costs ? canUse(sub(costs, missing)) : costs ? afterSays(still ? undefined : has, costs).words : canUse(has)}
+            </dd>
           </div>
         </dl>
       ) : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
       {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
-      {short ? <p className="rk-warn">Spending is {cash(fromMinor(preview.missing!))} short.</p> : null}
-      {!short && over ? (
+      {lacks ? (
+        <p className={coming ? 'rk-note' : 'rk-warn'} role="status">
+          {coming
+            ? `${coming.arrives === null ? 'Your money' : cash(coming.arrives)} is on its way from Trading. You can pay as soon as it’s here.`
+            : `Spending is ${cash(lacks)} short.`}
+        </p>
+      ) : null}
+      {over ? (
         <p className="rk-warn">
           {preview.leavesMs
             ? 'That’s more than can go to a new shop today.'
@@ -265,10 +314,24 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
           {bad}
         </p>
       ) : null}
-      {short ? (
-        <button type="button" className="press" onClick={() => leave?.({ room: 'money', part: 'add' })}>
-          Add money
-        </button>
+      {lacks ? (
+        <>
+          <button
+            type="button"
+            className="press"
+            disabled={!coming && move === undefined}
+            onClick={() =>
+              coming
+                ? goBring({ k: 'move', id: coming.id })
+                : move
+                  ? goBring(topUpPage(move.leaves))
+                  : leave?.({ room: 'money', part: 'add' })
+            }
+          >
+            {coming ? 'View transfer' : move ? `Move ${cash(move.leaves)} from Trading` : move === null ? 'Add money' : 'Checking Trading…'}
+          </button>
+          {!coming && move && !isZero(move.fee) ? <p className="rk-note">Includes a {sumIn('USDC', move.fee)} fee.</p> : null}
+        </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })
       )}
@@ -277,7 +340,12 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
 }
 
 const WAITS_MS = 60_000;
-const OVER = ['arrived', 'cancelled', 'stopped', 'returned'];
+const OVER = ['cancelled', 'stopped', 'returned'];
+// Once paid, the shop can still give some or all of it back while the receipt is open.
+function checkAgain(order: BankOrder | null): number | null {
+  if (order?.stage === 'arrived') return order.backCents === order.debit ? null : 5_000;
+  return order && OVER.includes(order.stage) ? null : 2_000;
+}
 /** What became of it, for whoever paid. While nobody knows, it says so and offers no second payment. */
 function says(order: BankOrder): { readonly state: string; readonly means: string } {
   const costs = cash(fromMinor(order.debit)),
@@ -305,7 +373,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
     asked = useAsked(
       useCallback(async () => {
         const order = (await bank.orders()).find((one) => one.plan === id) ?? null;
-        set(order && OVER.includes(order.stage) ? null : 2_000);
+        set(checkAgain(order));
         return { order, at: Date.now() };
       }, [bank, id]),
       every,
@@ -325,18 +393,20 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
     );
   const { state, means } = says(order),
     amount = bankAmount(order.currency, order.minor),
-    at = Number(order.arrivedMs ?? order.dueMs);
+    at = Number(order.arrivedMs ?? order.dueMs),
+    here = order.stage === 'arrived' && !order.elsewhere;
   return (
     <>
       <Top title={order.shop ?? 'Shop'} press={done} words="Done" />
       <Sum>{amount}</Sum>
       <p className="py-state" role="status">
-        {order.stage === 'arrived' && !order.elsewhere ? (
+        {here ? (
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M3.400 8.400l3 3 6.200-6.800" />
           </svg>
         ) : null}
         {state}
+        {here ? <span>{`${dayDate(at)}, ${clockTime(at)}`}</span> : null}
       </p>
       <p className="rk-note">{means}</p>
       {order.inDoubt ? (
@@ -358,16 +428,6 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
         <p className="rk-warn" role="alert">
           {bad}
         </p>
-      ) : null}
-      {order.stage === 'arrived' && !order.elsewhere ? (
-        <section className="py-they" aria-label="What the shop sees">
-          <small>What the shop sees</small>
-          <strong>{amount} received</strong>
-          <small>
-            {order.shop} · {dayDate(at)}, {clockTime(at)}
-          </small>
-          <TestMoney />
-        </section>
       ) : null}
       <ReceiptNo of={order.id} />
     </>

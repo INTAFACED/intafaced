@@ -64,4 +64,11 @@ it runs on a walk's machine (`tooling/walk/walk.mjs`), as the room `people-pay` 
 With `PERSONAL_PAY_ADDRESSES=on` a wallet can be paid by its address too, and such a payment is over ten minutes after it was made. Blank is off: then only
 people are paid, and `standing` in the overview says so to the app.
 
-**Not built:** raising the fee of a transaction that a busy public network leaves lying. A public network needs that first.
+**A payment that lies there because the network's fee rose** is left in its place and never sent again behind itself. Whoever pays reads it (`hurry` on the
+payment), and one press (`PAYMENT_HURRY`) sends the very same call again under the same number with a higher fee, so the network can only ever take one of the
+two. What of ours stands in front of it and offers too little is raised with it, because nothing passes the one in front. Both hashes are written down before
+the new one goes out (`sent_tx`, `before_tx`), so a crash or a lost answer is settled in the same place. Nothing is raised unasked, after a stop, or while the
+account is frozen.
+
+**Not built:** a link, or one time of a repeat, has no such press of its own. One of ours that stands in front and isn't in our tables any more (its time ran
+out) can't be raised, and then nothing is offered behind it.

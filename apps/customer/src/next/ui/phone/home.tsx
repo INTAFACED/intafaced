@@ -1293,10 +1293,11 @@ function Sum(): JSX.Element {
   const scenario = useScenario();
   const reading = useReading();
   const plug = usePlug(),
-    a = useSaid(plug.account, (x) => x.openProfit);
+    a = useSaid(plug.account, (x) => x.openProfit ?? '');
   if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
-    const amount = add(reading.account.openProfit, heldOnly(reading.answer, reading.answer.trades));
+    const open = reading.account.openProfit,
+      amount = open === null ? null : add(open, heldOnly(reading.answer, reading.answer.trades));
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
   }
   return (

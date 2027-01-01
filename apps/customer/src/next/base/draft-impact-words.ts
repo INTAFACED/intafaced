@@ -6,6 +6,7 @@ import { nearest, noBetter, noLess, usd as dollars } from './cents.ts';
 import type { Dec, DraftImpact } from '../plug.ts';
 import { abs, add, cmp, mul, round, sub } from './dec.ts';
 import { money, percent } from './format.ts';
+import { atRate } from './aside.ts';
 import { owedTo } from './owed-to.ts';
 
 export interface ImpactPart {
@@ -117,7 +118,7 @@ function cutChoice(
     return { skipTail: '', cutLabel: null, safeBase: null, safeQuote: null };
   }
   const safeBase = smallestCut.maxSafeSize;
-  const safeQuote = quoteForBase(safeBase, opts.price, opts.sizeStep);
+  const safeQuote = quoteForBase(safeBase, opts.price && atRate(opts.price, impact.rate === undefined ? '1' : impact.rate), opts.sizeStep);
   const label =
     opts.unit === 'coin'
       ? `Cut to ${safeBase} ${opts.base}`

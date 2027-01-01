@@ -46,6 +46,8 @@ export interface Lying {
   readonly silent?: boolean;
   /** Trading: what the account is worth, which the total counts. It is another read than its cash, up to two seconds apart. */
   readonly worth?: Dec | null;
+  /** It is read less often than others of its kind: after this long it was surely read again. */
+  readonly againMs?: number;
 }
 /**
  * `apart`: only one of trading's two reads knows of a move, or a new place shows it before its old one was read again, so the sum of now would have it
@@ -284,6 +286,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (way.read) heardAt(one, way.read.block);
     }
     const worth = dec(places.find((one) => one.where === 'trading')?.worth ?? null);
+    const againMs = (where: Where) => places.find((one) => one.where === where)?.againMs ?? AGAIN_MS[where];
     let apart = false;
     const flying: string[] = [];
     const counted = [...known.values()].filter((one) => {
@@ -301,7 +304,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       const there = places.find((place) => place.where === to);
       const again =
         !there || (there.coins === null ? there.silent && !lay.has(there.id) : there.at === undefined || there.at >= (one.thereAt ?? 0));
-      const over = one.thereAt !== null && gone >= AGAIN_MS[to] && (again || gone >= SLOW_MS);
+      const over = one.thereAt !== null && gone >= againMs(to) && (again || gone >= SLOW_MS);
       const debit = one.way.debit;
       const source = debit && places.find((place) => place.where === 'wallet' && place.id === debit.id);
       if (debit && source?.coins && !source.unread?.includes(one.way.asset) && source.block !== undefined) {
@@ -318,7 +321,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         }
       }
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
-      const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= AGAIN_MS[from];
+      const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= againMs(from);
       one.left ||= late;
       // the exchange can also put it back, before its list says that it didn't go
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
@@ -334,7 +337,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         one.twiceAt = now;
       }
       if (one.left) one.twiceAt = null;
-      if (one.twiceAt !== null && now - one.twiceAt < AGAIN_MS[from]) apart = true;
+      if (one.twiceAt !== null && now - one.twiceAt < againMs(from)) apart = true;
       // it had moved before anybody could compare the two
       if (from === 'trading' && one.left && (late || one.worth === null)) one.whole = true;
       if (isApart(one, worth, now)) apart = true;

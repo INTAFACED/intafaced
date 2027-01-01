@@ -59,3 +59,39 @@ pub fn alarms(c: &mut Client) -> Result<Json, Refusal> {
             .collect(),
     ))
 }
+/// The partner's days, the newest first: what moved, and how much of it nobody can explain yet.
+pub fn days(c: &mut Client) -> Result<Json, Refusal> {
+    let rows = c
+        .query(
+            "SELECT d.day::text,d.ended,d.unexplained,d.checked_ms,d.closed_ms,d.closing,
+                COALESCE(-sum(l.minor) FILTER (WHERE l.kind='paid'),0)::int8,count(l.ref) FILTER (WHERE l.kind='paid'),
+                COALESCE(sum(l.minor) FILTER (WHERE l.kind='refund'),0)::int8
+             FROM bank.shop_days d LEFT JOIN bank.shop_lines l ON l.day=d.day GROUP BY d.day ORDER BY d.day DESC LIMIT 60",
+            &[],
+        )
+        .map_err(|e| pg(&e))?;
+    let whole = |r: &postgres::Row, i: usize| Json::str(r.get::<_, i64>(i).to_string());
+    Ok(Json::Array(
+        rows.iter()
+            .map(|r| {
+                let closed = r.get::<_, Option<i64>>(4);
+                let state = match (r.get::<_, bool>(1), closed) {
+                    (_, Some(_)) => "closed",
+                    (true, None) => "open",
+                    (false, None) => "running",
+                };
+                Json::obj([
+                    ("day", Json::str(r.get::<_, String>(0))),
+                    ("state", Json::str(state)),
+                    ("unexplained", whole(r, 2)),
+                    ("payments", Json::int(r.get::<_, i64>(7))),
+                    ("paid", whole(r, 6)),
+                    ("refunded", whole(r, 8)),
+                    ("balance", whole(r, 5)),
+                    ("checkedAt", when(r.get(3))),
+                    ("closedAt", closed.map_or(Json::Null, when)),
+                ])
+            })
+            .collect(),
+    ))
+}

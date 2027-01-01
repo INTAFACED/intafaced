@@ -31,8 +31,11 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  /** `loan`: what they borrowed on their coins, below zero. It is in what may leave, and no money of theirs. */
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'loan' | 'other';
+  /**
+   * `loan`: what they borrowed on their coins, below zero. It is in what may leave, and no money of theirs. `lent`: dollars of theirs that the exchange lent on
+   * for them, which lie there again once they take them back.
+   */
+  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'loan' | 'lent' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
@@ -285,8 +288,12 @@ export interface Move {
   arrives: Dec | null;
   /** Bank transfers can arrive in a different currency from the one that left Spending. */
   bankDelivery?: { currency: string; minor: string };
-  /** What it cost in another coin than its own, beside `fee`. */
+  /** What it cost beside `amount`: in another coin than its own, or what the wallet's network took, as its receipt says. */
   also?: { asset: string; amount: Dec };
+  /** All that left the wallet, where the network took its fee in the very coin that was sent: `amount` + `also`. */
+  left?: Dec;
+  /** `fee` is only what was kept back for the network, which takes less. So it is a ceiling, and `amount` with it, until the receipt says what it took (`also`). */
+  atMost?: true;
   /** Out of the wallet, and we pay its network. */
   weSend?: true;
   from: End;

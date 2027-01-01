@@ -1385,6 +1385,9 @@ export class GetPaid implements Part {
     // Whoever pays from an exchange has nothing in that wallet at first, and is waited for. Not after free days: by then it has to be there.
     const isDue = !buy.byExchange || buy.offer.freeDays > 0;
     if (n === 1 && buy.offer.kind === 'member' && isDue && book.isOver(deal, short)) return short;
+    // Once that money was there it is a wallet like any other. The network can take its block back, and then it is as if somebody had emptied it.
+    const lost: Ending = { ...short, since: buy.funded ?? 0n };
+    if (n === 1 && buy.offer.kind === 'member' && buy.byExchange && buy.funded !== null && book.isOver(deal, lost)) return lost;
     // What was to come from an exchange is waited for until an hour before the end, and the page that asks for it says so. Money after that is theirs again.
     const unsent: Ending = {
       by: 'short',

@@ -342,12 +342,13 @@ const spaces = mine<BankSpace[] | null>(
 const holds = mine('money-partner-holds', (signal) => api.read().call(BANK_PARTNER_HOLDS, undefined, { signal }), WALLET_MS);
 /**
  * The account at the partner opens with the first money that comes in. Somebody the bank already names an address for has an empty one, so that the way
- * in is there before it. Null: the bank names none, or doesn't say.
+ * in is there before it. Its bank has no name to read until then: `payIn.label` marks a test bank and is never shown.
+ * Null: the bank names no address, or doesn't say.
  */
 function beforeFirst(get: Get): Answer<Spending> | null {
   const now = summary(get);
   if (!has(now)) return now.missing === 'loading' ? LOADING : null;
-  return 'unset' in now.value.payIn ? null : { ...now, value: { label: now.value.payIn.label, coins: [], leaves: [], aside: [] } };
+  return 'unset' in now.value.payIn ? null : { ...now, value: { label: 'Partner bank', coins: [], leaves: [], aside: [] } };
 }
 export function spending(get: Get): Answer<Spending> | null {
   const now = spaces(get);

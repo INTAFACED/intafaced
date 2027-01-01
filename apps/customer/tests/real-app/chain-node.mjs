@@ -1,3 +1,4 @@
+import { formatEther } from 'viem';
 import { expect } from './journey.mjs';
 import { TOKEN_USD, testChain } from './dex.mjs';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
@@ -59,4 +60,18 @@ export async function chainTransfers(txHash) {
   return receipt.logs
     .filter((l) => l.topics[0] === TRANSFER_TOPIC)
     .map((l) => ({ token: l.address.toLowerCase(), to: `0x${l.topics[2].slice(26)}`, value: BigInt(l.data) }));
+}
+
+/**
+ * What the network took from `sender` for `txHash`, in ETH to the last digit: what their balance lost in its block, so never our own sum of a receipt.
+ * Only for a transaction that carries no ETH and is the sender's only one in its block.
+ */
+export async function chainFee(sender, txHash) {
+  const { blockNumber } = await chainRpc('eth_getTransactionReceipt', [txHash]);
+  const at = async (method, block) => BigInt(await chainRpc(method, [sender, `0x${block.toString(16)}`]));
+  const block = BigInt(blockNumber);
+  expect((await at('eth_getTransactionCount', block)) - (await at('eth_getTransactionCount', block - 1n))).toBe(1n);
+  const paid = (await at('eth_getBalance', block - 1n)) - (await at('eth_getBalance', block));
+  expect(paid, 'the network took a fee').toBeGreaterThan(0n);
+  return formatEther(paid);
 }

@@ -15,9 +15,10 @@ import {
   type ReactNode,
 } from 'react';
 import { abs, cmp, isDec, places, round, sign, toPixel } from '../../base/dec.ts';
-import { usd } from '../../base/cents.ts';
+import { noLess, usd } from '../../base/cents.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, stopEntry, waitingSize } from '../../base/distance.ts';
+import { rateOf } from '../../base/aside.ts';
 import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
 import { LOOK_FROM_HOME, LOOK_ON_DESK } from '../../base/where-orders.ts';
@@ -136,6 +137,7 @@ export function useFreeIn(
     picked: leverage,
     side,
     adds: plug.mode === 'practice',
+    rate: rateOf(account, { market: market.id }),
   });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
@@ -224,7 +226,7 @@ export const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? whole(d, 
 /** What stands under a need: what it costs and in what case, or that nobody knows. Money that waits costs nothing. */
 export const costOf = (n: Need): string =>
   n.cost
-    ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
+    ? `${cash(noLess(n.cost))}${n.when ? ` ${n.when}` : ''}`
     : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
 /** Up to this many figures an amount always stands whole, however little room its list asked for: a trade of 0.00998 BTC never reads 0.0099. */
 const WHOLE = 8;

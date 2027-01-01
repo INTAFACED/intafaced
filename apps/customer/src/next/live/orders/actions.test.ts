@@ -649,9 +649,9 @@ describe('a stop on every open trade', () => {
       problems: [],
       guards: [
         { market: BTC, side: 'long', stop: '47500', was: null, makes: '-1010.45' },
-        { market: ETH, side: 'short', stop: '3150', was: null, makes: '-303.465' },
+        { market: ETH, side: 'short', stop: '3150', was: null, makes: '-303.47' },
       ],
-      aheadIfStop: '-1313.915',
+      aheadIfStop: '-1313.92',
     });
     const [first, second] = await running(Promise.all([tab.send(made), tab.send(made)]));
     expect(first).toMatchObject({
