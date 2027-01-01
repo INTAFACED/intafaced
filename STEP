@@ -1,6 +1,3 @@
-const S = kit.wait, p = X.p, g = X.g;
-print('FIRST SALE ' + (await X.text(page, 200)).slice(-60)); 
-await p.getByRole('button', { name: 'Pay $7.35' }).click(); const t0 = Date.now(); let a1, b1;
-while (Date.now() - t0 < 45000 && !(a1 && b1)) { const [a, b] = await Promise.all([p.locator('.gp-act h2').innerText().catch(() => ''), X.text(page, 700)]); const at = ((Date.now() - t0) / 1000).toFixed(1); if (!a1 && a === 'Paid') a1 = at; if (!b1 && /Lunch Paid/.test(b)) b1 = at; await S(400); }
-print('Paid: guest ' + a1 + ' shop ' + b1); print('GUEST ' + (await X.text(p, 1100))); print(await t.snap('9-shop')); print(await X.q.snap?.('8-paid'));
-await page.goto(kit.PUBLIC + '/my/till/sale/' + X.code); await S(2500); print('SALE 1 ' + (await X.text(page, 900)) + ' || ' + (await X.btn(page))); await t.snap('10-final'); print('GUEST 1 ' + (await X.text(g.page, 500)));
+const S = kit.wait, g = X.g;
+await g.page.goto(kit.PUBLIC + '/my/till'); await S(3500); print('PHONE ' + (await X.text(g.page, 500))); await g.snap('11-name');
+await g.page.getByRole('button', { name: 'Choose a name' }).last().click(); await S(2500); print('OPEN ' + (await X.text(g.page, 400))); await g.snap('12-choose');
