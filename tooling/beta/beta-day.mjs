@@ -125,7 +125,7 @@ function walked(sha, into) {
     '--paginate',
     `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=30`,
     '--jq',
-    '.jobs[] | select(.name | startswith("The day (")) | .status',
+    '.jobs[] | select(.name | test("^(The day|Short walk) [(]")) | .status',
   )
     .split('\n')
     .filter(Boolean);
