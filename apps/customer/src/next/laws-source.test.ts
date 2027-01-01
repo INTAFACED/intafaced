@@ -7175,7 +7175,7 @@ ui/door/parts.tsx
   .give → result ×2
   onChange=password → currentTarget.value
 ui/door/steps.tsx
-  You are in, with a limit → out
+  Signed in with restrictions → out
   onChange=<input → currentTarget.value
   onChange=username → currentTarget.value
 ui/door/typed.ts
