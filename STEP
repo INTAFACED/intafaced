@@ -1,4 +1,13 @@
-await page.getByRole('button',{name:/^Allow stops/}).first().click();
-await page.waitForTimeout(4000);
-await t.snap('l-15-after-allow');
-return (await page.locator('body').innerText()).slice(0,1500);
+const b = page.getByRole('button',{name:/^Hold to long BTC/}).first();
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up();
+await page.waitForTimeout(5000);
+await t.snap('l-16-placed');
+await page.keyboard.press('Escape');
+await page.getByRole('tab',{name:'Home',exact:true}).first().click();
+await page.waitForTimeout(3000);
+await t.snap('l-17-home-spread');
+const up = async () => (await page.locator('body').innerText()).split('Upcoming')[1]?.slice(0,250);
+const first = await up();
+await page.waitForTimeout(45000);
+await t.snap('l-18-home-spread-later');
+return 'first:' + first + '\nlater:' + await up();
