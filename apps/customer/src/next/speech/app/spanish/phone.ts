@@ -573,5 +573,5 @@ export default {
   '{whenOf} · Recorded prices': '{whenOf} · Precios grabados',
   'The chart is on its way…': 'El gráfico está en camino…',
   'How much to buy': 'Cuánto comprar',
-  'How much to short': 'Cuánto abrir en corto',
+  'How much to short': 'Cuánto abrir en short',
 };
