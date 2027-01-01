@@ -1,2 +1,4 @@
-await page.getByRole('button', { name: /^Do it/ }).click(); await page.waitForTimeout(3000); await t.snap('16-do-it');
-return [(await page.locator('body').innerText()).slice(0,900), (await kit.pressable(page)).slice(0,600)];
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.ask('notifications'); await page.waitForTimeout(1000);
+await page.getByRole('option', { name: 'Notifications', exact: true }).click(); await page.waitForTimeout(3000); await t.snap('17-notifications');
+return [(await page.locator('body').innerText()).slice(0,1500), (await kit.pressable(page)).slice(0,900)];
