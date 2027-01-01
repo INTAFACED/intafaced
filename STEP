@@ -1,6 +1,6 @@
 const S = kit.wait; const q = await home('phone'), v = q.page; globalThis.Q = q; v.setDefaultTimeout(8000);
 await v.goto('https://app.local-test.invalid/uc/account'); await S(2500);
-await v.getByRole('button', { name: /Protect your money/ }).first().click(); await S(1500);
+await v.getByRole('button', { name: /Protect your money/ }).last().click(); await S(1500);
 const mk = v.getByRole('button', { name: 'Make my main key' }); print('key button ' + await mk.count());
 if (await mk.count()) { await mk.click(); await S(6000); }
 await q.snap('p-key'); print((await X.text(v, 1500)));
