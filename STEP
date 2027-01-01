@@ -1,7 +1,14 @@
 const p = await home('phone');
-const state = async (label) => print(label, await p.page.evaluate(()=>({mark:window.__mark||null, gone:window.__gone||null, back:!!document.querySelector('.ph > .scene.back'), bars:[...document.querySelectorAll('.tellme')].map(e=>(e.textContent||'').slice(0,40)+' '+getComputedStyle(e).visibility)})), p.page.url());
-await state('before');
-await p.page.mouse.click(355, 153);
-await p.page.waitForTimeout(2500); await state('after receipt closed'); await p.snap('phone-bar5');
-const b = p.page.getByRole('button', { name: 'Close this page' });
-if (await b.count()) { await b.first().click(); await p.page.waitForTimeout(3000); await state('after coin page closed'); await p.snap('phone-bar6'); }
+await p.page.evaluate(()=>{ for (const k of Object.keys(localStorage)) if (/tell-asks/.test(k)) localStorage.setItem(k,'0'); });
+await p.page.reload(); await p.page.waitForTimeout(7000);
+const r = await p.long('XRP', 500); print(r.slice(0,80));
+await p.page.waitForTimeout(2500);
+const state = async (label) => print(label, await p.page.evaluate(()=>({back:!!document.querySelector('.ph > .scene.back'), bars:[...document.querySelectorAll('.tellme')].map(e=>(e.textContent||'').slice(0,200)+' '+getComputedStyle(e).visibility)})), p.page.url());
+await state('sheet open');
+for (let i=0;i<3;i++) {
+  const x = p.page.getByRole('button', { name: 'Close this page' }).last();
+  if (!(await x.count())) break;
+  await x.click({ timeout: 5000 }).catch(e=>print('no click', e.message.slice(0,60)));
+  await p.page.waitForTimeout(2000); await state('after close '+(i+1));
+}
+await p.snap('phone-bar7');
