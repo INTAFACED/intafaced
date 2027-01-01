@@ -1,5 +1,8 @@
-await page.getByRole('button', { name: 'Home', exact: true }).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: 'Your account' }).click(); await page.waitForTimeout(3000); await t.snap('account');
-const s = (await page.locator('[role=dialog], dialog, aside').last().innerText().catch(()=>''));
-const p = await open('phone'); await p.snap('ph-before-freeze');
-return s.slice(0,800) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,2000) + '\nPHONE ' + (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600);
+const p = await open('phone');
+await p.page.waitForTimeout(12000);
+const before = (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,200);
+await p.page.reload(); await p.page.waitForTimeout(8000); await p.go('/money'); await p.page.waitForTimeout(3000);
+const after = (await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,200);
+await p.page.getByRole('button', { name: 'Pay', exact: true }).first().click().catch(()=>{}); await p.page.waitForTimeout(2000);
+await p.snap('ph-pay-open');
+return 'BEFORE '+before+'\nAFTER '+after+'\nOPEN '+(await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300)+'\n'+JSON.stringify(await kit.pressable(p.page)).slice(0,600);
