@@ -87,7 +87,7 @@ export function Welcome({
       <div className="ft-intro">
         {named ? <What /> : null}
         <div className="ft-row">
-          <h2>{beside === undefined ? 'Your trades, copied here' : MOVE}</h2>
+          <h2>{beside === undefined ? 'Import from Hyperliquid' : MOVE}</h2>
           {beside === undefined ? (
             <button type="button" className="ft-link" onClick={first.leave}>
               Skip
@@ -100,8 +100,8 @@ export function Welcome({
           <p className={said ? 'ft-said' : undefined}>
             {said ||
               (beside === undefined
-                ? 'Copy your positions, coins and orders from Hyperliquid. Your account there stays untouched.'
-                : 'Paste your public Hyperliquid address to see your trades, orders and coins. No sign-in needed.')}
+                ? 'Copy positions, holdings and orders here. Your Hyperliquid account won’t change.'
+                : 'View positions, orders and holdings with a public Hyperliquid address. No sign-in required.')}
           </p>
         </div>
         <form
@@ -158,7 +158,9 @@ export function Welcome({
         </form>
         <div className="ft-row">
           <small>
-            {beside === undefined ? 'Address saved with your copy. No wallet connection.' : 'Kept 15 minutes. No wallet needed.'}
+            {beside === undefined
+              ? 'We save the address with your copy. No wallet connection.'
+              : 'Address kept for 15 minutes. No wallet required.'}
           </small>
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
             Find my address

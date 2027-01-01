@@ -178,10 +178,8 @@ export function stopsPicture(
     // Without what the coins make there is no figure for the account: the trades alone would be a guess at it.
     change = shown.length && !unread ? add('0', ...shown.map((r) => r.makes!), ...(owned?.parts ?? []).map((p) => p.makes)) : null,
     left = now !== null && change !== null ? add(now, change) : null;
-  const allShort = rows.length > 0 && rows.every((r) => r.side === 'short'),
-    hasShort = rows.some((r) => r.side === 'short'),
-    sg = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell',
-    pl = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
+  const sg = 'stop loss',
+    pl = 'stop losses';
   return {
     of: 'stops',
     now,

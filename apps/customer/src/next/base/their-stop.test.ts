@@ -13,7 +13,7 @@ it('an order gets the stop of the open trade only where that stop comes after it
   expect(stopFor(undefined, 'long', '2850')).toBeNull();
 });
 
-// Catches: an auto-sell that is worked out from a limit above the price, lies above the price itself and stops the order (27 Dec 2026).
+// Catches: a stop loss that is worked out from a limit above the price, lies above the price itself and stops the order (27 Dec 2026).
 it('an order starts at its own price while it waits, and at the price now once it would trade at once', () => {
   const q = { mark: '0.18519', bid: '0.18518', ask: '0.1852' };
   expect(startsAt('long', '0.18', q)).toBe('0.18');

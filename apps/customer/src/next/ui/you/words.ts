@@ -152,7 +152,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         asks: true,
       });
     case 'renew password':
-      return one('Take a new password', 'Send me a code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
+      return one('Take a new password', 'Send code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
         lead: 'We send a code to your mail. Only a password set that way opens your account again, so that nobody can do it who knows the old one.',
         fields: [{ id: 'password', label: 'The new one', kind: 'password new', hint: '12 characters or more' }],
         leaves: 'sign in',
@@ -298,7 +298,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
     case 'stop trading for me':
       return one(
         id === 'stops'
-          ? 'Take back the permission for auto-sell and targets'
+          ? 'Take back the permission for stop loss and targets'
           : id === 'app'
             ? 'Take this device’s permission back'
             : 'Take the other device’s permission back',
@@ -322,7 +322,7 @@ export function titleOfAct(act: Act | undefined, security: Security | null): str
   if (act.do === 'news') return 'What happened';
   if (act.do === 'way') return 'How you get in';
   if (act.do === 'keys') return 'Who may act for you';
-  if (act.do === 'telling') return 'What we tell you';
+  if (act.do === 'telling') return 'Notifications';
   if (act.do === 'letters') return 'Write to us';
   if (act.do === 'letter') return 'Your letter';
   if (act.do === 'dollars') return 'The money here';

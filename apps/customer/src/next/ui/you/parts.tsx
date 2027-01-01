@@ -335,7 +335,7 @@ const useKeys = (): { list: readonly Key[] | null } => {
 /** Its name, what it does, and the same in few words. A device is called what "Signed in now" calls it, so that both lines are read as the same one. */
 function traderOf(t: Trader, devices: Devices | null): readonly [name: string, does: string, short: string] {
   if (t.id === 'stops')
-    return ['Your auto-sell and targets', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
+    return ['Your stop loss and targets', 'INTAFACED sets them on each part of an order that fills in parts', 'INTAFACED sets them'];
   if (t.id === 'app')
     return t.here
       ? ['This device', 'sends the orders you confirm', 'sends your orders']
@@ -717,7 +717,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
           press={hidden.turn}
         />
       ) : null}
-      {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
+      {telling ? <Row face="bell" name="Notifications" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       {p?.letters ? (
         <Row face="mail" name="Write to us" more="somebody here reads it" end={<Answered />} press={() => go({ do: 'letters' })} />
       ) : null}

@@ -554,13 +554,13 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
                 {stop.whole ? (
-                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`}>
+                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}es` : 'stop losses'}`}>
                     <span className={tone(stop.whole)}>{makes(stop.whole)}</span>
                   </Fact>
                 ) : null}
               </>
             ) : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
-              <Fact name={stopSide ? stopCap(stopSide) : 'Auto-exit'}>
+              <Fact name={stopSide ? stopCap(stopSide) : 'Stop loss'}>
                 <span className="warn">none</span>
               </Fact>
             ) : null}
@@ -926,7 +926,7 @@ export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k
         {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}
         {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}
         {market && buys
-          ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
+          ? next('alert', 'bell', 'Set price alert', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
         {!need && now.stands && waiting.none && safe.clear && (market ? clear : every) ? (

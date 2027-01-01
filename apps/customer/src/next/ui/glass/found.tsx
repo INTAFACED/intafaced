@@ -1113,7 +1113,7 @@ function CoinLook({
         <Pair name="Month" t={tone(f?.month)}>
           {pct(f?.month)}
         </Pair>
-        <Pair name="Usual day">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
+        <Pair name="Median daily move">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
       </dl>
       {has.length ? (
         <dl className="mine">
@@ -1201,10 +1201,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {stop.whole ? (
-          <Pair
-            name={`The whole trade at its ${stopSide === 'short' ? 'auto-closes' : stopSide ? 'auto-sells' : 'auto-exits'}`}
-            t={tone(stop.whole)}
-          >
+          <Pair name={`The whole trade at its stop losses`} t={tone(stop.whole)}>
             {makes(stop.whole)}
           </Pair>
         ) : null}

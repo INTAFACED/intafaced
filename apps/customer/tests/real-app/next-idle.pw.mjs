@@ -77,8 +77,8 @@ test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused an
         await fresh.getByLabel('Email, phone or handle', { exact: true }).fill(many.handle);
         await fresh.getByLabel('Password', { exact: true }).fill(many.password);
         await button(fresh, 'Sign in').click();
-        await expect(fresh.getByRole('heading', { name: 'New on this browser' })).toBeVisible(wait);
-        await fresh.getByLabel('The 6 digits', { exact: true }).fill(await nextMailedCode(many.email, seen, 20_000, 'new-device-code'));
+        await expect(fresh.getByRole('heading', { name: 'Verify this browser' })).toBeVisible(wait);
+        await fresh.getByLabel('6-digit code', { exact: true }).fill(await nextMailedCode(many.email, seen, 20_000, 'new-device-code'));
       }
       await expectSignedIn(fresh, many);
       // Put the browser away between logins. A live Home would keep refreshing its session while others sign in.

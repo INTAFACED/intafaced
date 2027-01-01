@@ -388,7 +388,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
       const bare = first((!de && unprotectedReason(market, f)) || askNoStopReason(name, side, de));
       const many = de
         ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${side === 'short' ? 'Auto-Ausstiege' : 'Auto-Verkäufe'} über je ${grouped(each, '.', ',')} ${name}`
-        : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}s of ${grouped(each, ',', '.')} ${name} each`;
+        : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}es of ${grouped(each, ',', '.')} ${name} each`;
       return { ...reply(no, 'no', `${bare}. ${many}`, de ? `${name} zeigen` : `Show ${name}`, market), large: true };
     }
     // No stop can be named for it now, for example because its market takes too little at once. What it can cost is known all the same.
@@ -500,7 +500,7 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
   const activity = say('Open Activity', 'Aktivität öffnen');
   if (sold.is === 'none' || sold.until <= now)
     return reply(
-      say('No auto-sell sold in the last 12 hours', 'In den letzten 12 Stunden hat kein Auto-Verkauf verkauft'),
+      say('No stop loss sold in the last 12 hours', 'In den letzten 12 Stunden hat kein Auto-Verkauf verkauft'),
       'answer',
       '',
       activity,
@@ -509,11 +509,11 @@ function soldReply({ sold, now }: QuestionFacts, de: boolean): Reply {
     return reply(
       sold.side === 'long'
         ? say(
-            'An auto-sell sold part of a trade in the last 12 hours. That isn’t compared with the price now',
+            'A stop loss sold part of a trade in the last 12 hours. That isn’t compared with the price now',
             'In den letzten 12 Stunden hat ein Auto-Verkauf einen Teil eines Trades verkauft. Das wird nicht mit dem Kurs jetzt verglichen',
           )
         : say(
-            'An auto-close bought back part of a short trade in the last 12 hours. That isn’t compared with the price now',
+            'A stop loss bought back part of a short trade in the last 12 hours. That isn’t compared with the price now',
             'In den letzten 12 Stunden hat ein Auto-Ausstieg einen Teil eines Short-Trades zurückgekauft. Das wird nicht mit dem Kurs jetzt verglichen',
           ),
       'answer',
