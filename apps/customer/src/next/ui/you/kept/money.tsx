@@ -38,8 +38,7 @@ type Go = (act: Act) => void;
 function whoStops({ key, next, stand }: Account): string {
   const wallet = key === 'wallet, closed',
     open = wallet ? 'Open it here first.' : 'Connect it below if it is on this device. If not, open this page on the device that holds it.';
-  if (next?.by === 'guardians' && next.yours)
-    return 'If you asked them, don’t stop it. Continue on the phone with your new key.';
+  if (next?.by === 'guardians' && next.yours) return 'If you asked them, don’t stop it. Continue on the phone with your new key.';
   return next?.overrules
     ? `Your ${wallet ? 'wallet' : 'main key'} alone can’t stop it. ${stand === 1 ? 'One friend' : `${stand} friends`} must also sign for you. ${open}`
     : `Your ${wallet ? 'wallet' : 'main key'} can stop it. ${open}`;
@@ -113,15 +112,16 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
       ) : standing && (asked?.signed.length ?? 0) < account.stand ? (
         <>
           <p>
-            Enough friends signed that your key alone can’t stop it.{' '}
-            {account.stand === 1 ? 'One friend' : `${account.stand} friends`} must also sign for you.{' '}
-            {asked ? `${asked.signed.length} signed so far.` : ''}
+            Enough friends signed that your key alone can’t stop it. {account.stand === 1 ? 'One friend' : `${account.stand} friends`} must
+            also sign for you. {asked ? `${asked.signed.length} signed so far.` : ''}
           </p>
           {asked && ask ? (
             <>
               <Letters of={asked.letters} />
               <Press
-                press={() => void navigator.clipboard.writeText(linkTo(ask)).then(() => say('Link copied. Send it to your friends and call them.'))}
+                press={() =>
+                  void navigator.clipboard.writeText(linkTo(ask)).then(() => say('Link copied. Send it to your friends and call them.'))
+                }
               >
                 Copy link for friends
               </Press>
@@ -304,9 +304,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
         account.restsUntil !== null
           ? 'withdrawals blocked'
           : `${sum(account.coins.find((one) => one.asset === offer.dollar)?.left ?? account.canTake)} left today`,
-      Friends: account.guardians.length
-        ? `${account.need} of ${account.guardians.length} if you lose your key`
-        : 'none, no recovery',
+      Friends: account.guardians.length ? `${account.need} of ${account.guardians.length} if you lose your key` : 'none, no recovery',
       Heir: account.heir ? named(account.heir.who) : 'none',
       'Everyday wallet': account.everyday
         ? account.everydayUntil !== undefined && account.everydayUntil <= account.now
@@ -337,9 +335,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       <TakeBack account={account} go={go} />
       <div className="k-now">
         <h1>{account.inside === null ? 'Balance can’t be read in full' : `${account.whole ? '' : 'At least '}${sum(account.inside)}`}</h1>
-        {account.whole ? null : (
-          <p>Some of this account’s data couldn’t be read. A coin or a pending request may be missing here.</p>
-        )}
+        {account.whole ? null : <p>Some of this account’s data couldn’t be read. A coin or a pending request may be missing here.</p>}
         <p>
           {account.restsUntil !== null
             ? // a claim that stands is told right above, with both of its times
@@ -461,8 +457,8 @@ function Everyday({ account, offer, phone }: { account: Account; offer: Offer; p
         </>
       ) : (
         <p className="y-lead">
-          No everyday wallet. {account.key === 'wallet' || offer.everyday ? 'Name one here' : 'Open the one you want to name here'}.
-          Never use one that was stolen or is still on a lost phone.
+          No everyday wallet. {account.key === 'wallet' || offer.everyday ? 'Name one here' : 'Open the one you want to name here'}. Never
+          use one that was stolen or is still on a lost phone.
         </p>
       )}
       {account.key === 'wallet' ? (

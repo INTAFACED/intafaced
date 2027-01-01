@@ -48,8 +48,8 @@ export function Allowances({
   return (
     <>
       <p className="y-lead">
-        A person or an app can withdraw up to the limit you set, without asking. All allowances and your everyday wallet together withdraw at most{' '}
-        {sum(limit)} a day.
+        A person or an app can withdraw up to the limit you set, without asking. All allowances and your everyday wallet together withdraw
+        at most {sum(limit)} a day.
       </p>
       {all.map((one) => (
         <div className="k-part k-takes" key={`${one.who.address} ${one.asset}`}>
@@ -71,7 +71,9 @@ export function Allowances({
         </div>
       ))}
       {!signs ? (
-        <p className="y-say">Your main key sets and ends allowances. “Stop everything” below ends all of them, also from your everyday wallet.</p>
+        <p className="y-say">
+          Your main key sets and ends allowances. “Stop everything” below ends all of them, also from your everyday wallet.
+        </p>
       ) : offer.dollar === null ? (
         <p className="y-say">No supported dollar coin on this network, so no allowance in dollars.</p>
       ) : giving || all.length === 0 ? (

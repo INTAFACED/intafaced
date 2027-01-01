@@ -1365,7 +1365,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     inherit: 'Claim requested. If the owner doesn’t respond, you can take the account after the notice period.',
   };
   const ASKED = 'Requested. It takes effect after the waiting period, once you confirm it.';
-  const ANEW = 'The earlier request was no longer pending, so a new one was made. It takes effect after the waiting period, once you confirm it.';
+  const ANEW =
+    'The earlier request was no longer pending, so a new one was made. It takes effect after the waiting period, once you confirm it.';
   const UNSEEN = 'It went through, but the result can’t be read right now. Check back in a moment.';
   /**
    * The same call asks for something and, after the wait, does it. Which of the two it was the network says and not the review, because what waited can

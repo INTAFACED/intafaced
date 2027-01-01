@@ -83,8 +83,8 @@ function One({
             Until then you can stop it.
           </p>
           <p className="y-wrong">
-            Continue only if you created that key yourself on your own new phone. If someone sent you this link, they would get everything in
-            the account.
+            Continue only if you created that key yourself on your own new phone. If someone sent you this link, they would get everything
+            in the account.
           </p>
           <ByItself offer={offer} />
           <Order

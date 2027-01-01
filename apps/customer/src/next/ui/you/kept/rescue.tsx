@@ -151,7 +151,11 @@ export function Road({
         <div className={`k-open ${way}`}>
           <span className="k-top">
             <b>
-              {it.against ? 'Their key is pending' : old === 'taken' ? `${sum(account.byMainKey.aDay)} a day can be withdrawn` : 'Nothing changes'}
+              {it.against
+                ? 'Their key is pending'
+                : old === 'taken'
+                  ? `${sum(account.byMainKey.aDay)} a day can be withdrawn`
+                  : 'Nothing changes'}
             </b>
             <small>until your friends have signed</small>
           </span>
@@ -206,10 +210,7 @@ export function Road({
         {(it.against
           ? [
               ['Withdrawals are blocked', 'No key can withdraw while a claim is pending. That includes theirs.'],
-              [
-                'More friends can overrule it',
-                `${it.needed} of ${account.guardians.length} together overrule the ones who signed for it.`,
-              ],
+              ['More friends can overrule it', `${it.needed} of ${account.guardians.length} together overrule the ones who signed for it.`],
               ['Call your friends today', 'They may have been deceived. Ask each of them who they spoke to.'],
             ]
           : old === 'taken'
@@ -490,8 +491,8 @@ function Steps({
       ) : it.step === 'key' ? (
         <>
           <p className="y-lead">
-            {phone ? 'First create a new main key on this phone.' : 'First create a new main key on your current phone.'} The old one stops working
-            once the account is recovered.
+            {phone ? 'First create a new main key on this phone.' : 'First create a new main key on your current phone.'} The old one stops
+            working once the account is recovered.
           </p>
           {phone ? (
             <Press
@@ -511,9 +512,7 @@ function Steps({
           )}
           {held ? null : (
             <>
-              <p className="y-say">
-                Already created one on this device? Use that one. Your friends may have signed for it.
-              </p>
+              <p className="y-say">Already created one on this device? Use that one. Your friends may have signed for it.</p>
               <FindKey account={null} />
             </>
           )}

@@ -127,9 +127,7 @@ export function stopsToo(part: Part, most = MOST_MS): StopsToo {
       const { claimed, mine, others, done, unsure, empty, key } = sorted(now);
       return [
         ...(done.length ? ['Protected money is stopped on the network already.'] : []),
-        ...(unsure.length
-          ? ['Protected money was just stopped on the network. This checks whether a wallet was named there since.']
-          : []),
+        ...(unsure.length ? ['Protected money was just stopped on the network. This checks whether a wallet was named there since.'] : []),
         ...(mine.length
           ? [
               `Protected money stops on the network too: the everyday wallet, all allowances and all pending requests.${key ? ' Your main key signs, so this device asks for your face, fingerprint or passcode.' : ''} Only your main key can name a wallet again.`,
@@ -142,9 +140,7 @@ export function stopsToo(part: Part, most = MOST_MS): StopsToo {
           : []),
         ...(claimed.length ? [CLAIMED] : []),
         ...(empty.length
-          ? [
-              'Empty protected accounts aren’t stopped. Their everyday wallet and allowances can withdraw later deposits. End them there.',
-            ]
+          ? ['Empty protected accounts aren’t stopped. Their everyday wallet and allowances can withdraw later deposits. End them there.']
           : []),
       ];
     },

@@ -736,9 +736,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
         />
       )}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
-      {around.offers() ? (
-        <Row face="eye" name="Show me around" more="five short pages" press={() => around.show()} />
-      ) : null}
+      {around.offers() ? <Row face="eye" name="Show me around" more="five short pages" press={() => around.show()} /> : null}
       {plug.nextDoor ? <Next of={plug.nextDoor} /> : null}
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
       {p?.can('close account') ? <Leaving go={go} /> : null}

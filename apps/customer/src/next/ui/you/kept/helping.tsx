@@ -80,7 +80,9 @@ export function Helping({ id, phone, go }: { id: string | undefined; phone: bool
   });
   if (!part || !all) return <p className="y-say">Network data can’t be read right now.</p>;
   if (asked && own.includes(asked.toLowerCase()))
-    return <p className="y-say">This is your own account. Send the link to your friends. They open it on their devices, with their wallets.</p>;
+    return (
+      <p className="y-say">This is your own account. Send the link to your friends. They open it on their devices, with their wallets.</p>
+    );
   if (asked && !all.some((one) => one.who.address.toLowerCase() === asked.toLowerCase())) return <Named account={asked} />;
   if (!all.length) return <p className="y-say">Nobody has named you yet. A friend who names you sends you a link, which opens here.</p>;
   return (

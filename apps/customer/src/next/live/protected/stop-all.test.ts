@@ -67,7 +67,9 @@ describe('what a freeze stops on the network', () => {
 
   // Catches: "stopped" to somebody whose everyday wallet still pays.
   it('says it when it didn’t, or when nothing here can', async () => {
-    expect(await stand([account()], { out: false, is: 'refused' }).run()).toContain('couldn’t confirm that your protected money is stopped');
+    expect(await stand([account()], { out: false, is: 'refused' }).run()).toContain(
+      'couldn’t confirm that your protected money is stopped',
+    );
     for (const [more, offer] of [
       [{ key: null }, {}],
       [{ key: null, everydayHere: true }, { onlySigns: true as const }],

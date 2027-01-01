@@ -47,8 +47,7 @@ export const WHOSE_UNREAD = no(
 );
 const OWN: Readonly<Record<string, string>> = {
   ...Object.fromEntries([BROUGHT, NO_HEIR_YET, WHOSE_UNREAD].map((one) => [one.refused, one.words])),
-  [GAVE_WAY]:
-    'A stop replaced this, so it wasn’t sent again. To still do it, repeat it once the stop is confirmed.',
+  [GAVE_WAY]: 'A stop replaced this, so it wasn’t sent again. To still do it, repeat it once the stop is confirmed.',
   [STILL_OUT.refused]: STILL_OUT.words,
   'protocol.protected_account_fee_too_low':
     'Another transaction is ahead with a higher network fee, so this wasn’t accepted yet. Press again to send it with a higher fee.',
@@ -58,15 +57,12 @@ const OWN: Readonly<Record<string, string>> = {
   'protocol.protected_account_unknown': 'There is no protected account at this address.',
   'protocol.protected_accounts_full': 'You follow the maximum number of accounts. Unfollow one first.',
   'protocol.protected_account_not_in_it': 'This account doesn’t name you or any of your keys, so you get no warnings about it.',
-  'protocol.protected_account_not_a_guardian':
-    'The wallet open here isn’t one of this account’s friends, or the request has ended.',
-  'protocol.protected_account_too_many':
-    'Hourly limit reached. Nothing was sent. Try again in an hour.',
+  'protocol.protected_account_not_a_guardian': 'The wallet open here isn’t one of this account’s friends, or the request has ended.',
+  'protocol.protected_account_too_many': 'Hourly limit reached. Nothing was sent. Try again in an hour.',
   'protocol.protected_account_no_fill': 'Free dollars aren’t available on this network. Send some to your wallet yourself.',
   'protocol.protected_account_not_your_wallet':
     'Only your INTAFACED wallet can be topped up here, and another wallet is open. Open your INTAFACED wallet, or send dollars to this one yourself.',
-  'protocol.protected_account_filled_today':
-    'Daily limit reached. Try again tomorrow, or withdraw some from your account.',
+  'protocol.protected_account_filled_today': 'Daily limit reached. Try again tomorrow, or withdraw some from your account.',
   'protocol.protected_account_call_refused': 'Rejected by the network. Nothing changed. Try again.',
 };
 /** To whoever has an allowance: what its owner froze, or is at odds with somebody about, is the owner's alone. Their own freeze holds it back as well. */
@@ -81,8 +77,7 @@ export const refusalOf = (one: No): Refused =>
   no(one.code ?? `next.${one.reason}`, OWN[one.code ?? ''] ?? said(one.message, 'It didn’t go through. Try again in a moment.'));
 
 const FIND: Readonly<Record<string, (name: string) => string>> = {
-  nobody: (name) =>
-    `No one found as @${name}. They may have to turn on “Others can find me by it” in their account, under You.`,
+  nobody: (name) => `No one found as @${name}. They may have to turn on “Others can find me by it” in their account, under You.`,
   yourself: () => 'That’s you. Choose someone else.',
   they_have_no_wallet: (name) => `@${name} has no wallet here yet. Ask them to open INTAFACED and make one, then add them.`,
   lookups_used_up: () => 'Too many searches. Try again in a minute.',
@@ -102,10 +97,7 @@ export const KEY_WORDS: Readonly<Record<MainKeyFailure, Refused>> = {
     'That passkey isn’t a main key. Choose the one called “INTAFACED main key”. If it isn’t listed, the main key isn’t on this device.',
   ),
   cancelled: no('next.main_key_cancelled', 'Your device didn’t confirm it. Nothing was sent.'),
-  'not the same': no(
-    'next.main_key_changed',
-    'Your device returned a different key than before. Nothing was sent. Don’t use this key.',
-  ),
+  'not the same': no('next.main_key_changed', 'Your device returned a different key than before. Nothing was sent. Don’t use this key.'),
 };
 export const BUSY = no(
   'next.busy',
@@ -166,10 +158,7 @@ export const NOT_SHOWN = no(
   'protected.not_shown',
   'We can’t warn you yet, because this wallet isn’t confirmed as yours. Open it here, try again and sign when asked. The signature only proves that the wallet is yours.',
 );
-export const DEARER = no(
-  'protected.dearer',
-  'The network fee went up. Nothing was sent. Review it again to see the new fee.',
-);
+export const DEARER = no('protected.dearer', 'The network fee went up. Nothing was sent. Review it again to see the new fee.');
 export const UNLIKE = no(
   'protected.unlike',
   'The pending request doesn’t match this page, or the app doesn’t recognise it. Nothing was signed. If you didn’t request it, stop it.',
@@ -225,8 +214,7 @@ export function whyNot(
 ): Refused {
   if (now.why === 'too soon') return no('protected.too_soon', `Too early. Available from ${when(now.from)}.`);
   if (now.why === 'disputed') return order.do === 'stop' ? overruled(null) : order.do === 'draw' ? NOT_NOW : resting(account);
-  if (now.why === 'over limit')
-    return no('protected.over_limit', `Over today’s limit. ${left(now.left)} can still go to this address.`);
+  if (now.why === 'over limit') return no('protected.over_limit', `Over today’s limit. ${left(now.left)} can still go to this address.`);
   if (now.why === 'not yours')
     return no(
       'protected.not_yours',

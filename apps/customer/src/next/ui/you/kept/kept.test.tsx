@@ -97,7 +97,9 @@ it('says that the waits are shorter than for real, and only where they are', asy
   const money = { accounts: some(account()) },
     short = { ...waits, slow: 60 };
   expect(await show(money, 'kept money')).not.toContain('Shorter waiting periods');
-  expect(await show({ ...money, offer: is(partial<Offer>({ waits: short })) }, 'kept money')).toContain('minutes here, days with real money');
+  expect(await show({ ...money, offer: is(partial<Offer>({ waits: short })) }, 'kept money')).toContain(
+    'minutes here, days with real money',
+  );
 });
 // Catches: "Your money is protected" as the headline over an account with nothing in it (30 Dec 2026), and over one that nobody could read.
 it('says "protected" only about an amount that is in there', async () => {
@@ -542,7 +544,9 @@ describe('whoever holds a main key finds its account', () => {
       expect(await press(unread)).toContain('can’t be read yet. Keep it');
       expect(document.body.textContent).not.toContain('account uses it');
     }
-    expect(await press({ mine: is([{ ...request, account: mine, newKey: KEY }]) })).toContain('You asked your friends to sign for main key');
+    expect(await press({ mine: is([{ ...request, account: mine, newKey: KEY }]) })).toContain(
+      'You asked your friends to sign for main key',
+    );
     expect(await press({ accounts: still({ is: 'loading' }) })).toContain('can’t be read yet');
     const findKey = async () => ({ refused: 'x', words: 'Your device has none, TEST.' });
     await act(async () => root.render(<i />));
@@ -561,7 +565,8 @@ describe('whoever holds a main key finds its account', () => {
         await act(async () => button(FIND)!.click());
         expect(findKey).toHaveBeenCalledTimes(1);
         return (
-          /That is (your old|another) main key.*?(choose that one|one of these|choose the other)\./.exec(document.body.textContent!)?.[0] ?? ''
+          /That is (your old|another) main key.*?(choose that one|one of these|choose the other)\./.exec(document.body.textContent!)?.[0] ??
+          ''
         );
       },
       open = { now: 100, next: { ...claim, key: NEW, from: 50, yours: true } };
@@ -1036,12 +1041,12 @@ it('goes by the numbers of a stolen key once their own claim overruled another',
 it('says what stops a claim, as it is, where the main key isn’t', async () => {
   const say = (more: Partial<NonNullable<Account['next']>>, stand = 1) =>
     show({ accounts: some(account({ stand, next: { ...foreign, ...more }, everyday: null, heir: null })) }, 'kept money');
-  expect(await say({})).toContain('Your main key can stop it. Connect it below if it is on this device. If not, open this page on the device');
+  expect(await say({})).toContain(
+    'Your main key can stop it. Connect it below if it is on this device. If not, open this page on the device',
+  );
   const over = await say({ overrules: true });
   expect(over).not.toContain('Your main key can stop it');
-  expect(over).toContain(
-    'alone can’t stop it. One friend must also sign for you. Connect it below if it is on this device.',
-  );
+  expect(over).toContain('alone can’t stop it. One friend must also sign for you. Connect it below if it is on this device.');
   expect(await say({ overrules: true }, 2)).toContain('2 friends must also sign');
   for (const overrules of [true, false]) {
     const own = await say({ overrules, yours: true });
@@ -1121,7 +1126,9 @@ it('leads from the account to the friends who stop somebody else’s claim', asy
   const go = vi.fn();
   await show({ accounts: some(account({ next: foreign, restsUntil: foreign.until, everyday: null, heir: null })) }, 'kept money', go);
   expect(document.body.textContent).toContain('a key we don’t know as yours');
-  await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes('Ask my friends to stop it'))!.click());
+  await act(async () =>
+    [...document.querySelectorAll('button')].find((one) => one.textContent?.includes('Ask my friends to stop it'))!.click(),
+  );
   expect(go).toHaveBeenCalledWith({ do: 'key taken', id: '0xacc' });
 });
 // Catches: a request that ran out, and a page that says "after that you ask them again" without anything to press.

@@ -53,8 +53,7 @@ export const CANT_SEND = 'Your wallet can’t send this yet.';
 /** Before the first step, by the one rule in the engine: nothing begins with a wallet that can't send, or of which nobody knows it. */
 export const NOT_YET = 'Your wallet can’t send yet. You can set up protected money once it can.';
 /** The same for a wallet they brought, while only the one we make can be the everyday one. */
-export const BROUGHT_LATER =
-  'Protected money works only with the wallet we make for you. Wallets you connect aren’t supported yet.';
+export const BROUGHT_LATER = 'Protected money works only with the wallet we make for you. Wallets you connect aren’t supported yet.';
 /** To the heir, while no wallet can own an account yet. */
 export const HEIR_LATER = 'An heir can’t request an account yet.';
 /** To whoever names one meanwhile. */

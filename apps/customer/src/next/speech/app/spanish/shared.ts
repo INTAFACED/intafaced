@@ -2413,7 +2413,7 @@ export default {
   'Claim the account as the heir': 'Reclamar la cuenta como heredero',
   'Deposited. No friends named yet, so nobody can recover the account. Name them next.':
     'Depositado. Aún no hay amigos nombrados, así que nadie puede recuperar la cuenta. Nómbralos ahora.',
-  'Received in your wallet. It shows here shortly.': 'Recibido en tu billetera. Aparece aquí en breve.',
+  'Received in your wallet. It shows here in a moment.': 'Recibido en tu billetera. Aparece aquí en un momento.',
   'Sent. Not yet confirmed.': 'Enviado. Aún sin confirmar.',
   'Your dollars are on another network. This account accepts them only on {network}.':
     'Tus dólares están en otra red. Esta cuenta los acepta solo en {network}.',

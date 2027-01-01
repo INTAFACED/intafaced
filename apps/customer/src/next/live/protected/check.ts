@@ -44,7 +44,10 @@ function guardiansWrong({ guardians: all, need, overrule }: Friends, not: readon
     return no('protected.few_guardians', 'Name at least three friends. With four, one can be unavailable even if your key is stolen.');
   if (all.length > MOST_GUARDIANS) return no('protected.many_guardians', '10 friends maximum.');
   if (need < 2 || need >= all.length)
-    return no('protected.need', 'Require at least two friends, but not all of them. One friend alone must not be able to take the account or block its recovery.');
+    return no(
+      'protected.need',
+      'Require at least two friends, but not all of them. One friend alone must not be able to take the account or block its recovery.',
+    );
   if (overrule !== 0 && (overrule <= need || overrule > all.length || need + overrule <= all.length))
     return no(
       'protected.overrule',
@@ -57,7 +60,9 @@ function heirWrong(heir: Someone | null, silence: number, not: readonly (string 
   const read = readAddress(heir.address);
   if ('refused' in read) return read;
   if (not.some((x) => same(x, heir.address))) return no('protected.own_heir', 'Your heir must be someone else.');
-  return silence < least ? no('protected.silence', 'This period of inactivity is too short. A holiday must not start an inheritance.') : null;
+  return silence < least
+    ? no('protected.silence', 'This period of inactivity is too short. A holiday must not start an inheritance.')
+    : null;
 }
 
 export function problemOf(order: ProtectedOrder, account: Account | null, { key, wallet, silence }: Hands): Refused | null {

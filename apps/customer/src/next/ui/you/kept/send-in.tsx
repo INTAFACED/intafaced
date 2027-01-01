@@ -44,7 +44,7 @@ function Fill({ upTo }: { upTo: Dec }): JSX.Element | null {
       <p className="y-say">Adds dollars to your wallet, up to ${many(upTo)}. This money isn’t real.</p>
       {said === 'done' ? (
         <p className="y-say" role="status">
-          Received in your wallet. It shows here shortly.
+          Received in your wallet. It shows here in a moment.
         </p>
       ) : said ? (
         <p className="y-wrong" role="alert">

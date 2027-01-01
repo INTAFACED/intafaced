@@ -258,9 +258,7 @@ export function Setting({
   return (
     <div className="k-set">
       {heirOf ? (
-        <p className="y-lead">
-          The wallet open here will own this account. Earlier settings no longer apply, so set everything again.
-        </p>
+        <p className="y-lead">The wallet open here will own this account. Earlier settings no longer apply, so set everything again.</p>
       ) : key ? (
         <KeyLine of={key} both={everyday !== null && offer.everydayHere} />
       ) : null}
@@ -332,9 +330,7 @@ export function Setting({
           <p className="y-say">No everyday wallet yet. You can name one here once it can send.</p>
         </>
       ) : start.noEveryday ? (
-        <p className="y-say">
-          No everyday wallet is named. You can name one here afterwards. Never use one that was stolen.
-        </p>
+        <p className="y-say">No everyday wallet is named. You can name one here afterwards. Never use one that was stolen.</p>
       ) : offer.everyday || take ? null : (
         <p className="y-say">Open the wallet you pay with first. It becomes the everyday wallet.</p>
       )}

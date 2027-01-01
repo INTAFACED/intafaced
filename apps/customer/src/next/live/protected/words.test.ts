@@ -65,9 +65,7 @@ describe('what a choice of guardians means', () => {
     ]);
   });
   it('says that nobody gets out of a copied key that has the last word', () => {
-    expect(meaning({ guardians: friends(3), need: 2, overrule: 0 }, 86_400)).toContain(
-      'Main key copied: neither of you can withdraw.',
-    );
+    expect(meaning({ guardians: friends(3), need: 2, overrule: 0 }, 86_400)).toContain('Main key copied: neither of you can withdraw.');
   });
   it('takes only a number that two groups can’t both reach, as the contract does', () => {
     for (let many = 3; many <= 10; many += 1)

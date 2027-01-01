@@ -78,7 +78,9 @@ export function Friend({ id, phone }: { id: string | undefined; phone: boolean }
         <Heard of={said} />
       ) : null}
       {asked.over ? (
-        <p className="y-say">{asked.over === 'too late' ? 'This request expired. Your friend can ask again.' : 'This request is already settled.'}</p>
+        <p className="y-say">
+          {asked.over === 'too late' ? 'This request expired. Your friend can ask again.' : 'This request is already settled.'}
+        </p>
       ) : asked.me === 'signed' ? (
         // The outcome also says whether they hear what becomes of it.
         <>
