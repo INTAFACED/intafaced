@@ -1,9 +1,7 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await t.go('/'); await page.waitForTimeout(1000); await t.go('/money'); await page.waitForTimeout(12000); await t.snap('money-3');
-let H=await b(); o.spend=H.slice(H.indexOf('You can spend'), H.indexOf('You can spend')+500); o.wallet=H.slice(H.indexOf('Your wallet'), H.indexOf('Your wallet')+900);
-for (const q of ['how much can I spend','how much ETH do I have','how much do I have','what changed since yesterday']) { try { await t.ask(q); await page.waitForTimeout(2500); await t.snap('q-'+q.replace(/\W+/g,'-').slice(-22)); o[q]=(await b()).split('Your account')[0].slice(0,600);} catch(e) {o[q]=String(e).slice(0,200)} await page.keyboard.press('Escape'); }
-await t.go('/'); await page.waitForTimeout(1500); await t.snap('home-3'); H=await b(); o.home=H.slice(0,300)+'...'+H.slice(H.indexOf('What you own'), H.indexOf('What you own')+200);
-await t.go('/money/pay'); await page.waitForTimeout(3500); await t.snap('pay'); o.pay=(await b()).slice(0,1500);
-o.url=page.url().replace(/https?:\/\/[^/]+/,'');
+await t.go('/'); await page.waitForTimeout(1000);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(3500); await t.snap('pay');
+let H=await b(); o.url=page.url().replace(/https?:\/\/[^/]+/,''); const i=H.search(/You can spend|You could spend/); o.pay=H.slice(Math.max(0,i-600), i+700);
+o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,40);
 return JSON.stringify(o,null,1)
