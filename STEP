@@ -1,0 +1,10 @@
+print(await t.long('ETH', 1500, {}));
+print(await t.long('SOL', 800, { limit: 40, stop: false }));
+await t.go('/home');
+await t.ask('remind me to pay rent 9500 on friday');
+await page.keyboard.press('Enter');
+await new Promise(r=>setTimeout(r,2500));
+const r=page.getByRole('region',{name:'Safe money',exact:true});
+await r.getByRole('button',{name:'Save reminder'}).click();
+await new Promise(r=>setTimeout(r,2500));
+print(await r.innerText());
