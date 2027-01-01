@@ -238,7 +238,7 @@ export const called = (id: string) => (id.includes(':') ? base(id) : id);
 export const marketName = (m: Market) => m.name || m.base;
 const NONE: Known<null> = { is: 'known', value: null, at: 0 };
 export const NO_LIVE: Live<null> = { read: () => NONE, watch: () => () => {} };
-const ACCOUNT_SCOPED = new Set(['receipt', 'one-click']);
+const ACCOUNT_SCOPED = new Set(['receipt', 'one-click', 'one-click-phone']);
 
 /**
  * Identity of the trading account currently in view (user, wallet, copy, or watched address).

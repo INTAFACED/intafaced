@@ -79,7 +79,7 @@ export default {
           facts: [
             [
               'One-click trading sends without a review.',
-              'It is off until you switch it on. You choose the largest order, and whether market orders go too.',
+              'It is off until you switch it on. You choose the largest order, and whether market orders go too. On the phone it is a hold, for limit orders, switched on in Pro.',
             ],
             [
               'Max slippage is yours to set.',
