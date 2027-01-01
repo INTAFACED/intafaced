@@ -1,7 +1,9 @@
-const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.keyboard.press('Enter').catch(()=>{}); await page.waitForTimeout(500);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.type('add scanner'); await page.waitForTimeout(1000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-let s=await body(); print('SCAN', ['vs BTC','Vol 1h','OI','Funding/yr'].map(w=>w+':'+s.includes(w)).join(' ')); await t.snap('d36-scanner-open');
-await page.keyboard.press('Alt+n'); await page.waitForTimeout(1200); print('altN', (await page.getByRole('dialog').allInnerTexts()).map(x=>x.replace(/\n+/g,' | ').slice(0,120))); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.keyboard.press('Alt+s'); await page.waitForTimeout(1200); print('altS', (await page.getByRole('dialog').allInnerTexts()).map(x=>x.replace(/\n+/g,' | ').slice(0,160))); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.keyboard.press('Alt+z'); await page.waitForTimeout(1200); s=await body(); print('after altZ scanner still:', s.includes('Vol 1h')); await page.keyboard.press('Alt+1'); await page.waitForTimeout(1500); await t.snap('d37-desk1');
+const count = async()=> page.evaluate(()=>({vol:document.body.innerText.includes('Vol 1h'), focused:document.activeElement?.tagName, dialogs:document.querySelectorAll('dialog[open],:popover-open').length}));
+print('now', await count());
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.mouse.click(400, 884); await page.waitForTimeout(500);
+await page.keyboard.press('Alt+1'); await page.waitForTimeout(1200); print('desk1', await count());
+await page.keyboard.press('Alt+2'); await page.waitForTimeout(1200); print('desk2', await count());
+await page.keyboard.press('Alt+z'); await page.waitForTimeout(1500); print('altZ', await count());
+await page.keyboard.press('Alt+s'); await page.waitForTimeout(1500); await t.snap('d38-save'); print((await page.getByRole('dialog').allInnerTexts()).map(x=>x.replace(/\n+/g,' | ').slice(-400)), await page.getByRole('textbox').evaluateAll(a=>a.map(e=>e.placeholder||e.getAttribute('aria-label'))));
+await page.keyboard.press('Escape');
