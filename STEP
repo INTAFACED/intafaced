@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Stop it'}).first().click(); await page.waitForTimeout(3000)
-const c = page.getByRole('button',{name:/Stop/}); const names = await kit.pressable(page)
-return {p:names.slice(-400)}
+await page.waitForTimeout(8000)
+const a = (await page.locator('body').innerText()).slice(0,900)
+await t.go('/money'); await page.waitForTimeout(4000)
+const m = await page.locator('body').innerText()
+return {a, free:m.match(/Free in trading\nFree[^\n]*\n\$[\d,.]+/)?.[0] ?? m.slice(m.indexOf('Free in trading'), m.indexOf('Free in trading')+200)}
