@@ -539,7 +539,7 @@ test('a purchase that waited and got a no later says why, and can be made again'
     says = { page: page({ kind: 'once', every: null, group: null }), purchase: waits },
     at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, says);
   await sees(() => expect(at.querySelector('.gp-act h2')?.textContent).toBe('Paused'));
-  const refused = 'Your wallet balance is too low for this. Nothing was sent.';
+  const refused = 'There isn’t enough in your wallet for this. Nothing was sent.';
   says.purchase = purchase({ ...once, state: 'to_sign', refused, payments: [payment({ state: 'to_sign', transaction: null })] });
   await sees(() => expect(at.querySelector('.warn')?.textContent).toBe(refused));
   expect(at.querySelector('.gp-act')?.textContent).not.toContain('Paused');
