@@ -1,8 +1,6 @@
 const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1); const SB = 'com.apple.springboard';
-const until = async (w, ms) => { const e = Date.now() + ms; while (Date.now() < e) { if (heard.some((h) => h.startsWith(w))) return true; await nap(250); } return false; };
-await P.press('Add Passkey', { app: SB, seconds: 4 }); await nap(1200); await P.face();
-print('made', await until('made', 12000), heard.at(-1), at()); 
-if (!heard.some((h) => h.startsWith('made'))) { await S('18-stuck'); print((await labels(SB)).slice(0, 500)); return; }
-await nap(1200); await P.press('Use', { seconds: 4 }); await nap(2500); await S('18-use'); print((await labels(SB)).slice(0, 400), at());
-await P.face(); if (!(await until('used', 4000))) { await P.press('Continue', { app: SB, seconds: 2 }).catch((e) => print(e.message)); await P.press('Sign In', { app: SB, seconds: 1 }).catch(() => {}); await nap(1000); await P.face(); }
-print('used', await until('used', 10000), heard.join(' | '), at()); await S('19-used');
+await P.press('Use Passkey', { app: SB, seconds: 4 }); await nap(1000); await P.face();
+for (let i = 0; i < 40 && !heard.some((h) => h.startsWith('used')); i++) await nap(250);
+print(heard.join(' | '), at()); await S('19-used');
+await P.open(first); await nap(4500); await S('20-guest-receipt'); print((await labels()).slice(150, 1100), at());
+print('till', (await page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 260));
