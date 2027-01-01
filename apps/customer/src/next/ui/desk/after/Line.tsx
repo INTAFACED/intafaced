@@ -1,11 +1,12 @@
 // One quiet line over the positions: what happened while nobody looked, or how the last trade really ended.
 import { createElement, useCallback, useEffect, useEffectEvent, useState, type ComponentProps, type ReactNode } from 'react';
 import type { Trade } from '../../../plug';
+import { add } from '../../../base/dec';
 import { AGAIN, useAgainWith } from '../../../base/again';
 import { urgencyOf } from '../../../base/one-line';
 import { stopNoun } from '../../../base/stop-words.ts';
 import type { Line } from '../../../plug/lines';
-import { base, price, useFeed, usePlug, useShell, useStored, val } from '../core';
+import { base, cash, price, useFeed, usePlug, useShell, useStored, val } from '../core';
 import { runDeskLinePress, useDeskOneLine } from '../one-line';
 import { useBench, useDesk } from '../boxes/Boxes';
 import { groups } from '../boxes/layout';
@@ -245,6 +246,12 @@ export function LastTrade({ open, win = null, sold = null }: { open: (kind: stri
         <SaidWas trade={last} />
       </button>
       <Picture trade={last} />
+      {/* The sum stands before what it can pay: beside one trade's own result another amount would read as a mistake. */}
+      {also > 0 && (
+        <button className="muted" onClick={() => open('history')}>
+          {also} more, {cash(add('0', last.result, ...beside.map((t) => t.result)), true)} in all
+        </button>
+      )}
       {/* One offer for one win: "Pay myself" goes before the day's "Move". */}
       <PayMyself
         of={[last, ...beside]}
@@ -265,11 +272,6 @@ export function LastTrade({ open, win = null, sold = null }: { open: (kind: stri
       {kept && (
         <button className="muted" onClick={() => popup({ receipt: kept })}>
           Receipt
-        </button>
-      )}
-      {also > 0 && (
-        <button className="muted" onClick={() => open('history')}>
-          {also} more
         </button>
       )}
     </Strip>
