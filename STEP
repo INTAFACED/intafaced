@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:/^0x5fc0/}).click();
-for (let i=0;i<16;i++){ await page.waitForTimeout(5000); if (await page.getByRole('button',{name:'Copy trader'}).count()) break; }
-await t.snap('trader'); print((await page.locator('.fo-hero').innerText()).slice(0,1200));
+for (let i=0;i<8;i++){ if (await page.getByRole('button',{name:'Copy trader'}).count()) break; await page.waitForTimeout(5000); }
+await t.snap('trader'); print((await page.locator('.fo-hero').innerText()).slice(0,900)); print(await page.locator('.fo-hero button').allInnerTexts());
