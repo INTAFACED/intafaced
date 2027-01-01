@@ -1,5 +1,7 @@
 const p = o.page; const who = o.who;
-await act(o, 'Confirm with my passkey'); await kit.wait(2500); print('SETUP', await side(p, 1500)); await o.snap('auth2');
-const secret = (await side(p, 2000)).match(/[A-Z2-7]{4}(?: ?[A-Z2-7]{4}){3,}/)?.[0].replace(/ /g, '') ?? null; globalThis.secret = secret; print('has secret', !!secret);
-const box = p.locator('.y-form input').filter({ visible: true }).first(); await box.click(); await p.keyboard.type('000000'); await kit.wait(600); await act(o, 'Turn it on').catch((e) => print(kit.why(e))); await kit.wait(1500); print('WRONG', await side(p, 700));
-if (secret) { await p.locator('.y-form input').filter({ visible: true }).first().click(); await p.keyboard.type(totp(secret)); await kit.wait(800); await act(o, 'Turn it on').catch((e) => print(kit.why(e))); await kit.wait(2500); const s = await side(p, 1500); globalThis.codes = s.match(/\b[A-Za-z0-9]{4,5}-[A-Za-z0-9-]{4,}\b/g) ?? []; print('DONE', s.replace(/\b[A-Za-z0-9]{4,5}-[A-Za-z0-9-]{4,}\b/g, '<code>')); print('codes', codes.length); print(await p.locator('.y-form button').allInnerTexts()); }
+await act(o, 'Confirm with my passkey'); await kit.wait(2500); const s0 = await side(p, 2000); globalThis.secret = s0.match(/[A-Z2-7]{4}(?: ?[A-Z2-7]{4}){3,}/)?.[0].replace(/ /g, '');
+await p.locator('.y-form input').filter({ visible: true }).first().click(); await p.keyboard.type(totp(secret)); await kit.wait(800); await act(o, 'Turn it on').catch((e) => print(kit.why(e))); await kit.wait(2500);
+const raw = await p.locator('.y-form').last().innerText(); globalThis.codes = raw.split(/\s+/).filter((x) => /\d/.test(x) && /^[A-Za-z0-9-]{8,}$/.test(x)); print('DONE', raw.replace(/\s+/g, ' ').replace(/[A-Za-z0-9-]{8,}/g, (x) => /\d/.test(x) ? '<code>' : x)); print('codes', codes.length, await p.locator('.y-form button').allInnerTexts());
+await o.snap('codes');
+// second browser without the passkey
+const q = o2.page; await q.context().clearCookies(); await at2(q, '/login?redirect=/home'); await press(q, 'Password'); await q.getByLabel('Email, phone or handle', { exact: true }).fill(who.email); await q.getByLabel('Password', { exact: true }).fill(who.password); await press(q, 'Sign in'); await kit.wait(3000); print('SECOND STEP', q.url().replace(kit.PUBLIC, ''), await sq(q, 500)); print(await kit.pressable(q)); await o2.snap('second-step');
