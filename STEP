@@ -1,8 +1,7 @@
-print((await page.locator('body').innerText()).split('English').pop().slice(0, 500));
-print(JSON.stringify(await kit.pressable(page)).slice(0, 500));
-await page.getByRole('button', { name: 'English' }).click().catch(()=>{}); await page.waitForTimeout(2000);
-await page.goto('https://app.local-test.invalid/my'); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: /^Your shop/ }).click(); await page.waitForTimeout(6000);
-print(page.url(), (await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 1200));
-print(JSON.stringify(await kit.pressable(page)).slice(0, 600));
-await t.snap('shop-first');
+const main = async () => (await page.locator('body').innerText()).split('Which trade needs attention?').pop().split('Actividad').pop();
+await page.goto('https://app.local-test.invalid/my/till'); await page.waitForTimeout(6000);
+const es = page.getByRole('button', { name: 'Español' }); if (await es.count()) { await es.click(); await page.waitForTimeout(2000); }
+await page.getByRole('button', { name: /Tus dólares y proveedores/ }).click().catch((e)=>print(e.message.slice(0,100))); await page.waitForTimeout(5000);
+print(page.url(), (await main()).slice(0, 900));
+print(JSON.stringify(await kit.pressable(page)).slice(0, 700));
+await t.snap('es-dollars');
