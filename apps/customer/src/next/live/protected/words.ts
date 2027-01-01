@@ -69,6 +69,14 @@ const OWN: Readonly<Record<string, string>> = {
     'You had as many as there are for a day. Come back tomorrow, or send some back out of your account.',
   'protocol.protected_account_call_refused': 'The network didn’t take it. Nothing changed. Try it again.',
 };
+/** To whoever has an allowance: what its owner froze, or is at odds with somebody about, is the owner's alone. Their own freeze holds it back as well. */
+const NOT_NOW = no(
+  'protected.not_now',
+  'Nothing leaves this account for you right now, so nothing was sent. If you froze your own account, open it again first. Otherwise ask whoever gave you the allowance.',
+);
+/** The same refusal, for whoever asked for it. */
+export const toldTo = (order: Pick<ProtectedOrder, 'do'>, one: Refused): Refused =>
+  order.do === 'draw' && HELD_BACK.has(one.refused) ? NOT_NOW : one;
 export const refusalOf = (one: No): Refused =>
   no(one.code ?? `next.${one.reason}`, OWN[one.code ?? ''] ?? said(one.message, 'It didn’t go through. Try again in a moment.'));
 
@@ -127,6 +135,11 @@ export const NOT_EVERYDAY = no(
   'protected.not_everyday_here',
   'The everyday wallet of this account pays this, and it isn’t the one that is open here. Open it first.',
 );
+/** Nothing was sent: whatever it would pay, the network turns down. */
+export const EVERYDAY_OVER = no(
+  'protected.everyday_over',
+  'Your everyday wallet’s time here is over, so it withdraws nothing. Your main key gives it a new end, or requests this.',
+);
 export const NO_WALLET = no('next.no_wallet', 'Open your everyday wallet first: it signs.');
 export const SENDING = no('next.still_sending', 'Something you confirmed is still on its way. Wait until it is through.');
 /** Out of the everyday wallet. What is on its way there can also be something that has nothing to do with protected money. */
@@ -138,6 +151,10 @@ export const stillSends = (isOurs: boolean): Refused =>
 export const CLAIMED = no(
   'protected.claimed',
   'Somebody else’s claim stands on this account, and only more of your friends can overrule it. Go on under “Somebody else has my main key”.',
+);
+export const NO_ALLOWANCE = no(
+  'protected.no_allowance',
+  'The wallet that is open here has no allowance from this account any more. Nothing was sent.',
 );
 /** For a friend whose page is older than the account. */
 export const ASKED_ANEW = no(
@@ -207,22 +224,24 @@ export function whyNot(
   account: Account | null,
 ): Refused {
   if (now.why === 'too soon') return no('protected.too_soon', `Too early. It can be done from ${when(now.from)} on.`);
-  if (now.why === 'disputed') return order.do === 'stop' ? overruled(null) : resting(account);
+  if (now.why === 'disputed') return order.do === 'stop' ? overruled(null) : order.do === 'draw' ? NOT_NOW : resting(account);
   if (now.why === 'over limit')
     return no('protected.over_limit', `More than today’s limit. ${left(now.left)} can still go to this address.`);
   if (now.why === 'not yours')
     return no(
       'protected.not_yours',
-      order.do === 'pay'
-        ? 'The wallet that is open here isn’t the everyday wallet of this account any more.'
-        : 'This key has no say over the account any more.',
+      order.do === 'draw'
+        ? NO_ALLOWANCE.words
+        : order.do === 'pay'
+          ? 'The wallet that is open here isn’t the everyday wallet of this account any more.'
+          : 'This key has no say over the account any more.',
     );
-  if (now.why === 'frozen') return no('protocol.protected_account_frozen', FROZEN);
+  if (now.why === 'frozen') return toldTo(order, no('protocol.protected_account_frozen', FROZEN));
   if (now.why === 'still out') return STILL_OUT;
   if (now.why === 'brought wallet') return BROUGHT;
   if (now.why === 'heir') return NO_HEIR_YET;
   if (now.why === 'wallet unread') return WHOSE_UNREAD;
-  if (now.why === 'freeze unread') return no('protocol.protected_account_freeze_unread', FREEZE_UNREAD);
+  if (now.why === 'freeze unread') return toldTo(order, no('protocol.protected_account_freeze_unread', FREEZE_UNREAD));
   if (now.why === 'not paid') return no('protected.not_paid', 'There isn’t that much in the account, or the coin refused to go there.');
   return no('protected.not_allowed', 'The account doesn’t allow this now. Nothing was sent.');
 }
