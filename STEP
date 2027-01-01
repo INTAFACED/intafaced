@@ -1,10 +1,12 @@
-const ws = ["why am i down","what if","close all","fee","leverage","money","what can i spend","balance","protected money","tax report","tax","set aside a bill","what is left on a pass","can’t sign in","waiting order","bills","Can I walk away? And alerts on your phone","Your results, notes and tax report","Close, half and close all","my morning","what can leave"];
 const input = page.locator('input:focus');
+const panel = () => page.evaluate(() => { let e = document.activeElement; while (e.parentElement && e.getBoundingClientRect().height < 150) e = e.parentElement; const p = e.parentElement || e; return p.innerText.replace(/\n+/g,' | ').split(' | Live')[0].slice(0,500); });
 const out = [];
-for (const w of ws) {
-  await input.fill(w);
-  await page.waitForTimeout(500);
-  const r = await page.evaluate(() => { let e = document.activeElement; while (e.parentElement && e.getBoundingClientRect().height < 150) e = e.parentElement; const p = e.parentElement || e; const ids=[...p.querySelectorAll('[role="option"],[role="listbox"],[id]')].map(x=>x.id).filter(Boolean).slice(0,6); return p.innerText.replace(/\n+/g,' | ').slice(0,420) + ' {' + ids.join(',') + '}'; });
-  out.push(`== ${w}: ${r}`);
+for (const [w, name] of [['Close, half and close all','l-title-close'],['can’t sign in','l-cant'],['what is left on a pass','l-pass'],['leverage','l-leverage'],['Your results, notes and tax report','l-title-results']]) {
+  await input.fill(w); await page.waitForTimeout(700);
+  await t.snap(name);
+  const before = await panel();
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(700);
+  await t.snap(name + '-down');
+  out.push(`== ${w}\n  ${before}\n  after ArrowDown: ${await panel()}`);
 }
 return out.join('\n');
