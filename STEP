@@ -1,7 +1,9 @@
-await P.page.getByRole('button', { name: 'Copy link' }).last().click(); await P.page.waitForTimeout(2000);
-globalThis.hlink = (await P.page.evaluate(() => navigator.clipboard.readText())).match(/https:\/\/\S+/)?.[0];
-const x = F.H; await x.page.goto(hlink); await x.page.waitForTimeout(9000);
-const n = x.page.getByPlaceholder('Name them');
-if (await n.count()) { await n.last().fill('Owner one'); await x.page.getByRole('button', { name: /^(Save|I help them)$/ }).last().click(); await x.page.waitForTimeout(7000); }
-await x.snap('heir-page');
-return { have: !!hlink, heir: (await sheet(x, 'People you help\n')).slice(0, 900), btns: (await x.page.getByRole('button').filter({ visible: true }).allInnerTexts()).slice(-5) };
+const x = F.H;
+await x.page.getByRole('button', { name: 'Claim account' }).last().click(); await x.page.waitForTimeout(6000);
+const pre = (await sheet(x, 'People you help\n')).slice(0, 900);
+const h = x.page.getByRole('button', { name: /^Hold/ }); if (await h.count()) await hold(x, /^Hold/);
+await x.page.waitForTimeout(18000);
+await x.snap('heir-claimed');
+await P.page.goto(APP + '/uc/account?kept=protect'); await P.page.waitForTimeout(8000);
+await P.snap('owner-heir-claim');
+return { pre, heir: (await sheet(x, 'People you help\n')).slice(0, 600), owner: (await sheet(P)).slice(0, 500), at: new Date().toISOString() };
