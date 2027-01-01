@@ -171,6 +171,8 @@ export function heldApart(
     const own = resting.filter((one) => one.coin === p.coin);
     const goesAgainst = (one: State) => (one.side === 'A') === long;
     const against = own.filter(goesAgainst);
+    const exits = waiting.filter((one) => one.coin === p.coin && one.reduceOnly === true && goesAgainst(one));
+    if (against.length === 0 && exits.length === 0) return [];
     const left = (one: State): Amount => amt(one.sz, 'order size');
     const sent = (one: State): Amount => (one.origSz === undefined ? left(one) : amt(one.origSz, 'order size as sent'));
     type Size = typeof left;
@@ -178,7 +180,6 @@ export function heldApart(
       rows.reduce((sum, one) => add(sum, mul(sizeOf(one), amt(one.limitPx, 'order limit'), 'ceil')), ZERO);
     const times = parseAmount(String(int(obj(p.leverage, 'position leverage').value, 'leverage value')));
     const taken = add(div(abs(amt(p.positionValue, 'positionValue')), times, 'floor'), amt(p.marginUsed, 'marginUsed'));
-    const exits = waiting.filter((one) => one.coin === p.coin && one.reduceOnly === true && goesAgainst(one));
     const byExits = (sizeOf: Size): Amount => max(sub(div(worth(exits, sizeOf), times, 'ceil'), taken), ZERO);
     const [far, asSent] = [byExits(left), byExits(sent)];
     const known = far === asSent && against.length === 0;
