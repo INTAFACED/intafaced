@@ -352,7 +352,9 @@ export class Watch {
             // Written down first: the network that didn't take it may not say either what there is.
             await sql`UPDATE payments SET sent_at = now(), problem = ${why} WHERE id = ${p.id} AND outcome IS NULL`;
             if (stops !== null || why !== 'refused') return;
-            const short = (await network.balance(termsOf(p).from)) < BigInt(p.units);
+            // Their money can be gone because this very payment took it. Then they aren't short, and nobody asks them for more.
+            const isTaken = async () => !(await network.isUnused(termsOf(p), (await network.newest()).hash).catch(() => true));
+            const short = (await network.balance(termsOf(p).from)) < BigInt(p.units) && !(await isTaken());
             await sql`
               UPDATE payments SET problem = ${short ? 'money' : why}, short_since = ${short ? (known ?? head.time) : null} WHERE id = ${p.id} AND outcome IS NULL`;
           },
