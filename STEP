@@ -1,5 +1,1 @@
-await kit.signUp(b, two); const bp = b.page; await bp.goto(link); print('PIN', await until(bp, /Open the till/), bp.url()); await kit.wait(500); await b.snap('5-pin');
-await bp.getByPlaceholder('6 to 8 digits').fill('482914'); await bp.getByRole('button', { name: 'Open the till' }).click(); print('WRONG', await until(bp, /PIN doesn/), (await words(bp)).slice(0, 300)); await b.snap('6-wrong');
-await bp.getByPlaceholder('6 to 8 digits').fill('482913'); await bp.getByRole('button', { name: 'Open the till' }).click(); print('IN', await until(bp, /End my shift/), bp.url(), (await words(bp)).slice(0, 300)); await kit.wait(500); await b.snap('7-till');
-await bp.getByLabel('Amount in rupiah').fill('45.000'); await bp.getByPlaceholder('Optional').fill('Kopi susu'); await bp.getByRole('button', { name: /^Show code for/ }).click(); print('CODE', await until(bp, /Waiting for payment/), (await words(bp)).slice(0, 300)); await kit.wait(500); await b.snap('8-code'); globalThis.shopCode = await copied(bp); print(shopCode);
-await page.goto(new URL('/my/shop', page.url()).href); print('OWNER', await until(page, /Made/), (await words(page)).slice(0, 500)); await kit.wait(500); await t.snap('9-owner-sees');
+print('cashier', b.page.url(), (await words(b.page)).slice(0,300)); print('owner', page.url(), (await words(page)).slice(0,400));
