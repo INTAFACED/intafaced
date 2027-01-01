@@ -448,8 +448,6 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       foot: '',
       ...(row.picture && { picture: row.picture }),
     };
-  // Where the account gives no answer of its own, the page that answers it for any address stands in the list. "I can't answer that yet" would cover it.
-  if (questionOf(text)?.intent === 'sleep') return null;
   const word = asksWord(text) ? wordIs(text.trim().toLowerCase()) : null;
   if (word) return word;
   // Those are read from an address, and none of them is a trade of this account.
@@ -506,6 +504,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (missing) return unpaid(missing);
   const late = !says && /\s/.test(t) ? comes(plug) : null;
   if (late) return late;
+  // The page that answers it for any address stands in the list. "I can’t answer that yet" would cover it.
+  if (!says && questionOf(text)?.intent === 'sleep') return null;
   return says
     ? { ...x, foot: x.ended?.counts ?? x.before ?? OWN }
     : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
