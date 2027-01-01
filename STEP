@@ -1,7 +1,9 @@
-const sizeBox = page.getByRole('textbox', { name: /^Size/ }).first();
-await sizeBox.fill('5000');
-await page.waitForTimeout(800);
-await page.getByRole('button', { name: /^Review/ }).click();
+await page.getByRole('button', { name: 'Allow stops' }).click();
+await page.waitForTimeout(6000);
+const dl = page.getByRole('dialog');
+if (await dl.count()) { const w = await dl.last().innerText(); await t.snap('l-allow'); const b = dl.last().getByRole('button', { name: /Allow|Confirm|Approve/ }).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(6000); } }
+const r = page.getByRole('button', { name: /^Review/ });
+await r.click();
 await page.waitForTimeout(1500);
 const d = page.getByRole('dialog').last();
 const words = await d.innerText();
