@@ -1,6 +1,6 @@
-for (const c of ['SOL','HYPE']) await t.close(c).catch(e=>console.log(e.message));
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/Pay yourself/}).first().click(); await page.waitForTimeout(5000); await t.snap('payyourself');
-const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-const btns=(await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
-return {a:a.slice(0,1500), btns: btns.slice(8,40)};
+await page.getByRole('button',{name:'Close',exact:true}).first().click().catch(()=>{});
+await t.go('/'); await page.waitForTimeout(1500);
+await page.getByText('Follow a trader',{exact:true}).first().click(); await page.waitForTimeout(7000); await t.snap('follow');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ').replace(/0x[0-9a-fA-F]{6,}[^ ·]*/g,'[acct]');
+const btns=(await page.locator('button:visible, input:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean))).map(x=>x.replace(/0x[0-9a-fA-F]{4,}[^ ]*/g,'[acct]'));
+return {a:a.slice(0,1800), btns: btns.slice(6,40)};
