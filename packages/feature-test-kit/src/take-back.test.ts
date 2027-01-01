@@ -3,8 +3,12 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { takeBack } from './take-back.js';
 
+interface Asked {
+  readonly id: number;
+  readonly method: string;
+  readonly params: never[];
+}
 interface Block {
-  readonly number: string;
   readonly hash: string;
   readonly parentHash: string;
 }
@@ -14,13 +18,14 @@ let chain: Block[] = [];
 let [byItself, refuses, hasHole] = [true, false, false];
 let waiting = 0;
 let made = 0;
-const mine = (on: string | undefined = chain.at(-1)?.hash) =>
-  void chain.push({ number: `0x${chain.length.toString(16)}`, hash: `b${++made}`, parentHash: on ?? 'none' });
+const mine = (on: string | undefined = chain.at(-1)?.hash) => void chain.push({ hash: `b${++made}`, parentHash: on ?? 'none' });
 const answers: Record<string, (...params: never[]) => unknown> = {
-  eth_getBlockByNumber: (at: string) => (at === 'latest' ? chain.at(-1) : chain[Number(at)]) ?? null,
-  eth_getBlockByHash: (hash: string) => chain.find((one) => one.hash === hash) ?? null,
+  eth_blockNumber: () => `0x${(chain.length - 1).toString(16)}`,
+  eth_getBlockByNumber: (at: string) => chain[Number(at)] ?? null,
   anvil_getAutomine: () => byItself,
   evm_setAutomine: (on: boolean) => {
+    // One was just being made.
+    if (!on) mine();
     byItself = on;
     return null;
   },
@@ -48,12 +53,13 @@ beforeAll(async () => {
     void (async () => {
       const parts: Buffer[] = [];
       for await (const part of req) parts.push(Buffer.from(part as Uint8Array));
-      const { id, method, params }: { id: number; method: string; params: never[] } = JSON.parse(Buffer.concat(parts).toString('utf8'));
-      const said =
-        method === 'anvil_reorg' && refuses
-          ? { error: { code: -32001, message: 'Resource not found' } }
-          : { result: answers[method]?.(...params) };
-      res.end(JSON.stringify({ id, ...said }));
+      const asked: Asked | Asked[] = JSON.parse(Buffer.concat(parts).toString('utf8'));
+      const say = ({ id, method, params }: Asked) => {
+        const refused = method === 'anvil_reorg' && refuses;
+        return refused ? { id, error: { code: -32001, message: 'Resource not found' } } : { id, result: answers[method]?.(...params) };
+      };
+      // Whoever asks several things at once can get the answers in any order.
+      res.end(JSON.stringify(Array.isArray(asked) ? asked.map(say).reverse() : say(asked)));
     })();
   });
   await new Promise<void>((ready) => node.listen(0, '127.0.0.1', ready));
@@ -67,7 +73,7 @@ it('leaves each block with the one before it, and the payment of that moment goe
   const [kept, old] = [chain[27]?.hash, chain[28]?.hash];
   await takeBack(url, 2);
   expect([chain[27]?.hash, chain[28]?.hash === old]).toEqual([kept, false]);
-  expect([chain.length, waiting, byItself]).toEqual([31, 0, true]);
+  expect([chain.length, waiting, byItself]).toEqual([32, 0, true]);
   for (const [i, one] of chain.entries()) if (i > 0) expect(one.parentHash).toBe(chain[i - 1]?.hash);
 });
 
@@ -75,7 +81,7 @@ it('leaves each block with the one before it, and the payment of that moment goe
 it('makes no block when the test makes them by hand', async () => {
   byItself = false;
   await takeBack(url, 3);
-  expect([chain.length, waiting, byItself]).toEqual([31, 1, false]);
+  expect([chain.length, waiting, byItself]).toEqual([32, 1, false]);
   byItself = true;
 });
 
