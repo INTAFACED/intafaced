@@ -8,7 +8,7 @@ export default {
     'Los bloqueaste tú y pediste desbloquearlos. El bloqueo termina el {dateWords} a las {timeWords}.',
   'You locked them. Unfreeze the account first.': 'Los bloqueaste tú. Primero descongela la cuenta.',
   'You locked them. Unlocking needs a passkey or an authenticator, and your account has none.':
-    'Los bloqueaste tú. Para desbloquearlos hace falta una llave de acceso o una app de autenticación, y tu cuenta no tiene ninguna.',
+    'Los bloqueaste tú. Para desbloquearlos hace falta una llave de acceso o un autenticador, y tu cuenta no tiene ninguno.',
   'Support locked them. Only Support can unlock them.': 'Los bloqueó Soporte. Solo Soporte puede desbloquearlos.',
   'Who locked them can’t be read right now.': 'Ahora no se puede leer quién los bloqueó.',
   'You locked them. Whether you can unlock them can’t be read right now.':
