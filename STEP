@@ -1,6 +1,7 @@
-await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(2000);
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
-await page.getByRole('button',{name:/Your link/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('n-link-frozen');
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Your link.{0,300}/g)?.slice(-1)[0];
-return a;
+await page.setViewportSize({width:1440,height:900});
+await kit.clock('2027-01-09T13:00:00Z'); await page.waitForTimeout(45000);
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(10000);
+let a = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+if (a.includes('Nobody is signed in')) { await page.goto('https://app.local-test.invalid/login'); await page.waitForTimeout(5000); await page.getByRole('textbox',{name:'Email, phone or handle'}).fill('trader_ab45a95ea9af'); await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(14000); a = (await page.locator('body').innerText()).replace(/\n+/g,' | '); }
+await t.snap('l-due-frozen');
+return [page.url(), a.slice(0,1500).replace(/[\w.+-]+@[\w.-]+/g,'[mail]')];
