@@ -1,4 +1,5 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.ask('notifications');
-await page.waitForTimeout(1500);
-await t.snap('ask-notif');
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+await t.snap('notif-room');
+print(page.url());
+print((await page.locator('body').innerText()).slice(-1800));
+print(await page.locator('input:visible').evaluateAll(a=>a.map(i=>i.placeholder+'|'+i.ariaLabel+'|'+i.inputMode)));
