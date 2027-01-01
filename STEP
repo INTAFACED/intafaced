@@ -1,4 +1,4 @@
-print(await page.evaluate(()=>({perm:Notification.permission, stub:window.__stub, vis:document.visibilityState, asides: document.querySelectorAll('aside.tellme-bar').length, keys: Object.keys(localStorage)})));
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(6000);
-await t.snap('glass-home');
-print('bar:', await page.locator('.tellme-said').allInnerTexts());
+const p = await home('phone');
+const read = (pg) => pg.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>/tell-/.test(k))));
+print('laptop', await read(page)); print('phone', await read(p.page));
+print('phone asides', await p.page.evaluate(()=>[...document.querySelectorAll('.tellme')].map(e=>e.className+' | '+e.textContent+' | '+getComputedStyle(e).display+' '+getComputedStyle(e).visibility)));
