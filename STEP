@@ -1,32 +1,23 @@
-const s = await kit.webShop();
-const two = await s.order(globalThis.second);
-print('order', globalThis.second, two.status, 'record keys', Object.keys(two.record ?? {}).join(','));
+const s = await kit.webShop(); const id = 19;
 const ctx = await globalThis.own.newContext({ viewport: { width: 1280, height: 800 } });
 let b = await ctx.newPage();
-await b.goto(s.url + '/shop/');
-await b.locator('a.add_to_cart_button, button.add_to_cart_button').nth(0).click(); await b.waitForTimeout(1500);
-await b.locator('a.add_to_cart_button, button.add_to_cart_button').nth(1).click(); await b.waitForTimeout(1500);
-await b.goto(s.url + '/checkout/'); await b.waitForTimeout(3000);
-await b.getByLabel('Email address').fill('third@example.com');
-await b.getByLabel('Country/Region').selectOption({ label: 'Indonesia' }); await b.waitForTimeout(1200);
-for (const [l, v] of [['First name', 'Third'], ['Last name', 'Guest'], ['Address', 'Example Street 3'], ['City', 'Ubud'], ['Postcode', '80571'], ['ZIP Code', '80571'], ['Postal code', '80571']]) { const f = b.getByLabel(l, { exact: true }); if (await f.count()) await f.first().fill(v); }
-const prov = b.getByLabel(/^(Province|State)/); if (await prov.count()) await prov.first().selectOption({ label: 'Bali' }).catch(() => {});
-await b.waitForTimeout(2000);
-await b.getByRole('button', { name: 'Place Order' }).click();
-await b.waitForURL(/\/pay\//, { timeout: 25000 });
-const pay = b.url();
-await b.getByRole('button', { name: /^Use a new wallet/ }).click();
+const rec = (await s.order(id)).record; await b.goto(rec.url); const pay = b.url();
+await b.getByRole('button', { name: /^Use a new wallet/ }).click({ timeout: 20000 });
 await b.locator('button.m-go').first().waitFor({ timeout: 30000 });
-const id = Number(/Order (\d+)/.exec(await b.locator('body').innerText())[1]);
-const sent = []; b.on('request', (r) => r.method() === 'POST' && sent.push(new URL(r.url()).pathname));
-const until = b.waitForRequest((r) => r.method() === 'POST' && /get-paid/.test(r.url()), { timeout: 20000 });
-await b.locator('button.m-go').first().click(); await until; await b.close();
-print('order', id, 'page closed right after', sent.map((p) => p.replace(/[\w-]{12,}/g, '…')).join(', '));
-b = await ctx.newPage(); await b.goto(pay); await b.waitForTimeout(4000);
-await b.screenshot({ path: kit.here.out + '/30-opened-again.png' });
-print((await b.locator('body').innerText()).slice(150, 800));
+const posts = []; let n = 0, second; const two = new Promise((r) => (second = r));
+b.on('request', (r) => { if (r.method() === 'POST' && /get-paid/.test(r.url())) { posts.push(new URL(r.url()).pathname.replace(/[\w-]{12,}/g, '…')); if (++n === 2) second(); } });
+await b.locator('button.m-go').first().click();
+await Promise.race([two, b.waitForTimeout(6000)]); await b.close();
+print('closed after', posts.join(', '));
 const began = Date.now(); let last = '';
-while (Date.now() - began < 62000) {
+b = await ctx.newPage(); await b.goto(pay); await b.waitForTimeout(3500);
+await b.screenshot({ path: kit.here.out + '/30-opened-again.png' });
+print('opened again:', (await b.locator('body').innerText()).replace(/\s+/g, ' ').slice(150, 620));
+// Meanwhile the seller's till.
+await page.getByRole('button', { name: /← Get paid/ }).click(); await page.waitForTimeout(1000);
+if (!/get-paid\/?$/.test(page.url())) { await page.getByRole('button', { name: /← Get paid|← / }).first().click().catch(() => {}); await page.waitForTimeout(800); }
+print(page.url(), await kit.pressable(page));
+while (Date.now() - began < 70000) {
   const o = await s.order(id); const now = JSON.stringify([o.status, o.total, o.record?.state ?? o.record, o.paymentComplete]);
   if (now !== last) print(Math.round((Date.now() - began) / 1000) + ' s', now); last = now;
   if (o.status === 'processing') break; await b.waitForTimeout(1500);
