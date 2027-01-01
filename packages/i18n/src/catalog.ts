@@ -468,6 +468,9 @@ export const en = {
 
   'notify.channel.verify.title': 'Confirm this address',
   'notify.channel.verify.body': 'Your confirmation code is {code}. It expires in {minutes} minutes.',
+  'notify.channel.verify.push.title': 'This is how we tell you',
+  'notify.channel.verify.push.body':
+    'An alert that rings, an order that fills or a trade in danger reaches you like this. If the app asks for a code: {code}.',
   'notify.channel.footer': 'You are receiving this because you confirmed this address for account alerts.',
   'notify.alert.price.crossed.title': 'Price alert',
   'notify.alert.price.crossed.body': '{marketId} crossed {direction} {targetPrice} (mark {markPrice}).',

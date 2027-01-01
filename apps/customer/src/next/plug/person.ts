@@ -112,7 +112,14 @@ export type Door =
    */
   | { at: 'link'; for: 'prove email' | 'freeze' | 'new password' | 'get back in'; words: string; dead: string | null }
   /** Typing a name. `back` is where they were: they land there again. `said`: why they are here again, such as a step that ran out. */
-  | { at: 'name'; invite: Invite | null; back: string | null; said?: string; /** What is said is good news. */ good?: true; /** A freeze signed this device out. */ ended?: 'freeze' }
+  | {
+      at: 'name';
+      invite: Invite | null;
+      back: string | null;
+      said?: string;
+      /** What is said is good news. */ good?: true;
+      /** A freeze signed this device out. */ ended?: 'freeze';
+    }
   /** The same words for a new and a known address: never say which it is. */
   | { at: 'code'; sentTo: string; againAt: Time; until: Time; tip?: string }
   | { at: 'password'; name: string }
@@ -418,6 +425,8 @@ export interface KeyUse {
 
 // ---------------------------------------------------------------- being told, and settings
 
+/** The `code` of an answer that waits for the digits in the message we sent to this device. */
+export const PUSH_NEEDS_CODE = 'push_needs_code';
 export type Way = 'app' | 'email' | 'push' | 'sms' | 'telegram';
 /** How we may reach this person. What we told them is `plug.daily.inbox`, and `daily.alerts.ways` is the part of this that price alerts use. */
 export interface Telling {

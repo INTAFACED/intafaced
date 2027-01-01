@@ -80,11 +80,16 @@ function resolveInboxString(t: ReturnType<typeof createTranslator>, key: string,
   return t.tUnsafe(key, params);
 }
 
-export function renderVerification(locale: string, code: string, ttlMinutes: number): RenderedCopy {
+/** On a phone it is the first message somebody gets from us, right after they said yes, so it shows them how every later one comes. The app reads the code itself. */
+export function renderVerification(
+  locale: string,
+  { code, minutes, push = false }: { code: string; minutes: number; push?: boolean },
+): RenderedCopy {
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
+  if (push) return { title: t.t('notify.channel.verify.push.title'), body: t.t('notify.channel.verify.push.body', { code }), footer: null };
   return {
     title: t.t('notify.channel.verify.title'),
-    body: t.t('notify.channel.verify.body', { code, minutes: ttlMinutes }),
+    body: t.t('notify.channel.verify.body', { code, minutes }),
     footer: null,
   };
 }
