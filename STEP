@@ -1,0 +1,7 @@
+t.__ = 1;
+print(await t.long('SOL', 15000, { stop: false, leverage: 10 }));
+print(await t.long('ETH', 15000, { stop: false, leverage: 10 }));
+await t.go('/home');
+await new Promise((r) => setTimeout(r, 8000));
+print(await t.snap('home-first'));
+print((await t.page.locator('body').innerText()).slice(0, 2500));
