@@ -84,8 +84,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
           </Pane>
           {outside ? null : (
             <div className="y-side" data-rolls>
-              <Pane className="y-ways" label="How you get in">
-                <Title>How you get in</Title>
+              <Pane className="y-ways" label="Sign-in methods">
+                <Title>Sign-in methods</Title>
                 <div className="list">
                   <Ways go={go} />
                 </div>

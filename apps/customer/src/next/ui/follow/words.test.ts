@@ -366,13 +366,13 @@ describe('a result nobody can be sure of', () => {
     expect(startsWords(unsure)).toEqual(['2 of 3', 'days ended above $1,000 by what is known, none of them surely.']);
     expect(startRests(unsure, open)).toBe(' by what is known');
     expect(startRests(unsure, lost)).toBe(' by what is known');
-    expect(slowerWords(unsure)).toBe('If slower, at worst by what is known');
+    expect(slowerWords(unsure)).toBe('By delay, at worst by what is known');
     // Also where the answer is sure and only this one day isn't.
     expect(startRests(strange, open)).toBe(' by what is known');
     // The control: where all of it is known, the worst is the worst. Few trades make no price less known.
     for (const known of [strange, { ...strange, few: true, unsure: ['few_trades'] as const }]) {
       expect([startRests(known, sure), startRests(known, lost)]).toEqual(['', '']);
-      expect(slowerWords(known)).toBe('If you were slower, at worst');
+      expect(slowerWords(known)).toBe('By delay, at worst');
       expect(startsWords({ ...known, starts: [sure, lost] })).toEqual(['1 of 2', 'days ended above $1,000.']);
     }
     expect(startsWords({ ...strange, starts: [lost] })).toEqual(['None of 1', 'days ended above $1,000.']);

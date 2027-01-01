@@ -295,7 +295,7 @@ export default {
   Before: 'Antes',
   'The review of every order shows its fee.': 'La revisión de cada orden muestra su comisión.',
   'Your rates': 'Tus tasas',
-  'On a laptop, open Money and look at **What trading costs you**: one column for orders that fill at once, one for orders that wait.':
+  'On a laptop, open Money and look at **Trading fees**: **Taker** for orders that fill at once, **Maker** for orders that wait.':
     'En un portátil, abre Dinero y mira **Lo que te cuesta operar**: una columna para las órdenes que se ejecutan al momento, otra para las que esperan.',
   'Every fee': 'Todas las comisiones',
   'Type `fees` in Search: trading, your own wallet, trading groups and moving money, on one page.':

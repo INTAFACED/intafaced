@@ -129,7 +129,7 @@ export async function history(p, events) {
   await page.getByRole('tab', { name: 'Activity', exact: true }).click();
   await wait(4000);
   const lines = await text(page.locator('body'));
-  const list = lines.slice(Math.max(0, lines.indexOf('Everything that happened')));
+  const list = lines.slice(Math.max(0, lines.indexOf('All activity')));
   const times = ({ dollars }) => list.split(`$${dollars}`).length - 1;
   return {
     list: list.slice(0, 2500),

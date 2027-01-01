@@ -358,16 +358,16 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
     rate = (x: { exchange: Dec; ours: Dec }): string => pct(add(x.exchange, x.ours), 3, false);
   return (
     <div className="m-rest" ref={box}>
-      <Pane className="costs" label="What trading costs you">
+      <Pane className="costs" label="Trading fees">
         <Title
           more={
             <>
-              <span className="n">at once</span>
-              <span className="n">when it waits</span>
+              <span className="n">Taker</span>
+              <span className="n">Maker</span>
             </>
           }
         >
-          What trading costs you <ManualMark page="fees" what="a fee" />
+          Trading fees <ManualMark page="fees" what="a fee" />
         </Title>
         <div className="list">
           {fees ? null : <Why what="The fees" of={[plug.money?.fees]} />}

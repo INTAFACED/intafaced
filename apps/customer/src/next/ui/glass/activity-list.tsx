@@ -331,7 +331,7 @@ export function List({
         : text
           ? 'What fits'
           : {
-              all: 'Everything that happened',
+              all: 'All activity',
               trades: 'Every trade',
               money: 'Money in, out and between',
               funding: 'Funding, hour by hour',

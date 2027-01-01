@@ -315,8 +315,8 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
 });
 
 const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
-  positions: 'Behind trades',
-  orders: 'Behind orders',
+  positions: 'Margin in use',
+  orders: 'Held by orders',
   loan: 'Borrowed',
   lent: 'Lent out',
 };

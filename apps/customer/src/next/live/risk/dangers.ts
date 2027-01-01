@@ -479,7 +479,7 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   const noneWord = 'stop loss';
   const there = [
     stops && `${stops} ${stops === 1 ? 'stop loss' : 'stop losses'}`,
-    targets && some(targets, 'target'),
+    targets && some(targets, 'take profit'),
     orders && some(orders, 'order'),
   ].filter((one): one is string => Boolean(one));
   const words = [
