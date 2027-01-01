@@ -20,6 +20,8 @@ let asked = 0;
 let carries: Promise<boolean> | null = null;
 /** What somebody does right before a question is heard. */
 let before: (() => Promise<unknown>) | null = null;
+/** `next`: what is said next of money that goes back stays on its way, until somebody lets it go. */
+let late: 'no' | 'next' | (() => void) = 'no';
 beforeAll(async () => {
   w = await World.create();
   money = await w.withMoney();
@@ -32,6 +34,7 @@ beforeAll(async () => {
       before = null;
       await first();
     }
+    if (late === 'next' && req.url?.endsWith('/v1/refunds') === true) await new Promise<void>((goes) => void (late = goes));
     if (isTake && takes === 'gone') return void res.destroy();
     const on = request(`${money.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
       if (isTake && takes === 'lost') {
@@ -53,6 +56,7 @@ beforeEach(() => {
   takes = 'heard';
   carries = null;
   before = null;
+  late = 'no';
 });
 afterAll(async () => {
   await w?.stop();
@@ -495,7 +499,13 @@ it('one that is opened on another phone while this one is asked for doesn’t ma
     return { id, ...(await w.ok(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left: '30' } })) };
   };
   const mine = await signs(maya, await opens('20'));
-  before = () => opens('10');
+  late = 'next';
+  const other = opens('15');
+  const goes = await until('the other one to be on its way', async () => late, { good: (is) => typeof is === 'function' });
+  before = () => {
+    if (typeof goes === 'function') goes();
+    return other;
+  };
   await w.ok(maya, call.BACK_SIGN, mine);
   expect(before).toBeNull();
   await until('it to be back', () => w.balance(sam), { good: (has) => has === usd(20) });

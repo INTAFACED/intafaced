@@ -185,7 +185,7 @@ export class Promises {
    * it was asked at, and only its answer decides what follows: after a yes the same promise is asked for less, and after a no the lower amount is a new
    * question. So nothing can go that nobody was asked for, and a no to the old price says nothing about the new one.
    */
-  async ask(no: bigint, isPressed = false): Promise<void> {
+  async ask(no: bigint, isPressed = false, isAgain = false): Promise<void> {
     const { sql, door } = this.parts;
     // What is being stopped needs no yes: it is never sent.
     const rows = await this.rows(
@@ -204,17 +204,24 @@ export class Promises {
         }),
       );
     };
-    // Another refund of the same payment that was opened between the two calls took its place, and then this one counts as a payment. A no holds nothing, so
-    // it is said and asked once more, and that no is the answer.
-    const isBeside = (said: Awaited<ReturnType<typeof ask>>) =>
-      !said.ok && said.code === 'money.over_day' && rows.some((p) => p.kind === 'back');
-    const said = await ask()
-      .then((first) => (isBeside(first) ? ask() : first))
-      .catch((err: unknown) => {
-        if (err instanceof MoneyUnanswered) return null;
-        throw err;
-      });
+    const said = await ask().catch((err: unknown) => {
+      if (err instanceof MoneyUnanswered) return null;
+      throw err;
+    });
     if (said === null) return;
+    // One that was opened between the two calls took its place, and then this one counted as a payment. That no is for good, so it is said and asked once
+    // more under a number of its own. Nothing was promised under the first.
+    if (!said.ok && said.code === 'money.over_day' && !isAgain && rows.every((p) => p.kind === 'back' && p.promise_no === null)) {
+      const again = await transact(sql, async (tx) => {
+        const no = await this.next(tx);
+        for (const p of rows) {
+          const [moved] = await tx`UPDATE payments SET take_no = ${no}, sent_at = now() WHERE ${this.mine(tx, p)} RETURNING id`;
+          if (!moved) return null;
+        }
+        return no;
+      });
+      if (again !== null) return this.ask(again, isPressed, true);
+    }
     const next = await transact(sql, async (tx) => {
       const less = await this.next(tx);
       let isLess = false;
