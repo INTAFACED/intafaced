@@ -14401,7 +14401,7 @@ ui/spend/said.ts
   at # → stop
   on # → due
   partsOf() cash#0 → amount
-  shift .amount → most
+  shift .amount → move | most
   shift .to → to
   · # more available → more
   · Fee # · You receive → fee
