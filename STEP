@@ -1,4 +1,4 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.getByRole('button',{name:'From my wallet'}).click(); await q.waitForTimeout(6000);
+await q.getByRole('tab',{name:'From my wallet'}).click(); await q.waitForTimeout(7000);
 await lap.snap('g-buywallet');
 const x=await q.locator('body').innerText(); return [x.slice(x.indexOf('Buy ETH'), x.indexOf('Buy ETH')+900), await q.evaluate(()=>[...document.querySelectorAll('button,[role=tab]')].filter(b=>b.offsetParent).map(b=>(b.innerText||'').replace(/\n/g,' ')).filter(s=>s&&s.length<50).slice(-14).join(' | '))];
