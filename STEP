@@ -1,1 +1,10 @@
-const b = await (await open('phone')).page.locator('body').innerText(); print(b.length, b.slice(-1200).replace(/\n+/g,' | '));
+await page.goto(page.url()); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(3000);
+let b = await page.locator('body').innerText(); print('RELOAD', b.slice(b.indexOf('What moved lately'), b.indexOf('Tax reports')).replace(/\n+/g,' | '));
+await t.go('/activity'); await page.waitForTimeout(4000);
+b = await page.locator('body').innerText(); print('ACT', b.match(/.{0,60}savings.{0,60}/gis)?.slice(0,6));
+t = await open('phone'); page = t.page;
+await page.goto(page.url()); await page.waitForTimeout(7000);
+await t.go('/money'); await page.waitForTimeout(3000);
+b = await page.locator('body').innerText(); const i = b.indexOf('Transfers'); print('PHONE', b.slice(i, i+500).replace(/\n+/g,' | '));
+print('PHONE btn', String(await kit.pressable(page)).match(/button "[^"]*(saving|324)[^"]*"/gi));
