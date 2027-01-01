@@ -18,7 +18,7 @@ import { usualStop } from '../../base/usual-stop.ts';
 import { NEAR_LIQUIDATION_AGAIN } from '@intafaced/contracts/no-stop-gate';
 import {
   maxRealLossForPosition,
-  NEAR_STEPS,
+  nearSteps,
   nearLiquidationLine,
   unprotectedLine,
   offeredStop,
