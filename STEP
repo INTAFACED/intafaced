@@ -1,3 +1,2 @@
-await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('money-after-spending');
-const b = await page.locator('body').innerText(); print(b.slice(0,600)); print(b.slice(b.indexOf('What moved lately'), b.indexOf('Save it as a file')));
+const snap = await page.locator('body').ariaSnapshot(); print(snap.split('\n').filter(l => /Free|Your wallet|Spending|Behind|Trades|On its way/.test(l)).slice(0,14).join('\n'));
+const bar = await page.evaluate(() => { const els=[...document.querySelectorAll('button,li,div,span')].filter(e=>e.innerText && e.innerText.startsWith('Free\n')).slice(0,3); return els.map(e=>e.outerHTML.slice(0,400)); }); print(bar);
