@@ -1,6 +1,9 @@
-await t.go('/money'); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(8000);
-await t.snap('l2-savings');
+await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(5000);
+const c = page.getByRole('button',{name:/^(Confirm|Hold)/}).first(); if (await c.count()) { const b=await c.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(2600); await page.mouse.up(); }
+await page.waitForTimeout(25000);
+await t.snap('l2-savings-on');
+const a = (await page.locator('body').innerText()).split('Activity\nDesk').pop().slice(0,900);
+await t.go('/money'); await page.waitForTimeout(10000);
+await t.snap('l2-money-savings');
 const b = await page.locator('body').innerText();
-const i = b.indexOf('Savings');
-return page.url()+'\n'+b.split('Activity\nDesk').pop().slice(0,1200)+'\nINPUTS '+JSON.stringify(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label')||e.closest('label')?.innerText,e.value])))+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(-500);
+return a+'\n=== MONEY\n'+b.split('Activity\nDesk').pop().slice(0,700)+'\n'+JSON.stringify(b.match(/[^\n]*(Savings|Your wallet|in all|You have now)[^\n]*(\n\$[\d,.]+)?/gi));
