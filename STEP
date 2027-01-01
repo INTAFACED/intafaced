@@ -1,2 +1,2 @@
-await page.getByRole('textbox', { name: /You pay/ }).fill('2000'); await page.waitForTimeout(1500); await t.snap('04-buy-typed');
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2000); await t.snap('05-buy-review');
 return await kit.pressable(page);
