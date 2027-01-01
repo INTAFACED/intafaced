@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'I know it lost money'}).click(); await page.waitForTimeout(1000);
-for (const [n,v] of [['It gets','300'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','80']]) await page.getByRole('textbox',{name:n}).fill(v);
-await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(15000);
-let x=await page.locator('body').innerText(); const i=x.indexOf('Let it trade'); print(x.slice(i).slice(0,900)); print(JSON.stringify(await kit.pressable(page)).slice(-700)); await t.snap('idea-trading');
+await page.waitForTimeout(8000);
+let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Desk')+4).slice(0,1500)); await t.snap('idea-trading');
+const p=await open('phone'); await p.page.getByRole('button',{name:'← Back'}).click({timeout:5000}).catch(()=>{});
+await p.ask('stop what trades'); await p.page.waitForTimeout(3000); await p.page.getByRole('option',{name:/^Stop what trades by itself/}).click(); await p.page.waitForTimeout(6000);
+await p.snap('stop-all-phone'); x=await p.page.locator('body').innerText(); print('--phone', x.slice(0,1500)); print(JSON.stringify(await kit.pressable(p.page)).slice(0,700));
