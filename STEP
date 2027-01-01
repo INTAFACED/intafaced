@@ -1,7 +1,6 @@
-await t.go('/money');
+await page.getByText('To an address', { exact: true }).first().click();
 await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Pay$/ }).first().click().catch(async()=>{ await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1000); await page.getByRole('button', { name: /^Pay$/ }).first().click(); });
-await page.waitForTimeout(2500);
-await t.snap('18-pay-room');
 const els = await page.locator('input:visible, textarea:visible').evaluateAll(e=>e.map(x=>(x.placeholder||x.getAttribute('aria-label')||x.name||x.type)));
-return page.url().replace(/https?:\/\/[^/]+/,'') + ' ' + JSON.stringify(els) + '\n' + (await page.locator('body').innerText()).slice(0,1500);
+await t.snap('19-to-address');
+const b = await page.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')).filter(Boolean));
+return JSON.stringify(els) + JSON.stringify(b.slice(0,60));
