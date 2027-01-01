@@ -11,6 +11,7 @@ import { notFrozen, walletOf, type Who } from './people.js';
 import { saidNo, unseen } from './promises.js';
 import { oneAtATime, seenNow, withMoney } from './purse.js';
 import { cameUnits, isGone, isIn, termsOf, type PaymentRow } from './rows.js';
+import { stir } from './shop-door.js';
 import { backOf } from './views.js';
 
 const over = (why: string) => new Refusal('get_paid.over', why);
@@ -69,6 +70,7 @@ export async function createBack(
         INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash, left_units)
         VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${me.wallet},
           ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
+      await stir(tx, pay.offer_id);
     });
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
