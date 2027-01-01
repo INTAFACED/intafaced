@@ -77,6 +77,10 @@ export interface Moved {
   readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
+  /** It went to their own main key, which pays the network's fees with it. Still theirs, and counted in no total, as what is `apart`. */
+  readonly toOwnKey?: true;
+  /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
+  readonly opens?: string;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own } | { readonly spent: Move };
   readonly proof?: NonNullable<Move['proof']>;
@@ -203,6 +207,8 @@ export interface Lists {
   readonly landings: readonly Landing[];
   readonly left: readonly Left[];
   readonly departed: readonly Departed[];
+  /** `departed` is read and has all that ever left the account that stands here, and another one of theirs may have stood here before. */
+  readonly others?: true;
   readonly apart: readonly Apart[];
   readonly passed: readonly Passed[];
   readonly costs?: readonly Cost[];
@@ -257,6 +263,8 @@ export interface Sold {
   readonly for: string;
   /** What stands under it instead of who it went to. */
   readonly under?: string;
+  /** `Moved.opens` */
+  readonly opens?: string;
 }
 const DID: Readonly<Record<Sold['did'], string>> = {
   sold: 'Got paid for',
@@ -285,6 +293,7 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
         ...one,
         ...(who === null ? {} : { name: who, more: name.under ?? `${one.kind === 'in' ? 'From' : 'To'} ${who}` }),
         between: true,
+        ...(name.opens === undefined ? {} : { opens: name.opens }),
         words: `${DID[did]} ${name.for}`,
       };
     }
@@ -301,6 +310,8 @@ export function betweenIn(moved: readonly Moved[], between: Between): readonly M
 }
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
+/** By then a withdrawal stands in the exchange's own list too. */
+const LISTED_BY = HOUR / 6;
 const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;
 /**
  * External: where Hyperliquid's coins go on their way to a network ("System addresses" in its docs): `0x20` and the number of the coin, or
@@ -571,6 +582,13 @@ export function movedOf(all: Lists): Moved[] {
 
   // ---- out of the trading account. One signed here stands in both lists once the exchange has it.
   const signed = new Map(all.left.map((one) => [one.nonce, one]));
+  const leftHere = new Set(all.departed.map((one) => one.nonce));
+  /**
+   * It left another account of theirs that stood here then, so the one of now never had it. Counted in it, $10 withdrawn the day before an account was
+   * copied said "The exchange's history doesn't match your balance" for good (the beta, 1 Jan 2027).
+   */
+  const fromAnother = ({ nonce, status, askedAt }: Left): boolean =>
+    all.others === true && status === 'done' && !leftHere.has(nonce) && Date.parse(askedAt) < Date.now() - LISTED_BY;
   const both = [
     ...all.left.map((one) => ({
       id: `withdrawal:${one.nonce}`,
@@ -586,6 +604,7 @@ export function movedOf(all: Lists): Moved[] {
       asking: one.unanswered === true && one.status === 'pending',
       ref: one.txHash ?? null,
       exits: false,
+      another: fromAnother(one),
       row: { row: { left: one } },
     })),
     ...all.departed
@@ -609,6 +628,7 @@ export function movedOf(all: Lists): Moved[] {
           asking: false,
           ref: null,
           exits,
+          another: false,
           row: {},
         };
       }),
@@ -719,7 +739,9 @@ export function movedOf(all: Lists): Moved[] {
           : `${one.asset} ${own && state === 'done' ? `moved to ${place}` : 'withdrawn'}`,
       more: own
         ? state === 'done'
-          ? 'From trading'
+          ? one.another
+            ? 'From the account you had then'
+            : 'From trading'
           : state === 'failed'
             ? `To ${place}`
             : `From trading to ${place}`
@@ -732,12 +754,16 @@ export function movedOf(all: Lists): Moved[] {
       legs: never
         ? []
         : legs(
-            { where: 'trading', asset: one.asset, amount: -one.gross },
-            { where: 'trading', asset: one.fee.asset, amount: -one.fee.beside },
+            ...(one.another
+              ? []
+              : [
+                  { where: 'trading' as const, asset: one.asset, amount: -one.gross },
+                  { where: 'trading' as const, asset: one.fee.asset, amount: -one.fee.beside },
+                ]),
             ...(own ? [{ where: end, asset: one.asset, amount: lands }] : []),
           ),
       ...(one.lands === null && !came && one.state !== 'failed' ? { unsaid: one.asking ? 'never answered' : 'cost' } : {}),
-      fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
+      fee: never || one.another || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
       other: own ? null : one.to,
       ...one.row,
       ...net(came?.line),
@@ -797,11 +823,7 @@ export function movedOf(all: Lists): Moved[] {
         // dollars that are owed no more.
         kind: isDollars ? 'apart' : 'swap',
         what: isCost ? 'fee' : 'transfer',
-        words: isCost
-          ? 'Interest on what you borrowed'
-          : isDollars
-            ? besideWords('loan', back, asset)
-            : `${asset} sold to pay back your loan`,
+        words: isCost ? 'Borrow interest' : isDollars ? besideWords('loan', back, asset) : `${asset} sold to pay back your loan`,
         more: isCost ? 'Added to what you owe' : isDollars ? null : 'Its price had fallen too far, and the exchange pays less than that',
         legs: isDollars
           ? legs({ where: 'trading', asset, amount: isCost ? owes : add(did, owes) })
@@ -931,8 +953,12 @@ export function movedOf(all: Lists): Moved[] {
     else alone.set(one.hash, [one]);
   }
   for (const rows of alone.values()) {
-    // one coin went and another came in the same transaction: an exchange of one for the other
-    const swap = rows.length > 1 && rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
+    // one coin went and another came in the same transaction: an exchange of one for the other. The same coin both ways isn't: a part out of savings that
+    // paid at once
+    const swap =
+      rows.every((one) => one.sure && !one.failed) &&
+      new Set(rows.map((one) => one.way)).size === 2 &&
+      new Set(rows.map((one) => one.asset)).size > 1;
     for (const one of rows) {
       const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
       const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);
@@ -951,7 +977,7 @@ export function movedOf(all: Lists): Moved[] {
         ...(to === 'trading' ? { creditedAt: null } : {}),
         kind: swap ? 'swap' : door ? 'own' : one.way,
         to,
-        what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
+        what: swap || door || forFees ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
         state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
         words: one.failed
           ? `${one.amount} ${asset} didn’t leave your wallet`
@@ -976,7 +1002,7 @@ export function movedOf(all: Lists): Moved[] {
         amount: str(door && !swap && amount < ZERO ? -amount : amount),
         where: (back ? own : null) ?? 'wallet',
         other: door || swap ? null : one.with,
-        ...(forFees ? { name: 'your main key', between: true as const } : {}),
+        ...(forFees ? { name: 'your main key', between: true as const, toOwnKey: true as const } : {}),
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
         legs:
           one.failed || !one.sure

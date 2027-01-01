@@ -389,7 +389,7 @@ it('knows what the rooms are called elsewhere', () => {
       also: '',
       tells: name,
     })),
-    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(rooms) as never }) },
+    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(rooms) as never, holds: live([]) }) },
     missed: string[] = [];
   for (const [typed, want] of [
     ['debit card', 'Room card'],
@@ -411,7 +411,7 @@ it('knows what the rooms are called elsewhere', () => {
     ['developers', 'Room ai'],
     ['merchant', 'Room till'],
     ['capital gains', 'Tax reports'],
-    ['forgot password', 'Make new recovery codes'],
+    ['forgot password', 'Create new recovery codes'],
     ['sessions', 'Your account'],
     ['kyc', 'Your account'],
   ] as const)
@@ -430,7 +430,7 @@ it.each([
     who: Plug = {
       ...plug,
       person: partial<NonNullable<Plug['person']>>({ ...plug.person, traders: live([]) }),
-      more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS) }),
+      more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS), holds: live([]) }),
     },
     { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit, onColours: () => {}, phone }),
     found = (text: string): readonly Row[] => (c.type(text), c.read().rows);

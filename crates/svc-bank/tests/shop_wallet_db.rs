@@ -13,12 +13,14 @@ use crate::till_db::{joins, sales, till};
 use service_kit::{
     http::{Fetch, FetchError, HttpRequest, HttpResponse},
     json::{self, Json},
+    money::parse_amount,
     s2s::CallSigner,
     time::Instant,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use svc_bank::automations::{Wiring, bank::Spends, pay_yourself};
+use svc_bank::partner::AccountRef;
 
 struct Waits {
     offer: Json,
@@ -246,6 +248,10 @@ impl Wallet {
 
 /// The guest has no account at the bank that holds Spending. The shop has one.
 fn start(bank: &PretendBank) -> Option<(Kit, Wallet)> {
+    start_where(bank, false)
+}
+/// `at_home`: everybody's dollars lie in their own wallet, also of somebody who has an account at that bank.
+fn start_where(bank: &PretendBank, at_home: bool) -> Option<(Kit, Wallet)> {
     let opts = Opts {
         lasts: true,
         partner: Some(partner_of(&[OTHER])),
@@ -265,6 +271,7 @@ fn start(bank: &PretendBank) -> Option<(Kit, Wallet)> {
         realised: Some(Box::new(Trades::say(false))),
         to_wallet: false,
     };
+    wiring.own_moves.at_home = at_home;
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired).with_automations(wiring);
     Some((k, wallet))
@@ -697,6 +704,48 @@ fn goes_on(k: &Kit, bank: &PretendBank, ms: &str) {
         .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
         .unwrap();
     k.door.run_bank_orders().unwrap();
+}
+
+// Catches: a bill set aside, or asked for each month, out of a Spending that nothing comes into any more.
+#[test]
+fn where_dollars_lie_in_the_wallet_a_bill_is_only_paid_from_there() {
+    let bank = PretendBank::start();
+    for at_home in [false, true] {
+        let Some((k, _)) = start_where(&bank, at_home) else {
+            return;
+        };
+        let only = || {
+            let home = call(&k, OTHER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+            home.get("onlyWallet").cloned()
+        };
+        assert_eq!(only(), Some(Json::Bool(at_home)));
+        // Catches: dollars somebody still has in Spending, and no way left to pay a bill with them (2 Jan 2027, about 250 accounts on the beta).
+        let main = AccountRef::main(OTHER, "USDC");
+        let pot = AccountRef {
+            space_id: Some("bill:rent".to_owned()),
+            ..main.clone()
+        };
+        for account in [main, pot] {
+            let lies = |is: &str| {
+                k.door
+                    .partner()
+                    .partner
+                    .as_ref()
+                    .unwrap()
+                    .lock()
+                    .book
+                    .add(&account, parse_amount(is).unwrap())
+                    .unwrap();
+            };
+            lies("0.01");
+            assert_eq!(only(), Some(Json::Bool(false)));
+            lies("-0.01");
+            assert_eq!(only(), Some(Json::Bool(at_home)));
+        }
+        // A bill of theirs waits for dollars there.
+        k.db.client().execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at) VALUES(gen_random_uuid(),$1,'Rent',5,now()+interval '9 days','waiting',now()+interval '9 days')", &[&OTHER]).unwrap();
+        assert_eq!(only(), Some(Json::Bool(false)));
+    }
 }
 
 // Catches: a bill paid before the dollars wait, twice after a lost answer, or called paid while the bank is still sending it.

@@ -1077,7 +1077,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     }
   }
 
-  app.post('/api/v1/venue/preview', letsKeys('trades', privateWrite), async (req, reply) => {
+  app.post('/api/v1/venue/preview', letsKeys('trades', orderWrite), async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     if (!checkNoRpi(req, reply)) return;
@@ -1270,7 +1270,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(
       reply,
       session((s) => {
-        const b = body<{ owner?: string; agentAddress?: string }>(req);
+        const b = body<{ owner?: string; agentAddress?: string; toClose?: unknown }>(req);
+        if (b.toClose === true) return s.startClosing(principal, b.owner ?? '');
         return s.start(principal, b.owner ?? '', b.agentAddress ?? '');
       }),
     );

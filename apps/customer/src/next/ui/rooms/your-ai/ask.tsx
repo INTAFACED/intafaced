@@ -293,7 +293,7 @@ export function AsksToPay({
           );
         leave?.({ room: 'more', part: now.page });
       },
-      'No answer came. Nothing was sent.',
+      'No response. Nothing was sent.',
     );
   const show = (): void =>
     void one.run('show', async () => {

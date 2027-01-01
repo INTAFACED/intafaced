@@ -281,6 +281,8 @@ export const standingSchema = z.object({
   links: z.boolean(),
   /** A wallet can be paid by its address too. Left out: only people can. */
   addresses: z.literal(true).optional(),
+  /** What the wallet lacks for a payment to a partner can come out of savings in the same step. Left out: the wallet pays all of it. */
+  fromSavings: z.literal(true).optional(),
   /** We can see the newest blocks. False: whatever isn't final is `unclear`. */
   seesNetwork: z.boolean(),
   asOf: instantSchema.nullable(),
@@ -306,13 +308,14 @@ export const overviewSchema = z.object({
   freeAt: instantSchema.nullish(),
   /**
    * What of the last 24 hours is left before they sign, whatever is in the wallet, for words on a page: signing itself decides. `left`: so much goes
-   * through, or null without a limit. `frees`: when more fits again, the first one first, and how much more than before. `off`: they stopped payments, so
+   * through, or null without a limit. `limit`: the whole of it, whatever is left. `frees`: when more fits again, the first one first, and how much more than before. `off`: they stopped payments, so
    * nothing goes whatever is left. Null: nobody can say right now.
    */
   day: z
     .object({
       limited: z.boolean(),
       left: sumSchema.nullable(),
+      limit: sumSchema.optional(),
       frees: z.array(z.object({ from: instantSchema, amount: sumSchema })),
       off: z.boolean().optional(),
     })

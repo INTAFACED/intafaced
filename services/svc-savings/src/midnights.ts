@@ -28,7 +28,10 @@ export async function hadAt(app: App, person: Whose, at: Block): Promise<Had> {
   return row ? { has: BigInt(row.has), position: { shares: BigInt(row.shares), worth: BigInt(row.worth) } } : asked(app, person, at);
 }
 
-/** Writes down what everybody with savings had at the last midnight, as soon as no block before it can be taken back. */
+/**
+ * Writes down what everybody had at the last midnight, as soon as no block before it can be taken back. Also of those without savings: their statement of a
+ * day, and of the one on which they begin to save, starts there too.
+ */
 export class Midnights {
   private done = 0n;
   private next = 0;
@@ -46,8 +49,8 @@ export class Midnights {
     const at = await this.lastBefore(this.app, midnight, head);
     if (at === null) return;
     const people = await sql<Whose[]>`
-      SELECT wallet, pool FROM people p WHERE EXISTS (SELECT 1 FROM plans WHERE user_id = p.user_id AND signature IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM midnights m WHERE m.wallet = p.wallet AND m.pool = p.pool AND m.hash = ${at.hash})`;
+      SELECT wallet, pool FROM people p WHERE NOT EXISTS (SELECT 1 FROM midnights m WHERE m.wallet = p.wallet AND m.pool = p.pool AND m.hash = ${at.hash})
+        ORDER BY EXISTS (SELECT 1 FROM plans WHERE user_id = p.user_id AND signature IS NOT NULL) DESC, seen_at DESC`;
     let unread = 0;
     for (let i = 0; i < people.length; i += AT_ONCE)
       await Promise.all(

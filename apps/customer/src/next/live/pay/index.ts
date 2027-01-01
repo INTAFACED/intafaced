@@ -59,7 +59,7 @@ import { inSavings } from '../money/savings';
 import { asksSavings } from '../rooms/savings/reading';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
-import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, unsignedOf } from './items';
+import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, undoableOf, unsignedOf } from './items';
 import { tellBetween, tellLinksAt } from './whose-payment';
 import {
   linksAt,
@@ -463,6 +463,7 @@ export function createPay(deps: PayDeps): Pay {
     }
     return { open: theirs.flatMap((x) => going.get(x.id) ?? (isOpen(x) ? [x] : [])), runs };
   };
+  const undoable = live(whose, (get): Answer<readonly string[]> => map(overview(get), undoableOf));
   const people = live(whose, (get): Answer<readonly Payee[]> => map(overview(get), (o) => peopleOf(itemsOf(o, () => null))));
 
   // ---- what there is to pay with
@@ -479,6 +480,11 @@ export function createPay(deps: PayDeps): Pay {
     const user = get(userId);
     return user !== null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
   };
+  const stateOfSavings = (get: Get): Pick<PayNow, 'savings'> => {
+    if (get(userId) === null || !deps.saves || !get(deps.saves)) return {};
+    const state = savedNow(get)?.state;
+    return state === undefined ? { savings: 'reading' } : state === 'on' || state === 'starting' ? { savings: 'on' } : {};
+  };
   const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
     const said = dec(o.free ?? null);
     if (said === null) return null;
@@ -492,7 +498,7 @@ export function createPay(deps: PayDeps): Pay {
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, more: moreOf(day.frees[0]) };
+    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), more: moreOf(day.frees[0]) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   const now = live(whose, (get): Answer<PayNow> =>
@@ -500,10 +506,13 @@ export function createPay(deps: PayDeps): Pay {
       ...keepsOf(day),
       most: withSavings(get),
       ...asSaved(joins(get)),
+      ...(s.fromSavings ? { beside: true as const } : {}),
+      ...stateOfSavings(get),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
       // A wallet that somebody brought pays an address by itself (`moves/sending`).
       ...(s.addresses && !deps.asksThem() ? { addresses: true as const } : {}),
+      ...(!get(deps.runs) || (s.service !== 'off' && !s.seesNetwork) ? { away: true as const } : {}),
       off: !get(deps.runs)
         ? AWAY
         : s.service === 'off'
@@ -1414,6 +1423,7 @@ export function createPay(deps: PayDeps): Pay {
     people,
     items,
     elsewhere,
+    undoable,
     find: lookUp,
     look,
     review,

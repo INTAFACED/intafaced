@@ -8,6 +8,7 @@ import { add, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../da
 import { centsNear, centsTo } from '../../base/cents.ts';
 import type { Change, CoinChange, Dec, Point, Time } from '../../plug';
 import { perKey, perObject } from '../store';
+import type { Unseen } from './coins';
 import type { Leg, Moved } from './moved';
 
 /** What trading futures made, fees and funding included, from a moment until the last one the exchange recorded. */
@@ -59,7 +60,7 @@ export interface Said {
 export interface Parts {
   readonly deposits: Scaled;
   readonly withdrawals: Scaled;
-  /** To and from sub-accounts and vaults, which nothing here counts. */
+  /** To and from sub-accounts and vaults, and to their own main key, which nothing here counts. */
   readonly apart: Scaled;
   readonly trading: Scaled;
   readonly funding: Scaled;
@@ -113,6 +114,8 @@ export interface Past {
   readonly lies?: Scaled;
   /** What savings made since the beginning. Every moment but the last one has all of it in its worth, as if it had lain there already. */
   readonly grown?: Dec;
+  /** Everything that lies there now and that no list explains, as it counts now. Only on paper. */
+  readonly unlisted?: readonly Unseen[];
   /** When the wallet paid a network fee that nobody can say. It is in no sum here, so each moment before it is too low by that fee. Left out: never. */
   readonly feesUnsaid?: readonly Time[];
 }
@@ -195,7 +198,8 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: PastIn['only'
     if (value === null) return null;
     put = add(put, value);
   }
-  if (one.kind === 'apart') return { ...parts, apart: put };
+  // $6.56 for the fees of their own main key stood under "Went out", beside payments of $50.14 (the beta, 2 Jan 2027)
+  if (one.kind === 'apart' || one.toOwnKey) return { ...parts, apart: put };
   return put >= ZERO ? { ...parts, deposits: put } : { ...parts, withdrawals: put };
 }
 

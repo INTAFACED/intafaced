@@ -385,6 +385,8 @@ export const BACK_SEND = defineProcedure({
     ...WHO,
     ...INPUT,
     ...NOT_FOUND,
+    ...WARD,
+    'get_paid.more_than_came': 'CONFLICT',
     ...NETWORK,
     ...OVER,
     ...REAL,
@@ -918,7 +920,7 @@ function buyerAccount() {
   return z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'not an account');
 }
 
-/** Reserves the till's one sale for a wallet card. A repeat reads the same reservation. */
+/** Reserves the till's one sale for a wallet card. A repeat reads the same reservation. `card`: one of those beside the everyday one. */
 export const WALLET_CARD_BUY = defineProcedure({
   ...base,
   name: 'get_paid.cards.buy',
@@ -927,10 +929,22 @@ export const WALLET_CARD_BUY = defineProcedure({
   params: byCode,
   access: signedIn,
   refusals: { ...WHO, ...NAMES, ...BUY, ...FREEZE, ...OVER },
-  input: z.object({ amount: amountSchema, partner: addressSchema, version: z.string().regex(/^[1-9]\d{0,18}$/) }).strict(),
+  input: z
+    .object({
+      amount: amountSchema,
+      partner: addressSchema,
+      version: z.string().regex(/^[1-9]\d{0,18}$/),
+      card: z
+        .string()
+        .regex(/^0x[0-9a-f]{64}$/)
+        .optional(),
+    })
+    .strict(),
   output: walletCardSaleSchema,
   samples: [
     { verdict: 'accept', input: { amount: '1.23', partner: WALLET, version: '1' } },
+    { verdict: 'accept', input: { amount: '1.23', partner: WALLET, version: '1', card: `0x${'1a'.repeat(32)}` } },
     { verdict: 'refuse', input: { amount: '1.23', partner: WALLET, version: '0' } },
+    { verdict: 'refuse', input: { amount: '1.23', partner: WALLET, version: '1', card: 'mine' } },
   ],
 });

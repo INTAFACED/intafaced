@@ -1,7 +1,7 @@
 /** Pay on the phone: the line and the people first. Forms and reviews are the sheets every room of the phone has. */
-import { useEffect, useRef, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useEffect, useRef, useSyncExternalStore, type JSX } from 'react';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
-import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { usePay } from '../../pay/here.ts';
 import { useBetween } from '../../pay/all-between.ts';
@@ -19,12 +19,16 @@ import { isShop, together, useShopsPaid } from './shops-paid.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
+import { PASSES } from './passes-in.ts';
 import './pay.css';
 
 export function PayPhone(props: ScreenProps<PayPart>): JSX.Element {
   const { owner } = props.engine.card,
-    user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  return user ? <Yours key={user} {...props} /> : <Outside door={props.door} />;
+    user = useSyncExternalStore(owner.watch, owner.read, owner.read),
+    { leave } = useContext(HouseIs),
+    /** What is paid with a pass lies in the room of passes. */ to = (where: string): void =>
+      where.startsWith(PASSES) && leave ? leave({ room: 'more', part: where }) : props.to(where);
+  return user ? <Yours key={user} {...props} to={to} /> : <Outside door={props.door} />;
 }
 function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   const pay = usePay(),
@@ -42,6 +46,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         scan(code);
         to('shop');
       },
+      pass: (where) => to(where),
       invoice(text) {
         hand(text);
         to('invoice/new');

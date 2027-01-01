@@ -3,20 +3,28 @@ import { useCallback, useContext, useState, type JSX, type ReactNode } from 'rea
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
-import { nearest, noLess, usd } from '../../../base/cents.ts';
+import { nearest, usd } from '../../../base/cents.ts';
 import { cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
 import { useFreeze } from '../../../base/frozen.ts';
+import { NOT_YET } from '../../../base/known.ts';
+import { known, useLive } from '../../../base/use-live.ts';
 import type { AbroadCode, AbroadPart, AbroadSaid, PayPart, ShopCode } from '../../../plug/rooms/pay.ts';
 import type { Page } from '../../columns/trail.ts';
-import { HouseIs, Sign, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, Sign, usePlug } from '../../columns/kit.tsx';
 import { FROZEN } from '../../pay/words.ts';
 import { Letter, ReceiptNo, Sum, afterSays, canUse, useAsked, useOne } from '../family.tsx';
+import { LoanFor } from '../borrow/to-pay.tsx';
 import { Code } from '../till/ticket.tsx';
-import { Bring } from './bring.tsx';
+import { Bring, useTopUp } from './bring.tsx';
+import { localAmount } from './local-amount.ts';
+import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
+
+export { localAmount };
 
 const PAID_IN = new Set(Object.values(WAYS).flatMap(({ currency }) => currency?.code ?? []));
 /** A shop's code of a country where shops can be paid from here. */
@@ -34,20 +42,6 @@ const local = (currency: string, amount: string): string => `${currency} ${money
 const dollars = (of: string): string => usd(of, { places: Math.max(2, places(of)) });
 /** Our part, to the nearest cent: what stands beside it is exact. Less than a cent is said as it is. */
 const part = (of: string): string => (cmp(of, '0.01') < 0 ? dollars(of) : usd(nearest(of)));
-/**
- * "6.40", "6,40", "1,234.50", and in Brazil "1.234,50". Null: it isn't an amount with at most two decimals, or it could be two: "6.405" in Singapore is
- * nobody's six thousand.
- */
-export function localAmount(typed: string, currency: string): string | null {
-  const text = typed.replace(/\s/g, ''),
-    // What stands between thousands there, and what before the decimals.
-    [thousands, point] = currency === 'BRL' ? ['.', ','] : [',', '.'],
-    parts = text.split(thousands),
-    isGrouped = parts.length > 1 && /^\d{1,3}$/.test(parts[0]!) && parts.slice(1).every((one) => /^\d{3}(?:\D\d+)?$/.test(one)),
-    plain = isGrouped ? parts.join('').replace(point, '.') : text.replace(',', '.');
-  return /^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(plain) && !isZero(plain) ? plain : null;
-}
-
 /** What a code claims, where nobody has checked it. */
 export function FromCode({ code, children }: { code: ShopCode | null; children: ReactNode }): JSX.Element {
   const said = code ? codeSays(code) : [];
@@ -146,7 +140,8 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     { leave } = useContext(HouseIs),
     plug = usePlug(),
     frozen = useFreeze(plug),
-    now = useKnown(plug.pay?.now),
+    wallet = useLive(plug.pay?.now ?? NOT_YET),
+    now = known(wallet) ?? undefined,
     amount = shop.amount === null ? localAmount(typed, currency) : undefined,
     noTip = /^0*$/.test(more.trim()),
     extra = noTip ? undefined : localAmount(more, currency),
@@ -163,17 +158,23 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     price = is?.price ?? null,
     // This leaves the wallet itself, so what earns in savings isn't counted.
     has = now ? (now.most === null || now.saved === null ? null : sub(now.most, now.saved ?? '0')) : undefined,
-    lacks = price && has && cmp(price.amount, has) > 0 ? sub(price.amount, has) : null,
+    // The wallet first, and savings for the rest, where they can pay it in the same step.
+    both = price ? partsOf(now ?? undefined, price.amount) : null,
+    lacks = price ? shortOf(now, price.amount) : null,
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
     today = now?.today && price && cmp(price.amount, now.today.left) > 0 ? now.today.left : null,
     stops = frozen ? FROZEN : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
-    ready = !!price && !busy && frozen === false && !stops && !over && !today && has !== undefined && has !== null && !lacks;
+    ready = !!price && !busy && frozen === false && !stops && !over && !today && has !== undefined && has !== null && !lacks,
+    brings = bringFor(now, lacks),
+    isShort = !!lacks && !stops && !over && !today,
+    // Trading goes before a loan, so that one is offered only where Trading hasn't enough either.
+    { less } = useTopUp(isShort ? brings : null, wallet.is === 'known' ? wallet.at : null, 'wallet', () => undefined);
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !is) return;
       try {
-        await abroad.pay(id, { ...is.said, shop: shop.name }, is.price);
+        await abroad.pay(id, { ...is.said, shop: shop.name, savings: both?.savings }, is.price);
       } catch (error) {
         // Only a clear no leaves the shop open here, and the next press is a new payment. After anything else the payment itself is looked up.
         if (error instanceof Error && error.name === 'AbroadNo') {
@@ -206,9 +207,14 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           </Row>
           <Row name="Rate">{price ? `$1 = ${currency} ${money(price.perDollar, { places: 4 })}` : '…'}</Row>
           <Row name="Our part">{price ? (isZero(price.ours) ? 'None' : `${part(price.ours)} of it, at most 2%`) : '…'}</Row>
-          <Row name="From your wallet">{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
+          {both ? (
+            <FromBoth of={both} />
+          ) : (
+            <Row name="From your wallet">{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
+          )}
         </dl>
       ) : null}
+      {both ? <p className="rk-note">{BACK_TO_WALLET}</p> : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {stops ? <p className="rk-warn">{stops}</p> : null}
       {over ? <p className="rk-warn">One payment to a shop can be {dollars(most)} at most.</p> : null}
@@ -220,12 +226,18 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           {bad}
         </p>
       ) : null}
-      {lacks && !stops && !over && !today ? (
+      {isShort && now ? (
         <>
           <p className="rk-warn" role="status">
-            Your wallet is {usd(noLess(lacks))} short.{now?.saved && !isZero(now.saved) ? ` ${canUse(now.saved)} more is in Savings.` : ''}
+            {shortSays(now, lacks)}
           </p>
-          <Bring goes={bring} needs={lacks} />
+          {less && !savingsFirst(now) ? (
+            <LoanFor lacks={less}>
+              <Bring goes={bring} needs={brings ?? lacks} />
+            </LoanFor>
+          ) : (
+            <Bring goes={bring} needs={brings ?? lacks} />
+          )}
           <button type="button" className="press quiet" onClick={() => leave?.({ room: 'money', part: 'add' })}>
             Add money
           </button>
@@ -328,20 +340,22 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
             }`
           : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
       </p>
+      {isPaid && one.savings ? <p className="rk-note">{`${dollars(one.savings)} of it came from savings.`}</p> : null}
       {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No answer right now. Don’t pay this again.</p> : null}
       <ReceiptNo of={id} />
     </>
   );
 }
 
-/** A rupiah shop's receipt is the one the bank keeps, under the same number. */
-export const placeOf = ({ id, way }: { id: string; way: string }): string => `shop/${way === 'shop' ? '' : AWAY}${id}`;
+/** The receipt of a rupiah shop and of an invoice is the one the bank keeps, under the same number. A pass is its own. */
+export const placeOf = ({ id, way }: { id: string; way: string }): string =>
+  way === 'pass' ? `${PASSES}${id}` : way === 'bill' ? `invoice/${id}` : `shop/${way === 'shop' ? '' : AWAY}${id}`;
 /** Where a receipt is found again. Nothing while there is none, or nobody can say. */
 export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: string) => void }): JSX.Element | null {
   const list = useAsked(
     useCallback(() => abroad.lately(), [abroad]),
     10_000,
-  ).is;
+  ).is?.filter((one) => one.way !== 'bill');
   return list?.length ? (
     <section className="py-tries">
       <h3>Paid lately</h3>

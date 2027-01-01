@@ -7,8 +7,12 @@ import {
   PRACTICE_HOUSE,
   payOnceAddress,
   payOnceDeployment,
+  payTogetherAddress,
+  payTogetherDeployment,
   walletCardAddress,
   walletCardDeployment,
+  moreCardsAddress,
+  moreCardsDeployment,
   vaultAddress,
   vaultDeployment,
   type LinkTerms,
@@ -30,6 +34,7 @@ import {
   verifyTypedData,
   type Address,
   type Hex,
+  type PrivateKeyAccount,
   type PublicClient,
 } from 'viem';
 import type { Settings } from './env.js';
@@ -48,6 +53,13 @@ export const TOKEN_ABI = parseAbi([
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
   'function cancelAuthorization(address authorizer, bytes32 nonce, bytes signature)',
 ]);
+/** What a pool says of its shares (ERC-20 with ERC-2612). */
+const SHARES_ABI = parseAbi([
+  'function allowance(address owner, address spender) view returns (uint256)',
+  'function nonces(address owner) view returns (uint256)',
+]);
+/** An allowance of ours is never used up: it is this or none. */
+const ENOUGH = 2n ** 255n;
 const DOMAIN_TYPES = [
   { name: 'name', type: 'string' },
   { name: 'version', type: 'string' },
@@ -106,6 +118,10 @@ export class Network {
   /** Our contract for payments to a partner. Where nobody said whom our part belongs to, it is never there: `spendsThere`. */
   readonly pay: Address;
   readonly card: Address;
+  /** Puts a payment in with a part of it out of savings. */
+  readonly together: Address;
+  /** For one purchase, and shared. */
+  readonly moreCards: Address;
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
     byHash: (blockHash) => this.client.getBlock({ blockHash }),
@@ -118,6 +134,8 @@ export class Network {
     this.vault = vaultAddress(at.token, LONGEST_LINK);
     this.pay = payOnceAddress(at.token, at.house ?? undefined);
     this.card = walletCardAddress(this.pay);
+    this.together = lowerHex(payTogetherAddress(this.pay));
+    this.moreCards = moreCardsAddress(this.pay);
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
@@ -155,6 +173,7 @@ export class Network {
   /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
   readonly contracts = (
     practice = false,
+    together = false,
   ): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
     { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
     ...(this.at.house === null
@@ -164,6 +183,11 @@ export class Network {
             ? [{ at: this.card, making: { to: DEPLOYER, data: walletCardDeployment(this.pay) } }]
             : []),
           { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } },
+          ...(together ? [{ at: this.together, making: { to: DEPLOYER, data: payTogetherDeployment(this.pay) } }] : []),
+          // After the one that it asks for its dollars when it is made.
+          ...(practice && this.at.house === PRACTICE_HOUSE
+            ? [{ at: this.moreCards, making: { to: DEPLOYER, data: moreCardsDeployment(this.pay) } }]
+            : []),
         ]),
   ];
   spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
@@ -171,8 +195,8 @@ export class Network {
     return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
   }
 
-  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
-  async practise(relayer: Address): Promise<void> {
+  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It takes a key of ours, never an address. */
+  async practise({ address: relayer }: PrivateKeyAccount): Promise<void> {
     const version = await this.client.request({ method: 'web3_clientVersion' });
     if (!/^anvil\//i.test(version)) throw new Error('personal_pay.practice_refused: that node is no practice network');
     const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });
@@ -198,6 +222,15 @@ export class Network {
   async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint; readonly hash: Hex }> {
     const { number: block, hash } = await this.client.getBlock({ blockTag: 'latest' });
     return { has: await this.balance(of, hash), block, hash };
+  }
+  /** The number of the permit by which our contract may take shares of theirs in this pool. Null: it may already. */
+  async sharesNonce(pool: Address, of: Address): Promise<bigint | null> {
+    const at = { address: pool, abi: SHARES_ABI } as const;
+    const [allowed, nonce] = await Promise.all([
+      this.client.readContract({ ...at, functionName: 'allowance', args: [of, this.together] }),
+      this.client.readContract({ ...at, functionName: 'nonces', args: [of] }),
+    ]);
+    return allowed >= ENOUGH ? null : nonce;
   }
   balance(of: Address, blockHash?: Hex): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;

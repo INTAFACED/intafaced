@@ -247,13 +247,16 @@ const EVERY_ROOM = [
       PERSONAL_PAY_TOKEN: '0x000000000000000000000000000000000000d011',
       PERSONAL_PAY_COIN: 'USDC',
       PERSONAL_PAY_MONEY_URL: here(4062),
+      // What the wallet lacks for a shop or a bill comes out of savings in the same step, with test money (project-state#6140).
+      PERSONAL_PAY_SAVINGS_URL: here(4067),
       // Dollars to a plain address, signed once and over after ten minutes, with test money (project-state decision PR #6078).
       PERSONAL_PAY_ADDRESSES: 'on',
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
     // Whether a dollar is promised already by another part of the app. Blank: it counts its own payments, as it did before.
-    asks: { PERSONAL_PAY_MONEY_URL: 'money' },
+    // And what of somebody's savings can pay a part. Blank: the wallet pays all of it.
+    asks: { PERSONAL_PAY_MONEY_URL: 'money', PERSONAL_PAY_SAVINGS_URL: 'savings' },
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
   },
   {

@@ -51,6 +51,40 @@ pub struct Conn<'a> {
     holder: ThreadId,
     client: Option<Client>,
     discard: bool,
+    parked: bool,
+}
+
+/// A connection set aside for this caller, in nobody's hand. It counts
+/// towards `max`, and taking it up never waits.
+pub struct Parked<'a>(Conn<'a>);
+
+impl<'a> Parked<'a> {
+    pub fn take(mut self) -> Conn<'a> {
+        let me = std::thread::current().id();
+        *self.0.pool.lock().held.entry(me).or_insert(0) += 1;
+        self.0.holder = me;
+        self.0.parked = false;
+        self.0
+    }
+}
+
+fn put_down(state: &mut State, holder: ThreadId) {
+    if let Some(n) = state.held.get_mut(&holder) {
+        *n -= 1;
+        if *n == 0 {
+            state.held.remove(&holder);
+        }
+    }
+}
+
+impl<'a> Conn<'a> {
+    /// Keep the place and let go of the connection, to ask somebody outside
+    /// before using it. Give back every lock and transaction first.
+    pub fn park(mut self) -> Parked<'a> {
+        put_down(&mut self.pool.lock(), self.holder);
+        self.parked = true;
+        Parked(self)
+    }
 }
 
 impl Conn<'_> {
@@ -112,11 +146,8 @@ impl Drop for Conn<'_> {
             let mut to_close = None;
             {
                 let mut state = self.pool.lock();
-                if let Some(n) = state.held.get_mut(&self.holder) {
-                    *n -= 1;
-                    if *n == 0 {
-                        state.held.remove(&self.holder);
-                    }
+                if !self.parked {
+                    put_down(&mut state, self.holder);
                 }
                 if self.discard || client.is_closed() || state.closed || state.open > self.pool.max
                 {
@@ -274,6 +305,7 @@ impl Pool {
                 holder: me,
                 client: Some(client),
                 discard: false,
+                parked: false,
             }
         };
         let mut state = self.lock();

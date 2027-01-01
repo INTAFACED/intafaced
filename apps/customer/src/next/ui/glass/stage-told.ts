@@ -3,7 +3,8 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { ownSpreads, ownTwaps, spreadsIn, spreadWords, TWAP_ORDERS, twapsIn, twapWords } from '../../base/spread.ts';
+import { scheduleWords } from '../../base/spread.ts';
+import { scheduledOrders } from '../../base/spread-orders.ts';
 import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
@@ -299,14 +300,6 @@ const leverageTitle = (v: Dec, held: Dec): string => {
 const LISTED = 7 * DAY;
 /** Under every answer that adds up what was booked. */
 export const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
-/**
- * The same where a coin still held was bought in that time. Its fee was booked then, and what the coin did counts from its price with that fee. The
- * laptop shows one line of this and cuts the rest, so each stays under a hundred signs.
- */
-const bookedWith = (a: Asset, both: boolean): string =>
-  both
-    ? `What you closed and sold, with funding and fees. The fee of buying your ${a.symbol} is in both figures.`
-    : `What you closed and sold, with funding and fees, also the fee of buying the ${a.symbol} you still hold.`;
 /** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
 const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
 /** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */
@@ -517,23 +510,22 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     own = x.day === null ? [] : [gain(`${yours(x, a)}, in 24 hours`, x.day)];
   if (s === 'unknown')
     return say(`I can’t tell you that time for ${nameOf(a)}`, own, coin(a), 'Ask for today, this week, last week, a month or all of it.');
-  /** In the cents of the lines, which come to the sum above them. */
-  const its = (of: Booked) => {
-      const all = of.flatMap((d) => (d.markets ?? []).filter((m) => a.markets.includes(m.market)).map((m) => ({ at: d.at, ...m }))),
-        cents = centsOf(all.map((m) => m.booked));
-      return all.map(({ at, bought }, i) => ({ at, bought, booked: cents[i]! }));
+  const inIts = (of: Booked) =>
+      of.flatMap((d) => (d.markets ?? []).filter((m) => a.markets.includes(m.market)).map((m) => ({ at: d.at, ...m }))),
+    /** What ended, in the cents of the lines, which come to the sum above them. The fee of buying what is still held is in that coin's own figure. */
+    its = (of: Booked) => {
+      const all = inIts(of).flatMap(({ at, made }) => (made === undefined ? [] : [{ at, made }])),
+        cents = centsOf(all.map((m) => m.made));
+      return all.map(({ at }, i) => ({ at, made: cents[i]! }));
     },
-    /** A fee of buying the coins that are held since then was booked in these days. */
-    feeSince = (of: ReturnType<typeof its>, from: Time): boolean => of.some((y) => y.bought !== undefined && y.bought >= from),
-    /** The same of the coins that are there now, whenever they were bought. */
-    feeOfHeld = (of: ReturnType<typeof its>): boolean => x.all.some((h) => h.bought && feeSince(of, h.bought.at)),
-    /** The change of a day counts what was bought in it from what was paid. */
-    feeInDay = (of: ReturnType<typeof its>): boolean => own.length > 0 && feeSince(of, Date.now() - DAY),
     dark = (of: Booked): Asked | null =>
       blindIn(of).includes(a.symbol)
         ? say(
             `What you made on the ${a.symbol} you sold isn’t known`,
-            [says('Why', 'some of it wasn’t bought here'), gain('Fees and what else was booked', tot(its(of).map((y) => y.booked)))],
+            [
+              says('Why', 'some of it wasn’t bought here'),
+              gain('Fees and what else was booked', nearest(tot(inIts(of).map((y) => y.booked)))),
+            ],
             coin(a),
           )
         : null,
@@ -546,19 +538,20 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     const of = its(gone.all),
       unsure = of.length ? null : notPast(plug);
     if (unsure) return unsure;
-    const both = s.back === 'day' && feeInDay(of);
     return say(
       of.length
-        ? `Your ${a.symbol} trades ${made(tot(of.map((y) => y.booked)))} ${s.words}, costs inside`
-        : `Nothing was booked on ${a.symbol} ${s.words}`,
+        ? `Your ${a.symbol} trades ${made(tot(of.map((y) => y.made)))} ${s.words}, costs inside`
+        : inIts(gone.all).length
+          ? `You bought ${a.symbol} ${s.words} and sold none`
+          : `Nothing was booked on ${a.symbol} ${s.words}`,
       [
-        ...(of.length > 1 ? of.slice(-4).reverse() : []).map((y) => gain(dayName(y.at), y.booked)),
-        ...(of.length > 4 ? [gain('The days before', tot(of.slice(0, -4).map((y) => y.booked)))] : []),
+        ...(of.length > 1 ? of.slice(-4).reverse() : []).map((y) => gain(dayName(y.at), y.made)),
+        ...(of.length > 4 ? [gain('The days before', tot(of.slice(0, -4).map((y) => y.made)))] : []),
         ...(s.to > Date.now() ? held.map((p) => gain(`Your ${p.side}, still open`, madeInCents(p))) : []),
         ...(s.back === 'day' ? own : []),
       ],
       coin(a),
-      both || feeOfHeld(of) ? bookedWith(a, both) : BOOKED,
+      BOOKED,
     );
   }
   if (/\bcosts?\b/.test(t) && held.length && held.every((p) => p.paid)) {
@@ -581,17 +574,20 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const unknown = dark(gone.all);
   if (unknown) return unknown;
   const of = its(gone.all),
-    booked = tot(of.map((y) => y.booked)),
+    booked = tot(of.map((y) => y.made)),
+    onlyBought = !of.length && inIts(gone.all).length > 0,
     bought = x.all.flatMap((h) => (h.bought ? [gain(`${yours(x, a, h.amount)}, since ${day(h.bought.at)}`, boughtGain(h)!)] : []));
   if (!of.length && !held.length)
     return (
       notPast(plug) ??
       say(
-        x.unread.length
-          ? `No ${a.symbol} trade of yours is booked. Your balance of it is unknown right now`
-          : x.own
-            ? `You own ${many(x.amount, 5)} ${a.symbol}, and no trade of it is booked`
-            : `No ${a.symbol} trade of yours is booked${x.inOwn ? '' : ', and you own none'}`,
+        onlyBought
+          ? `You bought ${a.symbol} and have sold none`
+          : x.unread.length
+            ? `No ${a.symbol} trade of yours is booked. Your balance of it is unknown right now`
+            : x.own
+              ? `You own ${many(x.amount, 5)} ${a.symbol}, and no trade of it is booked`
+              : `No ${a.symbol} trade of yours is booked${x.inOwn ? '' : ', and you own none'}`,
         bought.length ? bought : own,
         coin(a),
         notAll(x.unread) ?? x.inOwn ?? undefined,
@@ -605,9 +601,7 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...(bought.length ? bought : own),
     ],
     coin(a),
-    (bought.length ? feeOfHeld(of) : feeInDay(of))
-      ? 'Fees and funding inside. Coins you own stand apart, but the fee of buying them is in both.'
-      : 'Fees and funding inside. Coins you own are counted by themselves.',
+    'Fees and funding inside. Coins you own are counted by themselves.',
   );
 }
 const sided = (x: { side: string }): string => (x.side === 'long' ? 'long' : 'short');
@@ -778,7 +772,8 @@ function lists(plug: Plug, t: string): Asked | null {
     if (gone.no) return gone.no;
     const bad = /\b(cost|costs|lost|lose)\b/.test(t),
       by = new Map<string, Dec>();
-    for (const y of gone.all.flatMap((d) => d.markets ?? [])) by.set(b(y.market), add(by.get(b(y.market)) ?? '0', y.booked));
+    for (const { market, made } of gone.all.flatMap((d) => d.markets ?? []))
+      if (made !== undefined) by.set(b(market), add(by.get(b(market)) ?? '0', made));
     const all = [...by]
         .filter(([, v]) => cmp(v, '0') * (bad ? -1 : 1) > 0)
         .sort((x, y) => cmp(x[1], y[1]) * (bad ? 1 : -1))
@@ -849,19 +844,19 @@ function lists(plug: Plug, t: string): Asked | null {
     );
   }
   if (/\borders?\b/.test(t) && !/\b(refus\w*|fail\w*|reject\w*|cancel\w*|why|not)\b/.test(t)) {
-    const { orders, timed, local, doubt, lines, missing } = ordersIn(plug);
-    if (missing && !timed.length && !local.length) return missing;
-    const count = orders.length + timed.length + local.length;
+    const { orders, scheduled, sizes, doubt, lines, missing } = ordersIn(plug);
+    if (missing && !scheduled) return missing;
+    const count = orders.length + scheduled;
     const title =
-      timed.length || local.length || doubt
+      scheduled || doubt
         ? count
           ? `${some(count, 'order')} open`
           : 'Your open orders aren’t all known now'
         : count
           ? `${some(count, 'order')} ${count === 1 ? 'waits' : 'wait'} for a price`
           : 'No order waits';
-    const room = roomFor(MOST, [orders.length, timed.length, local.length]);
-    return say(title, lines(room[0]!, room[1]!, room[2]!), ['Upcoming', { k: 'next' }], doubt);
+    const room = roomFor(MOST, [orders.length, ...sizes]);
+    return say(title, lines(room[0]!, room.slice(1)), ['Upcoming', { k: 'next' }], doubt);
   }
   if (/\balerts?\b/.test(t)) {
     const no = notRead('alerts', plug.daily?.alerts) ?? (plug.daily?.alerts && notSure('alerts', plug.daily.alerts));
@@ -1201,47 +1196,39 @@ function noOpen(
   };
 }
 /**
- * Orders, TWAPs and spreads answer separately. Keep a place for each, even if one fills the answer on its own.
+ * Each order list answers separately. Keep a place for each, even if one fills the answer on its own.
  * An old reading can't establish today's count.
  */
 function ordersIn(plug: Plug) {
   const missing = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
   const orders = missing ? [] : [...someRead(plug.orders.read())].filter((o) => o.role !== 'stop' && o.role !== 'target');
-  const { current: timed, doubt: checking } = twapsIn(ownTwaps(plug)?.read());
-  const { current: local, doubt: unchecked } = spreadsIn(ownSpreads(plug)?.read());
+  const { groups, count, sizes, doubts } = scheduledOrders(plug);
   const doubt =
-    [checking, unchecked, missing?.title]
+    [...doubts, missing?.title]
       .filter(Boolean)
       .map((words) => `${words}.`)
       .join(' ') || undefined;
   const by = marketsBy(plug);
-  const lines = (ordinary: number, schedules: number, spreads: number) => [
+  const lines = (ordinary: number, room: readonly number[]) => [
     ...upTo(
       ordinary,
       orders,
       (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.trigger ?? o.price)}`),
       (more) => says(`${more} orders`, 'wait'),
     ),
-    ...upTo(
-      schedules,
-      timed,
-      (o) => {
-        const { title, progress } = twapWords(o, baseOf(plug, o.market));
-        return says(title, progress);
-      },
-      (more) => says(`${more} ${TWAP_ORDERS}`, ''),
-    ),
-    ...upTo(
-      spreads,
-      local,
-      (row) => {
-        const { title, progress } = spreadWords(row, baseOf(plug, row.symbol));
-        return says(title, progress);
-      },
-      (more) => says(`${more} spread orders`, ''),
+    ...groups.flatMap(({ current, label }, i) =>
+      upTo(
+        room[i]!,
+        current,
+        (o) => {
+          const { title, progress } = scheduleWords(o, baseOf(plug, o.market));
+          return says(title, progress);
+        },
+        (more) => says(`${more} ${label}`, ''),
+      ),
     ),
   ];
-  return { orders, timed, local, lines, doubt, missing };
+  return { orders, scheduled: count, sizes, lines, doubt, missing };
 }
 /** Whether they ask for everything that is open, and not for the trades, the orders or the alerts alone. */
 export const asksOpen = (t: string): boolean =>
@@ -1252,14 +1239,14 @@ export const asksOpen = (t: string): boolean =>
 /** "What do I have open": every trade, order, idea and payment of theirs that isn't over, wherever it lies. */
 function whatOpen(plug: Plug, t: string): Asked | null {
   if (!asksOpen(t)) return null;
-  const { orders, timed, local, lines, doubt, missing } = ordersIn(plug);
+  const { orders, scheduled, sizes, lines, doubt, missing } = ordersIn(plug);
   const no = noTrades(plug) ?? notNow(plug, plug.positions);
-  if (no && !local.length && !timed.length) return no;
-  if (missing && !timed.length && !local.length) return notNow(plug, plug.orders) ?? missing;
+  if (no && !scheduled) return no;
+  if (missing && !scheduled) return notNow(plug, plug.orders) ?? missing;
   const trades = no ? [] : [...someRead(plug.positions.read())].sort((x, y) => cmp(y.value, x.value)),
     also = alsoIn(plug),
     { ideas, orders: wallet, pays } = also,
-    orderCount = orders.length + timed.length + local.length + wallet.length,
+    orderCount = orders.length + scheduled + wallet.length,
     count = [
       trades.length && some(trades.length, 'trade'),
       ideas.length && countOf(ideas.map(({ run }) => run)),
@@ -1267,7 +1254,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
       pays.length && some(pays.length, 'repeated payment'),
     ].filter((one): one is string => !!one),
     dark = [...doubtsOf(also), ...(doubt ? [doubt] : []), ...(no ? [`${no.title}.`] : [])],
-    room = roomFor(MOST, [trades.length, ideas.length, orders.length, wallet.length, pays.length, timed.length, local.length]);
+    room = roomFor(MOST, [trades.length, ideas.length, orders.length, wallet.length, pays.length, ...sizes]);
   return say(
     count.length
       ? `You have ${count.length > 1 ? `${count.slice(0, -1).join(', ')} and ${count.at(-1)!}` : count[0]!} open`
@@ -1291,7 +1278,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
             rest.every(({ run }) => tradesItself(run)) ? 'trade by themselves' : 'not all of them trade',
           ),
       ),
-      ...lines(room[2]!, room[5]!, room[6]!),
+      ...lines(room[2]!, room.slice(5)),
       ...upTo(
         room[3]!,
         wallet,

@@ -236,7 +236,6 @@ export default {
   'Stop loss set': 'Stop loss puesto',
   'Stop loss, a price': 'Stop loss, un precio',
   'Stop losses not known': 'Stop loss desconocidos',
-  'Stop what trades by itself': 'Detener lo que opera solo',
   'Stop what trades by itself{a}': 'Detener lo que opera solo{a}',
   'Stop, a price': 'Stop, un precio',
   Strategy: 'Estrategia',
@@ -306,8 +305,6 @@ export default {
   'You got, after the fee': 'Recibiste, después de la comisión',
   'You paid': 'Pagaste',
   'You pay at most': 'Pagas como máximo',
-  'Your account is frozen, so no new order can be sent. You can open it again in your account.':
-    'Tu cuenta está congelada, así que no se puede enviar ninguna orden nueva. Puedes abrirla otra vez en tu cuenta.',
   'Your account is frozen, so nothing goes out.': 'Tu cuenta está congelada, así que nada sale.',
   'Your alerts': 'Tus alertas',
   'Your first target until now': 'Tu primer objetivo hasta ahora',
@@ -446,10 +443,10 @@ export default {
   'RSI {n} ({frame}) above {level}.': 'RSI {n} ({frame}) por encima de {level}.',
   '{coin} alert, No price feed': 'Alerta de {coin}, sin datos de precio',
   '{coin}: your order is ready. {words}': '{coin}: tu orden está lista. {words}',
-  'Est. loss if stopped out · {cash}. With this trade open, {missing} is missing for Rent, due in {n} days.':
-    'Pérdida est. si salta el stop · {cash}. Con esta operación abierta, faltan {missing} para Alquiler, que vence en {n} días.',
-  'Est. loss if stopped out · {cash}. With this trade open, {missing} is missing for {name}, due in {n} days.':
-    'Pérdida est. si salta el stop · {cash}. Con esta operación abierta, faltan {missing} para {name}, que vence en {n} días.',
+  'Est. loss if stopped out · {cash}. With this trade open, {missing} is missing for Rent, due in {n} days, even with all that can leave trading.':
+    'Pérdida est. si salta el stop · {cash}. Con esta operación abierta, faltan {missing} para Alquiler, que vence en {n} días, incluso con todo lo que puede salir de trading.',
+  'Est. loss if stopped out · {cash}. With this trade open, {missing} is missing for {name}, due in {n} days, even with all that can leave trading.':
+    'Pérdida est. si salta el stop · {cash}. Con esta operación abierta, faltan {missing} para {name}, que vence en {n} días, incluso con todo lo que puede salir de trading.',
   '{coin}: No answer came, so it may be saved. Look at the list before you try again.':
     '{coin}: No llegó respuesta, así que puede que esté guardada. Mira la lista antes de intentarlo otra vez.',
   '{coin}: That wasn’t saved, so nothing changed. Try again.': '{coin}: No se guardó, así que no cambió nada. Inténtalo de nuevo.',
@@ -566,7 +563,7 @@ export default {
   'Take profit {n}, how much it closes': 'Take profit {n}, cuánto cierra',
   'The target at {price}': 'El objetivo en {price}',
   'This {cash} is from your safe money. Still move it to trading?':
-    'Estos {cash} son de tu dinero apartado. ¿Moverlos igualmente a trading?',
+    'Estos {cash} son de tu dinero a salvo. ¿Moverlos igualmente a trading?',
   'Trades by itself. Holds {size} {coin} bought': 'Opera solo. Tiene {size} {coin} comprados',
   'Trades by itself. Holds {size} {coin} sold': 'Opera solo. Tiene {size} {coin} vendidos',
   'Waits until {coin} rises to {price}, then asks you.': 'Espera a que {coin} suba a {price} y entonces te pregunta.',
@@ -581,9 +578,9 @@ export default {
   '{coin} sell at {price}, stop at {stop} {a}': 'Venta de {coin} a {price}, stop en {stop} {a}',
   'You and {name}': 'Tú y {name}',
   'You made {cash}. A third of it can stay safe.': 'Ganaste {cash}. Un tercio puede quedarse apartado.',
-  'Your {cash} safe money is still in trading. Move it out?': 'Tus {cash} de dinero apartado siguen en trading. ¿Sacarlos?',
-  'Your safe money is {cash} short.': 'A tu dinero apartado le faltan {cash}.',
-  'Your safe money is {cash} short, with {way} already on its way.': 'A tu dinero apartado le faltan {cash}, con {way} ya en camino.',
+  'Your {cash} safe money is still in trading. Move it out?': 'Tus {cash} de dinero a salvo siguen en trading. ¿Sacarlos?',
+  'Your safe money is {cash} short.': 'A tu dinero a salvo le faltan {cash}.',
+  'Your safe money is {cash} short, with {way} already on its way.': 'A tu dinero a salvo le faltan {cash}, con {way} ya en camino.',
   '{n} stop loss stays at the exchange.': '{n} stop loss se queda en el exchange.',
   '{n} stop losses stay at the exchange.': '{n} stop loss se quedan en el exchange.',
   'Your {n} trades, all long, {a}.': 'Tus {n} operaciones, todas long, {a}.',
@@ -674,8 +671,6 @@ export default {
     '{join} están detrás de tu stop en {shown}. Abrirían una posición nueva después de que tu stop cerrara esta.',
   'Margin held for your {many} open {coinOf} order': 'Margen apartado para tus {many} órdenes abiertas de {coinOf}',
   'Your spread{when} can {side} up to {shown} {coinOf}': 'Tu orden repartida{when} puede {side} hasta {shown} {coinOf}',
-  'Your friends bring you back': 'Tus amigos te traen de vuelta',
-  'Your friends shut them out': 'Tus amigos los dejan fuera',
   'First look': 'Primera vista',
   'Colour of the app': 'Color de la app',
   'Show me around': 'Enséñame la app',

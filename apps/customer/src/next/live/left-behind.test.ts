@@ -38,11 +38,15 @@ const GOES = [
   'last-risk',
   // Which lost trades they played again.
   'lived-again',
+  // Up to what a payment may offer a loan: whoever signs in next hasn't allowed any.
+  'loan-to-pay',
   'pay-links',
   'pay-made',
   'pay-waits',
   'main-key',
   'main-key-shown',
+  // Whom the codes pay that they show as a cashier: the address in the link that the shop's owner gave them, which still has it.
+  'till-pays',
   'protected-draft',
   'protected-flights',
   'protected-requests',

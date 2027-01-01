@@ -265,7 +265,7 @@ export interface Guard {
   rests: 'exchange' | 'ours';
 }
 /**
- * A stop whose price came and whose order the exchange still works on: a part of it filled, or nothing yet, and the rest takes whatever the book gives. It
+ * A stop or a target whose price came and whose order the exchange still works on: a part of it filled, or nothing yet, and the rest takes whatever the book gives. It
  * guarantees no price any more, and it is gone here once the rest filled, expired or was cancelled.
  */
 export interface Fired {
@@ -303,6 +303,8 @@ export interface Position {
   target: Exit | null;
   /** Its stop fired and still has a part to go. Then nobody may say "no stop" either: `base/fired.ts` has the words. */
   fired?: Fired;
+  /** The same of its take profit. Then nobody may say "no take profit". Others may still wait, and `target` is the next of them. */
+  targetFired?: Fired;
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. `old`: from an earlier read. Only `known` may say "no stop". */
   guardsRead: 'known' | 'old' | 'unknown';
@@ -587,7 +589,7 @@ export interface Change {
   to: Dec;
   deposits: Dec;
   withdrawals: Dec;
-  /** To and from their own sub-accounts and vaults, which `from` and `to` don't count: neither lost nor sent to somebody. Left out: nothing. */
+  /** To and from their own sub-accounts and vaults, and to their own main key, which `from` and `to` don't count: neither lost nor sent to somebody. Left out: nothing. */
   apart?: Dec;
   trading: Dec;
   coins: Dec;

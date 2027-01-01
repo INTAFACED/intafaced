@@ -62,7 +62,8 @@ const missingWords = (
 ): string => {
   const { names, together } = owedTo(impact, bill),
     own = together ? undefined : f.bills?.find((b) => b.id === bill.id);
-  return `With ${open} open, ${missing ?? 'something'} is missing for ${names}${own ? `, ${dueIn(daysTo(own, f.now))}` : ''}.`;
+  // Elsewhere stands what the bills lack outside trading. This is what they lack although the rest is taken out, and it says so.
+  return `With ${open} open, ${missing ?? 'something'} is missing for ${names}${own ? `, ${dueIn(daysTo(own, f.now))}` : ''}, even with all that can leave trading.`;
 };
 
 /** Null: it opens nothing. A coin that is bought to own never gets here (`useAfford`). */

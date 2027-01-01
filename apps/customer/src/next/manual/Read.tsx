@@ -26,7 +26,8 @@ function Way({ id, to, children, className }: { id: string; to: To; children: Re
     </a>
   );
 }
-function Words({ of: written, to }: { of: string; to: To }): JSX.Element {
+/** A line with its bold names, its lines for Search and its ways on, said in the chosen language. */
+export function Words({ of: written, to }: { of: string; to: To }): JSX.Element {
   const of = lineSaid(written);
   const out: ReactNode[] = [];
   let last = 0;
@@ -36,8 +37,8 @@ function Words({ of: written, to }: { of: string; to: To }): JSX.Element {
     const [, name, line, cap, words, id] = hit;
     out.push(
       name ? (
-        // A short name on a screen stays on one line.
-        <b>{name.length < 24 ? name.replace('\u2060', '').replaceAll(' ', '\u00a0') : name.replace('\u2060', '')}</b>
+        // A short name on a screen stays on one line, except in a narrow column (manual.css).
+        <b className={name.length < 24 ? 'mn-one' : undefined}>{name.replace('\u2060', '')}</b>
       ) : line ? (
         <code>{line}</code>
       ) : cap ? (
@@ -82,7 +83,7 @@ function Drawn({ of, to }: { of: Block; to: To }): JSX.Element {
       <dl>
         {of.ways.map(([where, what]) => (
           <div key={where}>
-            <dt>{where}</dt>
+            <dt>{say(where)}</dt>
             <dd>{say(what)}</dd>
           </div>
         ))}

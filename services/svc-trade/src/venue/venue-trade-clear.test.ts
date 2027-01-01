@@ -10,6 +10,8 @@ import { InMemoryDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { dailyLossRouter } from './daily-loss-router.js';
 import type { VenueProfitLocks } from './profit-lock.js';
 import { profitLockRouter } from './profit-lock-router.js';
+import { spreadRouter } from './spread-router.js';
+import { strategyRunsRouter } from '../quant/live-run/strategy-runs-router.js';
 import type { VenueTradeLimits } from './trade-limit.js';
 import { tradeLimitRouter } from './trade-limit-router.js';
 import type { UserVenueDoor } from './user-venue-door.js';
@@ -91,6 +93,36 @@ describe('a person’s own venue limits admit the trading checks’ clear, as th
       },
     ],
   ];
+  const orders: typeof doors = [
+    [
+      'an order spread over time',
+      '',
+      (ctx) => [
+        () =>
+          spreadRouter(null).createCaller(ctx).start({
+            owner: OWNER,
+            symbol: 'BTC-PERP',
+            side: 'buy',
+            totalQty: '3',
+            minutes: 30,
+            vary: false,
+            slipBps: 50,
+            clientAlgoId: 'spread-1',
+          }),
+      ],
+    ],
+    ['a strategy or a copied trader that goes on', '', (ctx) => [() => strategyRunsRouter(null).createCaller(ctx).renew({ runId: USER })]],
+  ];
+
+  // Catches: an order spread over time, a copied trader or a strategy asking for the raw identity tier, so a newcomer who may trade is refused there.
+  it.each(orders)('%s: nobody who may place an order is refused here for who they are', async (_name, _, calls) => {
+    for (const call of calls(as({ tier: 'none', trd: true, scopes })))
+      await expect(call()).rejects.not.toMatchObject({ code: 'FORBIDDEN' });
+    for (const call of calls(as({ tier: 'none', scopes }))) await expect(call()).rejects.toMatchObject(refused);
+    for (const call of calls(as({ tier: 'none', trd: true, scopes }, 'GB')))
+      await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    for (const call of calls(as({ tier: 'full', scopes: [] }))) await expect(call()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
 
   // Catches: a risk limit asking for the raw identity tier again, so a person who may trade cannot read or set it; the types and the registry accept either guard.
   it.each(doors)('%s: reaches a person cleared for trading alone, and no one else', async (_name, unavailable, calls) => {

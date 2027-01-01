@@ -502,6 +502,8 @@ services:
       SERVICE_NAME: svc-trade
       HTTP_PORT: '4004'
       DATABASE_URL: postgres://svc_trade:${SVC_TRADE_DB_PASSWORD:-svc_trade}@postgres:5432/intafaced${DATABASE_LINE:-}
+      # What an idea trades with: this login can't raise a limit.
+      TRADE_IDEAS_DATABASE_URL: postgres://svc_trade_ideas:${SVC_TRADE_IDEAS_DB_PASSWORD:-svc_trade_ideas}@postgres:5432/intafaced${DATABASE_LINE:-}
       LEDGER_URL: http://svc-ledger:4001
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
@@ -1263,6 +1265,7 @@ services:
       # 4012: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4012'
       IDENTITY_URL: http://svc-identity:4002
+      TRADE_URL: http://svc-trade:4004
       DATABASE_URL: postgres://svc_protocol:${SVC_PROTOCOL_DB_PASSWORD:-svc_protocol}@postgres:5432/intafaced${DATABASE_LINE:-}
       # No :-31337: unset must not echo Anvil as live. env.ts refuses blank.
       PROTOCOL_CHAIN_ID: ${PROTOCOL_CHAIN_ID:-}

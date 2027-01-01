@@ -52,7 +52,9 @@ describe('a sale that a cashier makes for the shop', () => {
     const paid = await until('it to be final', () => one(asked), { good: (s) => s.state === 'paid' });
     expect(paid).toMatchObject({ how: 'wallet', amount: '4.5' });
     expect(await w.balance(maya)).toBe(usd(4.5));
-    expect((await w.ok(maya, call.SALE_READ, { params: { code } })).came.map((c) => c.id)).toEqual([paid.payment]);
+    const { came } = await w.ok(maya, call.SALE_READ, { params: { code } });
+    // The seller's own list has it too, and says that the shop's book is where it belongs.
+    expect(came.map((c) => [c.id, c.till])).toEqual([[paid.payment, true]]);
 
     // Less than a cent of it would be in no day of the till.
     const odd = { params: { id: paid.payment ?? '' }, body: { id: randomUUID(), amount: '1.255', left: '4.5' } };

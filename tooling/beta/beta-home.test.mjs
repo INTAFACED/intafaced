@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { bringBack, bringHome, dollars, homeFile, moveId, planHome, readHome, unitsOf } from './beta-home.mjs';
+import { bringBack, bringHome, dollars, homeFile, moveId, planHome, readHome, unitsOf, untilThere } from './beta-home.mjs';
 import { bringFirst, invitedPaths, planPartner } from './beta-invited.mjs';
 
 const ANN = '11111111-1111-4111-8111-111111111111',
@@ -60,6 +60,37 @@ test('somebody who spends while the tool reads loses nothing, and the next look 
   const go = (free) => bringHome({ file, user: ANN, wallet: WALLET, free, ask: bank.ask, paid: async () => {} });
   assert.equal(await go(unitsOf('1000')), null);
   assert.equal(dollars((await go(bank.free)) && bank.wallet), '10.000000');
+});
+
+// Catches: a move that is gone from the list, and a name used twice, because two of us wrote the file at the same time.
+test('two that write at once keep what the other wrote', async (t) => {
+  const file = homeFile(folder(t)),
+    [ann, ben] = [world('1000'), world('7')];
+  let meanwhile = null;
+  const slow = async (...asked) => {
+    const said = await ann.ask(...asked);
+    await meanwhile?.();
+    return said;
+  };
+  const benGoes = () => bringHome({ file, user: BEN, wallet: OTHER, free: ben.free, ask: ben.ask, paid: async () => {} });
+  const annGoes = () => bringHome({ file, user: ANN, wallet: WALLET, free: ann.free, ask: slow, paid: async () => {} });
+  meanwhile = benGoes;
+  await annGoes();
+  // And both for the same person: one name, one payment.
+  ann.free = unitsOf('5');
+  meanwhile = null;
+  const both = await Promise.all([annGoes(), annGoes()]);
+  assert.deepEqual(
+    both.map((one) => one.id),
+    [moveId(ANN, 2), moveId(ANN, 2)],
+  );
+  const { people } = readHome(file);
+  assert.deepEqual(
+    [people[ANN], people[BEN]].map((one) => one.moves.map((m) => `${m.amount} ${m.sentAt ? 'sent' : 'open'}`)),
+    [['1000.000000 sent', '5.000000 sent'], ['7.000000 sent']],
+  );
+  assert.deepEqual([dollars(ann.wallet), dollars(ben.wallet)], ['1005.000000', '7.000000']);
+  assert.equal(fs.existsSync(`${file}.lock`), false);
 });
 
 // Catches: a payment that the chain doesn't know, taken for done.
@@ -124,6 +155,29 @@ test('the way back brings the same dollars once, never more than the wallet has,
   assert.equal(await bringHome({ file, user: ANN, wallet: WALLET, free: bank.free, ask: bank.ask, paid: async () => {} }), null);
 });
 
+// Catches: "went back" said about dollars that lay at the bank's door, because it had started anew and nobody had asked it about them (the trial on a copy).
+test('whoever went back is done only when the bank has their dollars, and the next call goes on with the rest', async (t) => {
+  const file = homeFile(folder(t)),
+    bank = world('1000');
+  await bringHome({ file, user: ANN, wallet: WALLET, free: bank.free, ask: bank.ask, paid: async () => {} });
+  const chain = { holds: async () => unitsOf('1000'), head: async () => '0x10', back: async () => '0xback' };
+  await bringBack({ file, user: ANN, chain });
+  const asked = [];
+  const there = (ready) => ({
+    file,
+    users: [ANN],
+    pause: 0,
+    tries: 3,
+    ask: async (...call) => void asked.push(call),
+    inBook: () => new Set(ready && asked.length ? ['0xback'] : []),
+  });
+  await assert.rejects(untilThere(there(false)), /1 who went back/);
+  assert.equal(readHome(file).people[ANN].back.thereAt, undefined);
+  await untilThere(there(true));
+  assert.ok(readHome(file).people[ANN].back.thereAt);
+  assert.deepEqual(asked[0], ['/standing', { owner: ANN }]);
+});
+
 // Catches: a new person who gets their first dollars twice, in two places, or in a wallet they connected afterwards.
 test('somebody new gets the first dollars into their own wallet, once, and nothing at the partner', async (t) => {
   const root = folder(t),
@@ -147,7 +201,7 @@ test('somebody new gets the first dollars into their own wallet, once, and nothi
     makeContext: async () => ({}),
   };
   const paid = [];
-  let lost = true;
+  let [lost, asked] = [true, 0];
   const bank = world('12');
   const pass = () =>
     bringFirst({
@@ -159,6 +213,7 @@ test('somebody new gets the first dollars into their own wallet, once, and nothi
       log: () => {},
       chainOf: async () => ({ paid: async () => {} }),
       door: () => bank.ask,
+      forgotten: async () => ((asked += 1), 0),
       first: async (one) => {
         paid.push(one);
         if (lost) throw new Error('no answer');
@@ -173,8 +228,14 @@ test('somebody new gets the first dollars into their own wallet, once, and nothi
   lost = false;
   await pass();
   await pass();
-  assert.deepEqual(paid, Array(2).fill({ user: ANN, wallet: WALLET, amount: '1000' }), 'the same wallet and sum again, and then never');
+  assert.deepEqual(
+    paid,
+    Array(3).fill({ user: ANN, wallet: WALLET, amount: '1000' }),
+    'the same wallet and sum again until it is there, once more for the list, and then never',
+  );
   assert.ok(granted()[ANN].homeAt);
+  assert.equal(asked, 4, 'each round asks the chain for what it may have forgotten');
+  assert.equal(granted()[ANN].homeNamed, true);
   const tokens = new Set([token]);
   assert.deepEqual(
     planPartner({ granted: granted(), tokens, home: true }).map((one) => one.userId),

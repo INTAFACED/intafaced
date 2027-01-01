@@ -158,6 +158,10 @@ export default {
   '{stopCap}, {shareCovered} of it': '{stopCap}, {shareCovered} de ella',
   '{stopCap} for a part': '{stopCap} para una parte',
   '{stopCap} fired': '{stopCap} activado',
+  'Take profit fired': 'Take profit activado',
+  'Take profit fired, {left} left': 'Take profit activado, quedan {left}',
+  'fired, {left} left': 'activado, quedan {left}',
+  'Take profit still filling': 'Take profit todavía en ejecución',
   '{stopCap} not read': '{stopCap} sin leer',
   '{stopCap}, follows by {trailShown}': '{stopCap}, sigue a {trailShown}',
   ', from now': ', desde ahora',
@@ -237,7 +241,7 @@ export default {
   '{cash} margin put in': '{cash} de margen añadido',
   '{words}: turned down': '{words}: rechazado',
   '{words}: no answer yet': '{words}: sin respuesta todavía',
-  '{b} order': 'orden de {b}',
+  '{coin} order': 'orden de {coin}',
   'Sent, and there is no answer yet': 'Enviada, y todavía no hay respuesta',
   'Sent, and what filled is being read': 'Enviada, y se está leyendo lo que se ejecutó',
   'It waits for its price': 'Espera su precio',
@@ -447,12 +451,14 @@ export default {
   'Change: {title}': 'Cambiar: {title}',
   'Take out: {title}': 'Quitar: {title}',
   Undo: 'Deshacer',
-  Trade: 'Operar',
+  Trade: 'Operación',
+  'button: Trade': 'Operar',
   Add: 'Añadir',
   Done: 'Listo',
   'No order was sent.': 'No se envió ninguna orden.',
   'No order is sent.': 'No se envía ninguna orden.',
   'It waits for the last four characters.': 'Espera los últimos cuatro caracteres.',
+  'Those aren’t the last four characters of the address.': 'Esos no son los últimos cuatro caracteres de la dirección.',
   'It waits for {open} ticks above.': 'Espera {open} casillas de arriba.',
   'It waits for the tick above.': 'Espera la casilla de arriba.',
   'Without a {guard} you can lose all of it: {cash}.': 'Sin un {guard} puedes perderlo todo: {cash}.',
@@ -595,6 +601,7 @@ export default {
   Open: 'Abierta',
   'None · Liquidation comes first': 'Ninguno · La liquidación llega antes',
   'first at {priced}': 'primero en {priced}',
+  'next at {priced}': 'siguiente en {priced}',
   'Not certain, {at}': 'No es seguro, {at}',
   'all of it, {at}': 'toda, {at}',
   'the {stopNoun} at {priced}': 'el {stopNoun} en {priced}',
@@ -665,6 +672,7 @@ export default {
   '{action} at {at} or higher.': '{action} a {at} o más.',
   'Current estimate': 'Estimación actual',
   'Limit price': 'Precio límite',
+  'Limit price, post only': 'Precio límite, solo maker',
   'Est. fill': 'Ejec. est.',
   'The account changed. Nothing was sent.': 'La cuenta cambió. No se envió nada.',
   'This needs your account.': 'Esto necesita tu cuenta.',
@@ -1190,6 +1198,8 @@ export default {
     '{said} La corrección lo incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
   '{said} The correction includes them and everything else from before {everywhere} that was found later.':
     '{said} La corrección los incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
+  'Came in includes funds with an unknown date, at their latest price.':
+    'Lo que entró incluye fondos de fecha desconocida, a su último precio.',
   'The correction is for the time before {everywhere} and was found later. Closed months stay as shown.':
     'La corrección es del tiempo anterior a {everywhere} y se encontró después. Los meses cerrados quedan como se mostraron.',
   'From us. Not real money': 'De nosotros. No es dinero real',
@@ -1372,8 +1382,6 @@ export default {
   'You’re browsing. Nothing here is real. Sign in from the app itself.':
     'Solo estás mirando. Nada de esto es real. Inicia sesión desde la app.',
   '{why} Until then, we can’t say whether something needs you.': '{why} Hasta entonces, no podemos decir si algo te necesita.',
-  'You have {a} here{ideasOf}. It came from us and isn’t real money. Prices are real.':
-    'Tienes {a} aquí{ideasOf}. Te los dimos nosotros y no es dinero real. Los precios son reales.',
   'from us, not real money. Prices are real': 'de nosotros, no es dinero real. Los precios son reales',
   'The money for your bills outside trading is unknown right now.':
     'Ahora no se sabe cuánto dinero para tus facturas hay fuera de trading.',
@@ -1774,6 +1782,17 @@ export default {
   'Max {dollars} per market.': 'Máx. {dollars} por mercado.',
   'Max {dollars} per market. Stop loss on every order, {percent} from entry.':
     'Máx. {dollars} por mercado. Stop loss en cada orden, a {percent} de la entrada.',
+  'Sign in to read a trader.': 'Inicia sesión para leer a un trader.',
+  'Traders can’t be read right now. Everything else works. Try again in a minute.':
+    'Ahora no se puede leer a los traders. Todo lo demás funciona. Inténtalo de nuevo en un minuto.',
+  'No response received. Press again. Nothing starts twice.': 'No llegó respuesta. Pulsa otra vez. Nada empieza dos veces.',
+  'Invalid request. Paste the full address and choose the amount and period again.':
+    'Solicitud no válida. Pega la dirección completa y elige otra vez el importe y el periodo.',
+  'INTAFACED’s fee isn’t set yet. Without it the result would look too good. Nothing was read.':
+    'La comisión de INTAFACED aún no está fijada. Sin ella el resultado parecería demasiado bueno. No se leyó nada.',
+  'Hourly limit reached. Try again later.': 'Límite por hora alcanzado. Inténtalo más tarde.',
+  'Their trading history couldn’t be read. Try again in a few minutes.':
+    'No se pudo leer su historial de trading. Inténtalo de nuevo en unos minutos.',
   '{fmtAmount} {name} is not closed yet after the {exit} at {fmtPrice}. We keep trying. Don’t place a second order.':
     '{fmtAmount} {name} aún no se cerró tras el {exit} a {fmtPrice}. Seguimos intentándolo. No envíes una segunda orden.',
   '{fmtAmount} {name} is no longer covered by the {exit} at {fmtPrice}. Check your exit orders.':
@@ -1787,4 +1806,1238 @@ export default {
   'with an email code': 'con un código por correo',
   'Authenticator removed': 'Autenticador eliminado',
   'Passkey removed': 'Llave de acceso eliminada',
+  'Protected balance can’t be read right now': 'Ahora no se puede leer el saldo protegido',
+  '{much} inside, no friends for recovery': '{much} dentro, sin amigos para la recuperación',
+  'Our warnings for it aren’t on yet, not even with the app open.':
+    'Nuestros avisos sobre ella aún no están activados, ni siquiera con la app abierta.',
+  'Friends and your heir are warned only while their app is open.':
+    'Tus amigos y tu heredero reciben avisos solo mientras su app está abierta.',
+  'Warnings reach this device, also with the app closed. {OTHERS_OPEN}':
+    'Los avisos llegan a este dispositivo, también con la app cerrada. {OTHERS_OPEN}',
+  'With the app closed, warnings reach your other device, not this one. {OTHERS_OPEN}':
+    'Con la app cerrada, los avisos llegan a tu otro dispositivo, no a este. {OTHERS_OPEN}',
+  'Notifications are off on this device. Warnings reach you only while the app is open. {OTHERS_OPEN}':
+    'Las notificaciones están desactivadas en este dispositivo. Los avisos te llegan solo con la app abierta. {OTHERS_OPEN}',
+  'This device can’t show warnings with the app closed. They reach you only while it is open. {OTHERS_OPEN}':
+    'Este dispositivo no puede mostrar avisos con la app cerrada. Te llegan solo mientras está abierta. {OTHERS_OPEN}',
+  'Warnings reach you only while the app is open, until you connect the main key here once. {OTHERS_OPEN}':
+    'Los avisos te llegan solo con la app abierta, hasta que conectes aquí una vez la clave principal. {OTHERS_OPEN}',
+  'Warnings reach you while the app is open. Whether they do with the app closed can’t be read right now. {OTHERS_OPEN}':
+    'Los avisos te llegan con la app abierta. Ahora no se puede leer si llegan con la app cerrada. {OTHERS_OPEN}',
+  'We can warn you only while the app is open. With it closed nothing reaches you, so your friend has to call you.':
+    'Solo podemos avisarte mientras la app está abierta. Cerrada no te llega nada, así que tu amigo tiene que llamarte.',
+  'Your account is frozen. Until you unfreeze it, our app withdraws nothing from your protected money and loosens none of its limits.':
+    'Tu cuenta está congelada. Hasta que la descongeles, nuestra app no retira nada de tu dinero protegido ni afloja ninguno de sus límites.',
+  'You can still use “Stop everything”, which also works on the network, and recover with your friends.':
+    'Aún puedes usar «Detener todo», que también funciona en la red, y recuperar la cuenta con tus amigos.',
+  'A freeze only covers our app. On the network, someone with your main key can take your daily limit, and more after the wait unless you stop it. The wallet we made for you sends nothing while frozen. A wallet you connected, or one whose key you exported, still can. “Stop everything” works on the network too.':
+    'Congelar solo afecta a nuestra app. En la red, alguien con tu clave principal puede llevarse tu límite diario, y más después de la espera si no lo detienes. La billetera que creamos para ti no envía nada mientras está congelada. Una billetera que conectaste, o una cuya clave exportaste, sí puede. «Detener todo» también funciona en la red.',
+  'A freeze only covers our app. On the network, someone with your main key can take your daily limit, and more after the wait unless you stop it. The same goes for a passkey wallet, a wallet you connected, or one whose key you exported. “Stop everything” works on the network too.':
+    'Congelar solo afecta a nuestra app. En la red, alguien con tu clave principal puede llevarse tu límite diario, y más después de la espera si no lo detienes. Lo mismo vale para una billetera con llave de acceso, una que conectaste o una cuya clave exportaste. «Detener todo» también funciona en la red.',
+  'A freeze doesn’t lock this wallet: anyone who can use its passkey can still send from it without our app. If someone else might have it, unfreeze your account and send your money to another wallet.':
+    'Congelar no bloquea esta billetera: quien pueda usar su llave de acceso puede enviar desde ella sin nuestra app. Si otra persona pudiera tenerla, descongela tu cuenta y envía tu dinero a otra billetera.',
+  'A freeze doesn’t lock this wallet: anyone who can use its passkey can still send from it without our app. If someone else might have it, send your money to another wallet first.':
+    'Congelar no bloquea esta billetera: quien pueda usar su llave de acceso puede enviar desde ella sin nuestra app. Si otra persona pudiera tenerla, envía antes tu dinero a otra billetera.',
+  'Your wallet can’t send yet. You can set up protected money once it can.':
+    'Tu billetera aún no puede enviar. Podrás configurar el dinero protegido cuando pueda.',
+  'Protected money works only with the wallet we make for you. Wallets you connect aren’t supported yet.':
+    'El dinero protegido solo funciona con la billetera que creamos para ti. Las billeteras que conectas aún no son compatibles.',
+  'An heir can’t request an account yet.': 'Un heredero aún no puede solicitar una cuenta.',
+  'Heirs can’t request an account yet': 'Los herederos aún no pueden solicitar una cuenta',
+  'The wallet open here is on a different network, though both are called {network}. Nothing it sends would arrive, so nothing was sent. Open your INTAFACED wallet instead.':
+    'La billetera abierta aquí está en otra red, aunque las dos se llaman {network}. Nada de lo que envíe llegaría, así que no se envió nada. Abre tu billetera de INTAFACED.',
+  'Your everyday wallet isn’t open here or can’t send yet. You can continue without it. If your main key can’t cover the network fee, the next step says so.':
+    'Tu billetera diaria no está abierta aquí o aún no puede enviar. Puedes continuar sin ella. Si tu clave principal no cubre la comisión de red, el siguiente paso lo dice.',
+  'Open your everyday wallet here first. Protected money needs an open wallet that can send.':
+    'Abre aquí primero tu billetera diaria. El dinero protegido necesita una billetera abierta que pueda enviar.',
+  'A takeover of this account is pending. Don’t deposit until it is settled.':
+    'Hay una toma de esta cuenta pendiente. No deposites hasta que se resuelva.',
+  'Your heir requested this account. Confirm that you are here before you deposit.':
+    'Tu heredero solicitó esta cuenta. Confirma que sigues aquí antes de depositar.',
+  'Ownership of this account is disputed, and nothing can be withdrawn. Don’t deposit until it is settled.':
+    'La propiedad de esta cuenta está en disputa y no se puede retirar nada. No deposites hasta que se resuelva.',
+  'A pending request can withdraw this money. Confirm or stop it before you deposit.':
+    'Una solicitud pendiente puede retirar este dinero. Confírmala o detenla antes de depositar.',
+  'The claim was stopped. No withdrawals until {at}.': 'La reclamación se detuvo. Sin retiros hasta {at}.',
+  'the claim expires on {at}': 'la reclamación vence el {at}',
+  'Withdrawals are blocked. The new key can take over the account from {at}. Otherwise {lapses}.':
+    'Los retiros están bloqueados. La nueva clave puede tomar la cuenta desde {at}. Si no, {lapses}.',
+  'Withdrawals are blocked until the new key takes over the account. It can now. Otherwise {lapses}.':
+    'Los retiros están bloqueados hasta que la nueva clave tome la cuenta. Ya puede hacerlo. Si no, {lapses}.',
+  'Sign in to check your account’s security, signed-in devices and recent activity.':
+    'Inicia sesión para revisar la seguridad de tu cuenta, los dispositivos conectados y la actividad reciente.',
+  '{name} wants to sign in': '{name} quiere iniciar sesión',
+  'Reject and sign it out': 'Rechazar y cerrar su sesión',
+  '{stops} blocks the rest': '{stops} bloquea el resto',
+  '{stops} blocks it': '{stops} lo bloquea',
+  'The emailed code is enough': 'Basta con el código del correo',
+  'If someone else has': 'Si otra persona tiene',
+  '{a} Yes {b} No {c} Blocked here': '{a} Sí {b} No {c} Bloqueado aquí',
+  'Removed from your account.': 'Eliminado de tu cuenta.',
+  '{a} since {day}. Every sign-in asks for its 6 digits. {recoveryCodesLeft} recovery codes left, in case you lose your phone.':
+    '{a} desde el {day}. Cada inicio de sesión pide sus 6 dígitos. Quedan {recoveryCodesLeft} códigos de recuperación, por si pierdes tu teléfono.',
+  '{a} since {day}. Every sign-in asks for its 6 digits. 0 recovery codes left, in case you lose your phone.':
+    '{a} desde el {day}. Cada inicio de sesión pide sus 6 dígitos. Quedan 0 códigos de recuperación, por si pierdes tu teléfono.',
+  '{a} since {day}. Every sign-in requires a passkey.': '{a} desde el {day}. Cada inicio de sesión exige una llave de acceso.',
+  '{a} since {day}. It signs you in but isn’t required: your email or password still opens the account without it.':
+    '{a} desde el {day}. Inicia tu sesión, pero no es obligatoria: tu correo o tu contraseña siguen abriendo la cuenta sin ella.',
+  '{a}. Every sign-in asks for its 6 digits. {recoveryCodesLeft} recovery codes left, in case you lose your phone.':
+    '{a}. Cada inicio de sesión pide sus 6 dígitos. Quedan {recoveryCodesLeft} códigos de recuperación, por si pierdes tu teléfono.',
+  '{a}. Every sign-in asks for its 6 digits. 0 recovery codes left, in case you lose your phone.':
+    '{a}. Cada inicio de sesión pide sus 6 dígitos. Quedan 0 códigos de recuperación, por si pierdes tu teléfono.',
+  '{a}. Every sign-in requires a passkey.': '{a}. Cada inicio de sesión exige una llave de acceso.',
+  '{a}. It signs you in but isn’t required: your email or password still opens the account without it.':
+    '{a}. Inicia tu sesión, pero no es obligatoria: tu correo o tu contraseña siguen abriendo la cuenta sin ella.',
+  'Move to another phone': 'Pasar a otro teléfono',
+  'still authorized, but this browser lost its key': 'sigue autorizado, pero este navegador perdió su clave',
+  'not ours. You authorized it to trade at the exchange': 'no es nuestro. Lo autorizaste a operar en el exchange',
+  'signed out, so we accept no orders from it. Still authorized at the exchange':
+    'sesión cerrada, no aceptamos órdenes suyas. Sigue autorizado en el exchange',
+  'no orders accepted': 'no se aceptan órdenes',
+  'These can trade without asking you each time. None can withdraw. End any you don’t recognize.':
+    'Estos pueden operar sin preguntarte cada vez. Ninguno puede retirar. Termina los que no reconozcas.',
+  'Your wallet must approve this device before its first order.': 'Tu billetera debe aprobar este dispositivo antes de su primera orden.',
+  'Signs out every device and blocks new activity until you unfreeze':
+    'Cierra la sesión en todos los dispositivos y bloquea toda actividad nueva hasta que descongeles',
+  'Signs them out and checks your account with you step by step': 'Cierra su sesión y revisa tu cuenta contigo paso a paso',
+  'View only. Your own account doesn’t change': 'Solo ver. Tu propia cuenta no cambia',
+  'read by our team': 'lo lee nuestro equipo',
+  'five short pages': 'cinco páginas cortas',
+  'closes on {day}': 'se cierra el {day}',
+  '{much} a day, {much2} left in total, until {dayOf}. Only to {join}.':
+    '{much} al día, quedan {much2} en total, hasta el {dayOf}. Solo a {join}.',
+  '{much} a day, {much2} left in total, until {dayOf}. To any address.':
+    '{much} al día, quedan {much2} en total, hasta el {dayOf}. A cualquier dirección.',
+  'A person or an app can withdraw up to the limit you set, without asking. All allowances and your everyday wallet together withdraw at most {sum} a day.':
+    'Una persona o una app puede retirar hasta el límite que fijas, sin preguntar. Todas las asignaciones y tu billetera diaria juntas retiran como máximo {sum} al día.',
+  'Your main key sets and ends allowances. “Stop everything” below ends all of them, also from your everyday wallet.':
+    'Tu clave principal fija y termina las asignaciones. «Detener todo», abajo, las termina todas, también desde tu billetera diaria.',
+  'No supported dollar coin on this network, so no allowance in dollars.':
+    'No hay moneda en dólares compatible en esta red, así que no hay asignación en dólares.',
+  'Add allowance': 'Añadir asignación',
+  'Daily limit, in {asset}': 'Límite diario, en {asset}',
+  '{asset} in total, otherwise {many}': '{asset} en total, si no {many}',
+  '{asset} in total, optional': '{asset} en total, opcional',
+  'Total limit, in {asset}': 'Límite total, en {asset}',
+  'optional. A shop or any address. Blank: anyone': 'opcional. Una tienda o cualquier dirección. Vacío: cualquiera',
+  'Allowed payees': 'Destinatarios permitidos',
+  'This replaces their current allowance.': 'Esto sustituye su asignación actual.',
+  'Hold to set allowance': 'Mantén pulsado para fijar la asignación',
+  'No further approval needed. Your daily limit of {sum} also applies.':
+    'No hace falta otra aprobación. También se aplica tu límite diario de {sum}.',
+  'Withdrawals from this account are blocked right now. Ask the person who gave you the allowance.':
+    'Los retiros de esta cuenta están bloqueados ahora. Pregunta a quien te dio la asignación.',
+  'Left in total': 'Queda en total',
+  'Key lost: {need} of {friends} must sign. Key stolen: {overrule} of {friends2}, so one can be unavailable.':
+    'Clave perdida: deben firmar {need} de {friends}. Clave robada: {overrule} de {friends2}, así que uno puede no estar disponible.',
+  'Key lost: {need} of {friends} must sign. Key stolen: {overrule} of {friends2}, so {away} can be unavailable.':
+    'Clave perdida: deben firmar {need} de {friends}. Clave robada: {overrule} de {friends2}, así que {away} pueden no estar disponibles.',
+  'Key lost: {need} of {friends} must sign. Key stolen: all {friends2}.':
+    'Clave perdida: deben firmar {need} de {friends}. Clave robada: los {friends2}.',
+  'With a fourth, one can be unavailable if your key is stolen.': 'Con un cuarto, uno puede no estar disponible si te roban la clave.',
+  'Nobody can recover it': 'Nadie puede recuperarla',
+  'lost for good': 'perdida para siempre',
+  'Nobody can stop the thief': 'Nadie puede detener al ladrón',
+  'Your friends are deceived': 'Engañan a tus amigos',
+  '{a} at risk {b} blocked {c} yours again': '{a} en riesgo {b} bloqueado {c} vuelve a ser tuya',
+  '{name}. {who}. It is lost for good.': '{name}. {who}. Perdida para siempre.',
+  '{name}. {who}. Withdrawals are blocked for {end}, then it is yours again.':
+    '{name}. {who}. Los retiros quedan bloqueados durante {end}, después vuelve a ser tuya.',
+  '{name}. {who}. It ends immediately.': '{name}. {who}. Termina de inmediato.',
+  '{name}. {who}. After {long} without them, everything can be withdrawn. It is theirs.':
+    '{name}. {who}. Después de {long} sin ellos se puede retirar todo. Es de ellos.',
+  '{name}. {who}. After {long} without them, everything can be withdrawn. It is lost for good.':
+    '{name}. {who}. Después de {long} sin ellos se puede retirar todo. Perdida para siempre.',
+  '{name}. {who}. After {long} without them, everything can be withdrawn. Withdrawals are blocked for {end}, then it is yours again.':
+    '{name}. {who}. Después de {long} sin ellos se puede retirar todo. Los retiros quedan bloqueados durante {end}, después vuelve a ser tuya.',
+  '{name}. {who}. After {long} without them, everything can be withdrawn. It ends immediately.':
+    '{name}. {who}. Después de {long} sin ellos se puede retirar todo. Termina de inmediato.',
+  'all after {long}': 'todo tras {long}',
+  'This link is incomplete. Ask your friend to send it again.': 'Este enlace está incompleto. Pídele a tu amigo que lo envíe de nuevo.',
+  'Loading request…': 'Cargando la solicitud…',
+  'Enough friends signed, and the claim was submitted. From {at} the new key can take the account.':
+    'Firmaron suficientes amigos y se envió la reclamación. Desde {at} la nueva clave puede tomar la cuenta.',
+  'Enough friends signed, and the claim was submitted.': 'Firmaron suficientes amigos y se envió la reclamación.',
+  'That key now has the account. There is no claim against it.': 'Esa clave ya tiene la cuenta. No hay ninguna reclamación en contra.',
+  'Nothing left to do.': 'No queda nada por hacer.',
+  'Someone claimed your friend’s account. Your friend still has the main key and asks you to sign against the claim.':
+    'Alguien reclamó la cuenta de tu amigo. Tu amigo aún tiene la clave principal y te pide que firmes contra la reclamación.',
+  'Your friend says someone else has their main key. Your signature moves the account to their new key. The old key can’t stop it.':
+    'Tu amigo dice que otra persona tiene su clave principal. Tu firma pasa la cuenta a su nueva clave. La anterior no puede detenerlo.',
+  'Your friend says they lost their main key. Your signature moves the account to their new one.':
+    'Tu amigo dice que perdió su clave principal. Tu firma pasa la cuenta a la nueva.',
+  'Call your friend on a number you already had. Read these letters to each other. Don’t rely on a message: it could come from the person who wants the account.':
+    'Llama a tu amigo a un número que ya tenías. Leeos estas letras. No te fíes de un mensaje: podría venir de quien quiere la cuenta.',
+  'This request expired. Your friend can ask again.': 'Esta solicitud caducó. Tu amigo puede pedirlo otra vez.',
+  'This request is already settled.': 'Esta solicitud ya está resuelta.',
+  'Open the wallet your friend named. It only signs. Nothing is withdrawn from it.':
+    'Abre la billetera que nombró tu amigo. Solo firma. No se retira nada de ella.',
+  'The wallet open here isn’t the one your friend named. Open that one, or tell your friend.':
+    'La billetera abierta aquí no es la que nombró tu amigo. Abre esa, o díselo.',
+  'Hold to sign': 'Mantén pulsado para firmar',
+  'I called, and the letters match': 'Llamé, y las letras coinciden',
+  'This link is incomplete. Copy it again on your new phone.': 'Este enlace está incompleto. Cópialo de nuevo en tu teléfono nuevo.',
+  'The account’s main key isn’t on this device, or this browser no longer knows it. If you just handed it over, this phone no longer controls the account. If not, open the link on the phone that holds the main key.':
+    'La clave principal de la cuenta no está en este dispositivo, o este navegador ya no la conoce. Si acabas de entregarla, este teléfono ya no controla la cuenta. Si no, abre el enlace en el teléfono que tiene la clave principal.',
+  'Open “Protected money” on your new phone and take it over there. Until then this phone still controls the account.':
+    'Abre «Dinero protegido» en tu teléfono nuevo y tómala allí. Hasta entonces este teléfono controla la cuenta.',
+  'Requested. Confirm it here after the waiting period. Then the new phone takes over.':
+    'Solicitado. Confírmalo aquí después de la espera. Entonces la toma el teléfono nuevo.',
+  'The account moves to main key {short}. Your new phone must show the same one. You confirm it in {long}. Until then you can stop it.':
+    'La cuenta pasa a la clave principal {short}. Tu teléfono nuevo debe mostrar la misma. Lo confirmas en {long}. Hasta entonces puedes detenerlo.',
+  'Continue only if you created that key yourself on your own new phone. If someone sent you this link, they would get everything in the account.':
+    'Continúa solo si creaste esa clave tú en tu propio teléfono nuevo. Si alguien te envió este enlace, recibiría todo lo que hay en la cuenta.',
+  'This is my new phone': 'Este es mi teléfono nuevo',
+  'You can withdraw it without asking each time. They can end it at any time.':
+    'Puedes retirarla sin preguntar cada vez. Pueden terminarla en cualquier momento.',
+  'You have no role in this account now': 'Ya no tienes ningún papel en esta cuenta',
+  'Any allowance or role as friend or heir has ended. You still get our warnings about it. If the account is yours, open “Protected money” on the device with its main key. If you don’t know whose it is, send nothing there and remove it from your list.':
+    'Cualquier asignación o papel como amigo o heredero terminó. Aún recibes nuestros avisos sobre ella. Si la cuenta es tuya, abre «Dinero protegido» en el dispositivo con su clave principal. Si no sabes de quién es, no envíes nada ahí y quítala de tu lista.',
+  'From {at} it can take over the account. Withdrawals are blocked until then. If {name} didn’t ask for this, they must stop it before then.':
+    'Desde {at} puede tomar la cuenta. Hasta entonces los retiros están bloqueados. Si {name} no lo pidió, tiene que detenerlo antes.',
+  'You claimed the account': 'Reclamaste la cuenta',
+  '{name} can end the claim with one press.': '{name} puede terminar la reclamación pulsando una vez.',
+  'The heir of {name} claimed the account': 'El heredero de {name} reclamó la cuenta',
+  'They can take it from {at}. If {name} is alive, call them. One press by {name2} ends the claim.':
+    'Puede tomarla desde {at}. Si {name} vive, llámale. {name2} puede terminar la reclamación pulsando una vez.',
+  'Their main key requested a change. Ask them about it. If they didn’t request it, someone else has their key.':
+    'Su clave principal solicitó un cambio. Pregúntale. Si no lo pidió, otra persona tiene su clave.',
+  'Nothing pending': 'Nada pendiente',
+  'If they lose their main key, they call you and you sign for the new one.':
+    'Si pierde su clave principal, te llama y firmas por la nueva.',
+  'You can claim their account when they are gone. If they only lose their key, their friends recover the account and you have nothing to do.':
+    'Puedes reclamar su cuenta cuando ya no esté. Si solo pierde su clave, sus amigos recuperan la cuenta y tú no tienes nada que hacer.',
+  'Network data can’t be read right now.': 'Ahora no se pueden leer los datos de la red.',
+  'This is your own account. Send the link to your friends. They open it on their devices, with their wallets.':
+    'Esta es tu propia cuenta. Envía el enlace a tus amigos. Lo abren en sus dispositivos, con sus billeteras.',
+  'Nobody has named you yet. A friend who names you sends you a link, which opens here.':
+    'Nadie te ha nombrado aún. Un amigo que te nombre te envía un enlace, que se abre aquí.',
+  'Someone named you for their protected money: as a friend who helps recover the account if they lose their main key, as their heir, or with an allowance. It is free and gives nobody access to your wallet.':
+    'Alguien te nombró para su dinero protegido: como amigo que ayuda a recuperar la cuenta si pierde su clave principal, como heredero o con una asignación. Es gratis y no da a nadie acceso a tu billetera.',
+  'Name them': 'Ponle un nombre',
+  'Copy their recovery link': 'Copiar su enlace de recuperación',
+  'Don’t know whose account this is?': '¿No sabes de quién es esta cuenta?',
+  'You get no more warnings about it. Your allowance stays, and their link adds it back.':
+    'Ya no recibes avisos sobre ella. Tu asignación se mantiene, y su enlace la añade de nuevo.',
+  'You get no more warnings about it. If you do help them, their link adds it back.':
+    'Ya no recibes avisos sobre ella. Si le ayudas, su enlace la añade de nuevo.',
+  'There is an open claim on this account. You can’t claim it until that is settled.':
+    'Hay una reclamación abierta sobre esta cuenta. No puedes reclamarla hasta que se resuelva.',
+  'You can claim the account from {at}, if their main key isn’t used before then.':
+    'Puedes reclamar la cuenta desde {at}, si su clave principal no se usa antes.',
+  'Their main key hasn’t been used for {long}. Try to reach them first. We tell them about your claim, but with their app closed only if their notifications are on.':
+    'Su clave principal no se usa desde hace {long}. Intenta primero contactarle. Le avisamos de tu reclamación, pero con su app cerrada solo si tiene las notificaciones activadas.',
+  'Claim account': 'Reclamar la cuenta',
+  'Hold to claim account': 'Mantén pulsado para reclamar la cuenta',
+  'Claimed. You can take it from {at}, unless they end the claim before then.':
+    'Reclamada. Puedes tomarla desde {at}, salvo que termine la reclamación antes.',
+  'Choose an account': 'Elige una cuenta',
+  'The account from your link isn’t in your list right now.': 'La cuenta de tu enlace no está ahora en tu lista.',
+  'See what it does and when it takes effect alongside. Not you? Stop it there.':
+    'Al lado ves qué hace y cuándo tiene efecto. ¿No eras tú? Detenla ahí.',
+  'Make a deposit first. Each case is shown with your current friends and limit.':
+    'Haz primero un depósito. Cada caso se muestra con tus amigos y tu límite actuales.',
+  'Each case is shown with your current friends and limit.': 'Cada caso se muestra con tus amigos y tu límite actuales.',
+  'Your request to your friends has ended. See your options alongside.': 'Tu solicitud a tus amigos terminó. Al lado están tus opciones.',
+  'Enter the account first': 'Introduce primero la cuenta',
+  'This device doesn’t know it yet. Enter its address. Any of your friends can read it to you.':
+    'Este dispositivo aún no la conoce. Introduce su dirección. Cualquiera de tus amigos puede leértela.',
+  'Keep your main key on your phone': 'Ten tu clave principal en tu teléfono',
+  'That is your old main key, {short}. This account needs your new one, {short2}. If your device offers more than one, choose that one.':
+    'Esa es tu clave principal anterior, {short}. Esta cuenta necesita la nueva, {short2}. Si tu dispositivo ofrece más de una, elige esa.',
+  'That is another main key, {short}. This account needs your new one, {short2}. If your device offers more than one, choose that one.':
+    'Esa es otra clave principal, {short}. Esta cuenta necesita la nueva, {short2}. Si tu dispositivo ofrece más de una, elige esa.',
+  ', and {short} has a claim on it': ', y {short} la reclama',
+  'That is another main key, {short}. This account uses {short2}{coming}. If your device offers more than one, choose one of these.':
+    'Esa es otra clave principal, {short}. Esta cuenta usa {short2}{coming}. Si tu dispositivo ofrece más de una, elige una de estas.',
+  'That is another main key, {short}. This account uses {short2}{coming}. If your device offers more than one, choose the other.':
+    'Esa es otra clave principal, {short}. Esta cuenta usa {short2}{coming}. Si tu dispositivo ofrece más de una, elige la otra.',
+  'This is the key of {name}, {short}.': 'Esta es la clave de {name}, {short}.',
+  'This is the key of your account, {short}.': 'Esta es la clave de tu cuenta, {short}.',
+  'You asked your friends to sign for main key {short}. Continue under “I lost my main key”.':
+    'Pediste a tus amigos que firmaran por la clave principal {short}. Continúa en «Perdí mi clave principal».',
+  'Main key {short} is on this device. Its account can’t be read yet. Keep it and check back in a moment.':
+    'La clave principal {short} está en este dispositivo. Aún no se puede leer su cuenta. Consérvala y vuelve a mirar en un momento.',
+  'Main key {short} is on this device, but no protected account uses it. If your device offers more, choose another one called “INTAFACED main key”.':
+    'La clave principal {short} está en este dispositivo, pero ninguna cuenta protegida la usa. Si tu dispositivo ofrece más, elige otra llamada «INTAFACED main key».',
+  'This account is set to move to the main key on this device. Take it over only if you requested that on your old phone. Friends, heir and limits stay. Name your everyday wallet again afterwards.':
+    'Esta cuenta va a pasar a la clave principal de este dispositivo. Tómala solo si lo solicitaste en tu teléfono anterior. Amigos, heredero y límites se mantienen. Después nombra otra vez tu billetera diaria.',
+  'The friends of this account signed for the main key on this device. If you asked them to, keep this device.':
+    'Los amigos de esta cuenta firmaron por la clave principal de este dispositivo. Si se lo pediste tú, conserva este dispositivo.',
+  'The waiting period is over. The main key on this device can take over the account now.':
+    'La espera terminó. La clave principal de este dispositivo ya puede tomar la cuenta.',
+  'See waiting time': 'Ver la espera',
+  'Recover the account': 'Recuperar la cuenta',
+  'One of your wallets owns this account. Open it here first, then give the account its own main key.':
+    'Una de tus billeteras es dueña de esta cuenta. Ábrela aquí primero y luego dale a la cuenta su propia clave principal.',
+  'New phone? Open your account on it, create a main key under “Main key”, and open its link on the old phone. Keep the old phone until the new one has taken over.':
+    '¿Teléfono nuevo? Abre ahí tu cuenta, crea una clave principal en «Clave principal» y abre su enlace en el teléfono anterior. Conserva el anterior hasta que el nuevo la haya tomado.',
+  'The wallet open here is also the main key. Give the account its own main key, so a stolen wallet can’t take it.':
+    'La billetera abierta aquí es también la clave principal. Dale a la cuenta su propia clave principal, para que una billetera robada no pueda tomarla.',
+  'Is this your new phone? Create a main key here. Then hand the account over on the old phone.':
+    '¿Este es tu teléfono nuevo? Crea aquí una clave principal. Después entrega la cuenta en el teléfono anterior.',
+  'It synced with my Apple or Google account': 'Se sincronizó con mi cuenta de Apple o Google',
+  'It also controls another account of yours. If you lose it, each account is recovered by its own friends.':
+    'También controla otra cuenta tuya. Si la pierdes, cada cuenta la recuperan sus propios amigos.',
+  'Use as main key for this account': 'Usar como clave principal de esta cuenta',
+  'Your new main key {short} is on this device. Open this link on the device with the old one and hand the account over there.':
+    'Tu nueva clave principal {short} está en este dispositivo. Abre este enlace en el dispositivo con la anterior y entrega ahí la cuenta.',
+  'Lost the old one? Your friends can recover the account: “I lost my main key”.':
+    '¿Perdiste la anterior? Tus amigos pueden recuperar la cuenta: «Perdí mi clave principal».',
+  'Connect it below if it is on this device. If not, open this page on the device that holds it.':
+    'Conéctala abajo si está en este dispositivo. Si no, abre esta página en el dispositivo que la tiene.',
+  'If you asked them, don’t stop it. Continue on the phone with your new key.':
+    'Si se lo pediste tú, no lo detengas. Continúa en el teléfono con tu nueva clave.',
+  'Your wallet alone can’t stop it. One friend must also sign for you. {open}':
+    'Tu billetera sola no puede detenerlo. También debe firmar por ti un amigo. {open}',
+  'Your wallet alone can’t stop it. {stand} friends must also sign for you. {open}':
+    'Tu billetera sola no puede detenerlo. También deben firmar por ti {stand} amigos. {open}',
+  'Your main key alone can’t stop it. One friend must also sign for you. {open}':
+    'Tu clave principal sola no puede detenerlo. También debe firmar por ti un amigo. {open}',
+  'Your main key alone can’t stop it. {stand} friends must also sign for you. {open}':
+    'Tu clave principal sola no puede detenerlo. También deben firmar por ti {stand} amigos. {open}',
+  'Your wallet can stop it. {open}': 'Tu billetera puede detenerlo. {open}',
+  'Your main key can stop it. {open}': 'Tu clave principal puede detenerlo. {open}',
+  '{a}It would move to {short}. {restsWords}': '{a}Pasaría a {short}. {restsWords}',
+  '{a}It would move to {short}.': '{a}Pasaría a {short}.',
+  '{a}It would move to {short}, a key we don’t know as yours. {restsWords}':
+    '{a}Pasaría a {short}, una clave que no conocemos como tuya. {restsWords}',
+  '{a}It would move to {short}, a key we don’t know as yours.': '{a}Pasaría a {short}, una clave que no conocemos como tuya.',
+  '{a}{short} can take it over until {at}. Not you? Stop it.': '{a}{short} puede tomarla hasta {at}. ¿No eras tú? Deténlo.',
+  'Your account can move to another main key now': 'Tu cuenta ya puede pasar a otra clave principal',
+  'Your friends signed for your new key': 'Tus amigos firmaron por tu nueva clave',
+  'Your friends signed for someone else’s key': 'Tus amigos firmaron por la clave de otra persona',
+  '{a}They can take it from {at}, unless you stop it before then.': '{a}Puede tomarla desde {at}, salvo que lo detengas antes.',
+  '{named} claimed your account': '{named} reclamó tu cuenta',
+  '{a}Requested by your {owns}. You can confirm it from {at}. Not you? Stop it.':
+    '{a}Lo solicitó tu {owns}. Puedes confirmarlo desde {at}. ¿No eras tú? Deténlo.',
+  '{a}Requested by your {owns}. You can confirm it until {at}. Not you? Stop it.':
+    '{a}Lo solicitó tu {owns}. Puedes confirmarlo hasta {at}. ¿No eras tú? Deténlo.',
+  'I don’t have that key. Ask my friends to stop it': 'No tengo esa clave. Pedir a mis amigos que lo detengan',
+  'Enough friends signed that your key alone can’t stop it. One friend must also sign for you. {length} signed so far.':
+    'Firmaron tantos amigos que tu clave sola no puede detenerlo. También debe firmar por ti un amigo. Hasta ahora firmaron {length}.',
+  'Enough friends signed that your key alone can’t stop it. One friend must also sign for you.':
+    'Firmaron tantos amigos que tu clave sola no puede detenerlo. También debe firmar por ti un amigo.',
+  'Enough friends signed that your key alone can’t stop it. {stand} friends must also sign for you. {length} signed so far.':
+    'Firmaron tantos amigos que tu clave sola no puede detenerlo. También deben firmar por ti {stand} amigos. Hasta ahora firmaron {length}.',
+  'Enough friends signed that your key alone can’t stop it. {stand} friends must also sign for you.':
+    'Firmaron tantos amigos que tu clave sola no puede detenerlo. También deben firmar por ti {stand} amigos.',
+  'Copy link for friends': 'Copiar enlace para mis amigos',
+  'Link copied. Send it to your friends and call them.': 'Enlace copiado. Envíalo a tus amigos y llámalos.',
+  'Ask friends to sign for me': 'Pedir a mis amigos que firmen por mí',
+  'No response yet. Press again.': 'Aún sin respuesta. Pulsa otra vez.',
+  'Send {who} this link now. It shows them whether you named the right wallet, and saves your address in case you lose this phone.':
+    'Envía ahora este enlace a {who}. Le muestra si nombraste la billetera correcta, y guarda tu dirección por si pierdes este teléfono.',
+  'Anyone with the wallet open here can withdraw {sum} a day, and everything after {long}':
+    'Cualquiera con la billetera abierta aquí puede retirar {sum} al día, y todo después de {long}',
+  'Anyone with the wallet open here can withdraw {sum} a day, and everything later':
+    'Cualquiera con la billetera abierta aquí puede retirar {sum} al día, y todo más tarde',
+  'Anyone with the wallet that owns it can withdraw {sum} a day, and everything after {long}':
+    'Cualquiera con la billetera dueña de ella puede retirar {sum} al día, y todo después de {long}',
+  'Anyone with the wallet that owns it can withdraw {sum} a day, and everything later':
+    'Cualquiera con la billetera dueña de ella puede retirar {sum} al día, y todo más tarde',
+  'Not available for the wallet open here yet': 'Aún no disponible para la billetera abierta aquí',
+  'Right now anyone with your wallet’s key can withdraw everything at once':
+    'Ahora mismo, cualquiera con la clave de tu billetera puede retirarlo todo de una vez',
+  '{calledOf}: Ready to move to this device{a}': '{calledOf}: Lista para pasar a este dispositivo{a}',
+  '{calledOf}: Ready for the main key on this device to take over{a}':
+    '{calledOf}: Lista para que la tome la clave principal de este dispositivo{a}',
+  'Ready to move to this device{a}': 'Lista para pasar a este dispositivo{a}',
+  'Ready for the main key on this device to take over{a}': 'Lista para que la tome la clave principal de este dispositivo{a}',
+  'Withdrawals are blocked right now': 'Los retiros están bloqueados ahora',
+  'The account from your link isn’t in your list right now. Choose an account.':
+    'La cuenta de tu enlace no está ahora en tu lista. Elige una cuenta.',
+  'withdrawals blocked': 'retiros bloqueados',
+  'none, no recovery': 'ninguno, sin recuperación',
+  'the wallet open here': 'la billetera abierta aquí',
+  'one of your wallets': 'una de tus billeteras',
+  'new key, on this device': 'clave nueva, en este dispositivo',
+  'Balance can’t be read in full': 'El saldo no se puede leer entero',
+  'Some of this account’s data couldn’t be read. A coin or a pending request may be missing here.':
+    'No se pudieron leer algunos datos de esta cuenta. Aquí puede faltar una moneda o una solicitud pendiente.',
+  'Withdrawals are blocked right now.': 'Los retiros están bloqueados ahora.',
+  'No balance yet. Only what you deposit is protected.': 'Aún sin saldo. Solo está protegido lo que depositas.',
+  'Your main key has {atLeast} {asset} for network fees. That may be too little to stop a request in an emergency. Your wallet can’t top it up from here.':
+    'Tu clave principal tiene {atLeast} {asset} para comisiones de red. Puede ser muy poco para detener una solicitud en una emergencia. Tu billetera no puede recargarla desde aquí.',
+  'Your main key has {atLeast} {asset} for network fees. That may be too little to stop a request in an emergency. Your wallet can’t top it up yet. Send some {asset2} to {owner} from another wallet.':
+    'Tu clave principal tiene {atLeast} {asset} para comisiones de red. Puede ser muy poco para detener una solicitud en una emergencia. Tu billetera aún no puede recargarla. Envía algo de {asset2} a {owner} desde otra billetera.',
+  'Your main key has {atLeast} {asset} for network fees. That may be too little to stop a request in an emergency. It is topped up with the next action it signs while your everyday wallet is open here.':
+    'Tu clave principal tiene {atLeast} {asset} para comisiones de red. Puede ser muy poco para detener una solicitud en una emergencia. Se recarga con lo próximo que firme mientras tu billetera diaria esté abierta aquí.',
+  'The wallet that owns this account must sign. Open it here first.': 'Debe firmar la billetera dueña de esta cuenta. Ábrela aquí primero.',
+  'The main key on this device can sign this once it has taken over the account.':
+    'La clave principal de este dispositivo puede firmar esto cuando haya tomado la cuenta.',
+  'Your main key must sign. Connect it above if it is on this device. If not, open this page on the device that holds it.':
+    'Debe firmar tu clave principal. Conéctala arriba si está en este dispositivo. Si no, abre esta página en el dispositivo que la tiene.',
+  'Ends the everyday wallet, all allowances and all pending requests on the network itself. Only the wallet that owns it can name a wallet again. It also ends your friends’ claim. If you asked them for it, don’t use this: withdrawals are already blocked.':
+    'Termina la billetera diaria, todas las asignaciones y todas las solicitudes pendientes en la propia red. Solo la billetera dueña de ella puede nombrar otra vez una billetera. También termina la reclamación de tus amigos. Si se la pediste tú, no uses esto: los retiros ya están bloqueados.',
+  'Ends the everyday wallet, all allowances and all pending requests on the network itself. Only the wallet that owns it can name a wallet again.':
+    'Termina la billetera diaria, todas las asignaciones y todas las solicitudes pendientes en la propia red. Solo la billetera dueña de ella puede nombrar otra vez una billetera.',
+  'Ends the everyday wallet, all allowances and all pending requests on the network itself. Only your main key can name a wallet again. It also ends your friends’ claim. If you asked them for it, don’t use this: withdrawals are already blocked.':
+    'Termina la billetera diaria, todas las asignaciones y todas las solicitudes pendientes en la propia red. Solo tu clave principal puede nombrar otra vez una billetera. También termina la reclamación de tus amigos. Si se la pediste tú, no uses esto: los retiros ya están bloqueados.',
+  'Ends the everyday wallet, all allowances and all pending requests on the network itself. Only your main key can name a wallet again.':
+    'Termina la billetera diaria, todas las asignaciones y todas las solicitudes pendientes en la propia red. Solo tu clave principal puede nombrar otra vez una billetera.',
+  'Another account missing here? Connect its main key.': '¿Falta aquí otra cuenta? Conecta su clave principal.',
+  'Ended on {dayOf}, so it can’t withdraw. Set a new end date below, or switch it off.':
+    'Terminó el {dayOf}, así que no puede retirar. Fija abajo una nueva fecha de fin, o desactívala.',
+  'Ended on {dayOf}, so it can’t withdraw. Use it with no end date, or switch it off.':
+    'Terminó el {dayOf}, así que no puede retirar. Úsala sin fecha de fin, o desactívala.',
+  'No end date. Stolen? Switch it off. It can’t withdraw again until your main key names it.':
+    'Sin fecha de fin. ¿Robada? Desactívala. No puede volver a retirar hasta que tu clave principal la nombre.',
+  'Can withdraw until {dayOf}. Stolen? Switch it off. It can’t withdraw again until your main key names it.':
+    'Puede retirar hasta el {dayOf}. ¿Robada? Desactívala. No puede volver a retirar hasta que tu clave principal la nombre.',
+  'No everyday wallet. Name one here. Never use one that was stolen or is still on a lost phone.':
+    'Sin billetera diaria. Nombra una aquí. Nunca uses una robada o que siga en un teléfono perdido.',
+  'No everyday wallet. Open the one you want to name here. Never use one that was stolen or is still on a lost phone.':
+    'Sin billetera diaria. Abre aquí la que quieras nombrar. Nunca uses una robada o que siga en un teléfono perdido.',
+  'Another of your wallets, 0x…': 'Otra de tus billeteras, 0x…',
+  'Address of another of your wallets': 'Dirección de otra de tus billeteras',
+  'Can withdraw until you switch it off.': 'Puede retirar hasta que la desactives.',
+  'Can withdraw until {dayOf}. Then name it again.': 'Puede retirar hasta el {dayOf}. Después nómbrala otra vez.',
+  'Set end date': 'Fijar fecha de fin',
+  'Use with no end date': 'Usar sin fecha de fin',
+  'Hold to set end date': 'Mantén pulsado para fijar la fecha de fin',
+  'Hold to use with no end date': 'Mantén pulsado para usar sin fecha de fin',
+  'Your receiving wallet, 0x…': 'Tu billetera de destino, 0x…',
+  'Address of the receiving wallet': 'Dirección de la billetera de destino',
+  '{b}Your main key must request it. Connect it above, or open this page on the device that holds it.':
+    '{b}Debe solicitarlo tu clave principal. Conéctala arriba, o abre esta página en el dispositivo que la tiene.',
+  '{b}Your main key must request it.': '{b}Debe solicitarlo tu clave principal.',
+  '{b}No everyday wallet is named. Enter the receiving wallet, never one that was stolen. Above today’s limit: needs {after}.':
+    '{b}No hay billetera diaria nombrada. Introduce la billetera de destino, nunca una robada. Por encima del límite de hoy: requiere {after}.',
+  '{b}No everyday wallet is named. Enter the receiving wallet, never one that was stolen. Above today’s limit: needs your main key and {after}.':
+    '{b}No hay billetera diaria nombrada. Introduce la billetera de destino, nunca una robada. Por encima del límite de hoy: requiere tu clave principal y {after}.',
+  '{b}To your everyday wallet. Above today’s limit: needs {after}.':
+    '{b}A tu billetera diaria. Por encima del límite de hoy: requiere {after}.',
+  '{b}To your everyday wallet. Above today’s limit: needs your main key and {after}.':
+    '{b}A tu billetera diaria. Por encima del límite de hoy: requiere tu clave principal y {after}.',
+  '{b}To your wallet open here. Above today’s limit: needs {after}.':
+    '{b}A tu billetera abierta aquí. Por encima del límite de hoy: requiere {after}.',
+  '{b}To your wallet open here. Above today’s limit: needs your main key and {after}.':
+    '{b}A tu billetera abierta aquí. Por encima del límite de hoy: requiere tu clave principal y {after}.',
+  '{b}A lower limit applies immediately, a higher one after {after}, so you have time to stop a thief.':
+    '{b}Un límite más bajo se aplica de inmediato, uno más alto después de {after}, para que tengas tiempo de detener a un ladrón.',
+  'Your everyday wallet’s access ended on {dayOf}.': 'El acceso de tu billetera diaria terminó el {dayOf}.',
+  'Your everyday wallet can’t withdraw {asset}.': 'Tu billetera diaria no puede retirar {asset}.',
+  'Above today’s limit.': 'Por encima del límite de hoy.',
+  'Your new key can take over the account then.': 'Entonces tu nueva clave puede tomar la cuenta.',
+  'You can take the account then. The owner can end the claim before that with one press.':
+    'Entonces puedes tomar la cuenta. Antes, su dueño puede terminar la reclamación pulsando una vez.',
+  'You confirm it then. Until then you can stop it.': 'Lo confirmas entonces. Hasta entonces puedes detenerlo.',
+  'New protected account': 'Nueva cuenta protegida',
+  'Your previous confirmation hasn’t gone through yet. This replaces it.': 'Tu confirmación anterior aún no ha pasado. Esta la sustituye.',
+  'The wallet open here first sends your main key up to {atMost} {asset} for this fee.':
+    'La billetera abierta aquí envía primero a tu clave principal hasta {atMost} {asset} para esta comisión.',
+  'The wallet open here first sends your main key up to {atMost} {asset} for the next one.':
+    'La billetera abierta aquí envía primero a tu clave principal hasta {atMost} {asset} para la próxima.',
+  'The wallet open here then sends your main key up to {atMost} {asset} for this fee.':
+    'La billetera abierta aquí envía después a tu clave principal hasta {atMost} {asset} para esta comisión.',
+  'The wallet open here then sends your main key up to {atMost} {asset} for the next one.':
+    'La billetera abierta aquí envía después a tu clave principal hasta {atMost} {asset} para la próxima.',
+  'At least three, four recommended. {friendsWords}': 'Tres como mínimo, cuatro recomendados. {friendsWords}',
+  '{a} minutes here, days with real money.': '{a} aquí minutos, con dinero real días.',
+  'Shorter waiting periods:': 'Esperas más cortas:',
+  '{a} your trading balance and the balance of your everyday wallet.': '{a} tu saldo de trading y el saldo de tu billetera diaria.',
+  '{a} no outside expert has reviewed the contract yet.': '{a} ningún experto externo ha revisado el contrato todavía.',
+  'Not audited:': 'Sin auditar:',
+  'A stolen everyday wallet can withdraw {cash} a day at most': 'Una billetera diaria robada puede retirar {cash} al día como máximo',
+  'Your money moves to its own address. Your everyday wallet withdraws from it, up to your daily limit. The main key stays on your phone. If you lose it, your friends recover the account. {friendsWords} {ONE_MORE}':
+    'Tu dinero pasa a su propia dirección. Tu billetera diaria retira de ella, hasta tu límite diario. La clave principal se queda en tu teléfono. Si la pierdes, tus amigos recuperan la cuenta. {friendsWords} {ONE_MORE}',
+  'Your money moves to its own address. Your everyday wallet withdraws from it, up to your daily limit. The main key stays on your phone. If you lose it, your friends recover the account. {friendsWords}':
+    'Tu dinero pasa a su propia dirección. Tu billetera diaria retira de ella, hasta tu límite diario. La clave principal se queda en tu teléfono. Si la pierdes, tus amigos recuperan la cuenta. {friendsWords}',
+  'Friends, four or more recommended': 'Amigos, cuatro o más recomendados',
+  'Already have a protected account? Connect its main key.': '¿Ya tienes una cuenta protegida? Conecta su clave principal.',
+  'Continue on your phone. Your main key is created there and never touches this computer.':
+    'Continúa en tu teléfono. Tu clave principal se crea ahí y nunca toca este ordenador.',
+  'and sign in': 'e inicia sesión',
+  'Create the main key with your face or fingerprint': 'Crea la clave principal con tu cara o tu huella',
+  'asked twice, to check that the key works again': 'se pide dos veces, para comprobar que la clave vuelve a funcionar',
+  'at least three, four recommended, by @name or wallet address. Your choices here carry over':
+    'tres como mínimo, cuatro recomendados, por @nombre o dirección de billetera. Lo que elegiste aquí se conserva',
+  'Not available here.': 'No disponible aquí.',
+  'The wallet open here will own this account. Earlier settings no longer apply, so set everything again.':
+    'La billetera abierta aquí será dueña de esta cuenta. Los ajustes anteriores ya no valen, así que configúralo todo de nuevo.',
+  'Name different people, never yourself.': 'Nombra a personas distintas, nunca a ti.',
+  'optional, can claim the account when you are gone': 'opcional, puede reclamar la cuenta cuando ya no estés',
+  '{name} can claim the account once your main key hasn’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
+    '{name} puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
+  'They can claim the account once your main key hasn’t been used for {long}, and take it {long2} later. You can end the claim with one press.':
+    'Puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}, y tomarla {long2} después. Puedes terminar la reclamación pulsando una vez.',
+  'Previously {name}, {short}. Name them again if that hasn’t changed.': 'Antes {name}, {short}. Nómbralo otra vez si no ha cambiado.',
+  'Previously {short}. Name them again if that hasn’t changed.': 'Antes {short}. Nómbralo otra vez si no ha cambiado.',
+  'optional, off by default': 'opcional, desactivada de inicio',
+  'Open the wallet they named first.': 'Abre primero la billetera que nombraron.',
+  'No everyday wallet yet. You can name one here once it can send.':
+    'Aún sin billetera diaria. Puedes nombrar una aquí cuando pueda enviar.',
+  'No everyday wallet is named. You can name one here afterwards. Never use one that was stolen.':
+    'No hay billetera diaria nombrada. Puedes nombrar una aquí después. Nunca uses una robada.',
+  'Open the wallet you pay with first. It becomes the everyday wallet.':
+    'Abre primero la billetera con la que pagas. Será la billetera diaria.',
+  'No supported dollar coin on this network, so no limit in dollars.':
+    'No hay moneda en dólares compatible en esta red, así que no hay límite en dólares.',
+  'Hold to take over': 'Mantén pulsado para tomarla',
+  'Anyone who unlocks your lost phone could then withdraw up to {aDay} a day. Signing it out isn’t enough: the wallet on it can still sign.':
+    'Quien desbloquee tu teléfono perdido podría retirar entonces hasta {aDay} al día. Cerrar su sesión no basta: la billetera que tiene aún puede firmar.',
+  'No response yet. Your account shows who is signed in.': 'Aún sin respuesta. Tu cuenta muestra quién tiene la sesión iniciada.',
+  'Your main key is on this phone and syncs to others': 'Tu clave principal está en este teléfono y se sincroniza con otros',
+  'Your Apple or Google account syncs it to your other devices. Anyone with access to one of them, or to that account, has it too. Your everyday wallet is also open on this phone. Anyone who unlocks it has both.':
+    'Tu cuenta de Apple o Google la sincroniza con tus otros dispositivos. Quien tenga acceso a uno de ellos, o a esa cuenta, también la tiene. Tu billetera diaria también está abierta en este teléfono. Quien lo desbloquee tiene las dos.',
+  'Your Apple or Google account syncs it to your other devices. Anyone with access to one of them, or to that account, has it too.':
+    'Tu cuenta de Apple o Google la sincroniza con tus otros dispositivos. Quien tenga acceso a uno de ellos, o a esa cuenta, también la tiene.',
+  'It is on no other device. If you lose it, only your friends can recover the account. Your everyday wallet is also open on this phone. Anyone who unlocks it has both.':
+    'No está en ningún otro dispositivo. Si la pierdes, solo tus amigos pueden recuperar la cuenta. Tu billetera diaria también está abierta en este teléfono. Quien lo desbloquee tiene las dos.',
+  'It is on no other device. If you lose it, only your friends can recover the account.':
+    'No está en ningún otro dispositivo. Si la pierdes, solo tus amigos pueden recuperar la cuenta.',
+  'Your main key is created on this phone with your face or fingerprint. We never see it. If you lose it, only your friends can recover the account.':
+    'Tu clave principal se crea en este teléfono con tu cara o tu huella. Nunca la vemos. Si la pierdes, solo tus amigos pueden recuperar la cuenta.',
+  '{short} is already listed.': '{short} ya está en la lista.',
+  'Name for them': 'Nombre para esta persona',
+  'Name for your heir': 'Nombre para tu heredero',
+  'Your friends recover the account': 'Tus amigos recuperan la cuenta',
+  'Your friends can lock them out': 'Tus amigos pueden cerrarle el paso',
+  'Your friends signed for key {short}, which we don’t know as yours. It can take over the account now, unless {needed} friends sign for your new key before that.':
+    'Tus amigos firmaron por la clave {short}, que no conocemos como tuya. Ya puede tomar la cuenta, a menos que {needed} amigos firmen antes por tu nueva clave.',
+  'Your friends signed for key {short}, which we don’t know as yours. It can take over the account now. Your settings give the main key the final say, so only that key can stop it.':
+    'Tus amigos firmaron por la clave {short}, que no conocemos como tuya. Ya puede tomar la cuenta. Tus ajustes dan la última palabra a la clave principal, así que solo esa clave puede detenerlo.',
+  'Your friends signed for key {short}, which we don’t know as yours. From {at} it can take over the account, unless {needed} friends sign for your new key before that.':
+    'Tus amigos firmaron por la clave {short}, que no conocemos como tuya. Desde {at} puede tomar la cuenta, a menos que {needed} amigos firmen antes por tu nueva clave.',
+  'Your friends signed for key {short}, which we don’t know as yours. From {at} it can take over the account. Your settings give the main key the final say, so only that key can stop it.':
+    'Tus amigos firmaron por la clave {short}, que no conocemos como tuya. Desde {at} puede tomar la cuenta. Tus ajustes dan la última palabra a la clave principal, así que solo esa clave puede detenerlo.',
+  'Someone else has claimed your account': 'Otra persona reclamó tu cuenta',
+  'Withdrawals are blocked': 'Los retiros están bloqueados',
+  'Enough friends signed': 'Firmaron suficientes amigos',
+  'All {all} of your friends must sign': 'Deben firmar tus {all} amigos',
+  '{needed} of your {all} friends must sign': 'Deben firmar {needed} de tus {all} amigos',
+  '{x} more friend must sign': 'Debe firmar {x} amigo más',
+  '{x} more friends must sign': 'Deben firmar {x} amigos más',
+  'Anyone with your key can withdraw {sum} a day, and everything {words}, unless {needed} friends sign before then. Once they have, withdrawals are blocked for {long}, and that key can’t stop it.':
+    'Cualquiera con tu clave puede retirar {sum} al día, y todo {words}, a menos que firmen antes {needed} amigos. Cuando hayan firmado, los retiros quedan bloqueados durante {long}, y esa clave no puede detenerlo.',
+  'Until {needed} of {length} have signed, nothing changes. Then withdrawals are blocked for {long}, so there is time to stop a false claim.':
+    'Hasta que hayan firmado {needed} de {length}, no cambia nada. Después los retiros quedan bloqueados durante {long}, para que haya tiempo de detener una reclamación falsa.',
+  'For every key, including the old one. Your new key can take over on {at}.':
+    'Para todas las claves, también la anterior. Tu nueva clave puede tomarla el {at}.',
+  'First {needed} friends sign, {signed} have. Then withdrawals are blocked for {long}. Then it is yours.':
+    'Primero firman {needed} amigos, {signed} ya firmaron. Después los retiros quedan bloqueados durante {long}. Después es tuya.',
+  'Their key is pending': 'Su clave está pendiente',
+  '{sum} a day can be withdrawn': 'se pueden retirar {sum} al día',
+  ', everything can be withdrawn {words}': ', se puede retirar todo {words}',
+  'Withdrawals blocked': 'Retiros bloqueados',
+  '{long}, for every key': '{long}, para todas las claves',
+  'Friends to call': 'Amigos a los que llamar',
+  'No key can withdraw while a claim is pending. That includes theirs.':
+    'Ninguna clave puede retirar mientras hay una reclamación pendiente. Tampoco la suya.',
+  'More friends can overrule it': 'Más amigos pueden anularla',
+  '{needed} of {length} together overrule the ones who signed for it.': '{needed} de {length} juntos anulan a los que firmaron por ella.',
+  'They may have been deceived. Ask each of them who they spoke to.': 'Puede que los engañaran. Pregunta a cada uno con quién habló.',
+  'The stolen key can’t withdraw everything at once': 'La clave robada no puede retirarlo todo de una vez',
+  '{sum} a day at most. Larger withdrawals wait {long}.': '{sum} al día como máximo. Los retiros mayores esperan {long}.',
+  'Once {needed} of them have signed, the stolen key can’t block the recovery.':
+    'Cuando {needed} de ellos hayan firmado, la clave robada no puede bloquear la recuperación.',
+  'It can’t replace your friends in time': 'No puede sustituir a tus amigos a tiempo',
+  'New friends or a higher limit also wait {long}, and are cancelled once your friends have signed.':
+    'Nuevos amigos o un límite más alto también esperan {long}, y se cancelan cuando tus amigos hayan firmado.',
+  'Your everyday wallet still works': 'Tu billetera diaria sigue funcionando',
+  'It can withdraw up to {sum} a day until your friends have signed.':
+    'Puede retirar hasta {sum} al día hasta que tus amigos hayan firmado.',
+  'No friend can do this alone': 'Ningún amigo puede hacerlo solo',
+  'It takes {needed} of {length}, and none of them ever sees your keys.':
+    'Hacen falta {needed} de {length}, y ninguno ve nunca tus claves.',
+  'Found the old key?': '¿Encontraste la clave anterior?',
+  'It can stop this. The account stays yours.': 'Puede detener esto. La cuenta sigue siendo tuya.',
+  'This is the account from your link. Continue if it is yours.': 'Esta es la cuenta de tu enlace. Continúa si es tuya.',
+  'Which account is it? A friend can send you its link from “People you help” in their app.':
+    '¿Qué cuenta es? Un amigo puede enviarte su enlace desde «Personas a las que ayudas» en su app.',
+  'Address of your protected account': 'Dirección de tu cuenta protegida',
+  'This is the account of {name}, whom you help. This page is for them. Send them the link instead.':
+    'Esta es la cuenta de {name}, a quien ayudas. Esta página es para esa persona. Envíale el enlace.',
+  'This is the account of a friend, whom you help. This page is for them. Send them the link instead.':
+    'Esta es la cuenta de un amigo a quien ayudas. Esta página es para esa persona. Envíale el enlace.',
+  'Still have its main key? Connect it. No recovery needed.': '¿Aún tienes su clave principal? Conéctala. No hace falta recuperarla.',
+  'This account now has another main key, {short}. The key your friends signed for no longer controls it.':
+    'Esta cuenta tiene ahora otra clave principal, {short}. La clave por la que firmaron tus amigos ya no la controla.',
+  'If that is your heir or your own key, nothing to do. If not, call your friends.':
+    'Si es la de tu heredero o una tuya, no hay nada que hacer. Si no, llama a tus amigos.',
+  'Choose another account': 'Elegir otra cuenta',
+  'Your main key is on this device and controls the account. Nothing is lost.':
+    'Tu clave principal está en este dispositivo y controla la cuenta. No se perdió nada.',
+  '{a}{againstWords} If you created that key yourself on another device, continue there.':
+    '{a}{againstWords} Si creaste esa clave tú en otro dispositivo, continúa ahí.',
+  'Stop it with my key and a friend': 'Detenerlo con mi clave y un amigo',
+  'Signatures from before this claim no longer count.': 'Las firmas anteriores a esta reclamación ya no cuentan.',
+  'First create a new main key on this phone. The old one stops working once the account is recovered.':
+    'Crea primero una nueva clave principal en este teléfono. La anterior deja de funcionar cuando se recupere la cuenta.',
+  'First create a new main key on your current phone. The old one stops working once the account is recovered.':
+    'Crea primero una nueva clave principal en tu teléfono actual. La anterior deja de funcionar cuando se recupere la cuenta.',
+  'Create new main key': 'Crear nueva clave principal',
+  'Already created one on this device? Use that one. Your friends may have signed for it.':
+    '¿Ya creaste una en este dispositivo? Usa esa. Puede que tus amigos hayan firmado por ella.',
+  'Your request expired on {at} and can’t be signed anymore. Ask your friends again. Your new key stays the same, but the link is new.':
+    'Tu solicitud caducó el {at} y ya no se puede firmar. Pídelo otra vez a tus amigos. Tu nueva clave es la misma, pero el enlace es nuevo.',
+  'Your request expired and can’t be signed anymore. Ask your friends again. Your new key stays the same, but the link is new.':
+    'Tu solicitud caducó y ya no se puede firmar. Pídelo otra vez a tus amigos. Tu nueva clave es la misma, pero el enlace es nuevo.',
+  'Call each friend. They open your link, and you read these letters to each other. If any letter differs, they must not sign.':
+    'Llama a cada amigo. Abre tu enlace y os leéis estas letras. Si alguna letra es distinta, no debe firmar.',
+  'Link shared': 'Enlace compartido',
+  'Good until {at}. After that, ask them again.': 'Válido hasta {at}. Después, pídelo otra vez.',
+  'Submit it now. Withdrawals are then blocked for {long}, and the old key can’t stop it alone.':
+    'Envíala ahora. Los retiros quedan bloqueados durante {long}, y la clave anterior no puede detenerlo sola.',
+  'Submit it now. Withdrawals are then blocked for {long}.': 'Envíala ahora. Los retiros quedan bloqueados durante {long}.',
+  'Submit claim': 'Enviar reclamación',
+  'Hold to submit claim': 'Mantén pulsado para enviar la reclamación',
+  'Nothing to do until {at}. Keep this device: your new main key is on it.':
+    'Nada que hacer hasta {at}. Conserva este dispositivo: tu nueva clave principal está en él.',
+  'Your new key can take over now. Set your friends and daily limit again. Earlier settings no longer apply.':
+    'Tu nueva clave ya puede tomarla. Fija otra vez tus amigos y tu límite diario. Los ajustes anteriores ya no valen.',
+  'Continue on the phone with your new key. This browser doesn’t know it.':
+    'Continúa en el teléfono con tu nueva clave. Este navegador no la conoce.',
+  'That key also controls {join}. Do the same for that one, with its own friends.':
+    'Esa clave también controla {join}. Haz lo mismo con esa, con sus propios amigos.',
+  'That key also controls {join}. Do the same for each of them, with its own friends.':
+    'Esa clave también controla {join}. Haz lo mismo con cada una, con sus propios amigos.',
+  'Daily limit set to zero. No withdrawals within the limit.': 'Límite diario puesto a cero. Sin retiros dentro del límite.',
+  'can be withdrawn today, and {sum} each day after, until your friends have signed':
+    'se pueden retirar hoy, y {sum} cada día después, hasta que tus amigos hayan firmado',
+  'left. After that everything can be withdrawn, unless {overrule} friends have signed':
+    'quedan. Después se puede retirar todo, a menos que hayan firmado {overrule} amigos',
+  ', {timeWords}: then everything can be withdrawn, unless {overrule} friends have signed':
+    ', {timeWords}: entonces se puede retirar todo, a menos que hayan firmado {overrule} amigos',
+  'Set daily limits to zero': 'Poner a cero los límites diarios',
+  '{long} blocked': '{long} bloqueada',
+  'New friends: {join}, and nobody can overrule a stolen key': 'Nuevos amigos: {join}, y nadie puede anular una clave robada',
+  'New friends: none, and nobody can overrule a stolen key': 'Nuevos amigos: ninguno, y nadie puede anular una clave robada',
+  'Unknown change': 'Cambio desconocido',
+  'Friends: {join}. {need} recover the account, {overrule} overrule a stolen key':
+    'Amigos: {join}. {need} recuperan la cuenta, {overrule} anulan una clave robada',
+  'Friends: {join}. {need} recover the account, and nobody can overrule a stolen key':
+    'Amigos: {join}. {need} recuperan la cuenta, y nadie puede anular una clave robada',
+  'No friends: nobody can recover the account': 'Sin amigos: nadie puede recuperar la cuenta',
+  'Heir: {whole}, once your main key hasn’t been used for {long}. {NAMED_FOR_LATER}':
+    'Heredero: {whole}, cuando tu clave principal no se haya usado durante {long}. {NAMED_FOR_LATER}',
+  'Heir: {whole}. They can claim the account once your main key hasn’t been used for {long}':
+    'Heredero: {whole}. Puede reclamar la cuenta cuando tu clave principal no se haya usado durante {long}',
+  '{inFull} can withdraw up to {many} {asset} a day without asking you, {many2} {asset2} in total, until {dayOf}. Only to {join}':
+    '{inFull} puede retirar hasta {many} {asset} al día sin preguntarte, {many2} {asset2} en total, hasta el {dayOf}. Solo a {join}',
+  '{inFull} can withdraw up to {many} {asset} a day without asking you, {many2} {asset2} in total, until {dayOf}. To any address':
+    '{inFull} puede retirar hasta {many} {asset} al día sin preguntarte, {many2} {asset2} en total, hasta el {dayOf}. A cualquier dirección',
+  'End the allowance of {whole}': 'Terminar la asignación de {whole}',
+  'The request is no longer pending': 'La solicitud ya no está pendiente',
+  'Cancel all pending requests': 'Cancelar todas las solicitudes pendientes',
+  'End the everyday wallet, all allowances and all pending requests. Then only your main key can withdraw':
+    'Terminar la billetera diaria, todas las asignaciones y todas las solicitudes pendientes. Después solo tu clave principal puede retirar',
+  'This also ends your friends’ claim': 'Esto también termina la reclamación de tus amigos',
+  'End the heir’s claim. You are still active': 'Terminar la reclamación del heredero. Sigues activo',
+  'Move the account to your new main key {short}': 'Pasar la cuenta a tu nueva clave principal {short}',
+  'Move the account to your new main key': 'Pasar la cuenta a tu nueva clave principal',
+  'The main key on this device takes over the account': 'La clave principal de este dispositivo toma la cuenta',
+  'Claim the account as the heir': 'Reclamar la cuenta como heredero',
+  'Deposited. No friends named yet, so nobody can recover the account. Name them next.':
+    'Depositado. Aún no hay amigos nombrados, así que nadie puede recuperar la cuenta. Nómbralos ahora.',
+  'Received in your wallet. It shows here in a moment.': 'Recibido en tu billetera. Aparece aquí en un momento.',
+  'Sent. Not yet confirmed.': 'Enviado. Aún sin confirmar.',
+  'Your dollars are on another network. This account accepts them only on {network}.':
+    'Tus dólares están en otra red. Esta cuenta los acepta solo en {network}.',
+  'More than your wallet balance. Move dollars from trading to your wallet first, in Money.':
+    'Más que el saldo de tu billetera. Mueve antes dólares de trading a tu billetera, en Dinero.',
+  'Turn on warnings': 'Activar avisos',
+  'Not your account?': '¿No es tu cuenta?',
+  'You get no more warnings about it, and money you send there counts toward your limit. If it is yours, connect its main key to add it back.':
+    'Ya no recibes avisos sobre ella, y el dinero que envíes ahí cuenta para tu límite. Si es tuya, conecta su clave principal para añadirla de nuevo.',
+  'Remove from my list': 'Quitar de mi lista',
+  'Stop automated trading': 'Detener el trading automático',
+  'It may already be paid. The bank is checking. Don’t pay it a second time.':
+    'Puede que ya esté pagado. El banco lo está comprobando. No lo pagues otra vez.',
+  'Your account is frozen, so no new order can be sent. You can unfreeze it in your account.':
+    'Tu cuenta está congelada, así que no se puede enviar ninguna orden nueva. Puedes descongelarla en tu cuenta.',
+  'Your account is frozen, so trading can’t be allowed in this browser. You can unfreeze it in your account.':
+    'Tu cuenta está congelada, así que no se puede permitir el trading en este navegador. Puedes descongelarla en tu cuenta.',
+  'By email.': 'Por correo.',
+  'Not by email.': 'No por correo.',
+  'by email': 'por correo',
+  'Enter the full email address of your account.': 'Escribe la dirección de correo completa de tu cuenta.',
+  'That step has expired. Start again.': 'Ese paso caducó. Empieza de nuevo.',
+  'No response, so your new password may already be set. Try signing in with it.':
+    'Sin respuesta: puede que tu nueva contraseña ya esté activa. Prueba a iniciar sesión con ella.',
+  'Open the link in the email, or paste its code here.': 'Abre el enlace del correo o pega aquí su código.',
+  'Enter your email address or handle first.': 'Escribe primero tu correo o tu nombre de usuario.',
+  'Enter your password, or use a passkey.': 'Escribe tu contraseña o usa una llave de acceso.',
+  'Enter the 6 digits from the email.': 'Escribe los 6 dígitos del correo.',
+  'Explain why it should be unfrozen.': 'Explica por qué debería descongelarse.',
+  'Enter your password, or use a passkey. It doesn’t sign you in.': 'Escribe tu contraseña o usa una llave de acceso. No inicia tu sesión.',
+  'This link is no longer valid': 'Este enlace ya no es válido',
+  'Write to us again and use the new link.': 'Escríbenos otra vez y usa el enlace nuevo.',
+  'Your invitation will be applied.': 'Se aplicará tu invitación.',
+  'No response. You aren’t signed in. Try again.': 'Sin respuesta. No has iniciado sesión. Inténtalo de nuevo.',
+  'This account needs a second step that this sign-in method doesn’t support. Use an email code.':
+    'Esta cuenta pide un segundo paso que este método no admite. Usa un código por correo.',
+  'No wallet found in this browser.': 'No se encontró ninguna billetera en este navegador.',
+  'Rejected in your wallet. You aren’t signed in.': 'Rechazado en tu billetera. No has iniciado sesión.',
+  'Your wallet couldn’t sign. You aren’t signed in.': 'Tu billetera no pudo firmar. No has iniciado sesión.',
+  'Enter the code first.': 'Escribe primero el código.',
+  'Account created. Setting up its wallet.': 'Cuenta creada. Preparando su billetera.',
+  'No response, so it may have gone through. You can safely press again.':
+    'Sin respuesta: puede que se haya hecho. Puedes pulsar otra vez sin riesgo.',
+  'Service status emails': 'Correos sobre el estado del servicio',
+  'Press Confirm to get an email when a service goes down and when it is back.':
+    'Pulsa Confirmar para recibir un correo cuando un servicio falle y cuando vuelva.',
+  'You will get no more service status emails.': 'No recibirás más correos sobre el estado del servicio.',
+  'Service status emails are on': 'Correos sobre el estado activados',
+  'Every email has a link to unsubscribe.': 'Cada correo trae un enlace para darte de baja.',
+  'Service status emails are off': 'Correos sobre el estado desactivados',
+  'Send your message': 'Enviar tu mensaje',
+  'Press Send to submit it to Support. The reply appears on the page that opens.':
+    'Pulsa Enviar para mandarlo a Soporte. La respuesta aparece en la página que se abre.',
+  'Press Confirm to verify that this address is yours.': 'Pulsa Confirmar para verificar que esta dirección es tuya.',
+  'If you didn’t make the change in our email, freeze your account now. Every device is signed out and every key ends. Withdrawals and sign-in changes are blocked until you unfreeze it.':
+    'Si no hiciste el cambio de nuestro correo, congela tu cuenta ahora. Se cierra la sesión en todos los dispositivos y terminan todas las claves. Los retiros y los cambios de inicio de sesión quedan bloqueados hasta que la descongeles.',
+  'Every device was signed out and every key ended. Sign in to look at it, and unfreeze it once it is secure.':
+    'Se cerró la sesión en todos los dispositivos y terminaron todas las claves. Inicia sesión para verla y descongélala cuando esté segura.',
+  'It has been since {at}. Sign in to look at it, and unfreeze it once it is secure.':
+    'Lo está desde {at}. Inicia sesión para verla y descongélala cuando esté segura.',
+  'This link froze it on {at}, and it was unfrozen since. If a change wasn’t yours, sign in and freeze it again.':
+    'Este enlace la congeló el {at} y después se descongeló. Si un cambio no fue tuyo, inicia sesión y congélala otra vez.',
+  'That code didn’t match or was already used. Use another one.': 'Ese código no coincide o ya se usó. Usa otro.',
+  'Codes aren’t available here. Use your password.': 'Aquí no hay códigos disponibles. Usa tu contraseña.',
+  'Email codes aren’t available here. Use your password.': 'Aquí no hay códigos por correo. Usa tu contraseña.',
+  'SMS isn’t available here. Use your email address.': 'Aquí no hay SMS. Usa tu correo.',
+  'Passwords can’t be checked right now. Use an email code.': 'Ahora no se pueden comprobar las contraseñas. Usa un código por correo.',
+  'The security check before your password failed. Try again.':
+    'Falló la comprobación de seguridad antes de tu contraseña. Inténtalo de nuevo.',
+  'The security check before your password timed out. Try again.':
+    'La comprobación de seguridad antes de tu contraseña tardó demasiado. Inténtalo de nuevo.',
+  'The security check before your password was already used. Try again.':
+    'La comprobación de seguridad antes de tu contraseña ya se usó. Inténtalo de nuevo.',
+  'That request has expired. Sign in again.': 'Esa solicitud caducó. Inicia sesión otra vez.',
+  'That request was already used. Sign in again.': 'Esa solicitud ya se usó. Inicia sesión otra vez.',
+  'Not approved yet. Approve it on your other device, or enter the code.':
+    'Aún no está aprobado. Apruébalo en tu otro dispositivo o escribe el código.',
+  'Timed out. Press Wallet again.': 'Tardó demasiado. Pulsa Billetera otra vez.',
+  'Invalid response from your wallet. You aren’t signed in.': 'Respuesta no válida de tu billetera. No has iniciado sesión.',
+  'That wallet type can’t sign in here. Use your email address.': 'Ese tipo de billetera no puede iniciar sesión aquí. Usa tu correo.',
+  'Password reset by email isn’t available here. Nothing was sent.':
+    'Aquí no se puede restablecer la contraseña por correo. No se envió nada.',
+  'That code has expired or is incomplete. Use the one from the newest email.':
+    'Ese código caducó o está incompleto. Usa el del correo más reciente.',
+  'That is already your password. Choose another.': 'Esa ya es tu contraseña. Elige otra.',
+  'Not available here yet, because the waiting period isn’t set. Write to us instead.':
+    'Aún no está disponible aquí, porque no se ha fijado el plazo de espera. Escríbenos.',
+  'Your request is already under review. We’ll email the decision.':
+    'Tu solicitud ya está en revisión. Te enviaremos la decisión por correo.',
+  'Requests aren’t available yet, so nothing was sent. Write to us instead.':
+    'Aún no se aceptan solicitudes, así que no se envió nada. Escríbenos.',
+  'The period to ask about this freeze has ended.': 'Terminó el plazo para preguntar por este congelamiento.',
+  'This account is closed and can’t be reopened this way. Write to us instead.':
+    'Esta cuenta está cerrada y no se puede reabrir así. Escríbenos.',
+  'You already sent this with different text. Reload the page to send another.':
+    'Ya lo enviaste con otro texto. Recarga la página para enviar otro.',
+  'Too many messages from this address. Nothing was sent. Try again later.':
+    'Demasiados mensajes desde esta dirección. No se envió nada. Inténtalo más tarde.',
+  'No account uses that wallet. Sign in with your email address, then link it in Your account.':
+    'Ninguna cuenta usa esa billetera. Inicia sesión con tu correo y vincúlala en Tu cuenta.',
+  'Timed out. You aren’t signed in. Start again.': 'Tardó demasiado. No has iniciado sesión. Empieza de nuevo.',
+  'We froze this account. Only Support can tell you why and unfreeze it.':
+    'Congelamos esta cuenta. Solo Soporte puede decirte por qué y descongelarla.',
+  'This account is closed and can’t be reopened.': 'Esta cuenta está cerrada y no se puede reabrir.',
+  'No response. Try again.': 'Sin respuesta. Inténtalo de nuevo.',
+  'Borrow interest': 'Interés del préstamo',
+  'Your {coin} position no longer has a {name}.': 'Tu posición en {coin} ya no tiene {name}.',
+  'We marked your message as resolved': 'Marcamos tu mensaje como resuelto',
+  'An order is still open': 'Aún hay una orden abierta',
+  'Cancel it first.': 'Cancélala primero.',
+  'Cancel them first.': 'Cancélalas primero.',
+  'Back up its key first, so you keep access.': 'Guarda antes una copia de su clave para no perder el acceso.',
+  'Your account still has a balance': 'Tu cuenta aún tiene saldo',
+  'Withdraw it first.': 'Retíralo primero.',
+  'Repay it first.': 'Devuélvelo primero.',
+  'Repay them first.': 'Devuélvelos primero.',
+  'It must arrive first.': 'Primero tiene que llegar.',
+  'It completes automatically in a moment.': 'Se completa solo en un momento.',
+  'A P2P offer is still active': 'Una oferta P2P sigue activa',
+  'Remove it first.': 'Quítala primero.',
+  'Remove them first.': 'Quítalas primero.',
+  'A P2P trade isn’t finished': 'Un intercambio P2P no ha terminado',
+  'It must be decided first.': 'Primero hay que resolverlo.',
+  'It must be sent first.': 'Primero tiene que enviarse.',
+  'A payment is still under review': 'Un pago sigue en revisión',
+  'The review must end first. Ask Support for details.': 'Primero tiene que terminar la revisión. Pide detalles a Soporte.',
+  'We can’t read what is still open, so the account can’t be closed yet. Try again in a minute.':
+    'No podemos leer qué sigue abierto, así que la cuenta aún no se puede cerrar. Inténtalo en un minuto.',
+  'Your email or password alone is then no longer enough.': 'Entonces tu correo o tu contraseña por sí solos ya no bastan.',
+  'Until then a passkey is optional.': 'Hasta entonces la llave de acceso es opcional.',
+  'If you lose your only one, you are locked out for a while.': 'Si pierdes la única que tienes, te quedas fuera un tiempo.',
+  'An email code': 'Un código por correo',
+  'You froze it because someone may have had access.': 'La congelaste porque alguien pudo haber tenido acceso.',
+  'Check your devices': 'Revisa tus dispositivos',
+  'End keys you don’t recognize': 'Termina las claves que no reconozcas',
+  'Check your saved addresses': 'Revisa tus direcciones guardadas',
+  'You can unfreeze it with your passkey or authenticator.': 'Puedes descongelarla con tu llave de acceso o tu app de autenticación.',
+  'your messages to us': 'tus mensajes para nosotros',
+  'Liquidated or closed by the exchange': 'Liquidada o cerrada por el exchange',
+  'Activity can’t be read right now.': 'Ahora no se puede leer la actividad.',
+  'Part of the app didn’t load. Nothing changed. Reload the page and try again.':
+    'Una parte de la app no cargó. No cambió nada. Recarga la página e inténtalo de nuevo.',
+  'Your message contains a card number or a wallet’s recovery phrase. Remove it. We never need it.':
+    'Tu mensaje contiene un número de tarjeta o la frase de recuperación de una billetera. Quítalo. Nunca lo necesitamos.',
+  'This message is closed. Write a new one.': 'Este mensaje está cerrado. Escribe uno nuevo.',
+  'Reply limit reached for this message. Write a new one.': 'Este mensaje llegó al límite de respuestas. Escribe uno nuevo.',
+  'Replies aren’t available right now. Write a new message.': 'Ahora no se puede responder. Escribe un mensaje nuevo.',
+  'This message isn’t on your account.': 'Este mensaje no está en tu cuenta.',
+  'Our team is working on it, so it can’t be closed yet. Reply if it is resolved.':
+    'Nuestro equipo está trabajando en ello, así que aún no se puede cerrar. Responde si ya está resuelto.',
+  'It is already closed.': 'Ya está cerrado.',
+  'It can’t be closed right now. Tell us in a reply.': 'Ahora no se puede cerrar. Dínoslo en una respuesta.',
+  'No response, so it may have arrived. Send it again. It won’t arrive twice.':
+    'Sin respuesta: puede que haya llegado. Envíalo otra vez. No llegará dos veces.',
+  'Too long. 10,000 characters maximum.': 'Demasiado largo. Máximo 10,000 caracteres.',
+  'Your messages can’t be read right now.': 'Ahora no se pueden leer tus mensajes.',
+  'The replies can’t be read right now.': 'Ahora no se pueden leer las respuestas.',
+  'Received. Reference: {numberOf}.': 'Recibido. Referencia: {numberOf}.',
+  'This browser can’t save data, so nothing was sent. Private windows often can’t.':
+    'Este navegador no puede guardar datos, así que no se envió nada. Las ventanas privadas a menudo no pueden.',
+  'An earlier change is still unconfirmed. Reload the page in a minute.':
+    'Un cambio anterior sigue sin confirmar. Recarga la página en un minuto.',
+  'This browser doesn’t support this securely. Use Chrome, Safari or Firefox.':
+    'Este navegador no admite esto de forma segura. Usa Chrome, Safari o Firefox.',
+  'Another tab is changing your sign-in. Finish there first.': 'Otra pestaña está cambiando tu inicio de sesión. Termina allí primero.',
+  'This browser can’t create a passkey here.': 'Este navegador no puede crear aquí una llave de acceso.',
+  'No response. Nothing changed. Try again.': 'Sin respuesta. No cambió nada. Inténtalo de nuevo.',
+  'This device already has a passkey for your account.': 'Este dispositivo ya tiene una llave de acceso para tu cuenta.',
+  'No passkey was created. Nothing changed.': 'No se creó ninguna llave de acceso. No cambió nada.',
+  'This device couldn’t create a passkey. Nothing changed.': 'Este dispositivo no pudo crear una llave de acceso. No cambió nada.',
+  'It was set up again elsewhere, so this key is no longer valid. Start again.':
+    'Se configuró otra vez en otro lugar, así que esta clave ya no es válida. Empieza de nuevo.',
+  'Your other devices may still get our notifications. Turn them off in Notifications.':
+    'Puede que tus otros dispositivos sigan recibiendo avisos. Desactívalos en Notificaciones.',
+  'Verification wasn’t accepted. Start again.': 'No se aceptó la verificación. Empieza de nuevo.',
+  'No response, so we can’t tell yet whether it is on. Keep these codes either way.':
+    'Sin respuesta: aún no sabemos si está activado. Guarda estos códigos en todo caso.',
+  'Recovery codes need an authenticator, and your account has none.':
+    'Los códigos de recuperación necesitan una app de autenticación, y tu cuenta no tiene ninguna.',
+  'No response, so your current codes may no longer work. Create new ones until you see them.':
+    'Sin respuesta: puede que tus códigos actuales ya no funcionen. Crea códigos nuevos hasta que los veas.',
+  'Authenticator removed.': 'App de autenticación quitada.',
+  'Code accepted. Now enter the next 6-digit code. Each works only once.':
+    'Código aceptado. Ahora escribe el siguiente código de 6 dígitos. Cada uno sirve una sola vez.',
+  'This sign-in method can’t be removed here.': 'Este método de inicio de sesión no se puede quitar aquí.',
+  'It was already removed.': 'Ya se había quitado.',
+  'Account unfrozen. Every device was signed out again, so sign in with your new password.':
+    'Cuenta descongelada. Se cerró otra vez la sesión en todos los dispositivos, así que inicia sesión con tu nueva contraseña.',
+  'Account unfrozen. Revoked keys stay revoked.': 'Cuenta descongelada. Las claves revocadas siguen revocadas.',
+  'We notified everyone on your account. You can unfreeze it in {waits}.':
+    'Avisamos a todos los de tu cuenta. Puedes descongelarla en {waits}.',
+  'You can unfreeze it now.': 'Ya puedes descongelarla.',
+  'Your account closes on {dayOf}. Until then everything works, and you can cancel here. If something is still open that day, the account stays open.':
+    'Tu cuenta se cierra el {dayOf}. Hasta entonces todo funciona y puedes cancelarlo aquí. Si ese día queda algo abierto, la cuenta sigue abierta.',
+  'We can’t read right now whether it is closing. Try again in a minute.':
+    'Ahora no podemos leer si se está cerrando. Inténtalo en un minuto.',
+  'It is already closed. Support can help.': 'Ya está cerrada. Soporte puede ayudar.',
+  'Others can no longer find you by your name.': 'Los demás ya no pueden encontrarte por tu nombre.',
+  'Not available on this page yet.': 'Aún no está disponible en esta página.',
+  'Enter your current password.': 'Escribe tu contraseña actual.',
+  'This needs your email address, which can’t be read right now. Try again in a minute.':
+    'Esto necesita tu correo, que ahora no se puede leer. Inténtalo en un minuto.',
+  'Password changed. Every device was signed out, including this one. Sign in with it, then unfreeze your account.':
+    'Contraseña cambiada. Se cerró la sesión en todos los dispositivos, también en este. Inicia sesión con ella y descongela tu cuenta.',
+  'Your email address can’t be read right now. Try again in a minute.': 'Ahora no se puede leer tu correo. Inténtalo en un minuto.',
+  'Your email address is already confirmed.': 'Tu correo ya está confirmado.',
+  'Confirm your email': 'Confirma tu correo',
+  'Email address confirmed.': 'Correo confirmado.',
+  'Use 1 to 64 characters.': 'Usa de 1 a 64 caracteres.',
+  'Every sign-in now requires your passkey.': 'Cada inicio de sesión pide ahora tu llave de acceso.',
+  'A password or an email code is enough again.': 'Una contraseña o un código por correo vuelve a bastar.',
+  'Stopped. Your authenticator stays.': 'Detenido. Tu app de autenticación se queda.',
+  'It had already ended. Nothing to stop.': 'Ya había terminado. No hay nada que detener.',
+  'You stay signed in until you sign out.': 'Tu sesión sigue abierta hasta que la cierres.',
+  'You are signed out after {waits} without activity.': 'Tu sesión se cierra tras {waits} sin actividad.',
+  'Sign it out and remove it': 'Cerrar su sesión y quitarlo',
+  'Signed out. It must verify at the next sign-in.': 'Sesión cerrada. Tendrá que verificarse la próxima vez que inicie sesión.',
+  'Confirmed. We won’t ask again.': 'Confirmado. No volveremos a preguntar.',
+  'Approve that device': 'Aprobar ese dispositivo',
+  'Your account is frozen. Every device is signed out, including this one. {also} Sign in again to see what was already sent.':
+    'Tu cuenta está congelada. Se cerró la sesión en todos los dispositivos, también en este. {also} Inicia sesión otra vez para ver lo que ya se había enviado.',
+  'Your account is frozen. Every device is signed out, including this one. Sign in again to see what was already sent.':
+    'Tu cuenta está congelada. Se cerró la sesión en todos los dispositivos, también en este. Inicia sesión otra vez para ver lo que ya se había enviado.',
+  'Your account is frozen and signed out, including this device. {also} Sign in again for the next steps.':
+    'Tu cuenta está congelada y sin sesión, también en este dispositivo. {also} Inicia sesión otra vez para los siguientes pasos.',
+  'Your account is frozen and signed out, including this device. Sign in again for the next steps.':
+    'Tu cuenta está congelada y sin sesión, también en este dispositivo. Inicia sesión otra vez para los siguientes pasos.',
+  'Too long. {COMPROMISE_NOTE_MAX} characters maximum.': 'Demasiado largo. Máximo {COMPROMISE_NOTE_MAX} caracteres.',
+  'Report received.': 'Informe recibido.',
+  'Your keys can’t be read right now. None was ended. Try again in a minute.':
+    'Ahora no se pueden leer tus claves. No se terminó ninguna. Inténtalo en un minuto.',
+  'All keys ended.': 'Terminaron todas las claves.',
+  'There was no active key.': 'No había ninguna clave activa.',
+  'Every device is signed out, including this one.': 'Se cerró la sesión en todos los dispositivos, también en este.',
+  'Every key ends. We accept no orders from any device, except to close a trade or cancel an order. Your wallet’s permissions stay until you revoke them.':
+    'Terminan todas las claves. No aceptamos órdenes de ningún dispositivo, salvo para cerrar una operación o cancelar una orden. Los permisos de tu billetera siguen hasta que los revoques.',
+  'INTAFACED places no orders for you. Only a stop loss on a coin set or moved more than a day ago stays active. It sells that coin into your trading account.':
+    'INTAFACED no envía órdenes por ti. Solo sigue activo un stop loss de una moneda puesto o movido hace más de un día. Vende esa moneda y el dinero va a tu cuenta de trading.',
+  'You have no passkey or authenticator. Without one, only Support can unfreeze your account.':
+    'No tienes llave de acceso ni app de autenticación. Sin una de ellas, solo Soporte puede descongelar tu cuenta.',
+  'Without it, your email or password alone is enough to sign in.':
+    'Sin ella, tu correo o tu contraseña por sí solos bastan para iniciar sesión.',
+  'Your current codes stop working immediately.': 'Tus códigos actuales dejan de funcionar de inmediato.',
+  '“{name}”, which starts with {prefix}, stops working immediately. It can’t be turned on again.':
+    '«{name}», que empieza por {prefix}, deja de funcionar de inmediato. No se puede volver a activar.',
+  'No program has an active key.': 'Ningún programa tiene una clave activa.',
+  '{join}: every one of them stops working immediately.': '{join}: todas dejan de funcionar de inmediato.',
+  '{join} stops working immediately.': '{join} deja de funcionar de inmediato.',
+  'A frozen account can’t be closed. Unfreeze it first.': 'Una cuenta congelada no se puede cerrar. Descongélala primero.',
+  'It doesn’t close immediately. Until then everything works, and you can cancel here.':
+    'No se cierra de inmediato. Hasta entonces todo funciona y puedes cancelarlo aquí.',
+  'On that day every device is signed out, every program key ends, and sign-in stops for good.':
+    'Ese día se cierra la sesión en todos los dispositivos, terminan todas las claves de programas y ya no se puede iniciar sesión.',
+  'Your money stays yours. It is in your own wallet and your trading account, never with us.':
+    'Tu dinero sigue siendo tuyo. Está en tu propia billetera y en tu cuenta de trading, nunca con nosotros.',
+  'Unfreezing needs a passkey or an authenticator, and your account has none. Support can help.':
+    'Para descongelarla hace falta una llave de acceso o una app de autenticación, y tu cuenta no tiene ninguna. Soporte puede ayudar.',
+  'If you lose this passkey, recovery takes a while. Add a second one on another device.':
+    'Si pierdes esta llave de acceso, recuperar la cuenta lleva tiempo. Añade otra en otro dispositivo.',
+  'Timed out. Start again.': 'Tardó demasiado. Empieza de nuevo.',
+  'That verification method isn’t available.': 'Ese método de verificación no está disponible.',
+  'Enter the code from your old authenticator, or a recovery code.':
+    'Escribe el código de tu app de autenticación anterior o un código de recuperación.',
+  'No response, so it may have gone through. This list reloads and shows the current state.':
+    'Sin respuesta: puede que se haya hecho. Esta lista se recarga y muestra el estado actual.',
+  'This password has appeared in a data breach. Choose another.': 'Esta contraseña apareció en una filtración de datos. Elige otra.',
+  'That code didn’t match. Use the newest one.': 'Ese código no coincide. Usa el más reciente.',
+  'This account has no authenticator.': 'Esta cuenta no tiene app de autenticación.',
+  'Sign in yourself to do this. Programs and delegates can’t.':
+    'Inicia sesión tú para hacer esto. Los programas y los delegados no pueden.',
+  'This account has no passkey.': 'Esta cuenta no tiene llave de acceso.',
+  'That passkey doesn’t belong to this account. Try another one.': 'Esa llave de acceso no es de esta cuenta. Prueba otra.',
+  'Passkey not used. Nothing changed.': 'No se usó la llave de acceso. No cambió nada.',
+  'Wrong password.': 'Contraseña incorrecta.',
+  'That is already your password.': 'Esa ya es tu contraseña.',
+  'We closed or froze this account. Ask Support for the reason.': 'Cerramos o congelamos esta cuenta. Pregunta el motivo a Soporte.',
+  'Your account is frozen. Unfreeze it first.': 'Tu cuenta está congelada. Descongélala primero.',
+  'Verify your identity first.': 'Verifica primero tu identidad.',
+  'That verification was already used. Start again.': 'Esa verificación ya se usó. Empieza de nuevo.',
+  'The waiting period isn’t set, so it can’t be unfrozen here. Support can do it.':
+    'No se ha fijado el plazo de espera, así que no se puede descongelar aquí. Soporte puede hacerlo.',
+  'Request to unfreeze first. Then a waiting period starts.': 'Pide primero descongelarla. Entonces empieza un plazo de espera.',
+  'Trading on this account is restricted by us. It can’t be closed until that ends. Ask Support for the reason.':
+    'Restringimos el trading en esta cuenta. No se puede cerrar hasta que eso termine. Pregunta el motivo a Soporte.',
+  'Something is still open since you last checked. Go back and check again.':
+    'Algo sigue abierto desde la última vez que miraste. Vuelve y míralo otra vez.',
+  'We can’t read what is still open. Nothing was requested. Try again in a minute.':
+    'No podemos leer qué sigue abierto. No se pidió nada. Inténtalo en un minuto.',
+  'There is no longer a request to close it, so it stays open.': 'Ya no hay ninguna solicitud de cierre, así que sigue abierta.',
+  'Use only letters, digits and _.': 'Usa solo letras, dígitos y _.',
+  'That name is taken. Choose another.': 'Ese nombre ya está en uso. Elige otro.',
+  'That is already your name.': 'Ese ya es tu nombre.',
+  'Your name was just changed elsewhere. Check it again.': 'Tu nombre se acaba de cambiar en otro lugar. Míralo otra vez.',
+  'That device is no longer on the list.': 'Ese dispositivo ya no está en la lista.',
+  'Approve it from a device you used before, not from the new one.': 'Apruébalo desde un dispositivo que ya usabas, no desde el nuevo.',
+  'Timed out. Nothing changed.': 'Tardó demasiado. No cambió nada.',
+  'That code didn’t match. Use the one from the newest email.': 'Ese código no coincide. Usa el del correo más reciente.',
+  'Too many wrong codes. Open the link in the newest email, or request a new one later.':
+    'Demasiados códigos incorrectos. Abre el enlace del correo más reciente o pide otro más tarde.',
+  'Code expired. Send a new one.': 'El código caducó. Envía uno nuevo.',
+  'Code already used. Send a new one.': 'El código ya se usó. Envía uno nuevo.',
+  'An email was just sent. Wait a moment before requesting another.':
+    'Se acaba de enviar un correo. Espera un momento antes de pedir otro.',
+  'Too many emails requested. Try again later.': 'Pediste demasiados correos. Inténtalo más tarde.',
+  'We can’t send that email yet, so your address stays unconfirmed.':
+    'Aún no podemos enviar ese correo, así que tu dirección sigue sin confirmar.',
+  'We can’t send email right now. Nothing changed.': 'Ahora no podemos enviar correos. No cambió nada.',
+  'That code didn’t match or has expired. Use the one from the newest email.':
+    'Ese código no coincide o caducó. Usa el del correo más reciente.',
+  'Enter the 6 digits from your authenticator.': 'Escribe los 6 dígitos de tu app de autenticación.',
+  'Enter one of your recovery codes.': 'Escribe uno de tus códigos de recuperación.',
+  'Enter the new password.': 'Escribe la nueva contraseña.',
+  'Enter the code from the email.': 'Escribe el código del correo.',
+  'Your wallet’s passkeys': 'Las llaves de acceso de tu billetera',
+  'Account notifications can’t be turned off.': 'Los avisos sobre tu cuenta no se pueden desactivar.',
+  'Change rejected. Nothing changed.': 'Cambio rechazado. No cambió nada.',
+  'Notifications on.': 'Notificaciones activadas.',
+  'Notifications off.': 'Notificaciones desactivadas.',
+  'Notifications are off on your other devices.': 'Las notificaciones están desactivadas en tus otros dispositivos.',
+  'Maintenance and outages': 'Mantenimiento e interrupciones',
+  'No wallet is connected in this browser, so its permissions can’t be read here.':
+    'No hay ninguna billetera conectada en este navegador, así que aquí no se pueden leer sus permisos.',
+  'Your wallet isn’t connected to your account, so its permissions can’t be read here. Your next order connects it.':
+    'Tu billetera no está conectada a tu cuenta, así que aquí no se pueden leer sus permisos. Tu próxima orden la conecta.',
+  'That program can no longer trade for you until you authorize it there again.':
+    'Ese programa ya no puede operar por ti hasta que lo autorices allí otra vez.',
+  'Your open trades and orders stay at the exchange.': 'Tus operaciones y órdenes abiertas siguen en el exchange.',
+  'It no longer has permission.': 'Ya no tiene permiso.',
+  'That device needs your wallet’s approval before its next order.':
+    'Ese dispositivo necesita la aprobación de tu billetera antes de su próxima orden.',
+  'Your next order needs your wallet’s approval again.': 'Tu próxima orden necesita otra vez la aprobación de tu billetera.',
+  'You must then set the stop loss on partial fills yourself.': 'Entonces tendrás que poner tú el stop loss de las ejecuciones parciales.',
+  'Orders already at the exchange stay.': 'Las órdenes que ya están en el exchange se quedan.',
+  'This device can no longer send orders.': 'Este dispositivo ya no puede enviar órdenes.',
+  'That program can no longer send orders.': 'Ese programa ya no puede enviar órdenes.',
+  'That device can no longer send orders.': 'Ese dispositivo ya no puede enviar órdenes.',
+  'Your passkey didn’t open it. Nothing changed. Use the device you created it on, or a passkey synced with your Apple or Google account.':
+    'Tu llave de acceso no la abrió. No cambió nada. Usa el dispositivo donde la creaste o una llave de acceso sincronizada con tu cuenta de Apple o Google.',
+  'Wallet provider busy. Nothing changed. Try again later.':
+    'El proveedor de la billetera está saturado. No cambió nada. Inténtalo más tarde.',
+  'Wallet provider not responding. Nothing changed. Try again in a moment.':
+    'El proveedor de la billetera no responde. No cambió nada. Inténtalo en un momento.',
+  'Wallet provider rejected that passkey. Nothing changed.': 'El proveedor de la billetera rechazó esa llave de acceso. No cambió nada.',
+  'The key was already shown once. It can’t be shown again.': 'La clave ya se mostró una vez. No se puede mostrar de nuevo.',
+  'Your account is frozen, so the wallet’s key can’t be exported. Nothing changed.':
+    'Tu cuenta está congelada, así que no se puede exportar la clave de la billetera. No cambió nada.',
+  'This works only within ten minutes of signing in, to protect an unlocked device. Sign out, sign in and press again. Nothing changed.':
+    'Esto solo funciona durante los diez minutos después de iniciar sesión, para proteger un dispositivo desbloqueado. Cierra sesión, iníciala y pulsa otra vez. No cambió nada.',
+  'You stopped payments, so the wallet’s key can’t be exported. Turn them on again in “What can leave”. Nothing changed.':
+    'Detuviste los pagos, así que no se puede exportar la clave de la billetera. Actívalos otra vez en «Lo que puede salir». No cambió nada.',
+  'This device already opens your wallet. Use another device or a security key. Nothing changed.':
+    'Este dispositivo ya abre tu billetera. Usa otro dispositivo o una llave de seguridad. No cambió nada.',
+  'The request for a new passkey has ended. Nothing changed.': 'Terminó la solicitud de una nueva llave de acceso. No cambió nada.',
+  'Wallet recovery by email isn’t available here yet.': 'Aquí aún no se puede recuperar la billetera por correo.',
+  'Email recovery wasn’t turned on for this wallet while you had its passkey, so no code can open it.':
+    'No activaste la recuperación por correo de esta billetera mientras tenías su llave de acceso, así que ningún código puede abrirla.',
+  'Too many requests. Try again tomorrow.': 'Demasiadas solicitudes. Inténtalo mañana.',
+  'The waiting period isn’t over yet.': 'El plazo de espera aún no terminó.',
+  'That code didn’t match or has expired. Use the newest one.': 'Ese código no coincide o caducó. Usa el más reciente.',
+  'Wallet provider not responding. Try again in a moment.': 'El proveedor de la billetera no responde. Inténtalo en un momento.',
+  'Timed out. Request a new code.': 'Tardó demasiado. Pide un código nuevo.',
+  'Code accepted, but no new passkey was created. Press “Make the passkey” within ten minutes.':
+    'Código aceptado, pero no se creó ninguna llave de acceso nueva. Pulsa «Crear la llave de acceso» en los próximos diez minutos.',
+  'That wallet is no longer in this browser.': 'Esa billetera ya no está en este navegador.',
+  'Rejected in {name}. Nothing changed.': 'Rechazado en {name}. No cambió nada.',
+  'We couldn’t save that this is done, so this page may ask again.':
+    'No pudimos guardar que esto está hecho, así que esta página puede preguntar otra vez.',
+  'This wallet has no exportable key.': 'Esta billetera no tiene una clave que se pueda exportar.',
+  'Email recovery is off for your wallet.{note}': 'La recuperación por correo está desactivada para tu billetera.{note}',
+  'The waiting period has started. We notified all your devices.': 'Empezó el plazo de espera. Avisamos a todos tus dispositivos.',
+  'Stopped too late: its code was used already, so a new passkey may open your wallet. Not you? Move its balance to another wallet now and change your password.':
+    'Se detuvo tarde: su código ya se usó, así que una nueva llave de acceso puede abrir tu billetera. ¿No fuiste tú? Mueve ahora su saldo a otra billetera y cambia tu contraseña.',
+  'Stopped. No new passkey opens your wallet. If you didn’t request it, someone can sign in as you. Change your password now.':
+    'Detenido. Ninguna llave de acceso nueva abre tu billetera. Si no lo pediste tú, alguien puede iniciar sesión como tú. Cambia tu contraseña ahora.',
+  'Code sent to {sentTo}.': 'Código enviado a {sentTo}.',
+  'Your wallet opens with your new passkey. Earlier ones no longer open it.{note}':
+    'Tu billetera se abre con tu nueva llave de acceso. Las anteriores ya no la abren.{note}',
+  'Balance unknown right now': 'Saldo desconocido ahora',
+  'Started with {cash} on {day}': 'Empezó con {cash} el {day}',
+  'No response. Check your balance here before you press again.': 'Sin respuesta. Mira aquí tu saldo antes de pulsar otra vez.',
+  'You have {a} here{ideasOf}. From us, not real money. Prices are real.':
+    'Tienes {a} aquí{ideasOf}. Te los dimos nosotros, no es dinero real. Los precios son reales.',
+  'Your trades and orders don’t change. It counts as a deposit, not as profit.':
+    'Tus operaciones y órdenes no cambian. Cuenta como depósito, no como ganancia.',
+  'Starting over…': 'Empezando de nuevo…',
+  'Start over with {whole}': 'Empezar de nuevo con {whole}',
+  'Start over': 'Empezar de nuevo',
+  'A fresh start needs at least {whole}.': 'Para empezar de nuevo hacen falta al menos {whole}.',
+  'This account is archived with its trades and history. You can restore it.':
+    'Esta cuenta se archiva con sus operaciones y su historial. Puedes restaurarla.',
+  'Your earlier accounts. Restoring one archives this one.': 'Tus cuentas anteriores. Restaurar una archiva esta.',
+  'Restoring…': 'Restaurando…',
+  Restore: 'Restaurar',
+  'Restore the account with {holdsOf}, archived on {day}': 'Restaurar la cuenta con {holdsOf}, archivada el {day}',
+  'Can’t be read right now. Try again in a minute.': 'Ahora no se puede leer. Inténtalo en un minuto.',
+  'Checking what is still open…': 'Comprobando qué sigue abierto…',
+  'It was due to close on {dateWords} and stayed open: {join}.': 'Iba a cerrarse el {dateWords} y siguió abierta: {join}.',
+  'It was due to close on {dateWords} and stayed open.': 'Iba a cerrarse el {dateWords} y siguió abierta.',
+  'One step left before you can close it.': 'Falta un paso para poder cerrarla.',
+  '{length} steps left before you can close it.': 'Faltan {length} pasos para poder cerrarla.',
+  'In your trading account. It stays yours. Closing doesn’t move it.':
+    'En tu cuenta de trading. Sigue siendo tuyo. Cerrar la cuenta no lo mueve.',
+  'Unrealized PnL isn’t included. Coins in your own wallet stay in your wallet.':
+    'No incluye el PnL no realizado. Las monedas de tu propia billetera se quedan en tu billetera.',
+  'Closing needs a passkey. Your account has none yet.': 'Cerrarla pide una llave de acceso. Tu cuenta aún no tiene ninguna.',
+  'Did you back up your wallet’s key?{a}': '¿Guardaste una copia de la clave de tu billetera?{a}',
+  'After closing, only that key opens your wallet.': 'Después del cierre, solo esa clave abre tu billetera.',
+  'an email code': 'un código por correo',
+  'Email code': 'Código por correo',
+  'A different password': 'Otra contraseña',
+  'Code from the old one': 'Código de la anterior',
+  'QR code to scan with your authenticator': 'Código QR para escanear con tu app de autenticación',
+  '{words} Keep these codes. If you lose your phone, one of them signs you in.':
+    '{words} Guarda estos códigos. Si pierdes el teléfono, uno de ellos te deja iniciar sesión.',
+  'Shown only once. Each code works once.': 'Solo se muestran una vez. Cada código sirve una vez.',
+  'your transfers': 'tus transferencias',
+  'open orders at the exchange': 'las órdenes abiertas en el exchange',
+  'your borrowed amount': 'tu préstamo',
+  'Sent before you froze your account.': 'Se envió antes de que congelaras tu cuenta.',
+  'Already sent.': 'Ya se envió.',
+  'It may already be sent. Unconfirmed.': 'Puede que ya se haya enviado. Sin confirmar.',
+  'It never reached us. It can still go out for a few minutes.': 'Nunca nos llegó. Aún puede salir durante unos minutos.',
+  'Already arrived.': 'Ya llegó.',
+  'It is being collected and can no longer be taken back.': 'Se está cobrando y ya no se puede recuperar.',
+  'Already collected.': 'Ya se cobró.',
+  'Being returned to you.': 'Se te está devolviendo.',
+  'Our app withdraws nothing from it now.': 'Nuestra app no retira nada de él ahora.',
+  'Our app withdraws nothing from it then.': 'Nuestra app no retira nada de él entonces.',
+  'Pending request on your protected money': 'Solicitud pendiente sobre tu dinero protegido',
+  'A freeze doesn’t stop it, because it is pending on the network. Review it. Not you? Stop it there.':
+    'Congelar la cuenta no la detiene, porque está pendiente en la red. Revísala. ¿No fuiste tú? Detenla allí.',
+  'A freeze doesn’t stop it: its holder can withdraw what is left today without our app. Stop it on the network too.':
+    'Congelar la cuenta no la detiene: quien la tenga puede retirar lo que queda hoy sin nuestra app. Detenla también en la red.',
+  'A freeze doesn’t stop them: its holder can withdraw what is left today without our app. Stop it on the network too.':
+    'Congelar la cuenta no las detiene: quien las tenga puede retirar lo que queda hoy sin nuestra app. Detenlas también en la red.',
+  '{ours} If we made the wallet that owns it, that wallet is frozen too. If you connected it or exported its key, anyone with that key can withdraw on the network without our app: your daily limit, and more after the wait unless you stop it.':
+    '{ours} Si creamos nosotros la billetera que lo controla, también está congelada. Si la conectaste tú o exportaste su clave, quien tenga esa clave puede retirar en la red sin nuestra app: tu límite por día, y más después de la espera si no lo detienes.',
+  '{ours} Anyone with the passkey or key of the wallet that owns it can withdraw on the network without our app: your daily limit, and more after the wait unless you stop it.':
+    '{ours} Quien tenga la llave de acceso o la clave de la billetera que lo controla puede retirar en la red sin nuestra app: tu límite por día, y más después de la espera si no lo detienes.',
+  '{ours} Anyone with your main key can withdraw on the network without our app: your daily limit, and more after the wait unless you stop it.':
+    '{ours} Quien tenga tu clave principal puede retirar en la red sin nuestra app: tu límite por día, y más después de la espera si no lo detienes.',
+  '{ours} The wallet we made for you is frozen too. But if you connected your everyday wallet or exported its key, anyone with that key can withdraw {today} without our app. Stop it on the network too.':
+    '{ours} La billetera que creamos para ti también está congelada. Pero si conectaste tu billetera diaria o exportaste su clave, quien tenga esa clave puede retirar {today} sin nuestra app. Detenla también en la red.',
+  '{ours} But anyone with the passkey or key of your everyday wallet can withdraw {today} without our app. Stop it on the network too.':
+    '{ours} Pero quien tenga la llave de acceso o la clave de tu billetera diaria puede retirar {today} sin nuestra app. Detenla también en la red.',
+  'Already approved on your card. The shop can still collect it.': 'Ya aprobado en tu tarjeta. La tienda aún puede cobrarlo.',
+  '{day}It can’t be collected while your account is frozen.': '{day}No se puede cobrar mientras tu cuenta esté congelada.',
+  '{day}It isn’t sent while your account is frozen.': '{day}No se envía mientras tu cuenta esté congelada.',
+  'The bank already sent it.': 'El banco ya lo envió.',
+  'It may already be paid. The bank is checking.': 'Puede que ya esté pagado. El banco lo está comprobando.',
+  'It won’t be paid. The money stays reserved until you unfreeze.': 'No se pagará. El dinero sigue reservado hasta que la descongeles.',
+  '{short} to a recipient we can’t name right now{often} · {reference}':
+    '{short} a un destinatario que ahora no podemos nombrar{often} · {reference}',
+  '{short} to a recipient we can’t name right now{often}': '{short} a un destinatario que ahora no podemos nombrar{often}',
+  '{coinOf} no longer has a {stopNoun}': '{coinOf} ya no tiene {stopNoun}',
+  '{exactly} that you own. Its {stopNoun} at {exactly2} ended with the freeze. To sell it, unfreeze your account.':
+    '{exactly} tuyos. Su {stopNoun} en {exactly2} terminó con el congelamiento. Para venderlos, descongela tu cuenta.',
+  'Still active, because you set it more than a day before the freeze. At that price it sells up to {exactly} {coinOf} into dollars in your own trading account, and nothing else. You can cancel it at any time.':
+    'Sigue activo, porque lo pusiste más de un día antes de congelar. A ese precio vende hasta {exactly} {coinOf} por dólares en tu propia cuenta de trading, y nada más. Puedes cancelarlo cuando quieras.',
+  'Still active. At that price it sells up to {exactly} {coinOf} into dollars in your own trading account, and nothing else. You can cancel it at any time.':
+    'Sigue activo. A ese precio vende hasta {exactly} {coinOf} por dólares en tu propia cuenta de trading, y nada más. Puedes cancelarlo cuando quieras.',
+  'They stay open. Their exit orders are held at the exchange and still work.':
+    'Siguen abiertas. Sus órdenes de salida están en el exchange y siguen funcionando.',
+  'It was turned down, but whoever has it can still trade it {until} Only your wallet can cancel it for certain. If we made that wallet, it does so once you unfreeze.':
+    'Se rechazó, pero quien la tenga aún puede ejecutarla {until} Solo tu billetera puede cancelarla con certeza. Si la creamos nosotros, lo hace cuando descongeles.',
+  'It was called back, but whoever has it can still trade it {until} Only your wallet can cancel it for certain. If we made that wallet, it does so once you unfreeze.':
+    'Se retiró, pero quien la tenga aún puede ejecutarla {until} Solo tu billetera puede cancelarla con certeza. Si la creamos nosotros, lo hace cuando descongeles.',
+  'Sent before the freeze. Its recipient can still fill it {until}':
+    'Se envió antes del congelamiento. Quien la recibió aún puede ejecutarla {until}',
+  'We don’t pass it on while your account is frozen. If it was sent before that, it can fill {until}':
+    'No la transmitimos mientras tu cuenta esté congelada. Si se envió antes, puede ejecutarse {until}',
+  'We can’t tell right now whether it was sent. If it was, it can fill {until}':
+    'Ahora no podemos saber si se envió. Si se envió, puede ejecutarse {until}',
+  'We send no further parts. Your wallet approved the full order, so only your wallet can end it for good.':
+    'No enviamos más partes. Tu billetera aprobó la orden completa, así que solo tu billetera puede terminarla del todo.',
+  'We can’t stop orders from another app. Your wallet can.': 'No podemos detener órdenes de otra app. Tu billetera sí.',
+  'Still active, because they only sell into dollars.': 'Siguen activas, porque solo venden por dólares.',
+  'One already sent can still fill until it expires. You can cancel it.':
+    'Una que ya se envió aún puede ejecutarse hasta que caduque. Puedes cancelarla.',
+  'Savings are off. No new deposits. Your balance returns to your wallet as soon as the pool can pay.':
+    'Los ahorros están desactivados. No hay depósitos nuevos. Tu saldo vuelve a tu billetera en cuanto el fondo pueda pagar.',
+  'It stays yours and keeps earning. No automatic deposits or withdrawals. Switch savings off to return it to your wallet.':
+    'Sigue siendo tuyo y sigue rindiendo. Sin depósitos ni retiros automáticos. Desactiva los ahorros para devolverlo a tu billetera.',
+  'It stays yours and keeps earning. No automatic deposits or withdrawals.':
+    'Sigue siendo tuyo y sigue rindiendo. Sin depósitos ni retiros automáticos.',
+  'Interest keeps accruing. If the collateral falls far enough, the exchange can still liquidate part or all of it. You can repay at any time with dollars in your trading account. While your account is frozen, no coins can be sold to repay.':
+    'Sigue acumulando intereses. Si la garantía cae lo suficiente, el exchange aún puede liquidar una parte o toda. Puedes devolverlo cuando quieras con dólares de tu cuenta de trading. Mientras tu cuenta esté congelada, no se pueden vender monedas para devolverlo.',
+  'It was already paid.': 'Ya se había pagado.',
+  'Returning to Spending': 'Volviendo a Spending',
+  'Sent after the one-day wait': 'Se envía tras la espera de un día',
+  'Cancel this payment?': '¿Cancelar este pago?',
+  'Reading the recipient': 'Leyendo el destinatario',
+  'Not yours, or no longer wanted? Stop it before you unfreeze.': '¿No es tuyo o ya no lo quieres? Detenlo antes de descongelar.',
+  'We couldn’t check {listed}, so this list may be incomplete. We keep checking.':
+    'No pudimos comprobar {listed}, así que esta lista puede estar incompleta. Seguimos comprobando.',
+  'Still active after a freeze': 'Sigue activo después de congelar',
+  'Your decision': 'Tu decisión',
+  'Your decisions': 'Tus decisiones',
+  '{toUpperCase}{slice}. None can be started, not even by you.': '{toUpperCase}{slice}. No se puede iniciar ninguno, tú tampoco.',
+  'Still active': 'Sigue activo',
+  'Checking for other pending items.': 'Comprobando si hay algo más pendiente.',
+  'No response. Send it again. It won’t arrive twice.': 'Sin respuesta. Envíalo otra vez. No llegará dos veces.',
+  'Choose a topic.': 'Elige un tema.',
+  'Tell us what happened. Our team reads it and answers here.': 'Cuéntanos qué pasó. Nuestro equipo lo lee y responde aquí.',
+  Topic: 'Tema',
+  'Never include a password, a code or your wallet’s key. We never ask for them.':
+    'Nunca incluyas una contraseña, un código ni la clave de tu billetera. Nunca los pedimos.',
+  'Earlier messages': 'Mensajes anteriores',
+  '{a}. Received. We answer here.': '{a}. Recibido. Respondemos aquí.',
+  '{a}. We answered. Your reply is next.': '{a}. Respondimos. Te toca responder.',
+  '{a}. Resolved. A reply reopens it.': '{a}. Resuelto. Si respondes, se reabre.',
+  '{a}. Closed.': '{a}. Cerrado.',
+  Conversation: 'Conversación',
+  'Mark as resolved': 'Marcar como resuelto',
+  'No activity yet. Fills and deposits show here.': 'Aún no hay actividad. Aquí aparecen las ejecuciones y los depósitos.',
+  'No matches in the history loaded so far.': 'Sin resultados en el historial cargado hasta ahora.',
+  'Load earlier': 'Cargar anteriores',
+  'order fills': 'ejecuciones de órdenes',
+  'Order fills': 'Ejecuciones de órdenes',
+  'Your alerts, and orders awaiting your approval': 'Tus alertas y las órdenes que esperan tu aprobación',
+  'Also with the app closed, you are warned of a trade near liquidation, one whose stop loss covers only part of it or sits beyond liquidation, and one with no stop loss that a bad day could liquidate. Other trades with no stop loss trigger no warning. You also hear of requests on your own protected money.':
+    'También con la app cerrada te avisamos de una operación cerca de la liquidación, de una cuyo stop loss cubre solo una parte o queda más allá de la liquidación, y de una sin stop loss que un mal día podría liquidar. Otras operaciones sin stop loss no generan aviso. También te avisamos de solicitudes sobre tu propio dinero protegido.',
+  'It shows in What happened, and reaches you {listed} too. Nothing comes {listed2}.{device}{chat}':
+    'Aparece en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.{device}{chat}',
+  'It shows in What happened, and reaches you {listed} too. Nothing comes {listed2}.{chat}':
+    'Aparece en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.{chat}',
+  'It shows in What happened, and reaches you {listed} too. Nothing comes {listed2}.':
+    'Aparece en Lo que pasó, y te llega {listed} también. Nada llega {listed2}.',
+  'It shows in What happened, and reaches you {listed} too.{device}{chat}':
+    'Aparece en Lo que pasó, y te llega {listed} también.{device}{chat}',
+  'It shows in What happened, and reaches you {listed} too.{chat}': 'Aparece en Lo que pasó, y te llega {listed} también.{chat}',
+  'It shows in What happened, and reaches you {listed} too.': 'Aparece en Lo que pasó, y te llega {listed} también.',
+  'It shows in What happened, with a badge at your name.{extra} Check here for the rest.':
+    'Aparece en Lo que pasó, con una señal junto a tu nombre.{extra} Mira aquí para el resto.',
+  'It shows in What happened, with a badge at your name. Outside the app nothing reaches you: {why}. Turn on alerts on this device below, or check here while a trade is open.':
+    'Aparece en Lo que pasó, con una señal junto a tu nombre. Fuera de la app no te llega nada: {why}. Activa abajo las alertas en este dispositivo, o mira aquí mientras tengas una operación abierta.',
+  'It shows in What happened, with a badge at your name. Outside the app nothing reaches you: {why}. Check here while a trade is open.':
+    'Aparece en Lo que pasó, con una señal junto a tu nombre. Fuera de la app no te llega nada: {why}. Mira aquí mientras tengas una operación abierta.',
+  'Alerts are already on for your other device. Turn them on here too.':
+    'Las alertas ya están activadas en tu otro dispositivo. Actívalas aquí también.',
+  'Get liquidation warnings, order fills and your alerts, also with the app closed.':
+    'Recibe avisos de liquidación, ejecuciones de órdenes y tus alertas, también con la app cerrada.',
+  'Gets the same alerts. Turn it off here if you no longer have it.': 'Recibe las mismas alertas. Desactívalo aquí si ya no lo tienes.',
+  'Your authenticator is being removed': 'Se está quitando tu app de autenticación',
+  'Someone requested a reset with your password and an email code. Unless you cancel, we’ll remove your authenticator on {dateWords} at {timeWords}, and sign out every device.':
+    'Alguien pidió un restablecimiento con tu contraseña y un código por correo. Si no lo cancelas, quitaremos tu app de autenticación el {dateWords} a las {timeWords} y cerraremos la sesión en todos los dispositivos.',
+  'One check left': 'Queda una revisión',
+  '{length} checks left': 'Quedan {length} revisiones',
+  'Until then everything works. If a trade, order or plan is still open that day, the account stays open.':
+    'Hasta entonces todo funciona. Si ese día hay una operación, una orden o un plan abiertos, la cuenta sigue abierta.',
+  'New sign-in. Was it you?': 'Nuevo inicio de sesión. ¿Fuiste tú?',
+  'No new orders until then. We email you a 6-digit code.':
+    'Hasta entonces no hay órdenes nuevas. Te enviamos por correo un código de 6 dígitos.',
+  'Two-step sign-in is on': 'La verificación en dos pasos está activada',
+  'Every new sign-in asks for {it}. Your email or password alone isn’t enough. {why}':
+    'Cada nuevo inicio de sesión pide {it}. Tu correo o tu contraseña por sí solos no bastan. {why}',
+  'Every new sign-in asks for {it}. Your email or password alone isn’t enough.':
+    'Cada nuevo inicio de sesión pide {it}. Tu correo o tu contraseña por sí solos no bastan.',
+  'An email code is enough, without your passkey. Change that in one press.':
+    'Basta un código por correo, sin tu llave de acceso. Un toque lo cambia.',
+  'Your password alone is enough. Add a passkey to require another step.':
+    'Basta tu contraseña. Añade una llave de acceso para exigir otro paso.',
+  'Your fingerprint, face or device passcode. It never leaves the device and can’t be guessed or phished.':
+    'Tu huella, tu cara o el código de tu dispositivo. Nunca sale del dispositivo y nadie puede adivinarla ni robártela con engaños.',
+  'An email code or your password is then enough to sign in.': 'Entonces basta un código por correo o tu contraseña para iniciar sesión.',
+  'Rename passkey': 'Cambiar el nombre de la llave de acceso',
+  'An app on your phone with a new 6-digit code every 30 seconds. Every sign-in then asks for it.':
+    'Una app en tu teléfono con un nuevo código de 6 dígitos cada 30 segundos. Cada inicio de sesión lo pide entonces.',
+  'Remove your authenticator': 'Quitar tu app de autenticación',
+  'Hold to remove': 'Mantén pulsado para quitar',
+  'Auto sign-out': 'Cierre de sesión automático',
+  'A device signs out after this long without activity.': 'Un dispositivo cierra la sesión tras este tiempo sin actividad.',
+  'Only this device stays signed in.': 'Solo este dispositivo mantiene la sesión.',
+  '{name} is signed out and no longer trusted. A password alone can’t sign it in again.':
+    'Se cerró la sesión de {name} y ya no es de confianza. No puede volver a entrar solo con una contraseña.',
+  'That device is signed out and no longer trusted. A password alone can’t sign it in again.':
+    'Se cerró la sesión de ese dispositivo y ya no es de confianza. No puede volver a entrar solo con una contraseña.',
+  'I checked my addresses': 'Revisé mis direcciones',
+  'I checked my devices': 'Revisé mis dispositivos',
+  'Change name': 'Cambiar el nombre',
+  'Nothing changes. You can still close it later.': 'No cambia nada. Puedes cerrarla más adelante.',
+  'Check the others': 'Revisar los demás',
+  'Revoke the permission for stop losses and take profits': 'Revocar el permiso para stop loss y take profit',
+  'Revoke this device’s permission': 'Revocar el permiso de este dispositivo',
+  'Revoke the program’s permission': 'Revocar el permiso del programa',
+  'Revoke the other device’s permission': 'Revocar el permiso del otro dispositivo',
+  'Hold to revoke': 'Mantén pulsado para revocar',
+  'Your wallet signs this.': 'Lo firma tu billetera.',
+  'No response. Nothing was sent.': 'Sin respuesta. No se envió nada.',
+  'The waiting period has started. The lock ends {lockEnds}.': 'Empezó el plazo de espera. El bloqueo termina el {lockEnds}.',
+  'The waiting period isn’t set, so the lock can’t be ended here.':
+    'No se ha fijado el plazo de espera, así que el bloqueo no se puede terminar aquí.',
+  'Telegram notifications off.': 'Notificaciones de Telegram desactivadas.',
+  'Telegram isn’t delivering our messages. Unblock our bot there, or write to it.':
+    'Telegram no entrega nuestros mensajes. Desbloquea allí nuestro bot o escríbele.',
+  'We can’t tell right now whether it was sent or paid.': 'Ahora no podemos saber si se envió o se pagó.',
+  'Sent from your wallet and being paid. If that fails, it returns to your wallet.':
+    'Salió de tu billetera y se está pagando. Si falla, vuelve a tu billetera.',
+  'You signed it. It may already be sent. If not, it needs your approval again.':
+    'Lo firmaste. Puede que ya se haya enviado. Si no, necesita otra vez tu aprobación.',
+  'You signed it. It may already be sent.': 'Lo firmaste. Puede que ya se haya enviado.',
+  'Returning to your wallet': 'Volviendo a tu billetera',
+  'Telegram sends your alerts, order fills, low margin, trades in danger, failed bill payments and requests on your own protected money.':
+    'Telegram envía tus alertas, las ejecuciones de órdenes, el margen bajo, las operaciones en peligro, los pagos de facturas fallidos y las solicitudes sobre tu propio dinero protegido.',
+  'Your alerts, order fills and trades in danger. The bot answers /positions and /pnl, and never trades.':
+    'Tus alertas, las ejecuciones de órdenes y las operaciones en peligro. El bot responde a /positions y /pnl, y nunca opera.',
+  'Your alerts, order fills and trades in danger, in a private chat with our bot. It can’t trade or move money.':
+    'Tus alertas, las ejecuciones de órdenes y las operaciones en peligro, en un chat privado con nuestro bot. No puede operar ni mover dinero.',
 };

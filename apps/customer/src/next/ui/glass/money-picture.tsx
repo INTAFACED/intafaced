@@ -10,7 +10,7 @@ import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
+import { SPENDING_STAYS, isFeeCoin, placesOf } from '../columns/can.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { EARNS_HERE, NOT_SAID, heldAt, isWayIn, useByName, useLeaves } from '../columns/leaves.ts';
 import {
@@ -73,7 +73,8 @@ export function Picture({
     people = useKnown(plug.money?.people) ?? [],
     ways = useSomeRead(plug.money?.ways),
     [near, point] = useState<string | null>(null),
-    of = (w: Where): Place | undefined => places.find((p) => p.where === w);
+    of = (w: Where): Place | undefined => places.find((p) => p.where === w),
+    spends = useSpending(of('spending')).stands;
   // Whose trading holds only a line or two sees below it what could stand there.
   const coins = usePart(seenOf(plug).holdings, (h) => [...new Set(h.filter((x) => x.asset !== 'USDC').map((x) => x.asset))].join()),
     own = 'value' in coins ? coins.value : '',
@@ -169,6 +170,7 @@ export function Picture({
         near={!!near}
         pull={pull ? { from: pull.from, to: good ? pull.over : null } : null}
         people={people}
+        spends={spends}
       />
       {pull ? (
         <div className={`f-pull${good ? ' good' : ''}`}>
@@ -484,6 +486,7 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     coins = useLying(plug, 'wallet'),
     byName = useByName(p),
     on = useCountedOn();
+  useKnown(plug.money?.ways);
   return (
     <Vessel
       where="wallet"
@@ -496,6 +499,13 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
         {coins.map((x) => (
           <Coin key={x.asset} asset={x.asset} where="wallet" size={x.size} />
         ))}
+        {coins
+          .filter((x) => isFeeCoin(plug, x.asset))
+          .map((x) => (
+            <p key={x.asset} className="v-group">
+              <span className="name">{`${x.asset} pays your wallet’s network fees`}</span>
+            </p>
+          ))}
         {byName ? (
           <>
             <p className="v-group">
@@ -526,15 +536,25 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
     </Vessel>
   );
 }
-function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element {
+/** Whether Spending has a card, and whether its dollars can't be moved from here. */
+function useSpending(p: Place | undefined): { stands: boolean; stays: boolean } {
   const plug = usePlug(),
+    places = useKnown(plug.money?.places),
     ways = useKnown(plug.money?.ways),
     gaps = useSomeRead(plug.money?.gaps),
+    /** Only once the partner said that nothing leads out of it: while it is silent, nobody knows. */ stays =
+      !placesOf(plug).includes('spending') && ways !== null && !gaps.some((g) => g.where === 'spending' && g.amount === null);
+  // Their dollars lie in their own wallet: nothing lies here, and nothing leads here. While that is still being read it isn't said that there is one.
+  return { stands: !!p || (!stays && !!places && ways !== null), stays };
+}
+function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; lit: string; pour: Pour }): JSX.Element | null {
+  const plug = usePlug(),
+    ways = useKnown(plug.money?.ways),
     full = (ways ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
     moves = placesOf(plug).includes('spending'),
     may = useLeaves(p),
-    /** Only once the partner said that nothing leads out of it: while it is silent, nobody knows. */ stays =
-      !moves && ways !== null && !gaps.some((g) => g.where === 'spending' && g.amount === null);
+    { stands, stays } = useSpending(p);
+  if (!stands) return null;
   return (
     <Vessel
       where="spending"

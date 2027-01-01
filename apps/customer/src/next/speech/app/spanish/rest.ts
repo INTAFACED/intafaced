@@ -482,7 +482,7 @@ export default {
   'worst day {far}': 'peor día {far}',
   'falls 10%': 'cae 10%',
   'rises 10%': 'sube 10%',
-  Enter: 'Entrar',
+  Enter: 'Enter',
   'Filling now': 'Ejecutándose ahora',
   'for a part': 'para una parte',
   'Each line shows what you have today, at the price of then.': 'Cada línea muestra lo que tienes hoy, al precio de entonces.',
@@ -508,55 +508,12 @@ export default {
   'If prices stay': 'Si los precios no cambian',
   'Waiting for the newest figures. It comes back by itself.': 'Esperando las cifras más recientes. Vuelve solo.',
   'Your trades can’t be read right now, so this isn’t known.': 'Tus operaciones no se pueden leer ahora, así que esto no se sabe.',
-  '{much} a day, {much2} left in all, until {dayOf}. Only to {join}.':
-    '{much} al día, quedan {much2} en total, hasta el {dayOf}. Solo a {join}.',
-  '{much} a day, {much2} left in all, until {dayOf}. To any address.':
-    '{much} al día, quedan {much2} en total, hasta el {dayOf}. A cualquier dirección.',
-  'Somebody, or an app, takes up to your limit for them by itself. Everybody together, your everyday wallet too, takes at most {sum} a day.':
-    'Una persona, o una app, retira sola hasta el límite que le pongas. Todos juntos, también tu billetera diaria, retiran como máximo {sum} al día.',
-  'The most a day, in {asset}': 'Lo máximo al día, en {asset}',
-  '{asset} in all, else {many}': '{asset} en total, si no {many}',
-  '{asset} in all, optional': '{asset} en total, opcional',
-  'The most in all, in {asset}': 'Lo máximo en total, en {asset}',
-  'optional, a shop or any address. None named: to anybody': 'opcional, una tienda o cualquier dirección. Sin ninguna: a cualquiera',
-  'Who may be paid': 'A quién se puede pagar',
-  'They don’t ask you again. Your daily limit of {sum} holds it as well.':
-    'No te vuelven a preguntar. Tu límite diario de {sum} también cuenta.',
   'Your allowance ended on {at}.': 'Tu asignación terminó el {at}.',
   'To {named}. This allowance pays only this address.': 'Para {named}. Esta asignación paga solo a esta dirección.',
   'To {named}. This allowance pays only these addresses.': 'Para {named}. Esta asignación paga solo a estas direcciones.',
   'To your wallet {short}.': 'A tu billetera {short}.',
-  'Hold to take it': 'Mantén pulsado para retirarlo',
-  'Key lost: {need} of {friends} bring you back. Key stolen: it takes {overrule} of {friends2}, so {away} can be away.':
-    'Clave perdida: {need} de {friends} te devuelven el acceso. Clave robada: hacen falta {overrule} de {friends2}, así que {away} puede faltar.',
-  'Key lost: {need} of {friends} bring you back. Key stolen: it takes all {friends2}.':
-    'Clave perdida: {need} de {friends} te devuelven el acceso. Clave robada: hacen falta los {friends2}.',
-  'With a fourth, one of them can be away when your key is stolen.': 'Con un cuarto, uno de ellos puede faltar cuando te roben la clave.',
   '{name} gives you an allowance': '{name} te da una asignación',
-  'If you had an allowance from it, or a place as friend or heir, that has ended. You only hear our warnings about it. If it is yours, open “Protected money” on the device with its main key. If you don’t know whose it is, send nothing there and take it off your list.':
-    'Si tenías una asignación de esta cuenta, o un lugar como amigo o heredero, eso terminó. Solo recibes nuestras advertencias sobre ella. Si es tuya, abre «Dinero protegido» en el dispositivo con su clave principal. Si no sabes de quién es, no envíes nada allí y quítala de tu lista.',
-  'Somebody named you for their protected money: as a friend who helps to bring them back if they lose their key, as the one who gets it when they are gone, or with an allowance that you take yourself. It costs you nothing, and nobody gets into your wallet by it.':
-    'Alguien te nombró para su dinero protegido: como amigo que ayuda a devolverle el acceso si pierde su clave, como quien lo recibe cuando ya no esté, o con una asignación que retiras tú. No te cuesta nada, y nadie entra en tu billetera por eso.',
-  'You get no more warnings about it. Your allowance stays, and their link brings it back.':
-    'No recibes más advertencias sobre ella. Tu asignación se queda, y su enlace la trae de vuelta.',
-  'Ends the everyday wallet, every allowance and everything pending, on the network itself. Only the wallet that owns it names a wallet again. It ends your friends’ claim too. Nothing leaves while that stands, so leave it alone if you asked them.':
-    'Termina la billetera diaria, cada asignación y todo lo pendiente, en la red misma. Solo la billetera que es su dueña vuelve a nombrar una. También termina la reclamación de tus amigos. Mientras dure, no sale nada, así que déjala en paz si se lo pediste tú.',
-  'Ends the everyday wallet, every allowance and everything pending, on the network itself. Only the wallet that owns it names a wallet again.':
-    'Termina la billetera diaria, cada asignación y todo lo pendiente, en la red misma. Solo la billetera que es su dueña vuelve a nombrar una.',
-  'Ends the everyday wallet, every allowance and everything pending, on the network itself. Only your main key names a wallet again. It ends your friends’ claim too. Nothing leaves while that stands, so leave it alone if you asked them.':
-    'Termina la billetera diaria, cada asignación y todo lo pendiente, en la red misma. Solo tu clave principal vuelve a nombrar una. También termina la reclamación de tus amigos. Mientras dure, no sale nada, así que déjala en paz si se lo pediste tú.',
-  'Ends the everyday wallet, every allowance and everything pending, on the network itself. Only your main key names a wallet again.':
-    'Termina la billetera diaria, cada asignación y todo lo pendiente, en la red misma. Solo tu clave principal vuelve a nombrar una.',
-  'It withdraws nothing since {dayOf}. Give it a new end below, or switch it off.':
-    'No retira nada desde el {dayOf}. Dale un nuevo final abajo, o desactívala.',
-  'It withdraws nothing since {dayOf}. Use it without an end, or switch it off.':
-    'No retira nada desde el {dayOf}. Úsala sin final, o desactívala.',
-  'It has no end. Stolen? Switch it off. Then it withdraws nothing, until your main key names it again.':
-    'No tiene final. ¿Te la robaron? Desactívala. Entonces no retira nada, hasta que tu clave principal la nombre otra vez.',
-  'It withdraws until {dayOf}. Stolen? Switch it off. Then it withdraws nothing, until your main key names it again.':
-    'Retira hasta el {dayOf}. ¿Te la robaron? Desactívala. Entonces no retira nada, hasta que tu clave principal la nombre otra vez.',
   'No end': 'Sin final',
-  'It withdraws until {dayOf}, then you name it again.': 'Retira hasta el {dayOf}, y luego la nombras otra vez.',
   'New daily limit': 'Nuevo límite diario',
   '{a}Your main key requests it. Available in {after}, then you confirm it here.':
     '{a}Tu clave principal lo solicita. Disponible en {after}, y entonces lo confirmas aquí.',
@@ -564,127 +521,31 @@ export default {
     '{a}Tu billetera diaria aún no puede enviar esto. Tu clave principal lo solicita. Disponible en {after}, y entonces lo confirmas aquí.',
   '{a}Your everyday wallet isn’t open here. Your main key requests it. Available in {after}, then you confirm it here.':
     '{a}Tu billetera diaria no está abierta aquí. Tu clave principal lo solicita. Disponible en {after}, y entonces lo confirmas aquí.',
-  '{a}No everyday wallet is named, so say where it goes, and never to one that was stolen. More than today’s limit needs {after}.':
-    '{a}No hay billetera diaria nombrada, así que di adónde va, y nunca a una robada. Más que el límite de hoy necesita {after}.',
-  '{a}No everyday wallet is named, so say where it goes, and never to one that was stolen. More than today’s limit needs your main key and {after}.':
-    '{a}No hay billetera diaria nombrada, así que di adónde va, y nunca a una robada. Más que el límite de hoy necesita tu clave principal y {after}.',
-  '{a}To your everyday wallet. More than today’s limit needs {after}.':
-    '{a}A tu billetera diaria. Más que el límite de hoy necesita {after}.',
-  '{a}To your everyday wallet. More than today’s limit needs your main key and {after}.':
-    '{a}A tu billetera diaria. Más que el límite de hoy necesita tu clave principal y {after}.',
-  '{a}To your wallet that is open here. More than today’s limit needs {after}.':
-    '{a}A tu billetera abierta aquí. Más que el límite de hoy necesita {after}.',
-  '{a}To your wallet that is open here. More than today’s limit needs your main key and {after}.':
-    '{a}A tu billetera abierta aquí. Más que el límite de hoy necesita tu clave principal y {after}.',
-  '{a}Lower: effective immediately. Higher: in {after}, so that there is time to stop a thief.':
-    '{a}Más bajo: vale de inmediato. Más alto: en {after}, para que haya tiempo de detener a un ladrón.',
-  'Your everyday wallet’s time was over on {dayOf}.': 'El plazo de tu billetera diaria terminó el {dayOf}.',
-  'Your everyday wallet doesn’t withdraw {asset}.': 'Tu billetera diaria no retira {asset}.',
   'In {long}': 'En {long}',
-  'Your new key can take the account then.': 'Entonces tu clave nueva puede tomar la cuenta.',
-  'You can take it then. One press of theirs before that ends it.': 'Entonces puedes tomarla. Si antes pulsa una vez, eso termina.',
-  'A new one of yours': 'Una nueva tuya',
   'Not in your list, {short}': 'No está en tu lista, {short}',
-  'The wallet that is open here first gives your main key up to {atMost} {asset} for this fee.':
-    'La billetera abierta aquí le da primero a tu clave principal hasta {atMost} {asset} para esta comisión.',
-  'The wallet that is open here first gives your main key up to {atMost} {asset} for the next one.':
-    'La billetera abierta aquí le da primero a tu clave principal hasta {atMost} {asset} para la próxima.',
-  'The wallet that is open here then gives your main key up to {atMost} {asset} for this fee.':
-    'La billetera abierta aquí le da después a tu clave principal hasta {atMost} {asset} para esta comisión.',
-  'The wallet that is open here then gives your main key up to {atMost} {asset} for the next one.':
-    'La billetera abierta aquí le da después a tu clave principal hasta {atMost} {asset} para la próxima.',
   'It isn’t offered here.': 'Aquí no se ofrece.',
   'Sign out your {length} other devices': 'Cerrar la sesión en tus otros {length} dispositivos',
   'Not signed out. Open your account to try again.': 'La sesión sigue abierta. Abre tu cuenta para intentarlo de nuevo.',
-  'No answer yet. Your account shows who is signed in.': 'Aún sin respuesta. Tu cuenta muestra quién tiene la sesión abierta.',
-  'Your main key is on this phone, and it travels': 'Tu clave principal está en este teléfono, y viaja',
-  'Your Apple or Google account copies it to your other devices. Whoever gets into one of those, or into that account, has it too. Your everyday wallet is open on this phone too, so whoever unlocks it has both.':
-    'Tu cuenta de Apple o Google la copia a tus otros dispositivos. Quien entre en uno de ellos, o en esa cuenta, también la tiene. Tu billetera diaria también está abierta en este teléfono, así que quien lo desbloquee tiene las dos.',
-  'Your Apple or Google account copies it to your other devices. Whoever gets into one of those, or into that account, has it too.':
-    'Tu cuenta de Apple o Google la copia a tus otros dispositivos. Quien entre en uno de ellos, o en esa cuenta, también la tiene.',
   '{who}: their @name or the address of their wallet': '{who}: su @nombre o la dirección de su billetera',
   '{who}: the address of their wallet': '{who}: la dirección de su billetera',
   '{odd} Their wallet is {short}.': '{odd} Su billetera es {short}.',
-  'Friends of yours named the key {short}, and it isn’t one we know as yours. It can take the account over now. You gave your main key the last word, so only that key can stop it.':
-    'Unos amigos tuyos nombraron la clave {short}, y no es una que conozcamos como tuya. Ya puede tomar la cuenta. Le diste a tu clave principal la última palabra, así que solo esa clave puede detenerlo.',
-  'All {all} of your friends have to sign': 'Tienen que firmar tus {all} amigos',
-  '{needed} of your {all} friends have to sign': 'Tienen que firmar {needed} de tus {all} amigos',
-  '{x} more friend has to sign': 'Tiene que firmar {x} amigo más',
-  '{x} more friends have to sign': 'Tienen que firmar {x} amigos más',
   Three: 'Tres',
   Four: 'Cuatro',
   Five: 'Cinco',
   Six: 'Seis',
   Seven: 'Siete',
-  'Until {needed} of {length} have signed, everything stays as it is. Then nothing leaves for {long}, so that there is time to stop somebody who shouldn’t do this.':
-    'Hasta que firmen {needed} de {length}, todo sigue como está. Entonces no sale nada durante {long}, para que haya tiempo de detener a quien no deba hacer esto.',
-  'By no key, not even theirs. It opens for your new key on {at}.':
-    'Con ninguna clave, ni siquiera con la suya. Se abre para tu clave nueva el {at}.',
-  'First {needed} friends sign, {signed} have. Then nothing leaves for {long}. Then it is yours.':
-    'Primero firman {needed} amigos, ya firmaron {signed}. Luego no sale nada durante {long}. Luego es tuya.',
-  '{long}, by any key': '{long}, con cualquier clave',
-  '{needed} of {length} together count for more than the ones who signed for it.':
-    '{needed} de {length} juntos cuentan más que los que firmaron a favor.',
-  '{sum} a day is the most, and whatever is bigger waits {long}.': '{sum} al día es lo máximo, y todo lo mayor espera {long}.',
-  'Other friends or a higher limit wait {long} too, and end when yours have signed.':
-    'Otros amigos o un límite más alto también esperan {long}, y terminan cuando los tuyos hayan firmado.',
-  'This is the account of a friend, whom you help. This page is for them: send them the link instead.':
-    'Esta es la cuenta de un amigo al que ayudas. Esta página es para él: envíale el enlace.',
-  '{a}{againstWords} If you made that key yourself on another device, go on there.':
-    '{a}{againstWords} Si creaste tú esa clave en otro dispositivo, sigue allí.',
-  'See how your key and a friend stop it': 'Ver cómo lo detienen tu clave y un amigo',
-  'What you asked your friends ran out, and nobody can sign it any more. Ask them again: your new key stays the same, and your link is a new one.':
-    'Lo que pediste a tus amigos caducó, y ya nadie puede firmarlo. Pídeselo otra vez: tu clave nueva sigue igual, y tu enlace es nuevo.',
-  'Your link went out': 'Tu enlace salió',
-  'Hand it in now. From then on nothing leaves for {long}, and the old key can’t stop it alone.':
-    'Entrégalo ahora. Desde entonces no sale nada durante {long}, y la clave antigua no puede detenerlo sola.',
-  'Hand it in now. From then on nothing leaves for {long}.': 'Entrégalo ahora. Desde entonces no sale nada durante {long}.',
-  'That key holds {join} too. Do the same for each of them: its own friends sign.':
-    'Esa clave guarda también {join}. Haz lo mismo con cada una: firman sus propios amigos.',
-  'Nothing leaves by the limit any more.': 'Ya no sale nada por el límite.',
-  '{long} nothing leaves': '{long} sin que salga nada',
   'New friends: {join}': 'Nuevos amigos: {join}',
-  'New friends: {join}, and nobody can overrule a stolen key any more':
-    'Nuevos amigos: {join}, y ya nadie puede imponerse a una clave robada',
   'New friends: none': 'Nuevos amigos: ninguno',
-  'New friends: none, and nobody can overrule a stolen key any more':
-    'Nuevos amigos: ninguno, y ya nadie puede imponerse a una clave robada',
-  'Friends: {join}. {need} bring you back, {overrule} overrule a stolen key':
-    'Amigos: {join}. {need} te devuelven el acceso, {overrule} se imponen a una clave robada',
-  'Friends: {join}. {need} bring you back, and nobody can overrule a stolen key any more':
-    'Amigos: {join}. {need} te devuelven el acceso, y ya nadie puede imponerse a una clave robada',
-  'No friend can bring you back any more': 'Ya ningún amigo puede devolverte el acceso',
   'No everyday wallet': 'Sin billetera diaria',
   '{short} is your everyday wallet again': '{short} vuelve a ser tu billetera diaria',
-  'Heir: {whole}. They can ask for it once your main key was silent for {long}':
-    'Heredero: {whole}. Puede pedirla cuando tu clave principal lleve {long} sin dar señales',
   'Everyday wallet: {short}, for {asset} alone, until {dayOf}': 'Billetera diaria: {short}, solo para {asset}, hasta el {dayOf}',
   'Everyday wallet: {short}': 'Billetera diaria: {short}',
-  '{inFull} may take up to {many} {asset} a day without asking you, {many2} {asset2} in all, until {dayOf}. Only to {join}':
-    '{inFull} puede retirar hasta {many} {asset} al día sin preguntarte, {many2} {asset2} en total, hasta el {dayOf}. Solo a {join}',
-  '{inFull} may take up to {many} {asset} a day without asking you, {many2} {asset2} in all, until {dayOf}. To any address':
-    '{inFull} puede retirar hasta {many} {asset} al día sin preguntarte, {many2} {asset2} en total, hasta el {dayOf}. A cualquier dirección',
-  'The allowance of {whole} ends': 'La asignación de {whole} termina',
-  'Take {many} {asset} to {to}': 'Retirar {many} {asset} a {to}',
-  'What waited is done': 'Lo que esperaba está hecho',
-  'End the everyday wallet, every allowance and everything pending. Only your main key can pay then':
-    'Terminar la billetera diaria, cada asignación y todo lo pendiente. Después solo puede pagar tu clave principal',
-  'It ends your friends’ claim too': 'También termina la reclamación de tus amigos',
-  'You are there. Nobody inherits it now': 'Estás ahí. Nadie la hereda ahora',
-  'It goes to your new main key {short}': 'Pasa a tu nueva clave principal {short}',
-  'It goes to your new main key': 'Pasa a tu nueva clave principal',
-  'This device holds its main key from now on': 'Este dispositivo guarda desde ahora su clave principal',
-  'You ask for it as the heir': 'La pides como heredero',
   'It is on its way.': 'Va en camino.',
   'At most {atMost} {asset}': 'Como máximo {atMost} {asset}',
   'About {atMost} {asset}': 'Unos {atMost} {asset}',
   'can come to this device, {short}': 'puede venir a este dispositivo, {short}',
   'An allowance from your protected money': 'Una asignación de tu dinero protegido',
   '{length} allowances from your protected money': '{length} asignaciones de tu dinero protegido',
-  'A freeze doesn’t stop it: whoever has one takes what is left of it today without us. Stop it on the network too.':
-    'Congelar no la detiene: quien tiene una retira lo que quede de ella hoy sin nosotros. Detenla también en la red.',
-  'A freeze doesn’t stop them: whoever has one takes what is left of it today without us. Stop it on the network too.':
-    'Congelar no las detiene: quien tiene una retira lo que quede de ella hoy sin nosotros. Detenlas también en la red.',
   'Stop it on the network': 'Detenerlo en la red',
   'The first day': 'El primer día',
   'Backtest running on the first day.': 'Prueba en curso sobre el primer día.',
@@ -776,7 +637,6 @@ export default {
   'Stopped because the end time passed. {words}': 'Detenida porque pasó la hora de fin. {words}',
   'Stopped because the end time passed. {words} Last looked at {whenOf}.':
     'Detenida porque pasó la hora de fin. {words} Última revisión: {whenOf}.',
-  'Our app takes nothing out of it now.': 'Nuestra app no saca nada de él ahora.',
   'Our app takes nothing out of it now. The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take up to your limit a day without us. Stop it on the network too.':
     'Nuestra app no saca nada de él ahora. La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede retirar hasta tu límite diario sin nosotros. Detenlo también en la red.',
   'Our app takes nothing out of it now. But whoever has the passkey or the key of your everyday wallet can take up to your limit a day without us. Stop it on the network too.':
@@ -785,7 +645,6 @@ export default {
     'Nuestra app no saca nada de él ahora. La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede retirar hasta {sum} hoy sin nosotros. Detenlo también en la red.',
   'Our app takes nothing out of it now. But whoever has the passkey or the key of your everyday wallet can take up to {sum} today without us. Stop it on the network too.':
     'Nuestra app no saca nada de él ahora. Pero quien tenga la llave de acceso o la clave de tu billetera diaria puede retirar hasta {sum} hoy sin nosotros. Detenlo también en la red.',
-  'Our app takes nothing out of it then.': 'Nuestra app no saca nada de él entonces.',
   'Our app takes nothing out of it then. The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take up to your limit a day without us. Stop it on the network too.':
     'Nuestra app no saca nada de él entonces. La billetera que creamos para ti tampoco entrega nada. Pero si trajiste tu billetera diaria, o sacaste su clave, quien tenga esa clave puede retirar hasta tu límite diario sin nosotros. Detenlo también en la red.',
   'Our app takes nothing out of it then. But whoever has the passkey or the key of your everyday wallet can take up to your limit a day without us. Stop it on the network too.':

@@ -3,30 +3,38 @@ import { add, isZero, neg } from '../../base/dec.ts';
 import { coinFill, fillPrice, isUnderway } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
 import { ManualMark } from '../../base/manual-mark.tsx';
-import { useMemo, useState, type JSX, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type JSX, type ReactNode } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
-import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
+import {
+  Face,
+  HouseIs,
+  Sign,
+  cash,
+  day,
+  hour,
+  inCoin,
+  many,
+  pct,
+  plain,
+  tone,
+  useKnown,
+  useOpen,
+  usePlug,
+  useSize,
+  when,
+} from '../columns/kit.tsx';
 import { booked, listed } from '../columns/cents.ts';
 import { everywhere } from '../columns/locale.ts';
 import { MONTH_FILE, NO_MONTH, stepsOf } from '../columns/months.tsx';
-import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { keep } from '../columns/paper.tsx';
 import { stillComes } from '../columns/rest.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
 import { NO_YEAR, YEAR_FILE, yearLacks, yearLines } from '../columns/taxes.tsx';
-import { bareName, whoseRates } from './cost-rows.ts';
-import { secs } from './money-form.tsx';
+import { END, bareName, movesOf, whoseRates } from './cost-rows.ts';
 import { Fits, Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
-const END: Record<string, string> = {
-  trading: 'Trading',
-  wallet: 'Your wallet',
-  spending: 'Spending',
-  outside: 'Outside',
-  somebody: 'Somebody',
-};
 export const KIND: Record<string, string> = { deposit: 'in', withdrawal: 'out', transfer: 'between', fee: 'line' };
 /** Every amount here is in dollars already, so the line says what happened: "Sent", "On its way to trading". */
 const brief = (words: string): string => plain(words).replace(/^USDC (\p{L})/u, (_, x: string) => x.toUpperCase());
@@ -326,17 +334,16 @@ function Rate({
 /** What it costs, apart from the network: moving money, and trading with it. */
 export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
   const plug = usePlug(),
+    { leave } = useContext(HouseIs),
     fees = useKnown(plug.money?.fees),
     market = useKnown(plug.markets),
     whose = useMemo(() => whoseRates(fees?.trading ?? [], new Map(market?.map((m) => [m.id, m]))), [fees, market]),
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useKnown(plug.money?.ways),
     [box, { h }] = useSize<HTMLDivElement>(),
-    all = ways.filter((x) => x.asset === 'USDC' && x.to !== x.from),
+    all = movesOf(ways ?? []),
     /** They stand below where every line has its height (leaving room for `under` when present), or not at all. */
     avail = under ? Math.max(0, h - 140) : h,
-    moving = avail >= ((fees?.trading.length ?? 0) + (fees?.postOnly ? 3 : 2) + all.length) * 27 + 104 ? all : [],
-    /** Two ways between the same places: then the network tells them apart. */ twice = (x: (typeof moving)[number]): boolean =>
-      moving.some((y) => y !== x && y.from === x.from && y.to === x.to),
+    moving = avail >= ((fees?.trading.length ?? 0) + (fees?.postOnly ? 4 : 3) + all.length) * 27 + 104 ? all : [],
     rate = (x: { exchange: Dec; ours: Dec }): string => pct(add(x.exchange, x.ours), 3, false);
   return (
     <div className="m-rest" ref={box}>
@@ -381,6 +388,13 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
               <span className="n">{rate(fees.next.waits)}</span>
             </div>
           ) : null}
+          {leave ? (
+            <button type="button" className="co-line co-whose" onClick={() => leave({ room: 'more', part: 'fees' })}>
+              <span className="name">
+                <small>All fees</small>
+              </span>
+            </button>
+          ) : null}
           {moving.length ? (
             <>
               <header className="title co-two">
@@ -393,13 +407,13 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
               {moving.map((x) => (
                 <div key={x.id} className="co-line">
                   <span className="name">
-                    {END[x.from]} to {END[x.to]!.toLowerCase()}
-                    {twice(x) && x.network ? <small>on {x.network}</small> : null}
+                    {x.name}
+                    {x.network ? <small>on {x.network}</small> : null}
                   </span>
                   <span className="n" data-open>
-                    {x.fee === null ? 'not known' : !isZero(x.fee) ? sumIn(x.asset, x.fee) : paysNetwork(x) ? 'network’s' : 'free'}
+                    {x.fee}
                   </span>
-                  <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
+                  <span className="n">{x.takes ?? '–'}</span>
                 </div>
               ))}
             </>

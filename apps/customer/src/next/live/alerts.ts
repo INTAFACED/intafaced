@@ -676,7 +676,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     }
     if (now === 'platformOff') return is('down', 'We can’t send mail right now.');
     if (now === 'noTarget' || now === 'unverified') return is('ask', 'Confirm your email address in your settings first.');
-    return now === 'on' && wanted ? is('on', 'By mail.') : is('off', 'Not by mail.');
+    return now === 'on' && wanted ? is('on', 'By email.') : is('off', 'Not by email.');
   }
   const waysOut = live<readonly Way[]>(
     (get) => get(userId) ?? 'visitor',

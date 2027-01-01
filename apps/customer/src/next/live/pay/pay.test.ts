@@ -778,6 +778,15 @@ describe('paying somebody', () => {
     expect(words('300.01')).toEqual([expect.stringMatching(/^Your limit lets \$300\.00 go now, and \$700\.00 more from .*\d\d:\d\d\.$/)]);
     // What isn't in the wallet comes first.
     expect(words('5000.01')).toEqual(['Your wallet has $5,000.00.']);
+    // Catches: "$700.00 more in 72 h" under what was signed for two days, and no word on why it counts longer than the 24 hours of the limit.
+    const late = new Date(Date.now() + 72 * 3_600_000).toISOString();
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, limit: '1000', frees: [{ from: late, amount: '700' }] } });
+    expect(words('300.01')).toEqual([
+      expect.stringMatching(
+        /^Your limit lets \$300\.00 go now, and \$700\.00 more from \d+ .+, \d\d:\d\d\. A signed payment counts until its signature runs out, and 24 hours more\.$/,
+      ),
+    ]);
+    expect(known(s.pay.now.read()).today).toMatchObject({ left: '300', limit: '1000' });
     s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, left: '0' } });
     expect(words('1')).toEqual([expect.stringMatching(/^Your limit lets nothing more go now\. It lets \$700\.00 from /)]);
     // Catches: "$9,014.90 of it can leave now" in Money beside that sentence: every screen says it in the same words.
@@ -787,6 +796,24 @@ describe('paying somebody', () => {
       expect(words('5000')).toEqual([]);
       expect(known(s.pay.now.read()).today).toBeUndefined();
     }
+  });
+
+  // Catches: an outage of some seconds told as if somebody had stopped payments, and then "You can spend now $0.00" beside a full wallet.
+  it('says apart that payments can’t be reached and that they are stopped', () => {
+    const s = stand(),
+      { standing } = emptyOverview,
+      away = () => known(s.pay.now.read()).away;
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: true } });
+    expect(known(s.pay.now.read()).off).toBeNull();
+    expect(away()).toBeUndefined();
+    s.runs.set(false);
+    expect(away()).toBe(true);
+    s.runs.set(true);
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: false } });
+    expect(away()).toBe(true);
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'off', seesNetwork: false } });
+    expect(known(s.pay.now.read()).off).toMatch(/are stopped/);
+    expect(away()).toBeUndefined();
   });
 
   // Catches: "Your limit lets $600 go from tomorrow" to somebody who stopped payments, or a no about the amount before it.

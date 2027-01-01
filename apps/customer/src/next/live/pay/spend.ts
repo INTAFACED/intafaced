@@ -21,6 +21,8 @@ export interface SpendRead {
   readonly amount: Dec;
   /** Our part of it. */
   readonly ours: Dec;
+  /** What the page said comes out of their savings. The wallet pays the rest. Left out: nothing does. */
+  readonly savings?: Dec | undefined;
   /** Who is paid, as the page named them. */
   readonly payee: string;
   /** The wallet of whoever makes it, where the page was told. */
@@ -56,34 +58,42 @@ export const asksPay =
 
 export function createSpends({ api, userId, address, sign, alone, moved }: SpendDeps, ask = asksPay(api)) {
   const signOnce = async (id: string, read: SpendRead, user: string, from: string): Promise<Spend | Refused> => {
-    const words = await ask(SPEND_WORDS, { id });
+    const words = await ask(SPEND_WORDS, { id }, read.savings === undefined ? {} : { fromSavings: read.savings });
     if (!words.ok) return refusalOf(words);
-    const { spend, toSign, terms } = words.data,
+    const { spend, toSign, terms, savings } = words.data,
       [first] = toSign;
     // It was pressed before, and only the answer got lost. Or its time is over, and then it says so itself.
     if (!first || !terms) return spend;
     if (!equal(spend.amount, read.amount) || !equal(terms.ours, read.ours) || spend.payee !== read.payee || !read.fits(spend.agreed))
       return no('next.pay_differs', 'What came back isn’t what you reviewed. Nothing was signed.');
+    if ((read.savings === undefined) !== (savings === undefined) || !equal(spend.fromSavings ?? '0', read.savings ?? '0'))
+      return no('next.pay_differs', 'What came back takes something else out of your savings. Nothing was signed.');
     if (read.partner !== undefined && read.partner.toLowerCase() !== terms.partner.toLowerCase())
       return no('next.pay_differs', 'What has to be signed pays somebody else. Nothing was signed.');
     const wrong = await wrongSpend(toSign, {
       ...{ id, from, terms, amount: spend.amount, agreed: spend.agreed, waits: WAYS[spend.way].waits },
+      savings: savings && { ...savings, amount: read.savings ?? '0' },
     });
     if (wrong) return no('next.pay_differs', wrong);
     const open = await api().scopedRest('money', '/v1/open', openSchema),
       why = open.ok ? wardSays(open.data.ward, spend.amount) : null;
     if (why) return no('next.ward', why);
-    if (userId.read() !== user || address.read() !== from) return OTHER;
-    const { typedData } = first,
-      answer = await sign(
+    const given: string[] = [];
+    // One yes, and nothing is handed in before all of it is signed.
+    for (const typedData of [first.typedData, ...(savings ? [savings.part, ...(savings.shares ? [savings.shares] : [])] : [])]) {
+      if (userId.read() !== user || address.read() !== from) return OTHER;
+      const answer = await sign(
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
       );
-    if (answer.status === 'rejected') return no('next.wallet_rejected', 'Declined in your wallet. Nothing was sent.');
-    if (answer.status !== 'signed')
-      return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign. Nothing was sent.');
+      if (answer.status === 'rejected') return no('next.wallet_rejected', 'Declined in your wallet. Nothing was sent.');
+      if (answer.status !== 'signed')
+        return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign. Nothing was sent.');
+      given.push(answer.signature);
+    }
     if (userId.read() !== user) return OTHER;
-    const done = await ask(SPEND_SIGN, { id }, { signature: answer.signature });
+    const [signature, part, shares] = given,
+      done = await ask(SPEND_SIGN, { id }, { signature, ...(savings && { savings: { part, ...(shares && { shares }) } }) });
     if (!done.ok) return isLost(done) ? spend : refusalOf(done);
     moved();
     return done.data;

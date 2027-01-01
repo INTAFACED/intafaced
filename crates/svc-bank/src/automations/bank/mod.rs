@@ -186,11 +186,29 @@ impl Bank {
             ("receiving", Json::Null),
         ])
     }
+    /// A bill that waits for its dollars from Spending or has them already (one out of the wallet has no such row), or one that comes out of it every month.
+    fn spending_still_pays(d: &Deps<'_>, user: &str) -> Result<bool, Refusal> {
+        with(d.store(), |c| {
+            c.query_one(
+                "SELECT EXISTS (SELECT 1 FROM bank.dated_bills WHERE user_id=$1 AND stage IN ('waiting','reserved','cancelling'))
+                 OR EXISTS (SELECT 1 FROM bank.bank_plans
+                   WHERE user_id=$1 AND monthly_zone IS NOT NULL AND NOT monthly_stopped)",
+                &[&user],
+            )
+            .map_err(|e| pg(&e))
+            .map(|row| row.get(0))
+        })
+    }
     fn home(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         let directory = d.transfer_bank.and_then(|bank| bank.directory().ok());
         let online = directory.is_some();
-        // Nothing of theirs ever came to Spending, so only their own wallet can pay.
-        let only_wallet = d.t.custody.bank_for(user).is_none() && d.t.custody.is_new(user);
+        // Their dollars lie in their own wallet and nothing is left in Spending, or nothing of theirs ever came there: only the wallet can pay.
+        // Whoever still has dollars there, or a bill that waits for them, goes on paying from there too.
+        let only_wallet = (d.w.own_moves.at_home
+            && d.w.spends.is_some()
+            && d.t.custody.rests_nothing_of(user)
+            && !Self::spending_still_pays(d, user)?)
+            || (d.t.custody.bank_for(user).is_none() && d.t.custody.is_new(user));
         let saved = with(d.store(), |c| {
             c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 AND NOT shop ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
         })?;

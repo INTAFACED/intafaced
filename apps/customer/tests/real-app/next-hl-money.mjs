@@ -57,7 +57,7 @@ export function moneyOut({ run, exchange, chain }) {
   }
 
   /** The receipt says that it arrived, and how much to the cent. `holds`: what the wallet it went to has, by its own chain. */
-  async function arrives(page, { heading, holds, before, signed }) {
+  async function arrives(page, { heading, holds, before, signed, says: word = 'Arrived' }) {
     const arrived = async () => toUnits(await holds()) - toUnits(before);
     await expect
       .poll(async () => (await arrived()) > 0n, { timeout: 300_000, intervals: [5_000], message: 'the withdrawal is in the wallet' })
@@ -66,7 +66,7 @@ export function moneyOut({ run, exchange, chain }) {
     expect(got, 'no more arrived than left').toBeLessThanOrEqual(toUnits(signed));
     const receipt = page.getByRole('region', { name: 'Move, send, add' });
     await expect(receipt.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 120_000 });
-    const says = receipt.getByText('Arrived', { exact: true }).locator('..').locator('b, strong').first();
+    const says = receipt.getByText(word, { exact: true }).locator('..').locator('b, strong').first();
     await expect(says).toHaveText(dollarsAndCents(got));
   }
 

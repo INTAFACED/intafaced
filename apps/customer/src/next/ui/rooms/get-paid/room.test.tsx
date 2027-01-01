@@ -44,7 +44,14 @@ const CODE = 'abcdefghijkl',
 const DAY = 86_400_000,
   begins = new Date(Date.now() + 9 * DAY).toISOString();
 beforeEach(() => localStorage.clear());
-function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = {}, members: readonly Member[] = [], opens: Page = page) {
+function draw(
+  at: string,
+  user: string | null = 'sam',
+  more: Partial<Morning> = {},
+  members: readonly Member[] = [],
+  opens: Page = page,
+  spends: boolean | null = true,
+) {
   const host = document.createElement('div'),
     root = createRoot(host),
     buy = vi.fn<GetPaidPart['buy']>(async () => ({ done: partial<Purchase>({ id: 'p1' }) })),
@@ -104,6 +111,7 @@ function draw(at: string, user: string | null = 'sam', more: Partial<Morning> = 
     root.render(
       <Room
         engine={engine}
+        spends={spends}
         at={at}
         to={to}
         door={vi.fn()}
@@ -205,12 +213,9 @@ it('a leader makes a new link for a member when somebody else signed with the ol
 });
 // Catches: money that was given back, still told as theirs, and money from a card told to lie in the wallet.
 it('the sum on top is what they kept, and says what was given back and where the rest lies', () => {
-  const head = (parts: NonNullable<Morning['parts']>, arrived: string) => {
-    const { host, close } = draw('', 'maya', {
-      arrived,
-      parts,
-      came: [partial<Came>({ id: 'c1', code: CODE, from: 'Paid by card', amount: '1', back: '0' })],
-    });
+  const head = (parts: NonNullable<Morning['parts']>, arrived: string, spends: boolean | null = true) => {
+    const came = [partial<Came>({ id: 'c1', code: CODE, from: 'Paid by card', amount: '1', back: '0' })],
+      { host, close } = draw('', 'maya', { arrived, parts, came }, [], page, spends);
     const said = host.querySelector('.gr-sum')?.textContent;
     close();
     return said;
@@ -222,6 +227,9 @@ it('the sum on top is what they kept, and says what was given back and where the
     'Net since yesterday$20Received $42.50, refunded $22.50. $15 in your wallet, $5 in Spending.',
   );
   expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8')).toBe('Received since yesterday$8In Spending.');
+  // Without a Spending of their own a card's dollars come into the wallet, and while nobody knows, no place is named.
+  expect(head({ got: '8', back: '0', wallet: '2', spending: '6' }, '8', false)).toBe('Received since yesterday$8Into your wallet.');
+  expect(head({ got: '8', back: '0', wallet: '0', spending: '8' }, '8', null)).toBe('Received since yesterday$8');
 });
 // Catches: a day that a leader typed, told back to them and to their member as the day after it.
 it('whoever is brought along has paid until the day that was typed', async () => {
@@ -394,6 +402,19 @@ it('free days aren’t called paid, to nobody who reads about them', () => {
     expect.stringContaining('Paid until'),
     expect.stringContaining('Paid until'),
   ]);
+});
+// Catches: a purchase called paid in full in the list, while a part of it is back in the wallet.
+it('says in the list what came back of a purchase', () => {
+  const said = (back: string) =>
+    stateOf(
+      partial<Purchase>({
+        kind: 'once',
+        state: 'on',
+        paidUntil: null,
+        payments: [partial<Payment>({ state: 'paid', why: null, final: true, amount: '4', back })],
+      }),
+    );
+  expect(['0', '1.5', '4'].map(said)).toEqual(['Paid', 'Paid, $1.50 refunded', 'Refunded']);
 });
 // Catches: a seller who has given money back and spends those dollars before they leave, because nobody told them that they still lie there.
 it('says that a refund stays in the wallet until the payment is confirmed, and to keep it there', () => {

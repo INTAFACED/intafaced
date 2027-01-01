@@ -1,5 +1,5 @@
 import { bankAmount as local } from '../../../base/bank-amount.ts';
-import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
+import { HouseIs, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useFrozen } from '../../../base/frozen.ts';
 import { cmp, sub } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
@@ -26,9 +26,10 @@ import {
   roomFor,
   type InvoiceFields,
 } from './received-invoice.ts';
-import { PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
 import './invoice.css';
 
+type Bank = NonNullable<PayPart['bank']>;
 const labels: InvoiceFields = {
   name: 'Pay to',
   account: 'Account or IBAN',
@@ -67,12 +68,37 @@ function Missing({ cents, due }: { cents: string; due: string }) {
   );
 }
 
+/** Where the dollars of a payment came from. Until savings have answered, only the sum is said, never that the wallet paid it all. */
+function PaidFrom({ bank, order: { plan, debit, fromWallet } }: { bank: Bank; order: BankOrder }): JSX.Element {
+  const [every, set] = useState<number | null>(3_000),
+    { is } = useAsked(
+      useCallback(async () => {
+        const part = fromWallet ? await bank.savedPart(plan) : null;
+        set(null);
+        return part;
+      }, [bank, plan, fromWallet]),
+      every,
+    ),
+    all = fromMinor(debit);
+  if (!fromWallet) return <p>From Spending · ${all}</p>;
+  if (is === undefined) return <p>Total · ${all}</p>;
+  if (is === null) return <p>From your wallet · ${all}</p>;
+  return (
+    <>
+      <p>From your wallet · {cash(sub(all, is))}</p>
+      <p>From savings · {cash(is)}</p>
+    </>
+  );
+}
+
 function Receipt({
+  bank,
   order,
   home,
   cancel,
   activity,
 }: {
+  bank: Bank;
   order: BankOrder;
   home: BankHome;
   cancel: () => Promise<void>;
@@ -100,9 +126,7 @@ function Receipt({
           <p>Before you pay it now, check that it wasn’t paid another way.</p>
         </>
       ) : (
-        <p>
-          {order.fromWallet ? 'From your wallet' : 'From Spending'} · ${fromMinor(order.debit)}
-        </p>
+        <PaidFrom bank={bank} order={order} />
       )}
       {order.stage === 'waiting' && order.missing && !order.fromWallet ? <Missing cents={order.missing} due={order.dueMs} /> : null}
       {order.stage === 'waiting' || order.stage === 'reserved' ? (
@@ -175,6 +199,15 @@ export const hand = (text: string, by: string | null = null): void => {
   handed = text;
   handedBy = by;
 };
+const isUnderWay = (order: BankOrder | undefined): boolean =>
+  !!order?.fromWallet && ['waiting', 'submitting', 'on_way', 'cancelling'].includes(order.stage);
+const JUST_MS = 600_000;
+/** The newest invoice from their own wallet that is still under way, or was paid a few minutes ago. */
+const justPaid = (orders: readonly BankOrder[], now: number): BankOrder | undefined =>
+  orders
+    // One that is for a later day isn't being paid yet.
+    .filter((o) => o.fromWallet && o.reference && Number(o.dueMs) < now + JUST_MS && (isUnderWay(o) || Number(o.dueMs) > now - JUST_MS))
+    .reduce<BankOrder | undefined>((a, b) => (a && Number(a.dueMs) >= Number(b.dueMs) ? a : b), undefined);
 /** Pay a bill received from elsewhere. The file and the unedited text stay on this device. */
 export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Element {
   const bank = engine.bank;
@@ -196,12 +229,15 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     serial = useRef(0),
     action = useOne();
   // One from the wallet is over in seconds, and whoever pays is looking at it.
-  const [every, often] = useState(8000);
+  const [every, often] = useState(8000),
+    [follows, follow] = useState(false);
   const latest = useAsked(
     useCallback(() => bank.home(), [bank]),
-    pending || id !== 'new' ? every : null,
+    pending || id !== 'new' || follows ? every : null,
   );
   const home = latest.is;
+  // After a reload, or in another tab, this page is an empty one again. What they just paid stands on it before anything else, so nobody pays it twice.
+  const last = id === 'new' && !pending && !source.trim() ? justPaid(home?.orders ?? [], Date.now()) : undefined;
   const [repeat, allowRepeat] = useState('');
   const similar =
     checked && home
@@ -220,13 +256,16 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   const costs = checked ? fromMinor(checked.terms.debit) : null,
     partner = checked?.preview.leavesMs ? undefined : checked?.preview.wallet,
     ownNo = costs ? (frozen ? FROZEN : own.no(costs)) : null,
-    // The wallet, as long as it can pay this. Spending where only that can. What they chose themselves stays.
+    split = costs && ownNo === null ? own.parts(costs) : null,
+    // The wallet, as long as it can pay this. Spending where only that can without savings. What they chose themselves stays.
     isOwn =
       when === 'now' &&
       !!checked &&
-      (!!home?.onlyWallet || (!!partner && (chosen ?? (ownNo === null || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+      (!!home?.onlyWallet ||
+        (!!partner && (chosen ?? ((ownNo === null && !split) || checked.preview.missing ? 'wallet' : 'spending')) === 'wallet')),
+    both = isOwn ? split : null,
     ownStops = isOwn ? (partner ? ownNo : (ownNo ?? 'This bill can’t be paid from your wallet right now.')) : null,
-    lacks = isOwn && partner && !frozen && costs && own.has && cmp(costs, own.has) > 0 ? sub(costs, own.has) : null,
+    lacks = isOwn && partner && !frozen && costs && own.has && !both && cmp(costs, own.has) > 0 ? sub(costs, own.has) : null,
     step = useBring(lacks, (page) => {
       hand(source, me);
       bring?.(page);
@@ -234,8 +273,10 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   const seller = checkoutIn(source, typeof window === 'undefined' ? '' : window.location.origin);
   // A message about a bill that didn’t go out opens the one month it is about.
   const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
-  const isGoing = !!receipt?.fromWallet && ['waiting', 'submitting', 'on_way', 'cancelling'].includes(receipt.stage);
+  const isGoing = isUnderWay(receipt ?? last);
+  const lastGoes = !!last && isGoing;
   useEffect(() => often(isGoing ? 2000 : 8000), [isGoing]);
+  useEffect(() => follow(lastGoes), [lastGoes]);
   const busy = action.busy !== null;
   function paste(text: string) {
     serial.current++;
@@ -318,7 +359,13 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
     const { name, country, account } = checked.destination,
       plan = { ...checked.terms, ...(similar ? { previousPayment: similar.id } : {}), firstMs: 'now' };
     try {
-      await bank.fromWallet(plan, { shop: name, ours: '0', partner, bill: { country, tail: clean(account).slice(-4) } });
+      await bank.fromWallet(plan, {
+        shop: name,
+        ours: '0',
+        partner,
+        bill: { country, tail: clean(account).slice(-4) },
+        savings: both?.savings,
+      });
       // The receipt is read before this page turns to it.
       await latest.again();
       save(plan);
@@ -351,6 +398,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   const showReceipt = (order: BankOrder, book: BankHome) => (
     <Receipt
       key={order.id}
+      bank={bank}
       order={order}
       home={book}
       activity={activity}
@@ -440,6 +488,12 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
         </div>
       ) : (
         <div className="inv-pair">
+          {last ? (
+            <div className="inv-block">
+              <strong>{isUnderWay(last) ? 'This invoice is being paid. Don’t pay it again.' : 'Your last invoice'}</strong>
+              {showReceipt(last, home)}
+            </div>
+          ) : null}
           <div className="inv-block">
             <strong>Original invoice</strong>
             <textarea
@@ -532,14 +586,23 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   has={[own.has, spending]}
                 />
               ) : null}
-              <p className="rk-note">
-                {isOwn
-                  ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
-                  : spending === undefined
-                    ? 'From Spending'
-                    : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}
-                . No fee.
-              </p>
+              {both ? (
+                <>
+                  <dl className="py-sums">
+                    <FromBoth of={both} />
+                  </dl>
+                  <p className="rk-note">{BACK_TO_WALLET} No fee.</p>
+                </>
+              ) : (
+                <p className="rk-note">
+                  {isOwn
+                    ? `Your wallet has ${lacks ? canUse(own.has) : afterSays(own.has, fromMinor(checked.terms.debit)).words}`
+                    : spending === undefined
+                      ? 'From Spending'
+                      : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}
+                  . No fee.
+                </p>
+              )}
               {checked.terms.currency !== 'USD' ? (
                 <>
                   <p className="rk-note">
