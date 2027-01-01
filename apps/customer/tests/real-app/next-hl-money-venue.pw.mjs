@@ -164,6 +164,7 @@ async function toSomebody(page, owner) {
     holds: () => (exchange.live ? chain.inWallet(friend) : chain.inWallet(owner, nonce)),
     before: '0',
     signed,
+    says: 'Paid',
   });
   if (exchange.live) expect(await chain.inWallet(owner), 'their own wallet got nothing').toBe(own);
 }

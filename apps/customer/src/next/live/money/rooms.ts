@@ -26,7 +26,9 @@ import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { ourWayOut, type SoFar } from '../orders/so-far';
 import { oursOn } from '../our-fee';
+import { answered } from '../services';
 import { handsIn, isHandedIn, isHandedInHome } from '../moves/sending/hands-in';
+import { ownFee } from '../moves/sending/own-fee';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
@@ -467,6 +469,10 @@ const ways = part((get): Answer<readonly Way[]> => {
       exchange: keeperOf(up) ?? 'the exchange',
       route,
       networks,
+      ownFee: (chainId) => {
+        const now = answered(get(ownFee(address, chainId)));
+        return has(now) ? now.value : null;
+      },
       sentByUs: (coin) => has(byUs) && isHandedIn(byUs.value, address, coin),
       movedByUs: (coin) => has(byUs) && isHandedInHome(byUs.value, address, coin),
       leaves: has(now) ? account.withdrawable(get, now.value) : null,

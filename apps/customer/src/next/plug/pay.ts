@@ -177,7 +177,7 @@ export interface PayItem {
   got?: Dec;
   every?: Every;
   /** For a repeat: each time, in order. One that a freeze kept back is an item of its own as well, with this `id`. */
-  each?: readonly { id: string; at: Time; state: PayState; waits?: 'frozen'; heldBack?: true }[];
+  each?: readonly { id: string; at: Time; state: PayState; final?: boolean; waits?: 'frozen'; heldBack?: true }[];
   /** For a link that can still be collected, in the browser it was made in. Null: it was made in another one, and only that one has it. */
   url?: string | null;
 }
@@ -236,6 +236,8 @@ export interface Pay {
    * at it. A list shows it too: whoever confirmed it and got no answer would otherwise find nothing and pay again.
    */
   elsewhere: Live<readonly PayItem[]>;
+  /** The transactions of what is there and could still be undone by the network, for whoever tells of the same money from another list. */
+  undoable?: Live<readonly string[]>;
   /** What is wrong with it from what is known this moment. Cheap: ask on every key press. */
   look(draft: PayDraft): readonly PayProblem[];
   review(draft: PayDraft): Promise<PayReviewed | Refused>;
