@@ -107,7 +107,7 @@ import {
   numberOfOrder,
 } from './core.js';
 import { OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival, type FastWithdrawals } from './fast-withdrawal.js';
-import { accountFeeRates } from './fee-rates.js';
+import { accountFeeRates, REFERRAL_TERMS } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
 import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';

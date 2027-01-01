@@ -84,6 +84,8 @@ export const venueStatusSchema = z.union([
       .nullable()
       .optional(),
     builderAddress: address.nullable().optional(),
+    /** Our referral at the exchange. Absent or null: nobody is asked whether we brought them. */
+    referralCode: z.string().nullable().optional(),
     ordersPerAction: z.number().int().positive().optional(),
     reversesTogether: z.boolean().optional(),
     amendsInPlace: z.boolean().optional(),
@@ -1097,6 +1099,12 @@ export const venueOtherFeeSchema = z.object({
   rule: z.string(),
 });
 export type VenueOtherFee = z.infer<typeof venueOtherFeeSchema>;
+/** Who brought an account to the exchange, and, in shares of the exchange's own fees, what naming somebody takes off them and pays that one. */
+export const venueReferralSchema = z.object({
+  referredBy: z.object({ address, code: z.string() }).nullable(),
+  takesOff: decimalSchema,
+  pays: decimalSchema,
+});
 export const venueFeeTierSchema = asOf(
   z.object({
     schedule: feeTiersSchema,

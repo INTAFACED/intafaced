@@ -34,6 +34,7 @@ import {
   type Till,
 } from './money-form.tsx';
 import { Payday } from '../rooms/payday/index.tsx';
+import { AskReferral } from '../rooms/referral.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { takeOff } from './loan-off.ts';
@@ -200,6 +201,7 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
               </Guard>
             </div>
           </Pane>
+          {form ? <AskReferral plug={plug} on={Pane} /> : null}
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
           {form ? <Payday on={Pane} /> : null}
