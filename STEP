@@ -1,17 +1,4 @@
-await rpc(['anvil_setNextBlockBaseFeePerGas',['0x1']],['evm_mine']); await page.waitForTimeout(4000);
-const name=(await nina.page.locator('body').innerText()).match(/@(trader_\w+)/)[1];
-await page.goto(`${kit.PUBLIC}/my/pay`); await page.waitForTimeout(5000);
-await page.getByLabel('Pay to').first().fill(name); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:/^(Find )?@trader_ccc|^Find/}).first().click(); await page.waitForTimeout(2000);
-await page.getByPlaceholder('0',{exact:true}).first().fill('30'); await page.waitForTimeout(1500);
-await page.locator('button').filter({hasText:/^Review/}).last().click(); await page.waitForTimeout(3000);
-const b = page.getByRole('button',{name:/Hold to pay/}); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await page.waitForTimeout(2000);
-const all = async()=>Object.values((await rpc(['txpool_content']))[0].result.pending).flatMap(x=>Object.values(x));
-globalThis.all=all;
-const [x]=await all(); globalThis.first=x; globalThis.raw=(await rpc(['eth_getRawTransactionByHash',[x.hash]]))[0].result;
-const r = await rpc(['anvil_dropAllTransactions'],['anvil_setNextBlockBaseFeePerGas',['0xba43b7400']],['evm_mine'],['anvil_setNextBlockBaseFeePerGas',['0x1']],['eth_sendRawTransaction',[raw]]);
-print('lies there: '+JSON.stringify(r[4].result??r[4].error), JSON.stringify((await all()).map(x=>[x.hash,x.nonce,Number(x.maxFeePerGas)/1e9])));
-const from=Date.now(); let was='';
-while(Date.now()-from<70000){ const s=(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(100,620); if(s!==was){ print(Math.round((Date.now()-from)/1000)+' s: '+s); was=s; } if(await page.getByRole('button',{name:'Raise the fee'}).count()) break; await page.waitForTimeout(1000); }
-await t.snap('fee-offered');
-print('waiting: '+JSON.stringify((await all()).map(x=>[x.hash,x.nonce,Number(x.maxFeePerGas)/1e9])));
+const c=(await rpc(['txpool_content']))[0].result; const q=Object.values(c.pending).concat(Object.values(c.queued)).flatMap(x=>Object.values(x));
+print(JSON.stringify(q.map(x=>[x.hash,x.nonce,Number(x.maxFeePerGas)/1e9])));
+const bl=(await rpc(['eth_getBlockByNumber',['latest',false]],['eth_getBlockByNumber',['pending',false]])); print(bl.map(b=>[Number(b.result.number),Number(b.result.baseFeePerGas)/1e9,Number(b.result.timestamp)-Math.floor(Date.now()/1000)]).join(' / '));
+print((await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(100,500));
