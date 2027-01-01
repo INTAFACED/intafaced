@@ -1,6 +1,11 @@
-await page.getByText('Set aside a bill', { exact: true }).click();
-await page.waitForTimeout(2000);
-await t.snap('26-bill-form');
 const dlg = page.getByRole('dialog').last();
-const els = await dlg.locator('input:visible, select:visible').evaluateAll(e=>e.map(x=>(x.tagName+':'+x.type+':'+(x.placeholder||x.getAttribute('aria-label')||x.name)+'='+x.value+(x.min?' min='+x.min:''))));
-return JSON.stringify(els) + '\n' + (await dlg.innerText());
+const i = dlg.locator('input:visible');
+await i.nth(0).fill('Rent');
+await i.nth(1).fill('30');
+await i.nth(2).fill('2027-01-03');
+await dlg.getByRole('button', { name: /Review bill/ }).click();
+await page.waitForTimeout(4000);
+await t.snap('27-bill-review');
+const b = await dlg.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
+const els = await dlg.locator('input:visible').evaluateAll(e=>e.map(x=>(x.type+':'+(x.getAttribute('aria-label')||x.name))));
+return JSON.stringify(b)+JSON.stringify(els) + '\n' + (await dlg.innerText()).slice(200,1600);
