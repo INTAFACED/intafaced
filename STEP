@@ -1,7 +1,9 @@
 const p = await open('phone');
 p.page.setDefaultTimeout(8000);
 const d = () => p.page.getByRole('dialog').last();
-await d().getByLabel('Amount to deposit').fill('50');
+const box = d().getByLabel('Amount to deposit');
+if (!(await kit.vis(box))) await d().getByRole('button', { name: 'Deposit', exact: true }).first().tap();
+await box.fill('50');
 await d().getByRole('button', { name: 'Review', exact: true }).last().tap();
 const hold = p.page.getByRole('button', { name: /^Hold to deposit/ }).last();
 await hold.waitFor();
