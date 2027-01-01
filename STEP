@@ -1,8 +1,12 @@
 const r = [];
-r.push(await t.long('BTC', 1000, { stop: false }));
+t = await home('phone');
 await t.go('/money');
-await page.waitForTimeout(2500);
+await page.waitForTimeout(3000);
 const txt = await page.locator('body').innerText();
-r.push(txt.slice(0,1500));
-await t.snap('money2');
+r.push(txt.slice(0,1200));
+await t.snap('phone-money2');
+const now = txt.match(/Can move now\s*\$([\d,]+\.\d\d)/)?.[1] ?? txt.match(/Free\s*\$([\d,]+\.\d\d)/)?.[1];
+const n = Number(now.replace(/,/g,''));
+r.push(now);
+r.push(await t.out((Math.round(n*100)+1)/100, { send: false }).catch(e=>e.message.slice(0,900)));
 return r;
