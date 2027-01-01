@@ -20,6 +20,7 @@ import {
   reviewStop,
   targetOf,
 } from '../../base/exits.ts';
+import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
@@ -759,7 +760,7 @@ function Confirm({
         ) : (
           (priced || v.fee != null) && (
             <Pair name={v.worst ? 'Worst price · Est. fee' : 'Est. fee'}>
-              {v.worst && price(v.worst) + ' · '}
+              {v.worst && price(v.worst) + (slipSaid(v) ? ` (${slipSaid(v)})` : '') + ' · '}
               {fee}
             </Pair>
           )

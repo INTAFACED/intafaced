@@ -23,6 +23,7 @@ import {
   stopOf,
   targetOf,
 } from '../../base/exits.ts';
+import { slipSaid } from '../../base/slippage.ts';
 import { draftExitSide, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -411,7 +412,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
             <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
           ) : null}
-          {v.worst && draft.do !== 'protect' ? <Tell name="Worst price">{priced(m, v.worst)}</Tell> : null}
+          {v.worst && draft.do !== 'protect' ? <Tell name="Worst price">{[priced(m, v.worst), slipSaid(v)].filter(Boolean).join(' · ')}</Tell> : null}
           {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
           {guards && v.size && v.exits?.stop ? (
             <Tell name="It sells">

@@ -2792,6 +2792,18 @@
     gap: 12px;
     white-space: nowrap;
   }
+  & .worstPrice {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    & button {
+      min-height: 0;
+      padding: 0;
+      color: var(--soft);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
   & .offerRow .repair {
     color: var(--fg);
     text-decoration: underline;

@@ -1,6 +1,6 @@
 /** One press without a review: what the engine lets out, what our service is told about it, and that it is one order. TEST figures. */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Draft, Outcome, Reviewed, Underway } from '../../plug';
+import type { AtOnce, Draft, Outcome, Reviewed, Underway } from '../../plug';
 import type { Orders } from './engine';
 import { exchange } from './exchange.testkit';
 
@@ -26,14 +26,15 @@ async function reviewed(tab: Orders, draft: Draft): Promise<Reviewed> {
   if ('refused' in made) throw new Error(`${made.refused}: ${made.words}`);
   return made;
 }
-async function sent(tab: Orders, made: Reviewed, atOnce = true): Promise<Outcome> {
-  const underway: Underway = { stop: new AbortController().signal, left: () => {}, ...(atOnce ? { atOnce } : {}) };
+const LIMITS: AtOnce = { market: false, most: '10000' };
+async function sent(tab: Orders, made: Reviewed, yes: AtOnce | false = LIMITS): Promise<Outcome> {
+  const underway: Underway = { stop: new AbortController().signal, left: () => {}, ...(yes ? { atOnce: yes } : {}) };
   let done = false;
   const job = tab.send(made, undefined, undefined, underway).finally(() => (done = true));
   while (!done) await vi.advanceTimersByTimeAsync(100);
   return job;
 }
-const press = async (tab: Orders, draft: Draft) => sent(tab, await reviewed(tab, draft));
+const press = async (tab: Orders, draft: Draft, yes: AtOnce = LIMITS) => sent(tab, await reviewed(tab, draft), yes);
 
 // The engine fetches its rule with the first press. Here it is in hand, as that fetch runs on another clock than these tests.
 beforeAll(() => import('./at-once'));
@@ -60,7 +61,7 @@ describe('one press without a review', () => {
       const made = await reviewed(tab, buys('0.2'));
       // Counts down with each look at what is open.
       x.state.onTheWay = () => (x.state.slow = 100);
-      expect(await sent(tab, made, atOnce)).toMatchObject({ result: 'accepted', filled: '0' });
+      expect(await sent(tab, made, atOnce && LIMITS)).toMatchObject({ result: 'accepted', filled: '0' });
       return 100 - x.state.slow;
     };
     expect(await looksAfter(true)).toBe(0);
@@ -157,5 +158,49 @@ describe('one press without a review', () => {
     expect(await press(tab, buys('0.2'))).toMatchObject({ result: 'unanswered' });
     expect(await tab.review(buys('0.2'))).toMatchObject({ refused: 'next.held' });
     expect(x.state.submits).toBe(1);
+  });
+
+  describe('at the market, for whoever said yes to that', () => {
+    const MARKET: AtOnce = { market: true, most: '5000' };
+    const now = (amount: string, over = {}) => buys(amount, { kind: 'market', price: undefined, ...over });
+
+    // Catches: the same press making two trades, or our service not being told the person's own largest order.
+    it('sends it once with its worst price, held to their own largest order', async () => {
+      const x = exchange();
+      const tab = x.tab();
+      const made = await reviewed(tab, now('0.05'));
+      const [one, two] = await Promise.all([sent(tab, made, MARKET), sent(tab, made, MARKET)]);
+      expect(one).toMatchObject({ result: 'accepted', filled: '0.05' });
+      expect(two).toEqual(one);
+      expect(x.state.submits).toBe(1);
+      expect(x.state.atOnce).toEqual([{ amount: '0.05', price: made.preview.worst, most: '5000' }]);
+    });
+    it('never sends one above their own largest order, or above the largest anybody can choose', async () => {
+      const x = exchange();
+      expect(await press(x.tab(), now('0.11'), MARKET)).toMatchObject({ result: 'refused', code: 'next.review_first' });
+      expect(await press(x.tab(), now('0.21'), { market: true, most: '99999' })).toMatchObject({ code: 'next.review_first' });
+      expect(x.state.submits).toBe(0);
+    });
+    // Catches: the crash or the lost line after a market order left, and a second press buying the same again.
+    it('holds the market while nobody knows whether it arrived', async () => {
+      const x = exchange();
+      const tab = x.tab();
+      x.faults.set(BTC, 'cut after');
+      x.state.settle = false;
+      expect(await press(tab, now('0.05'), MARKET)).toMatchObject({ result: 'unanswered' });
+      expect(await tab.review(now('0.05'))).toMatchObject({ refused: 'next.held' });
+      expect(x.state.submits).toBe(1);
+    });
+    it('closes a part of a trade, and leaves closing all of it to its review', async () => {
+      const x = exchange();
+      const tab = x.tab();
+      await sent(tab, await reviewed(tab, now('0.08')), false);
+      x.state.submits = 0;
+      const close = (share: string): Draft => ({ do: 'close', market: BTC, share, kind: 'market' });
+      expect(await press(tab, close('1'), MARKET)).toMatchObject({ code: 'next.review_first' });
+      expect(x.state.submits).toBe(0);
+      expect(await press(tab, close('0.5'), MARKET)).toMatchObject({ result: 'accepted', filled: '0.04' });
+      expect(x.state.submits).toBe(1);
+    });
   });
 });

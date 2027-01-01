@@ -1,16 +1,18 @@
 /** What sends at one press, and what is drawn around it. The switch, and what the desk asks here, stand in `one-click.tsx`. */
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from 'react';
 import type { Stored } from '../../base/kept';
 import { answersTo } from '../../base/answer-to';
-import { AT_ONCE_MOST } from '../../base/at-once';
+import { agreedAs, agreedIn, AT_ONCE_MOST } from '../../base/at-once';
 import { crosses, REVIEWED_INSTEAD, reviewedFirst, type ReviewedFor } from '../../base/at-once-asks';
 import { cmp, sub } from '../../base/dec';
 import { dollars } from '../../base/dollars';
 import { beginReview, takeReview } from '../../base/warm-review';
-import type { Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
+import type { AtOnce, Dec, Draft, Market, Outcome, Plug, Preview, Refused, Reviewed } from '../../plug';
 import { Card } from './card';
 import { cash, price as shown, units, useAccountScope, useFeed, usePlug, useShell, val } from './core';
-import { AGREED, trades, useOneClick } from './one-click-on';
+import { Switch } from './look';
+import { Field } from './look/Field';
+import { trades, useOneClick } from './one-click-on';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { asMeant, type Plan } from './parts/plan';
 import { toldOf } from './told';
@@ -18,6 +20,8 @@ import './one-click.css';
 
 /** The second click of a double click, and a hand that slips: so long after a press another one is the same press. */
 const SAME_PRESS_MS = 500;
+/** At the market a second one is a second trade, and the first is often done before the hand is. So it waits longer, and is told that it sent nothing. */
+const SAME_MARKET_MS = 1_000;
 /** A press that hasn't left by then never leaves: nobody wants the order of a while ago. */
 const GIVES_UP_MS = 6_000;
 /** The key said "Review" until this long ago: a press that was on its way then was meant for the review. */
@@ -37,6 +41,8 @@ export interface Ready {
   readonly crosses: boolean;
   /** Null: one press sends it. */
   readonly why: ReviewedFor | null;
+  /** What the person said yes to. */
+  readonly yes: AtOnce;
 }
 /** What a ticket would send at a price. Without one: as it stands. Null: nothing stands in it that could go. */
 type At = (price: Dec | null) => Ready | null;
@@ -82,6 +88,8 @@ function makeDesk() {
     /** Counts the presses: each is an order of its own. */
     presses: 0,
     pressedAt: -Infinity,
+    /** The last one went at the market. */
+    atMarket: false,
     busy: false,
     tell,
     turn: () => turn,
@@ -110,7 +118,8 @@ type Desk = ReturnType<typeof makeDesk>;
 const desks = new WeakMap<Plug, Desk>();
 const deskOf = (p: Plug): Desk => desks.get(p) ?? (desks.set(p, makeDesk()), desks.get(p)!);
 
-const MOST = cash(AT_ONCE_MOST).replace(/\.00$/, '');
+/** "$2,500" */
+const upTo = ({ most }: AtOnce): string => cash(most).replace(/\.00$/, '');
 const turnOff = (shelf: Stored<string | null>, tell: ReturnType<typeof useShell>['tell']): void => {
   shelf.set(null);
   tell('One-click trading is off. Every order opens its review.', true);
@@ -127,42 +136,77 @@ export function OneClickSetting() {
           One-click trading: {on ? 'on' : 'off'}
         </button>
       </div>
-      <small>{on ? `One press sends a limit order up to ${MOST}.` : 'Every order opens its review.'}</small>
+      <small>{on ? `One press sends ${on.market ? 'market and limit orders' : 'a limit order'} up to ${upTo(on)}.` : 'Every order opens its review.'}</small>
     </div>
   );
+}
+/** What somebody typed as their largest order. Null: that is none. */
+function mostIn(typed: string): Dec | null {
+  const text = typed.trim();
+  return /^\d{1,5}(\.\d{1,2})?$/.test(text) && cmp(text, '0') > 0 && cmp(text, AT_ONCE_MOST) <= 0 ? text : null;
 }
 /** What it changes, before it does, and off again. */
 export function OneClickAsk() {
   const { popup, tell } = useShell(),
-    { offered, on, shelf } = useOneClick();
-  const turn = () => {
+    { offered, on, shelf } = useOneClick(),
+    [market, goesAtMarket] = useState(on?.market ?? false),
+    [typed, type] = useState<string>(on?.most ?? AT_ONCE_MOST),
+    most = mostIn(typed),
+    yes = most === null ? null : { market, most };
+  const save = () => {
+    if (!yes || !offered) return;
     popup(null);
-    if (on) return turnOff(shelf, tell);
-    shelf.set(AGREED);
-    tell('One-click trading is on for perpetuals.', true);
+    shelf.set(agreedAs(yes));
+    tell(`One-click trading is on for perpetuals: ${market ? 'market and limit orders' : 'limit orders'} up to ${upTo(yes)}.`, true);
   };
   return (
     <Card title="One-click trading">
       <p className="statement">
-        One press sends a limit order on a perpetual straight to the exchange, up to {MOST}, without its review: on the order key, on a row
-        of the order book, and on the key beside a price in the chart.
+        One press sends an order of up to {upTo(yes ?? { market, most: AT_ONCE_MOST })} on a perpetual straight to the exchange, without its
+        review: on the order key, on a row of the order book, and on the key beside a price in the chart.
       </p>
+      <Field
+        label="Largest order"
+        value={typed}
+        unit="USD"
+        step="100"
+        range={['100', AT_ONCE_MOST]}
+        change={type}
+        hint={`Up to ${upTo({ market, most: AT_ONCE_MOST })}`}
+      />
+      <small className={most === null ? 'warn' : 'muted'} role={most === null ? 'alert' : undefined}>
+        {most === null ? 'Above $0 and up to ' : 'Up to '}
+        {upTo({ market, most: AT_ONCE_MOST })}. A larger order opens its review.
+      </small>
+      <Switch label="Market orders too, from the order key" on={market} change={goesAtMarket} />
       <p>
-        Its size, side and stop are the ones in your ticket, and they stand beside the key before you press. Right after it, one press takes
-        it back. Every other order still opens its review.
+        Size, side and stop stand beside the key before you press{market ? ', and the worst price of a market order' : ''}. A limit order can
+        be taken back right after it.{market ? ' A market order can’t.' : ''}
       </p>
       <div className="confirmFoot">
-        <button data-start onClick={() => popup(null)}>
-          Keep it {on ? 'on' : 'off'}
-        </button>
-        <button className="primary" disabled={!offered} onClick={turn}>
-          Turn it {on ? 'off' : 'on'}
+        {on ? (
+          <button
+            onClick={() => {
+              popup(null);
+              turnOff(shelf, tell);
+            }}
+          >
+            Turn it off
+          </button>
+        ) : (
+          <button data-start onClick={() => popup(null)}>
+            Keep it off
+          </button>
+        )}
+        <button className="primary" disabled={!offered || !yes} onClick={save}>
+          {on ? 'Save' : 'Turn it on'}
         </button>
       </div>
     </Card>
   );
 }
 
+const atMarket = ({ kind }: Order): boolean => kind === 'market';
 const tone = ({ side }: Ready): string => (side === 'buy' ? 'pos' : 'neg');
 const buys = (d: Order, pos: Plan['pos']): boolean => (d.do === 'open' ? d.side === 'long' : pos?.side === 'short');
 /** "Buy 0.0103 BTC", and with its price where the key doesn't stand beside it. */
@@ -171,22 +215,25 @@ const named = ({ draft: d, preview: v }: Ready, m: Market, at = false): string =
   units(v.size) +
   ' ' +
   m.base +
-  (at ? ' at ' + shown(d.price, m) : '');
+  (at ? (atMarket(d) ? ' at market' : ' at ' + shown(d.price, m)) : '');
 const exitsOf = ({ draft: d, stop }: Ready, m: Market): string =>
   d.do === 'close' ? '' : (stop ? 'stop ' + shown(stop, m) : 'no stop') + (d.target !== 'none' ? ' · target ' + shown(d.target, m) : '');
+/** What goes with it, before the press: at the market also how far it may go. */
+const withIt = (one: Ready, m: Market): string =>
+  [atMarket(one.draft) ? 'worst ' + shown(one.preview.worst, m) : '', exitsOf(one, m)].filter(Boolean).join(' · ');
 /** The same before the press. "Buy now": it trades at once instead of waiting. */
-const ahead = (one: Ready, m: Market, at = false): string => named(one, m, at).replace(' ', one.crosses ? ' now ' : ' ');
-const WHY: Readonly<Record<ReviewedFor, string>> = {
+const ahead = (one: Ready, m: Market, at = false): string => named(one, m, at).replace(' ', one.crosses && !atMarket(one.draft) ? ' now ' : ' ');
+const WHY: Readonly<Record<Exclude<ReviewedFor, 'worth'>, string>> = {
   market: 'Market orders open their review',
   several: 'This order opens its review',
   leverage: 'Sets your leverage first: opens its review',
   price: 'No fresh price: opens its review',
-  worth: `Over ${MOST}: opens its review`,
   says: 'Opens its review',
 };
+const whyNot = (why: ReviewedFor, yes: AtOnce): string => (why === 'worth' ? `Over ${upTo(yes)}: opens its review` : WHY[why]);
 
 /** What a ticket sends at one press, at its own price or at the one that was pressed. */
-function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready | null {
+function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null, yes: AtOnce): Ready | null {
   const d = t.draft;
   if (m.kind !== 'perp' || !d || !t.preview || t.issue || t.next) return null;
   // A pressed price belongs to a new order. For a close and for several orders it goes into the ticket, as without the switch.
@@ -212,6 +259,11 @@ function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready | null {
     order = { ...order, size: { in: 'base', amount: preview.size } };
     preview = p.preview(order);
   }
+  // The worst price that stands beside the key is the worst it may get, whatever the market does until it leaves.
+  if (order.do === 'open' && atMarket(order) && yes.market && preview.worst) {
+    order = { ...order, price: preview.worst };
+    preview = p.preview(order);
+  }
   const { setting, pos } = t,
     sets =
       order.do === 'open' && !pos && (!setting || cmp(setting.leverage, t.lev) !== 0 || (t.mode !== null && setting.marginMode !== t.mode));
@@ -224,6 +276,7 @@ function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready | null {
     quote,
     now: Date.now(),
     sets,
+    yes,
   });
   const stop = order.do === 'close' ? null : order.stop !== 'none' ? order.stop : preview.cover?.taken ? preview.cover.stop : null;
   return {
@@ -233,6 +286,7 @@ function orderOf(p: Plug, m: Market, t: Plan, price: Dec | null): Ready | null {
     stop,
     crosses: quote.is === 'known' && !(order.do === 'open' && order.lasts === 'maker only') && crosses(side, order.price, quote.value),
     why,
+    yes,
   };
 }
 
@@ -242,17 +296,24 @@ function press(p: Plug, m: Market, one: Ready, hands: Hands, e: { detail: number
     now = performance.now();
   if (one.why !== null || !hands.now()) return false;
   if (e.detail > 1 || now - desk.pressedAt < SAME_PRESS_MS) return true;
-  if (desk.busy) {
+  if (desk.busy || (desk.atMarket && atMarket(one.draft) && now - desk.pressedAt < SAME_MARKET_MS)) {
     const said = desk.said();
     if (said) desk.say({ ...said, words: said.words.replace(/ This press sent nothing\.$/, '') + ' This press sent nothing.' });
     return true;
   }
   desk.pressedAt = now;
+  desk.atMarket = atMarket(one.draft);
   desk.busy = true;
   void send(p, m, one, hands, desk).finally(() => {
     desk.busy = false;
   });
   return true;
+}
+/** Its review asks the market itself: the worst price that stood beside the key belongs to the press. */
+function toRead(d: Order): Order {
+  if (!atMarket(d)) return d;
+  const { price: _price, ...rest } = d;
+  return rest as Order;
 }
 const OFFLINE: Refused = { refused: 'offline', words: 'You are offline.' };
 async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): Promise<void> {
@@ -287,12 +348,12 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
     if ('refused' in read) return no(`Not sent: ${read.words.replace(/ Nothing was sent\.$/, '')}`);
     if (!same(p, one, read)) {
       desk.say(null);
-      return hands.review(one.draft);
+      return hands.review(toRead(one.draft));
     }
-    const answer = await p.send(read, { stop: quit.signal, left: () => void (left = true), atOnce: true });
+    const answer = await p.send(read, { stop: quit.signal, left: () => void (left = true), atOnce: one.yes });
     if (answer.result === 'accepted') {
       if (hands.sounds && cmp(answer.filled, '0') > 0) chime('fill');
-      const rests = cmp(answer.filled, one.preview.size ?? '0') < 0 ? answer.orders[0] : undefined;
+      const rests = !atMarket(one.draft) && cmp(answer.filled, one.preview.size ?? '0') < 0 ? answer.orders[0] : undefined;
       const words = took(one, m, answer);
       const wrong = (answer.parts ?? []).filter((part) => part.state !== 'done');
       if (wrong.length > 0) return no([words, ...wrong.map((part) => part.words)].join(' '));
@@ -305,7 +366,7 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
     if (answer.code === 'next.stopped') return gone();
     if (REVIEWED_INSTEAD.has(answer.code)) {
       desk.say(null);
-      return hands.review(one.draft);
+      return hands.review(toRead(one.draft));
     }
     no(answer.words);
   } catch {
@@ -324,7 +385,7 @@ function same(p: Plug, one: Ready, read: Reviewed): boolean {
   if (read.preview.size !== one.preview.size) return false;
   const taken = read.preview.cover?.taken ? read.preview.cover.stop : null;
   if (d.do === 'open' && d.stop === 'none' && taken !== one.stop) return false;
-  return reviewedFirst({ draft: d, preview: read.preview, side, quote: p.quote(d.market).read(), now: Date.now(), sets: false }) === null;
+  return reviewedFirst({ draft: d, preview: read.preview, side, quote: p.quote(d.market).read(), now: Date.now(), sets: false, yes: one.yes }) === null;
 }
 function took(one: Ready, m: Market, out: Extract<Outcome, { result: 'accepted' }>): string {
   const { draft: d, preview: v } = one,
@@ -335,6 +396,7 @@ function took(one: Ready, m: Market, out: Extract<Outcome, { result: 'accepted' 
     tail = exits ? ' · ' + exits : '';
   const filled = cmp(out.filled, '0') > 0 ? `${did} ${units(out.filled)} ${m.base}${out.price ? ' at ' + shown(out.price, m) : ''}` : null;
   if (cmp(out.filled, size) >= 0) return filled + tail;
+  if (atMarket(d)) return (filled ? `${filled}. The rest wasn’t filled: the price went past ${shown(v.worst, m)}` : 'Nothing was filled') + tail;
   const rests = `${does} ${units(sub(size, out.filled))} ${m.base} at ${shown(d.price, m)}`;
   return (filled ? `${filled}. The rest waits: ${rests}` : `Placed: ${rests}`) + tail;
 }
@@ -392,7 +454,7 @@ function take(p: Plug, m: Market, ticket: Ticket, price: Dec, e: { detail: numbe
   if (!one) return false;
   if (press(p, m, one, hands, e)) return true;
   if (one.why === null) return false;
-  hands.review(one.draft);
+  hands.review(toRead(one.draft));
   return true;
 }
 /** Only a press on the key itself. Enter in one of the fields clicks this button too, and opens the review as always. */
@@ -403,29 +465,30 @@ function pressKey(p: Plug, m: Market, own: Ready, ticket: Ticket | null, e: Mous
 }
 /** The ticket's own key, while it is on (`useOnePress`). `goes`: one press sends it. */
 function pressOf(p: Plug, m: Market, t: Plan, agreed: string, ticket: RefObject<Ticket | null>) {
-  if (agreed !== AGREED || m.kind !== 'perp' || !trades(p)) return null;
-  const own = orderOf(p, m, t, null);
+  const yes = agreedIn(agreed);
+  if (!yes || m.kind !== 'perp' || !trades(p)) return null;
+  const own = orderOf(p, m, t, null, yes);
   return {
     goes: own?.why === null,
     label: own && named(own, m) + ' now',
-    line: <TicketLine own={own} m={m} t={t} ticket={ticket} />,
+    line: <TicketLine own={own} m={m} t={t} ticket={ticket} yes={yes} />,
     warm: () => warm(p, own),
     click: (e: MouseEvent<HTMLButtonElement>) => own?.why === null && pressKey(p, m, own, ticket.current, e),
   };
 }
 /** Over the ticket's key: that it is on, what goes, and off again. It also keeps what the book and the chart send for this market. */
-function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Plan; ticket: RefObject<Ticket | null> }) {
+function TicketLine({ own, m, t, ticket, yes }: { own: Ready | null; m: Market; t: Plan; ticket: RefObject<Ticket | null>; yes: AtOnce }) {
   const p = usePlug(),
     desk = deskOf(p),
-    { review, tell } = useShell(),
-    { offered, scope, shelf } = useOneClick(),
+    { review, tell, popup } = useShell(),
+    { offered, scope, shelf, kept } = useOneClick(),
     [{ sounds }] = useTicketOptions(),
     goes = own?.why === null,
     waits = waitsFor(t);
   const now = (): boolean => {
     (shelf as { look?(): unknown }).look?.();
     const is = shelf.read();
-    return offered && 'value' in is && is.value === AGREED;
+    return offered && 'value' in is && is.value === kept;
   };
   const byHand = JSON.stringify([t.sizeText, t.unit, t.kind, t.side, t.protect, t.lasts, t.lev, t.mode, !!t.selected]),
     last = useRef({ goes, byHand });
@@ -434,7 +497,7 @@ function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Pl
     last.current = { goes, byHand };
     let turned = ticket.current?.turned ?? 0;
     if (goes && !was.goes) turned = was.byHand === byHand ? Date.now() : 0;
-    ticket.current = { at: (price) => orderOf(p, m, t, price), waits, turned, hands: { review, scope, sounds, now } };
+    ticket.current = { at: (price) => orderOf(p, m, t, price, yes), waits, turned, hands: { review, scope, sounds, now } };
   });
   useLayoutEffect(() => desk.stands(m.id, ticket), [desk, m.id, ticket]);
   const key = JSON.stringify([own?.draft, own?.why, waits]);
@@ -442,8 +505,10 @@ function TicketLine({ own, m, t, ticket }: { own: Ready | null; m: Market; t: Pl
   useEffect(() => desk.tell(), [desk, key]);
   return (
     <div className={'oneClick' + (goes ? ' goes' : '')} role="status">
-      <b>1-click</b>
-      <span>{!own ? waits : own.why ? WHY[own.why] : [ahead(own, m, true), exitsOf(own, m)].filter(Boolean).join(' · ')}</span>
+      <button type="button" title="Largest order, and market orders" onClick={() => popup('oneClick')}>
+        <b>1-click</b>
+      </button>
+      <span>{!own ? waits : own.why ? whyNot(own.why, yes) : [ahead(own, m, true), withIt(own, m)].filter(Boolean).join(' · ')}</span>
       <button type="button" onClick={() => turnOff(shelf, tell)}>
         Turn off
       </button>
@@ -495,7 +560,7 @@ function BookLine({ price, m }: { price: Dec | null; m: Market }) {
         {!one ? (
           ticket.waits
         ) : one.why ? (
-          WHY[one.why]
+          whyNot(one.why, one.yes)
         ) : (
           <>
             <b className={tone(one)}>{ahead(one, m)}</b> {exitsOf(one, m)}

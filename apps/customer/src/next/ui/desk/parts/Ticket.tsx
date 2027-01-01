@@ -8,6 +8,7 @@ import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
+import { slipSaid } from '../../../base/slippage.ts';
 import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { FIRST_TRAIL, TRAILS, trailBehind } from '../../../base/trail.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
@@ -31,7 +32,7 @@ import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncEx
 import { IfItMoves } from './Borrowed';
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
 import { urgencyOf } from '../../../base/one-line';
-import type { Bill, Live, Market } from '../../../plug';
+import type { Bill, Live, Market, Preview } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
@@ -250,6 +251,27 @@ type TicketProps = { m: Market; seat?: string | undefined; orderLine?: ReactNode
 export function Ticket({ m, seat, orderLine }: TicketProps) {
   const epoch = useDraftEpoch();
   return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket key={epoch} m={m} seat={seat} orderLine={orderLine} />;
+}
+/** The worst price of an order at the market, and how far from the best one that is: a press on the percentage changes it. */
+function WorstPrice({ v, m }: { v: Preview; m: Market }) {
+  const { slippage } = usePlug(),
+    { popup } = useShell(),
+    far = slipSaid(v);
+  return (
+    <Pair name="Worst price">
+      <span className="worstPrice">
+        {price(v.worst, m)}
+        {far &&
+          (slippage && m.kind === 'perp' ? (
+            <button type="button" title="Max slippage" onClick={() => popup('slippage')}>
+              {far}
+            </button>
+          ) : (
+            ' · ' + far
+          ))}
+      </span>
+    </Pair>
+  );
 }
 function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
@@ -1082,7 +1104,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 {cash(cost)}
               </Pair>
             )}
-            {!t.spread && v.worst && <Pair name="Worst price">{price(v.worst, m)}</Pair>}
+            {!t.spread && v.worst && <WorstPrice v={v} m={m} />}
             <div className="power">
               <Pair name={<b>Available after</b>}>{cash(sums.freeAfter)}</Pair>
               {sums.freeAfter !== null && v.before.equity !== null && (

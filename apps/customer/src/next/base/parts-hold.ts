@@ -87,6 +87,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   preview: null,
   previewChanges: null,
   setting: null,
+  slippage: null,
   marginFor: null,
   whatIf: null,
   lasts: null,
