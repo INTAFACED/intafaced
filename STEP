@@ -1,4 +1,4 @@
-const names = ["Payout desk","Partner desk","Your AI","Savings","Borrow"]; const out = []; let i = 15;
+const names = ["What can leave","Protected money","Tax reports"]; const out = []; let i = 20;
 for (const n of names) {
   try {
     await page.goto('https://app.local-test.invalid/my', { timeout: 30000 });
