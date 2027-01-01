@@ -1,9 +1,5 @@
-const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview|preferences/.test(r.url())) posts.push(new URL(r.url()).pathname.replace('/api/v1/venue/','')); }; page.on('request',on);
-const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,600):'(no window)'};
 await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-await page.evaluate(()=>document.activeElement?.blur()); await page.keyboard.press('b'); await page.waitForTimeout(500);
-await page.locator('.ticket').first().getByText('USDC',{exact:true}).first().click(); await page.waitForTimeout(700);
-print('units: '+(await page.locator('.summit :popover-open, .summit [role=menu], .summit [role=listbox]').allInnerTexts()).join(' / ').replace(/\n+/g,' | ')); await t.snap('units');
-const opt=page.getByRole('option',{name:/loss|risk/i}).or(page.getByRole('menuitem',{name:/loss|risk/i})).or(page.getByRole('menuitemradio',{name:/loss|risk/i}));
-if(await opt.count()){ await opt.first().click(); await page.waitForTimeout(500); await page.keyboard.type('5'); await page.waitForTimeout(700); print('ticket: '+(await page.locator('.ticket').first().innerText()).replace(/\n+/g,' | ').slice(0,600)); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('8 review: '+await win()); await t.snap('job8'); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); print('8 posts '+JSON.stringify(posts)+' :: '+await win()); await page.keyboard.press('Escape'); }
-page.off('request',on);
+await page.getByText('ETH',{exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(700);
+await page.getByRole('button',{name:'15m',exact:true}).filter({visible:true}).first().click(); await page.waitForTimeout(1800); await t.snap('job17');
+print('url '+page.url().replace(/.*invalid/,''));
+await t.out(0).catch(()=>{});
