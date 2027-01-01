@@ -37,5 +37,10 @@ export function useLossUnit(p: Plug, form: 'desk' | 'phone', perp: boolean) {
       : first
         ? 'loss'
         : 'quote';
-  return { enabled, preferred: preferred === 'risk' ? ('loss' as const) : preferred, remember: (unit: TicketUnit) => store?.set(unit) };
+  return {
+    enabled,
+    preferred: preferred === 'risk' ? ('loss' as const) : preferred,
+    /** Proven to have never ordered, and never chose what an amount counts. */ first: !choice && first,
+    remember: (unit: TicketUnit) => store?.set(unit),
+  };
 }

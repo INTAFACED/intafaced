@@ -4,6 +4,7 @@
  */
 import { someRead } from '../../base/known.ts';
 import { exactGain } from '../../base/made.ts';
+import { metNoun } from '../../base/stop-words.ts';
 import { cmp, sub, toPixel, add, div, mul, isZero } from '../../base/dec.ts';
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { Change, Dec, Holding, MarketId, Plug } from '../../plug.ts';
@@ -500,8 +501,12 @@ export const tradeMade = (t: Times, m: MarketId): Cell => {
   const x = t.trade(m);
   return x.end === 'not open' ? [x.end, 'old'] : money(x.made, true);
 };
-const ENDS: Record<string, Cell> = { stop: ['stopped', 'down'], target: ['take profit', 'up'], liquidation: ['forced', 'down'] };
-export const tradeShare = (t: Times, m: MarketId): Cell => {
+const ENDS: Record<string, Cell> = {
+  stop: [metNoun('stop'), 'down'],
+  target: [metNoun('target'), 'up'],
+  liquidation: [metNoun('liquidation'), 'down'],
+};
+export const tradeShare = (t: Pick<Times, 'trade'>, m: MarketId): Cell => {
   const x = t.trade(m);
   return (x.end && ENDS[x.end]) || (x.share === null ? [''] : [pct(x.share, 1), tone(x.share)]);
 };

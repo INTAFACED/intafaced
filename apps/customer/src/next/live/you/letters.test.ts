@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { SupportComment, SupportTicket } from '@intafaced/contracts/support';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { MakeOwn } from './reads';
 import { createLetters, letterOf, linesOf, titleOf } from './letters';
 
 const ME = '018f3b7a-0000-7000-8000-000000000001',
@@ -40,6 +41,39 @@ it('sends the same words under the same name until they arrived, and under a new
   const names = sent.map(({ clientRequestId }) => clientRequestId);
   expect(names[1]).toBe(names[0]);
   expect(names[2]).not.toBe(names[0]);
+});
+
+// Catches: a yes that reaches us as a no, two answers about one letter because the first was lost, and somebody else's answer taken for theirs.
+it('says how a letter went, once, and only of their own', async () => {
+  const given = (more: object = {}) => ({ ticketId: ID, userId: ME, score: 5, note: null, createdAt: TIME, ...more });
+  const sent: unknown[] = [];
+  let data: ReturnType<typeof given> | null = given();
+  const call = async (_: unknown, input: unknown, options: { accept(row: unknown): boolean }) => {
+    sent.push(input);
+    return options.accept(data) ? { ok: true, data } : { ok: false, reason: 'refused', message: 'not theirs' };
+  };
+  const api = { call: call as ApiClient['call'] } as ApiClient;
+  const loads: Record<string, (signal: AbortSignal) => Promise<ApiResult<unknown>>> = {};
+  const own: MakeOwn = (name, load) => {
+    loads[name] = load;
+    return { now: { read: () => ({ missing: 'loading' as const }), watch: () => () => undefined }, again: () => undefined };
+  };
+  const { rate, rated } = createLetters({ api: () => api, userId: { read: () => ME, watch: () => () => undefined }, own });
+  expect(await rate(ID, true)).toMatchObject({ result: 'done' });
+  await rate(ID, true);
+  await rate(ID, false);
+  expect(sent).toMatchObject([{ score: 5 }, { score: 5 }, { score: 1 }]);
+  const names = sent.map((one) => (one as Sent).clientRequestId);
+  expect([names[1] === names[0], names[2] === names[0]]).toEqual([true, false]);
+  data = given({ userId: '018f3b7a-0000-7000-8000-00000000000f' });
+  expect(await rate(ID, true)).not.toMatchObject({ result: 'done' });
+  // "Nothing yet" is an answer: taken for silence, nobody would ever be asked.
+  rated(ID).read();
+  data = null;
+  const load = loads[`letter-rated-${ID}`]!;
+  expect(await load(new AbortController().signal)).toEqual({ ok: true, data: { said: 'not said' } });
+  data = given({ score: 1 });
+  expect(await load(new AbortController().signal)).toEqual({ ok: true, data: { said: 'did not help' } });
 });
 
 // Catches: what people here write to each other about somebody, shown to that person.

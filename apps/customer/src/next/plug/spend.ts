@@ -39,6 +39,11 @@ export interface SpendNow {
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */
   readonly parts: readonly { readonly pocket: Pocket; readonly amount: Dec | null }[];
   /**
+   * The same dollars in the cents that Home writes for each place, which come to its total. Only for the words on what there is: what can go is never more than
+   * `now`. Left out: Home writes the same, or more lies in a place than is counted here.
+   */
+  readonly there?: { readonly all: Dec; readonly parts: SpendNow['parts'] };
+  /**
    * Only on an old one, or while payments can't go: the last reading in which every place had answered and payments could go. What goes silent leaves the figures above, so they are
    * no longer what stood there at that time. Left out: there was none.
    */

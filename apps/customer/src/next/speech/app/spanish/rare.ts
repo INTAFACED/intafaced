@@ -110,7 +110,6 @@ export default {
   '{coin}, the last one you closed': '{coin}, la última que cerraste',
   'Up or down?': '¿Sube o baja?',
   'Turn off: {title}': 'Apagar: {title}',
-  'It’s solved': 'Está resuelto',
   'On-device voice isn’t available in this browser. Use keyboard dictation or type here.':
     'La voz en el dispositivo no está disponible en este navegador. Usa el dictado del teclado o escribe aquí.',
   'Microphone access was blocked. Allow it in your browser settings.':
@@ -878,7 +877,6 @@ export default {
   '{n} trade excluded': '{n} operación excluida',
   '{n} trades excluded': '{n} operaciones excluidas',
   'When today’s loss reaches {cash}, new trades wait.': 'Cuando la pérdida de hoy llegue a {cash}, las operaciones nuevas esperan.',
-  'Every agent stops now.': 'Todos los agentes se detienen ahora.',
   'There may be more': 'Puede haber más',
   'Your fills can’t be read right now.': 'Tus ejecuciones no se pueden leer ahora.',
   'You are down {cash}': 'Vas perdiendo {cash}',

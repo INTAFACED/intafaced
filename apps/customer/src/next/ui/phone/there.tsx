@@ -7,6 +7,7 @@ import { atThat } from '../../base/at-price.ts';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import { coinIn, entry, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
+import { metNoun } from '../../base/stop-words.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, MarketId, Order, Owned, Position, Side } from '../../plug.ts';
@@ -266,7 +267,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
         <p className={fired === 'target' ? 'up' : 'warn'}>
           {fired === 'liquidation'
             ? `Liquidated on the way, at ${priced(m, mine!.price ?? row!.liquidation)}. This is the least it costs${there?.worst ? `, at worst ${cash(there.worst, true)}` : ''}.`
-            : `Your ${fired} closes it on the way, at ${priced(m, fired === 'stop' ? row!.stop?.trigger : row!.target?.trigger)}.`}
+            : `Your ${metNoun(fired, row?.side)} closes it on the way, at ${priced(m, fired === 'stop' ? row!.stop?.trigger : row!.target?.trigger)}.`}
         </p>
       ) : null}
       {there?.unsure ? <p className="warn">A liquidation on the way can’t be ruled out.</p> : null}
@@ -283,7 +284,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
             ? 'The open order here isn’t counted.'
             : x.opens.ends === 'liquidation'
               ? `Your open order fills on the way and is liquidated at ${priced(m, x.opens.met.at(-1)!.price)}. This is the minimum loss${there?.worst ? `, at worst ${cash(there.worst, true)}` : ''}.`
-              : `Your open order fills on the way${x.opens.ends ? `, and its ${x.opens.ends} closes it` : ''}.`}
+              : `Your open order fills on the way${x.opens.ends ? `, and its ${metNoun(x.opens.ends)} closes it` : ''}.`}
         </p>
       ) : null}
       {there?.own.flatMap((one) =>
@@ -291,7 +292,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
           <p key={`${w.what}:${w.price}:${i}`} className={w.what === 'stop' ? 'warn' : ''}>
             {w.what === 'buy'
               ? `Your buy of ${many(w.size, 5)} ${a.symbol} at ${priced(main, w.price)} fills on the way.`
-              : `Your ${w.what === 'stop' ? 'stop' : 'sale'} at ${priced(main, w.price)} sells ${one.ends ? 'your' : many(w.size, 5)} ${a.symbol} on the way.`}
+              : `Your ${w.what === 'stop' ? metNoun('stop', 'coin') : 'sale'} at ${priced(main, w.price)} sells ${one.ends ? 'your' : many(w.size, 5)} ${a.symbol} on the way.`}
           </p>
         )),
       )}

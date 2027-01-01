@@ -49,7 +49,7 @@ export default {
       title: 'A shop in Indonesia',
       has: [
         'Under **Your shop** a customer scans a QRIS code and you get rupiah, where this is open. It isn’t open everywhere yet. The page says so if it can’t be used.',
-        '“Indonesia”, at the top, puts the whole till and the cashiers’ sign-in into Indonesian. **Share receipt**, under a paid sale, hands your guest the receipt as a message.',
+        '“Bahasa Indonesia”, at the top, puts the whole till and the cashiers’ sign-in into Indonesian. **Share receipt**, under a paid sale, hands your guest the receipt as a message.',
       ],
     },
     {

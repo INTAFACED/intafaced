@@ -16,6 +16,9 @@ export const isShortSide = (side: ExitSide | null | undefined): boolean => side 
 export const stopDe = 'Stop-Loss';
 export const stopsDe = 'Stop-Loss-Orders';
 export const stopNoun = (_side?: ExitSide | null): string => 'stop loss';
+/** What a what-if answer calls whatever fills or ends something on the way, in the words of every other screen and never in the code's own. */
+export const metNoun = (what: 'buy' | 'sell' | 'stop' | 'target' | 'liquidation', side?: ExitSide | null): string =>
+  what === 'stop' ? stopNoun(side) : what === 'target' ? 'take profit' : what;
 export const stopNouns = (sides: readonly Side[]): string => (sides.length ? stopNoun() : '');
 export const marginAtStops = (stop: string): string => `Est. remaining margin covers each position to its ${stop}`;
 export const stopCap = (_side?: ExitSide | null): string => 'Stop loss';

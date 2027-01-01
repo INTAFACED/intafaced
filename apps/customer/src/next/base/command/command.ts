@@ -47,7 +47,7 @@ import { goodUntil } from '../good-until.ts';
 import { scheduleLists } from '../spread-orders.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
-import { bringManual, manual, pageAsked } from '../manual.ts';
+import { bringManual, manual, manualSays, pageHow } from '../manual.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -258,7 +258,9 @@ export class Command {
     }
     // Somebody who typed before the pages were here gets the answer that knows them.
     if (!manual.heads().length)
-      void bringManual().then(() => this.s.open && this.s.step === 'list' && pageAsked(this.s.text) && this.list(this.s.text, null));
+      void bringManual().then(
+        () => this.s.open && this.s.step === 'list' && (pageHow(this.s.text) || manualSays(this.s.text)) && this.list(this.s.text, null),
+      );
     const here = this.host.here(),
       quotes = val(this.plug.quotes.read()) ?? {};
     this.seen = this.sight(here, new Map(Object.entries(quotes).map(([id, q]) => [id, Number(q.volume24h ?? 0)])));
@@ -332,7 +334,6 @@ export class Command {
     for (const l of [
       ...(d ? [d.alerts, d.lists, d.inbox] : []),
       ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : []), ...(p.telling ? [p.telling] : [])] : []),
-      ...(r?.agents ? [r.agents] : []),
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(m?.mayLeave ? [m.mayLeave] : []),
