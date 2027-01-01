@@ -3,9 +3,6 @@ const eth=async(side)=>{await closeAll(); await t.go('/money'); await page.waitF
 const sent=[]; const on=(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);}; page.on('request',on);
 const hold=async()=>{const b=page.getByRole('button',{name:/^Hold/}); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(22000);};
 const tail=async()=>{const x=await page.locator('body').innerText(); const a=x.indexOf('It lands in'); return x.slice(a, x.indexOf('How it moves', a))};
-await page.getByRole('textbox',{name:/You pay/}).fill('21.5'); await page.getByRole('textbox',{name:/At or below/}).fill('1500'); await page.waitForTimeout(5000);
-await t.snap('l-price'); print(await tail());
-await page.getByRole('dialog').getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(5000); await t.snap('l-price-review');
-await hold(); await t.snap('l-price-after');
-print('price sent', sent.join(' '));
-page.off('request',on);
+await eth('Sell');
+print((await page.getByRole('dialog').getByRole('tab').allInnerTexts()).join('|'));
+print(await tail());
