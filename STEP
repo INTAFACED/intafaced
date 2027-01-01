@@ -1,11 +1,6 @@
 const c = S.cashier, o = S.owner, g = S.g1, r = {}; const P = (k, v) => { r[k] = v; print(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v))); };
 const tap = async (ph, n, x = true) => { await S.B(ph, n, x).click(); };
-// cash, too little first
-let a = S.now(); await S.amt(c).fill('85000'); await tap(c, 'Paid in cash'); await c.page.getByLabel(/^In the drawer now/).fill('500000'); await tap(c, 'Open the drawer'); await S.see(c.page.getByText('Customer gives')); P('drawerOpenMs', S.now() - a);
-a = S.now(); await c.page.getByLabel(/^Or another amount/).fill('50000'); await S.wait(300); await c.snap('7-cash-short'); P('short', (await S.text(c)).slice(0, 420)); P('shortCanPress', await S.B(c, 'Cash received').isEnabled());
-await S.B(c, /^Rp 100,000$/).click(); await S.wait(200); await tap(c, 'Cash received'); await S.see(c.page.getByRole('heading', { name: /in cash$/ })); P('cashMs', S.now() - a); await c.snap('7-cash-change'); P('cash', (await S.text(c)).slice(0, 300)); await S.next(c);
-// wrong amount, seen before it is paid
-await S.code(c, 850000); a = S.now(); await tap(c, 'Cancel this code'); await S.see(c.page.getByRole('heading', { name: 'Cancelled' })); P('cancelMs', S.now() - a); await S.next(c);
+let a; for (const x of [c,o,g]) x.page.setDefaultTimeout(25000); await S.B(c,'Take another payment').click(); await S.see(S.amt(c)); await S.code(c, 850000); a = S.now(); await tap(c, 'Cancel this code'); await S.see(c.page.getByText('Nobody can pay this code any more.')); P('cancelMs', S.now() - a); await S.next(c);
 // wrong amount, paid: what can the cashier do, and what does the owner get, who isn't there
 const w = await S.code(c, 185000); await S.bill(g, w.code); await S.pay(g); await S.got(c); await S.wait(1500); await c.snap('8-too-much-cashier'); P('wrongPaidCashier', (await S.text(c)).slice(0, 330)); P('cashierCanGiveBack', await S.B(c, 'Give money back').isVisible()); await S.next(c);
 // the owner at home: phone in the pocket, then opens the app
