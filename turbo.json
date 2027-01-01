@@ -245,7 +245,6 @@
         "@intafaced/service-kit#build",
         "@intafaced/telemetry#build",
         "@intafaced/trader-record-contract#build",
-        "@intafaced/ui#build",
         "@intafaced/venue-practice#build"
       ],
       "inputs": [
@@ -265,7 +264,6 @@
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/packages/trader-record-contract/**",
-        "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/packages/venue-practice/**",
         "$TURBO_ROOT$/services/svc-notify/**",
         "$TURBO_ROOT$/services/svc-partner-desk/**",
@@ -304,7 +302,6 @@
         "@intafaced/service-kit#build",
         "@intafaced/telemetry#build",
         "@intafaced/trader-record-contract#build",
-        "@intafaced/ui#build",
         "@intafaced/venue-practice#build"
       ],
       "inputs": [
@@ -324,7 +321,6 @@
         "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/packages/telemetry/**",
         "$TURBO_ROOT$/packages/trader-record-contract/**",
-        "$TURBO_ROOT$/packages/ui/**",
         "$TURBO_ROOT$/packages/venue-practice/**",
         "$TURBO_ROOT$/services/svc-notify/**",
         "$TURBO_ROOT$/services/svc-partner-desk/**",

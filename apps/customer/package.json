@@ -31,6 +31,7 @@
     "@intafaced/savings-contract": "workspace:*",
     "@intafaced/savings-pool": "workspace:*",
     "@intafaced/spendable": "workspace:*",
+    "@intafaced/ui": "workspace:*",
     "@intafaced/strategy-lab-contract": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",

@@ -202,6 +202,9 @@ importers:
       '@intafaced/strategy-lab-contract':
         specifier: workspace:*
         version: link:../../packages/strategy-lab-contract
+      '@intafaced/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../../packages/venue-contracts
