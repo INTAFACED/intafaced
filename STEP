@@ -1,5 +1,7 @@
 const r = [];
-await page.keyboard.press('Escape');
-r.push((await t.long('BTC', 300, { stop: 45000, target: 55000 }).catch(e=>e.message)).slice(0,300));
-r.push((await t.long('SOL', 100, { limit: 55, stop: false }).catch(e=>e.message)).slice(0,300));
+await page.getByRole('button', { name: 'Your account' }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /Freeze everything/ }).click(); await page.waitForTimeout(3000);
+r.push((await page.locator('body').innerText()).match(/[\s\S]{0,100}[Ff]reez[\s\S]{0,1400}/)?.[0]);
+r.push((await kit.pressable(page)).slice(-500));
+await t.snap('freeze-ask');
 return r;
