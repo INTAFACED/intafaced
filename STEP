@@ -1,0 +1,64 @@
+// A sale at the till, paid by somebody else, and a part of it given back: once on the laptop, once on the phone. From the moment our service says
+// "to send", the page goes on getting that same answer for a while, as it does on a slow network, so that what the till says meanwhile can be read.
+const other = await kit.another('laptop', 'buyer');
+await other.out(100);
+await t.go('/my/till');
+const notNow = page.getByRole('button', { name: 'Not now', exact: true });
+await notNow.or(page.getByLabel('Amount in dollars')).first().waitFor({ timeout: 30000 });
+if (await kit.vis(notNow)) await notNow.click();
+await page.getByLabel('Amount in dollars').fill('20');
+await page.getByLabel('What for?').fill('Flat white');
+await page.getByRole('button', { name: /^Show code for/ }).click();
+await page.waitForURL(/my\/till\/sale\//);
+const path = new URL(page.url()).pathname;
+print(path.replace(/[^/]+$/, '<code>'));
+const code = path.split('/').pop();
+await other.page.goto(`${kit.PUBLIC}/my/till/pay/${code}`);
+await kit.settlePage(other.page);
+const pays = other.page.getByRole('button', { name: /^Hold to pay/ }).last();
+await pays.waitFor({ timeout: 60000 }).catch(async () => kit.fail(`no way to pay: ${await kit.squash(other.page.locator('main, body').first())}`));
+// What the seller reads to them of the address.
+const six = other.page.getByLabel(/^Last 6 characters/);
+if (await kit.vis(six)) await six.fill(user.slice(-6));
+for (const end = Date.now() + 60000; (await pays.getAttribute('aria-disabled')) === 'true' && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 500));
+await pays.click({ delay: 1500 });
+await page.getByRole('button', { name: /^Refund a part/ }).waitFor({ timeout: 240000 });
+
+const part = async (one, name) => {
+  const p = one.page;
+  let kept = null,
+    open = false;
+  const handler = async (route) => {
+    if (kept && !open) return route.fulfill(kept);
+    const got = await route.fetch();
+    const body = await got.text();
+    const waits = JSON.parse(body).came?.some((c) => c.toSend);
+    if (waits && !open) kept = { status: 200, contentType: 'application/json', body };
+    return route.fulfill({ response: got, body });
+  };
+  await p.route(`**/v1/sales/${code}`, handler);
+  await p.getByRole('button', { name: /^Refund a part/ }).click();
+  await p.getByLabel('Amount to refund in dollars').fill('2.50');
+  const hold = p.getByRole('button', { name: /^Hold to refund/ }).last();
+  await hold.click({ delay: 1500 });
+  for (const end = Date.now() + 40000; !kept && Date.now() < end; ) await new Promise((ok) => setTimeout(ok, 200));
+  print(`${name}: our service said "to send": ${kept !== null}`);
+  const said = async () => (await kit.squash(p.locator('body'))).match(/Your refund of[^.]*isn’t sent yet|Refund on the way|Hold to send \$[\d.]+|going back/g);
+  for (let i = 0; i < 8; i++) {
+    print(`${name} ${i}s: ${JSON.stringify(await said())}`);
+    await new Promise((ok) => setTimeout(ok, 1000));
+  }
+  await one.snap(`refund-${name}`);
+  open = true;
+  await new Promise((ok) => setTimeout(ok, 8000));
+  print(`${name}, once our service has seen it: ${JSON.stringify(await said())}`);
+  await one.snap(`seen-${name}`);
+  await p.unroute(`**/v1/sales/${code}`, handler);
+};
+await part(t, 'laptop');
+await page.getByRole('button', { name: /^Refund a part/ }).waitFor({ timeout: 240000 }).catch(() => print('the rest can’t be refunded yet'));
+const ph = await home('phone');
+await ph.page.goto(`${kit.PUBLIC}${path}`);
+await kit.settlePage(ph.page);
+await ph.page.getByRole('button', { name: /^Refund a part/ }).waitFor({ timeout: 60000 });
+await part(ph, 'phone');
