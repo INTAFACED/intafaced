@@ -959,4 +959,13 @@ fn a_pause_after_an_unanswered_lookup_retries_only_the_unconfirmed_stop() {
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
         assert_eq!(k.money().moves(&format!("dated-bill:{id}:return")).len(), 1);
     }
+    let attempted: bool =
+        k.db.client()
+            .query_one(
+                "SELECT attempted FROM bank.bank_orders WHERE id=$1::text::uuid",
+                &[&id],
+            )
+            .unwrap()
+            .get(0);
+    assert!(!attempted);
 }
