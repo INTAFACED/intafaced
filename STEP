@@ -16,5 +16,10 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 await off();
-const tip = async () => { const x = (await P.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); const i = x.search(/Esc puts it back|puts it back/); return i < 0 ? 'none' : x.slice(Math.max(0, i - 200), i); };
-await err('fit', async () => { const out = []; await P.mouse.move(1330, 178); await P.mouse.down(); for (const y of [183, 190, 200, 215, 250, 150, 178]) { await P.mouse.move(1330, y); await P.waitForTimeout(700); out.push(y + ': ' + (await tip()).slice(-150)); } await t.snap('fit'); await P.keyboard.press('Escape'); await P.mouse.up(); return out.join('\n'); });
+const tip = async () => { const x = (await P.evaluate(() => document.body.innerText)).replace(/\s+/g, ' '); const i = x.search(/Esc puts it back/); return i < 0 ? 'none' : (x.slice(Math.max(0, i - 420), i).match(/Stop [\d,.]+.{0,60}|From the price now.{0,10}/g) || ['?']).join(' / '); };
+const drag = async (steps, ms) => { const out = []; await P.mouse.move(1330, 178); await P.mouse.down(); for (const y of steps) { await P.mouse.move(1330, y); await P.waitForTimeout(ms); out.push(y + '=' + (await tip()).slice(0, 90)); } await P.keyboard.press('Escape'); await P.mouse.up(); await P.waitForTimeout(800); return out.join('\n  '); };
+const slow = [180,182,184,186,188,190,192,194,196,198,200,201,200];
+await err('slow, no limit', () => drag(slow, 80));
+await err('click chart', async () => { await P.mouse.click(700, 300); await P.waitForTimeout(600); return sq(form('ETH').locator('.field').first()) + await form('ETH').getByRole('textbox', { name: 'Limit price' }).inputValue(); });
+await err('slow, with limit', () => drag(slow, 80));
+await err('jump, with limit', () => drag([183, 190, 200], 700));
