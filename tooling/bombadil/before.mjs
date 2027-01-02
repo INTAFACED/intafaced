@@ -40,11 +40,11 @@ export async function picks(files, world = null) {
 
 /** One sight of it can be the weather. It counts when it was played again, or met in two games. */
 export const counts = (fault) => fault.again || fault.games > 1;
-/** What a folder's games say, or an end: games that never began are no proof for or against anybody. */
 const filesIn = (folder, name) =>
   existsSync(folder)
     ? globSync(`**/${name}`, { cwd: folder }).map((file) => JSON.parse(readFileSync(path.join(folder, file), 'utf8')))
     : [];
+/** What a folder's games say, or an end: games that never began are no proof for or against anybody. */
 function metIn(folder) {
   const all = filesIn(folder, 'faults.json');
   if (!all.length || all.some((one) => one.games < 2))
