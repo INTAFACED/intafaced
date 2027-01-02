@@ -18,6 +18,22 @@
   .summit .boxHost .ledger .openPositions :is(th, td):nth-child(7) {
     display: none;
   }
+  /* In a language with longer words the figures decide how wide a column is, and a long heading is shortened instead. */
+  .summit .boxHost .ledger:not(:lang(en)) .openPositions {
+    & th:nth-child(6) {
+      max-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & td:nth-child(9) svg {
+      display: none;
+    }
+  }
+  /* What a stop on its way does is longer than the columns left here, and no figure shines through it. */
+  .summit .boxHost .ledger .stopResult {
+    padding-inline-start: 8px;
+    background: linear-gradient(var(--lift) 0 0), var(--panel);
+  }
 }
 @container room (max-width:560px) {
   .summit .boxHost .ledger {
