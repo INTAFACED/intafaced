@@ -1,5 +1,1 @@
-const url = page.url(); console.log(url);
-const b = page.context().browser(); console.log(!!b);
-await t.snap('01-home');
-console.log((await page.locator('body').innerText()).slice(0,1500));
-console.log(await kit.pressable(page));
+return [page.url(), await page.locator('body').innerText()].join('\n').slice(0,1500)
