@@ -1,0 +1,10 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.getByText('Open the desk', { exact: true }).click();
+const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
+await add.waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
+await page.getByLabel('Size', { exact: true }).first().fill('250');
+const pref = page.locator('.ticketPreferences button').first();
+print('pref', await page.locator('.ticketPreferences').innerText().catch(() => 'none'));
+await pref.click(); await page.waitForTimeout(700);
+print('ask', (await page.locator('dialog[open]').innerText().catch(() => 'no dialog')).slice(0, 700), await page.locator('dialog[open] button').allInnerTexts());
+await t.snap('oneclick-ask');
