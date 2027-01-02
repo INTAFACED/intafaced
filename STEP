@@ -1,4 +1,5 @@
 const pg = mm.t.page;
-await pg.waitForTimeout(4000);
-await mm.t.snap('mm-06');
-return { url: pg.url(), press: (await kit.pressable(pg)).slice(0,700), text: (await pg.locator('body').innerText()).slice(0,900), asks: String(await mm.asks().catch(e=>e)).slice(0,200) };
+await pg.getByRole('button', { name: 'Create an account' }).click();
+await pg.waitForTimeout(2000);
+await mm.t.snap('mm-07-create');
+return { press: (await kit.pressable(pg)).slice(0,700), fn: String(mm.t.mailedCode).slice(0,400) };
