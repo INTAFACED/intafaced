@@ -1,5 +1,10 @@
-const h=(await page.locator('body').innerText()).match(/you are\s+@(trader_\w+)/i)[1];
 const p=b.page;
-await p.getByLabel('Pay to').fill('ask '+h+' for 24'); await p.waitForTimeout(2500); await b.snap('ask2');
-await p.keyboard.press('Enter'); await p.waitForTimeout(2500); await b.snap('ask3');
-print((await p.locator('body').innerText()).slice(0,1800));
+await p.getByRole('textbox',{name:/^For/}).fill('dinner on friday').catch(async()=>{await p.getByPlaceholder('Say what it is for').fill('dinner on friday')});
+await p.getByRole('button',{name:/^Ask @trader/}).click(); await p.waitForTimeout(3000); await b.snap('ask4');
+print((await p.locator('body').innerText()).match(/[^\n]*(Hold|Asked|asked|No answer)[^\n]*/g));
+globalThis.ph=await home('phone');
+for (const [x,n] of [[t,'laptop'],[ph,'phone']]) {
+  await x.page.goto('https://app.local-test.invalid/my/pay'); await x.page.waitForTimeout(3500); await x.snap('english');
+  await x.page.evaluate(()=>localStorage.setItem('if.speech','es')); await x.page.reload(); await x.page.waitForTimeout(4500); await x.snap('spanish');
+  print(n, (await x.page.locator('body').innerText()).match(/[^\n]*(expires|vence|until|hasta)[^\n]*/g));
+}
