@@ -1,7 +1,7 @@
 const { execSync } = await import('node:child_process');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore','pipe','pipe'] }); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0,500); } };
-const L = kit.here.state + '/logs';
-print(sh(`tail -n 400 ${L}/notify.log | grep -v '"level":30' | cut -c1-400 | tail -8`));
-print(sh(`grep -l "svc-money\\|money_raise\\|money\\." ${L}/*.log`));
-print(sh(`ps aux | grep -i "svc-money\\|postgres -D\\|postmaster" | grep -v grep | cut -c1-260 | head`));
-print(sh(`ls /tmp | head -40; docker ps --format '{{.Names}} {{.Ports}}' | head`));
+print(sh(`grep -rl "nobody could say" /home/runner/work/_temp --include=*.log 2>/dev/null | head`));
+print(sh(`grep -rh "nobody could say" /home/runner/work/_temp --include=*.log 2>/dev/null | tail -3 | cut -c1-900`));
+print(sh(`P=$(pgrep -f services/svc-money/dist/index.js); tr '\\0' '\\n' < /proc/$P/environ | grep -E "^(NOTIFY_URL|IDENTITY_URL|S2S_AUTH_MODE)="; P=$(ss -ltnp | grep -o '127.0.0.1:[0-9]*.*pid=[0-9]*' | head -60); echo "$P" | cut -c1-120`));
+print(sh(`curl -s -m 3 -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' $(tr '\\0' '\\n' < /proc/$(pgrep -f services/svc-money/dist/index.js)/environ | grep ^NOTIFY_URL= | cut -d= -f2-)/internal/way-gone`));
+print(sh(`PSQL="/usr/lib/postgresql/16/bin/psql -h 127.0.0.1 -p 18460 -U postgres"; $PSQL -l -t | cut -d'|' -f1 | head -40`));
