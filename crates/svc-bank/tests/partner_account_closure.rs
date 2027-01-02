@@ -17,6 +17,9 @@ use service_kit::s2s_verify::BodyBind;
 use service_kit::server::Request;
 use svc_bank::db::Store;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
+use svc_bank::partner::router::Wiring as PartnerWiring;
+use svc_bank::partner::switches::Switches;
+use svc_bank::partner::{Funding, TestPartner};
 use svc_bank::partner_account::{Wiring, closure};
 
 use support::TestDb;
@@ -338,6 +341,144 @@ fn detects_each_bank_blocker_and_clears_it_when_the_row_closes() {
         &position,
     );
     assert!(!has("earn_position"));
+}
+
+// Catches: an account closed over dollars that lie in Spending, a bill that still pays, or money on its way back to its owner.
+#[test]
+fn what_lies_in_spending_still_pays_or_is_on_its_way_keeps_the_account_open() {
+    let Some(db) = db() else { return };
+    let b = door_with(&db, empty()).with_partner(PartnerWiring {
+        partner: Some(TestPartner::new().unwrap()),
+        ..PartnerWiring::none()
+    });
+    let partner = || b.partner().partner.as_ref().unwrap();
+    for (who, name, much) in [(USER, "one", "2499.999999"), (OTHER, "two", "7")] {
+        let funding = Funding {
+            fund_id: name.to_owned(),
+            asset_id: "USDC".to_owned(),
+            amount: parse_amount(much).unwrap(),
+        };
+        partner()
+            .lock()
+            .fund(who, &funding, door::system_now())
+            .unwrap();
+    }
+    let held = codes(&b, USER, &[]);
+    assert_eq!(blocker_codes(&held), ["balance_remaining"]);
+    assert_eq!(
+        held.get("balances").unwrap().compact(),
+        r#"[{"assetId":"USDC","amount":"2499.999999"}]"#
+    );
+    // A bank that says nothing is no empty one.
+    let down = |down: bool| {
+        let mut state = partner().lock();
+        let was = state.board.get(USER);
+        state.board.set(USER, Switches { down, ..was });
+    };
+    down(true);
+    assert_eq!(post(&b, &body(USER, &[], None)).0, 503);
+    down(false);
+
+    let b = door_with(&db, empty());
+    let free = || blocker_codes(&codes(&b, USER, &[])).is_empty();
+    assert!(free());
+    let mut c = db.client();
+    let mut run = |sql: &str| c.execute(sql, &[]).unwrap();
+    let (bill, shop) = (format!("'{SUB}'"), format!("'{SUB_UNLISTED}'"));
+    run(&format!(
+        "INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at) VALUES({bill},'{USER}','Rent',5,now(),'waiting',now())"
+    ));
+    assert_eq!(blocker_codes(&codes(&b, USER, &[])), ["active_schedule"]);
+    run("UPDATE bank.dated_bills SET stage='paid',receipt='r'");
+    assert!(free());
+
+    run(&format!(
+        "INSERT INTO bank.test_payees(id,user_id,token,name,country,tail,currency) VALUES({bill},'{USER}','t','Shop','ID','1','IDR')"
+    ));
+    run(&format!(
+        "INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,source,cadence,times,first_ms) VALUES({bill},'{USER}',{bill},100,100,'new','once',1,0)"
+    ));
+    run(&format!(
+        "INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms,stage) VALUES({bill},{bill},0,0,0,'on_way')"
+    ));
+    for stage in [
+        "submitting",
+        "accepted",
+        "on_way",
+        "review",
+        "returning",
+        "kept",
+    ] {
+        run(&format!("UPDATE bank.bank_orders SET stage='{stage}'"));
+        assert_eq!(
+            blocker_codes(&codes(&b, USER, &[])),
+            ["pending_ramp"],
+            "{stage}"
+        );
+    }
+    for stage in ["arrived", "returned", "stopped", "cancelled"] {
+        run(&format!("UPDATE bank.bank_orders SET stage='{stage}'"));
+        assert!(free(), "{stage}");
+    }
+
+    run(&format!(
+        "INSERT INTO bank.till_shops(user_id,owner) VALUES('{OTHER}',{shop})"
+    ));
+    run(&format!(
+        "INSERT INTO bank.till_sales(id,user_id,bill,minor,what,name,made_ms) VALUES({shop},'{OTHER}','b',100,'w','n',0)"
+    ));
+    run(&format!(
+        "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms) VALUES('{OTHER}',{shop},{shop},{shop},{bill},1,1,0,0)"
+    ));
+    for who in [USER, OTHER] {
+        assert_eq!(blocker_codes(&codes(&b, who, &[])), ["pending_ramp"]);
+    }
+    run("UPDATE bank.shop_refunds SET gave_ms=1,back_ms=2");
+    assert!(free());
+}
+
+// Catches: an account that can never be closed once somebody paid in, or one closed while a shop still holds money of theirs.
+#[test]
+fn a_payment_in_keeps_it_open_until_it_is_over_and_a_shop_until_it_lets_go() {
+    let Some(db) = db() else { return };
+    let b = door_with(&db, empty());
+    let says = || blocker_codes(&codes(&b, USER, &[]));
+    let mut c = db.client();
+    let mut run = |sql: &str| c.execute(sql, &[]).unwrap();
+    let id = format!("'{SUB}'");
+    run(&format!(
+        "INSERT INTO bank.ramp_onramp_quotes(id,user_id,asset_id,amount,method,country,pay_amount,fee,rate,pay_currency,expires_at) \
+         VALUES({id},'{USER}','USDC',5,'card','NL',6,1,1,'EUR',now()+interval '1 hour')"
+    ));
+    run(&format!(
+        "INSERT INTO bank.customer_onramps(id,user_id,quote_id,method,asset_id,amount,pay_amount,fee,rate,pay_currency,partner_rail,hosted_url) \
+         VALUES({id},'{USER}',{id},'card','USDC',5,6,1,1,'EUR','TEST','https://pay.test')"
+    ));
+    run(&format!(
+        "INSERT INTO bank.add_money_requests(id,user_id,asset_id,amount,method,country,rail,status,quote_id,onramp_id,opened_at) \
+         VALUES({id},'{USER}','USDC',5,'card','NL','rail.card','opened',{id},{id},now())"
+    ));
+    assert_eq!(says(), ["pending_ramp"]);
+    // Nobody paid it, and nobody can any more.
+    run("UPDATE bank.ramp_onramp_quotes SET expires_at=now()-interval '1 second'");
+    assert!(says().is_empty());
+    run("UPDATE bank.add_money_requests SET status='pending',pending_at=now()");
+    assert_eq!(says(), ["pending_ramp"]);
+    run(
+        "UPDATE bank.add_money_requests SET status='credited',credited_at=now(),credited_amount=5,partner_pay_in_ref='r'",
+    );
+    assert!(says().is_empty());
+
+    let of = card(&db, USER, "closed-with-a-hold");
+    run("UPDATE bank.cards SET status='closed'");
+    assert!(says().is_empty());
+    for (seq, held, want) in [(1, 10_000, vec!["pending_ramp"]), (2, 0, vec![])] {
+        run(&format!(
+            "INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed,done) \
+             VALUES('e{seq}','{of}','p','{{}}','ask',1,10000,0,0,0,0,{held},0,0,0,0,0,false,true)"
+        ));
+        assert_eq!(says(), want);
+    }
 }
 
 #[test]
