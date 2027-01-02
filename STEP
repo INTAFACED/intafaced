@@ -1,12 +1,2 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Edit exits' }).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('textbox', { name: 'Stop loss' }).fill('45500');
-await page.getByRole('textbox', { name: 'Take profit' }).fill('49500'); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Review exits' }).click(); await page.waitForTimeout(3000); await t.snap('l-change2');
-const size = await page.getByRole('button', { name: /Change BTC stop loss and take profit/ }).evaluate((b) => {
-  const r = b.getBoundingClientRect(); const kids = [...b.querySelectorAll('*')].map((k) => k.getBoundingClientRect());
-  const range = document.createRange(); range.selectNodeContents(b); const inner = range.getBoundingClientRect();
-  return { button: [r.left, r.right, r.width], content: [inner.left, inner.right, inner.width], scroll: b.scrollWidth, client: b.clientWidth };
-});
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-return JSON.stringify(size) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,2500);
+const all = await kit.pressable(page); const s = JSON.stringify(all);
+const i = s.search(/Sell \/ Short/); return s.slice(Math.max(0,i-400), i+1500);
