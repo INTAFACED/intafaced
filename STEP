@@ -1,7 +1,10 @@
-await page.getByText('I am not located in',{exact:false}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Hold to send $600.00'}).click({delay:2500});
-await page.waitForTimeout(20000);
-await t.snap('22-sent');
-await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('23-money-after-send');
-return 'ok';
+const spend = async () => (await page.locator('body').innerText()).split('\n').map(s=>s.trim()).join('|').match(/You (can|could) spend.{0,160}/)?.[0] ?? (await page.locator('body').innerText()).slice(0,200);
+const fail = r => ['fetch','xhr'].includes(r.request().resourceType()) ? r.fulfill({status:503, body:'{}', contentType:'application/json'}) : r.fallback();
+await page.context().route('**/*', fail);
+const seen = [];
+for (const s of [5,10,15,20,20]) { await page.waitForTimeout(s*1000); seen.push(await spend()); }
+await t.snap('24-laptop-503');
+await page.context().unroute('**/*', fail);
+await page.waitForTimeout(15000); seen.push('back: ' + await spend());
+await t.snap('25-laptop-back');
+return seen;
