@@ -1,5 +1,8 @@
-t = await open('phone'); page = t.page; page.setDefaultTimeout(7000);
-await page.goto('https://app.local-test.invalid/coin/BTC'); await kit.settlePage(page);
-await page.getByRole('button', { name: 'Make the chart large' }).tap(); await page.waitForTimeout(2000); print(String(await kit.pressable(page)).slice(0, 1200)); print(await t.snap('phone-large'));
-const draw = page.getByRole('button', { name: /^Draw/ }).filter({ visible: true }).first(); if (await draw.count()) { await draw.tap(); await page.waitForTimeout(800); print('draw', String(await kit.pressable(page)).slice(0, 1500)); print(await t.snap('phone-draw')); }
-print('dates', JSON.stringify(await page.locator('.bigDates').evaluateAll(a => a.map(e => e.innerText))));
+t = await open('phone'); page = t.page; page.setDefaultTimeout(6000);
+const c = await page.locator('canvas').filter({ visible: true }).first().boundingBox(); print(JSON.stringify(c));
+const tool = async (n, pts) => { if (!(await page.getByRole('button', { name: n, exact: true }).filter({ visible: true }).count())) await page.getByRole('button', { name: 'Draw', exact: true }).tap(); await page.getByRole('button', { name: n, exact: true }).tap(); await page.waitForTimeout(300); for (const [a, b] of pts) { await page.touchscreen.tap(c.x + c.width * a, c.y + c.height * b); await page.waitForTimeout(400); } print(n, JSON.stringify(await page.evaluate(() => Object.keys(localStorage).filter(k => k.endsWith('drawings:BTC-PERP')).map(k => JSON.parse(localStorage[k]).filter(d => d.id !== 'told').map(d => d.as || d.shape))))); };
+await tool('Trend line', [[0.3, 0.3], [0.6, 0.5]]).catch(e => print(String(e).slice(0, 200)));
+await tool('Fibonacci', [[0.2, 0.25], [0.5, 0.6]]).catch(e => print(String(e).slice(0, 200)));
+await tool('VWAP from a candle', [[0.4, 0.5]]).catch(e => print(String(e).slice(0, 200)));
+print(await t.snap('phone-drawn')); print((await kit.squash(page.locator('body'))).match(/VWAP.{0,60}/g)?.slice(0, 3));
+t = await home('laptop').catch(() => null) ?? t; await t.close('BTC').then(print, e => print(String(e).slice(0, 200))); await t.close('ETH').then(print, e => print(String(e).slice(0, 200))); print(kit.bookLine(await kit.venueBook(user)));
