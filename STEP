@@ -1,8 +1,2 @@
-t = await open('laptop');
-const done = async () => { const d = t.page.getByRole('button', { name: /^Done/ }); if (await d.count()) await d.first().click(); };
-await done();
-if ((await t.book()).includes('39000')) { await t.page.getByRole('tab', { name: /Open orders/ }).first().click(); await t.page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await t.page.getByRole('button', { name: 'Confirm cancel order' }).click(); await t.page.waitForTimeout(4000); }
-await done();
-await t.page.getByRole('tab', { name: /Positions/ }).first().click();
-if (!(await t.book()).includes('no position')) await t.close('BTC');
-return t.book();
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a stop at another price"],"from":0}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAoDbiIwX9PFbjNfc0tEB+\nc5iAKTWXWEnvWOnpArDyllVY8l7j1UWdtF+xLza6Bg39zes35dfVOcl8rydURoxk\nGqOmfQTM2/DUhmUsqPoBzUCxxALVg1TGtH3Q+Lpgk5cwNWjFbsw9s+AxFLtJ7mMz\nh93eKk81zWvI+LCDYxoorX5GeXQ/KExgB2xygzKa8alrW41eGpvrA0vVc5S2vfjn\nZUX09rn8S25e+CKckqkzB2tkq4HGnx8U3UKDGK5zysda3TPlSh84kjhrY6NfF05O\nMgNzjaJD7dgjoPs6gME1lYHhu5tSqW62c4x63LI5UaA50lSgDlk+i7b61ZfkrPZ1\noGa7V3DQiekQhWieQ6Yp4YDNIe5KGQuW9rHStVHBtakm02dfucypUVgt+zHyOd53\nY+U/1D/37db5g/2w4hMD+NBpDvjPGFKZZG/vZ8fkbolMgy/5gPlcpAPnGtFmmCmL\ncXLxj+HeBzUAbfN92xin+XmcGMx+I/NkKajsbUe7J1eUxkZej+G3vgvush2eH4ow\nlNtQ/kqC5LGXpk8ab+30eqYErDGOT83oQCfeIQ3dQ7rtrU9cOe9MPNOAfR8UKIZf\nl1urIaaUcjTpT53urjomZNoVLqKn13n3FLkiksN1UjTFq5Y3mP4wrwWcE5/ni7Mu\nC2uYrPveBViO6XA25j9oaDcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
