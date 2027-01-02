@@ -1,6 +1,31 @@
-await page.locator('.addGrid button').first().focus();
-for (const k of ['2','3','4','5','6']) {
-  await page.keyboard.press(k); await page.waitForTimeout(500);
-  print(k, await page.locator('.addWhere [role=status]').innerText(), (await page.locator('.addPlaces .landing').innerText()).replace(/\n/g,' '), await page.evaluate(()=>{const r=document.querySelector('.addPlaces .landing').getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join(' ')}), await page.evaluate(()=>{const e=document.querySelector('.addPlaces > i[data-on]'); const r=e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), document.elementFromPoint(r.x+11,r.y+11)===e?'seen':'hidden'].join(' ')}));
-  if (k==='3') await t.snap('07-place-3');
-}
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+const size = page.getByRole('textbox',{name:/Size/}).first();
+await size.fill('250').catch(e=>print('size',e.message.slice(0,200)));
+const boxes = () => page.evaluate(()=>{ const out=[]; for (const e of document.querySelectorAll('[data-box], .box, section')) { const r=e.getBoundingClientRect(); const id=e.getAttribute('data-box')||e.getAttribute('data-id')||e.getAttribute('aria-label'); if(id&&r.width>50) out.push(id+' '+[r.x,r.y,r.width,r.height].map(Math.round).join(' ')); } return out; });
+const before = await boxes(); print('before', before.join(' | '));
+const pick = async (name) => { await page.getByRole('button',{name:'Add a box'}).click(); await page.waitForTimeout(900); await page.locator('.addGrid button').filter({has: page.locator('b',{hasText:new RegExp('^'+name+'$')})}).hover(); await page.waitForTimeout(600); };
+const outline = () => page.evaluate(()=>{const r=document.querySelector('.addPlaces .landing').getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join(' ')});
+const diff = (a,b) => ({new: b.filter(x=>!a.includes(x)), gone: a.filter(x=>!b.includes(x))});
+// 1: press
+await pick('Depth'); let o = await outline(); print('press outline', o);
+await page.locator('.addGrid button').filter({has: page.locator('b',{hasText:/^Depth$/})}).click(); await page.waitForTimeout(1200);
+print('after press', JSON.stringify(diff(before, await boxes())));
+await t.snap('08-depth-added');
+print('status', await page.locator('[role=status]').allInnerTexts());
+print('size', await size.inputValue());
+await page.getByRole('button',{name:'Undo'}).first().click(); await page.waitForTimeout(1000);
+print('after Undo', JSON.stringify(diff(before, await boxes())), 'size', await size.inputValue());
+// 2: number and Enter
+await pick('Technicals'); await page.keyboard.press('6'); await page.waitForTimeout(500); print('key6 outline', await outline(), await page.locator('.addWhere [role=status]').innerText());
+await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+print('after Enter', JSON.stringify(diff(before, await boxes())), 'size', await size.inputValue());
+await t.snap('09-technicals-6');
+await page.keyboard.press('Alt+z'); await page.waitForTimeout(1000);
+print('after AltZ', JSON.stringify(diff(before, await boxes())));
+// 3: click a number on the desk
+await pick('Alerts'); await page.locator('.addPlaces > i', {hasText:'5'}).click(); await page.waitForTimeout(1200);
+print('after number-press 5', JSON.stringify(diff(before, await boxes())));
+await page.keyboard.press('Alt+z'); await page.waitForTimeout(1000);
+// 4: Esc changes nothing
+await pick('Scanner'); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+print('after Esc', JSON.stringify(diff(before, await boxes())), 'overlay', await page.locator('.addPlaces').count(), 'size', await size.inputValue());
