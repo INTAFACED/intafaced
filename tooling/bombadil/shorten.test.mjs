@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { asked, beganAt, likely, pressed, shorten } from './shorten.mjs';
+import { asked, beganAt, core, likely, pressed, shorten } from './shorten.mjs';
 import { RULES, shortStory } from './tested.mjs';
 
 const state = (index, action, soon = false) => ({ index, metadata: { action }, soon });
@@ -34,6 +34,21 @@ test('a guess that loses the fault is forgotten, and one that keeps it counts', 
 test('a game that goes another way each time does not stand in the way of one that comes again', async () => {
   const play = async (some) => (some.includes('h') && some.includes('g') ? some : null);
   assert.deepEqual(await shorten([[...'abcdef'], [...'xyzugwh']], play, () => true), ['g', 'h']);
+});
+test('a market or a person chosen long before is kept beside the order that hangs on it', async () => {
+  const own = (name) => ({ Custom: { name, arguments: [] } });
+  const noise = (n) => Array.from({ length: 40 }, (_, i) => click(`Zoom ${n} ${i}`));
+  const order = [own('write an order'), click('Review · short Enter'), click('Confirm sell NEAR futures Enter')];
+  const near = click('NEAR-PERP · 24h');
+  const list = [click('SOL-PERP · 24h'), near, ...noise(1), own('write an order'), ...noise(2), ...order];
+  assert.deepEqual(core(list), [near, ...order]);
+  let tries = 0;
+  const play = async (some) => (tries++, [near, ...order].every((one) => some.includes(one)) ? some : null);
+  assert.deepEqual(await shorten([list], play, () => true, likely, core), [near, ...order]);
+  assert.ok(tries < 12, `${tries}`);
+  const people = [own('sign-in ends'), ...noise(1), own('signs in'), ...noise(2)];
+  assert.deepEqual(core(people), [own('sign-in ends'), own('signs in')]);
+  assert.deepEqual(core([click('CardanoADA0.70000+5.65%'), click('You pay')]), [click('CardanoADA0.70000+5.65%')]);
 });
 test('what never comes again is said, and when time is up the best so far counts', async () => {
   assert.equal(

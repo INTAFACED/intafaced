@@ -21,6 +21,7 @@ const page = extract((state) => ({
     .map(([name]) => name),
   waits: Object.keys(state.window.__waits?.() ?? {}).length,
   ready: !!state.window.__truth,
+  canGoBack: state.window.navigation?.canGoBack ?? true,
 }));
 const over = registerCustomAction('it is over', async (_document, window) => {
   await window.fetch('/__world/over', { method: 'POST', body: '{}' });
@@ -52,6 +53,8 @@ const like = (f: Fingerprint) =>
 export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule: string; as?: string | null; quiet: number }) {
   let [at, seen, since, began] = [0, 0, 0, 0];
   const possible = (one: ActionTemplate): ActionTemplate | null => {
+    // With fewer presses before it there may be no page to go back to, and then it would leave the app and end the game.
+    if (one === 'Back' && !page.current.canGoBack) return null;
     if (typeof one === 'string') return one;
     const { Click, DoubleClick, Hover, MouseDrag } = one as Press;
     if (MouseDrag) {
@@ -98,7 +101,7 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
       [seen, since] = [now, since || now];
       began ||= now;
     }
-    if (stands < 3 && now - began < 15_000) {
+    if (stands < 3 && now - began < (entering ? 8000 : 15_000)) {
       // At the door, where two people share the browser, there is little to press.
       const atDoor = !entering && steps.current.who === null;
       stands = ready && (atDoor || steps.current.found.length > 2) ? stands + 1 : 0;
@@ -106,6 +109,12 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
       since = now;
     }
     for (; at < list.length; at++) {
+      // Whoever signs in goes to the door first, whichever way led there the first time.
+      const door = steps.current.found.find((found) => found.is === 'door')?.at;
+      if ((list[at] as { Custom?: { name: string } }).Custom?.name === 'signs in' && steps.current.who === null && !steps.current.atDoor) {
+        since ||= now;
+        if (now - since < 5000) return door && !moves({ Click: door } as ActionTemplate) ? [{ Click: door } as ActionTemplate] : [settle()];
+      }
       const next = possible(list[at]!);
       if (next && !paused && decides(list[at]!)) {
         paused = true;

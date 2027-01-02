@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { play } from './play.mjs';
-import { beganAt, likely, pressed, shorten } from './shorten.mjs';
+import { beganAt, core, likely, pressed, shorten } from './shorten.mjs';
 import { belongs, RULES, shortStory, story } from './tested.mjs';
 
 const statesOf = (run) =>
@@ -65,7 +65,7 @@ async function shortest({ kit, rule, met, minutes, how }) {
     return pressed(states, beganAt(states, at, wrong));
   });
   lists.sort((a, b) => a.length - b.length);
-  await shorten(lists, tried, () => left() > 0.4, likely);
+  await shorten(lists, tried, () => left() > 0.4, likely, core);
   return { ...best, tries, failed: best ? null : (failed ?? (tries.length ? 'it did not come again' : 'no time')) };
 }
 const sum = (all) => {

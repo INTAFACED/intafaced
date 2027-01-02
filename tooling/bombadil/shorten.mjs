@@ -21,12 +21,37 @@ export const pressed = (states, upTo) => states.filter((s) => s.index <= upTo &&
 
 const DOES = /^(review|confirm|close(?! (this|search))|half|hold|reverse|cancel|buy|sell|max|\d+%|click to review)|\d×(long|short)/i;
 const WRITES = /^(write|fill|answer)\b/;
+const WHO = /^(signs in|sign-in ends)$/;
+const nameOf = (action) => {
+  const [[kind, it]] = typeof action === 'string' ? [[action, null]] : Object.entries(action);
+  if (kind === 'Click' || kind === 'DoubleClick') return it.fingerprint.accessible_name ?? it.fingerprint.text_content ?? '';
+  return null;
+};
+const named = (words) => (action) => words.test(nameOf(action) ?? '');
+const does = (words) => (action) => words.test(action.Custom?.name ?? '');
+/** What an order, a transfer or a change of person is made of. */
+const KINDS = [
+  (action) => !!action.MouseDrag || action.PressKey?.code === 13 || named(/^(confirm|hold)/i)(action),
+  named(/^(review|click to review|close(?! (this|search))|half|reverse|cancel)/i),
+  (action) => does(WRITES)(action) || named(/^(max|\d+%)/i)(action),
+  // The market it was in, which may have been chosen long before: in another one the same order may only make a trade smaller.
+  named(/^[A-Z0-9]+-PERP\b|[A-Z]{2,}[\d.,]+[+\u2212-][\d.,]+%$|\d×(long|short)/i),
+  named(/^(buy|sell)\b/i),
+  does(/^signs in$/),
+  (action) => does(/^sign-in ends$/)(action) || named(/^sign out$/i)(action),
+  named(/^(trading account|your account|account and security)/i),
+];
+/** The last `n` of each kind, in their order. */
+export const core = (list, n = 1) => {
+  const kept = new Set(KINDS.flatMap((is) => list.flatMap((action, i) => (is(action) ? [i] : [])).slice(-n)));
+  return list.filter((_, i) => kept.has(i));
+};
 /** What sends something: whole orders and transfers, and the buttons of a trade. Typing, weather and looking around rarely matter. */
 export const likely = (list) =>
   list.filter((action) => {
-    const [[kind, it]] = typeof action === 'string' ? [[action, null]] : Object.entries(action);
-    if (kind === 'Click' || kind === 'DoubleClick') return DOES.test(it.fingerprint.accessible_name ?? it.fingerprint.text_content ?? '');
-    return kind === 'MouseDrag' || (kind === 'Custom' && WRITES.test(it.name));
+    const name = nameOf(action);
+    if (name !== null) return DOES.test(name);
+    return !!action.MouseDrag || WRITES.test(action.Custom?.name ?? '') || WHO.test(action.Custom?.name ?? '');
   });
 
 /**
@@ -43,17 +68,19 @@ export function beganAt(states, at, wrong) {
  * Most faults come from the last few presses, and a long list goes another way more easily than a short one. So the end alone is played first, then more and
  * more of it, until the fault is there. `lists` are those of all the games that met it. Then parts of it are left out, smaller and smaller ones, for as long as it stays. `play(list)` answers with the
  * presses that were really made until the fault was there, or null. `left()` says whether there is time for one more. `guess` leaves out at once what
- * probably has nothing to do with it, and counts only if the fault is still there.
+ * probably has nothing to do with it, and counts only if the fault is still there. `kinds(list, n)` keeps the last `n` of each kind (core).
  */
-export async function shorten(lists, play, left, guess = (some) => some) {
+export async function shorten(lists, play, left, guess = (some) => some, kinds = (some) => some) {
   let best = null;
   const end = (all, n) => all.slice(Math.max(0, all.length - n));
   // Another game may have got there by a way that is easier to go again, so the short ends of all of them come before the long ones of any.
   const ways = [
     () => [],
     (list) => end(guess(list), 3),
+    (list) => kinds(list, 1),
     (list) => end(list, 4),
     (list) => end(guess(list), 6),
+    (list) => kinds(list, 2),
     (list) => end(list, 10),
     (list) => end(guess(list), 12),
     (list) => end(list, 25),
