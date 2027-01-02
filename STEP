@@ -1,2 +1,5 @@
-const p = page; await p.getByRole('button', {name:'Wallet permissions'}).click(); await p.waitForTimeout(6000); await t.snap('frozen-perm'); print((await kit.pressable(p)).slice(0,900));
-const r = p.getByRole('button', {name:/Revoke|End|Take back/}).first(); if (await r.count()) { print(await r.innerText()); await r.click(); await p.waitForTimeout(6000); const h = p.getByRole('button', {name:/^Hold/}); if (await h.count()) { await h.hover(); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(12000); } await t.snap('frozen-perm2'); }
+t = await open('phone'); const p = t.page;
+await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(6000);
+await p.getByRole('button', {name:/Buy ETH for \$100/}).first().click().catch(e=>print('no row')); await p.waitForTimeout(5000);
+await p.getByRole('button', {name:'Cancel it on the network'}).click().catch(e=>print('no button')); await p.waitForTimeout(10000);
+print((await p.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,600)); await t.snap('frozen-chain-ph');
