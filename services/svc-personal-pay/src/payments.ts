@@ -109,7 +109,7 @@ const yourself = () => new Refusal('personal_pay.yourself', 'This is your own wa
  */
 async function fromTheirWallet(app: App, who: Who, row: PaymentView, from: string | undefined): Promise<PaymentView> {
   if (row.is_signed || row.seen !== null || row.outcome !== null) return row;
-  if (isHeld(row) && row.held_for !== null) throw heldBack(row.held_for);
+  if (isHeld(row) && row.kept_back_why !== null) throw heldBack(row.kept_back_why);
   const { wallet, brought, since } = await payerOf(app, who, from);
   if (wallet === row.to_wallet) throw yourself();
   if (wallet !== row.from_wallet || brought !== row.brought || since?.getTime() !== row.brought_since?.getTime())
@@ -117,7 +117,7 @@ async function fromTheirWallet(app: App, who: Who, row: PaymentView, from: strin
       await onePersonAtATime(tx, who.id);
       await tx`
         UPDATE payments SET from_wallet = ${wallet}, brought = ${brought}, brought_since = ${since}
-        WHERE id = ${row.id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_for IS NULL
+        WHERE id = ${row.id} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND kept_back_why IS NULL
           AND (from_wallet = ${wallet} OR (kind IN ('ask', 'share') AND NOT signed_once))`;
     });
   const now = await iPay(app, who, paymentId(row, who.id));
@@ -298,9 +298,9 @@ async function writeDown(
   const { promises } = app;
   // The words are the same as before the freeze, so the same signature fits. That they want it now has to be said beside it.
   // And of a wallet that isn't connected as it was then, it doesn't go at all: an old page can still have that first signature.
-  const held = (p: PaymentRow): boolean => isHeld(p) && (!payNow || p.held_for !== null);
+  const held = (p: PaymentRow): boolean => isHeld(p) && (!payNow || p.kept_back_why !== null);
   const kept = fresh.find(held);
-  if (kept) throw heldBack(kept.held_for);
+  if (kept) throw heldBack(kept.kept_back_why);
   for (const row of fresh) open(app, row);
   const good = await fitting(who, fresh, { signatures, data: (p) => app.network.payData(termsOf(p)) });
   await awake(app, who.id, { pays: fresh.some(paysSomebody) });
@@ -315,7 +315,7 @@ async function writeDown(
     if (left.length === 0) return waitsAs([...now.values()]);
     for (const row of left) {
       if (row.outcome !== null || row.stop_asked_at !== null) throw takenBack();
-      if (held(row)) throw heldBack(row.held_for);
+      if (held(row)) throw heldBack(row.kept_back_why);
       open(app, row);
       if (row.from_wallet !== first.from_wallet) throw wrongSignature();
       // Another page of theirs got its words under another connection meanwhile.

@@ -101,7 +101,7 @@ export interface SpendRow {
   readonly signed_at: Date | null;
   readonly held_at: Date | null;
   /** As in a payment. */
-  readonly held_for: HeldFor;
+  readonly kept_back_why: HeldFor;
   readonly brought: boolean;
   readonly brought_since: Date | null;
   readonly said: 'made' | 'not_made' | null;
@@ -265,7 +265,7 @@ function spendOf(app: App, s: SpendRow & { readonly shared_by?: string | null },
     no:
       no instanceof Refusal
         ? { code: no.code, words: no.message }
-        : s.held_for !== null && s.seen === null
+        : s.kept_back_why !== null && s.seen === null
           ? { code: 'personal_pay.held_back', words: walletGone }
           : null,
     signBefore: s.put_in_before === null ? null : iso(s.put_in_before),

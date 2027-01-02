@@ -63,7 +63,7 @@ export interface PaymentRow {
   /** When it was kept back because its owner had frozen their account. Its signature was dropped then. */
   readonly held_at: Date | null;
   /** Why, where it wasn't a freeze: not that wallet, or not that connection, any more. Then no new yes sends it either. */
-  readonly held_for: HeldFor;
+  readonly kept_back_why: HeldFor;
   /** It leaves a wallet that they brought, and not the one the app made for them. */
   readonly brought: boolean;
   /** Under which connection they got its words. Under another one it never goes. Null: not known, or the wallet isn't a brought one. */

@@ -535,7 +535,7 @@ export class Watch {
         brought: p.brought ? { wallet: p.from_wallet, row: p } : null,
         say,
         keep: (why) => sql`
-          UPDATE payments SET signature = NULL, signed_at = NULL, held_at = now(), held_for = ${why},
+          UPDATE payments SET signature = NULL, signed_at = NULL, held_at = now(), kept_back_why = ${why},
             kept_no = CASE WHEN promised_at IS NOT NULL THEN coalesce(kept_no, take_no, 0) END, sent_tx = NULL, before_tx = NULL, hurried_at = NULL, sent_at = NULL, problem = NULL
           WHERE id = ${p.id} AND signature = ${p.signature} AND sent_tx IS NOT DISTINCT FROM ${p.sent_tx} AND stop_asked_at IS NULL AND seen IS NULL
             AND outcome IS NULL RETURNING id`,
@@ -646,7 +646,7 @@ export class Watch {
         say,
         // It has minutes to go in. Another one is as good, and that one is made with a yes of its own.
         keep: (why) => sql`
-          UPDATE spends SET signature = NULL, signed_at = NULL, held_at = now(), held_for = ${why}, sent_tx = NULL, before_tx = NULL, sent_at = NULL, problem = NULL
+          UPDATE spends SET signature = NULL, signed_at = NULL, held_at = now(), kept_back_why = ${why}, sent_tx = NULL, before_tx = NULL, sent_at = NULL, problem = NULL
           WHERE ${same} AND signature = ${s.signature} AND sent_tx IS NOT DISTINCT FROM ${s.sent_tx} RETURNING id`,
       };
       await this.submit(relayer, what, {

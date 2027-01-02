@@ -5,8 +5,8 @@ ALTER TABLE personal_pay.payments ADD COLUMN brought_since timestamptz;
 ALTER TABLE personal_pay.spends ADD COLUMN brought boolean NOT NULL DEFAULT false;
 ALTER TABLE personal_pay.spends ADD COLUMN brought_since timestamptz;
 -- Why it was kept back (`held_at`). Empty: their account was frozen. 'wallet': not that wallet, or not that connection, any more. Then it is over for us.
-ALTER TABLE personal_pay.payments ADD COLUMN held_for text CHECK (held_for = 'wallet');
-ALTER TABLE personal_pay.spends ADD COLUMN held_for text CHECK (held_for = 'wallet');
+ALTER TABLE personal_pay.payments ADD COLUMN kept_back_why text CHECK (kept_back_why = 'wallet');
+ALTER TABLE personal_pay.spends ADD COLUMN kept_back_why text CHECK (kept_back_why = 'wallet');
 -- The token takes a number once from each wallet. So from the first signature on a payment stays with the wallet that gave it, whatever became of that signature.
 ALTER TABLE personal_pay.payments ADD COLUMN signed_once boolean NOT NULL DEFAULT false;
 UPDATE personal_pay.payments SET signed_once = true WHERE is_signed OR held_at IS NOT NULL OR said_no IS NOT NULL OR seen IS NOT NULL OR outcome IS NOT NULL;

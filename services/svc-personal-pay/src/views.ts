@@ -78,12 +78,12 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
   /** It lies on the network, and nothing else is the matter with it. */
   const needsFee = pays && state === 'sending' && !frozen && p.problem === FEE && waiting(p, app) === null;
   const can: Payment['can'] = [];
-  if (state === 'to_sign' && pays && alone && p.held_for === null) can.push('sign');
+  if (state === 'to_sign' && pays && alone && p.kept_back_why === null) can.push('sign');
   // Kept back in a freeze. Somebody may still have its first signature, so leaving it makes that worthless, and only then is its money free again.
   const isLeft = pays && isHeld(p) && (state === 'to_sign' || state === 'asked');
   if (state === 'asked')
     can.push(
-      ...(!pays ? (['withdraw'] as const) : isLeft ? (p.held_for === null ? (['pay'] as const) : []) : (['pay', 'decline'] as const)),
+      ...(!pays ? (['withdraw'] as const) : isLeft ? (p.kept_back_why === null ? (['pay'] as const) : []) : (['pay', 'decline'] as const)),
     );
   if (state === 'asked' && !pays && nextAt !== null && nextAt.getTime() <= Date.now()) can.unshift('remind');
   if (isLeft || (['sending', 'planned'].includes(state) && pays && alone)) can.push('stop');
@@ -112,7 +112,7 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
     ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn'
       ? {
           heldBack: true as const,
-          ...(p.held_for === null ? {} : { heldFor: p.held_for }),
+          ...(p.kept_back_why === null ? {} : { heldFor: p.kept_back_why }),
           ...(p.kept_no === null || p.outcome !== null ? {} : { setAside: true as const }),
         }
       : {}),
