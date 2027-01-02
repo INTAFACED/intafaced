@@ -32,6 +32,9 @@ const run = nextVenue('next-day');
 const wait = { timeout: 30_000 };
 const slow = { timeout: 60_000 };
 const DAY_MS = 24 * 3_600_000;
+/** A walk that traded here before has emptied part of the book, and the whole size has to fill. */
+const freshBook = async () => expect((await testVenue('/test/ladder-mid', { symbol: market, price: '100' })).status).toBe(200);
+test.afterAll(freshBook);
 
 // Catches: a payment sent again or forgotten when the wallet's answer is lost, and a payment, a restart, another device or a day of funding that
 // changes the stop, the size or the money of a trade it has nothing to do with.
@@ -43,6 +46,7 @@ test('one customer keeps a protected trade and one payment through a lost answer
   page.setDefaultTimeout(30_000);
   const who = run.read().listed;
   expect((await testVenue('/test/market-triggers', { symbol: market, sources: ['mark'] })).status).toBe(200);
+  await freshBook();
   const { privateKey, owner } = await wallet(market);
   const friend = privateKeyToAccount(testWalletKey()).address.toLowerCase();
   fundOnTestChain(owner, 'venue');
@@ -74,7 +78,7 @@ test('one customer keeps a protected trade and one payment through a lost answer
   expect([dollars, await chainUsd(friend), await sentEver()]).toEqual([100_000_000n, 0n, 0]);
 
   const laptop = await openToTrade(page, who, privateKey, STEP_WEIGHT, { rpcUrl: testChain().gateUrl });
-  await fillTicket(page, { market, side: 'long', size: '2', stop: '95' });
+  await fillTicket(page, { market, side: 'long', size: '2', stop: '95.00' });
   const entry = theTrade(page);
   const ready = await review(entry);
   expect(ready.sends, ready.words).toBe(true);
@@ -83,9 +87,9 @@ test('one customer keeps a protected trade and one payment through a lost answer
   await windowsAway(page);
   await expect.poll(async () => (await trade()).exits.length, wait).toBe(1);
   const opened = await trade();
-  expect(opened.positions).toMatchObject([[market, 'long', toUnits('2')]]);
+  expect(opened.positions).toEqual([[market, 'long', toUnits('2'), expect.any(BigInt)]]);
   expect(opened.exits).toMatchObject([[expect.any(String), market, 'sell', true, 'stop_loss', 'waiting', toUnits('95'), toUnits('2')]]);
-  await expect.poll(() => positionsShown(page), wait).toMatchObject([{ market, side: 'long', size: '2', stop: '95' }]);
+  await expect.poll(() => positionsShown(page), wait).toMatchObject([{ market, side: 'long', size: '2', stop: '95.00' }]);
 
   // From here on the wallet sends what it is asked to, and the page never hears that it did.
   let lost = 0;
@@ -127,6 +131,7 @@ test('one customer keeps a protected trade and one payment through a lost answer
     await expect(page.getByText(/Nothing was sent/)).toHaveCount(0);
     await page.reload();
     await expectFront(page, 'next');
+    await expect(page.getByText('No response yet. We are checking with the network and won’t send it again.')).toBeVisible(wait);
     expect(await chainUsd(friend)).toBe(0n);
   });
   const { hash } = laptop.sends[0];
@@ -185,7 +190,7 @@ test('one customer keeps a protected trade and one payment through a lost answer
     const looks = async () => {
       await phone.goto('/money');
       await expectFront(phone, 'next');
-      await expect(canSpend(phone)).toContainText('$95.73', slow);
+      await expect(phone.getByRole('banner').filter({ hasText: 'You can spend' }).getByText('$95.73', { exact: true })).toBeVisible(slow);
       await (await listedOnce(phone)).tap();
       const paid = phone.getByRole('dialog').filter({ hasText: new RegExp(name, 'i') });
       await expect(paid.getByText('Fee', { exact: true }).locator('..')).toContainText(`${fee} ETH`, slow);
@@ -201,16 +206,17 @@ test('one customer keeps a protected trade and one payment through a lost answer
     expect(await trade()).toEqual(opened);
 
     // The exchange's own hours run on through the next day: each one is settled, and takes its funding from the trade and from nothing else.
-    const tomorrow = Date.now() + DAY_MS;
-    for (let until = 0, hours = 0; until < tomorrow; hours++) {
-      expect(hours).toBeLessThanOrEqual(25);
+    const hours = [];
+    for (let hour = 0; hour < 25; hour++) {
       const period = await testVenue('/test/settle-funding', { symbol: market });
-      expect([period.status, period.body.payments]).toEqual([200, 1]);
-      until = Date.parse(period.body.periodAt);
+      expect(period.status).toBe(200);
+      hours.push(Date.parse(period.body.periodAt));
     }
+    expect(hours.at(-1)).toBeGreaterThan(Date.now() + DAY_MS);
     const later = await trade();
     const taken = later.funding.reduce((sum, one) => sum + toUnits(one.amount), 0n);
-    expect(new Set(later.funding.map((one) => one.paymentId)).size).toBeGreaterThanOrEqual(24);
+    expect(new Set(later.funding.map((one) => one.paymentId)).size).toBe(25);
+    expect(later.funding.map((one) => Date.parse(one.periodAt)).sort((a, b) => a - b)).toEqual(hours);
     expect(taken).toBeLessThan(0n);
     const [[, , size, margin]] = opened.positions;
     expect(later.positions).toEqual([[market, 'long', size, margin + taken]]);
