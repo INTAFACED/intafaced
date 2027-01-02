@@ -1,5 +1,7 @@
-await t.go('/money'); await kit.wait(2500);
-const amt = page.getByRole('textbox',{name:/Amount/}).first();
-await amt.fill('900'); await kit.wait(2500);
-print((await page.locator('body').innerText()).match(/Add money[\s\S]{0,400}/)?.[0]);
-print(JSON.stringify(await kit.pressable(page)).match(/button \\"[^\\]*(Move|Transfer|Send|Add|Hold|Sign)[^\\]*/g));
+await page.getByRole('button',{name:/^Review/}).click(); await kit.wait(2500);
+await t.snap('a1-review');
+print(JSON.stringify(await kit.pressable(page)).match(/button \\"[^\\]*(Confirm|Hold|Sign|Move|Send)[^\\]*/g));
+const c = page.getByRole('button',{name:/Confirm|Hold to|Sign/}).last();
+const b = await c.boundingBox(); await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await kit.wait(2500); await page.mouse.up(); await kit.wait(6000);
+await t.snap('a2-moving');
+print((await page.locator('body').innerText()).slice(100,700));
