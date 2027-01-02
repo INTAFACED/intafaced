@@ -8,6 +8,7 @@ import type { Account, Exit, Known, Market, Plug, Position } from '../../plug.ts
 import type { Move } from '../../plug/money.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import { Engine, type HeadParts } from './engine.ts';
+import { drawHead } from './head.ts';
 import { Line } from './moment.ts';
 
 afterEach(() => {
@@ -38,7 +39,7 @@ it('scrubs the active week without a sheet header', () => {
   const worth = vi.fn((range: string) => (range === '1W' ? week : NOT_YET));
   const sheet = makeSheet(worth, line);
   try {
-    sheet.head(null);
+    sheet.head(null, null);
     expect(sheet.worthAtTime(t)).toBe(1020.5);
     expect(worth.mock.calls).toEqual([['1W', 'everything']]);
   } finally {
@@ -59,16 +60,16 @@ it('watches worth only while a header is on the sheet, including when headers ov
   const sheet = makeSheet(worth);
   try {
     expect(worth).not.toHaveBeenCalled();
-    sheet.head({} as HeadParts);
-    sheet.head({} as HeadParts);
+    sheet.head({} as HeadParts, drawHead);
+    sheet.head({} as HeadParts, drawHead);
     expect(worth.mock.calls).toEqual([
       ['3M', 'everything'],
       ['1D', 'everything'],
     ]);
     expect([...active]).toEqual(['3M', '1D']);
-    sheet.head(null);
+    sheet.head(null, null);
     expect(active.size).toBe(0);
-    sheet.head({} as HeadParts);
+    sheet.head({} as HeadParts, drawHead);
     expect(active.size).toBe(2);
   } finally {
     sheet.close();
@@ -113,7 +114,7 @@ function wordsUnder(positions: Known<readonly Position[]>, leaving: Known<Leavin
     words = document.createElement('span'),
     box = () => document.createElement('div'),
     canvas = () => document.createElement('canvas');
-  sheet.head({ words, canvas: canvas(), axis: canvas(), tag: box(), rule: box(), veil: box() });
+  sheet.head({ words, canvas: canvas(), axis: canvas(), tag: box(), rule: box(), veil: box() }, drawHead);
   const draw = (): string => {
     const run = frame;
     frame = null;
