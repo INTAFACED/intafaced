@@ -1,5 +1,8 @@
 const out = {};
 const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await p.getByRole('textbox', { name: 'Amount', exact: true }).fill('18.75'); await p.getByRole('textbox', { name: 'For' }).fill('Fence paint'); await p.waitForTimeout(3000); await n.snap('addr-amount'); let a = await txt(); out.b = a.slice(-350);
-await p.getByRole('button', { name: /^Review/ }).last().click(); await p.waitForTimeout(6000); await n.draws(15); await n.snap('addr-review'); a = await txt(); out.c = a.slice(-900);
+await p.getByRole('button', { name: 'Close this page' }).click().catch(()=>{}); await p.waitForTimeout(800);
+await p.getByRole('button', { name: /^Take a payment/ }).first().click(); await p.waitForTimeout(4000); await p.getByRole('button', { name: 'Not now' }).click().catch(()=>{}); await p.waitForTimeout(2000);
+await p.getByRole('button', { name: /^Cashiers, cash and closing/ }).click(); await p.waitForTimeout(4000); await n.snap('shop-open'); await p.getByLabel('Shop name').fill('Small Hours'); await p.getByRole('button', { name: 'Open the shop' }).click(); await p.waitForTimeout(8000); await n.draws(15); await n.snap('till'); out.a = (await txt()).slice(0,500);
+await p.getByRole('button', { name: /^Cashiers/ }).first().click(); await p.waitForTimeout(3000); await p.getByRole('textbox', { name: 'Name' }).fill('Iris'); await p.getByRole('textbox', { name: 'PIN' }).fill('7302'); await n.draws(10); out.four = await p.getByRole('button', { name: 'Add cashier' }).isEnabled(); await n.snap('pin4'); out.pin4 = (await txt()).slice(0,300);
+await p.getByRole('textbox', { name: 'PIN' }).fill('730241'); await p.getByRole('button', { name: 'Add cashier' }).click(); await p.waitForTimeout(5000); await n.snap('cashier-added'); out.c = (await txt()).slice(0,300);
 return JSON.stringify(out);
