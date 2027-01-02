@@ -397,6 +397,41 @@ describe('what pages ask for while more people come than the minute has room for
     expect(orders.length).toBeGreaterThan(130);
     expect(Math.max(...gaps, 240 - (balance.at(-1) ?? 0))).toBeLessThan(15);
   });
+
+  // Catches: half of somebody's money read and too old again by the time the other half had its turn, over and over, so that no balance ever came.
+  it('reads both halves of somebody’s money in the same moment', async () => {
+    const start = Date.parse('2026-12-27T00:00:00.000Z');
+    vi.setSystemTime(start);
+    const sent: string[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { type, user } = JSON.parse(init.body) as { type: string; user: string };
+      if (type !== 'userAbstraction') sent.push(`${(Date.now() - start) / 1_000} ${user}`);
+      return { ok: true, status: 200, text: async () => '{}' };
+    };
+    const budget = { limit: 100, background: 20, backgroundFloor: 0, orderFloor: 0, perAccount: 100, waitMs: 8_000 };
+    const venue = new Probe({
+      appEnv: 'test',
+      fetch,
+      clock: () => new Date(),
+      shareReads: true,
+      budget,
+      lane: () => 'person',
+      warn: () => {},
+    });
+    for (let i = 0; i < 49; i += 1) await venue.read({ type: 'clearinghouseState', user: `0xf${i}` });
+    await vi.advanceTimersByTimeAsync(55_000);
+    sent.length = 0;
+    // Room for three: one of four halves would be left over.
+    const reads = ['0xa', '0xb'].flatMap((user) =>
+      ['clearinghouseState', 'spotClearinghouseState'].map((type) => venue.read({ type, user })),
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(7_000);
+    await Promise.all(reads);
+    for (const user of ['0xa', '0xb']) expect(new Set(sent.filter((one) => one.endsWith(user))).size).toBe(1);
+    expect(sent).toHaveLength(4);
+  });
 });
 
 describe('a read whose caller left while it waited for room', () => {

@@ -727,7 +727,7 @@ export abstract class HyperliquidCore {
           );
         }
         const isPageMoney = MONEY_READS.has(type) && user !== null && body.dex === undefined && this.laneOf() === 'person' && !hasRoom;
-        if (isPageMoney && (this.moneyRoom.has(user) || this.weightBudget?.hasRoom('person', user, 2) === false))
+        if (isPageMoney && (this.moneyRoom.has(user) || this.weightBudget?.hasRoom('person', user, 4) === false))
           return this.moneyAtOnce(body, { ...how, user });
         if (!sinceOf || typeof body.startTime !== 'number') return this.readOnce(body, how);
         const list = {

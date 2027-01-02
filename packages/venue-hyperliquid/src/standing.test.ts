@@ -74,10 +74,11 @@ function setup({ held = false } = {}) {
   const later: Array<{ readonly at: number; readonly run: () => void }> = [];
   const ticks = new Set<() => void>();
   const caller: { lane: VenueLane } = { lane: 'person' };
-  const account = { cash: '100.0', orders: [ORDER] as Json[], gone: [] as Json[] };
+  const account = { cash: '100.0', free: '100.0', orders: [ORDER] as Json[], gone: [] as Json[] };
   const answers: Record<string, (asked: Record<string, Json>) => Json> = {
     clearinghouseState: () => ({
       marginSummary: { accountValue: account.cash, totalRawUsd: account.cash },
+      withdrawable: account.free,
       assetPositions: held ? [{ type: 'oneWay', position: { coin: 'ETH', szi: '1' } }] : [],
       time: now,
     }),
@@ -203,6 +204,30 @@ describe('an account that nothing happens to', () => {
     expect(longest(readAt)).toBeGreaterThan(100_000);
     expect(longest(readAt)).toBeLessThanOrEqual(304_000);
     expect(longest(wholeAt)).toBeLessThanOrEqual(904_000);
+  });
+
+  // Catches: an order placed at the exchange itself by somebody who had nothing, missing from their list for half an hour.
+  it('that holds nothing has its whole list read seldom in a full minute, and at once when something takes from its money', async () => {
+    const s = setup();
+    s.account.orders = [];
+    await s.settle();
+    const fill = (i: number) => s.venue.read({ type: 'meta', i: s.now() + i }).catch(() => null);
+    const wholeAt: number[] = [];
+    const go = async (ms: number) => {
+      for (const from = s.now(); s.now() - from < ms; await s.pass(4_000)) {
+        for (let i = 0; i < 2; i += 1) await fill(i);
+        if ((await s.look(STATE, ORDERS)).includes('frontendOpenOrders')) wholeAt.push(s.now());
+      }
+    };
+    await go(700_000);
+    // Once while the minute was still filling up.
+    expect(wholeAt.length).toBeLessThanOrEqual(1);
+    wholeAt.length = 0;
+    s.account.orders = [ORDER];
+    s.account.free = '60.0';
+    await go(160_000);
+    expect(wholeAt.length).toBeGreaterThan(0);
+    expect(await s.venue.read(ORDERS)).toEqual([ORDER]);
   });
 
   // Catches: a stop that went off, and a page that still shows it waiting, or a position that is gone.
