@@ -202,10 +202,14 @@ const look = extract((state) => {
   // What is typed at the door is the name of whoever signs in, and not read here.
   // Two people at one browser: what of the one who is in the page shows, and what of the other. In a text, in a field, or painted on a chart.
   const two = window.sessionStorage.getItem('two people') !== null;
+  // While nobody is in, the door says back where it sent a code. An address that was typed there since the last one left is of whoever sits here now. In any
+  // other words, and of somebody who left and was not typed again, it counts.
+  const door = JSON.parse(window.sessionStorage.getItem('typed at the door') ?? 'null');
+  const typed = heard?.who === null && door?.changes === heard.changes ? door.names : [];
   const told = !heard?.strangers
     ? ''
     : [
-        body,
+        typed.reduce((words, name) => words.replaceAll(`We sent a code to ${name}.`, ''), body),
         document.title,
         ...shown('input:not([name=username]), textarea').map((e) => e.value),
         ...shown('[aria-label]').map((e) => e.ariaLabel),
