@@ -1,0 +1,6 @@
+await t.go('/markets').catch(e=>console.log(e.message.slice(0,500)));
+await page.waitForTimeout(1500);
+await t.snap('markets');
+const txt = await page.locator('body').innerText();
+console.log(txt.slice(0,2500));
+console.log('---', txt.match(/USDH|USDE|USDT0|flx:|xyz:|cash:|hyna:|km:/g));
