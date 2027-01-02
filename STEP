@@ -1,2 +1,8 @@
-const ph = await home('phone');
-print(typeof ph, Object.keys(ph).join(' '));
+await kit.price('SOL', 150);
+t = await home('phone');
+const p = t.page; 
+print(JSON.stringify(p.viewportSize()));
+print(await t.long('SOL', 200, { stop: 147 }));
+await p.waitForTimeout(800);
+await t.snap('20-phone-first-or-line');
+print('sheets', await p.getByRole('dialog').count(), await p.locator('.p-after').allInnerTexts());
