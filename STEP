@@ -1,6 +1,5 @@
 const p = await open('phone');
-const i = p.page.locator('input:visible').first();
-await i.fill('0x1111111111111111111111111111111111111111'); await p.page.waitForTimeout(4000);
-await p.page.keyboard.press('Enter'); await p.page.waitForTimeout(3000);
-await p.snap('send-phone-3');
-print((await p.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(0,700));
+await p.page.getByRole('textbox', {name:'Amount'}).last().fill('130'); await p.page.waitForTimeout(4000);
+await p.snap('send-phone-4');
+await p.page.getByRole('textbox', {name:'Amount'}).last().fill('60'); await p.page.waitForTimeout(3000);
+await p.snap('send-phone-5');
