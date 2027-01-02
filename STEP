@@ -1,7 +1,9 @@
-const p = mm.t.page, txt = async () => (await p.locator('body').innerText()).replace(/\s+/g,' ');
-await Promise.race([kit.here.people.older(mm.t.who.email), kit.wait(60000)]);
-await mm.t.go('/money');
-await p.reload(); await kit.wait(7000);
-print((await txt()).slice(0,2200));
-print(await mm.t.snap('b-money'));
-print((await p.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>(x.ariaLabel||x.innerText).replace(/\s+/g,' ').slice(0,60)))).join(' | '));
+const p = mm.t.page, sq = s => s.replace(/\s+/g,' ');
+const btns = async () => (await p.getByRole('button').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>(x.ariaLabel||x.innerText).replace(/\s+/g,' ').slice(0,50))));
+const was = new Set(await btns());
+await p.getByRole('button', { name: 'Take back' }).first().click();
+await kit.wait(2500);
+print('new buttons', (await btns()).filter(x=>!was.has(x)).join(' | '));
+print('boxes', JSON.stringify(await p.getByRole('textbox').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>[x.ariaLabel,x.placeholder,x.value]))));
+print('dialogs', JSON.stringify(await p.locator('dialog[open],[role=dialog],form').evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>[x.ariaLabel,x.innerText.replace(/\s+/g,' ').slice(0,400)]))));
+print(await mm.t.snap('c-take-back'));
