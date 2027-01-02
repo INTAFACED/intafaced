@@ -266,10 +266,10 @@ export function AddPanel({ close }: { close: () => void }) {
         )}
     </div>
   );
-  /** Its number, and further down where this window would cover it. */
+  /** Its number. Where this window would cover it, it stands further down on the seam beside its place. */
   function inSight({ mark, rect }: Place): { x: number; y: number } {
     const down = rect.y + under(rect, 30);
-    return { x: mark.x, y: mark.y < down + 14 && down > rect.y ? (down + rect.y + rect.h) / 2 : mark.y };
+    return down > rect.y && mark.y < down + 14 ? { x: Math.max(13, rect.x - 2), y: (down + rect.y + rect.h) / 2 } : mark;
   }
   /** How much of a place lies behind this window, from its top. Nothing when less than `least` would be left of it. */
   function under(r: Rect, least: number): number {

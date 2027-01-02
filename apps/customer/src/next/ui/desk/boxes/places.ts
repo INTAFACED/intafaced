@@ -30,6 +30,19 @@ function edge(r: Rect, side: Side): { x: number; y: number } {
     y: row ? r.y + r.h / 2 : side === 'above' ? r.y - GAP / 2 : r.y + r.h + GAP / 2,
   };
 }
+/** Along a side of the whole desk: where two panels meet there, nearest to its middle. One panel alone has only its middle. */
+function rim(r: Rect, side: Side, all: Iterable<Rect>): { x: number; y: number } {
+  const row = side === 'left' || side === 'right',
+    at = edge(r, side),
+    mid = row ? at.y : at.x;
+  const meets = [...all].flatMap((g) => {
+    const on = { left: g.x <= r.x, right: g.x + g.w >= r.x + r.w - 1, above: g.y <= r.y, below: g.y + g.h >= r.y + r.h - 1 }[side],
+      end = row ? g.y + g.h : g.x + g.w;
+    return on && end < (row ? r.h : r.w) - 1 ? [end + GAP / 2] : [];
+  });
+  const to = meets.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0] ?? mid;
+  return row ? { x: at.x, y: to } : { x: to, y: at.y };
+}
 const same = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
 /** The desk with one more box on it, as `Store.add` makes it. */
@@ -61,7 +74,7 @@ export function places(d: Desk, kind: string, r: Rect, kinds: Kinds, away: reado
       on = seam
         ? { x: seam.x + seam.w / 2, y: seam.y + seam.h / 2 }
         : 'desk' in spot
-          ? edge(r, spot.desk)
+          ? rim(r, spot.desk, now.groups.values())
           : 'by' in spot
             ? edge(now.groups.get(spot.by)!, spot.side)
             : { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 },
