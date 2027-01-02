@@ -1,6 +1,0 @@
-const o = S.owner, g = S.g1; const P = (k, v) => print(k + ': ' + v);
-P('guestNow', (await S.text(g)).slice(60, 420)); await g.snap('13-guest-checking');
-await o.page.goto('/my/shop'); await S.see(S.amt(o)); P('ownerList', (await S.text(o)).slice(0, 420));
-await o.page.getByRole('button', { name: /64,000/ }).first().click(); await S.wait(1500); P('openCode', (await S.text(o)).slice(0, 420)); await o.snap('13-owner-open-code');
-const orders = await S.W.person(g, 'g'); await g.page.reload(); await S.wait(5000); P('guestReload', (await S.text(g)).slice(60, 420));
-const list = await orders.read('bankPay.orders'); P('guestOrders', JSON.stringify((list.orders ?? list).slice?.(0, 3) ?? list).slice(0, 900));
