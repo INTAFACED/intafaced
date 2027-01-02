@@ -1,8 +1,6 @@
-const ph=await kit.sameAt('phone', u, u.who, {shotName:(x)=>`old2-phone-${x}.webp`});
-const q=ph.page; await q.waitForTimeout(3000);
-await ph.go('/activity').catch(async()=>{ await q.getByText('Activity').last().click(); }); await q.waitForTimeout(8000);
-await ph.snap('activity');
-const a=await q.locator('body').innerText();
-await q.getByRole('button',{name:/Rent/}).first().click().catch(()=>{}); await q.waitForTimeout(4000); await ph.snap('called-off-open');
-const b=await q.locator('body').innerText(); await ph.page.close().catch(()=>{});
-return q.url()+'\n'+a.slice(-600)+'\n=== OPEN\n'+b.slice(-600);
+const p=u.page; await p.goto(new URL('/money',p.url()).href); await p.waitForTimeout(8000); await u.snap('money-after-cancel');
+const a=await p.locator('body').innerText();
+await p.getByRole('tab',{name:'Activity'}).click(); await p.waitForTimeout(8000);
+await p.getByRole('button',{name:/Rent/}).first().click().catch(()=>{}); await p.waitForTimeout(3000); await u.snap('act-called-off-open2');
+const d=await p.locator('body').innerText();
+return a.slice(60,900)+'\n=== OPEN\n'+d.slice(-400);
