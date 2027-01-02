@@ -1,6 +1,4 @@
-await me.page.evaluate(() => { log.length = 0; });
-await me.page.mouse.click(43, 852);
-await me.page.waitForTimeout(3000);
-const a = [me.page.url(), await me.page.evaluate(() => log)];
-await me.snap('09');
-return JSON.stringify([a, (await me.page.getByRole('button').allInnerTexts()).filter((x) => /review|\$100/i.test(x)), await me.page.getByRole('textbox').evaluateAll((x) => x.map((y) => y.getAttribute('aria-label') || y.placeholder))]);
+await me.page.mouse.click(1260, 159); await me.page.keyboard.type('100', { delay: 40 });
+await me.page.waitForTimeout(1200);
+await me.snap('10');
+const b = await me.page.getByRole('button', { name: /^Review/ }).last().boundingBox(); globalThis.pos = b; return JSON.stringify(b);
