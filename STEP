@@ -1,0 +1,15 @@
+const mm = await kit.metamask(); const p = mm.t.page;
+await kit.signUp(mm.t, kit.freshTester()); await p.goto('/my/payouts'); await kit.wait(6000);
+await p.getByLabel('Firm').fill('North Studio'); await p.getByRole('button', { name: 'Open payout desk' }).click(); await kit.wait(6000);
+print('OURS', (await p.locator('.po-main').innerText()).slice(0,200));
+const pick = async () => { await p.goto('/my/payouts'); await kit.wait(5000); await p.keyboard.press('Meta+k'); await kit.wait(600); await p.keyboard.type('my wallet'); await kit.wait(1200); await p.keyboard.press('Enter'); await kit.wait(1500); await p.getByRole('button', { name: /MetaMask/i }).first().click(); await kit.wait(4000); for (let i=0;i<3;i++) { print('ASKS', (await mm.yes())?.slice(0,60)); await kit.wait(2500);} };
+await pick();
+await p.goto('/my/payouts'); await kit.wait(7000); print('MM', (await p.locator('.po-main').innerText()).slice(0,420)); await mm.t.snap('desk');
+await p.getByRole('button', { name: 'New payout' }).click(); await kit.wait(800);
+await p.getByPlaceholder('January').fill('January'); await p.locator('.po textarea').fill('0x1111111111111111111111111111111111111111, 12.34, Ada');
+await p.getByRole('button', { name: 'Check the list' }).click(); await kit.wait(5000); print('LIST', await p.locator('.po-main').innerText());
+await p.getByRole('button', { name: 'Open your INTAFACED wallet' }).click(); await kit.wait(5000);
+const b = p.getByRole('button', { name: /Hold to approve/ }); await b.hover(); await p.mouse.down(); await kit.wait(2500); await p.mouse.up(); await kit.wait(25000);
+print('AFTER', (await p.locator('.po-main').innerText()).slice(0,120));
+await p.goto('/my/payouts'); await kit.wait(5000); print('DESK', (await p.locator('.po-main').innerText()).slice(0,200));
+await mm.lock(); await p.goto('/my/payouts'); await kit.wait(5000);
