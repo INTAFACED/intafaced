@@ -1,5 +1,7 @@
-const { play } = await import(process.cwd() + '/tooling/bombadil/play.mjs');
-const fs = await import('node:fs');
-for (const n of [0, 0, 1]) { const b = Date.now(); const r = await play({ kit, mood: 'fair', minutes: 1, again: { list: n ? [{ Custom: { name: 'write an order', arguments: ['long', 'market', '1000', 2] } }] : [], rule: 'sentOnlyAfterYes', as: null, quiet: 3000 } });
-const st = fs.readFileSync(r.out + '.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.metadata);
-print(Date.now() - b, 'ms; first state', Math.round(st[0].metadata.timestamp / 1000) - b, 'last', Math.round(st.at(-1).metadata.timestamp / 1000) - b, 'states', st.length, st.map((s) => { const l = s.metadata.snapshots.find((o) => o.value?.truth !== undefined)?.value; return (Math.round(s.metadata.timestamp / 1000) - b) + (l?.truth ? 'T' : ''); }).join(' ')); }
+const { hunt } = await import(process.cwd() + '/tooling/bombadil/hunt.mjs');
+const { PHONE, MONEY } = await import(process.cwd() + '/tooling/bombadil/play.mjs');
+const into = process.env.RUNNER_TEMP + '/hunt-x';
+const began = Date.now();
+const f = await hunt({ kit, into, within: 7.5, minutes: 3, mood: 'fair', plant: 'an order that goes out twice',  });
+for (const one of f.faults) print(one.rule, 'games', one.games, 'of', f.games, 'again', one.again, 'tries', one.tries.length + ': ' + one.tries.join(' | '), 'why', one.why, '\n' + one.steps.join('\n'));
+print(f.faults.length, 'faults', Math.round((Date.now() - began) / 1000), 's');
