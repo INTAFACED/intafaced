@@ -643,7 +643,7 @@
       break-inside: avoid;
     }
   }
-  .glass :is(.gp-markets, .results > .gp-in) {
+  .glass :is(.gp-markets, .gp-of-results > .gp-in) {
     container: gp / inline-size;
   }
   /* As wide as two of those columns are. */

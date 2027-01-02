@@ -13,7 +13,7 @@ import { AroundIs, type Around, type BoxProps } from './page.tsx';
 import { Asks, Cannot, Costs, FIRST, Join, NoInvite, Sees, useInvite } from './parts.tsx';
 
 const Box = ({ title, more, is, children }: BoxProps): JSX.Element => (
-  <Pane className={`gp-box${title ? '' : ' bare'}${is ? ` ${is}` : ''}`} label={title ?? 'Trading group'}>
+  <Pane className={`gp-box${title ? '' : ' bare'}${is ? ` gp-of-${is}` : ''}`} label={title ?? 'Trading group'}>
     {title ? <Title more={more}>{title}</Title> : null}
     <div className="gp-in">{children}</div>
   </Pane>
