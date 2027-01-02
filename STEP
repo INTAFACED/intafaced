@@ -1,2 +1,3 @@
 globalThis.say = print;
-say(p.url()); await p.goto(kit.PUBLIC + '/my/savings'); await kit.wait(5000); say((await kit.squash(p.locator('.sv').first())).slice(0, 400)); say(p.url(), 'dialogs', await p.getByRole('dialog').count());
+await wal(/MetaMask/); await yesAll('back', 90); await look('mm-on'); out.length = 0;
+await p.getByRole('button', { name: 'Turn off and withdraw all' }).click(); await kit.wait(6000); say('ASK off', ((await mm.asks()) || 'none').slice(0, 120)); say(out.filter(([u]) => /\/v1\/off/.test(u)).map(([u]) => u.slice(-30)).join(' ; ')); await kit.wait(8000); await look('mm-off');
