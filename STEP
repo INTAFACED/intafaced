@@ -1,0 +1,22 @@
+const fs = await import('node:fs');
+const age = (pg) => pg.evaluate(() => {
+  Object.defineProperty(performance, 'timeOrigin', { value: Date.now() - 31 * 60_000, configurable: true });
+  const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; };
+  window.__old = true;
+});
+const hide = (pg, is) => pg.evaluate((is) => { Object.defineProperty(document, 'hidden', { value: is, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, is);
+const old = (pg) => pg.evaluate(() => !!window.__old).catch(() => 'on its way');
+print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-90));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(9000);
+await age(page);
+const plot = page.locator('canvas').filter({ visible: true }).first(); const b = await plot.boundingBox();
+await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.wheel(0, 400); await page.waitForTimeout(500);
+await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + 120, b.y + b.height / 2 + 30, { steps: 8 }); await page.mouse.up();
+const size = page.getByRole('textbox', { name: /size|amount|value/i }).filter({ visible: true }).first();
+await size.fill('250'); await page.mouse.move(5, 5); await page.waitForTimeout(1500); await t.snap('before');
+await hide(page, true); await page.waitForTimeout(85000);
+print('half-written, 85 s hidden, still the same page: ' + await old(page) + ', amount ' + await size.inputValue());
+await size.fill(''); await page.waitForTimeout(500);
+const t0 = Date.now(); while (await old(page) === true && Date.now() - t0 < 125000) await page.waitForTimeout(1000);
+print('amount gone, renewed after ' + Math.round((Date.now() - t0) / 1000) + ' s: ' + (await old(page) !== true));
+await page.waitForTimeout(8000); await t.snap('after'); print(page.url()); print('book: ' + await t.book()); print('dialogs: ' + await page.getByRole('dialog').count());
