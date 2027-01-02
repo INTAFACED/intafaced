@@ -1,16 +1,6 @@
-await t.page.unroute(/\/api\/v1\//, holdDone);
-await t.page.addInitScript((prot) => {
-  window.__held = 0; const own = window.fetch;
-  window.fetch = async (...a) => {
-    const res = await own(...a); const u = String(a[0]?.url ?? a[0]);
-    if (!u.includes('withdrawals')) return res;
-    const text = await res.clone().text(); if (!text.toLowerCase().includes(prot)) return res;
-    const j = JSON.parse(text); const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if (String(o.destination ?? '').toLowerCase() === prot && o.status === 'done') { o.status = 'pending'; delete o.arrivedAt; window.__held++; } Object.values(o).forEach(walk); } }; walk(j);
-    return new Response(JSON.stringify(j), { status: res.status, headers: res.headers });
-  };
-}, prot);
+await t.page.setViewportSize({width:390,height:844}); await kit.wait(2000);
 await t.page.reload(); await kit.wait(12000);
-await t.page.getByRole('tab',{name:'Money',exact:true}).first().click(); await kit.wait(8000);
-await t.snap('b19-reloaded-pending');
-print('RELOADED-exchange-says-pending', await total(), 'held', await t.page.evaluate(()=>window.__held));
-print((await t.page.locator('body').innerText()).match(/Recent transfers[\s\S]{0,100}/)?.[0]);
+await t.page.getByRole('tab',{name:'Money',exact:true}).or(t.page.getByRole('button',{name:'Money',exact:true})).first().click().catch(()=>{}); await kit.wait(8000);
+await t.snap('b20-phonesize-pending');
+const x = await t.page.locator('body').innerText();
+print('PHONESIZE', x.match(/Everything you have\n[^\n]*(\n\.\d\d)?/)?.[0], 'held', await t.page.evaluate(()=>window.__held), x.match(/Protected[\s\S]{0,80}/)?.[0]);
