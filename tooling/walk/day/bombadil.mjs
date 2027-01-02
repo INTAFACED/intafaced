@@ -25,9 +25,7 @@ const row =
       path.join(kit.here.out, `found-${folder}.json`),
       JSON.stringify({ mood, phone: size?.size !== undefined, states: found.states, tested: found.tested, faults: [...open, ...ours] }),
     );
-    print(
-      `${mood}: ${found.states} steps, orders ${JSON.stringify(found.orders)}, transfers ${JSON.stringify(found.transfers)}, tested ${JSON.stringify(found.tested)}`,
-    );
+    print(`${mood}: ${found.states} steps, orders ${JSON.stringify(found.orders)}, tested ${JSON.stringify(found.tested)}`);
     await part('What is near money', () => {
       if (ours.length) throw new Error('something is wrong: how it goes is not for a public page');
     });
