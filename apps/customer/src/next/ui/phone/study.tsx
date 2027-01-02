@@ -12,6 +12,7 @@ import { DateMarks } from '../columns/dates-way.tsx';
 import { cash, pct, plain, priced, tone, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { alike, isOn, ownIn, pressed, setsOf, words } from '../desk/chart/chart-sets.ts';
+import { CITIES, hoursOf } from '../desk/chart/city-sessions.ts';
 import { NONE, type Drawing, type Drawings, type Shape, type Shelf } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark as Line } from '../desk/chart/marks.ts';
@@ -48,6 +49,7 @@ export interface StudyProps {
   step: StudyStep;
   studies: Choice['studies'];
   volume: boolean;
+  sessions: boolean;
   own: readonly Mark[];
   spot: Spot;
   at: Dec | null;
@@ -57,7 +59,7 @@ export interface StudyProps {
   /** The chart gives its drawing to the row under it. Null: it is gone. */
   lends(pen: Pen | null): void;
 }
-export function Study({ id, m, name, step, studies, volume, own, spot, at, height, says, go, lends }: StudyProps): JSX.Element {
+export function Study({ id, m, name, step, studies, volume, sessions, own, spot, at, height, says, go, lends }: StudyProps): JSX.Element {
   const plug = usePlug(),
     covered = useContext(BehindSheet),
     box = useRef<HTMLDivElement>(null),
@@ -83,9 +85,11 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
     mine: true,
     studies: useUsed(studies),
     vs: ALONE,
+    profile: sessions ? 'sessions' : undefined,
   };
   const was = setup.current;
-  if (!was || was.iv !== next.iv || was.volume !== next.volume || was.studies !== next.studies) setup.current = next;
+  if (!was || was.iv !== next.iv || was.volume !== next.volume || was.profile !== next.profile || was.studies !== next.studies)
+    setup.current = next;
 
   useLayoutEffect(() => {
     const el = box.current!,
@@ -487,8 +491,43 @@ export function StudyMenu({ choice, set }: MenuProps): JSX.Element {
         >
           Volume
         </button>
+        <button
+          type="button"
+          className="st-wide"
+          aria-pressed={choice.sessions}
+          onClick={() => {
+            tick(4);
+            set({ sessions: !choice.sessions });
+          }}
+        >
+          Volume by session
+        </button>
       </div>
+      {choice.sessions ? <Hours now={plug.replayAt ?? Date.now()} /> : null}
     </div>
+  );
+}
+/** Which hours are meant, by the clock of each city and by theirs. */
+function Hours({ now }: { now: number }): JSX.Element {
+  return (
+    <table className="st-hours">
+      <tbody>
+        {CITIES.map((c) => {
+          const { there, here } = hoursOf(c, now);
+          return (
+            <tr key={c.id}>
+              <th scope="row" style={{ color: plotInk[c.ink] }}>
+                {c.name}
+              </th>
+              <td>
+                {there} {c.city}
+              </td>
+              <td>{here ? `${here} here` : null}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 const NO_SETS = new Slot<Known<readonly unknown[]>>({ is: 'known', value: [], at: 0 });

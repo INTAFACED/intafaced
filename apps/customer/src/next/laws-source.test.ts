@@ -7515,7 +7515,6 @@ ui/desk/chart/Chart.tsx
   Long Short → size | result
   Reading() → toFixed·2 | abs#0:share
   Today() price#0 → low24h | high24h
-  VA → low | high
   VWAP → before
   aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
   className=<small → result
@@ -7565,6 +7564,13 @@ ui/desk/chart/PointActions.tsx
   add → more
 ui/desk/chart/Sets.tsx
   onChange=Name for the indicators on this chart → target.value | target
+ui/desk/chart/Traded.tsx
+  =p → v
+  Alert at → p
+  VA → low | high
+  VAH → high
+  VAL → low
+  …POC VA – Zoom in to see the days → open
 ui/desk/chart/anchors.ts
   () run#2 → after
   =bands → max·0 | min#0:MOST_BANDS
@@ -7572,6 +7578,10 @@ ui/desk/chart/anchors.ts
   =older → step | from
   =strokeStyle → abs#0:far
   =to → min#0:end
+ui/desk/chart/city-sessions.ts
+  =at → month | hour
+  hoursOf() UTC#1 → month
+  sessionsIn() sort#0 → from ×2
 ui/desk/chart/drawings.ts
   .by → by
   .list → told
@@ -7637,17 +7647,19 @@ ui/desk/chart/point.ts
 ui/desk/chart/profile.ts
   () clearTimeout#0 → told
   () set#1 → min#0:from
-  () → used ×3 | open ×6 | value
+  () → used ×4 | open ×6 | value
   .high → low | to | size
   .low → low | from | size
   .poc → low | size
   = → max·0 | min#0:b | max#0:a | max#1:i
+  =asked → open
   =hi → max#0:hi | max#1:h
+  =last → max#0:from
   =late → told
   =least → max#1:finest
   =lo → min#0:lo | min#1:l
   =low → max·0
-  =one → open ×3
+  =one → open ×4
   =row → min#0:x | abs#0:long | max·0.5
   =stop → told
   =tall → low | size
@@ -7712,9 +7724,9 @@ ui/desk/chart/stage.ts
   () aimed#2 → before ×2
   () arc#2 → min·1.7
   () bodies#2 → min#0:to
-  () clip#3 → add#0:id
+  () clip#3 → add#0:id ×2
   () cross#4 → price
-  () exact#0 → value | v | to
+  () exact#0 → value | v | best | to
   () exp#0 → max#1:min·140 | min#1:dy
   () fillRect#1 → min#0:at | min#1:zero | min#0:from ×2 | min#1:y ×2
   () fillRect#2 → max·1
@@ -7757,6 +7769,7 @@ ui/desk/chart/stage.ts
   .l → min#0:l ×2 | min#1:p ×2
   .lo → min#0:lo | min#1:lo
   .move → held.move ×2 | move
+  .open → to
   .p → price | exact·1
   .picked → picked
   .price → price ×2 | drag.to | value
@@ -7767,8 +7780,8 @@ ui/desk/chart/stage.ts
   .to → value
   .v → value
   .whole → feed.whole
-  .x → left ×2
-  .y → price
+  .x → max#0:x | max#1:PAD | left ×2
+  .y → low | price
   =a → max·0 ×2 | max#1:from
   =as → drag.to | quote.mark | mark
   =at → stands | min#1:x | max·0
@@ -7793,10 +7806,12 @@ ui/desk/chart/stage.ts
   =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
+  =head → low | size
   =here → left
   =hi → max#0:hi ×5 | max#1:p ×2 | max·0 | quote.high24h
   =hot → drag.mark
   =i → round#0:place
+  =its → from | to
   =jump → abs#0:far
   =k → max·0
   =key → feed.whole ×2
@@ -7811,8 +7826,9 @@ ui/desk/chart/stage.ts
   =n → max·0
   =name → market.sizeStep
   =now → stands ×2 | quote.mark | drag.to | pencil.from | v
+  =of → from
   =off → abs#0:value
-  =on → picked
+  =on → picked | min#0:end | min#1:until | to | from
   =other → to
   =own → needs
   =ox → left
@@ -7822,6 +7838,7 @@ ui/desk/chart/stage.ts
   =place → max·0 ×2 | min#1:i
   =price → price
   =put → max#0:most | max#1:finer.at
+  =reach → from
   =right → anchor ×2
   =room → min·34
   =s → used
@@ -7843,6 +7860,8 @@ ui/desk/chart/stage.ts
   =value → drag.to | value
   =w → max·1
   =want → max#1:finest
+  =wide → to
+  =x → from
   =x0 → max#0:PAD
   =y → drag.to ×2 | value | price ×2
   =zero → entry
@@ -12779,6 +12798,7 @@ ui/phone/study-stage.ts
   =used → used
   =way → up | down
   =word → left
+  VA .values → low | high
   phoneInks() setFace#2 → round·4
 ui/phone/study-thumb.ts
   .x → left
@@ -15514,12 +15534,14 @@ ui/desk/boxes/say.ts → 8 | 0
 ui/desk/boxes/store.ts → 3 | 2
 ui/desk/boxes/workspace.feature.ts → 0 | 1
 ui/desk/chart/Cards.tsx → 11 | 3
-ui/desk/chart/Chart.tsx → 8 | 8
+ui/desk/chart/Chart.tsx → 8 | 7
 ui/desk/chart/Lines.tsx → 0 | 1
 ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
+ui/desk/chart/Traded.tsx → 0 | 1
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
 ui/desk/chart/chart-sets.ts → 2 | 0
+ui/desk/chart/city-sessions.ts → 0 | 1
 ui/desk/chart/drawing.feature.ts → 0 | 1
 ui/desk/chart/drawings.ts → 5 | 0
 ui/desk/chart/feed.ts → 3 | 2
