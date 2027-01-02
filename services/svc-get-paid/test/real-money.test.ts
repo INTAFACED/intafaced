@@ -264,6 +264,10 @@ it('whoever pays from a wallet of their own needs no account and no svc-money, a
   expect(await taken()).toBe(before);
 
   // Whoever froze everything signs nothing away, and where nobody can say whose a wallet is nothing is handed out.
+  w.unowned = true;
+  expect(await w.no(buyer, call.OPEN_BUYS_CREATE, buysWith(buyer, code))).toBe('503 get_paid.account_unseen');
+  w.unowned = false;
+  expect(await taken()).toBe(before);
   const asked = buysWith(buyer, code);
   const { toSign } = await w.ok(buyer, call.OPEN_BUYS_CREATE, asked);
   const signs = { params: { id: asked.body.id }, body: await w.signed(buyer.wallet, toSign) };
@@ -583,6 +587,44 @@ it('a day goes by the network’s own time, and ends 24 hours after a payment co
   onBase(file);
   await w.wait(before + 86_400n + 1n - now());
   expect((await w.ok(next, call.OPEN_BUYS_CREATE, opens(next, await link(seller, '500')))).toSign).toHaveLength(1);
+});
+
+// Catches: one block that the node never answers about, for which nobody can pay or get anything back until it does.
+it('a node that stays silent about one block holds up nobody, and nothing of it is called paid', async () => {
+  const [seller, buyer, next] = [await w.seller('oneblock'), await w.stranger(20), await w.stranger(10)];
+  await aNewDay();
+  onBase(await signedBy(releaseFor(seller), one, other));
+  const pays = async (who: Stranger, amount: string) => {
+    const id = await w.buy(who, await link(seller, amount));
+    await sends(who.wallet, (await w.ok(who, call.OPEN_BUY_SEND, { params: { id } })).send);
+    await until('it to arrive', () => w.read(who, id), { good: (p) => p.payments[0]?.state === 'arrived', seconds: 30 });
+    return id;
+  };
+  const first = await w.stranger(20);
+  const firstId = await pays(first, '20');
+  await w.finish();
+  const came =
+    (await until('the first to be paid', () => w.read(first, firstId), { good: (p) => p.payments[0]?.state === 'paid' })).payments[0]?.id ??
+    '';
+  const id = await pays(buyer, '20');
+  const [row] = await w.app.sql<
+    { seen_block: bigint }[]
+  >`SELECT seen_block FROM payments WHERE from_wallet = ${buyer.wallet.address.toLowerCase()}`;
+  nodes.silentOn = `"0x${(row?.seen_block ?? 0n).toString(16)}"`;
+  const before = nodes.kept;
+  try {
+    await w.chain.finish();
+    // Longer than a look at the network lasts.
+    await until('the node to keep silent for half a minute', () => nodes.kept - before, { good: (n) => n >= 4, seconds: 90 });
+    expect((await fetch(`${w.url}/ready`)).status).toBe(200);
+    await pays(next, '10');
+    const back = { params: { id: came }, body: { id: randomUUID(), amount: '1', left: '20' } };
+    expect((await w.ok(seller, call.BACKS_CREATE, back)).toSign).toHaveLength(1);
+    expect((await w.read(buyer, id)).payments[0]?.state).toBe('arrived');
+  } finally {
+    nodes.silentOn = null;
+  }
+  await until('it to be paid', () => w.read(buyer, id), { good: (p) => p.payments[0]?.state === 'paid', seconds: 60 });
 });
 
 // The last one here: it moves the network's time on, and the ones above count by it.
