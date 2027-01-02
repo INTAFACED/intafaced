@@ -1,6 +1,2 @@
-globalThis.keyed = async (ctx) => { const p = await ctx.newPage(); p.setDefaultTimeout(15000); const cdp = await ctx.newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } }); return p; };
-globalThis.op = await keyed(O.ctx); print("page");
-globalThis.HEIR = (await page.evaluate(() => null), user); print('heir', String(HEIR).slice(0,6));
-const p = op; await p.goto(U + '/uc/account?kept=protect'); await k(p).getByRole('button',{name:'Create main key'}).click({timeout:25000}); await k(p).locator('input[aria-label^="A friend"]').waitFor({timeout:25000});
-for (const a of ['3a','4b','5c','6d']) { await k(p).locator('input[aria-label^="A friend"]').fill('0x'+a.repeat(20)); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(900); }
-print('FORM', await say(p, 1800)); await pic(p, 'own-form');
+const p = op; const f = k(p).locator('input[aria-label^="Your heir"]'); await f.fill(HEIR); await k(p).getByRole('button',{name:'Add'}).last().click(); await p.waitForTimeout(900); print('RULE', (await say(p, 4000)).match(/can claim the account once.{0,160}/)?.[0]); await pic(p, 'own-heir');
+await k(p).getByRole('button',{name:'$200'}).click(); await k(p).getByRole('button',{name:'Review'}).click(); print('REVIEW', (await say(p, 4000)).match(/Heir.{0,200}/)?.[0]); await hold(p, /Hold to protect/); print('made', await till(p, /Allowances/, 45000), await say(p, 300));
