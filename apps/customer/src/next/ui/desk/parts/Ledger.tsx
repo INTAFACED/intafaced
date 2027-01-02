@@ -21,7 +21,6 @@ import type { Account, Live, Position, Order } from '../../../plug';
 import { useAgainst } from './Borrowed';
 import { KeepContext, SizeCell, useKeep } from './Keep';
 import { LastOrders, LastPositions, LastVisit } from './LastVisit';
-import { SavedHours } from './Snapshot';
 import { later } from '../../columns/later.tsx';
 import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protection';
 import { Head } from '../look';
@@ -57,6 +56,9 @@ import {
   val,
 } from '../core';
 
+const SavedHours = later<{ orders: boolean }>(() => import('./Snapshot').then((m) => m.SavedHours));
+/** It stands there while the line is down, when no file comes either, so it is here before (`base/way-out.ts`). */
+export const savedHere = (): Promise<void> => SavedHours.prefetch();
 const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode; guest?: boolean }>(() =>
   import('../FirstTrade').then((m) => m.FirstSteps),
 );

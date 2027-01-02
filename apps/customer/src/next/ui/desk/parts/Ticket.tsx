@@ -19,7 +19,6 @@ import { still } from '../../../base/still.ts';
 import { accountWord } from '../../../base/borrowed.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './public-accounts';
-import { LastWeek, Snapshot } from './Snapshot';
 import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
 import { useMeant } from '../../columns/meant.ts';
@@ -74,8 +73,12 @@ import { OrderNote } from '../after/OrderNote';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
+import { extra } from '../../columns/later.tsx';
 import { ManualMark } from '../../../base/manual-mark.tsx';
 export { Field };
+/** The week of a market, drawn from hours that are still on their way themselves. */
+const LastWeek = extra<{ m: Market }>(() => import('./Snapshot').then((it) => it.LastWeek));
+const Snapshot = extra<{ m: Market }>(() => import('./Snapshot').then((it) => it.Snapshot));
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
 const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_PLACES: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });

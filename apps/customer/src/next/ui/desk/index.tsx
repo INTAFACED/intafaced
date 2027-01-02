@@ -10,6 +10,7 @@ import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
 import { Late as OneClickHere, OneClick } from './one-click';
 import { keepsHere } from './parts/Keep';
+import { savedHere } from './parts/Ledger';
 import { TARGETS } from './parts/Targets';
 import { waitsHere } from './waits';
 import { timedHere } from '../columns/spread';
@@ -18,7 +19,7 @@ import { bringWayOut } from '../../base/way-out';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
-import { later } from '../columns/later.tsx';
+import { extra, later } from '../columns/later.tsx';
 import {
   createElement,
   memo,
@@ -104,7 +105,6 @@ import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { useFrozen } from '../../base/frozen';
 import { chosenName } from '../../base/named';
-import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
 import { useShutBehind } from '../../base/shut';
 import { pageSize, sharpOf } from '../../base/size';
@@ -277,6 +277,7 @@ const WAY_OUT = [
   ...TARGETS,
   timedHere,
   waitsHere,
+  savedHere,
 ];
 const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
 const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared').SharedTrade>>(() =>
@@ -332,6 +333,7 @@ function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
     words = `${box.unread} new${urgent ? ', one can’t wait' : ''}`;
   return <i id="desk-new" className={urgent ? 'newHere urgent' : 'newHere'} role="img" aria-label={words} title={words} />;
 }
+const Mark = extra<ComponentProps<typeof import('../you/bits.tsx').Mark>>(() => import('../you/bits.tsx').then((it) => it.Mark));
 /** While it is frozen the desk says so at their name too, as every other room does. */
 function FrozenHere() {
   const { go } = useShell();
