@@ -1,7 +1,7 @@
-await me.page.mouse.click(720, 350);
-await me.page.keyboard.type(me.who.email);
+const c = await me.mailedCode(me.who.email, 'signup-code');
+await me.page.mouse.click(567, 369);
+await me.page.keyboard.type(c);
 const s = Date.now();
-await me.page.mouse.click(720, 399);
 await me.page.waitForTimeout(700);
-await me.snap('04');
-return [Date.now() - s, me.who.email.length, me.who.password.length];
+await me.snap('05');
+return Date.now() - s;
