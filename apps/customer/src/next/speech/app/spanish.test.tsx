@@ -16,6 +16,7 @@ import { WHY } from '../../ui/desk/boxes/why.ts';
 import { TELLS as PAYOUTS } from '../../ui/rooms/payouts/words.ts';
 import { REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
+import { textsOf } from '../../../../scripts/spanish-left.mjs';
 
 vi.mock('react/jsx-dev-runtime', async (real) => {
   const { Fragment, jsxDEV } = await real<{ Fragment: symbol; jsxDEV(...all: unknown[]): unknown }>();
@@ -1044,4 +1045,32 @@ it('says in Spanish when a payment link was made and until when one can pay, on 
     ['Nothing after it is charged, and you have access until 18:43.', 'Después no se cobra nada, y tienes acceso hasta las 18:43.'],
   ])
     expect(said(en!)).toBe(es);
+});
+
+// Catches: an open order on the phone with "The price has to go 15.2%" among Spanish lines, and its receipt "Cancelled: your order: …" in English (#23746).
+it.each([
+  ['The price has to go', 'El precio tiene que moverse'],
+  ['Cancelled: your order: buy 0.01 BTC at $47,000.', 'Cancelada tu orden: comprar 0.01 BTC a $47,000.'],
+  ['Cancelled: your order: sell 0.01 BTC at $47,000.', 'Cancelada tu orden: vender 0.01 BTC a $47,000.'],
+  [
+    'Cancelled: your order: buy 0.01 US Oil once the price rises to $71.20. Its stop loss at $70.00 is cancelled too.',
+    'Cancelada tu orden: comprar 0.01 Petróleo de EE. UU. en cuanto el precio suba a $71.20. Su stop loss en $70.00 también se cancela.',
+  ],
+  [
+    'Cancelled: your order: sell 0.01 BTC once the price falls to $47,000.',
+    'Cancelada tu orden: vender 0.01 BTC en cuanto el precio baje a $47,000.',
+  ],
+  ['Cancelled: your BTC stop loss at $47,000.', 'Cancelado: tu stop loss de BTC en $47,000.'],
+  ['Cancelled: your BTC take profit at $47,000.', 'Cancelado: tu take profit de BTC en $47,000.'],
+  ['Cancelled: 3 BTC orders.', 'Canceladas: 3 órdenes de BTC.'],
+  [
+    'Cancelled: 0.01 BTC at $47,000. Keep the 0.002 that filled.',
+    'Cancelada: 0.01 BTC a $47,000. Quédate con los 0.002 que se ejecutaron.',
+  ],
+])('an open order and its receipt say "%s" as "%s"', (en, es) => expect(withMarkets.whole(en)).toBe(es));
+
+// Catches: the list of what has no Spanish passing over every line that is drawn from a `name`, as "The price has to go" was (#23746).
+it('the list of what has no Spanish reads a name that is drawn, and none that is only for the code', () => {
+  const code = `const a = <Fact name="The price has to go">{far}</Fact>, b = <input name="Your first name" />, c = <Icon name="Some sign of ours" />;`;
+  expect(textsOf(code, 'ui/columns/lists.tsx').map(({ text }) => text)).toEqual(['The price has to go']);
 });
