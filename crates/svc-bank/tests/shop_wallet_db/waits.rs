@@ -312,3 +312,31 @@ fn a_stop_that_waited_for_a_press_sees_its_payment() {
         "the bill is {bill}, and its payment {payment}"
     );
 }
+
+// Catches: a bill that waits and isn't in its owner's list.
+#[test]
+fn a_bill_that_waits_is_listed_before_every_cancelled_one() {
+    let bank = PretendBank::start();
+    let Some((k, _)) = start(&bank) else {
+        return;
+    };
+    let rent = invoice(&k, "Test Cottage", "00000001", RENT);
+    let waits = uuid();
+    announces(&k, HOLDER, &waits, &rent).ok();
+    k.db.client()
+        .batch_execute(&format!(
+            "CREATE TEMP TABLE more AS SELECT gen_random_uuid() AS id,n FROM generate_series(1,120) n;
+             INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed,payee,set_up_at)
+               SELECT m.id,b.user_id,b.label,b.amount,b.due_at,'cancelled',b.retry_at,true,b.payee,b.set_up_at+m.n*interval '1 second'
+               FROM bank.dated_bills b CROSS JOIN more m WHERE b.id='{waits}';
+             INSERT INTO bank.wallet_bills(id,payee,minor,reference) SELECT m.id,w.payee,w.minor,w.reference
+               FROM bank.wallet_bills w CROSS JOIN more m WHERE w.id='{waits}'"
+        ))
+        .unwrap();
+    assert_eq!(text(&order(&k, &waits), "stage"), "waiting");
+    assert_ne!(
+        announces(&k, HOLDER, &uuid(), &rent).0,
+        200,
+        "the same one again"
+    );
+}

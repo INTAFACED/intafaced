@@ -1,5 +1,5 @@
 /** A bill too large to go from their own wallet at once, once its day is over: its price now, and the one signature that pays it. */
-import { useCallback, useState, type JSX } from 'react';
+import { useCallback, useEffect, useState, type JSX } from 'react';
 import { useFrozen } from '../../../base/frozen.ts';
 import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import type { Page } from '../../columns/trail.ts';
@@ -26,7 +26,12 @@ export function PayWaited({ order, ...rest }: Of): JSX.Element | null {
     [pressed, press] = useState<BankOrder | null>(null),
     // Pressed again after no answer it is the same payment. Only after a clear no is it a new one.
     [id, renew] = useState(() => crypto.randomUUID()),
-    bill = pressed ?? (order.toSign?.now ? order : null);
+    bill = pressed ?? (order.toSign?.now ? order : null),
+    /** The list has the payment in the bill's place. Should the bill ever stand there again, that payment is over, and the next one is a new one. */
+    isPaying = !order.toSign && pressed === null;
+  useEffect(() => {
+    if (isPaying) renew(crypto.randomUUID());
+  }, [isPaying]);
   return (
     <>
       {bill ? <Sign {...rest} {...{ act, id, press }} order={bill} renew={() => renew(crypto.randomUUID())} /> : null}

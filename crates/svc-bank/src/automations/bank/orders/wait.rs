@@ -144,13 +144,13 @@ fn lock(tx: &mut postgres::Transaction<'_>, user: &str, id: &str) -> Result<bool
     .map_err(|e| pg(&e))
 }
 
-/// What waits, what may be paid now, and for a month what its owner stopped. One that is being paid has its payment in the list instead.
+/// What waits, what may be paid now, and for a month what its owner stopped, in that order. One that is being paid has its payment in the list instead.
 pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Vec<Json>, Refusal> {
     let all: Vec<Waits> = with(d.store(), |c| {
         c.query(
             &format!(
                 "{} WHERE b.user_id=$1 AND (b.stage='announced' OR b.stage='cancelled' AND b.sent_at IS NULL
-                   AND b.set_up_at>timestamptz 'epoch'+$2::bigint*interval '1 millisecond') ORDER BY b.set_up_at DESC,w.id LIMIT 100",
+                   AND b.set_up_at>timestamptz 'epoch'+$2::bigint*interval '1 millisecond') ORDER BY (b.stage='announced') DESC,b.set_up_at DESC,w.id LIMIT 100",
                 select()
             ),
             &[&user, &(d.now().0 - 30 * super::DAY)],
