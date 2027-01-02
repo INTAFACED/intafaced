@@ -26,6 +26,8 @@ function roomy(was: Line, n: number): Line {
   out.set(was);
   return out;
 }
+/** A study asks for its steps in one order, so what a step held is always of its own kind. */
+const begun = <S extends object>(held: object | null, _first: S): held is S => held !== null;
 const copied = <S extends object>(held: S): S => {
   const out = { ...held };
   for (const [name, one] of Object.entries(out)) if (Array.isArray(one)) Object.assign(out, { [name]: one.slice() });
@@ -37,8 +39,10 @@ const copied = <S extends object>(held: S): S => {
  */
 export function walk<S extends object>(n: number, first: S, f: (i: number, s: S) => number): Line {
   const one = tape && (tape.steps[tape.next++] ??= { room: NOTHING, held: null }),
-    from = one?.held && tape ? tape.upto : 0,
-    s = copied(from ? (one?.held as S) : first);
+    held = one?.held ?? null,
+    goes = !!tape?.upto && begun(held, first),
+    from = goes && tape ? tape.upto : 0,
+    s = copied(goes ? held : first);
   if (one) one.room = roomy(one.room, n);
   const out = one ? one.room.subarray(0, n) : new Float64Array(n);
   for (let i = from; i < n; i++) {
@@ -76,15 +80,15 @@ export class Running {
     let i = 0;
     while (i < most && list[i] === now[i]) i++;
     list.length = i;
-    while (places.length && (places[places.length - 1] as number) >= i) places.pop();
+    while ((places.at(-1) ?? -1) >= i) places.pop();
     this.from = places.length;
     for (const name of NAMES) rooms[name] = roomy(rooms[name], now.length);
-    for (; i < now.length; i++) {
-      const b = now[i] as Candle;
+    for (const b of now.slice(i)) {
+      if (b.c === b.c) {
+        for (const name of NAMES) rooms[name][places.length] = b[name];
+        places.push(list.length);
+      }
       list.push(b);
-      if (b.c !== b.c) continue;
-      for (const name of NAMES) rooms[name][places.length] = b[name];
-      places.push(i);
     }
     this.turn++;
   }
@@ -125,10 +129,10 @@ export class Running {
     }
     one.wide = one.lines.map((line, k) => {
       const was = one.wide[k],
-        begun = was ? from : 0,
+        first = was ? from : 0,
         out = roomy(was ? new Float64Array(was.buffer) : NOTHING, list.length);
-      out.fill(Number.NaN, begun ? (places[begun - 1] as number) + 1 : 0);
-      for (let i = begun; i < n; i++) out[places[i] as number] = line[i] as number;
+      out.fill(Number.NaN, (places[first - 1] ?? -1) + 1);
+      for (let i = first; i < n; i++) out[places[i] ?? -1] = line[i] ?? Number.NaN;
       return out.subarray(0, list.length);
     });
     return one.wide;

@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { build } from 'vite';
 
@@ -114,7 +115,7 @@ async function measure(browser, code) {
     candles: Number(say.candles),
     studies: say.studies.split(',').filter(Boolean),
   });
-  await page.waitForTimeout(1200);
+  await sleep(1200);
   const busy = async () => {
     const { metrics } = await cdp.send('Performance.getMetrics');
     return metrics.find((m) => m.name === 'TaskDuration').value;
@@ -122,10 +123,10 @@ async function measure(browser, code) {
   /** The share of a second the page's thread worked, while prices come in ten times a second. */
   const during = async (also) => {
     await page.evaluate(() => void (window.beat = setInterval(window.tick, 100)));
-    await page.waitForTimeout(300);
+    await sleep(300);
     const [from, began] = [await busy(), performance.now()];
     if (also) await also(began);
-    else await page.waitForTimeout(Number(say.seconds) * 1000);
+    else await sleep(Number(say.seconds) * 1000);
     const share = ((await busy()) - from) / ((performance.now() - began) / 1000);
     await page.evaluate(() => clearInterval(window.beat));
     return share;

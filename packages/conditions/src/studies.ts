@@ -83,7 +83,7 @@ export const highest = (x: Line, len: number): Line => extreme(x, len, 1);
 export const lowest = (x: Line, len: number): Line => extreme(x, len, -1);
 function extreme(x: Line, len: number, sign: 1 | -1): Line {
   // The candles that can still be the highest, the highest first.
-  return walk(x.length, { begun: 0, line: [] as number[] }, (i, s) => {
+  return walk<{ begun: number; line: number[] }>(x.length, { begun: 0, line: [] }, (i, s) => {
     const v = at(x, i),
       { line } = s;
     if (v !== v) {
