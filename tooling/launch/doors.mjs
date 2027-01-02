@@ -2,6 +2,7 @@
 // joined by real ssh. Every line that is typed is the one in the written steps.
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { stripVTControlCharacters } from 'node:util';
 import { ROOT, pause, run } from './stack.mjs';
 
 const sh = (line) => run('bash', ['-c', line], { allow: true, quiet: true });
@@ -30,8 +31,7 @@ class Window {
       },
     );
     for (const out of [this.child.stdout, this.child.stderr])
-      // eslint-disable-next-line no-control-regex
-      out.on('data', (d) => (this.text += String(d).replace(/\x1b\[[?0-9;]*[a-zA-Z]|\x1b\][^\x07]*\x07|\r/g, '')));
+      out.on('data', (d) => (this.text += stripVTControlCharacters(String(d)).replaceAll('\r', '')));
     this.over = new Promise((done) => this.child.on('exit', done));
   }
   type(line) {
