@@ -2339,7 +2339,7 @@ live/money/rooms.ts
   =price → value.moved | value
   =ready → value
   =said → value
-  =since → min#0:first | min#1:t | min#1:value
+  =since → min#0:first | min#1:first.t | min#1:value
   =terms → value
   =text → value
   =told → value ×2
@@ -2454,7 +2454,7 @@ live/money/statements.ts
   =rounding → add#0:rounding | add#1:left
   =unlisted → sub#0:end | add#0:unlisted | add#1:left
   =waits → corrected
-  standingNow() → value
+  standingNow() → one ×2 | one.value
   “Came in” has the # that lay in → start
 live/money/tax-file.ts
   .cost → own.cost
@@ -2523,7 +2523,7 @@ live/money/then.ts
   =began → accountValue.value | value
   =begin → value ×2
   =behind → value ×3
-  =by → value ×2 | value.by
+  =by → value ×2 | by
   =counts → value
   =dark → value
   =dayAgo → mark | change24h | add#0:ONE | add#1:change
@@ -2606,7 +2606,7 @@ live/money/then.ts
   seenBy() seenAt#0 → value
   sharedCloses() → value ×2
   steadyCloses() → one ×2
-  steadyPrice() → price
+  steadyPrice() → one ×2 | one.price
 live/money/together.ts
   .at → min#0:at
   .coins → wallet | trading
@@ -5576,8 +5576,8 @@ live/standing.ts
 live/store.ts
   .at → one
   .onHangs → add#0:one
-  .value → value ×4
-  .watch → add#0:own | from
+  .value → value ×3 | one.value | one
+  .watch → add#0:one | from
   =at → min#0:at | min#1:at
   =fresh → value ×4
   =next → value
@@ -9268,7 +9268,7 @@ ui/first/scenario.tsx
   =roundedCoins → change
   =stands → value
   =there → value ×2 | each
-  =total → nearest#0:value.everything | nearest#0:value | add#1:change ×2 | add#0:value.everything | add#0:value
+  =total → nearest#0:stands | add#1:change ×2 | add#0:stands
   =values → value ×2 | add#0:value ×2 | add#1:proceeds | add#1:byIdeas
   =waits → value ×2
   At worst → answer.worst
