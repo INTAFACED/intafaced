@@ -1,5 +1,6 @@
-await t.snap('friday-ready');
-await page.getByRole('button', { name: /Move \$95\.55 to wallet/ }).click(); await page.waitForTimeout(3000);
-await t.snap('friday-move-review');
-const pressable = JSON.stringify(await kit.pressable(page));
-return pressable.slice(pressable.indexOf('Export as'), pressable.indexOf('Export as') + 500);
+await page.waitForTimeout(25000);
+const lines = (await page.evaluate(() => document.body.innerText)).split('\n').filter(l => /arrived|paid for|win|on its way|can spend/i.test(l));
+await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(2000);
+await t.snap('people-tab');
+const p = JSON.stringify(await kit.pressable(page));
+return lines.join(' | ') + '\n' + p.slice(p.indexOf('Export as'), p.indexOf('Export as') + 700);
