@@ -1,6 +1,3 @@
-const s = Date.now();
-await me.page.getByRole('button', { name: 'Skip' }).click({ timeout: 8000 });
-const c = Date.now() - s;
-await me.page.waitForTimeout(700);
-await me.snap('02');
-return c;
+globalThis.W = () => me.page.viewportSize().width / 1170;
+globalThis.tap = async (x, y, n, ms = 700) => { const s = Date.now(); await me.page.mouse.click(x * W(), y * W()); await me.page.waitForTimeout(ms); await me.snap(n); return Date.now() - s; };
+return await tap(165, 1870, '02');
