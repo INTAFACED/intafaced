@@ -17,6 +17,7 @@ export default {
   never: [
     'Nothing is sent that wasn’t shown. A changed price, account or size asks again.',
     'One press is one order: a lost answer is found out, never sent again.',
+    'What may have left is never called unsent.',
   ],
   note: 'The ways around it: holding Close or Half on a position’s row, and one-click trading.',
   reads: ['ticket', 'price', 'permission', 'account', 'rule'],
@@ -27,6 +28,7 @@ export default {
     'services/svc-trade/src/venue/user-venue-door.ts#refusedOrder',
     'services/svc-trade/src/venue/user-venue-door.ts#retryOrderSlot',
     'services/svc-trade/src/venue/user-venue-door.ts#settleUnanswered',
+    'services/svc-trade/src/venue/user-venue-door.ts#neverLeft',
     'apps/customer/src/next/live/orders/engine.ts#askAll',
     'packages/venue-contracts/src/user-venue.ts#VenueSubmitOutcome',
     'apps/customer/src/next/ui/desk/Review.tsx',
@@ -37,6 +39,7 @@ export default {
   proof: [
     'services/svc-trade/src/venue/user-venue-door.retry-refused.test.ts',
     'services/svc-trade/src/venue/user-venue-door.send-once.test.ts',
+    'services/svc-trade/src/venue/kill-at-every-step.pg.test.ts',
     'apps/customer/src/next/live/orders/late.test.ts',
     'apps/customer/src/next/live/orders/two-reviews.test.ts',
     'apps/customer/src/next/one-verdict.test.tsx',

@@ -220,6 +220,26 @@ it('the answer got lost, and the same form is pressed again with the other walle
   expect([await got(ola.meta, pam), await got(ola.own, pam)]).toEqual([[usd(6)], []]);
 });
 
+// Catches: a figure that changes with what somebody else did, and a wallet that is asked to connect again and again although it can never pay there.
+it('whoever names a wallet that isn’t theirs reads only the network, and one that pays for another account says so', async () => {
+  const [wes, xia] = [await two('wes', { brought: 50 }), await w.person('xia', { dollars: 5 })];
+  const before = await until('the figure', () => look(xia, wes.from), { good: (now) => now.free === '50' });
+  expect(before).toMatchObject({ free: '50', wallet: { cant: 'not_connected' } });
+  const yan = await w.person('yan');
+  await w.ok(wes.own, call.PAYMENT_SIGN, await words(wes, 'yan', '10'));
+  await arrives(wes.meta, yan);
+  await until('the figure to follow', () => look(xia, wes.from), { good: (now) => now.free === '40' });
+  const after = await look(xia, wes.from);
+  expect([after.wallet, after.held, after.day]).toEqual([before.wallet, before.held, before.day]);
+
+  // The same MetaMask, now shown to be theirs by a second account.
+  connect({ own: xia, from: wes.from });
+  expect(await look(xia, wes.from)).toMatchObject({ free: null, wallet: { cant: 'other_account' } });
+  const body = { id: randomUUID(), from: wes.from, to: 'yan', amount: '1', note: '' };
+  expect(await w.no(xia, call.SENDS_CREATE, { body })).toBe('409 personal_pay.other_account');
+  expect((await w.ok(xia, call.OVERVIEW_READ)).free).toBe('5');
+});
+
 // Catches: a limit for the day that each wallet gets for itself, and a freeze that holds only the wallet we made.
 it('the day is counted once over both wallets, and a freeze holds both', async () => {
   const [quin, ray] = [await two('quin', { made: 900, brought: 900 }), await w.person('ray')];

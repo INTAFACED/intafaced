@@ -214,10 +214,12 @@ export class PhoneStage extends Stage {
         const p = this.inside(x, y),
           now = moved(d, grip, from, this.hit(p.x, p.y, grip !== 'body', kindOf(d)), (v) => Number(this.exact(v)));
         this.pencil = { grip, from, first: d, now };
-        const at = grip === 'body' ? (d.shape === 'level' ? now.at[0] : undefined) : now.at[grip];
+        const kind = kindOf(d),
+          at = grip === 'body' ? (kind === 'level' || kind === 'hray' ? now.at[0] : undefined) : now.at[grip];
         this.aimAt(
           at ? { t: d.shape === 'level' ? this.hit(p.x, p.y).t : at.t, p: at.p } : null,
-          grip === 'body' ? null : (now.at[grip ? 0 : 1] ?? null),
+          // One that is set with one press has no other end to be far from.
+          grip === 'body' || spotsOf(kind) === 1 ? null : (now.at[grip ? 0 : 1] ?? null),
         );
         this.lay('back');
       },

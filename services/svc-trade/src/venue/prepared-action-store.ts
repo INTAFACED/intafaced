@@ -28,6 +28,8 @@ export interface StoredVenueAction {
   readonly prepared: PreparedVenueAction;
   readonly signature: VenueSignature | null;
   readonly sentAt?: Date | null;
+  /** Signed, and never on its way: whoever sends writes that down first, and nobody did. It can leave any moment while somebody has the claim. */
+  readonly neverLeft?: boolean;
   readonly lastOutcome: VenueSubmitOutcome | null;
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
   readonly guard?: Guard | null;
@@ -562,7 +564,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     if (claim) this.holdMarkets(claim, at, null);
     this.signedAt.set(id, at);
     if (by) this.sentBy.set(id, nameOf(by));
-    const signed = { ...row, signature: wire(signature), sentAt: at };
+    const signed = { ...row, signature: wire(signature), sentAt: at, neverLeft: true };
     this.rows.set(id, signed);
     return signed;
   }
@@ -621,7 +623,11 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
   }
 
   async maySend(userId: string, businessKey: string, claimUntil: Date): Promise<MaySend> {
-    return this.claims.get(this.id(userId, businessKey)) === claimUntil.getTime() ? 'yes' : 'taken';
+    const id = this.id(userId, businessKey);
+    const row = this.rows.get(id);
+    if (!row || this.claims.get(id) !== claimUntil.getTime()) return 'taken';
+    this.rows.set(id, { ...row, neverLeft: false });
+    return 'yes';
   }
 
   async mayGoAgain() {
@@ -837,6 +843,7 @@ interface Row {
   prepared: unknown;
   signature: unknown;
   sent_at?: Date | null;
+  never_left?: boolean | null;
   last_outcome: unknown;
   builder_fee_bases?: unknown;
   guard?: unknown;
@@ -853,6 +860,7 @@ function fromRow(row: Row): StoredVenueAction {
     prepared: decodeVenueWire<PreparedVenueAction>(row.prepared),
     signature: row.signature ? decodeVenueWire<VenueSignature>(row.signature) : null,
     sentAt: row.sent_at ? new Date(row.sent_at) : null,
+    neverLeft: row.never_left === true,
     lastOutcome: row.last_outcome ? decodeVenueWire<VenueSubmitOutcome>(row.last_outcome) : null,
     builderFeeBases: row.builder_fee_bases ? builderFeeBasesOf(row.builder_fee_bases) : null,
     guard: row.guard ? guardSchema.parse(row.guard) : null,
@@ -940,7 +948,7 @@ interface MarketTaking {
   readonly until: Date | null;
 }
 
-const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, builder_fee_bases, guard, reviewed_at, leader_part, leader_part_state`;
+const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, (signature IS NOT NULL AND sends_noted AND goes_out_at IS NULL) AS never_left, last_outcome, builder_fee_bases, guard, reviewed_at, leader_part, leader_part_state`;
 
 const signedActionsEpochs = new WeakMap<Sql, number>();
 
@@ -1132,7 +1140,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
             if ((await this.stopsIn(locked, userId, switchesOf(by))) !== by.stops) throw new TurnedOff(by);
           }
           const rows = await locked<Row[]>`
-            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}, sent_by = ${by && nameOf(by)}
+            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}, sent_by = ${by && nameOf(by)}, sends_noted = true
             WHERE user_id = ${userId} AND business_key = ${businessKey}
             RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
           updated.row = rows[0] ?? null;
@@ -1245,11 +1253,12 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return row && fromRow(row);
   }
 
+  /** Where a database answers before its disk has it, this one waits: an order that left is never forgotten and then told as one that didn't. */
   async maySend(userId: string, businessKey: string, claimUntil: Date): Promise<MaySend> {
     const [held] = await this.sql<{ early: boolean }[]>`
       UPDATE trade.user_venue_actions SET goes_out_at = CASE WHEN resend_after > clock_timestamp() THEN goes_out_at ELSE clock_timestamp() END
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_until = ${claimUntil}
-      RETURNING coalesce(resend_after > goes_out_at, false) AS early`;
+      RETURNING coalesce(resend_after > goes_out_at, false) AS early, set_config('synchronous_commit', 'on', true)`;
     if (!held) return 'taken';
     return held.early ? 'early' : 'yes';
   }
