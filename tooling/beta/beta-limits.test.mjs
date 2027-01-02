@@ -35,14 +35,14 @@ test('the funder is unread, never ok, when its address or balance could not be r
 // Catches: 87 minutes without a copy of the TEST chain, said only in a log nobody reads (#23600).
 test('a copy of the TEST chain older than 15 minutes is a warning that names when it was made', () => {
   const ago = (minutes) => NOW - minutes * 60_000;
-  const of = (kept, startedAt = ago(300)) => chainCopyLimit({ kept, startedAt, now: NOW });
-  assert.equal(of({ savedAt: ago(14) }).state, 'ok');
-  const old = of({ savedAt: ago(87) });
+  const of = (keptAt, startedAt = ago(300)) => chainCopyLimit({ keptAt, startedAt, now: NOW });
+  assert.equal(of(ago(14)).state, 'ok');
+  const old = of(ago(87));
   assert.equal(old.state, 'warn');
   assert.match(old.line, /2026-11-27T08:03:20/);
   assert.equal(of(null).state, 'warn', 'none at all, hours after the start');
   assert.equal(of(null, ago(3)).state, 'ok');
-  assert.equal(of({ savedAt: ago(87) }, null).state, 'unread', 'no chain runs');
+  assert.equal(of(ago(87), null).state, 'unread', 'no chain runs');
 });
 
 test('readLimits on the owner provider reports wallet-provider as unread while paid-signatures tracks monthly spend (#12498)', async () => {

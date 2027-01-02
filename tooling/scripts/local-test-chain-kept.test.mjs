@@ -4,19 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { gunzipSync, gzipSync } from 'node:zlib';
 import { anvilArgs, anvilBin } from './local-test-chain.mjs';
-import {
-  CHAIN_KEEP_BUDGET_MS,
-  chainKept,
-  keepBudget,
-  keepChain,
-  keepChainEvery,
-  leanState,
-  putChainBack,
-  runFromNow,
-  watchChain,
-} from './local-test-chain-kept.mjs';
+import { chainKeptAt, keepChain, keepChainEvery, putChainBack, runFromNow, watchChain } from './local-test-chain-kept.mjs';
 
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-kept-'));
@@ -46,6 +35,8 @@ test('a chain that starts anew goes on with what every wallet held', async (t) =
   const next = chain();
   assert.deepEqual(await putChainBack({ ask: next.ask, file, say: quiet }), { block: 41, savedAt: 7 });
   assert.deepEqual(next.held, { block: 41, wallets: { ann: '6.00' } });
+  assert.equal(chainKeptAt(file), 7, 'what the warning about an old copy reads');
+  assert.equal(chainKeptAt(`${file}.none`), null);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 
@@ -124,73 +115,6 @@ test('a slow copy puts the next one off by ten minutes at most, a quick one by t
   }
 });
 
-// Catches: 87 minutes of payments lost, because every copy took longer than the minute it was given and none was ever made (#23600).
-test('a chain whose copy takes longer than its time gets more of it, and is not taken for frozen meanwhile', async (t) => {
-  const file = folder(t);
-  const took = 90_000;
-  let clock = 0;
-  let round;
-  const waits = [];
-  const warned = [];
-  const it = chain({ block: 41, wallets: { ann: '6.00' } });
-  const ask = async (method, params, within = CHAIN_KEEP_BUDGET_MS) => {
-    if (method === 'anvil_dumpState') {
-      clock += Math.min(took, within);
-      if (took > within) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
-    }
-    return it.ask(method, params);
-  };
-  const later = (work, ms) => {
-    waits.push(ms);
-    round = work;
-  };
-  const stop = keepChainEvery({ ask, file, seeded: () => true, now: () => clock, later, warn: (line) => warned.push(line) });
-  t.after(stop);
-  for (let turn = 0; turn < 3 && !fs.existsSync(file); turn++) {
-    const had = waits.length;
-    clock += waits.at(-1);
-    round();
-    while (waits.length === had) await new Promise(setImmediate);
-  }
-  assert.equal(warned.length, 1);
-  assert.ok(clock < 15 * 60_000, `the first copy came after ${clock / 1000} s`);
-  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).block, 41);
-});
-
-test('the time for a copy follows the size of the last one, and the silence that counts as frozen follows it', (t) => {
-  const file = folder(t);
-  const budget = keepBudget(file);
-  assert.deepEqual([budget.ms(), budget.silentMs()], [60_000, 120_000]);
-  const write = (size) => fs.writeFileSync(file, JSON.stringify({ savedAt: 7, block: 41, size, lean: true, state: '0x1f' }));
-  write(205_000_000);
-  assert.deepEqual(chainKept(file), { savedAt: 7, size: 205_000_000 });
-  assert.deepEqual([budget.ms(), budget.silentMs()], [205_000, 410_000]);
-  budget.missed();
-  budget.missed();
-  assert.equal(budget.ms(), 240_000, 'a chain that never gets done is not silent for ever');
-  write(1_000);
-  budget.made();
-  assert.equal(budget.ms(), 60_000);
-});
-
-// Catches: a wallet, a receipt or a contract changed or cut off by what is left out of the copy.
-test('a copy leaves out the code beside each transaction, and nothing else', async () => {
-  const held = (code) => ({
-    accounts: { '0xc0': { code: '0x6001' } },
-    transactions: Array.from({ length: 40 }, (_, i) => ({ trace: { data: `0x${'ab'.repeat(i)}`, bytecode: code(i), output: '0x' } })),
-    said: '\\"bytecode\\":\\"0x12',
-  });
-  const pack = (it) => `0x${gzipSync(JSON.stringify(it)).toString('hex')}`;
-  // Longer than one piece of the stream, so a code and the words before it are cut in two somewhere.
-  const full = pack(held((i) => (i % 3 ? `0x${'60'.repeat(9_000 + i)}` : null)));
-  const lean = JSON.parse(gunzipSync(Buffer.from((await leanState(full)).slice(2), 'hex')));
-  assert.deepEqual(
-    lean,
-    held(() => null),
-  );
-  for (const other of ['0x00', full.slice(0, -40)]) assert.equal(await leanState(other), other, 'what can’t be read stays as it was');
-});
-
 // Catches: a chain ended while it only writes itself out, or because the machine slept.
 test('a chain counts as frozen after two minutes without an answer, and not before', async () => {
   let clock = 0;
@@ -252,7 +176,7 @@ test('a real chain that stands still is noticed, and can be ended', { skip: !anv
   assert.ok(up, 'anvil did not answer');
   const gone = new Promise((done) => child.once('exit', (_, signal) => done(signal)));
   child.kill('SIGSTOP');
-  const stop = watchChain({ ask, silentMs: () => 2_000, everyMs: 50, frozen: () => child.kill('SIGKILL') });
+  const stop = watchChain({ ask, silentMs: 2_000, everyMs: 50, frozen: () => child.kill('SIGKILL') });
   t.after(stop);
   assert.equal(await gone, 'SIGKILL');
 });

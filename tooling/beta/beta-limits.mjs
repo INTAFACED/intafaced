@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { ACTIVATION_FEE, grantCost, TESTNET_GRANT, units } from './beta-testnet.mjs';
 import { backupLimit } from './beta-backup.mjs';
-import { chainKept } from '../scripts/local-test-chain-kept.mjs';
+import { chainKeptAt } from '../scripts/local-test-chain-kept.mjs';
 
 export const FUNDER_WARN_TESTERS = 5;
 /** External: Hyperliquid's request weight limit per minute for one IP (docs: rate limits). */
@@ -174,12 +174,12 @@ function seatsLimit({ seen, limit }) {
 
 const CHAIN_COPY_STALE_MS = 15 * MINUTE_MS;
 /** A crash takes back every payment since the newest copy. The line names its time and not its age: it is said once, not again at every round. */
-export function chainCopyLimit({ kept, startedAt, now = Date.now() }) {
+export function chainCopyLimit({ keptAt, startedAt, now = Date.now() }) {
   const name = 'chain-copy';
   if (startedAt == null) return { name, state: 'unread', line: 'chain copy: unread: the stack has no TEST chain' };
-  const old = now - (kept?.savedAt ?? startedAt) > CHAIN_COPY_STALE_MS;
-  const since = kept
-    ? `the newest is from ${new Date(kept.savedAt).toISOString()}`
+  const old = now - (keptAt ?? startedAt) > CHAIN_COPY_STALE_MS;
+  const since = keptAt
+    ? `the newest is from ${new Date(keptAt).toISOString()}`
     : `none since the chain started at ${new Date(startedAt).toISOString()}`;
   if (old) return { name, state: 'warn', line: `chain copy: ${since}; a crash now loses every payment after that (why: logs/chain.log)` };
   return { name, state: 'ok', line: `chain copy: ${since}` };
@@ -304,7 +304,7 @@ export async function readLimits(
     ...(paths.chainKept
       ? [
           chainCopyLimit({
-            kept: chainKept(paths.chainKept),
+            keptAt: chainKeptAt(paths.chainKept),
             startedAt: fs.statSync(paths.chainRecord, { throwIfNoEntry: false })?.mtimeMs ?? null,
             now,
           }),

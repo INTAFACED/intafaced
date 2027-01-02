@@ -78,6 +78,7 @@ import {
   TEST_CHAIN_ID,
 } from './local-test-chain.mjs';
 import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack, runFromNow } from './local-test-chain-kept.mjs';
+import { gapLine, missingOnChain } from './local-test-chain-missing.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -2547,6 +2548,7 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
   const fromBefore = async () => {
     if (!wentOn) return [];
     await afterPostgres;
+    await sayMissing(secrets, wentOn);
     return (await indexerIsOnThisChain(secrets)) ? [] : forgetOldChain(secrets);
   };
   const hash = chainSeedHash();
@@ -2606,7 +2608,7 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
   return [...forgotten, ...(await fromBefore())];
 }
 
-const askChainLong = (method, params, timeoutMs = CHAIN_KEEP_BUDGET_MS) => rpcCall(method, params, timeoutMs);
+const askChainLong = (method, params) => rpcCall(method, params, CHAIN_KEEP_BUDGET_MS);
 const writeChainRecord = (record) =>
   fs.writeFileSync(chainRecordPath(STATE), `${JSON.stringify({ ...record, rpcUrl: GATE_URL }, null, 2)}\n`);
 
@@ -2629,9 +2631,39 @@ async function goOnWithKeptChain() {
   // Without its contracts it isn't recorded, and is seeded like one that has them no more.
   if (await chainHasCode(record.factory)) writeChainRecord(record);
   say(`  chain: goes on at block ${kept.block}, with what every wallet held at ${new Date(kept.savedAt).toISOString()}`);
-  say(`  chain: payments between ${new Date(kept.savedAt).toISOString()} and ${new Date().toISOString()} may be missing on it`);
+  say(gapLine(kept));
   await payForgotten();
   return kept;
+}
+
+/** Before the rooms start: savings counts itself anew once it sees another chain, and then nobody could say any more what was lost. */
+async function sayMissing(secrets, { block }) {
+  const dbMods = await loadDbModules();
+  if (!dbMods) return say('  chain: what the rooms count as final could not be compared with it (no database client)');
+  const open = new Map();
+  const at = (database) => {
+    if (!open.has(database))
+      open.set(
+        database,
+        dbMods.postgres(`postgres://${DB_ADMIN}:${secrets.pgAdmin}@${HOST}:${PORTS.postgres}/${database}`, {
+          max: 1,
+          onnotice: () => undefined,
+          connection: { default_transaction_read_only: true, statement_timeout: 15_000 },
+        }),
+      );
+    return open.get(database);
+  };
+  const read = async ({ sql, table, database }, values) => {
+    if (database && (await at(DB_NAME)`SELECT 1 FROM pg_database WHERE datname = ${database}`).length === 0) return null;
+    const db = at(database ?? DB_NAME);
+    const [{ there }] = await db`SELECT to_regclass(${table}) IS NOT NULL AS there`;
+    return there ? db.unsafe(sql, values) : null;
+  };
+  try {
+    for (const line of await missingOnChain({ block, read, ask: rpcCall })) say(line);
+  } finally {
+    await Promise.all([...open.values()].map((sql) => sql.end({ timeout: 2 }).catch(() => {})));
+  }
 }
 
 /** What the partner had paid after the chain was kept last is paid again, each payment under its own name. The beta's own round asks for it too. */
@@ -3167,6 +3199,7 @@ export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.e
       ? { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }
       : {}),
     ...(startsPractice(kind) && env.PRACTICE_VENUE_LENDS === 'on' ? { PRACTICE_VENUE_LENDS: 'on' } : {}),
+    ...(kind === 'practice-test' && env.TEST_VENUE_LIKE_REAL === 'on' ? { TEST_VENUE_LIKE_REAL: 'on' } : {}),
     TEST_VENUE_STRICT: strictOn ? 'on' : 'off',
     LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
     LOCAL_STACK_HL_TRADER: hl.trader ?? '',
