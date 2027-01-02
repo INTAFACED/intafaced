@@ -1,5 +1,19 @@
-const seen = [];
-page.on('response', async (r) => { if (/lab|quant/i.test(r.url())) seen.push(`${r.status()} ${r.url().replace(kit.PUBLIC, '').slice(0, 130)} ${(await r.text().catch(() => '')).slice(0, 900)}`); });
-await page.goto(`${kit.PUBLIC}/my/ai/${globalThis.ends[0]}`);
-await kit.settlePage(page); await kit.wait(6000);
-for (const s of seen) print(s);
+for (const size of ['laptop', 'phone']) {
+  const o = await open(size), p = o.page;
+  for (const [i, id] of globalThis.ends.entries()) {
+    await p.goto(`${kit.PUBLIC}/my/ai/${id}`);
+    await kit.settlePage(p);
+    const end = p.locator('.ai-allows > div').filter({ hasText: 'End time' });
+    for (let k = 0; k < 120 && !(await kit.vis(end)); k++) {
+      for (const name of [/^Test the first/, /^Remove final check and test/, /^Test without a final check/, /^Start it here/]) {
+        const b = p.getByRole('button', { name }).filter({ visible: true }).first();
+        if ((await kit.vis(b)) && (await b.isEnabled())) { await b.click({ timeout: 2000 }).catch(() => {}); await kit.wait(1000); }
+      }
+      await kit.wait(1000);
+    }
+    await end.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await kit.wait(1000);
+    const cut = await end.evaluate((e) => [e, ...e.children].some((c) => c.scrollWidth > c.clientWidth + 1));
+    print(size, await kit.squash(end), '| cut off:', cut, await o.snap(i ? 'end-with-seconds' : 'end-whole-minute'));
+  }
+}
