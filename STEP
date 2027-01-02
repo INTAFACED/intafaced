@@ -1,0 +1,2 @@
+const os=await import('node:os'); const cp=await import('node:child_process');
+print(process.cwd(), os.cpus().length, os.cpus()[0].model, os.loadavg().join(' '), cp.execSync('uname -a; git log -1 --format=%h; ls | head -30; ls ~/.cache/ms-playwright 2>/dev/null').toString());
