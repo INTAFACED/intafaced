@@ -1,13 +1,10 @@
-const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,700)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,700)}`); } };
+const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,1100)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,700)}`); } };
 t = await open('laptop');
 const done = async () => { const d = t.page.getByRole('button', { name: /^Done/ }); if (await d.count()) await d.first().click(); };
 let sent = []; let t0 = 0; const seen = (r) => { if (r.method() === 'POST' && /venue\/(prepare|submit)/.test(r.url())) sent.push(`+${Date.now()-t0}ms ${r.url().split('/').pop()}`); };
 t.page.removeAllListeners('request'); t.page.on('request', seen);
+const slow = async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue(); };
+const lines = () => t.page.evaluate(() => document.body.innerText.split('\n').filter((l) => /cancel|not sent|sending|Nothing|Placed|unconfirmed/i.test(l) && !/^Cancel (all|BTC)$/.test(l)).slice(0, 12));
 const rest = async () => { await done(); if (!(await t.book()).includes('39000')) await t.long('BTC', 300, { limit: 39000, stop: false }); await done(); await t.page.getByRole('tab', { name: /Open orders/ }).first().click(); };
-const confirm = async () => { await t.page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await t.page.getByRole('button', { name: 'Confirm cancel order' }).click(); t0 = Date.now(); sent = []; };
-const after = async () => { await t.page.waitForTimeout(5000); return { sent, book: await t.book(), open: await t.page.evaluate(() => [...document.querySelectorAll('[role=dialog], aside')].map((d) => d.innerText.split('\n')[0]).filter(Boolean).slice(0, 4)) }; };
-await s('buy', async () => { await done(); await t.long('BTC', 1000); return 'ok'; });
-await s('B positions-tab-at-once', async () => { await rest(); await confirm(); await t.page.getByRole('tab', { name: /Positions/ }).first().click(); return after(); });
-await s('C escape-at-once', async () => { await rest(); await confirm(); await t.page.keyboard.press('Escape'); return after(); });
-await s('D open-close-review-at-once', async () => { await rest(); await confirm(); await t.page.getByRole('tab', { name: /Positions/ }).first().click(); await t.page.getByRole('button', { name: /^Close/ }).filter({ hasText: /^Close$/ }).first().click(); const r = await after(); await t.snap('l-13-close-after-confirm'); await t.page.keyboard.press('Escape'); return r; });
+await s('E slow-line, escape after half a second', async () => { await rest(); await t.page.route('**/venue/prepare*', slow); await t.page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await t.page.getByRole('button', { name: 'Confirm cancel order' }).click(); t0 = Date.now(); sent = []; await t.page.waitForTimeout(500); await t.snap('l-14-sending'); const during = await lines(); await t.page.keyboard.press('Escape'); await t.page.waitForTimeout(1000); const afterEsc = await lines(); await t.snap('l-15-escaped'); await t.page.waitForTimeout(6000); await t.snap('l-16-later'); const later = await lines(); await t.page.unroute('**/venue/prepare*', slow); return { sent, during, afterEsc, later, book: await t.book() }; });
 return log;
