@@ -1,9 +1,3 @@
-await page.bringToFront();
-await page.getByText('2 gaps in this list').click({timeout:8000}).catch(e=>print('no gaps button'));
-await page.waitForTimeout(1500);
-const x = (await page.locator('body').innerText()).replace(/\n/g,' · ');
-print(x.slice(-600));
-await kit.clock('2027-01-02T03:06:00Z'); await page.waitForTimeout(45000);
-const y = (await page.locator('body').innerText()).replace(/\n/g,' · ');
-print((y.match(/.{0,120}(pending|Funding).{0,120}/gi)||[]).slice(0,4).join(' || '));
-await t.snap('funding-came');
+for (const n of ['signIn','comeIn','another','allowTrading','openTester','mailedCode']) print(n, String(kit[n]).split('\n')[0].slice(0,150));
+for (const n of ['long','close','user']) print('t.'+n, typeof t[n]==='function'? String(t[n]).split('\n')[0].slice(0,150) : Object.keys(t[n]||{}).join(' '));
+print('open', String(open).split('\n')[0].slice(0,150));
