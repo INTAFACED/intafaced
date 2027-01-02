@@ -1,7 +1,4 @@
 const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
-await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'To an address' }).first().click(); await page.waitForTimeout(1500);
-const to = page.getByRole('textbox', { name: 'To' }); await to.click(); await page.evaluate(x => navigator.clipboard.writeText(x), 'GB82 WEST 1234 5698 7654 32'); await page.keyboard.press('Control+V'); await page.waitForTimeout(6000); await t.draws(20); await t.snap('l-addr-iban'); const a = await txt(); out.a = a.slice(0,600); out.f=(await kit.pressable(page)).toString().match(/textbox "[^"]*"/g);
+await page.getByRole('textbox', { name: 'To' }).click(); await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.draws(20); await t.snap('l-addr-iban-enter'); const a = await txt(); out.a = a.slice(0,500); out.f=(await kit.pressable(page)).toString().match(/textbox "[^"]*"/g);
 return JSON.stringify(out);
