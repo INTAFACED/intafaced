@@ -1,6 +1,6 @@
 const out={};
-const p=globalThis.p;
-await p.page.getByRole('tab',{name:'Pay'}).or(p.page.getByRole('button',{name:'Pay',exact:true})).first().click(); await p.draws(8); await p.snap('p-pay-stopped');
-out.s=(await p.page.locator('body').innerText()).slice(-700);
-out.btns=(await p.page.getByRole('button').allInnerTexts()).filter(x=>/again|go|review|send/i.test(x));
+globalThis.old = await kit.another('laptop','older3',{older:true});
+const o=globalThis.old;
+await o.go('/money'); await o.draws(8); await o.snap('l-older-money');
+out.a=(await o.page.locator('body').innerText()).slice(0,1500);
 return out;
