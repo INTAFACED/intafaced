@@ -1178,6 +1178,10 @@ export const REFUSED = {
     'Pay can’t take the signature of a smart account. Nothing was sent. Open your INTAFACED wallet to pay.',
     'Pay no acepta la firma de una cuenta inteligente. No se envió nada. Para pagar, abrí tu billetera de INTAFACED.',
   ],
+  'personal_pay.other_account': [
+    'Another account here pays from this wallet. Nothing was sent. Open your INTAFACED wallet to pay.',
+    'Otra cuenta de acá paga con esta billetera. No se envió nada. Para pagar, abrí tu billetera de INTAFACED.',
+  ],
   'personal_pay.addresses_off': [
     'Only people can be paid here. Nothing was sent.',
     'Acá solo se le puede pagar a personas. No se envió nada.',

@@ -195,7 +195,7 @@ const wrongAmount = (why: string) => new Refusal('personal_pay.amount_wrong', wh
 const tooLate = () => new Refusal('personal_pay.over', 'It is too late for this one. Nothing was sent.');
 /** What stands against it at the owner of a card is theirs alone. Whoever holds the card hears only that it can't pay. */
 const cardCant = () => new Refusal('personal_pay.card_cant', 'This card can’t pay this right now. Nothing was sent. Ask its owner.');
-const OWNERS = ['not_enough', 'frozen', 'freeze_unknown', 'wallet_off', 'over_day', 'not_your_wallet'].map(
+const OWNERS = ['not_enough', 'frozen', 'freeze_unknown', 'wallet_off', 'over_day', 'not_your_wallet', 'other_account'].map(
   (code) => `personal_pay.${code}`,
 );
 const forHolder = (s: SpendRow, err: unknown): unknown =>

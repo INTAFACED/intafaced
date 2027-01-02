@@ -174,7 +174,11 @@ const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so t
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 const OTHER_WALLET = no('next.other_wallet', 'Another wallet is open now. Nothing was sent. Review it again.');
 /** The wallet isn't connected to their account any more, or is again under another connection. What it signed before counts for nothing. */
-const UNSTANDS = new Set(['not_your_wallet', 'held_back', 'wallet_is_contract', 'over'].map((one) => `personal_pay.${one}`));
+const UNSTANDS = new Set(
+  ['not_your_wallet', 'other_account', 'held_back', 'wallet_is_contract', 'over'].map((one) => `personal_pay.${one}`),
+);
+const GONE_SINCE = 'Not paid: the wallet was disconnected before it went out. Nothing was sent. Make a new payment.';
+const FROZEN_SINCE = 'Not paid: your account was frozen. Nothing was sent. Open it again to pay it now.';
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 
 export function idOf(user: string, ...terms: readonly unknown[]): string {
@@ -288,7 +292,7 @@ export function createPay(deps: PayDeps): Pay {
     if (still.length < all.length) deps.waits.set(still);
   }
   /** What became of it, by the id it was made with. This only reads. */
-  const readOne = async (kind: Kind, at: string, signal?: AbortSignal): Promise<ApiResult<PayItem | null>> => {
+  const readAny = async (kind: Kind, at: string, signal?: AbortSignal): Promise<ApiResult<PayItem | null>> => {
     const path = `/v1/${kind}/${at}`;
     const now =
       kind === 'links'
@@ -296,9 +300,9 @@ export function createPay(deps: PayDeps): Pay {
         : kind === 'repeats'
           ? mapped(await call(repeatSchema, 'GET', path, undefined, signal), itemOf.repeats)
           : mapped(await call(paymentSchema, 'GET', path, undefined, signal), itemOf.payments);
-    if (now.ok) return { ok: true, data: signedIn(now.data) ? now.data : null };
-    return now.code === GONE ? { ok: true, data: null } : now;
+    return !now.ok && now.code === GONE ? { ok: true, data: null } : now;
   };
+  const readOne = async (...one: Parameters<typeof readAny>) => mapped(await readAny(...one), (x) => (signedIn(x) ? x : null));
   /** What became of the call that carried this id. The service says it itself, for payments, repeats and links alike. */
   const outcomeOf = (id: string, signal?: AbortSignal): Promise<ApiResult<Outcome>> =>
     call(outcomeSchema, 'GET', `/v1/outcomes/${id}`, undefined, signal);
@@ -1097,7 +1101,7 @@ export function createPay(deps: PayDeps): Pay {
     if (userId.read() !== s.user) return refuse(OTHER);
     // Confirmed before, and nobody has said yet what became of it: that one goes on, and nothing is signed a second time.
     const open = waitingFor(r.id);
-    if (open && !(s.heldAt !== null && open.sentAt < s.heldAt)) return resend(s.user, open);
+    if (open && !(s.heldAt !== null && open.sentAt < s.heldAt)) return dropsOld(s, await resend(s.user, open));
     if (deps.address.read() !== s.address) return refuse(OTHER_WALLET);
     if (Date.now() >= r.until) return refuse(no('next.review_old', 'Review expired. Nothing was sent. Review it again.'));
     if (r.must.some((m) => !agreed.includes(m.id))) return refuse(no('next.not_agreed', 'Accept the change first. Nothing was sent.'));
@@ -1156,9 +1160,12 @@ export function createPay(deps: PayDeps): Pay {
       ...(s.heldAt === null ? {} : { payNow: true as const }),
       made: s.made && { ...s.made, words: wordsOf(s.toSign) },
     });
+    return dropsOld(s, outcome);
+  }
+  const dropsOld = (s: Sealed, outcome: PayOutcome): PayOutcome => {
     if (outcome.result === 'refused' && UNSTANDS.has(outcome.code)) s.signed = null;
     return outcome;
-  }
+  };
   const refuse = (x: Refused): PayOutcome => ({ result: 'refused', code: x.refused, words: x.words });
   const wordsOf = (all: readonly ToSign[]): string => keccak256Text(JSON.stringify(all));
   const waitingFor = (id: string): Waiting | undefined => valueOf(deps.waits.read())?.find((w) => w.id === id);
@@ -1213,8 +1220,18 @@ export function createPay(deps: PayDeps): Pay {
     return nobodyKnows(w);
   }
   const found = async (user: string, w: Waiting): Promise<PayOutcome> => {
-    const its = await readOne(w.kind, w.at);
-    return userId.read() === user ? arrived(user, w, its.ok ? its.data : null) : refuse(OTHER);
+    const its = await readAny(w.kind, w.at);
+    if (userId.read() !== user) return refuse(OTHER);
+    const item = its.ok ? its.data : null,
+      isIn: boolean = signedIn(item);
+    // It had the signature and threw it away since: nothing of it goes.
+    if (item?.heldBack && !isIn) {
+      drop(w.id);
+      note(user, item);
+      again();
+      return refuse(no('personal_pay.held_back', item.heldFor ? GONE_SINCE : FROZEN_SINCE));
+    }
+    return arrived(user, w, isIn ? item : null);
   };
   /** The same request as the first time. It goes out only once the service has said that it hasn't got the first one. */
   async function resend(user: string, w: Waiting): Promise<PayOutcome> {
