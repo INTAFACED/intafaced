@@ -1,9 +1,10 @@
 const s = await kit.another('laptop', 'shop');
-await s.page.goto(new URL('/my/get-paid', page.url()).href); await s.page.waitForTimeout(6000);
+await s.page.goto(new URL('/my/get-paid', page.url()).href); await s.page.waitForTimeout(5000);
 await s.page.getByRole('button', { name: /^Take a payment/ }).click(); await s.page.waitForTimeout(4000);
-const nn = s.page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.first().click(); await s.page.waitForTimeout(800);
-await s.page.getByLabel('Amount in dollars').fill('8'); await s.page.getByRole('button', { name: 'Show code' }).click(); await s.page.waitForTimeout(6000);
-await s.snap('c06-code');
-const tx = await s.page.locator('body').innerText(); print(tx.replace(/\n+/g,' | ').slice(0,900));
-const links = await s.page.locator('a[href*="/pay/"]').evaluateAll(e=>e.map(x=>x.href)); print('links', links.length);
-const codes = await s.page.evaluate(() => [...document.querySelectorAll('[data-url],[data-link],[aria-label*="/pay/"],[title*="/pay/"],[data-value*="/pay/"]')].map(e => (e.getAttribute('data-url')||e.getAttribute('data-link')||e.getAttribute('aria-label')||e.getAttribute('title')||'').slice(0,30))); print(JSON.stringify(codes.length), JSON.stringify((await s.page.getByRole('button').allInnerTexts()).filter(Boolean)));
+if (await s.page.getByLabel('Amount in dollars').count()) { await s.page.getByLabel('Amount in dollars').fill('8'); await s.page.getByRole('button', { name: 'Show code' }).click(); await s.page.waitForTimeout(6000); }
+await s.page.evaluate(() => { window.__c = ''; navigator.clipboard.writeText = async (t) => { window.__c = t; }; });
+await s.page.getByRole('button', { name: 'Copy link' }).click(); await s.page.waitForTimeout(800);
+const link = await s.page.evaluate(() => window.__c); print('copied', link.replace(/0x[0-9a-fA-F]+/g, '0x…'));
+await page.goto(link); await page.waitForTimeout(8000);
+await t.snap('c07-buyer');
+print((await page.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{6,}/g,'0x…').replace(/\n+/g,' | ').slice(0,1200), JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' '))));
