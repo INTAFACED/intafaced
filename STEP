@@ -1,13 +1,5 @@
-const q = mm.t.page; const d = q.getByRole('dialog');
-await d.getByLabel(/Full legal name/).fill('Walk Person');
-await d.getByLabel(/Birth date/).fill('01011990');
-for (const label of ['Country of residence', 'Nationality']) {
-  const s = d.getByLabel(label);
-  if (await s.evaluate(e=>e.tagName==='SELECT').catch(()=>false)) await s.selectOption({ label: 'Portugal' });
-  else { await s.fill('Portugal'); await q.keyboard.press('Enter'); }
-}
-await d.getByRole('radio', { name: 'No' }).check();
-await d.getByLabel(/Choose a password/).fill('walk-person-' + Date.now());
-await d.getByRole('button', { name: 'Create account', exact: true }).click(); await q.waitForTimeout(12000);
-await mm.t.snap('m9-created');
-return [(await q.locator('button:visible').allInnerTexts()).slice(0,20), (await q.locator('body').innerText()).slice(0,700)];
+const q = mm.t.page;
+await q.getByRole('button', { name: 'Your account', exact: true }).first().click(); await q.waitForTimeout(3000);
+await q.getByRole('button', { name: /^Your wallet/ }).first().click(); await q.waitForTimeout(5000);
+await mm.t.snap('m10-wallet');
+return [(await q.locator('button:visible').allInnerTexts()).slice(-18), (await q.locator('body').innerText()).slice(-900)];
