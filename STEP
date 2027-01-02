@@ -1,11 +1,11 @@
+await page.getByRole('button', { name: 'Mark as resolved', exact: true }).click(); await page.waitForTimeout(4000); await t.snap('a18-resolved');
+const b = await page.locator('body').innerText();
+const before = b.slice(b.lastIndexOf('Your letter'));
+await page.getByRole('button', { name: 'Yes', exact: true }).last().click(); await page.waitForTimeout(4000); await t.snap('a19-rated');
+const c = await page.locator('body').innerText();
 await page.reload(); await page.waitForTimeout(9000);
 const btn = page.getByRole('button', { name: /^Write to us/ });
 if (!(await btn.count())) { await page.getByRole('button', { name: /^(Your account|Account)$/ }).first().click(); await page.waitForTimeout(3000); }
-await btn.first().click(); await page.waitForTimeout(2500);
-await t.snap('a16-form');
-const radio = page.getByRole('radio', { name: 'Something else', exact: true }).last();
-await radio.click({ timeout: 6000 });
-await page.locator('textarea:visible').first().fill('A short question about my last receipt. Nothing is broken.');
-await page.getByRole('button', { name: 'Send it', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('a17-sent');
-const b = await page.locator('body').innerText();
-return [(await page.locator('button:visible').allInnerTexts()).slice(-8), b.slice(-700)];
+await btn.first().click(); await page.waitForTimeout(3000); await t.snap('a20-after-reload');
+const d = await page.locator('body').innerText();
+return [before, c.slice(c.lastIndexOf('Your letter')), d.slice(-500), await page.getByRole('button', { name: 'Yes', exact: true }).count()];
