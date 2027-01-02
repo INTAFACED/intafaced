@@ -147,7 +147,7 @@ it('shows the code, then the rupiah that came, and never a dollar or a coin', as
     const { host, close } = await draw(id, till([sale]));
     for (const each of [...words, 'Simulated money. Not a real payment.', 'Two coffees']) expect(host.textContent).toContain(each);
     expect(host.textContent).not.toMatch(/\$|USD|dollar|crypto/i);
-    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(sale === open);
+    expect(!!host.querySelector('svg[aria-label="Scan in Pay"]')).toBe(sale !== paid);
     await close();
   }
 });
