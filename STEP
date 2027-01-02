@@ -1,6 +1,11 @@
-const p = await home('phone'); await p.page.keyboard.press('Escape');
-const lang = page.getByRole('button',{name:/^(Language|Bahasa|Idioma)/}).first();
-print(await lang.innerText());
-await lang.click(); await page.waitForTimeout(2000);
-print(await lang.innerText().catch(()=>'gone'));
-print((await page.locator('button:visible, [role=option]:visible, [role=menuitem]:visible, [role=radio]:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Español|English|Indonesia|Idioma|Bahasa/.test(x)));
+await page.waitForTimeout(500);
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Language/}).click(); await page.waitForTimeout(3000);
+await t.snap('01-es-account');
+const rows = async (pg) => (await pg.locator('button:visible, a:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/(Abrir|Abierta|Copiar|Copia)\s*$/.test(x));
+globalThis.rows = rows;
+print('LAPTOP', await rows(page));
+const p = await home('phone'); await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(2000);
+await p.page.getByRole('button',{name:/Tu cuenta|Your account/}).first().click(); await p.page.waitForTimeout(3500); await p.snap('02-es-phone-account');
+print('PHONE', await rows(p.page));
+print((await p.page.locator('body').innerText()).split('\n').filter(l=>/^(Abrir|Abierta|Copiar|Copia)$/.test(l)));
