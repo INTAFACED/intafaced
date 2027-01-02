@@ -1,5 +1,9 @@
 const tp = await open('phone'); const ph = tp.page;
-await ph.getByRole('button', { name: /^Move stop loss/ }).last().click(); await ph.waitForTimeout(1500);
-await tp.snap('p2-move-stop');
+const errors = []; ph.on('pageerror', e => errors.push(e.message));
+const b = async () => await ph.getByText(/went wrong|Not an exact amount/i).count();
+const f0 = ph.getByRole('textbox', { name: /Sell if the mark price/ });
+for (const v of ['h','12,5168.3','52']) { await f0.fill(v); await ph.waitForTimeout(300); print('fixed v=' + v, { broke: await b(), errors: errors.slice(-2) }); }
+await ph.getByRole('button', { name: 'Trailing' }).click(); await ph.waitForTimeout(800);
+await tp.snap('p3-trailing');
 print(String(await kit.pressable(ph)).slice(-900));
-print(await ph.locator('input').evaluateAll(x => x.filter(i=>i.offsetParent).map(i => [i.type, i.getAttribute('aria-label')||i.closest('label')?.textContent, i.value])));
+print(await ph.locator('input,select').evaluateAll(x => x.filter(i=>i.offsetParent).map(i => [i.type, i.getAttribute('aria-label')||i.closest('label')?.textContent, i.value])));
