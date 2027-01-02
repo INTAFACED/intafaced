@@ -1,9 +1,8 @@
-print(await o.back(200).catch(e=>'back ERR '+e.message.slice(0,300)));
-await o.page.goto('https://app.local-test.invalid/my/limits'); await o.page.waitForTimeout(4000);
-await o.page.getByRole('button',{name:'$100', exact:true}).click(); await o.page.waitForTimeout(800); await o.page.getByRole('button',{name:'$100 a day'}).click(); await o.page.waitForTimeout(3000);
-let all = await o.page.locator('body').innerText(); print(all.slice(all.indexOf('In one day'), all.indexOf('$250')-0));
+await o.page.goto('https://app.local-test.invalid/money'); await o.page.waitForTimeout(4000);
+print(await o.out(200).catch(e=>'out ERR '+e.message.slice(0,300)));
+await o.page.waitForTimeout(8000);
 await o.page.goto('https://app.local-test.invalid/my/pay'); await o.page.waitForTimeout(4000);
 await o.page.getByRole('button',{name:/^Pay an invoice/}).click(); await o.page.waitForTimeout(2000);
-globalThis.BILL = (total, ref) => `From: Test Apartment\nAccount: 0000000001\nBank: 000000000\nCountry: US\nTotal: USD ${total}\nDue: 2027-01-20\nReference: ${ref}`;
-await o.page.getByRole('textbox',{name:'Original invoice'}).fill(BILL('160.00','WATER-9')); await o.page.waitForTimeout(5000);
-await o.snap('f-bill-160'); all = await o.page.locator('body').innerText(); print(all.slice(0, all.indexOf('Payment options'))); print(JSON.stringify(await kit.pressable(o.page)).slice(0,1300));
+await o.page.getByRole('textbox',{name:'Original invoice'}).fill(BILL('160.00','WATER-9')); await o.page.waitForTimeout(3000);
+await o.page.getByRole('button',{name:'Check account with bank'}).click(); await o.page.waitForTimeout(6000);
+await o.snap('f-bill-160b'); let all = await o.page.locator('body').innerText(); print(all.slice(all.indexOf('Pay an invoice'), all.indexOf('Payment options'))); print(JSON.stringify(await kit.pressable(o.page)).slice(700,1300));
