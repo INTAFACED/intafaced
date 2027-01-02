@@ -10,13 +10,14 @@ import { useLive } from '../../../base/use-live.ts';
 import type { DeskRoom, Invitation, Payouts, PayoutsPart, RoomDesk, RoomPayout, RoomSummary } from '../../../plug/rooms/payouts.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { FROZEN } from '../../pay/words.ts';
+import { WhichNumber } from '../../columns/which-number.tsx';
 import { brief, Letter, ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import { Copy } from '../get-paid/kit.tsx';
 import { sendsNow } from '../pay/parts.tsx';
 import { limitNo, RaiseLimit } from '../pay/pay-from.tsx';
 import { Top } from '../pay/shop-top.tsx';
 import type { HoldOf } from '../pay/shop-pay.tsx';
-import { changedList, listOf, withHeading } from './list.ts';
+import { canBeTwo, changedList, listOf, oneForm, withHeading } from './list.ts';
 import { exact, heldSays, isMoving, nowSays, peopleSays, short, stateSays, TELLS, twoSays } from './words.ts';
 import '../pay/pay.css';
 import './payouts.css';
@@ -32,6 +33,15 @@ async function sure<T>(work: Promise<Payouts<T>>): Promise<T> {
   const one = await work;
   if ('refused' in one) throw new Error(one.words);
   return one.is;
+}
+/** Its people, each with whether the service has read the amount. */
+const linesOf = (of: RoomPayout) =>
+  of.lines.map((one) => ({ ...one, isRead: of.problems.some((p) => p.line === one.line && p.isTooFine === true) }));
+/** Reads the amounts of a list that was just taken in, where the list itself shows how it writes them. What it leaves open is asked on the payout's page. */
+async function inOneForm(engine: PayoutsPart, of: RoomPayout): Promise<RoomPayout> {
+  const { lines } = oneForm(linesOf(of));
+  if (of.state !== 'draft' || lines.every((one, i) => one.isRead || one.amount === of.lines[i]!.amount)) return of;
+  return sure(engine.change(of, changedList(listOf(lines))));
 }
 const NAME = /^\s*@?[a-z0-9_]{3,32}\s*$/i;
 const Bad = ({ one }: { one: One }): JSX.Element | null =>
@@ -274,7 +284,7 @@ export function New({ engine, to }: { engine: PayoutsPart; to(at: string): void 
   const go = (e: FormEvent): void => {
     e.preventDefault();
     if (off) return;
-    void one.run('make', async () => to((await sure(engine.make(id, title.trim(), withHeading(list)))).id));
+    void one.run('make', async () => to((await inOneForm(engine, await sure(engine.make(id, title.trim(), withHeading(list))))).id));
   };
   return (
     <form className="py-bill po-form" onSubmit={go}>
@@ -289,7 +299,8 @@ export function New({ engine, to }: { engine: PayoutsPart; to(at: string): void 
     </form>
   );
 }
-function People({ of }: { of: RoomPayout }): JSX.Element {
+/** `asks`: the amounts that can be read two ways are asked over the list, all at once. */
+function People({ of, asks }: { of: RoomPayout; asks: boolean }): JSX.Element {
   const whole = of.problems.filter((one) => one.line === null);
   return (
     <>
@@ -299,27 +310,32 @@ function People({ of }: { of: RoomPayout }): JSX.Element {
         </p>
       ))}
       <ol className="po-people" aria-label="People on this list">
-        {of.lines.map((one) => (
-          <li key={one.line}>
-            <span>
-              <b>{one.name ?? short(one.address)}</b>
-              <small title={one.address}>
-                {one.name ? short(one.address) : one.newAddress && of.role === 'owner' ? 'New address' : ''}
-              </small>
-            </span>
-            <b>{/^\d+(\.\d+)?$/.test(one.amount) ? exact(one.amount) : one.amount || '–'}</b>
-            {one.state === 'refused' || one.state === 'returned' ? (
-              <p className="rk-warn">Couldn’t be paid. The amount came back.</p>
-            ) : null}
-            {of.problems
-              .filter((p) => p.line === one.line)
-              .map((p) => (
-                <p key={p.says} className={p.level === 'error' ? 'rk-warn' : 'rk-note'}>
-                  {p.says}
-                </p>
-              ))}
-          </li>
-        ))}
+        {of.lines.map((one) => {
+          const found = of.problems.filter((p) => p.line === one.line),
+            // Until that is said it is no sum, and stands as it was written.
+            isOpen = canBeTwo(one.amount) && !found.some((p) => p.isTooFine) && (asks || found.some((p) => p.level === 'error'));
+          return (
+            <li key={one.line}>
+              <span>
+                <b>{one.name ?? short(one.address)}</b>
+                <small title={one.address}>
+                  {one.name ? short(one.address) : one.newAddress && of.role === 'owner' ? 'New address' : ''}
+                </small>
+              </span>
+              <b>{!isOpen && /^\d+(\.\d+)?$/.test(one.amount) ? exact(one.amount) : one.amount || '–'}</b>
+              {one.state === 'refused' || one.state === 'returned' ? (
+                <p className="rk-warn">Couldn’t be paid. The amount came back.</p>
+              ) : null}
+              {found
+                .filter(() => !(asks && isOpen))
+                .map((p) => (
+                  <p key={p.says} className={p.level === 'error' ? 'rk-warn' : 'rk-note'}>
+                    {p.says}
+                  </p>
+                ))}
+            </li>
+          );
+        })}
       </ol>
     </>
   );
@@ -391,6 +407,8 @@ function Stands({
       limit !== null ||
       of.total === null ||
       (isDraft && ((of.warnings > 0 && !read) || (asksWhy && !why.trim()))),
+    /** An amount that can be one or a thousand. Nothing of this list is a sum before that is said. */
+    asks = isOwner && isDraft ? oneForm(linesOf(of)).asks : null,
     says = nowSays(of, approver?.handle ?? null),
     does = (name: string, work: () => Promise<Payouts<RoomPayout>>): void =>
       void one.run(name, async () => {
@@ -406,7 +424,7 @@ function Stands({
         className="py-bill po-form"
         onSubmit={(e) => {
           e.preventDefault();
-          does('list', () => engine.change(of, changedList(edits)));
+          does('list', async () => ({ is: await inOneForm(engine, await sure(engine.change(of, changedList(edits)))) }));
         }}
       >
         <Top title={of.title} press={() => edit(null)} words="Cancel" />
@@ -435,7 +453,19 @@ function Stands({
           </Row>
         ))}
       </dl>
-      <People of={of} />
+      {asks ? (
+        <div className="po-form">
+          <p className="rk-note">{`Your answer counts for every amount on this list that is written like ${asks}.`}</p>
+          <WhichNumber
+            value={`${asks.replace(',', '.')}?`}
+            unit="$"
+            pick={(amount) =>
+              one.busy || does('list', () => engine.change(of, changedList(listOf(oneForm(linesOf(of), cmp(amount, '1000') >= 0).lines))))
+            }
+          />
+        </div>
+      ) : null}
+      <People of={of} asks={asks !== null} />
       {asksWhy ? (
         <Line
           label="What is this payment for?"

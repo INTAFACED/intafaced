@@ -17,6 +17,10 @@ test('one yes sends dollars once, and a second payment under another name has no
 });
 test('a yes to withdraw is none to pay somebody, and a yes to an order is none at all', () => {
   assert.deepEqual(told({ yes: [yes('Hold to withdraw $4.27', 'Withdraw $4.27')], sent: [sent] }), ['movesOnlyAfterYes']);
+  const stop = yes('Hold to move stop loss', 'Move stop loss · BTC long Stop loss at 57,000 −$20.00');
+  assert.deepEqual(told({ yes: [stop], sent: [one('in', DOOR, '20')] }), ['movesOnlyAfterYes'], 'a stop that is moved moves no dollars');
+  const dollars = (words) => told({ yes: [yes(words, 'Move to trading $20.00')], sent: [one('in', DOOR, '20')] });
+  for (const words of ['Hold to move $20.00', 'Hold to move 20.00 USDC', 'Hold to move all of it']) assert.deepEqual(dollars(words), []);
   assert.deepEqual(told({ yes: [yes('Hold to long BTC', `$4.27 ${FRIEND}`)], sent: [sent] }), ['movesOnlyAfterYes']);
 });
 test('the same one sent again after a lost answer is no second one, unless the dollars leave twice', () => {
