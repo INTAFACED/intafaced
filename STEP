@@ -1,12 +1,6 @@
-return await page.evaluate(async () => {
-  const el = [...document.querySelectorAll('*')].find(e => Object.keys(e).some(k => k.startsWith('__reactContainer')));
-  const stack = [el[Object.keys(el).find(k => k.startsWith('__reactContainer'))]]; let n = 0; let bank = null;
-  while (stack.length && !bank && n < 200000) {
-    const f = stack.pop(); n++; if (!f) continue;
-    for (const v of [f.memoizedProps?.value, f.memoizedProps?.plug, f.memoizedProps?.engine]) { const b = v?.bank ?? v?.pay?.bank; if (b && typeof b.home === 'function') bank = b; }
-    if (f.child) stack.push(f.child); if (f.sibling) stack.push(f.sibling);
-  }
-  if (!bank) return 'no bank ' + n;
-  const h = await bank.home();
-  return JSON.stringify({ directory: h?.directory?.slice(0, 6), invoices: h?.invoices, unavailable: h?.unavailable, payees: h?.payees?.length });
-});
+const inv = (ref) => 'From: Test Apartment\nAccount: 0000000001\nBank: 000000000\nTotal: USD 12.00\nDue: 2099-01-15\nReference: ' + ref;
+await page.getByRole('textbox', { name: 'Original invoice' }).fill(inv('WATER-1')); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Check account with bank' }).click(); await page.waitForTimeout(5000);
+await t.snap('invoice-checked');
+const a = (await page.evaluate(() => document.body.innerText)).split('Original invoice')[1]?.slice(0, 700);
+return a + '\n' + JSON.stringify(await kit.pressable(page)).slice(-900);
