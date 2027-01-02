@@ -1,9 +1,7 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
-await t.snap('pay-review');
-const b = page.getByRole('button', { name: /^Hold/ }).last();
-const label = await b.innerText(); const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(25000);
-await t.snap('pay-done');
-const lines = (await page.evaluate(() => document.body.innerText)).split('\n').filter(l => /arrived|paid for|win|sent|paid|can spend|\$5|\$95|\$55/i.test(l));
-return label + '\n' + lines.join(' | ');
+await page.waitForTimeout(20000);
+await page.reload(); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(6000);
+await t.snap('money-after-pay');
+const txt = await page.evaluate(() => document.body.innerText);
+const i = txt.search(/What this win paid for/i);
+return i < 0 ? 'NOT THERE\n' + txt.split('\n').filter(l => /arrived|win|Friday/i.test(l)).join(' | ') : txt.slice(Math.max(0, i - 400), i + 500);
