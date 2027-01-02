@@ -1,0 +1,27 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+await page.goto('https://app.local-test.invalid/trade/futures').catch(()=>{});
+await page.waitForSelector('.summit .chart canvas[role=application]', { timeout: 60000 });
+await page.waitForTimeout(3000);
+globalThis.posts = [];
+page.on('request', r => { if (r.method() === 'POST' && /venue/.test(r.url())) globalThis.posts.push(new URL(r.url()).pathname); });
+print(await t.long('BTC', 300));
+for (let i=0;i<3;i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
+globalThis.st = () => page.evaluate(() => { const s=document.querySelector('.ticket'), a=document.activeElement; return JSON.stringify({ charts:[...document.querySelectorAll('.summit canvas[role=application]')].filter(c=>c.checkVisibility()).map(c=>c.getAttribute('aria-label').split('.')[0]), ticket:s.dataset.market+' '+s.querySelector('.side [aria-pressed=true]')?.innerText+' '+[...s.querySelectorAll('[data-label]')].map(l=>l.dataset.label+'='+l.querySelector('input')?.value).join(','), focus:a.tagName+' '+(a.getAttribute('aria-label')||a.closest('[data-label]')?.dataset.label||'').slice(0,24), typed:document.querySelector('.typed')?.innerText.replace(/\s+/g,' '), dialog:[...document.querySelectorAll('dialog[open]')].map(d=>d.innerText.slice(0,60)).join('|'), order:document.querySelector('.workArea').hasAttribute('data-order-keys') }); });
+await page.locator('.ticket [data-label=Size] input').first().fill('500');
+await page.locator('.ticket [data-label=Size] input').first().blur();
+const first = await st(); print('start', first); await t.snap('order-has-keys');
+const c = page.locator('.summit canvas[role=application]').first(), b = await c.boundingBox(), n = posts.length;
+await page.mouse.click(b.x+b.width*.4, b.y+b.height*.6); await page.waitForTimeout(500);
+print('pressed chart', await st()); await t.snap('chart-has-keys');
+await page.keyboard.type('15', { delay: 30 }); await page.waitForTimeout(300); await t.snap('typed-15');
+await page.keyboard.press('Enter'); await page.waitForTimeout(700); print('15 Enter', await st());
+await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.waitForTimeout(300); print('two Enters more', await st());
+await page.keyboard.type('sol', { delay: 30 }); await page.waitForTimeout(500); await t.snap('typed-sol'); print('sol', await st());
+await page.keyboard.press('Enter'); await page.waitForTimeout(1200); print('sol Enter', await st());
+await page.keyboard.type('btc', { delay: 10 }); await page.keyboard.press('Enter'); await page.waitForTimeout(1000); print('btc Enter', await st());
+await page.keyboard.type('Sf1b'); await page.keyboard.press('Escape'); print('nonsense, Escape', await st());
+print('posts while typing', posts.slice(n).join(',')||'-');
+await page.mouse.move(b.x+b.width-25, b.y+b.height*.45); await page.waitForTimeout(400); await t.snap('scale-hover');
+await page.mouse.click(b.x+b.width-25, b.y+b.height*.45); await page.waitForTimeout(500); await page.keyboard.type('200'); await page.waitForTimeout(300); print('scale, 200', await st());
+await page.keyboard.press('Enter'); await page.waitForTimeout(900); print('Enter', await st()); await t.snap('scale-200-enter');
+print('book', await t.book());
