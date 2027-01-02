@@ -1,2 +1,8 @@
-await me.page.waitForTimeout(3000);
-await me.snap('17');
+const s = Date.now();
+await me.page.getByRole('button', { name: /Confirm buy/ }).click({ timeout: 8000 });
+const c = Date.now() - s;
+await me.page.waitForTimeout(700);
+await me.snap('18');
+await me.page.waitForTimeout(2500);
+await me.snap('19');
+return c;
