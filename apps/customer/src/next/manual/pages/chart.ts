@@ -13,15 +13,13 @@ export default {
     'custom indicator',
     'pine script',
     'formula',
-    'point of control',
-    'value area',
     'drawing tools',
     'fibonacci',
     'trend line',
   ],
   about: ['Chart', 'Drawing on the chart', 'An indicator of your own'],
   opens:
-    'The chart shows the price with whatever you put on it: indicators, drawings, and how much was traded at each price. You can also write an indicator of your own in one line.',
+    'The chart shows the price with whatever you put on it: indicators and drawings. You can also write an indicator of your own in one line.',
   parts: [
     {
       title: 'Chart on the phone',
@@ -39,22 +37,6 @@ export default {
           ],
         },
         'A drawing is never an order. Moving one moves no stop loss.',
-      ],
-    },
-    {
-      title: 'Volume at each price',
-      has: [
-        'On a chart, open **Indicators** and choose **Volume profile**: of what is on the screen, or of each day. For a range of your own, take it from **Draw** and pull from the first candle to the last.',
-        {
-          facts: [
-            ['POC', 'the price at which most was traded.'],
-            ['VAH and VAL', 'the top and the bottom of the value area, which holds 70% of the volume.'],
-            [
-              '5m candles',
-              'what it is worked out from. The exchange says how much was traded in each candle, not at which price, so each one’s volume is spread evenly from its low to its high. Finer candles come closer, and the finest that reach back far enough are used.',
-            ],
-          ],
-        },
       ],
     },
     {
@@ -77,5 +59,5 @@ export default {
     },
   ],
   act: { words: 'Open the Desk', desktop: { room: 'desk' } },
-  next: ['find', 'desk', 'stop-loss'],
+  next: ['volume', 'find', 'desk', 'stop-loss'],
 } satisfies Page;

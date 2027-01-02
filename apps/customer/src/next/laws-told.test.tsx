@@ -6490,7 +6490,7 @@ Available in trading now: #. → $0
 # ETH @ phone pro → 0.0038
 # ETH · # @ phone trade → 0.159 $497.27
 # USDC available in your wallet → $0.00
-# away @ glass trade → 3.0% | 100.0% | 99.2%
+# away @ glass trade → 3.0% | 100.0% | 99.2% | 2.0%
 # can go @ glass add → $0.00
 # can go @ glass money → $0.00
 # can go @ glass people → $0.00
@@ -6829,7 +6829,8 @@ Closed before fees @ glass activity → $0.00
 Closed before fees @ glass home → $0.00
 Unrealized PnL before fees → $0.00
  @ glass trade → 148.27 | 154.33 | 2,135.58 | 8,542.33 | 1.2 | 3,189.9 | 3189.9
-Stop loss price: # @ glass trade → 3,221.2 | 51,758 | 155.84 | 158.96 | 3,285.6
+Stop loss #. It closes the trade by itself there. @ glass trade → 3,253.7 | 51,255 | 157.42
+Stop loss price: # @ glass trade → 3,221.2 | 51,758 | 155.84 | 158.96 | 3,285.6 | 3,253.7 | 51,255 | 157.42
 Limit price @ glass trade → $1235 | 10 | 20 | 7 | 1 | 25
 Amount @ glass send → $100 | $500 | $1,000 | $5,000 | $20 | $200 | $50
  @ glass shift → 6,543.21 | 1.2

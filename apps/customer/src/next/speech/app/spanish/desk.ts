@@ -701,6 +701,7 @@ export default {
   'Plan a trade': 'Planear una operación',
   'Keep {name} in the row': 'Dejar {name} en la fila',
   'Pin tool': 'Fijar herramienta',
+  '{name} tool': 'Herramienta: {name}',
   '{MOD_WORDS}: no snapping. Shift: straight or 45°.': '{MOD_WORDS}: sin imán. Shift: recto o a 45°.',
   Level: 'Nivel',
   Channel: 'Canal',

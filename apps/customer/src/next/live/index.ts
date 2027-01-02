@@ -164,6 +164,7 @@ import {
   suggested,
 } from './wallet';
 import { walletFirst } from './wallet-first';
+import { keepWayOut } from './way-out';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
 import { reconcilePushOwner } from './you/telling';
@@ -1659,6 +1660,7 @@ export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): v
     oneLine.start(),
     startPushOwnerGuard(),
     lastPicture.follow(),
+    keepWayOut(userId),
   ];
   return {
     plug,
