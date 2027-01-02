@@ -1,11 +1,11 @@
-globalThis.names={};
-for (const [x,n] of [[b,'b'],[t,'t']]) {
-  const p=x.page;
-  await p.goto(kit.PUBLIC ? kit.PUBLIC+'/more/pay' : 'https://app.local-test.invalid/more/pay'); await x.settle(); await p.waitForTimeout(1500);
-  const f=p.getByRole('button',{name:'Let others find me'}).first();
-  if (await f.isVisible().catch(()=>false)) { await f.click(); await p.waitForTimeout(3000); }
+for (const n of ['b','t']) {
+  const x=n==='b'?b:t, p=x.page;
+  await t.go('/home').catch(()=>{}); 
+  const c=p.getByRole('button',{name:'Close',exact:true}).filter({visible:true}).first();
+  for (let i=0;i<3 && await c.isVisible().catch(()=>false);i++){ await c.click().catch(()=>{}); await p.waitForTimeout(800);}
+  await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.waitForTimeout(1500);
   const txt=await p.locator('body').innerText();
-  names[n]=(txt.match(/You are @(\S+)/)||[])[1];
-  print(n+' '+p.url()+' '+names[n]+' '+(txt.match(/Others can’t find @\S+/)||[''])[0]);
-  await x.snap('room-'+n);
+  print(n+(txt.match(/You are @\S+|Others can’t find @\S+/)||['?'])[0]);
 }
+print(await t.ask('let others find me').catch(e=>String(e).slice(0,200)));
+await t.snap('ask1');
