@@ -1,4 +1,8 @@
-const code = String(await me.mailedCode(me.who.email, 'signup-code'));
-const r = await watch(() => me.page.keyboard.type(code), 6000);
-await me.snap('06');
-return r;
+const p = me.page;
+await p.getByLabel('Full legal name').fill('TEST Walk Person');
+await p.getByLabel(/Birth date/).first().click(); await p.keyboard.type('01051990');
+await p.locator('select').nth(0).selectOption({ label: 'Philippines' });
+await p.waitForTimeout(500);
+const pre = await p.locator('select').nth(1).evaluate(e => e.options[e.selectedIndex]?.text);
+await me.snap('07a');
+return 'residence after choosing nationality: ' + pre;
