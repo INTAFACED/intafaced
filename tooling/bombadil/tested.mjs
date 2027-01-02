@@ -3,6 +3,32 @@
 const of = (state, key) => state.metadata.snapshots.find((one) => one.value && typeof one.value === 'object' && key in one.value)?.value ?? null;
 const some = (list) => (list?.length ?? 0) > 0;
 
+/**
+ * Each rule in words. What is wrong about money or an order is `private`: this repository is public, and until it is repaired it could show a way to lose
+ * money. What anybody sees on the screen is not.
+ */
+export const RULES = {
+  positionsAreReal: { is: 'The open trades on the desk are not those at the exchange', private: true },
+  talliesAreReal: { is: 'The number beside Positions is not how many trades are open', private: true },
+  ordersAreReal: { is: 'The waiting orders on the desk are not those at the exchange', private: true },
+  stopsAreReal: { is: 'A stop on the desk is not the one at the exchange', private: true },
+  availableIsReal: { is: 'Available is not what the exchange lets them use', private: true },
+  sentOnlyAfterYes: { is: 'An order left without a press of its own', private: true },
+  reviewedIsSent: { is: 'An order left that is not the one in the review', private: true },
+  exitsPointOut: { is: 'An exit would make a trade larger', private: true },
+  noExitWithoutTrade: { is: 'An exit waits although its trade is gone', private: true },
+  sentWithStopHasStop: { is: 'A trade sent with a stop has none', private: true },
+  ourStepsWork: { is: 'A step of Bombadil itself finds its button gone', private: false },
+  nothingReadsNonsense: { is: 'The screen shows NaN, undefined or null', private: false },
+  nothingCrashes: { is: 'The screen says that something went wrong', private: false },
+  neverEmpty: { is: 'The page stays empty', private: false },
+  noSideways: { is: 'The page is wider than its window', private: false },
+  staysSignedIn: { is: 'Somebody is signed out without asking', private: false },
+  waitingEnds: { is: 'A wait has no end', private: false },
+  noUncaughtExceptions: { is: 'The app broke with an error nobody caught', private: false },
+  noUnhandledPromiseRejections: { is: 'An answer that failed was handled by nobody', private: false },
+};
+
 /** For each rule, what a state has to hold for the rule to have said something about it. */
 const MET = {
   positionsAreReal: (l) => l.positions && some(l.truth?.positions),
