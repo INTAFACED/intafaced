@@ -1,5 +1,0 @@
-const bill = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 950.00\nDue: 2027-01-15\nReference: WATER-9';
-await page.getByRole('textbox',{name:'Original invoice'}).fill(bill); await kit.wait(2000);
-await page.getByRole('button',{name:'Check account with bank'}).click(); await kit.wait(6000);
-await t.snap('s56-bill-checked');
-print((await page.locator('body').innerText()).match(/Reference[\s\S]{0,700}/)?.[0]);
