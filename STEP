@@ -1,6 +1,6 @@
 globalThis.say = print;
 await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); say(p.url()); await text(p,300);
-await p.getByRole('button',{name:/Withdraw/}).first().click(); await kit.wait(1500);
+await p.getByRole('button',{name:'Withdraw',exact:true}).filter({visible:true}).first().click(); await kit.wait(1500);
 await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500);
 await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500); await bal(); await btns();
 await hold(p, /Hold to/); await kit.wait(6000); say('ASK', ((await mm.asks())||'none').slice(130,300)); await btns(); say(p.url()); await mm.t.snap('code');
