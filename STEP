@@ -1,0 +1,20 @@
+// A coin they own beside a trade in it on the phone, and a stop entry on the desk.
+await t.long('BTC', 400, { stop: 55000 });
+const phone = await open('phone');
+const p = phone.page;
+try {
+  await p.goto(kit.PUBLIC + '/coin/BTC'); await phone.settle();
+  const more = p.getByRole('button', { name: 'More', exact: true }).filter({ visible: true }).last();
+  if (await kit.vis(more)) await more.tap();
+  await kit.wait(800); await phone.snap('coin-more');
+  const buy = p.getByRole('button', { name: /^Buy/ }).filter({ visible: true }).last();
+  await buy.tap(); await kit.wait(1500); await phone.snap('coin-buy');
+  print(await kit.squash(p.getByRole('dialog').last()));
+} catch (e) { print('coin: ' + e.message); await phone.snap('coin-stuck'); }
+try {
+  await page.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'); await t.settle();
+  const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
+  print(await kit.squash(form));
+  await form.getByRole('button', { name: /stop entry|trigger/i }).first().click();
+  await kit.wait(800); await t.snap('stop-entry'); print(await kit.squash(form));
+} catch (e) { print('entry: ' + e.message); await t.snap('entry-stuck'); }
