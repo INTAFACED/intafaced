@@ -1,2 +1,7 @@
 globalThis.say = print;
-await mm.no(); await kit.wait(4000); await till('after No'); say('shop', await usdc(addr));
+const b = p.getByRole('button', { name: 'Open your INTAFACED wallet' });
+await p.goto(kit.PUBLIC + '/my/savings'); await kit.wait(6000); say('here', await b.count());
+if (await b.count()) { out.length = 0; const r = await b.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+await p.evaluate(() => { window.__hit = []; addEventListener('click', (e) => window.__hit.push([e.target.textContent?.slice(0, 30), e.detail, Math.round(e.timeStamp)]), true); });
+await p.mouse.click(x, y); await kit.wait(200); await p.mouse.click(x, y, { clickCount: 2 }); await kit.wait(9000);
+say('SLOW DOUBLE: plans', out.filter(([u]) => /plans/.test(u)).length, JSON.stringify(await p.evaluate(() => window.__hit))); }
