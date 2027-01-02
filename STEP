@@ -1,4 +1,7 @@
-const p=u.page;
-const d=p.locator('details',{has:p.locator('summary',{hasText:'Set aside a bill'})});
-await p.waitForTimeout(2000);
-return (await d.innerText()).slice(-400)+'\n'+JSON.stringify(await d.locator('input').evaluateAll(a=>a.map(i=>i.value)));
+const p=u.page; const got=[];
+const h=async(r)=>{ if(/trpc\/.*(home|bankPay|pay)/i.test(r.url())){ try{ const j=await r.json(); const s=JSON.stringify(j); if(/directory/.test(s)) got.push(r.url().split('?')[0]+' '+s.slice(s.indexOf('directory'), s.indexOf('directory')+600)); }catch{} } };
+p.on('response',h);
+await p.goto(new URL('/money',p.url()).href); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:/^Pay yourself/}).click(); await p.waitForTimeout(8000);
+p.off('response',h);
+return got.slice(0,2).join('\n')||'none';
