@@ -38,7 +38,8 @@ const judged = (ended, ...runs) =>
 test('only CI and the launch walks are judged', () => {
   const of = (path) => judges({ path });
   assert.ok(of('.github/workflows/ci.yml') && of('.github/workflows/real-app-journeys.yml'));
-  for (const path of ['launch-rehearsal.yml', 'trip.yml', 'ci-review.yml', 'x-real-app-journeys.yml']) assert.ok(!of(`.github/workflows/${path}`), path);
+  for (const path of ['launch-rehearsal.yml', 'trip.yml', 'ci-review.yml', 'x-real-app-journeys.yml'])
+    assert.ok(!of(`.github/workflows/${path}`), path);
 });
 
 // Catches: a break nobody hears of because main's runs overlap, or one pinned on the wrong change.
