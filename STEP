@@ -1,7 +1,12 @@
-const v = me.page.viewportSize();
-globalThis.hx = 585/1170*v.width; globalThis.hy = 2406/2532*v.height;
 const s = Date.now();
-await me.page.mouse.click(hx, hy);
+await me.page.mouse.move(hx, hy);
+await me.page.mouse.down();
+await me.page.waitForTimeout(1500);
+await me.page.mouse.up();
+const h = Date.now() - s;
 await me.page.waitForTimeout(700);
-await me.snap('07');
-return [Date.now() - s, v];
+await me.snap('08');
+const a = Date.now() - s;
+await me.page.waitForTimeout(2500);
+await me.snap('09');
+return [h, a, Date.now() - s, await Promise.race([paid, new Promise(r => setTimeout(() => r('still'), 100))])];
