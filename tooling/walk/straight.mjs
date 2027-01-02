@@ -107,7 +107,7 @@ async function opens() {
     },
     has: (wallet) => read.readContract({ address: TOKEN, abi, functionName: 'balanceOf', args: [wallet] }),
     days: async () => ({
-      days: await sql`SELECT day::text,ended,unexplained::text,(extract(epoch FROM now())*1000-checked_ms)::int AS "msAgo" FROM bank.shop_days ORDER BY day`,
+      days: await sql`SELECT day::text,ended,unexplained::text,closed_ms IS NOT NULL AS closed,(extract(epoch FROM now())*1000-checked_ms)::int AS "msAgo" FROM bank.shop_days ORDER BY day`,
       lines: await sql`SELECT ref,kind,minor::text FROM bank.shop_lines ORDER BY seq`,
       open: await sql`SELECT kind,says FROM bank.shop_alarms WHERE ended_ms IS NULL ORDER BY id`,
     }),

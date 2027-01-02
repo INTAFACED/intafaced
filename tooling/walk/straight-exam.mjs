@@ -285,11 +285,11 @@ const sits = {
     return 'A second time, another amount and too late: each went back to the wallet, and the payment stays paid.';
   },
   async 17({ partner }) {
-    // So that the newest lines are older than what the comparison lets pass.
+    // So that the newest lines are older than what the comparison lets pass. A day that is closed isn't read again.
     await kit.wait(125_000);
     const { days, lines, open } = await partner.days();
     must(
-      days.every((day) => day.unexplained === '0' && day.msAgo < 2 * MINUTE),
+      days.every((day) => day.unexplained === '0' && (day.closed || day.msAgo < 2 * MINUTE)),
       `its days: ${JSON.stringify(days)}`,
     );
     must(open.length === 0, `still ringing: ${JSON.stringify(open)}`);
@@ -299,7 +299,10 @@ const sits = {
       const its = lines.filter((line) => line.ref === ref).map(({ kind, minor }) => `${kind} ${minor}`);
       const want = kinds[state] ? [`${kinds[state]} -${rupiah}`] : null;
       must(!want || its.join() === want.join(), `${state} of ${rupiah}, and the file says ${its.join(', ') || 'nothing'}`);
-      if (state === 'RETURNED')
+      // What ended before anything left isn't in our book, and what somebody sent there by hand afterwards isn't either.
+      if (state === 'RETURNED' && (await partner.stage(ref)) === 'cancelled')
+        must(its.length === 0, `it never left, and the file says ${its.join(', ')}`);
+      else if (state === 'RETURNED')
         must(its.length === 2 && its[1] === `returned ${rupiah}`, `sent back, and the file says ${its.join(', ') || 'nothing'}`);
     }
     return `${lines.length} lines for ${all.length} payments, and nobody has to explain any.`;
