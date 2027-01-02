@@ -1,0 +1,51 @@
+const TXS = 'explorer.address.txs';
+const real = [];
+const patched = (mode) => (v) => {
+  if (Array.isArray(v)) return v.map(patched(mode));
+  if (!v || typeof v !== 'object') return v;
+  const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, patched(mode)(x)]));
+  if ('asOfHeight' in o && 'rows' in o) {
+    real.push([o.asOfHeight, o.networkHeight]);
+    return { ...o, networkHeight: o.asOfHeight + 42288, ...(mode.now === 'empty' ? { rows: [], nextCursor: null } : {}) };
+  }
+  return o;
+};
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  const p = one.page;
+  const mode = { now: 'whole' };
+  const handler = async (route) => {
+    const url = decodeURIComponent(route.request().url());
+    if (!url.includes(TXS) || mode.now === 'whole') return route.fallback();
+    if (mode.now === 'down' && !url.includes('/together')) return route.fulfill({ status: 503, json: { code: 'unavailable', message: 'TEST: the walk lets this fail' } });
+    const r = await route.fetch();
+    return route.fulfill({ response: r, json: patched(mode)(await r.json()) });
+  };
+  await p.route('**/api/**', (r) => handler(r).catch(() => r.abort().catch(() => {})));
+  const text = () => p.evaluate(() => document.body.innerText);
+  const said = async (what) => {
+    const all = await text();
+    print(size, what, JSON.stringify(all.split('\n').filter((l) => /catching up|No transfers yet|transfers? |Nothing (has|yet)|Moved|Received|Loading/i.test(l)).slice(0, 12)));
+  };
+  const until = async (ok, ms = 50000) => { const end = Date.now() + ms; while (Date.now() < end) { if (ok(await text())) return true; await p.waitForTimeout(500); } return false; };
+  for (const m of ['behind', 'empty', 'down']) {
+    mode.now = m;
+    for (const room of ['/money', '/activity']) {
+      await one.go(room);
+      await p.reload();
+      await until((x) => /catching up|can’t be read|couldn’t|more list/i.test(x), 30000);
+      await p.waitForTimeout(1500);
+      await said(`${m} ${room}`);
+      await one.snap(`${m}${room.replace('/', '-')}`);
+    }
+  }
+  mode.now = 'empty';
+  await one.go('/money');
+  await p.reload();
+  print(size, 'says it', await until((x) => /catching up/i.test(x)));
+  mode.now = 'whole';
+  print(size, 'caught up without a reload', await until((x) => !/catching up/i.test(x), 60000));
+  await said('whole /money');
+  await one.snap('whole-money');
+}
+print('real heights', JSON.stringify(real.slice(0, 4)));
