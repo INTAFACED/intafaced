@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** The Mac's money room: the review of a withdrawal, the card that follows it, what the form begins with, and a month. TEST figures. */
 import { readFileSync } from 'node:fs';
-import { act, useContext, type JSX } from 'react';
+import { act, useContext, type ContextType, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { add, cmp, isDec } from '../../base/dec.ts';
@@ -17,6 +17,8 @@ import { MoveIs } from '../columns/money.tsx';
 import { Form, MoveCard, Review, part, planOf, sliderAmount, type Till } from './money-form.tsx';
 import { Dock } from '../phone/dock.tsx';
 import { Opens } from '../phone/opens.ts';
+import { Commands, useDeskReader } from '../desk/Commands.tsx';
+import { Engine, Shell } from '../desk/core.tsx';
 import { SendForm } from '../phone/forms.tsx';
 import { PhoneSureMoney } from '../phone/sure.tsx';
 import { Line as Moment } from '../sheet/moment.ts';
@@ -30,6 +32,14 @@ import type { Page } from '../columns/trail.ts';
 
 // The picture is drawn on a canvas, and nothing here is about it.
 vi.mock('./money-picture.tsx', () => ({ CENT: 0.01, Picture: ({ children }: { children?: unknown }) => children }));
+
+// The desk's Search stands over its charts, and nothing here is about them.
+vi.mock('../desk/ChartPreview', () => ({ ChartPreview: () => null, usePreviewMarket: () => null }));
+vi.mock('../desk/boxes/Boxes', () => {
+  const desk = { desks: { all: [] }, desk: { boxes: {}, tree: null }, undo: null, redo: null };
+  return { parts: [], useBench: () => ({ store: {}, hand: {} }), useDesk: () => desk };
+});
+vi.mock('../desk/boxes/desks', () => ({ charts: () => [], COUNTS: [] }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -781,7 +791,7 @@ test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; 
     },
   ],
 ])(
-  'a payment goes the same way from the form, Search and the review, on laptop and phone: %s',
+  'a payment goes the same way from the form, Search and the review, on laptop, phone and desk: %s',
   async (_, has, { page, press, brings, says }) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { plug, bring } = payer(has),
@@ -853,6 +863,15 @@ test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; 
         box={{ current: null }}
       />
     );
+    const DeskSearch = (): JSX.Element => <Commands initial="" {...useDeskReader()} />,
+      shell = partial<NonNullable<ContextType<typeof Shell>>>({
+        market: 'BTC-PERP',
+        connected: true,
+        popup: vi.fn(),
+        go: vi.fn(),
+        review: vi.fn(),
+        tell: vi.fn(),
+      });
     const form = { to: SOMEBODY, name: null, amount: '200' },
       { draft } = page as { draft: MoneyDraft };
     try {
@@ -870,7 +889,39 @@ test.each<[string, Parameters<typeof payer>[0], { page: unknown; press: string; 
             expect(box.textContent, `${device}, review`).not.toContain('Available in your wallet now');
           });
       }
+      // The desk has no page for it: its Search shows the review itself, and there the same step comes first.
+      const review = vi.spyOn(plug.money!, 'review'),
+        now = Date.now;
+      let late = 0;
+      vi.spyOn(Date, 'now').mockImplementation(() => now() + late);
+      const asked = await on(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={shell}>
+            <DeskSearch />
+          </Shell.Provider>
+        </Engine.Provider>,
+        async (box) => {
+          await types(box);
+          await passes();
+          const sheet = box.querySelector('.commandAsk') ?? expect.fail(`no review on the desk: ${box.textContent}`);
+          expect(review.mock.calls, 'desk, Search').toEqual([[draft]]);
+          if (!brings) return expect(sheet.textContent, 'desk, review').toMatch(/^ReviewTEST.*Confirm/);
+          expect(sheet.textContent, 'desk, review').toContain(`To ${SOMEBODY}`);
+          expect(sheet.textContent, 'desk, review').not.toContain('Confirm');
+          // A press right after it opened doesn't count: the sheet has to have been there to be read.
+          await presses(press)(box);
+          expect(box.textContent).toContain('Read it first.');
+          late = 5000;
+          await presses(press)(box);
+        },
+      );
+      if (typeof brings === 'string') expect(asked, 'desk, review').toBe(brings);
+      else if (brings) {
+        const { from, to, amount } = brings as Extract<Page, { k: 'shift' }>;
+        expect(review.mock.lastCall, 'desk, the move has a review of its own').toEqual([{ do: 'move', asset: 'USDC', amount, from, to }]);
+      }
     } finally {
+      vi.restoreAllMocks();
       vi.useRealTimers();
     }
   },

@@ -1,9 +1,10 @@
 /** The review of a move of money, from its first moment on: the amount that was asked for, and one real way to ask again while nobody answers. */
 import { useState } from 'react';
-import type { Dec } from '../../plug.ts';
+import type { Dec, Plug } from '../../plug.ts';
+import type { First } from '../../base/command/rows.ts';
 import type { Money, MoneyDraft, MoneyPreview, MoneyReviewed } from '../../plug/money.ts';
 import type { SavingsPart } from '../../plug/rooms/savings.ts';
-import { firstFor } from './can-pay.ts';
+import { firstFor, firstSays } from './can-pay.ts';
 import { useKnown, usePlug, type Step } from './kit.tsx';
 import { useKept } from './kept.ts';
 import type { useReview } from './sure.tsx';
@@ -26,6 +27,34 @@ export const amountIs = (x: Dec | null, says: (x: Dec) => string, all = 'all of 
 
 /** So long the wallet is read again after savings came in, until the form sees them. */
 const SEEN_MS = 15_000;
+const SAVED_FIRST = 'Take it out of savings first';
+/** Takes what this needs out of savings, and waits until the wallet shows it. Answers why it couldn't, or null. */
+async function bringSaved(plug: Plug, d: MoneyDraft, need: Dec): Promise<string | null> {
+  try {
+    const answer = await ((await plug.more!.part('savings')) as SavingsPart).bring(need);
+    const no = answer?.words ?? null,
+      until = Date.now() + SEEN_MS;
+    while (!no && Date.now() < until && plug.money!.preview(d).problems.some((p) => p.weight === 'stops'))
+      await new Promise((done) => setTimeout(done, 300));
+    return no;
+  } catch {
+    return 'Your savings can’t be reached right now. Try again in a moment.';
+  }
+}
+/** What `firstFor` says, for the sheet in the desk's Search. */
+export function firstStep(plug: Plug, d: MoneyDraft): First | null {
+  const first = firstFor(plug, d);
+  if (!first) return null;
+  if (first.move) {
+    const { from, to } = first.move;
+    return {
+      words: null,
+      press: { title: firstSays(plug, d)!, move: { do: 'move', asset: d.asset, amount: first.amount, from, to } },
+    };
+  }
+  const { words, need } = first;
+  return { words, ...(need ? { press: { title: SAVED_FIRST, bring: () => bringSaved(plug, d, need) } } : {}) };
+}
 /**
  * What comes first before this can go to somebody (`firstFor`), also where the ways and the moves are read only after the page opened. `step`: the press that
  * takes what is missing out of savings. It pays nothing, so it needs no review: their own money comes into their own wallet. `then`: once it is there.
@@ -49,23 +78,14 @@ export function useFirst(
   const start = async (): Promise<void> => {
     if (busy) return;
     put({ need, no: null });
-    let no: string | null = null;
-    try {
-      const answer = await ((await plug.more!.part('savings')) as SavingsPart).bring(need);
-      no = answer?.words ?? null;
-      const until = Date.now() + SEEN_MS;
-      while (!no && Date.now() < until && plug.money!.preview(d).problems.some((p) => p.weight === 'stops'))
-        await new Promise((done) => setTimeout(done, 300));
-    } catch {
-      no = 'Your savings can’t be reached right now. Try again in a moment.';
-    }
+    const no = await bringSaved(plug, d, need);
     put(no === null ? null : { need, no });
     if (no === null) then?.();
   };
   return {
     ...first,
     words: mine?.no ?? first.words,
-    step: { words: busy ? 'Taking it out of savings…' : 'Take it out of savings first', start },
+    step: { words: busy ? 'Taking it out of savings…' : SAVED_FIRST, start },
   };
 }
 

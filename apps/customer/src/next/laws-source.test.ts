@@ -6916,8 +6916,9 @@ ui/columns/mine.tsx
   more=<Row → leverage
   to=<Away → price
 ui/columns/money-asked.ts
-  .amount → amount ×2
+  .amount → amount ×3
   .arrives → arrives
+  firstStep() → move
   useFirst() useKnown#0 → spend
 ui/columns/money.tsx
   #|sum → v
