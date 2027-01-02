@@ -1,1 +1,5 @@
-await (await import(process.cwd() + '/apps/mobile/tap/played/together.mjs')).prepare(kit.here.out); print('built');
+const fs = await import('node:fs');
+const f = process.cwd() + '/apps/mobile/tap/played/together.mjs';
+fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace("  await counter.go(`${ORIGIN}/login`);\n", ''));
+globalThis.W = await (await import(f + '?2')).open({ kit, mailed: (...m) => t.mailedCode(...m) });
+W.before = { guest: await W.dollars(W.guest.wallet), shop: await W.dollars(W.shop.wallet) }; W.done = []; print('both are signed in');
