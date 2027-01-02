@@ -665,3 +665,41 @@ it('two buttons side by side go under each other where their words need more tha
   expect(does).toContain('display:flex;flex-wrap:wrap;');
   expect(does).not.toContain('min-width:0');
 });
+// Catches: a customer's dollars that came by transfer for a membership, or to a seller who has only tills, and that no page shows.
+it('a transfer stands on the page of its membership, and is led to from the first page where there is no link', () => {
+  const offer = partial<Offer>({
+      id: 'o1',
+      code: CODE,
+      kind: 'member',
+      title: 'Calls',
+      amount: '50',
+      every: 'month',
+      state: 'open',
+      group: null,
+      got: '0',
+      createdAt: begins,
+    }),
+    loose = [
+      {
+        tx: `0x${'a'.repeat(64)}`,
+        log: 0,
+        from: `0x${'b'.repeat(40)}`,
+        amount: '50',
+        at: '2027-01-02T07:00:00.000Z',
+        same: true,
+        transaction: null,
+      },
+    ],
+    member = draw('link-o1', 'sam', { offers: [offer] }, [], page, true, { offer, loose });
+  expect(member.host.textContent).toContain('It paid for this');
+  member.close();
+  const hands = [{ code: CODE, title: 'Two mugs', count: 2 }],
+    home = draw('', 'sam', { hands });
+  const row = [...home.host.querySelectorAll('button')].find((b) => b.textContent?.includes('2 transfers to match or refund.'));
+  act(() => row?.click());
+  expect(home.to).toHaveBeenCalledWith('transfers');
+  home.close();
+  const all = draw('transfers', 'sam', { hands }, [], page, true, { offer: { ...offer, kind: 'sale' }, loose });
+  expect(all.host.textContent).toMatch(/Two mugs.*Refund it/s);
+  all.close();
+});

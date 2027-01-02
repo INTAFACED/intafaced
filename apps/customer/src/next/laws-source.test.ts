@@ -14729,6 +14729,7 @@ ui/rooms/get-paid/month.tsx
   Today → amount
 ui/rooms/get-paid/offer.tsx
   # Nobody is charged meanwh → says
+  .more → offer.amount
   Change() useState#0 → amount
   None since yesterday. → got
   call=<ChatWindow → done

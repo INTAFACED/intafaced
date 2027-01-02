@@ -86,7 +86,7 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             ))}
           </Box>
         ) : null}
-        {member ? null : <ByHand offer={o} />}
+        <ByHand code={o.code} />
         {member ? null : change}
       </div>
       {member ? (
@@ -103,13 +103,14 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
     </div>
   );
 }
-function ByHand({ offer }: { offer: Offer }): JSX.Element | null {
+/** `title`: of a sale, where the page isn't its own. */
+export function ByHand({ code, title }: { code: string; title?: string }): JSX.Element | null {
   const { engine, Box, to } = useHere(),
-    sale = known(useLive(engine.sale(offer.code)));
+    sale = known(useLive(engine.sale(code)));
   return sale?.loose?.length ? (
-    <Box>
+    <Box {...(title === undefined ? {} : { title, more: sum(sale.offer.amount) })}>
       <div className="gr-in">
-        <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${offer.code}.${id}`)} />
+        <CameLoose of={sale} take={engine.byHand} stray={(id) => to(`paid-${code}.${id}`)} />
       </div>
     </Box>
   ) : null;

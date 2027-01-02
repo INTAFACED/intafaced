@@ -4,7 +4,7 @@
  * buyer's word nor a fitting amount makes anything paid.
  */
 import { lowerHex, Refusal } from '@intafaced/feature-kit';
-import type { Loose } from '@intafaced/get-paid-contract';
+import type { Hands, Loose } from '@intafaced/get-paid-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
@@ -23,9 +23,11 @@ const EVERY_MS = 4_000,
   /** So many blocks in one question. Whoever was away for long catches up page by page. */
   PAGE = 2_000n,
   MOST_WALLETS = 500,
-  MOST_SHOWN = 10,
-  /** What was asked for longer ago than this is looked for no more. */
-  DAYS = 90;
+  MOST_SHOWN = 100,
+  /** So many sales with transfers beside them at once. The others follow as these are answered. */
+  MOST_HANDS = 5;
+/** The purchase of a transfer that its seller took: nobody here has made it. */
+export const BY_HAND = 'by hand';
 const NEVER = (1n << 62n).toString();
 
 interface LooseRow {
@@ -52,8 +54,13 @@ export class ByHand {
     const from = until === undefined ? head.final.number : until.block + 1n;
     if (from > head.block) return;
     const to = from + PAGE > head.block ? head.block : from + PAGE - 1n;
+    // Each wallet that was ever to be paid here, whatever for and however long ago. From one to the next by the index: one seller can have a great many offers.
     const paid = await sql<{ wallet: Address }[]>`
-      SELECT DISTINCT to_wallet AS wallet FROM offers WHERE kind <> 'member' AND created_at > now() - ${DAYS} * interval '1 day'`;
+      WITH RECURSIVE each AS (
+        (SELECT to_wallet FROM offers ORDER BY to_wallet LIMIT 1)
+        UNION ALL
+        SELECT (SELECT o.to_wallet FROM offers o WHERE o.to_wallet > each.to_wallet ORDER BY o.to_wallet LIMIT 1) FROM each WHERE each.to_wallet IS NOT NULL)
+      SELECT to_wallet AS wallet FROM each WHERE to_wallet IS NOT NULL`;
     const wallets = paid.map((w) => w.wallet);
     const found: Awaited<ReturnType<App['network']['arrived']>> = [];
     for (let i = 0; i < wallets.length; i += MOST_WALLETS)
@@ -82,12 +89,20 @@ const isLoose = (db: Db, owner: string) => db`
   AND NOT EXISTS (SELECT 1 FROM people u WHERE u.user_id = ${owner} AND u.wallet = l.from_wallet)
   AND NOT EXISTS (SELECT 1 FROM own_wallets w WHERE w.user_id = ${owner} AND w.wallet = l.from_wallet)`;
 
+/**
+ * A transfer `l` stands beside every link that it may have been for. A sale at a till or in a web shop is in no list for long, so where its seller had no
+ * link yet when it came, it stands beside the newest sale before it. Otherwise nobody would ever see it.
+ */
+const homeOf = (db: Db, owner: string) => db`(
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM offers o WHERE o.owner = ${owner} AND o.to_wallet = l.to_wallet AND o.kind <> 'sale' AND o.created_at < to_timestamp(l.at + 1))
+    THEN NULL ELSE (SELECT o.id FROM offers o WHERE o.owner = ${owner} AND o.to_wallet = l.to_wallet AND o.created_at < to_timestamp(l.at + 1)
+      ORDER BY o.created_at DESC, o.id DESC LIMIT 1) END)`;
 /** What may have been meant for this one: it came after it was made, and the same amount stands first. */
 export async function looseFor(app: App, offer: OfferRow): Promise<Loose[]> {
-  if (offer.kind === 'member') return [];
   const rows = await app.sql<LooseRow[]>`
     SELECT l.* FROM loose l WHERE l.to_wallet = ${offer.to_wallet} AND l.at >= ${Math.floor(offer.created_at.getTime() / 1000)}
-      AND (${offer.kind !== 'sale' || offer.due_at === null} OR l.at <= ${Math.floor((offer.due_at ?? offer.created_at).getTime() / 1000) + 86_400})
+      AND (${offer.kind !== 'sale' || offer.due_at === null} OR l.at <= ${Math.floor((offer.due_at ?? offer.created_at).getTime() / 1000) + 86_400}
+        OR ${homeOf(app.sql, offer.owner)} = ${offer.id})
       AND ${isLoose(app.sql, offer.owner)}
     ORDER BY (l.units = ${offer.units}) DESC, l.at DESC, l.log LIMIT ${MOST_SHOWN}`;
   return rows.map((l) => ({
@@ -100,6 +115,19 @@ export async function looseFor(app: App, offer: OfferRow): Promise<Loose[]> {
     transaction: transactionOf(app, l.tx),
   }));
 }
+/** The transfers that stand beside no link of theirs, by the sale they stand beside instead. The newest first. */
+export async function handsOf({ sql }: App, owner: string): Promise<Hands[]> {
+  return sql<Hands[]>`
+    WITH RECURSIVE mine AS (
+      (SELECT to_wallet FROM offers WHERE owner = ${owner} ORDER BY to_wallet LIMIT 1)
+      UNION ALL
+      SELECT (SELECT o.to_wallet FROM offers o WHERE o.owner = ${owner} AND o.to_wallet > mine.to_wallet ORDER BY o.to_wallet LIMIT 1)
+      FROM mine WHERE mine.to_wallet IS NOT NULL)
+    SELECT o.code, o.title, came.count FROM (
+      SELECT ${homeOf(sql, owner)} AS home, count(*)::int AS count, max(l.at) AS at
+      FROM mine JOIN loose l ON l.to_wallet = mine.to_wallet WHERE ${isLoose(sql, owner)} GROUP BY 1) came
+    JOIN offers o ON o.id = came.home ORDER BY came.at DESC, o.id LIMIT ${MOST_HANDS}`;
+}
 /** Of everything they ask for by a link and that waits: where exactly its amount has come by itself. */
 export async function likelyFor({ sql }: App, owner: string): Promise<{ offer: string; title: string; units: string; from: Address }[]> {
   return sql`
@@ -111,7 +139,12 @@ export async function likelyFor({ sql }: App, owner: string): Promise<{ offer: s
 }
 
 const over = (why: string) => new Refusal('get_paid.over', why);
-/** `paid`: it was for this one. `stray`: it was for nothing here, and can go back like anything else that came without a purchase. */
+/**
+ * A membership that was paid like this is money that came for it, and no more: it signs nobody up for a month and opens no group, because nobody has signed
+ * and nobody knows who it is. Its seller lets them in by a place of their own (`bring`), until the day that they say.
+ *
+ * `paid`: it was for this one. `stray`: it was for nothing here, and can go back like anything else that came without a purchase.
+ */
 export async function takeByHand(
   app: App,
   who: Who,
@@ -121,7 +154,6 @@ export async function takeByHand(
   return transact(app.sql, async (tx) => {
     const [offer] = await tx<OfferRow[]>`SELECT * FROM offers WHERE code = ${code} AND owner = ${who.id}`;
     if (!offer) throw notFound();
-    if (offer.kind === 'member') throw over('A membership is paid by its own link.');
     await oneAtATime(tx, `offer:${offer.id}`);
     await oneAtATime(tx, `hand:${sent}:${log}`);
     const [known] = await tx<{ id: string; offer_id: string; agreed: boolean }[]>`
@@ -145,7 +177,7 @@ export async function takeByHand(
     await tx`
       INSERT INTO members (id, given, offer_id, buyer, wallet, name, door, request_hash)
       VALUES (${member}, ${member}, ${offer.id}, ${`hand:${sent}:${log}`}, ${one.from_wallet}, ${`${one.from_wallet.slice(0, 6)}…${one.from_wallet.slice(-4)}`},
-        ${newCode()}, 'by hand')`;
+        ${newCode()}, ${BY_HAND})`;
     await tx`
       INSERT INTO payments (id, kind, member_id, offer_id, owner, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash, agreed,
         hand_tx, hand_log, seen, seen_units, seen_at, seen_tx, seen_block, seen_block_hash)

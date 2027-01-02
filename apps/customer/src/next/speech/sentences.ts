@@ -257,6 +257,8 @@ export const SENTENCES = {
     'Sent without the link': 'Enviado sin el enlace',
     'This came to your wallet by transfer. Check with your buyer before you count it.':
       'Esto llegó a tu billetera por transferencia. Confirmalo con quien compra antes de contarlo.',
+    'This opens no group access. To give it, import them under Existing members.':
+      'Esto no da acceso al grupo. Para darlo, importalo en los miembros existentes.',
     'It paid for this': 'Pagó esto',
     'Refund it': 'Devolverlo',
     'It goes back to the wallet it came from. If that was an exchange, it’s lost there: ask your buyer first.':

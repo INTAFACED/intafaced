@@ -15,10 +15,10 @@ const one = (log: number, amount: string): Loose => ({
   same: amount === '15',
   transaction: null,
 });
-function draw(loose: Loose[], take: GetPaidPart['byHand'], paid = false) {
+function draw(loose: Loose[], take: GetPaidPart['byHand'], paid = false, kind: Sale['offer']['kind'] = 'once') {
   const host = document.createElement('div'),
     stray = vi.fn(),
-    offer = { code: 'ABC', amount: '15', paid } as Sale['offer'];
+    offer = { code: 'ABC', amount: '15', paid, kind, state: 'open' } as Sale['offer'];
   act(() => createRoot(host).render(<CameLoose of={{ offer, loose }} take={take} stray={stray} />));
   const buttons = (): (string | null)[] => [...host.querySelectorAll('button')].map((b) => b.textContent);
   return {
@@ -52,4 +52,13 @@ it('is gone once it is said, stays with the reason after a no, and one to go bac
   await press(0);
   expect(stray).toHaveBeenCalledWith('p1');
   expect(host.textContent).toBe('');
+});
+// Catches: a seller who takes a transfer for a membership and believes that whoever sent it is in the group now.
+it('says beside a membership that a transfer lets nobody in, and how they get in', () => {
+  const take = vi.fn<GetPaidPart['byHand']>(),
+    says = 'This opens no group access. To give it, import them under Existing members.',
+    member = draw([one(1, '15')], take, false, 'member');
+  expect(member.buttons()).toEqual(['It paid for this', 'Refund it']);
+  expect(member.host.textContent).toContain(says);
+  expect(draw([one(1, '15')], take).host.textContent).not.toContain(says);
 });
