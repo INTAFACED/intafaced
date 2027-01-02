@@ -1,14 +1,2 @@
-const p = await home('phone'); const ph = p.page;
-const seen = [];
-await ph.context().route(/tradingview\.com/, async (r) => { const q = r.request(); const h = await q.allHeaders().catch(() => q.headers()); seen.push({ url: q.url(), referer: h.referer ?? null }); await r.abort(); });
-await ph.waitForTimeout(1500);
-await ph.getByRole('button', { name: /^Bitcoin/ }).first().click();
-await ph.waitForTimeout(1500);
-await ph.getByRole('button', { name: 'Indicators', exact: true }).first().click();
-await ph.waitForTimeout(1800);
-const a = ph.locator('.st-menu a');
-print(await a.count(), await a.first().evaluate((e) => e.outerHTML).catch(String), JSON.stringify(await a.first().boundingBox()));
-await p.snap('phone-menu');
-await a.first().click({ timeout: 3000 }).catch((e) => print(String(e).slice(0, 200)));
-await ph.waitForTimeout(800);
-print(JSON.stringify(seen));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAjJ4CSJLDAQxDNVRYbIaU\n9MhVWHXU8Vuy3GtlUYc1FfLIQ83tFcq9gRHexyOIB+GWgQq7eJWzHp3Twl6mZE/9\nRBXF/LvCT/SHnPoJVRNj6UJKZMvaFmRFBk6BTxzwxMtqcRx3CvmTLOamYLiMe6B6\nPEv0bSDecL/8oxJM8BcIJroU1BUGDrh7VRdGN7Ypf1oFPu/eOJTmzTz//QIKnJEx\n1GzON545GFHtEDtu34Mndcychqt8HCtbgjgjHvhfpZ1ue7dhGBh0Bzg2SoC0bK4i\njiwuAM/7B0RinpMzylQUBfNtl/gNPWQZgIg1sCcw4Ue6pWxjrq0H/vHK6ZnSWYSU\nqtKw9Zx538NQwImYcUXave98CJV0tKljJvaA/kKcF5ujWiNGQJENtavVlld8Ejqn\nwFRTiRxYcyOOOSrcL0nSikgxQ4yddU9uuxa51vax1UBP9d8TheLEIhNlcgIxPA8i\npLyCNUo62vGgZnScFa9heMjU78FOqyZNYOjbEt+3AmnQ7E9ODLf4STYxx208///G\nBBinlR7hphPOlQ+EKqoUkOSr53ShYhQqXbUt+GZ9sNK8JGrQbaL7Ibl+lEGg1hPG\n2Ouudj2wvOGguQXPexfir4ceiawXNVYD0uOor1TCPFpHoHN9FT4dXTJa2xB8OfqS\nYsINZ9nNkQjKG5ELMrQ3+McCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
