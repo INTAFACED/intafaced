@@ -1005,3 +1005,6 @@ it('the foot of that list is Spanish too', () => {
   expect(box.textContent).toBe('Enter Añadir  1–6 Colocar o arrastrar');
   act(() => root.unmount());
 });
+
+// Catches: two fields of a payment under one name, who gets it and what it is for.
+it('names who is paid and what it is for apart', () => expect([said.whole('To'), said.whole('For')]).toEqual(['Para', 'Concepto']));
