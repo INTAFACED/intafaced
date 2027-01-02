@@ -1,5 +1,5 @@
 import { useFrame } from '../parts';
-import { useEffect, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
+import { useEffect, useReducer, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
 import { LAYS, layOver } from '../../../base/shut';
 import { boxOf } from '../../../base/size';
 import { paths, type IconName } from './icons';
@@ -73,11 +73,16 @@ export function Tool({
   );
 }
 
+/** So long the digits that changed keep the colour of their way. */
+const FLASH_MS = 180;
 export function Tick({ value }: { value: string }) {
   const last = useRef(value),
-    old = last.current;
+    old = last.current,
+    [, rests] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     last.current = value;
+    const done = setTimeout(rests, FLASH_MS);
+    return () => clearTimeout(done);
   }, [value]);
   const up = Number(value.replaceAll(',', '')) > Number(old.replaceAll(',', ''));
   return (
@@ -87,7 +92,7 @@ export function Tick({ value }: { value: string }) {
           key={i + v}
           aria-hidden
           className={v !== old[i] ? 'tick' : ''}
-          style={{ '--dir': up ? '2px' : '-2px', '--flash': up ? 'var(--up)' : 'var(--down)' } as React.CSSProperties}
+          style={{ '--flash': up ? 'var(--up)' : 'var(--down)' } as React.CSSProperties}
         >
           {v}
         </span>
