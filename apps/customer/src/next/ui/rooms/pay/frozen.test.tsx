@@ -6,7 +6,7 @@ import { still } from '../../../base/still.ts';
 import type { Account, Known, Plug } from '../../../plug.ts';
 import type { Place } from '../../../plug/money.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
-import type { PayItem, PayNow } from '../../../plug/pay.ts';
+import type { Payee, PayItem, PayNow } from '../../../plug/pay.ts';
 import type { Standing } from '../../../plug/person.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { useAllLeaves, useLeaves } from '../../columns/leaves.ts';
@@ -134,6 +134,31 @@ it('counts what is left after a payment from the figure above it', async () => {
   const paying = (leaves: string) => <Flowing flow={flow} set={vi.fn()} end={vi.fn()} take={vi.fn()} leaves={leaves} />;
   expect(await says('open', paying('30'))).toMatch(/^You can send now\$100\.00\$70\.00 left after this\./);
   expect(await says('open', paying('101'))).not.toContain('left after this');
+});
+// Catches: that payments are paused stands over the form in this room and again under its button.
+it('says once over the form that payments are paused', async () => {
+  const why = 'Payments are paused for everybody right now. You can still ask for money, and send to an address.',
+    plug = plugOf('open'),
+    pay = partial<NonNullable<Plug['pay']>>({
+      now: still(known(partial<PayNow>({ most: '564', off: why, halted: true }))),
+      people: still(known([])),
+      items: still(known([])),
+      look: () => [{ field: 'account', words: why, weight: 'stops' }],
+    }),
+    asked = { way: 'pay', amount: '10', who: [partial<Payee>({ handle: 'ann' })] } as const;
+  await act(async () =>
+    root.render(
+      <HouseIs value={partial<ComponentProps<typeof HouseIs>['value']>({ plug: { ...plug, pay }, leave: vi.fn() })}>
+        <Flowing flow={{ n: 0, asked, over: null }} set={vi.fn()} end={vi.fn()} take={vi.fn()} leaves={null} />
+      </HouseIs>,
+    ),
+  );
+  await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+  const shown = document.body.cloneNode(true) as HTMLElement;
+  // `.py-flow .has` isn't drawn (pay.css).
+  for (const one of shown.querySelectorAll('.py-flow .has')) one.remove();
+  expect(shown.textContent?.match(/Payments are paused/g)).toHaveLength(1);
+  expect(shown.textContent).toContain('They get');
 });
 
 const weekly = partial<PayItem>({
