@@ -1,3 +1,0 @@
-const p = await home('phone'); await p.page.goto(kit.PUBLIC + '/my/passes'); await kit.settlePage(p.page); await kit.wait(1500); await p.page.locator('.py-hit', { hasText: 'left' }).first().tap(); await kit.wait(2000);
-await p.page.getByRole('button', { name: 'I paid $23.47 with it' }).tap(); await kit.wait(1500); await p.page.getByRole('button', { name: 'Update from receipt' }).tap(); await kit.wait(600); await p.snap('b-update'); print('phone:', await kit.squash(p.page.locator('main.rm')));
-await page.reload(); await kit.settlePage(page); await kit.wait(2000); await t.snap('b-left'); print('laptop:', await kit.squash(page.locator('main.rm')));
