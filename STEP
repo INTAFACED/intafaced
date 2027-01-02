@@ -1,8 +1,5 @@
-await globalThis.g?.context().close(); 
-await page.bringToFront(); await page.reload(); await page.waitForTimeout(8000);
-await t.go('/money');
-await page.getByRole('button',{name:'Buy',exact:true}).first().click(); await page.waitForTimeout(3000);
-print(page.url(), (await kit.pressable(page)).slice(0,1500));
+await page.getByRole('button',{name:/^BitcoinBTC .*Buy$/}).click(); await page.waitForTimeout(4000);
+print(page.url(), (await kit.pressable(page)).slice(0,900));
 const x = (await page.locator('body').innerText()).replace(/\n/g,' · ');
-print(x.match(/.{0,200}(every week|Repeat|Every|again each).{0,200}/i)?.[0]);
+print((x.match(/.{0,200}(every week|Repeat|Every week|Regular|again).{0,200}/gi)||[]).join(' || '));
 await t.snap('buy');
