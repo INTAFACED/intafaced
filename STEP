@@ -1,3 +1,2 @@
-await q.goto(kit.PUBLIC + '/home'); await q.waitForTimeout(3000); await q.getByRole('tab', { name: 'Activity' }).click(); await q.waitForTimeout(5000); print('ACT meta ' + (await txt(q)).slice(60, 1500)); await mm.t.snap('act2-meta');
-await q.setViewportSize({ width: 390, height: 844 }); await q.goto(kit.PUBLIC + '/home'); await q.waitForTimeout(7000); print('PHONE ' + (await txt(q)).slice(0, 700)); await mm.t.snap('phone-home');
-await q.getByRole('tab', { name: 'Money' }).click().catch(() => print('no tab')); await q.waitForTimeout(4000); print('PHONE MONEY ' + (await txt(q)).slice(0, 1000)); await mm.t.snap('phone-money');
+const c = q.locator('canvas').filter({ visible: true }).first(); const r = await c.boundingBox(); await q.mouse.move(r.x + r.width * 0.72, r.y + r.height / 2); await q.mouse.down(); await q.mouse.move(r.x + r.width * 0.62, r.y + r.height / 2, { steps: 6 }); await q.waitForTimeout(900); print((await txt(q)).slice(0, 260)); await mm.t.snap('phone-if'); await q.mouse.up();
+await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(6000); print('PM ' + (await txt(q)).slice(0, 700)); await mm.t.snap('phone-money');
