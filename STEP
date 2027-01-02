@@ -1,17 +1,15 @@
 const p = await open('phone');
 for (const [tt, pg, n] of [[t, page, 'laptop'], [p, p.page, 'phone']]) {
-  let cut = 0;
-  const h = r => { cut++; return r.fulfill({ status: 503, body: '{}', contentType:'application/json' }); };
-  const match = u => u.pathname.includes('/venue/account-history');
-  await pg.context().route(match, h);
-  await pg.reload(); await pg.waitForTimeout(6000);
-  await tt.ask('How much did I make in the last 7 days');
-  await pg.waitForTimeout(12000);
-  print(n, 'cut', cut, (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke))[^\n]*/g));
-  await tt.snap('ask7-held');
-  await pg.context().unroute(match, h);
-  await pg.keyboard.press('Escape'); await pg.reload(); await pg.waitForTimeout(6000);
-  await tt.ask('How much did I make in the last 7 days'); await pg.waitForTimeout(6000);
-  print(n, 'after', (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke))[^\n]*/g));
   await pg.keyboard.press('Escape');
+  for (const q of ['How much did I make in the last 7 days', 'How much did I pay in fees in the last 7 days']) {
+    const f = await tt.holdBack('fills', { fail: 503 });
+    await pg.reload(); await pg.waitForTimeout(6000);
+    await tt.ask(q);
+    await pg.waitForTimeout(8000);
+    print(n, q, (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke|paid)|can.t be read|couldn.t be read|can.t tell)[^\n]*/g));
+    if (q.includes('make')) await tt.snap('ask7-nofills');
+    await f.letGo(); await pg.waitForTimeout(20000);
+    print(n, 'let go, same question', (await pg.locator('body').innerText()).match(/[^\n]*(past trades|Reading your|You lost|You (made|broke|paid)|can.t be read|couldn.t be read|can.t tell)[^\n]*/g));
+    await pg.keyboard.press('Escape');
+  }
 }
