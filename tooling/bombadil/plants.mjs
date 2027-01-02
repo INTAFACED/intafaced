@@ -63,14 +63,14 @@ export const PLANTS = {
   'money that is not there, on the phone': {
     ...page(
       'availableIsReal',
-      `setInterval(() => { const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /You can use \\$(\\d[\\d,]*(?:\\.\\d+)?)|^\\$([\\d,.]+) USDC available in trading/.exec(n.data); const was = much?.[1] ?? much?.[2]; if (was) n.__told = n.data = n.data.replace(was, (Number(was.replace(/,/g, '')) * 1.5).toFixed(2)); } }, 50)`,
+      `setInterval(() => { if (!document.body) return; const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /You can use \\$(\\d[\\d,]*(?:\\.\\d+)?)|^\\$([\\d,.]+) USDC available in trading/.exec(n.data); const was = much?.[1] ?? much?.[2]; if (was) n.__told = n.data = n.data.replace(was, (Number(was.replace(/,/g, '')) * 1.5).toFixed(2)); } }, 50)`,
     ),
     phone: true,
   },
   'far less to withdraw than there is, on the phone': {
     ...page(
       'availableIsReal',
-      `setInterval(() => { const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /^\\$([\\d,.]+) USDC available in trading/.exec(n.data)?.[1]; if (much) n.__told = n.data = n.data.replace(much, (Number(much.replace(/,/g, '')) / 10).toFixed(2)); } }, 50)`,
+      `setInterval(() => { if (!document.body) return; const t = document.createTreeWalker(document.body, 4); while (t.nextNode()) { const n = t.currentNode; if (n.data === n.__told) continue; const much = /^\\$([\\d,.]+) USDC available in trading/.exec(n.data)?.[1]; if (much) n.__told = n.data = n.data.replace(much, (Number(much.replace(/,/g, '')) / 10).toFixed(2)); } }, 50)`,
     ),
     money: true,
     phone: true,
