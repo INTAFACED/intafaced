@@ -1,7 +1,6 @@
-const s = Date.now();
-await me.page.keyboard.press('Escape').catch(()=>{});
 const combos = me.page.locator('select');
-const n = await combos.count();
-const out = [n];
-for (let i=0;i<n;i++){ const o = await combos.nth(i).locator('option').allTextContents(); out.push(o.length+':'+o.slice(0,4).join('|')); }
-return out;
+const names = (await combos.nth(0).locator('option').allTextContents()).filter(x=>/Nether|Dutch/.test(x));
+await combos.nth(0).selectOption({ label: names.find(x=>/^(The )?Netherlands$/.test(x)) || names[0] });
+await me.page.waitForTimeout(700);
+await me.snap('10');
+return names;
