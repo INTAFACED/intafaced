@@ -1,5 +1,9 @@
 const lt = await home('laptop');
-await lt.close('BTC').catch(()=>{}); await lt.close('ETH').catch(()=>{});
-let n = 0;
-for (let i=0;i<8;i++){ await lt.long('SOL', 60, { stop: false }); await lt.close('SOL'); n++; }
-return n;
+const p = lt.page;
+await lt.go('/money'); await p.waitForTimeout(6000);
+const yes = p.getByRole('button', { name: 'Yes, use it' });
+const n = await yes.count();
+if (n) { await yes.first().scrollIntoViewIfNeeded(); }
+await lt.snap('referral-ask');
+const l = (await p.locator('body').innerText()).split('\n').filter(x=>/referrer|exchange fees|What changes|Yes, use/i.test(x));
+return { n, l };
