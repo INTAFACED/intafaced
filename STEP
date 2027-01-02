@@ -1,1 +1,1 @@
-print('K '+(await S(K,420,40))); print('H '+(await S(H,300,60)).replace(/pay\/\S+/g,'')); await GO(H,'/my/card',/Tarjeta/,8); await H.waitForTimeout(2500); print('H '+((await S(H,9000)).match(/Tarjetas (cerradas|compartidas contigo).{0,200}/)||[])[0]);
+await K.getByRole('button',{name:/^Devolver una parte/}).last().click(); await K.waitForTimeout(900); await K.locator('input:visible').last().fill('10'); await K.waitForTimeout(500); await HO(K,/^Mantené apretado para devolver/,2300); await K.waitForTimeout(3000); print('K '+(await S(K,420,60))); 
