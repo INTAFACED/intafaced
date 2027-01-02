@@ -1,10 +1,4 @@
-globalThis.ohold = async (p, name, ms=2500) => { const b = p.getByRole('button',{name}).first(); await b.scrollIntoViewIfNeeded(); const bb = await b.boundingBox(); await p.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
-globalThis.openBill = async (p, total, ref) => { await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(3500); await p.getByRole('button',{name:/^Pay an invoice/}).click(); await p.waitForTimeout(1500);
- await p.getByRole('textbox',{name:'Original invoice'}).fill(BILL(total,ref)); await p.waitForTimeout(1500); await p.getByRole('button',{name:'Check account with bank'}).click(); await p.waitForTimeout(5000);
- const w = p.getByRole('button',{name:/^Your wallet/}).or(p.getByRole('radio',{name:/Your wallet/})).first(); if (await w.count()) { await w.click(); await p.waitForTimeout(3000); } };
-globalThis.state = async (p) => { const all = await p.locator('body').innerText(); const i = all.indexOf('Back to Pay'); return all.slice(i, all.indexOf('Payment options')); };
-await openBill(o.page, '40.00', 'WATER-10');
-globalThis.seen = []; const cut = (r) => { seen.push(r.request().url().replace(/^https?:\/\/[^/]+/,'').split('?')[0]); r.abort(); };
-await o.page.route(/bankPay\.schedule/, cut);
-const t0 = Date.now(); await ohold(o.page, 'Hold to pay'); await o.page.getByText(/couldn.t be reached|Checking this payment|refused/).first().waitFor({timeout:90000}).catch(()=>{}); print('after', Math.round((Date.now()-t0)/1000),'s', seen.join(' '));
-print(await state(o.page)); await o.snap('f-cut'); await o.page.unroute(/bankPay\.schedule/, cut);
+const p2 = await o.page.context().newPage(); await p2.setViewportSize({width:1440,height:900});
+await openBill(p2, '40.00', 'WATER-10'); print('second ready', (await state(p2)).includes('Hold to pay'));
+await p2.bringToFront(); await ohold(p2, 'Hold to pay'); await p2.waitForTimeout(12000); print('SECOND:', await state(p2));
+await o.page.bringToFront(); await ohold(o.page, 'Hold to pay').catch(e=>print('first hold', e.message.slice(0,150))); await o.page.waitForTimeout(8000); print('FIRST:', await state(o.page)); await o.snap('f-refused'); await p2.close();
