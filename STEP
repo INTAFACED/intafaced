@@ -1,0 +1,6 @@
+await t.long('SOL', 300, { limit: 100, stop: 90 }).catch((e) => print(String(e).slice(0,200)));
+await t.long('BTC', 600, { stop: 57000 }).catch((e) => print(String(e).slice(0,200)));
+const p = await home('phone');
+const list = async (name) => { print('#### ' + name + ' ' + p.page.url().replace(/^https:..[^/]*/, '')); print(await p.page.evaluate(() => [...document.querySelectorAll('button,a,input,[role=button],[role=slider]')].filter((e) => e.checkVisibility()).map((e) => `${e.tagName.toLowerCase()}.${(e.className.baseVal ?? e.className).toString().slice(0,30)}|${e.ariaLabel ?? ''}|${(e.innerText ?? '').replace(/\s+/g,' ').slice(0,60)}|${e.dataset.goes ?? ''}`).join('\n').slice(0,2600))); await p.snap(name); };
+await list('home');
+for (const r of ['/trade/futures', '/trades', '/markets']) { await p.page.goto(kit.PUBLIC + r); await p.settle(); await list('ph' + r.replace(/\W/g, '-')); }
