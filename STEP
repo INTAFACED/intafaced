@@ -1,6 +1,8 @@
-const f = globalThis.friend;
-const p = await kit.sameAt('phone', f, f.who, { shotName: (x) => `ph-${x}.webp` }); p.who = f.who; globalThis.fp = p; await f.ctx.close();
-await p.page.goto('https://app.local-test.invalid/money'); await p.page.waitForTimeout(8000);
-const a = await p.long('BTC', 500); await p.snap('long'); const c = await p.close('BTC');
-await p.go('/money'); await p.page.waitForTimeout(5000); await p.both ? 0 : 0; await p.snap('money');
-return JSON.stringify(a).slice(0,300) + '\n' + JSON.stringify(c).slice(0,200) + '\n' + (await p.page.locator('body').innerText()).split('Balances').pop().slice(0,300) + '\nBTN ' + (await p.page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(0,16).join(' | ').replace(/\n/g,' ');
+const p = globalThis.fp, pg = p.page;
+await pg.getByRole('button', { name: /^Savings/ }).first().click(); await pg.waitForTimeout(7000); await p.snap('savings');
+const on = pg.getByRole('button', { name: 'Turn on savings' }); if (await on.count()) await on.first().click(); await pg.waitForTimeout(15000); await p.snap('savings-on');
+const s = await pg.locator('body').innerText(); const sv = s.slice(s.indexOf('Savings balance'), s.indexOf('Savings balance') + 200);
+const x = pg.getByRole('button', { name: /^Close/ }); if (await x.count()) await x.last().click().catch(()=>{});
+await p.go('/money'); await pg.waitForTimeout(3000);
+await pg.getByRole('button', { name: /^Get paid/ }).first().click(); await pg.waitForTimeout(6000); await p.snap('getpaid');
+return sv + '\n' + (await pg.locator('body').innerText()).slice(0,300);
