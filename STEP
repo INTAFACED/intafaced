@@ -1,7 +1,21 @@
-const s = Date.now();
-const v = me.page.viewportSize();
-await me.page.mouse.click(1065 / 1170 * v.width, 987 / 1170 * v.width);
-await me.page.waitForTimeout(700);
-const t = Date.now() - s;
-await me.snap('14');
-return t + ' ' + String(await Promise.race([globalThis.paid, new Promise((r) => setTimeout(() => r('pending'), 500))])).slice(0, 200);
+globalThis.me2 = await kit.openTester({ size: 'phone', shotName: (x) => `again-${x}.webp` });
+const c = await me2.ctx.newCDPSession(me2.page);
+await c.send('Network.enable');
+await c.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 90000, uploadThroughput: 45000 });
+const s = Date.now(); const log = [];
+const go = me2.page.goto('/', { timeout: 120000 }).then(() => log.push('load ' + (Date.now() - s)));
+let last = null, on = true;
+const poll = (async () => { while (on) {
+  const t = await me2.page.evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 160)).catch(() => null);
+  if (t !== null && t !== last) { log.push((Date.now() - s) + ': ' + t); last = t; }
+  await new Promise((r) => setTimeout(r, 200)); } })();
+const v = me2.page.viewportSize();
+await new Promise((r) => setTimeout(r, 4000));
+for (let i = 0; i < 3; i++) {
+  await me2.page.mouse.click(450 / 1170 * v.width, 2410 / 1170 * v.width).catch((e) => log.push(String(e).slice(0, 80)));
+  log.push('pressed Markets ' + (Date.now() - s));
+  if (i < 2) await new Promise((r) => setTimeout(r, 4000));
+}
+await go; await new Promise((r) => setTimeout(r, Math.max(0, 22000 - (Date.now() - s)))); on = false; await poll;
+await me2.snap('22s');
+return log.join('\n');
