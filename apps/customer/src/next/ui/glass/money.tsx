@@ -298,7 +298,7 @@ function Doors(): JSX.Element {
   );
 }
 /** After a review the receipt takes its place, so that nobody goes back to a review that was sent. */
-function Beside({ page, col, leave }: { page: Page; col: Col; leave?: () => void }): JSX.Element {
+function Beside({ page, col, leave }: { page: Page; col: Col; leave: () => void }): JSX.Element {
   if (page.k === 'suremoney')
     return (
       <ColIs.Provider value={HOME}>
@@ -309,7 +309,7 @@ function Beside({ page, col, leave }: { page: Page; col: Col; leave?: () => void
     return (
       <ColIs.Provider value={page.k === 'paid' ? col : HOME}>
         {page.k === 'paid' ? (
-          <GlassPaid key={page.id} id={page.id} />
+          <GlassPaid key={page.id} id={page.id} leave={leave} />
         ) : (
           <GlassSurePay key={JSON.stringify(page.draft)} draft={page.draft} />
         )}

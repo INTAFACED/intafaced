@@ -12,7 +12,7 @@ import { useDoor, useStep } from '../columns/pieces.tsx';
 import { useReview } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
 import { limitWords, overLimit, useRaise } from './limit-words.ts';
-import { at as nameOf, capital, EVERY, fullDay, saysOf, short, sum, withOf } from './words.ts';
+import { at as nameOf, capital, EVERY, fullDay, saysOf, short, sum, timesOf, withOf } from './words.ts';
 import { dayOf, ownLinkSays } from './more-words.ts';
 
 const toOf = (r: PayReviewed, speech: Speech = ENGLISH): string => withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) }, speech);
@@ -367,14 +367,13 @@ export function useAct(): {
 }
 export const usePayItem = (id: string): PayItem | null | undefined => {
   const items = useKnown(usePlug().pay?.items),
-    elsewhere = useKnown(usePlug().pay?.elsewhere);
+    elsewhere = useKnown(usePlug().pay?.elsewhere),
+    readsOn = usePlug().pay?.elsewhere.read().is === 'loading';
   if (!items) return undefined;
-  for (const x of [...items, ...(elsewhere ?? [])]) {
-    if (x.id === id) return x;
-    const part = x.parts?.find((p) => p.id === id);
-    if (part) return part;
-  }
-  return null;
+  const all = [...items, ...(elsewhere ?? [])],
+    one = all.find((x) => x.id === id) ?? all.flatMap((x) => [...(x.parts ?? []), ...timesOf(x)]).find((x) => x.id === id);
+  // What was made on another device is read a moment later, and until then nobody can say that it is gone.
+  return one ?? (readsOn ? undefined : null);
 };
 
 /** The page of a link that came: who it is from, how much, and one press. Its maker reads there what became of it. */

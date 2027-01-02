@@ -37,7 +37,7 @@ export function withArrived(rows: readonly PaidAt[], listed: readonly PayItem[])
   const now = rows.flatMap((row): PaidAt[] => {
       const x = by.get(row.id);
       if (!x) return [row];
-      const times = x.each?.flatMap((one) => (one.state === 'arrived' ? [one.at] : [])) ?? [],
+      const times = x.each?.flatMap((one) => (one.state === 'arrived' ? [one.came ?? one.at] : [])) ?? [],
         { repeats: _, ...over } = row,
         its = x.final ? over : row;
       if (x.state === 'arrived' || times.length) return [{ ...its, at: Math.max(row.at, ...times), came: true }];

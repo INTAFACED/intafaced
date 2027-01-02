@@ -41,6 +41,8 @@ export interface PaymentRow {
   readonly seen: 'paid' | 'stopped' | null;
   readonly seen_tx: Hex | null;
   readonly seen_block_hash: Hex | null;
+  /** When the block it arrived in was made. Null: it hasn't, or nobody wrote it down. */
+  readonly arrived_at: Date | null;
   readonly outcome: Outcome | null;
   /** The last time we handed it to the network. Null: we never did. */
   readonly sent_tx: Hex | null;

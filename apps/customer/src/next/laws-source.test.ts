@@ -13012,12 +13012,14 @@ ui/pay/wallet-asks.tsx
   onClick=<button → shut.other
 ui/pay/words.ts
   # of → got
+  .amount → amount
   .paid → add#1:amount
   =each → each
   =moneyOf → amount
   =next → each
   =owedOf → sub#0:amount
   =sum → x
+  =timesOf → each
 ui/phone-around/arrives.ts
   translate(#px, → left ×2
 ui/phone-around/figures.ts
@@ -17244,8 +17246,8 @@ ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 4
-ui/pay/acts.ts → 8 | 13
-ui/pay/all-between.ts → 1 | 0
+ui/pay/acts.ts → 9 | 14
+ui/pay/all-between.ts → 2 | 0
 ui/pay/between.tsx → 1 | 2
 ui/pay/brought.ts → 1 | 4
 ui/pay/form.ts → 7 | 4
