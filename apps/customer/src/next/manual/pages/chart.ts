@@ -1,3 +1,4 @@
+import { MOD_WORDS } from '../../base/keys.ts';
 import type { Page } from '../kinds.ts';
 
 export default {
@@ -32,7 +33,7 @@ export default {
         'Open **Draw** and pick a tool, or name it in Search: `draw a horizontal ray`. Press once for each point, or pull from the first to the last. The star keeps a tool beside the chart’s other buttons.',
         {
           facts: [
-            ['Snapping', 'an end goes to the open, high, low or close it is almost on. Hold Ctrl or ⌘ for none.'],
+            ['Snapping', `an end goes to the open, high, low or close it is almost on. Hold ${MOD_WORDS} for none.`],
             ['Shift', 'keeps a line level, upright or at 45°.'],
             ['Fib extension', 'three presses: where the move began, where it ended, and where the pullback ended.'],
           ],
