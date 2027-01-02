@@ -1,8 +1,9 @@
 const s = globalThis.seller, p = s.page;
-const [dl] = await Promise.all([p.waitForEvent('download',{timeout:15000}).catch(()=>null), p.getByRole('button',{name:'Save this month'}).click()]);
-let file='no download';
-if (dl) { const path = await dl.path(); const fs = await import('node:fs/promises'); file = dl.suggestedFilename()+'\n'+(await fs.readFile(path,'utf8')).slice(0,1500); }
-await p.getByRole('textbox',{name:'Shop name'}).or(p.getByPlaceholder('Shop name')).first().fill('Corner web shop');
-await p.getByPlaceholder('https://shop.example').fill('https://shop.example');
-await p.getByRole('button',{name:'Connect',exact:true}).click(); await p.waitForTimeout(4000); await s.snap('shop-connected');
-return file+'\n---\n'+(await p.locator('main').last().innerText()).slice(0,900).replace(/ifk_[A-Za-z0-9_-]+|[A-Za-z0-9_-]{30,}/g,'‹key›');
+const key = (await p.locator('main').last().innerText()).match(/gpk_[A-Za-z0-9_-]{43}/)?.[0];
+globalThis.skey = key;
+const api = async (method, path, body, k=key) => p.evaluate(async ([method,path,body,k]) => { const r = await fetch('/api/get-paid/v1/open/shop/orders'+path, {method, credentials:'omit', headers:{'x-get-paid-shop-key':k,'content-type':'application/json'}, body: body?JSON.stringify(body):undefined}); const j = await r.json().catch(()=>null); return {status:r.status, j}; }, [method,path,body,k]);
+const show = r => r.status+' '+JSON.stringify(r.j && {state:r.j.state, amount:r.j.amount, received:r.j.received, code:r.j.code?.slice(0,6), error:r.j.error, refusal:r.j.code && r.j.message, message:r.j.message});
+const order = {order:'1042', title:'Order 1042', amount:'49.90', minutes:60};
+const a = await api('POST','',order), b = await api('POST','',order), c = await api('POST','',{...order, amount:'59.90'}), d = await api('POST','',{...order, order:'1043', amount:'49.905'}), e = await api('GET','/1042',null,'gpk_'+'x'.repeat(43));
+globalThis.order = a.j;
+return [show(a), show(b), 'same code '+(a.j?.code===b.j?.code), show(c), show(d), show(e)].join('\n');
