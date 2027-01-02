@@ -1,4 +1,7 @@
 const out={};
-await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await t.draws(10); await new Promise(r=>setTimeout(r,8000)); await t.draws(10);
-let s=await page.locator('body').innerText(); out.s=s.slice(0,800); await t.snap('l-unfrozen');
+await new Promise(r=>setTimeout(r,20000)); await t.draws(10);
+let s=await page.locator('body').innerText(); out.still=s.includes('Pay it now or leave it');
+await page.getByText('Not paid: your account was frozen').first().click(); await t.draws(10); await t.snap('l-youdecide');
+s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.s=s.slice(-700); out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay|leave|hold/i.test(x)).slice(-6);
+const f=globalThis.friend; await f.go('/home'); await f.go('/money'); await f.draws(10); const fs=await f.page.locator('body').innerText(); out.friend=(fs.match(/Your wallet\n\$[\d,.]+/g)||[]); out.friendT=(fs.match(/[^\n]*\$7\.00[^\n]*/g)||[]);
 return out;
