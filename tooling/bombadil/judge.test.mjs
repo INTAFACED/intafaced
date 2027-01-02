@@ -1,7 +1,7 @@
 // The judge is right about what it accuses and about what it lets pass. `node --test tooling/bombadil/judge.test.mjs`
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judge, units } from './judge.mjs';
+import { inSteps, judge, units } from './judge.mjs';
 
 const order = (more = {}) => ({
   kind: 'place_order',
@@ -133,6 +133,12 @@ test('amounts are compared exactly, however they are written', () => {
   assert.equal(units('1,234.50'), units('1234.5'));
   assert.notEqual(units('0.1'), units('0.10000000000000001'));
   assert.equal(units('h'), null);
+});
+test('what is sold goes in the steps the market takes, and never more than there is', () => {
+  assert.equal(inSteps('1273.208', '0.1'), '1273.2');
+  assert.equal(inSteps('0.009', '0.01'), '0');
+  assert.equal(inSteps('30', '1'), '30');
+  assert.equal(inSteps('0.29', '0.01'), '0.29');
 });
 const limit = (more = {}) => order({ type: 'limit', price: '59000', ...more });
 const guarded = (entry, stop, amount = entry.amount) => ({

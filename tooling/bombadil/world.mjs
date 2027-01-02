@@ -9,7 +9,7 @@ import tls from 'node:tls';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { judge } from './judge.mjs';
+import { inSteps, judge } from './judge.mjs';
 import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
@@ -148,6 +148,8 @@ export async function world({
       }),
     );
   }
+  /** The step a size may have, by market. */
+  let steps = null;
   async function clean(one) {
     for (let go = 0; go <= 3; go++) {
       const orders = await ofAccount('/open-orders', one);
@@ -171,9 +173,11 @@ export async function world({
     }
     // Coins bought in the last game are sold: kept, they would stand in every game after it. Less than the exchange takes stays, and is counted.
     for (const { asset, free, at } of await coinsOf(await ofAccount('/balances', one))) {
-      const size = (Math.floor(Number(free) * 1000 + 1e-6) / 1000).toFixed(3);
+      const symbol = `${asset}-USDC`;
+      steps ??= new Map((await exchange('/markets', {})).value.map((m) => [m.symbol, m.lotSize]));
+      const size = inSteps(free, steps.get(symbol));
       if (Number(size) * at < 12) continue;
-      await direct(market(`${asset}-USDC`, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);
+      await direct(market(symbol, 'sell', size, at, false, `world:${Date.now()}:coins:${asset}`), one);
     }
   }
 
