@@ -1,0 +1,8 @@
+const old = await kit.another('laptop', 'older', { older: true });
+globalThis.old = old;
+await old.go('/money');
+await new Promise(r=>setTimeout(r,4000));
+const p = old.page ?? page;
+print(Object.keys(old).join(' '));
+print((await p.evaluate(() => document.body.innerText)).slice(0,2500));
+await old.snap('older-money');
