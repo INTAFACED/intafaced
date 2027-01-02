@@ -97,7 +97,7 @@ export class PhoneStage extends Stage {
     return (
       HEAD +
       (this.whole ? 14 : 0) +
-      (this.setup?.studies.some((u) => !u.hidden && studyOf(u.id)?.on === 'price') || this.drawings?.some(isAnchor) ? 7 : 0)
+      (this.setup?.studies.some((u) => !u.hidden && studyOf(u.id)?.on === 'price') || this.visible?.some(isAnchor) ? 7 : 0)
     );
   }
   protected override listen(): () => void {
@@ -605,7 +605,7 @@ export class PhoneStage extends Stage {
       used = this.setup.studies.filter((u) => !u.hidden && !lanes.some((l) => l.used === u)),
       over = [
         ...used.map((u) => ({ name: calledOf(u), values: this.values(u, now.place) })),
-        ...this.drawings.filter(isAnchor).map((d) => ({ name: 'VWAP', values: this.saidOf(d, now.place) })),
+        ...this.visible.filter(isAnchor).map((d) => ({ name: 'VWAP', values: this.saidOf(d, now.place) })),
       ];
     for (const [i, { name, values }] of over.entries()) {
       const rest = over.length - i,

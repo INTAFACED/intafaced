@@ -13,6 +13,8 @@ export default {
     'price range',
     'date range',
     'undo a drawing',
+    'hide drawings',
+    'lock drawings',
   ],
   for: 'Lets a trader mark a market’s chart with lines, levels and measures, kept for every chart of it and for the phone.',
   never: [
@@ -26,6 +28,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/chart/Draw.tsx', phone: 'apps/customer/src/next/ui/phone/study.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/chart/Draw.tsx',
+    'apps/customer/src/next/ui/desk/chart/Drawn.tsx',
     'apps/customer/src/next/ui/desk/chart/drawings.ts',
     'apps/customer/src/next/ui/desk/chart/tools.ts',
     'apps/customer/src/next/ui/desk/chart/stroke.ts',

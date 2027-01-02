@@ -37,6 +37,7 @@ interface Tell {
   source(p: Profile): string;
 }
 const inks: Record<string, string> = { sand: ink.sand, sky: ink.sky, lilac: ink.lilac, sea: ink.sea, rose: ink.rose, pale: ink.pale };
+const DASHES: Record<string, readonly number[]> = { dash: [7, 5], dot: [2, 4] };
 export const shapeInk = (d: Drawing): string => inks[d.ink ?? (isAnchor(d) ? 'lilac' : 'pale')] ?? ink.pale;
 /** "+1.24%" from one exact price to another. */
 const share = (a: Dec, b: Dec): string => percent(div(sub(b, a), a, 'half-up'));
@@ -70,7 +71,8 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
   const color = shapeInk(d),
     first = d.at[0] as Spot,
     second = d.at[1] as Spot;
-  const stroke = (x1: number, y1: number, x2: number, y2: number, ink = color, dash: readonly number[] = []) => {
+  const dashes = (d.dash && DASHES[d.dash]) ?? [];
+  const stroke = (x1: number, y1: number, x2: number, y2: number, ink = color, dash: readonly number[] = dashes) => {
     c.setLineDash(dash as number[]);
     c.strokeStyle = ink;
     c.beginPath();
@@ -82,11 +84,13 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
   const path = (through: readonly (readonly [number, number])[]) => {
     c.strokeStyle = color;
     c.lineJoin = 'round';
+    c.setLineDash(dashes as number[]);
     c.beginPath();
     for (const [i, [x, y]] of through.entries())
       if (i) c.lineTo(x, y);
       else c.moveTo(x, y);
     c.stroke();
+    c.setLineDash([]);
     c.lineJoin = 'miter';
   };
   const say = (text: string, x: number, y: number, ink = color, align: CanvasTextAlign = 'left', weight = 500) => {
@@ -135,7 +139,7 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       tell(text, x < s.left + 4 ? Math.max(x0, s.left) + 6 : x, y);
     }
   };
-  c.lineWidth = t.picked ? 1.6 : 1.25;
+  c.lineWidth = (t.picked ? 1.6 : 1.25) + (d.wide ?? 1) - 1;
   const added = drawTool(d, kind, p, s, {
     c,
     color,
@@ -195,7 +199,9 @@ export function drawShape(c: CanvasRenderingContext2D, d: Drawing, s: Paper, t: 
       c.beginPath();
       c.rect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
       c.fill();
+      c.setLineDash(dashes as number[]);
       c.stroke();
+      c.setLineDash([]);
       break;
     case 'fib': {
       const x0 = Math.min(a[0], b[0]);

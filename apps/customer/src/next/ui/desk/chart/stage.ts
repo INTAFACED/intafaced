@@ -26,6 +26,7 @@ import {
   moved,
   movesBy,
   newId,
+  onPaper,
   planned,
   spotsOf,
   stepFrom,
@@ -107,6 +108,9 @@ export interface Ears {
 
 /** One crosshair for all charts that show the same market. */
 export const shared = new Slot<{ from: object; market: MarketId; t: Time; price: Dec } | null>(null);
+
+/** The drawing that was copied by key: its name alone. */
+let copied: string | null = null;
 
 const PAD = 12,
   AXIS = 26,
@@ -288,6 +292,8 @@ export class Stage implements Drawn {
   } | null = null;
 
   drawings: readonly Drawing[] = [];
+  /** Those that aren't hidden. */
+  protected visible: readonly Drawing[] = [];
   protected tool: Shape | null = null;
   protected making: Drawing | null = null;
   protected pencil: { grip: Grip; from: Spot; first: Drawing; now: Drawing } | null = null;
@@ -554,6 +560,9 @@ export class Stage implements Drawn {
   }
   draw(next: readonly Drawing[]): void {
     this.drawings = next;
+    this.visible = next.filter((d) => !d.hidden);
+    const on = this.picked.read();
+    if (on && next.some((d) => d.hidden && d.id === on)) this.picked.set(null);
     this.lay('back');
     this.lay('over');
   }
@@ -1240,7 +1249,7 @@ export class Stage implements Drawn {
       this.said = [];
       const stands = this.setup.profile === 'screen' ? this.profiled.read() : null;
       if (stands) this.priced(c, stands);
-      for (const d of this.drawings) if (d.id !== this.pencil?.now.id) this.shape(c, d, false, this.said);
+      for (const d of this.visible) if (d.id !== this.pencil?.now.id) this.shape(c, d, false, this.said);
       for (const w of this.said) makeRoom(c, w, 0.8);
     });
     this.lanesOn(c, from, to);
@@ -1251,7 +1260,7 @@ export class Stage implements Drawn {
     const how = this.setup.profile,
       list = this.feed.list,
       { iv } = this.setup,
-      drawn = new Set(this.drawings.flatMap((d) => (d.shape === 'profile' ? [d.id] : [])));
+      drawn = new Set(this.visible.flatMap((d) => (d.shape === 'profile' ? [d.id] : [])));
     if (!how && !drawn.size) this.fine.end();
     const first = list[Math.max(0, Math.ceil(this.placeOfX(0)))] ?? list[from],
       last = list[to];
@@ -2432,7 +2441,7 @@ export class Stage implements Drawn {
     return this.calm;
   }
   private onDrawing(p: { x: number; y: number }): boolean {
-    return !this.keys && this.drawings.length > 0 && this.drawingAt(p.x, p.y) !== null;
+    return !this.keys && this.visible.length > 0 && this.drawingAt(p.x, p.y) !== null;
   }
   protected read(place: number, chosen: boolean): void {
     const was = this.reading.read(),
@@ -2593,9 +2602,10 @@ export class Stage implements Drawn {
   }
   protected drawingAt(x: number, y: number, near?: number): { d: Drawing; grip: Grip } | null {
     if (x > this.X || y > this.bottom + 8) return null;
-    for (let i = this.drawings.length - 1; i >= 0; i--) {
-      const d = this.drawings[i] as Drawing,
-        grip = grips(d, x, y, this.paper(), near);
+    const paper = this.paper();
+    for (let i = this.visible.length - 1; i >= 0; i--) {
+      const d = this.visible[i] as Drawing,
+        grip = grips(d, x, y, paper, near);
       if (grip !== null) return { d, grip };
     }
     return null;
@@ -3077,6 +3087,16 @@ export class Stage implements Drawn {
       if (next) this.ears.drawn(next);
       return !!next; // nothing drawn: the key belongs to the desk
     }
+    if (command && e.key.toLowerCase() === 'c' && this.picked.read()) {
+      copied = this.picked.read();
+      return true;
+    }
+    if (command && e.key.toLowerCase() === 'v' && copied) {
+      // Only its name is remembered, so another market or another person has nothing to paste.
+      const again = this.copy(copied);
+      if (again) copied = again;
+      return !!again;
+    }
     const n = this.shown.length;
     if (command || !n) return false;
     const many = e.shiftKey ? 10 : 1,
@@ -3248,18 +3268,41 @@ export class Stage implements Drawn {
   shows(): [number, number] {
     return [this.range?.lo ?? 0, this.range?.hi ?? 1];
   }
-  copy(id: string): void {
+  /** Its name, or null: it isn’t on this market, or it is a VWAP, whose copy would lie exactly on it. */
+  copy(id: string): string | null {
     const d = this.drawings.find((x) => x.id === id),
       r = this.range;
-    if (!d || !r) return;
+    if (!d || !r || isAnchor(d)) return null;
     const again = {
       ...d,
       id: newId(),
       at: moved(d, 'body', { t: 0, p: 0 }, { t: 0, p: (r.hi - r.lo) * 0.05 }, (p) => Number(this.exact(p))).at,
     };
     this.keep((all) => [...all, again], again.id);
+    return again.id;
+  }
+  /** Every one that stands here, in one step that Undo takes back. */
+  alterAll(what: 'hidden' | 'locked', is: boolean): void {
+    this.keep((all) => all.map((d) => (!!d[what] === is ? d : { ...d, [what]: is })));
+  }
+  /** Picks one and brings it into the picture. The candles stay as large as they are. */
+  find(id: string): void {
+    if (this.drawings.find((x) => x.id === id)?.hidden) this.alter(id, { hidden: false });
+    const d = this.drawings.find((x) => x.id === id),
+      r = this.range;
+    if (!d || !r) return;
+    this.picked.set(id);
+    const kind = kindOf(d),
+      xs = onPaper(d, this.paper()).map(([x]) => x),
+      ps = d.at.map((a) => a.p),
+      [lo, hi] = [Math.min(...ps), Math.max(...ps)];
+    if (kind !== 'level' && !xs.some((x) => x > 0 && x < this.X)) this.slide(this.X / 2 - (Math.min(...xs) + Math.max(...xs)) / 2);
+    if (kind !== 'vertical' && (hi < r.lo || lo > r.hi))
+      this.manual = aired(this.setup.scale, { lo: Math.min(r.lo, lo), hi: Math.max(r.hi, hi) }, 0.05);
+    this.redraw();
   }
   undo = (): void => void this.key({ key: 'z', metaKey: true, ctrlKey: false, shiftKey: false });
+  redo = (): void => void this.key({ key: 'z', metaKey: true, ctrlKey: false, shiftKey: true });
   /** The candles that are on the screen now, for a chart that is read and not seen. */
   spoken(): string {
     const { candle: b } = this.reading.read();

@@ -337,6 +337,47 @@ it('snaps to what the candle did, lets go with Ctrl, and keeps a line level with
   expect(b!.p).toBe(a!.p);
   expect(b!.t).toBeGreaterThan(a!.t);
 });
+const key = (k: string, held: Partial<Parameters<Stage['key']>[0]> = {}): boolean =>
+  stage.key({ key: k, shiftKey: false, metaKey: false, ctrlKey: true, ...held });
+// Catches: a hidden line that still takes the press of the candles behind it, and a hide or a lock that Undo can't take back.
+it('neither grabs nor holds what is hidden, and takes back a hide and a lock of all in one step', () => {
+  const level = (id: string, p: number): Drawing => ({ id, shape: 'level', at: [{ t: 0, p }] });
+  const all = [level('a', 49_600), level('b', 49_400)];
+  open(all);
+  stage.picked.set('a');
+  stage.alterAll('hidden', true);
+  expect(drawn.every((d) => d.hidden)).toBe(true);
+  expect(stage.picked.read()).toBeNull();
+  const y = stage.yAt(49_600);
+  pull([200, y], [200, y + 30]);
+  expect(drawn.map((d) => d.at[0]!.p)).toEqual([49_600, 49_400]);
+  expect(key('z')).toBe(true);
+  expect(drawn).toEqual(all);
+  stage.alterAll('locked', true);
+  pull([200, stage.yAt(49_600)], [200, stage.yAt(49_600) + 30]);
+  expect(drawn.map((d) => d.at[0]!.p)).toEqual([49_600, 49_400]);
+  key('z');
+  expect(drawn).toEqual(all);
+  // From the list: it is shown again, and stands in the picture.
+  stage.alter('b', { hidden: true });
+  stage.find('b');
+  expect(drawn.find((d) => d.id === 'b')!.hidden).toBe(false);
+  expect(stage.picked.read()).toBe('b');
+});
+// Catches: a line that is pasted on the chart of another market or of another person.
+it('pastes a copy beside the first, and nothing where the first isn’t', () => {
+  open([{ id: 'a', shape: 'level', at: [{ t: 0, p: 49_400 }] }]);
+  expect(key('v')).toBe(false);
+  stage.picked.set('a');
+  expect(key('c')).toBe(true);
+  expect(key('v')).toBe(true);
+  expect(key('v')).toBe(true);
+  expect(new Set(drawn.map((d) => d.at[0]!.p)).size).toBe(3);
+  stage.end();
+  open([{ id: 'z', shape: 'level', at: [{ t: 0, p: 49_400 }] }]);
+  expect(key('v')).toBe(false);
+  expect(drawn).toHaveLength(1);
+});
 it('sets a Fibonacci extension in three presses', () => {
   open();
   stage.take('extension');
