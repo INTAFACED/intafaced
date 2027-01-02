@@ -1,11 +1,7 @@
 const ph = await home('phone'); const q = ph.page;
 const needs = async () => { const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-await q.keyboard.press('Escape'); await q.keyboard.press('Escape'); await q.waitForTimeout(1500);
-print('before:', await needs());
-await q.getByRole('button', { name: 'Later' }).first().click(); await q.waitForTimeout(6000);
-print('after Later:', await needs());
-await kit.price('CRV', 0.886); await q.waitForTimeout(15000);
-print('0.886:', await needs()); await ph.snap('23-late-under-10');
-const dk = await home('laptop'); await dk.page.waitForTimeout(5000);
-const ds = await dk.page.locator('body').innerText(); print('laptop:', (ds.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:In the last|Where to begin|Upcoming)/)?.[1] ?? 'no card').replace(/\n/g,' | '));
-await dk.snap('23-late-under-10');
+print('phone:', await needs());
+await q.getByRole('button', { name: 'Move stop loss' }).first().click(); await q.waitForTimeout(5000);
+await ph.snap('24-move-stop');
+print((await q.locator('body').innerText()).slice(-700).replace(/\n/g,' | '));
+print('inputs', JSON.stringify(await q.locator('input:visible').evaluateAll(els => els.map(e => e.value))));
