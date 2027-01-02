@@ -1,3 +1,4 @@
-const ph = t.page || page;
+t = await open('phone'); const ph = t.page || page;
+await t.snap('p-coin2');
 await ph.getByRole('button', { name: 'More', exact: true }).last().click(); await t.draws(30); await t.snap('p-more');
 return JSON.stringify(await ph.$$eval('button', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,50)).filter(x=>/margin|more|add|take/i.test(x))));
