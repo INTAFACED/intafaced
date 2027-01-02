@@ -1,1 +1,1 @@
-return me.watch('19', 9000, async () => { await me.page.mouse.move(195, 802); await me.page.mouse.down(); await me.page.waitForTimeout(1800); await me.page.mouse.up(); });
+return me.watch('20', 3500, () => me.page.mouse.click(355, 407));
