@@ -1,18 +1,2 @@
-const L = await import(process.cwd()+'/tooling/life/world.mjs');
-print('block', await L.node('eth_blockNumber')); await kit.wait(3000); print('block+3s', await L.node('eth_blockNumber'));
-print('automine', await L.node('anvil_getAutomine').catch(e=>e.message), 'interval', await L.node('anvil_getIntervalMining').catch(e=>e.message));
-print('routes', JSON.stringify(await L.exchange(user,'/deposit-routes').catch(e=>e.message)).slice(0,900));
-print('departures', JSON.stringify(await L.exchange(user,'/departures').catch(e=>e.message)).slice(0,600));
-const p = await home('phone');
-const q = p.page;
-await p.go('/money');
-await kit.wait(1500);
-const btns = async () => JSON.stringify(await q.evaluate(()=>[...document.querySelectorAll('button')].filter(e=>e.checkVisibility()).map(e=>(e.ariaLabel||e.innerText).replace(/\s+/g,' ').slice(0,60))));
-print('phone money', await btns());
-for (const way of ['Withdraw','Send','Add']) {
-  await p.go('/money'); await q.goto(kit.PUBLIC+'/money'); await p.settle();
-  await q.getByRole('button',{name:way,exact:true}).first().tap({timeout:5000}).catch(e=>print('no '+way));
-  await kit.wait(1200);
-  const s = q.locator('.sh.on').last();
-  print(way, (await s.innerHTML().catch(()=>'none')).replace(/<svg.*?<\/svg>/gs,'').replace(/ style="[^"]*"/g,'').slice(0,2200));
-}
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["dollars on their way that stand in both places"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAxz1vCWU6H59dR1jDXDL3\nJmSyaDB6uTwpvrlQtfOym23bBrnAR9jTRY3iMd+s84np6/qov0eKIYRRphGtpby3\n2w9y5LDGHZGff+ouipm9yKJJQzOLEH3ZfCWtzxYE+bZJnvR6DBs1BYNptTxbeboL\nHGv7m0G9T3Ykx/IdYVGYECceuuIRjAcSrN2lQoTV2mRBQHyNgMdKhcWLkK4rR+p5\nihvJrC/gkxtwipZha9n+Bo7qSlFFJMCaf6THoUZHAMkR9BNWxACinqNMTyYR4Yya\nH7LoIyxB7Fpjyk40f1hULN4V5FE0tzTV4yDnlGwpExic+wM0Ja+86Mn8AVtLnYVS\nCCqTk4RWCZCMGtQbzgLeTJ6fReaHseID4smUQJ5HVMDMH5gECCdsr251TSagMm9P\nhQsd3H9ZPBEydlBtGxAlVt/TmMvigjsEZ6tkMdvaYtk8F7Io51jRC2lioaXlyxCn\nrAl74AnvYYTvEqhrb6kinjgmfq/FZdX9UwBLMVRZ3bQGh57OXj2fxQQunvpAkNm+\nRfL+rRG/VvQ/M/7UjBMteJKVBo2yBaH+a5lGuc6hBKd6+UmDov4i/CFiLEf1/nDb\nXMNfgKJ7ksRdRxgC+gcW/Cbp6J8SMMx3b+2sly3/xTPgFvTSlcnZFAhfEN0I4FcQ\nUgsS99gYgZKnReZj4bNoevsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
