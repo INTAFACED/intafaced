@@ -52,7 +52,7 @@ export default {
       ],
     },
     {
-      title: 'Turn it around',
+      title: 'Reverse',
       has: [
         `${key(defaults['Reverse position']!)} closes a long and opens a short of the same size, or the other way round. You pay the [fee](fees) for both.`,
       ],

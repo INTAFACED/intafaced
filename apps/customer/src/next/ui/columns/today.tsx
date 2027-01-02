@@ -33,13 +33,16 @@ export function useVisits(under: boolean): boolean {
   return was.current;
 }
 
-export function Today(): JSX.Element {
+export function Today({ covered = false }: { covered?: boolean } = {}): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    read = plug.daily?.moved(),
-    moved = useKnown(read),
-    board = useKnown(plug.daily?.board),
-    assets = useKnown(plug.daily?.assets),
+    read = covered ? undefined : plug.daily?.moved(),
+    liveMoved = useKnown(read),
+    liveBoard = useKnown(covered ? undefined : plug.daily?.board),
+    liveAssets = useKnown(covered ? undefined : plug.daily?.assets),
+    kept = useRef({ moved: liveMoved, board: liveBoard, assets: liveAssets });
+  if (!covered) kept.current = { moved: liveMoved, board: liveBoard, assets: liveAssets };
+  const { moved, board, assets } = covered ? kept.current : { moved: liveMoved, board: liveBoard, assets: liveAssets },
     why = useWhy('The market', read),
     [on, point] = useState<number | null>(null);
   const bars = useMemo<readonly Bar[]>(
@@ -100,13 +103,12 @@ export function Today(): JSX.Element {
           {bars.map((b, i) => {
             const cut = cutAt(i),
               side = `${b.by > 0 ? 'up' : 'down'}${i === on ? ' on' : ''}`,
-              far = Math.min(Math.abs(b.by), most);
+              far = Math.min(Math.abs(b.by), most),
+              by = Math.round(far * one * 200) / 200,
+              lit = most ? Math.round((far / most) * 50) / 50 : 0;
             return (
               <Fragment key={i}>
-                <i
-                  className={`${side}${cut === null ? '' : ' cut'}`}
-                  style={{ '--i': i, '--by': far * one, '--lit': most ? far / most : 0 } as CSSProperties}
-                />
+                <i className={`${side}${cut === null ? '' : ' cut'}`} style={{ '--i': i, '--by': by, '--lit': lit } as CSSProperties} />
                 {cut === null ? null : (
                   <i
                     className={`${side} past`}

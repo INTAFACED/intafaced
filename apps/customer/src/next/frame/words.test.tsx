@@ -40,6 +40,7 @@ const plug = new Proxy(
     positions: live([]),
     orders: live([]),
     holds: live([]) as never,
+    dangers: live([]),
     watchlist: live(['BTC-PERP']) as never,
     kept: (<T,>(_: string, first: T) => live(first)) as never,
     daily: { lists: live([]), alerts: live({ list: [] }) } as never,

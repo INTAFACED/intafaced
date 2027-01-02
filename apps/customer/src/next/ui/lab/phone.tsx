@@ -315,7 +315,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
     return (
       <>
         <Way back={() => alone.look(null)} name="← Its test">
-          Let it trade
+          Automate this idea
         </Way>
         <Pane className="lab-hero">
           <p className="lab-said">

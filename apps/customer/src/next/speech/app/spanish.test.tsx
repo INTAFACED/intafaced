@@ -450,29 +450,35 @@ it('a page says it, through a component too, and a field keeps the hand while th
   expect(document.activeElement).toBe(field);
   expect(field.value).toBe('Back');
 });
+// Catches: English rows in a shared trade for whoever reads Spanish (#23782).
+it('says the rows of a shared trade in Spanish', () => {
+  expect(
+    ['Shared entry', 'Their stop loss, −6.2%', 'Their take profit, +9.8%', 'Their stop loss', 'Their take profit'].map((x) => said(x)),
+  ).toEqual(['Entrada compartida', 'Su stop loss, −6.2%', 'Su take profit, +9.8%', 'Su stop loss', 'Su take profit']);
+});
 // Catches: the sentence under "You can spend now" half in English, as soon as its hour is tomorrow or a day with a date.
 it('says what a limit holds back, until when and why, whatever day that is', () => {
-  const all = 'Hay $1,879.45 en total. ',
+  const all = 'Total: $1,879.45. ',
     why = ' A signed payment counts until its signature runs out, and 24 hours more.';
   expect(
     [
       'At most $1,000.00 can leave in 24 hours, so $879.45 has to wait.',
-      'Your limit for 24 hours holds back $879.45 until 14:05.',
-      'Your limit for 24 hours holds back $879.45 until tomorrow 14:05.',
-      `Your limit for 24 hours holds back $879.45. $120.55 of it can go from 4 Jan, 00:27.${why}`,
-    ].map((words) => said(`$1,879.45 is there in all. ${words}`)),
+      '$879.45 on hold until 14:05 (24-hour limit).',
+      '$879.45 on hold until tomorrow 14:05 (24-hour limit).',
+      `$879.45 on hold (24-hour limit). $120.55 of it can go from 4 Jan, 00:27.${why}`,
+    ].map((words) => said(`Total $1,879.45. ${words}`)),
   ).toEqual([
     `${all}Pueden salir como máximo $1,000.00 en 24 horas, así que $879.45 tienen que esperar.`,
-    `${all}Tu límite de 24 horas retiene $879.45 hasta las 14:05.`,
-    `${all}Tu límite de 24 horas retiene $879.45 hasta mañana a las 14:05.`,
-    `${all}Tu límite de 24 horas retiene $879.45. De ahí pueden salir $120.55 desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.`,
+    `${all}$879.45 retenidos hasta las 14:05 (límite de 24 horas).`,
+    `${all}$879.45 retenidos hasta mañana a las 14:05 (límite de 24 horas).`,
+    `${all}$879.45 retenidos (límite de 24 horas). De ahí pueden salir $120.55 desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.`,
   ]);
   expect(
     said(
-      '$1,099.00 is there in all. INTAFACED starts everybody with a limit of $1,000.00 in 24 hours, so $99.00 has to wait. You can raise it under “What can leave”.',
+      'Total $1,099.00. INTAFACED starts everybody with a limit of $1,000.00 in 24 hours, so $99.00 has to wait. You can raise it under “What can leave”.',
     ),
   ).toBe(
-    'Hay $1,099.00 en total. INTAFACED empieza para todos con un límite de $1,000.00 en 24 horas, así que $99.00 tienen que esperar. Puedes subirlo en «Lo que puede salir».',
+    'Total: $1,099.00. INTAFACED empieza para todos con un límite de $1,000.00 en 24 horas, así que $99.00 tienen que esperar. Puedes subirlo en «Lo que puede salir».',
   );
   expect(
     said(
@@ -485,9 +491,9 @@ it('says what a limit holds back, until when and why, whatever day that is', () 
     'Una operación de futuros sobre el precio de S&P 500. No recibes las acciones que contiene.',
   );
   // Catches: "Pueden salir Hay $1,879.45 en total. …": "{got} from {from}" took three sentences for what somebody got.
-  expect(
-    said('$5.00 is there in all. Your limit for 24 hours holds back $4.00. $1.00 of it can go from 14:05. All of it is in your wallet'),
-  ).toBe('Hay $5.00 en total. Tu límite de 24 horas retiene $4.00. De ahí pueden salir $1.00 desde las 14:05. Todo está en tu billetera');
+  expect(said('Total $5.00. $4.00 on hold (24-hour limit). $1.00 of it can go from 14:05. All of it is in your wallet')).toBe(
+    'Total: $5.00. $4.00 retenidos (límite de 24 horas). De ahí pueden salir $1.00 desde las 14:05. Todo está en tu billetera',
+  );
   expect(said('$3.30 of it can go from 14:05. By 4 Jan, 16:54 it is $186.56.')).toBe(
     'De ahí pueden salir $3.30 desde las 14:05. Para el 4 ene, 16:54 son $186.56.',
   );

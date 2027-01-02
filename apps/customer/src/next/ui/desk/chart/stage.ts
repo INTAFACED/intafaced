@@ -206,6 +206,8 @@ export class Stage implements Drawn {
   readonly state = new Slot<{ is: Feed['state']; at: Time; why: string }>({ is: 'loading', at: 0, why: '' });
   readonly lanes = new Slot<readonly Lane[]>([]);
   readonly picked = new Slot<string | null>(null);
+  /** When the current candle closes, rendered in its own tiny DOM layer so 1 s ticks never redraw the live canvas. */
+  readonly clock = new Slot<Time | null>(null);
   /** What of the chart its layers see. */
   private readonly ground: Ground;
   /** How much was traded at each price. */
@@ -269,7 +271,7 @@ export class Stage implements Drawn {
   private known: Set<string> | null = null;
   protected marks: Mark[] = [];
   protected labels: Shown[] = [];
-  private walls: { bids: readonly Level[]; asks: readonly Level[] } | null = null;
+  private walls: { bids: readonly { price: number; size: number }[]; asks: readonly { price: number; size: number }[] } | null = null;
   private wallsOf = '';
   private restAt: { x: number; y: number } | null = null;
   private calm = false;
@@ -337,6 +339,7 @@ export class Stage implements Drawn {
         return;
       }
       wordWidth.clear();
+      this.steppedCache.clear();
       this.gutterKey = '';
       this.needMeasure = true;
       this.redraw();
@@ -448,8 +451,7 @@ export class Stage implements Drawn {
     this.money.rest();
     window.clearTimeout(this.anchorLate);
     this.anchorLate = 0;
-    window.clearTimeout(this.ticking);
-    this.ticking = 0;
+    this.clock.set(null);
     this.pointer = null;
     this.hover = null;
     this.hold = null;
@@ -469,6 +471,7 @@ export class Stage implements Drawn {
     if (this.fontsDirty) {
       this.fontsDirty = false;
       wordWidth.clear();
+      this.steppedCache.clear();
       this.gutterKey = '';
     }
     this.needMeasure = true;
@@ -1701,6 +1704,7 @@ export class Stage implements Drawn {
       n = this.shown.length;
     if (!n || !this.range) {
       this.labels = [];
+      this.clock.set(null);
       return;
     }
     const b = this.lastCandle(),
@@ -1805,6 +1809,10 @@ export class Stage implements Drawn {
   }
   /** How many round prices the scale was last cut into. */
   private finer = { key: '', at: 0 };
+  /** Cached formatted price-axis rounds keyed by scale/range/height so easing frames skip BigInt priceStep + rounds() work. */
+  private roundsCache = { key: '', byMost: new Map<number, { y: number; text: string }[]>() };
+  /** Cached formatted mark labels and measured widths for `beside()`. */
+  private steppedCache = new Map<string, { text: string; fw: number }>();
   /** Today's high and low as a fine bracket, the time the candle has left, and the round prices that nothing covers. */
   private rest(c: CanvasRenderingContext2D): void {
     c.font = ink.axis;
@@ -1828,41 +1836,37 @@ export class Stage implements Drawn {
     if (this.setup.scale === 'percent') {
       const n = this.shown.length,
         base = this.base(Math.max(0, Math.floor(this.placeOfX(PAD))), n - 1)?.c ?? 1;
-      put((most) =>
-        rounds('linear', { lo: (r.lo / base - 1) * 100, hi: (r.hi / base - 1) * 100 }, most).map((v) => ({
-          y: this.yAt(base * (1 + v / 100)),
-          text: `${v > 0 ? '+' : ''}${this.loose(v)}%`,
-        })),
-      );
+      const cacheKey = `pct|${r.lo}|${r.hi}|${this.top}|${this.bottom}|${base}`;
+      if (this.roundsCache.key !== cacheKey) this.roundsCache = { key: cacheKey, byMost: new Map() };
+      put((count) => {
+        let hit = this.roundsCache.byMost.get(count);
+        if (!hit) {
+          hit = rounds('linear', { lo: (r.lo / base - 1) * 100, hi: (r.hi / base - 1) * 100 }, count).map((v) => ({
+            y: this.yAt(base * (1 + v / 100)),
+            text: `${v > 0 ? '+' : ''}${this.loose(v)}%`,
+          }));
+          this.roundsCache.byMost.set(count, hit);
+        }
+        return hit;
+      });
     } else {
-      const finest = Number(this.market.priceStep(this.exact(r.hi)));
-      put((most) => rounds(this.setup.scale, r, most, finest).map((v) => ({ y: this.yAt(v), text: this.words(v) })));
+      const cacheKey = `${this.setup.scale}|${r.lo}|${r.hi}|${this.top}|${this.bottom}`;
+      if (this.roundsCache.key !== cacheKey) this.roundsCache = { key: cacheKey, byMost: new Map() };
+      let finest: number | null = null;
+      put((count) => {
+        let hit = this.roundsCache.byMost.get(count);
+        if (!hit) {
+          finest ??= Number(this.market.priceStep(this.exact(r.hi)));
+          hit = rounds(this.setup.scale, r, count, finest).map((v) => ({ y: this.yAt(v), text: this.words(v) }));
+          this.roundsCache.byMost.set(count, hit);
+        }
+        return hit;
+      });
     }
     const last = this.feed.list.at(-1);
-    if (last && this.fresh && this.w > 300 && !this.ghost && this.plug.replayAt === undefined) {
-      const left = closes(last.t, this.setup.iv) - Date.now();
-      if (left > 0) {
-        const s = Math.ceil(left / 1000),
-          d = Math.floor(s / 86400),
-          two = (v: number) => String(v).padStart(2, '0');
-        c.fillStyle = thin(ink.dim, 0.92);
-        c.fillText(
-          d
-            ? `${d}d ${two(Math.floor(s / 3600) % 24)}h`
-            : `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ''}${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`,
-          this.w - 15,
-          this.h - 12,
-        );
-        if (!this.ticking)
-          this.ticking = window.setTimeout(
-            () => {
-              this.ticking = 0;
-              this.lay('live');
-            },
-            1000 - (Date.now() % 1000) + 5,
-          );
-      }
-    }
+    const until =
+      last && this.fresh && this.w > 300 && !this.ghost && this.plug.replayAt === undefined ? closes(last.t, this.setup.iv) : null;
+    this.clock.set(until !== null && until > Date.now() ? until : null);
     const hi = Number(this.quote?.high24h ?? Number.NaN),
       lo = Number(this.quote?.low24h ?? Number.NaN);
     if (hi > lo && this.w > 380 && !this.ghost) {
@@ -1880,7 +1884,6 @@ export class Stage implements Drawn {
       }
     }
   }
-  private ticking = 0;
   /** What a hand pulled last, and how far its label stood from its line when it was taken. */
   private putDown: { kind: Mark['kind']; value: Dec; off: number } | null = null;
   /**
@@ -2028,7 +2031,7 @@ export class Stage implements Drawn {
     stack(all, Math.min(GAP, (bottom - top) / Math.max(1, all.length - 1)), top + 4, bottom - 1, still);
     // On the way into the desk the chart loads candle by candle (enter/load.ts), in the dots of the window.
     const win = c.canvas.ownerDocument.defaultView ?? window,
-      size = sharpOf(win) / win.devicePixelRatio;
+      size = this.dpr / (win.devicePixelRatio || 1);
     const candles = { last: this.xOf(this.shown.length - 1) * size, step: this.bar * size, price: this.yAt(this.price) * size };
     (c.canvas as HTMLCanvasElement & { candles?: typeof candles }).candles = candles;
     const X = this.X,
@@ -2051,10 +2054,16 @@ export class Stage implements Drawn {
         y = this.mid(l.y),
         pinned = l.y < this.top - 24 || l.y > this.bottom + 8;
       const hot = this.hover?.key === l.key || this.drag?.mark.key === l.key;
-      const figures = stepped(l.value, this.market.priceStep(l.value));
       const nameFont = face(leads ? 650 : 490),
-        figureFont = face(590),
-        fw = this.width(figures, figureFont);
+        figureFont = face(590);
+      let cached = this.steppedCache.get(l.value);
+      if (!cached) {
+        const text = stepped(l.value, this.market.priceStep(l.value));
+        cached = { text, fw: this.width(text, figureFont) };
+        if (this.steppedCache.size >= 256) this.steppedCache.clear();
+        this.steppedCache.set(l.value, cached);
+      }
+      const { text: figures, fw } = cached;
       const away = pinned && last && !lastOne ? `${Math.abs((Number(l.value) / last - 1) * 100).toFixed(1)}%` : '';
       const extra = pinned && l.kind !== 'entry' && !l.key.startsWith('more') ? away : l.extra;
       const arrow = pinned ? (l.y < this.top ? '↑ ' : '↓ ') : '';
@@ -2170,22 +2179,33 @@ export class Stage implements Drawn {
       r = this.range;
     if (!w || !r || this.w < 560) return;
     const x = this.X + 6,
-      room = Math.min(34, this.gutter * 0.24),
-      seen = (l: Level) => toPixel(l.price) > r.lo && toPixel(l.price) < r.hi;
-    const bids = w.bids.filter(seen),
-      asks = w.asks.filter(seen);
-    let most = 0;
-    for (const l of [...bids, ...asks]) most = Math.max(most, toPixel(l.size));
-    if (bids.length + asks.length < 10) return; // a handful of levels next to the price is no wall, only noise
+      room = Math.min(34, this.gutter * 0.24);
+    let most = 0,
+      count = 0;
+    for (const l of w.bids) {
+      if (l.price > r.lo && l.price < r.hi) {
+        count += 1;
+        most = Math.max(most, l.size);
+      }
+    }
+    for (const l of w.asks) {
+      if (l.price > r.lo && l.price < r.hi) {
+        count += 1;
+        most = Math.max(most, l.size);
+      }
+    }
+    if (count < 10 || most <= 0) return; // a handful of levels next to the price is no wall, only noise
     const tall = Math.max(1, Math.min(7, Math.abs(this.yAt(r.lo) - this.yAt(r.lo + Number(this.wallsOf))) - 1));
+    const h = Math.max(this.hair, this.crisp(tall));
     for (const [side, color] of [
-      [bids, ink.rise],
-      [asks, ink.fall],
+      [w.bids, ink.rise],
+      [w.asks, ink.fall],
     ] as const)
       for (const l of side) {
-        const share = toPixel(l.size) / most;
+        if (l.price <= r.lo || l.price >= r.hi) continue;
+        const share = l.size / most;
         c.fillStyle = thin(color, 0.05 + 0.13 * share);
-        c.fillRect(x, this.crisp(this.yAt(toPixel(l.price)) - tall / 2), Math.max(1, room * share), Math.max(this.hair, this.crisp(tall)));
+        c.fillRect(x, this.crisp(this.yAt(l.price) - tall / 2), Math.max(1, room * share), h);
       }
   }
   /** Asks for the book in steps that fit the height, and asks again only when the range has really changed. */
@@ -2203,7 +2223,13 @@ export class Stage implements Drawn {
     const book = this.plug.book(this.market.id, want, this.ears.beside?.());
     let late = 0;
     const take = () => {
-      this.walls = val(book.read()) ?? null;
+      const raw = val(book.read());
+      this.walls = raw
+        ? {
+            bids: raw.bids.map((l) => ({ price: toPixel(l.price), size: toPixel(l.size) })),
+            asks: raw.asks.map((l) => ({ price: toPixel(l.price), size: toPixel(l.size) })),
+          }
+        : null;
       late = 0;
       this.lay('live');
     };

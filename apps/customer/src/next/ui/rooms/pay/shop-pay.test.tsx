@@ -14,6 +14,7 @@ import { saidBy } from '../../../speech/app/says.ts';
 import { ALL as SPANISH } from '../../../speech/app/spanish/all.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import type { Page } from '../../columns/trail.ts';
+import { keepsLeft } from './left-open.testkit.ts';
 import { ShopPay, scan } from './shop-pay.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,7 +43,7 @@ const plug = partial<Plug>({
   positions: still({ is: 'loading' }),
   person: partial<NonNullable<Plug['person']>>({ standing: still({ is: 'unknown', why: '' }) }),
 });
-async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = {}) {
+async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = {}, leftOpen = keepsLeft()) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
     to = vi.fn<(where: string) => void>(),
@@ -52,6 +53,7 @@ async function draw(bank: Partial<BankPart>, id?: string, more: Partial<Plug> = 
       <HouseIs.Provider value={partial<ComponentProps<typeof HouseIs.Provider>['value']>({ plug: { ...plug, ...more } })}>
         <ShopPay
           engine={partial<PayPart>({
+            leftOpen,
             bank: partial<BankPart>(bank),
             abroad: partial<PayPart['abroad']>({ codes: async () => [] }),
             scan: (code) => (code.startsWith('QRIS') ? partial<ShopCode>({ scheme: 'QRIS', currency: 'IDR' }) : null),
@@ -976,4 +978,59 @@ it('says of every way to pay that a sale was paid and then reversed', async () =
     [{}, 'your Spending'],
   ] as const)
     expect(await at('returned', more)).toContain(`It was paid, and then reversed. $2.43 is back in ${where}. Check with the shop.`);
+});
+
+const nobodys: Partial<BankPart> = { shopCodes: async () => [], shopsOpen: async () => true, shopOffers: async () => [] };
+// Catches #23796: the page went while the payment was on its way, and whoever came back saw only the scanner.
+it('shows a payment that the page left on its way, asks for nothing twice, and gives the next visit its scanner', async () => {
+  scan('the code');
+  const left = keepsLeft(),
+    schedule = vi.fn<BankPart['schedule']>(() => new Promise(() => undefined)),
+    first = await draw({ shop: async () => shop, quote, schedule }, undefined, {}, left);
+  await act(async () => first.holds()!.click());
+  const { id } = schedule.mock.calls[0]![0];
+  first.end();
+  // The page loads again, and what was scanned is gone with it.
+  scan(null);
+  let listed: BankOrder[] = [];
+  const bank = { ...nobodys, schedule, orders: async () => listed };
+  const silent = await draw({ ...bank, orders: async () => Promise.reject(new Error('No answer.')) }, undefined, {}, left);
+  expect(silent.text()).toContain('Checking this payment. Don’t pay again.');
+  silent.end();
+  const waits = await draw(bank, undefined, {}, left);
+  expect(waits.text()).toContain('Checking this payment. Don’t pay again.');
+  expect(waits.holds()).toBeNull();
+  waits.end();
+  listed = [
+    { ...order('submitting'), plan: 'another' },
+    { ...order('submitting'), plan: id },
+  ];
+  const pending = await draw(bank, undefined, {}, left);
+  for (const words of ['Kopi Satu', 'Rp 45,000', 'Checking', 'Don’t pay this again.']) expect(pending.text()).toContain(words);
+  pending.end();
+  listed = [{ ...order('arrived'), plan: id }];
+  const over = await draw(bank, undefined, {}, left);
+  for (const words of ['Kopi Satu', 'Rp 45,000', 'Paid', '$2.43 left Spending. No fee.', 'Receipt']) expect(over.text()).toContain(words);
+  await act(async () => over.press('Done'));
+  expect(over.text()).toContain('Scan QRIS code');
+  over.end();
+  const next = await draw(bank, undefined, {}, left);
+  expect(next.text()).toContain('Scan QRIS code');
+  expect(next.text()).not.toContain('Kopi Satu');
+  next.end();
+  expect(schedule).toHaveBeenCalledTimes(1);
+});
+it('says that one never arrived only after a minute, and keeps nothing of a refused one', async () => {
+  scan(null);
+  const late = await draw({ ...nobodys, orders: async () => [] }, undefined, {}, keepsLeft({ where: 'gone', at: Date.now() - 61_000 }));
+  expect(late.text()).toContain('This payment never reached us, so nothing was paid.');
+  late.end();
+  scan('the code');
+  const left = keepsLeft(),
+    no = Object.assign(new Error('Nothing was sent.'), { name: 'BankRefusal' }),
+    page = await draw({ shop: async () => shop, quote, schedule: async () => Promise.reject(no) }, undefined, {}, left);
+  await act(async () => page.holds()!.click());
+  expect(page.text()).toContain('Nothing was sent.');
+  expect(left.read()).toBeNull();
+  page.end();
 });

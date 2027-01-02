@@ -63,3 +63,19 @@ it('goes by itself once its own time is over, and is written as short as its lis
   expect(list.read()).toEqual({ missing: 'loading' });
   leave();
 });
+
+// Catches: synchronously JSON/Zod-parsing stale localStorage while a fresh head payload is already ready in RAM, or hiding fallback on error.
+it('skips stale localStorage while skipStale is true on loading, and still falls back on unread', () => {
+  visited('e');
+  let ready = true;
+  const spyFits = vi.fn(fits);
+  const next = source({ missing: 'loading' });
+  const list = keptList('e', next.store, spyFits, undefined, undefined, () => ready);
+  expect(list.read()).toEqual({ missing: 'loading' });
+  expect(spyFits).not.toHaveBeenCalled();
+  // If the in-RAM payload fails validation (unread), stale fallback still activates.
+  ready = false;
+  next.say({ missing: 'unread', why: 'It could not be read.' });
+  expect(list.read()).toEqual({ value: ['BTC'], at: NOW, late: true });
+  expect(spyFits).toHaveBeenCalledOnce();
+});

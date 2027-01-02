@@ -847,8 +847,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           <>
             <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} counts={{ near: q?.mark }} />
             <small className="whenNote">
-              {side === 'long' ? 'Buys' : 'Sells'} once the mark price {side === 'long' ? 'rises' : 'falls'} to the trigger. The exchange
-              holds the order, also with this page closed.
+              {side === 'long' ? 'Buys' : 'Sells'} once the mark price {side === 'long' ? 'rises' : 'falls'} to the trigger. Held at the
+              exchange.
             </small>
           </>
         )}

@@ -1,6 +1,7 @@
 import { payAndFollow } from '../follow-bill.ts';
 import { abroadPay } from './abroad.ts';
 import { bankPay } from './bank.ts';
+import { leftOpen } from './left-open.ts';
 import { BANK_CARDS_OPEN_BILL, BANK_CARDS_BILL } from '@intafaced/contracts/bank-cards-2-procedures';
 import { counter, identify } from './identify.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
@@ -22,6 +23,7 @@ export function createPay(deps: CheckoutDeps & SpendDeps): PayPart {
     card,
     bank: bankPay(deps),
     abroad,
+    leftOpen: leftOpen(userId),
     underWay: abroad.underWay,
     identify: (text) => identify(text, location.origin),
     tillReady: card.tillReady,

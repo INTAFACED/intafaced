@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { inSteps, judge, main, protects, turnsAround, units } from './judge.mjs';
+import { asksForOrders } from './apart.mjs';
 import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
@@ -420,6 +421,13 @@ export async function world({
     const [dollars, eth] = await Promise.all([onChain(owner), node('eth_getBalance', [owner, 'latest'])]);
     return { dollars: String(Number(dollars) / 1e6), eth: String(Number(BigInt(eth)) / 1e18) };
   };
+  const inOrders = money ? asksForOrders(owner) : null;
+  /** What one ETH cost in the last seconds, the newest first. With six of them there, a price the page hasn't read yet is as much as a transfer. */
+  const ethLately = () => {
+    const all = now.marks.filter((one) => one.market === 'ETH-PERP').reverse();
+    const old = all.findIndex((one) => Date.now() - one.at > 12_000);
+    return [now.prices.ETH, ...(old < 0 ? [...all.map((one) => one.price), PRICES.ETH] : all.slice(0, old + 1).map((one) => one.price))];
+  };
   /** Real test dollars on the test chain, from or to whoever gave the person their first ones. */
   const dollars = (way, amount) => (book.giving = give(way, amount));
   async function give(way, amount) {
@@ -593,13 +601,14 @@ export async function world({
     const [run, who] = [now, now.in];
     if (who === null) return nobody();
     const mine = (one) => one.who === who;
-    const [positions, orders, balances, summary, own, { moves: went, ...way } = {}] = await Promise.all([
+    const [positions, orders, balances, summary, own, { moves: went, ...way } = {}, apart] = await Promise.all([
       ofAccount('/positions'),
       ofAccount('/open-orders'),
       ofAccount('/balances'),
       ofAccount('/account-summary'),
       money ? wallet() : null,
       money ? onTheWay() : undefined,
+      money ? inOrders() : null,
     ]);
     // The orders a game begins with can fill against a trade of theirs too.
     const entries = [...run.sent, ...run.begun];
@@ -660,7 +669,7 @@ export async function world({
       leaves: summary.withdrawable ?? null,
       total: dollars?.total ?? null,
       coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
-      wallet: own && { ...own, ...way, lately: lately(), others: others() },
+      wallet: own && { ...own, ...way, lately: lately(), others: others(), apart: { ...apart, prices: ethLately() } },
       prices: now.prices,
       guarded: turn(orders),
       /** Nobody sent an order yet that waits with its stop, or not one for each turn: the robot writes one first. */

@@ -56,7 +56,7 @@ describe('an entry that waits for a breakout', () => {
     const tab = x.tab();
     const made = await reviewed(tab, buyAbove());
     expect(made.words).toContain('Buy 0.1 BTC at market, at no more than 52,260, once the mark price rises to 52,000.');
-    expect(made.words).toContain('The exchange holds the order, also with this page closed.');
+    expect(made.words).toContain('Held at the exchange.');
     expect(made.words).toContain('INTAFACED places the stop loss once it fills.');
     const out = await sent(tab, made);
     expect(out).toMatchObject({ result: 'accepted', filled: '0', protected: false });
@@ -172,7 +172,7 @@ describe('an entry that waits for a breakout', () => {
     expect([at, near, reach?.makes, whole].every(Boolean)).toBe(true);
     expect(made.words).toContain('est. loss on this order');
     expect(reviewLine(made)).toBe(
-      'Buy 0.1 BTC at market, at no more than 52,260, once the mark price rises to 52,000. The exchange holds the order, also with this page closed. Estimates include fees. A stop loss can fill at a worse price or fail to fill. BTC leverage stays at 5×, cross margin. INTAFACED places the stop loss once it fills.',
+      'Buy 0.1 BTC at market, at no more than 52,260, once the mark price rises to 52,000. Held at the exchange. Estimates include fees. A stop loss can fill at a worse price or fail to fill. BTC leverage stays at 5×, cross margin. INTAFACED places the stop loss once it fills.',
     );
   });
 

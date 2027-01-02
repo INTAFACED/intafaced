@@ -2,7 +2,7 @@
 import { useState, type JSX } from 'react';
 import { MOST_BANDS } from '../desk/chart/anchors.ts';
 import { forAll, GLYPHS, restyled, stands } from '../desk/chart/drawn-words.ts';
-import { isAnchor, SHAPES, toolFor, toolOf, type Drawing, type Shape } from '../desk/chart/drawings.ts';
+import { isAnchor, nextOf, SHAPES, toolFor, toolOf, type Drawing, type Shape } from '../desk/chart/drawings.ts';
 import { shapeInk } from '../desk/chart/shape-ink.ts';
 import { INKS } from '../desk/chart/studies.ts';
 import { plotInk } from '../desk/look/chart.ts';
@@ -25,7 +25,8 @@ export function DrawRow({ pen, done, tell }: { pen: Pen; done(): void; tell(sinc
     [lists, list] = useState(false);
   if (writing) return <Note key={writing.id} pen={pen} d={writing} done={() => write(null)} />;
   if (one) return <Picked pen={pen} d={one} tell={tell} />;
-  const hidden = all.filter((d) => d.hidden).length;
+  const hidden = all.filter((d) => d.hidden).length,
+    undoes = nextOf(all, 'back') > 0;
   return (
     <>
       {lists && all.length ? <List pen={pen} shut={() => list(false)} /> : null}
@@ -49,25 +50,25 @@ export function DrawRow({ pen, done, tell }: { pen: Pen; done(): void; tell(sinc
           ))}
         </div>
         {all.length ? (
-          <>
-            <button
-              type="button"
-              aria-label={`Drawn here: ${all.length}`}
-              aria-expanded={lists}
-              aria-pressed={lists}
-              onClick={() => {
-                take(null);
-                list(!lists);
-              }}
-            >
-              <Glyph d={hidden ? GLYPHS.hidden : 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1'} />
-              {hidden ? `${hidden} hidden` : all.length}
-            </button>
-            <button type="button" onClick={() => stage.undo()}>
-              <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
-              Undo
-            </button>
-          </>
+          <button
+            type="button"
+            aria-label={`Drawn here: ${all.length}`}
+            aria-expanded={lists}
+            aria-pressed={lists}
+            onClick={() => {
+              take(null);
+              list(!lists);
+            }}
+          >
+            <Glyph d={hidden ? GLYPHS.hidden : 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1'} />
+            {hidden ? `${hidden} hidden` : all.length}
+          </button>
+        ) : null}
+        {all.length || undoes ? (
+          <button type="button" disabled={!undoes} onClick={() => stage.undo()}>
+            <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+            Undo
+          </button>
         ) : null}
         <button
           type="button"
@@ -171,7 +172,7 @@ function List({ pen: { stage, all }, shut }: { pen: Pen; shut(): void }): JSX.El
         <button type="button" onClick={() => forAll(stage, locked ? 'unlock' : 'lock')}>
           {locked ? 'Unlock all' : 'Lock all'}
         </button>
-        <button type="button" onClick={() => stage.redo()}>
+        <button type="button" disabled={!nextOf(all, 'ahead')} onClick={() => stage.redo()}>
           Redo
         </button>
       </div>
