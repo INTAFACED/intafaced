@@ -1,5 +1,3 @@
-// one waiting order, then the way out, in Spanish
-const b = async () => (await page.getByRole('button').filter({ visible: true }).evaluateAll((l) => l.map((x) => (x.getAttribute('aria-label') || x.innerText).replace(/\s+/g, ' ')).filter(Boolean))).join(' ; ');
-print('BUTTONS ' + (await b()).slice(0, 3500));
-const ph = await home('phone'); globalThis.ph = ph; await ph.page.evaluate(() => localStorage.setItem('if.speech', 'es')); await ph.page.reload(); await ph.page.waitForTimeout(6000);
-print('PHONE ' + (await ph.page.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1500)); 
+const P = ph.page; const say = async (n) => print('== ' + n + ' ' + (await P.locator('body').innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 1500));
+await page.evaluate(() => 0);
+await P.getByRole('button', { name: 'Irme' }).filter({ visible: true }).first().click(); await P.waitForTimeout(3500); await say('irme');
