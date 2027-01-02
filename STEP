@@ -1,7 +1,8 @@
-const p = await home('phone');
-await p.page.getByRole('button',{name:'Home', exact:true}).or(p.page.getByRole('tab',{name:'Home'})).first().click(); await p.page.waitForTimeout(3000);
-await p.page.getByText('Before you leave').first().click(); await p.page.waitForTimeout(5000); await p.snap('18-phone-leave');
-const s = await p.page.locator('body').innerText(); print(s.split('\n').filter(l=>/stop|server|worst|leave|cost/i.test(l)));
-await t.go('/'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Walk away'}).first().click(); await page.waitForTimeout(5000); await t.snap('19-leave');
-const h = await page.locator('body').innerText(); print('--- LAPTOP'); print(h.split('\n').filter(l=>/stop|server|worst|leave|cost/i.test(l)));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await t.go('/'); await page.waitForTimeout(1500);
+const b = await kit.venueBook(user); print(kit.bookLine(b));
+const px = Number((await page.locator('body').innerText()).match(/Solana\n[^\n]*\n(?:[^\n]*\n)?([\d.]+)\n/)?.[1] ?? 57.6); print('px', px);
+for (const [pct] of [[0.95],[0.90]]) { const r = await t.long('SOL', 100, { stop: Number((px*pct).toFixed(2)) }); print(r.slice(-300)); await page.waitForTimeout(3000); await t.go('/'); await page.waitForTimeout(1500); }
+print(kit.bookLine(await kit.venueBook(user)));
+const r = await t.close('SOL', { half:true }); print(r.slice(-300)); await page.waitForTimeout(4000);
+print(kit.bookLine(await kit.venueBook(user)));
