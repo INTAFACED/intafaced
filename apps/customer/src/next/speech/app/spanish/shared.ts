@@ -93,30 +93,6 @@ export default {
   'Your own {what}, {cash}, isn’t counted here': 'Tu propio {what}, {cash}, no se cuenta aquí',
   'Your own {what} aren’t counted here': 'Tus propios {what} no se cuentan aquí',
   'Your own {what} isn’t counted here': 'Tu propio {what} no se cuenta aquí',
-  '{cash} in your INTAFACED wallet and {cash2} in its trading account aren’t counted here':
-    'Aquí no se cuentan {cash} en tu billetera de INTAFACED ni {cash2} en su cuenta de trading',
-  '{cash} in your INTAFACED wallet isn’t counted here': 'Aquí no se cuentan {cash} en tu billetera de INTAFACED',
-  '{cash} in your INTAFACED wallet isn’t counted here, and its trading account couldn’t be read':
-    'Aquí no se cuentan {cash} en tu billetera de INTAFACED, y no se pudo leer su cuenta de trading',
-  '{cash} in the trading account of your INTAFACED wallet isn’t counted here':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera de INTAFACED',
-  '{cash} in the trading account of your INTAFACED wallet isn’t counted here, and the wallet couldn’t be read':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera de INTAFACED, y no se pudo leer la billetera',
-  'Your INTAFACED wallet couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera de INTAFACED y aquí no se cuenta',
-  'The trading account of your INTAFACED wallet couldn’t be read and isn’t counted here':
-    'No se pudo leer la cuenta de trading de tu billetera de INTAFACED y aquí no se cuenta',
-  '{cash} in your wallet {at} and {cash2} in its trading account aren’t counted here':
-    'Aquí no se cuentan {cash} en tu billetera {at} ni {cash2} en su cuenta de trading',
-  '{cash} in your wallet {at} isn’t counted here': 'Aquí no se cuentan {cash} en tu billetera {at}',
-  '{cash} in your wallet {at} isn’t counted here, and its trading account couldn’t be read':
-    'Aquí no se cuentan {cash} en tu billetera {at}, y no se pudo leer su cuenta de trading',
-  '{cash} in the trading account of your wallet {at} isn’t counted here':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera {at}',
-  '{cash} in the trading account of your wallet {at} isn’t counted here, and the wallet couldn’t be read':
-    'Aquí no se cuentan {cash} en la cuenta de trading de tu billetera {at}, y no se pudo leer la billetera',
-  'Your wallet {at} couldn’t be read and isn’t counted here': 'No se pudo leer tu billetera {at} y aquí no se cuenta',
-  'The trading account of your wallet {at} couldn’t be read and isn’t counted here':
-    'No se pudo leer la cuenta de trading de tu billetera {at} y aquí no se cuenta',
   'sent {times} times': 'enviado {times} veces',
   Name: 'Nombre',
   'Only you see it': 'Solo lo ves tú',
@@ -673,6 +649,10 @@ export default {
   'No {b} is left here': 'Aquí no queda {b}',
   'It was sold or moved, so its stop loss has nothing left to sell.':
     'Se vendió o se movió, así que a su stop loss no le queda nada por vender.',
+  'Your stop loss sold': 'Tu stop loss vendió',
+  'Its price was reached.': 'Se alcanzó su precio.',
+  'The {b} left here is too little to sell.': 'El {b} que queda aquí es demasiado poco para venderlo.',
+  'The {b} still here has no stop loss.': 'El {b} que sigue aquí no tiene stop loss.',
   'The trade has ended, and its protection with it.': 'La operación terminó, y su protección con ella.',
   'Your {join} aren’t there': 'Tus {join} no están',
   'Your {join} isn’t there': 'Tu {join} no está',
@@ -1867,6 +1847,10 @@ export default {
   'with an email code': 'con un código por correo',
   'Authenticator removed': 'Autenticador eliminado',
   'Passkey removed': 'Llave de acceso eliminada',
+  'Sign-in method added': 'Forma de iniciar sesión añadida',
+  'Sign-in method removed': 'Forma de iniciar sesión eliminada',
+  'Passkey asked for at sign-in': 'Se pide la llave de acceso al iniciar sesión',
+  'Passkey no longer asked for at sign-in': 'Ya no se pide la llave de acceso al iniciar sesión',
   'Protected balance can’t be read right now': 'Ahora no se puede leer el saldo protegido',
   '{much} inside, no friends for recovery': '{much} dentro, sin amigos para la recuperación',
   'Our warnings for it aren’t on yet, not even with the app open.':

@@ -35,6 +35,8 @@ const order = price.extend({
   backByMs: z.string().optional(),
   // Dollars of it that came back: the shop gave it back, or they had paid another way too.
   backCents: unit.optional(),
+  // Dollars that the shop gave back and that aren't with them yet. `sinceMs`: when the partner had its rupiah.
+  backOnWay: z.object({ cents: unit, sinceMs: z.string() }).optional(),
   // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
   ours: unit.optional(),
   // Their first bill at this shop: what of it comes back to them. `none`: the sale went back, and this with it.
@@ -178,13 +180,17 @@ export const BANK_PAY_SHOP_ELSEWHERE = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
-/** What a shop gives back of one sale. `checking`: the partner hasn't said yet. Only with `done` whoever paid has their dollars. */
+/**
+ * What a shop gives back of one sale. Only with `done` whoever paid has their dollars, since `atMs`. `checking` with `onWayMs`: the partner has its rupiah since
+ * then, and the dollars are on their way. `checking` without it: the partner hasn't said yet.
+ */
 const tillRefund = z.object({
   id,
   sale: id,
   minor: unit,
   state: z.enum(['checking', 'done', 'refused']),
   atMs: z.string().nullable(),
+  onWayMs: z.string().optional(),
 });
 /** One sale at somebody's own till, in whole rupiah. The shop is told nothing about what its customer paid with. */
 const tillSale = z.object({

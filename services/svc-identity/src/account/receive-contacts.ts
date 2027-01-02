@@ -1,8 +1,8 @@
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
-import { compromiseFreezeHolds } from '../auth/freeze-link.js';
-import { assertNotSecurityLocked } from '../auth/security-lock.js';
+import { AuthError } from '../auth/auth-service.js';
+import { assertFactorsMayChange } from '../auth/factor-gate.js';
 import type { PasswordResetMail } from '../auth/password-reset.js';
 import { hashToken } from '../auth/passwords.js';
 import { normaliseContactEmail, normaliseContactPhone, postgresCode } from './contact-common.js';
@@ -236,12 +236,6 @@ export class ReceiveContactService {
     this.assertOwner(actor);
     return transaction(this.deps.sql, async (tx) => {
       await this.requireActive(tx, actor);
-      if (await compromiseFreezeHolds(tx, actor.userId)) {
-        throw new ReceiveContactError(
-          'identity.account_frozen_self',
-          'Your account is frozen, so its contacts stay until it is active again',
-        );
-      }
       const rows = await tx<Array<{ channel: ReceiveChannel; target: string }>>`
         DELETE FROM receive_contacts WHERE id = ${input.id} AND user_id = ${actor.userId}
         RETURNING channel, target::text AS target
@@ -329,9 +323,17 @@ export class ReceiveContactService {
 
   private async requireActive(tx: Queryable, actor: ReceiveActor): Promise<void> {
     await this.requireLive(tx, actor);
-    await assertNotSecurityLocked(tx, actor.userId);
     const rows = await tx<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${actor.userId} FOR UPDATE`;
     if (!rows[0]) throw new ReceiveContactError('auth.not_found', 'No such account');
     if (rows[0].status !== 'active') throw new ReceiveContactError('auth.account_frozen', 'Account is unavailable');
+    try {
+      await assertFactorsMayChange(tx, actor.userId);
+    } catch (err) {
+      if (!(err instanceof AuthError) || err.code !== 'identity.account_frozen_self') throw err;
+      throw new ReceiveContactError(
+        'identity.account_frozen_self',
+        'Your account is frozen, so its contacts stay until it is active again',
+      );
+    }
   }
 }

@@ -3,6 +3,7 @@ import type { ChannelRegistry } from './channels/registry.js';
 import {
   ChannelDeliveryError,
   ChannelRefusal,
+  isNeverMuted,
   isPushAllowedKind,
   OUT_OF_APP_CHANNELS,
   type ChannelId,
@@ -95,6 +96,7 @@ export class NotificationDispatcher {
         const verified = await this.targets.verified(notification.userId);
         let devices: readonly ChannelTarget[] = verified.filter((t) => t.channel === 'push');
         const outcomes: ChannelOutcome[] = [];
+        const neverMuted = isNeverMuted(notification.kind);
         const ownerDisabled = outOfApp && this.options.disabledChannels ? await this.options.disabledChannels() : new Set<ChannelId>();
 
         const unverified =
@@ -185,7 +187,7 @@ export class NotificationDispatcher {
             continue;
           }
 
-          if (this.options.recipientHealth && notification.severity !== 'critical') {
+          if (this.options.recipientHealth && notification.severity !== 'critical' && !neverMuted) {
             let held: { reason: string } | null = null;
             for (const one of channel === 'push' ? devices : [target]) {
               target = one;
@@ -198,7 +200,7 @@ export class NotificationDispatcher {
             }
           }
 
-          if (this.options.mutePrefsOf) {
+          if (this.options.mutePrefsOf && !neverMuted) {
             const prefs = await this.options.mutePrefsOf(notification.userId);
             if (isChannelMuted(prefs ?? EMPTY_MUTE_PREFS, channel as MuteableChannel, notification.severity)) {
               outcomes.push(await this.refuse(notification, channel, 'channel.muted'));
@@ -206,7 +208,7 @@ export class NotificationDispatcher {
             }
           }
 
-          if (this.options.planOutOfApp && notification.severity !== 'critical') {
+          if (this.options.planOutOfApp && notification.severity !== 'critical' && !neverMuted) {
             const plan = await this.options.planOutOfApp({
               userId: notification.userId,
               kind: notification.kind,

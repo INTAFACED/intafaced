@@ -443,6 +443,22 @@ test('a fresh Enter allows trading, then the desk asks separately for the order'
   expect(sent).toEqual([]);
 });
 
+// Catches: an Enter on its way to the review that ended another browser's permission unread.
+test('a permission that ends the one of another device waits for a press on its own button', async () => {
+  const start = vi.fn(async () => {});
+  refuses = {
+    refused: 'next.stops_not_allowed',
+    words: 'Chrome on Linux has to be allowed again after this.',
+    next: { words: 'Allow stops', ends: true, start },
+  };
+  await show(buy);
+  await pass(1000);
+  expect(go().textContent).toBe('Allow stops');
+  expect(document.activeElement).not.toBe(go());
+  await act(async () => go().click());
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
 test('permission arriving does not steal focus from Dismiss', async () => {
   takes = 300;
   refuses = {

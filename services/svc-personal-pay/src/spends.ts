@@ -149,6 +149,7 @@ export const isFixed = (row: SpendRow): row is Fixed => row.spend_id !== null;
 export interface RefundRow {
   readonly id: string;
   readonly spend: string;
+  readonly reason: string | null;
   readonly before: string;
   readonly units: string;
   readonly refund_id: Hex;
@@ -464,6 +465,8 @@ export async function told(app: App, input: z.output<(typeof SPEND_TOLD)['input'
   return seenBy(app, input.id);
 }
 
+/** It can still arrive, and no block has it. */
+const isUnseen = (r: RefundRow): boolean => r.outcome === null && r.seen === null;
 /** One at a time moves the mark up to where the refunds of our contract were read. */
 export const refundsReadLock = (tx: Db) => tx`SELECT pg_advisory_xact_lock(hashtextextended('personal-pay:refunds-read', 0))`;
 /**
@@ -473,7 +476,7 @@ export const refundsReadLock = (tx: Db) => tx`SELECT pg_advisory_xact_lock(hasht
 async function cameBack(app: App, { id, refund: number }: { id: string; refund: string }): Promise<bigint> {
   const row = await spendById(app.sql, id);
   const all = await refundsOf(app.sql, id);
-  if (!isFixed(row) || all.some((r) => r.id === number || r.outcome === null)) return 0n;
+  if (!isFixed(row) || all.some((r) => r.id === number || isUnseen(r))) return 0n;
   const { finalBlock } = seenNow(app);
   // Before the payment was there, nothing of it can have come back.
   const isOld = row.seen_block !== null && row.seen_block <= finalBlock;
@@ -484,7 +487,7 @@ async function cameBack(app: App, { id, refund: number }: { id: string; refund: 
     throw unseen();
   });
   // Ours up to that same block: a later one of ours would hide that an earlier one is missing.
-  const sum = all.filter((r) => r.outcome === 'arrived' && (r.seen_block ?? 0n) <= finalBlock).reduce((of, r) => of + BigInt(r.units), 0n);
+  const sum = all.filter((r) => r.outcome !== 'missed' && (r.seen_block ?? 0n) <= finalBlock).reduce((of, r) => of + BigInt(r.units), 0n);
   if (isOld && final > sum) {
     const before = row.seen_block - 1n;
     await app.sql.begin(async (tx) => {
@@ -495,9 +498,13 @@ async function cameBack(app: App, { id, refund: number }: { id: string; refund: 
   }
   return now;
 }
-/** Made once under its id. Another one of the same payment waits until this one has arrived, or its time ran out: each number follows from the one before. */
+/**
+ * Made once under its id, and once for its reason. Another one of the same payment waits until this one is seen in a block, or its time ran out: each number
+ * follows from what came back before it, so the contract never takes the next one without this one.
+ */
 export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['input']>) {
   const units = toUnits(input.amount);
+  const { reason = null } = input;
   const there = await cameBack(app, input);
   const made = await transact(app.sql, async (tx) => {
     const [row] = await tx<SpendRow[]>`SELECT * FROM spends WHERE id = ${input.id} FOR UPDATE`;
@@ -514,16 +521,19 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
     if (row.card_owner !== null) throw cannot('This was paid with a shared card. It goes back to the card’s owner from the shop’s wallet.');
     if (isStraight(row)) throw cannot('Its dollars went straight to the partner, and only the partner gives them back.');
     if (!isFixed(row) || (row.seen !== 'paid' && row.outcome !== 'paid')) throw cannot('It isn’t paid, so nothing of it can come back.');
-    if (all.some((r) => r.outcome === null && r.seen === null)) throw cannot('Another refund of it is on its way.');
+    if (reason !== null && all.some((r) => r.reason === reason && r.outcome !== 'missed')) throw cannot('It came back for this already.');
+    if (all.some(isUnseen)) throw cannot('Another refund of it is on its way.');
     // One that arrived in a block that isn't final counts already. Should the network take that block back, its number comes back with it, and so does ours.
-    if (all.some((r) => r.outcome === null)) throw cannot('The refund before this one isn’t settled yet.');
-    const before = all.filter((r) => r.outcome === 'arrived').reduce((sum, r) => sum + BigInt(r.units), 0n);
+    // Whoever gives no reason can mean the same dollars by another id, so there both have to be settled.
+    if (all.some((r) => r.outcome === null && (reason === null || r.reason === null)))
+      throw cannot('The refund before this one isn’t settled yet.');
+    const before = all.filter((r) => r.outcome !== 'missed').reduce((sum, r) => sum + BigInt(r.units), 0n);
     if (before !== there) throw cannot('Something else of it came back a moment ago, and that isn’t settled yet.');
     if (units <= 0n || before + units > BigInt(row.units)) throw wrongAmount('Nothing, or more than is left of it.');
     const number = refundId({ id: row.spend_id, before, back: units });
     const [its] = await tx<RefundRow[]>`
-      INSERT INTO spend_refunds (id, spend, before, units, refund_id, valid_before)
-      VALUES (${input.refund}, ${row.id}, ${before.toString()}, ${units.toString()}, ${number}, ${seenNow(app).time + REFUND_SECONDS}) RETURNING *`;
+      INSERT INTO spend_refunds (id, spend, reason, before, units, refund_id, valid_before)
+      VALUES (${input.refund}, ${row.id}, ${reason}, ${before.toString()}, ${units.toString()}, ${number}, ${seenNow(app).time + REFUND_SECONDS}) RETURNING *`;
     if (its === undefined) throw new Error('a refund that was made is gone');
     return { row, its };
   });

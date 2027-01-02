@@ -127,7 +127,7 @@ describe('the addresses of the account', () => {
     expect(at('/uc/safe/')).toEqual({ room: 'account', part: 'security' });
     for (const href of ['/uc/safe/compromised', '/uc/safe?at=compromised'])
       expect(at(href)).toEqual({ room: 'account', part: 'compromised' });
-    for (const part of [undefined, 'security', 'compromised'] as const) {
+    for (const part of [undefined, 'security', 'compromised', 'freeze', 'break'] as const) {
       const to = { room: 'account' as const, ...(part ? { part } : {}) };
       expect(at(hrefOf(to))).toEqual(to);
     }

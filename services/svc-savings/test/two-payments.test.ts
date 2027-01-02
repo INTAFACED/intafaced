@@ -3,7 +3,7 @@ import * as call from '@intafaced/savings-contract';
 import { encodeFunctionData, parseAbi } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { USD } from './support/chain.js';
-import { beginOf, Line } from './support/line.js';
+import { beginOf, Line, only } from './support/line.js';
 import { until, usd, World, type Human, type Order } from './support/world.js';
 
 /** Each payment has its own share of what comes out of savings, and "it is there" is said about all that it needs. */
@@ -66,7 +66,7 @@ const became = (who: Human, id: string) =>
 it('two at once: each has its own, and both can be paid', async () => {
   const ada = await w.saver(500, '0');
   const [a, b] = await orders('a', 'b');
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(ada));
   const ids = [await asks(ada, '250', a)];
   await stop.here;
   // Whoever looks at a third one reads how much of the wallet and of what is coming isn't for them.
@@ -87,7 +87,7 @@ it('two at once: each has its own, and both can be paid', async () => {
 });
 it('two at once, and only one of them can be paid: the second is told so', async () => {
   const ben = await w.saver(350, '0');
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(ben));
   const first = await asks(ben, '250');
   await stop.here;
   expect(await w.no(ben, call.SAVINGS_FILL, { body: { id: randomUUID(), need: '250' } })).toBe('409 savings.not_enough');
@@ -170,7 +170,7 @@ it('they let one be and begin two others that take all they have: both can be pa
 // Catches: a move for each payment where one brings enough for both.
 it('what comes back to stay ready in the wallet serves the second one, as far as it goes', async () => {
   const cid = await w.saver(1_000);
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(cid));
   const first = await asks(cid, '300');
   await stop.here;
   const [second, third] = [await asks(cid, '150'), await asks(cid, '100')];
@@ -183,7 +183,7 @@ it('what comes back to stay ready in the wallet serves the second one, as far as
 // Catches: "you don't have enough" about money that is there, half of it on its way out already and half still to be asked for.
 it('two that need all they have together: the second gets what comes anyway and the rest, and both can be paid', async () => {
   const ron = await w.saver(1_000);
-  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'), ...only(ron));
   const first = await asks(ron, '500');
   await stop.here;
   const second = keepsAsking(ron, '500');
@@ -197,7 +197,7 @@ it('two that need all they have together: the second gets what comes anyway and 
 it('switched off, and the pool has less than the payment needs: what came is theirs, and the payment is told no', async () => {
   const dan = await w.saver(500, '0');
   await w.withPool(dan, async (keeps) => {
-    const stop = line.stopAt('eth_estimateGas', beginOf('bringAll'));
+    const stop = line.stopAt('eth_estimateGas', beginOf('bringAll'), ...only(dan));
     await w.ok(dan, call.SAVINGS_OFF);
     await stop.here;
     const id = await asks(dan, '300');
@@ -214,7 +214,7 @@ it.each([
 ] as const)('the pool has enough for the payment and not for what stays ready: it is paid. Asked for %s', async (_what, dollars, name) => {
   const eva = await w.saver(Number(dollars));
   await w.withPool(eva, async (keeps) => {
-    const stop = line.stopAt('eth_estimateGas', beginOf(name));
+    const stop = line.stopAt('eth_estimateGas', beginOf(name), ...only(eva));
     const id = await asks(eva, '600');
     await stop.here;
     await keeps(490);
