@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { ourPlaces, PAYS_OUT } from '../src/own-money.js';
 import { signWith } from './practice-town/people.js';
 import { USD } from './support/chain.js';
-import { until, usd, World, type Human } from './support/world.js';
+import { TRADING, until, usd, World, type Human } from './support/world.js';
 
 /** Only a transfer from outside can be a buyer's. What the app brings back to its owner, or they bring themselves, is theirs already. */
 let w: World;
@@ -47,8 +47,8 @@ async function sends(from: Address | PrivateKeyAccount, to: Human, dollars: numb
   const args = [to.wallet.address, usd(dollars)] as const;
   return lands(await (await as(from)).writeContract({ address: USD, abi: ERC20, functionName: 'transfer', args }));
 }
-/** As money leaves trading: signed by a key that only that stack has, and handed in by whoever pays out there. */
-async function outOfTrading(to: Human, dollars: number): Promise<Hex> {
+/** As the made-up partner pays: signed by a key that only that stack has, and handed in by whoever pays out there. */
+async function fromPartner(to: Human, dollars: number): Promise<Hex> {
   const signer = wallet();
   await w.chain.mint(signer.address, usd(dollars));
   const terms = {
@@ -103,8 +103,8 @@ it('what the app brings back to its owner stands beside no invoice, and a buyerâ
   // Links, payments out of the wallet, its two kinds of cards, both parts of one payment, the three savings contracts, and payouts.
   expect(places).toHaveLength(9);
   const own: Hex[] = [];
-  for (const from of [...places, PAYS_OUT, second, shop]) own.push(await sends(from, seller, 15));
-  own.push(await outOfTrading(seller, 15), await outOfSavings(seller, 15));
+  for (const from of [...places, TRADING, PAYS_OUT, second, shop] as const) own.push(await sends(from, seller, 15));
+  own.push(await fromPartner(seller, 15), await outOfSavings(seller, 15));
   const [friends, bought] = [await sends(other.wallet, seller, 15), await sends(buyer.wallet, seller, 15)];
   expect(
     (await sorted([...own, friends, bought]))
@@ -139,6 +139,18 @@ it('a transfer that nobody can place yet stands nowhere, and is there once someb
   expect(await w.no(seller, call.BY_HAND_TAKE, asks(offer.code, tx, 'paid'))).toBe('404 get_paid.not_found');
   w.unowned = false;
   await until('it to stand there', () => read(seller, offer.code), { good: (s) => s.loose?.[0]?.tx === tx });
+});
+
+// Catches: what was sorted before we knew that address, and stays a buyer's for good.
+it('a transfer out of trading that once counted as a buyerâ€™s stands there no longer', async () => {
+  const [seller, buyer] = [await w.person('songs'), await w.stranger(100)];
+  const offer = await invoice(seller);
+  const [own, bought] = [await sends(TRADING, seller, 15), await sends(buyer.wallet, seller, 15)];
+  await sorted([own, bought]);
+  await w.app.sql`UPDATE loose SET own = false WHERE tx = ${own}`;
+  const shown = await until('it to go', () => read(seller, offer.code), { good: (s) => s.loose?.length === 1 });
+  expect(shown.loose?.map(({ tx }) => tx)).toEqual([bought]);
+  expect(await w.no(seller, call.BY_HAND_TAKE, asks(offer.code, own, 'stray'))).toBe('404 get_paid.not_found');
 });
 
 // Catches: one that was taken before it was known whose it is, and that still goes out.

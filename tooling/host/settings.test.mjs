@@ -84,7 +84,7 @@ const isOff = (value) => ['', 'false', 'off', 'no', '0'].includes(String(value ?
 test('what the beta gives a service, a real server makes, asks for, or leaves blank for a reason', async (t) => {
   // Everything switched on at once, so that what follows from a switch counts as made.
   const all = silent({ ROOMS: Object.keys(ROOMS).join(','), GET_PAID: 'on' });
-  all.own['svc-get-paid'] = { GET_PAID_CHAIN_ID: 'x', GET_PAID_RPC_URL: 'x', GET_PAID_TOKEN: 'x' };
+  all.own['svc-get-paid'] = { GET_PAID_CHAIN_ID: 'x', GET_PAID_RPC_URL: 'x', GET_PAID_TOKEN: 'x', GET_PAID_TRADING_PAYS_FROM: 'x' };
   const production = made(all);
   const asked = askedFor();
   const forgotten = [];
@@ -156,7 +156,12 @@ test('every service in the code stands in compose, or a real server could never 
 
 test('with payment links on, what counts the promises of a wallet starts too, and both look at the same dollars', () => {
   const owner = silent({ GET_PAID: 'on' });
-  owner.own['svc-get-paid'] = { GET_PAID_CHAIN_ID: '84532', GET_PAID_RPC_URL: 'http://node', GET_PAID_TOKEN: '0xd0' };
+  owner.own['svc-get-paid'] = {
+    GET_PAID_CHAIN_ID: '84532',
+    GET_PAID_RPC_URL: 'http://node',
+    GET_PAID_TOKEN: '0xd0',
+    GET_PAID_TRADING_PAYS_FROM: 'none',
+  };
   const { env, own } = made(owner);
   assert.equal(env.COMPOSE_PROFILES, 'get-paid,money');
   assert.equal(own['svc-get-paid'].GET_PAID_MONEY_URL, 'http://svc-money:4062');
@@ -171,7 +176,12 @@ test('with payment links on, what counts the promises of a wallet starts too, an
 // Catches: a real server that never comes up, because what refuses real dollars is started with the links.
 test('links with real dollars start without svc-money, which refuses them, and still name where it would stand', () => {
   const owner = silent({ GET_PAID: 'on' });
-  owner.own['svc-get-paid'] = { GET_PAID_CHAIN_ID: '8453', GET_PAID_RPC_URL: 'https://node', GET_PAID_TOKEN: '0xd0' };
+  owner.own['svc-get-paid'] = {
+    GET_PAID_CHAIN_ID: '8453',
+    GET_PAID_RPC_URL: 'https://node',
+    GET_PAID_TOKEN: '0xd0',
+    GET_PAID_TRADING_PAYS_FROM: 'none',
+  };
   const { env, own } = made(owner);
   assert.equal(env.COMPOSE_PROFILES, 'get-paid');
   assert.equal(own['svc-get-paid'].GET_PAID_MONEY_URL, 'http://svc-money:4062');
