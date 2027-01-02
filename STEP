@@ -1,6 +1,7 @@
-const ph = globalThis.cl ?? await kit.another('phone', 'closer');
-globalThis.cl = ph;
+const ph = globalThis.cl;
 const p = ph.page;
+const origin = new URL(page.url()).origin;
+await p.goto(origin + '/');
 await p.waitForTimeout(6000);
 await ph.snap('closer');
-return (await p.locator('body').innerText()).split('\n').filter(Boolean).slice(0,20);
+return (await p.locator('body').innerText()).split('\n').filter(Boolean).slice(0,14);
