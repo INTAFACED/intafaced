@@ -1,5 +1,10 @@
-await page.getByRole('button', { name: '$100', exact: true }).click(); await page.waitForTimeout(6000);
-await t.snap('limit-2');
-const out = {};
-out.limitPage = (await page.locator('body').innerText()).slice(0,900);
+await page.getByRole('button', { name: '$100 a day' }).click(); await page.waitForTimeout(6000);
+const out = { after: (await page.locator('body').innerText()).slice(0,500) };
+await t.go('/money'); await page.waitForTimeout(5000);
+await t.snap('money-100');
+const m = await page.locator('body').innerText();
+out.money = m.slice(0,400);
+out.pay = m.slice(m.indexOf('Pay\nAsk'), m.indexOf('Pay\nAsk')+300);
+await t.ask('how much can I spend'); await page.waitForTimeout(3000); await t.snap('ask-spend');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 return out;
