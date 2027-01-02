@@ -1,11 +1,9 @@
-const out = [];
+const before = page.context().pages().map(p=>p.url());
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-for (const q of ['what protects my money', 'What protects my money?', 'is my money protected']) {
-  await t.ask(q); await page.waitForTimeout(1500);
-  if (q === 'what protects my money') await t.snap('a5-protects');
-  out.push(q + ' => ' + (await page.getByRole('dialog').last().innerText().catch(()=>'(nodialog)')).slice(0,250).replace(/\n/g,' / '));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-}
-await t.ask('what protects my money'); await page.waitForTimeout(1200); await page.keyboard.press('Enter'); await page.waitForTimeout(5000); await t.snap('a6-security');
-out.push(page.url()); out.push((await page.locator('body').innerText()).slice(0,300));
-return out;
+await t.ask('what protects my money'); await page.waitForTimeout(1200);
+const popup = page.context().waitForEvent('page', { timeout: 8000 }).catch(()=>null);
+await page.getByRole('dialog').last().getByText('What protects my money', { exact: true }).last().click();
+const p = await popup; let text = null;
+if (p) { await p.waitForLoadState(); await p.waitForTimeout(3000); await p.screenshot(); text = (await p.locator('body').innerText()).slice(0,500); }
+await page.waitForTimeout(3000); await t.snap('a6-security');
+return { before, after: page.context().pages().map(x=>x.url()), popup: p && p.url(), text, here: (await page.locator('body').innerText()).slice(0,400) };
