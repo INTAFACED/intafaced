@@ -1,6 +1,5 @@
-const p = await kit.another('phone','ph',{ older: true })
-globalThis.o = p
-await p.go('/money')
-await p.page.waitForTimeout(8000)
-await p.snap('p-money0')
-return (await p.page.locator('body').innerText()).slice(0,1500) + '\nBUTTONS: ' + (await p.page.getByRole('button').allInnerTexts()).join(' ; ').slice(0,700)
+const p = o
+await p.page.getByRole('button',{name:/^Spending/}).first().click()
+await p.page.waitForTimeout(2000)
+await p.snap('p-spending')
+return (await p.page.locator('body').innerText()).slice(-700) + '\nBUTTONS: ' + (await p.page.getByRole('button').allInnerTexts()).join(' ; ').slice(-400)
