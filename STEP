@@ -1,9 +1,28 @@
-const om=page.locator('main.rm'), out=[];
-out.push('CASHIER '+(await globalThis.c.page.locator('main.rm').innerText()).replace(/\n+/g,' | ').slice(0,250));
-out.push('BOOK '+(await om.innerText()).replace(/\n+/g,' | ').slice(0,900));
-await om.getByRole('textbox',{name:'Hasil hitung uang di laci dalam rupiah'}).fill('332.000'); await page.waitForTimeout(800);
-await t.snap('P-book-before-close');
-await om.getByRole('button',{name:/Tutup hari ini/}).click(); await page.waitForTimeout(4000);
-await t.snap('P-day-closed');
-out.push('CLOSED '+(await om.innerText()).replace(/\n+/g,' | ').slice(0,900), (await om.locator('button:visible').allInnerTexts()).slice(0,8));
+const out=[];
+const dollar = async (who, snap, w, h) => {
+  const p=who.page; await p.setViewportSize({width:w,height:h});
+  await p.goto(new URL('/my/till',p.url()).href); await p.waitForTimeout(5000);
+  const m=p.locator('main.rm');
+  const boxes=m.getByRole('textbox');
+  if(await m.getByText(/name your shop|Shop name|Name buyers/i).count() || (await boxes.count())<2){ await boxes.first().fill('Test Stall'); await m.locator('button.press').click(); await p.waitForTimeout(4000); }
+  const amount=await boxes.first().fill('4.50'); await p.waitForTimeout(800);
+  const b=m.getByRole('button',{name:/Show code/});
+  out.push(snap+' button: '+await b.innerText()+(await b.isDisabled()?' (off)':''));
+  await b.click(); await p.waitForTimeout(5000);
+  await who.snap(snap);
+  out.push((await m.innerText()).replace(/\n+/g,' | ').slice(0,260));
+  await p.evaluate(()=>{ window.__c=[]; navigator.clipboard.writeText = async (s)=>{window.__c.push(s)}; });
+  await m.getByRole('button',{name:/Copy/}).first().click(); await p.waitForTimeout(500);
+  return await p.evaluate(()=>window.__c.at(-1));
+};
+const link = await dollar(globalThis.g,'D-till-laptop',1440,900);
+const b=globalThis.mg.page;
+await b.goto(link); await b.waitForTimeout(6000);
+await globalThis.mg.snap('D-buyer-laptop');
+out.push('BUYER '+(await b.locator('main:visible').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
+await globalThis.g.page.getByRole('button',{name:'New sale'}).click({timeout:5000}).catch(()=>{});
+const link2 = await dollar(globalThis.g,'D-till-phone',390,844);
+await b.setViewportSize({width:390,height:844}); await b.goto(link2); await b.waitForTimeout(6000);
+await globalThis.mg.snap('D-buyer-phone');
+out.push('BUYER '+(await b.locator('main:visible').last().innerText()).replace(/\n+/g,' | ').slice(0,300));
 return out;
