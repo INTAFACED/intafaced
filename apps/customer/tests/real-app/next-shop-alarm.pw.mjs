@@ -87,6 +87,7 @@ test('a staff member settles a shop alarm and the phones stop', async ({ page, b
   console.log(`the payment: ${went.status} ${went.body?.result?.data?.stage ?? JSON.stringify(went.body).slice(0, 200)}`);
   // The shop has its rupiah, and the partner says nothing until the customer has given up and paid another way.
   calls('silent', '27');
+  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the partner's silence and the customer's 20 seconds of doubt both run on the real clock, and no pass stands for them
   await pause(22_000);
   const gaveUp = await me.post('/api/bank/trpc/bankPay.shopElsewhere', { id });
   console.log(`paid another way: ${gaveUp.status} ${gaveUp.body?.result?.data?.stage ?? JSON.stringify(gaveUp.body).slice(0, 200)}`);
@@ -135,8 +136,7 @@ test('a staff member settles a shop alarm and the phones stop', async ({ page, b
   console.log('settled:', over);
   expect(over).toEqual(['over: 1 shop payment was made twice']);
   // The bank looks at the payment again meanwhile.
-  await call('post', 'bankPay.shopElsewhere', { id });
-  await pause(35_000);
+  for (let i = 0; i < 3; i += 1) await call('post', 'bankPay.shopElsewhere', { id });
   expect(await phones()).toEqual([]);
   const after = JSON.stringify(
     await sql`SELECT * FROM bank.shop_parts WHERE paid IN (SELECT id FROM bank.bank_orders WHERE plan = ${id}::uuid)`,
