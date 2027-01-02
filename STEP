@@ -1,23 +1,50 @@
-const hp = holder.page, op = owner.page, nap = (n) => new Promise((ok) => setTimeout(ok, n));
-await hp.getByRole('radio', { name: /Groceries/ }).click();
+const nap = (n) => new Promise((ok) => setTimeout(ok, n));
+const [own, ph] = await Promise.all([kit.another('laptop', 'owner2'), kit.sameAt('phone', holder, holder.who, { shotName: (x) => `holder-phone-${x}.webp` })]);
+globalThis.owner2 = own; globalThis.ph = ph;
+const op = own.page, hp = ph.page;
+await op.goto(`${kit.PUBLIC}/my/card/share`);
+await kit.settlePage(op);
+await op.getByLabel('Who pays with it').fill('@' + name);
+await op.getByLabel('Card name').fill('Lunch');
+await op.getByLabel('Per day', { exact: true }).last().fill('20');
+await op.getByRole('button', { name: 'Continue', exact: true }).click();
+await op.getByRole('button', { name: 'Share card', exact: true }).click({ timeout: 20000 });
+await t.go('/home'); await t.go('/my/till');
+await page.getByLabel('Amount in dollars').waitFor({ timeout: 30000 });
+await page.getByLabel('Amount in dollars').fill('6');
+await page.getByLabel('What for?').fill('Sandwich');
+await page.getByRole('button', { name: /^Show code for/ }).click();
+await page.waitForURL(/my\/till\/sale\//);
+globalThis.code2 = new URL(page.url()).pathname.split('/').pop();
+await nap(15000);
+await hp.goto(`${kit.PUBLIC}/my/till/pay/${code2}`);
+await kit.settlePage(hp);
+await hp.getByRole('radio', { name: /Lunch/ }).click({ timeout: 60000 });
 await hp.getByLabel(/^Last 6 characters/).fill(user.slice(-6));
-await op.getByLabel(/^Your password/).last().fill(owner.who.password);
-const pays = hp.getByRole('button', { name: /^Hold to pay/ }).last();
-const froze = op.waitForResponse((r) => /freeze/i.test(r.url()) && r.request().method() === 'POST', { timeout: 20000 }).catch(() => null);
-await op.getByRole('button', { name: /^Hold to freeze/ }).last().click({ delay: 1500 });
-const r = await froze;
+await op.goto(`${kit.PUBLIC}/uc/account`);
+await kit.settlePage(op);
+await op.getByRole('button', { name: /^Freeze everything/ }).first().click();
+await op.getByLabel(/^Your password/).last().fill(own.who.password);
+// The press reserves the sale, and its signed request arrives only after the freeze.
+let go; const open = new Promise((ok) => (go = ok)); let arrived; const waits = new Promise((ok) => (arrived = ok));
+await hp.route(/people-pay\/v1\/spends\/[^/]+\/sign/, async (route) => { arrived(); await open; await route.continue(); });
 const from = Date.now(), sec = () => ((Date.now() - from) / 1000).toFixed(1);
-print('frozen: ' + (r ? r.status() : 'no answer seen'));
-hp.on('response', (a) => { if (/wallet-card|\/sign|\/words/.test(a.url()) && a.request().method() === 'POST') print(`${sec()}s ${a.status()} ${new URL(a.url()).pathname.replace(/[0-9a-f-]{20,}|[\w-]{10,}(?=\/)/g, '…')}`); });
-await pays.click({ delay: 1500 });
-print(`${sec()}s pressed`);
+hp.on('response', (a) => { if (/\/sign/.test(a.url())) a.text().then((b) => print(`${sec()}s sign ${a.status()} ${(/"code":"[^"]+"/.exec(b) ?? [''])[0]}`)).catch(() => 0); });
+await hp.getByRole('button', { name: /^Hold to pay/ }).last().click({ delay: 1500 });
+await kit.within(20000, waits, 'nothing was signed');
+const froze = op.waitForResponse((r) => /freeze/i.test(r.url()) && r.request().method() === 'POST', { timeout: 20000 });
+await op.getByRole('button', { name: /^Hold to freeze/ }).last().click({ delay: 1500 });
+print(`${sec()}s frozen ${(await froze).status()}`);
+go();
 let last = '';
-for (const end = Date.now() + 75000; Date.now() < end; await nap(300)) {
-  const text = await kit.squash(hp.locator('body'));
-  const now = (text.match(/Checking payment… Don’t pay again\.|This card can’t[^.]*\.( Nothing was paid\.)?( Nothing was sent\.)?|You can pay another way from [\d:]+|To pay now, ask the shop for a new code\.|This card is over[^.]*\.|No response yet|Checking…|Hold to (pay|confirm) \$[\d.]+|The card was declined/g) ?? []).join(' | ');
+for (const end = Date.now() + 60000; Date.now() < end; await nap(300)) {
+  const now = ((await kit.squash(hp.locator('body'))).match(/Checking payment… Don’t pay again\.|This card can’t be used right now\. Nothing was paid\.|This card can’t pay[^.]*\.|You can pay another way from [\d:]+|To pay now, ask the shop for a new code\.|This card is over[^.]*\.|No response yet|Hold to pay \$[\d.]+/g) ?? []).join(' | ');
   if (now !== last) { print(`${sec()}s ${now}`); last = now; if (/can’t be used/.test(now)) break; }
 }
+await ph.snap('refused');
+await holder.page.goto(`${kit.PUBLIC}/my/till/pay/${code2}`);
+await kit.settlePage(holder.page); await nap(2500);
 await holder.snap('refused');
-await nap(1500);
 await t.snap('shop');
-print('SHOP ' + (await kit.squash(page.locator('body'))).slice(0, 500));
+print('SHOP ' + (await kit.squash(page.locator('body'))).slice(90, 400));
+print('LAPTOP ' + (await kit.squash(holder.page.locator('body'))).slice(90, 500));
