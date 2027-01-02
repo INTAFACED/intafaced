@@ -1,3 +1,5 @@
-const c = cashier.page;
-if (await kit.vis(c.getByRole('button', { name: 'Not now' }))) { await c.getByRole('button', { name: 'Not now' }).click(); await kit.wait(1500); }
-print(c.url(), (await text(c)).slice(0, 400)); print(JSON.stringify(await c.locator('input').evaluateAll((l) => l.map((a) => a.getAttribute('aria-label') + '|' + a.checkVisibility()))));
+const c = cashier.page; print(work.length > 20);
+await c.goto(work.replace(/^https?:\/\/[^/]+/, kit.PUBLIC)); await cashier.settle(); await kit.wait(1500);
+await c.getByRole('textbox', { name: 'PIN' }).fill('482913');
+await c.getByRole('button', { name: /Open the till/ }).click(); await kit.wait(3000);
+print(c.url(), (await text(c)).slice(0, 300)); print(JSON.stringify(await c.getByRole('textbox').evaluateAll((l) => l.map((a) => a.getAttribute('aria-label')))));
