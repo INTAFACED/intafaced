@@ -1,9 +1,7 @@
 t = await open('phone'); const p = t.page;
-await p.goto(new URL('/my/savings', p.url()).href); await p.waitForTimeout(5000);
-await p.getByRole('textbox',{name:/Keep in wallet/}).fill('100'); await p.waitForTimeout(800);
-const b = p.getByRole('button',{name:/^(Save|Change|Update|Turn on|Keep)/}).first();
-const names = (await kit.pressable(p)).slice(-500);
-await p.getByRole('textbox',{name:/Keep in wallet/}).press('Enter'); await p.waitForTimeout(2000);
-const names2 = (await kit.pressable(p)).slice(-500);
-await t.snap('43-savings');
-return {names, names2};
+await p.waitForTimeout(15000);
+await t.go('/money'); await p.waitForTimeout(3000);
+await t.snap('44-money');
+await p.getByText('To an address',{exact:true}).first().click(); await p.waitForTimeout(2000);
+await t.snap('45-address');
+return (await kit.pressable(p)).slice(-900);
