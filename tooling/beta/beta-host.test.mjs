@@ -32,13 +32,11 @@ import {
   BETA_WALLET_PROVIDER,
   INVITED_EVERY_MS,
   PROVEN_POLL_MS,
-  STALE_ASSET_MAX_AGE_MS,
   depsHash,
   ensurePushGateway,
   installDeps,
   invitesRefused,
   ownerWalkEmail,
-  pruneStaleAssets,
   stackSettings,
   serveMailbox,
   statusLine,
@@ -1040,50 +1038,6 @@ test('installDeps and beta-try installIfChanged skip pnpm install when lockfile 
     assert.equal(tryRuns, 2);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('pruneStaleAssets keeps current referenced files and recent open-tab assets while removing older stale files', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-assets-prune-'));
-  try {
-    const assets = path.join(dir, 'assets');
-    fs.mkdirSync(assets, { recursive: true });
-    const now = Date.parse('2026-12-25T12:00:00Z');
-    const put = (rel, body, ageMs = 0) => {
-      const full = path.join(dir, rel);
-      fs.writeFileSync(full, body);
-      const t = new Date(now - ageMs);
-      fs.utimesSync(full, t, t);
-    };
-    put('index.html', '<script type="module" src="/assets/entry-NEW.js"></script><link rel="stylesheet" href="/assets/app-NEW.css">');
-    put('assets/entry-NEW.js', 'import "./chunk-NEW.js";');
-    put('assets/chunk-NEW.js', 'export const font = "/assets/font-OLD.woff2";');
-    put('assets/app-NEW.css', 'body{color:#fff}');
-    put('assets/font-OLD.woff2', 'font-bytes', 48 * 3600_000);
-    put('assets/unhashed.txt', 'license', 0);
-    put('assets/recent-OLD.js', 'still-open-tab', 30 * 60_000);
-    put('assets/stale-1.js', 'old-bundle-1', 2 * 3600_000);
-    put('assets/stale-2.css', 'old-style-2', 5 * 3600_000);
-
-    const res = pruneStaleAssets(dir, { maxAgeMs: STALE_ASSET_MAX_AGE_MS });
-    assert.equal(res.removed, 2);
-    assert.equal(res.kept, 6);
-    assert.equal(res.freedBytes, Buffer.byteLength('old-bundle-1') + Buffer.byteLength('old-style-2'));
-    assert.equal(fs.existsSync(path.join(assets, 'stale-1.js')), false);
-    assert.equal(fs.existsSync(path.join(assets, 'stale-2.css')), false);
-    for (const keep of ['entry-NEW.js', 'chunk-NEW.js', 'app-NEW.css', 'font-OLD.woff2', 'unhashed.txt', 'recent-OLD.js'])
-      assert.equal(fs.existsSync(path.join(assets, keep)), true, `${keep} stays`);
-
-    // Even when a live beta sits idle for days without a deploy, pruning relative to build mtime never deletes live files.
-    const days = 5 * 24 * 3600_000;
-    const oldTime = new Date(now - days);
-    fs.utimesSync(path.join(dir, 'index.html'), oldTime, oldTime);
-    for (const name of fs.readdirSync(assets)) fs.utimesSync(path.join(assets, name), oldTime, oldTime);
-    const idle = pruneStaleAssets(dir, { maxAgeMs: STALE_ASSET_MAX_AGE_MS });
-    assert.equal(idle.removed, 0);
-    assert.equal(idle.kept, 6);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

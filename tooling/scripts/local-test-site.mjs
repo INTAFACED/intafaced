@@ -439,13 +439,12 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
         if (fs.statSync(real).isFile()) target = real;
       } catch {}
     }
-    if (!target && p.startsWith('/assets/')) target = older?.file(rel.slice('assets/'.length)) ?? null;
     if (target) {
       const versions = older ? nextVersions(p) : null;
       const has = versions ? hasAtHand(req.headers) : null;
       const answer = async () => {
         const whole = await encoded.read(target, req.headers['accept-encoding']);
-        const body = has && whole.vary ? await encoded.difference(target, has, older.body, whole.body) : null;
+        const body = has && whole.vary ? await encoded.difference(target, has, (print) => older.body(print, dist), whole.body) : null;
         return body ? { ...whole, body, encoding: 'dcz' } : whole;
       };
       return void answer().then(
@@ -465,7 +464,11 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
         () => send(res, 404, 'text/plain; charset=utf-8', 'not found'),
       );
     }
-    if (p.startsWith('/assets/')) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
+    if (p.startsWith('/assets/')) {
+      const body = older?.content(rel.slice('assets/'.length), dist);
+      if (!body) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
+      return send(res, 200, MIME[path.extname(rel)] ?? 'application/octet-stream', body, { 'cache-control': staticCacheControl(p) });
+    }
     let html;
     try {
       html = indexWithBanner(dist, site);

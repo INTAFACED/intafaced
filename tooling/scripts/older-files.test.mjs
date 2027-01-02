@@ -95,6 +95,20 @@ test('older versions go after a week or beyond the room they are given, the olde
   assert.deepEqual(kept(), [5]);
 });
 
+// Catches: a busy day's updates filling the room in hours, so that a page open since the morning can't open its rooms (project-state#6205).
+test('a big file is kept as what changed, and comes back exactly after many updates, also with its follower gone', async (t) => {
+  const beta = page(box());
+  const port = await served(t, beta);
+  const name = (i) => `room-${String(i).padStart(8, '0')}.js`;
+  const bytes = 2 * script('0').length;
+  for (let i = 0; i <= 30; i++) beta.update({ [name(i)]: script(`${i}`) }, { now: START + i * HOUR, bytes });
+  for (const i of [0, 17, 29, 30]) assert.equal(String((await ask(port, name(i))).body), script(`${i}`), `version ${i}`);
+  const older = olderFiles(beta.at('older'));
+  fs.writeFileSync(older.file(name(20)), 'spoiled');
+  assert.equal((await ask(port, name(3))).status, 404, 'never a file that is not the one asked for');
+  assert.equal(String((await ask(port, name(25))).body), script('25'));
+});
+
 test('an older file takes no second place on the disk', () => {
   const beta = page(box());
   beta.update({ 'room-aaaaaaaa.js': 'one' });

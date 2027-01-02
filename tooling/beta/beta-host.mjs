@@ -1892,82 +1892,6 @@ export function rotateLogs(dir, { maxBytes = LOG_ROTATE_BYTES, maxBackupAgeMs = 
   return rotated;
 }
 
-export const STALE_ASSET_MAX_AGE_MS = 60 * 60_000;
-const ASSET_REF_RE = /[A-Za-z0-9._-]+\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|gif|ico|wasm|json|map)/g;
-
-/**
- * Prunes unreferenced hashed files from `<distDir>/assets` older than `maxAgeMs` relative to the current build's
- * timestamp. Files reachable from the build's HTML/manifests (transitively through JS/CSS) and files written within
- * `maxAgeMs` of the current build are kept so open browser tabs never 404 mid-reload.
- */
-export function pruneStaleAssets(distDir, { maxAgeMs = STALE_ASSET_MAX_AGE_MS } = {}) {
-  const assetsDir = path.join(distDir, 'assets');
-  const indexFile = path.join(distDir, 'index.html');
-  if (!fs.existsSync(assetsDir) || !fs.existsSync(indexFile)) return { removed: 0, kept: 0, freedBytes: 0 };
-  let names;
-  try {
-    names = fs.readdirSync(assetsDir);
-  } catch {
-    return { removed: 0, kept: 0, freedBytes: 0 };
-  }
-  if (names.length === 0) return { removed: 0, kept: 0, freedBytes: 0 };
-  const known = new Set(names);
-  const referenced = new Set();
-  const queue = [];
-  const scanText = (text) => {
-    for (const m of text.matchAll(ASSET_REF_RE)) {
-      const name = m[0];
-      if (known.has(name) && !referenced.has(name)) {
-        referenced.add(name);
-        if (/\.(?:js|mjs|css)$/.test(name)) queue.push(name);
-      }
-    }
-  };
-  for (const entry of fs.readdirSync(distDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !/\.(?:html|js|mjs|json|webmanifest)$/.test(entry.name)) continue;
-    try {
-      scanText(fs.readFileSync(path.join(distDir, entry.name), 'utf8'));
-    } catch {}
-  }
-  while (queue.length > 0) {
-    const file = queue.pop();
-    try {
-      scanText(fs.readFileSync(path.join(assetsDir, file), 'utf8'));
-    } catch {}
-  }
-  let anchorMs = fs.statSync(indexFile).mtimeMs;
-  const entries = [];
-  for (const name of names) {
-    const full = path.join(assetsDir, name);
-    let st;
-    try {
-      st = fs.statSync(full);
-    } catch {
-      continue;
-    }
-    if (!st.isFile()) continue;
-    if (st.mtimeMs > anchorMs) anchorMs = st.mtimeMs;
-    entries.push({ name, full, mtimeMs: st.mtimeMs, size: st.size });
-  }
-  let removed = 0;
-  let kept = 0;
-  let freedBytes = 0;
-  for (const entry of entries) {
-    if (referenced.has(entry.name) || anchorMs - entry.mtimeMs <= maxAgeMs) {
-      kept += 1;
-      continue;
-    }
-    try {
-      fs.rmSync(entry.full, { force: true });
-      removed += 1;
-      freedBytes += entry.size;
-    } catch {
-      kept += 1;
-    }
-  }
-  return { removed, kept, freedBytes };
-}
-
 export const INVITED_EVERY_MS = 90_000;
 const INVITED_WAKE_MS = 15_000;
 
@@ -2326,18 +2250,6 @@ async function serve(paths) {
       for (const name of rotateLogs(path.join(paths.state, 'logs'))) log(paths, `logs: ${name} rotated to ${name}.1`);
     } catch (err) {
       log(paths, `logs: ${err.message}`);
-    }
-    try {
-      for (const app of ['customer', 'invitation']) {
-        const { removed, kept, freedBytes } = pruneStaleAssets(path.join(paths.checkout, 'apps', app, 'dist'));
-        if (removed > 0)
-          log(
-            paths,
-            `assets: pruned ${removed} stale file(s) from apps/${app}/dist/assets (${(freedBytes / 1_048_576).toFixed(1)} MB freed, ${kept} kept)`,
-          );
-      }
-    } catch (err) {
-      log(paths, `assets: ${err.message}`);
     }
     try {
       const rewindDir = path.join(paths.root, 'rewind');
