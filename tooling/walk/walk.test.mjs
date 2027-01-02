@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { ROOMS } from '../beta/beta-rooms-list.mjs';
+import { WALK_ORIGIN } from '../scripts/local-test-facts.mjs';
 import { here, HOST, PUBLIC, teller, unspoken, why, wrong, ZONE } from './kit.mjs';
 import { everyday } from './steps.mjs';
 import { BESIDE, toSend } from './walk.mjs';
@@ -190,6 +191,9 @@ test('every page beside the app on the beta opens in a walk too', () => {
 });
 
 // Two chats on one computer: the first's machine ended, the second got its number, and the first then stopped the second's machine.
+// The pretend bank and card company open only at the beta's address and at this one. Under another name a walk loses whole rooms of Money without a word.
+test('the stack knows a walk by the address it stands at', () => assert.equal(PUBLIC, WALK_ORIGIN));
+
 test("a walk stops its own machine and never the next one's", async () => {
   const home = mkdtempSync(path.join(os.tmpdir(), 'walks-'));
   process.env.WALKS_HOME = home;

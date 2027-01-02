@@ -1,2 +1,0 @@
-await page.getByRole('button', { name: /Paid into/ }).first().click(); await kit.wait(800); print('INTO', page.url(), (await words(page)).slice(0, 900)); await t.snap('own-2-into');
-print('ALL BUTTONS', (await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')).filter(Boolean).join(' | ').slice(0, 1500));
