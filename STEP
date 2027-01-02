@@ -1,9 +1,5 @@
 const p = await home('phone');
-const say = async (input, raw) => { await input.fill(raw); await p.page.waitForTimeout(700); print(raw, '→', await input.inputValue(), '|', (await p.page.locator('.which-number:visible').allInnerTexts()).join(' ').replace(/\n/g,' ')); };
-await p.page.getByRole('button', { name: 'Retirar', exact: true }).first().click(); await p.page.waitForTimeout(1500);
-const f = p.page.locator('.f-amount input:visible').first();
-for (const raw of ['1.000,50','0,5','58.068','1.000']) await say(f, raw);
-await p.snap('es-retirar');
-await p.page.locator('.which-number:visible button').nth(1).click(); await p.page.waitForTimeout(700);
-print('picked', await f.inputValue(), '|', (await p.page.locator('button:visible').allInnerTexts()).slice(-6).join(' | ').replace(/\n/g,' '));
-await p.page.getByRole('button', { name: /^Revisar/ }).last().click(); await p.page.waitForTimeout(3000); await p.snap('es-retirar-review');
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(3000);
+print(JSON.stringify(await t.long('BTC', 100)));
+await page.goto(new URL('/money', page.url()).href);
+for (const s of [3,8,15]) { await page.waitForTimeout(s === 3 ? 3000 : 6000); print(s, (await page.locator('.m-total').first().innerText()).replace(/\n/g,' ').slice(0,170)); }
