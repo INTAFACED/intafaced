@@ -1,2 +1,2 @@
-globalThis.buyer = await kit.another('laptop','buyer');
-return { had: typeof globalThis.buyer.page, h: 'made' };
+const b = globalThis.buyer;
+return b ? { kept: true, url: b.page.url(), closed: b.page.isClosed() } : { kept:false };
