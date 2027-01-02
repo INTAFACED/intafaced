@@ -1,9 +1,17 @@
-const ph = await open('phone');
-const pg = ph.page.context().pages().at(-1);
-const button = (name) => pg.getByRole('button', { name }).filter({ visible: true }).first();
-await button(/^Daily limit/).click({ timeout: 8000 });
-await pg.getByLabel(/New daily limit/).fill('2000');
-await button('Review').click({ timeout: 8000 });
-await button(/^Hold to request/).click({ delay: 2500, timeout: 15000 });
-await button('Stop it').waitFor({ timeout: 40000 });
-return (await pg.locator('body').innerText()).slice(0, 500);
+const laptop = await open('laptop');
+const p = laptop.page;
+const all = [];
+for (const [width, height] of [[1440, 900], [1710, 980], [5120, 1440]]) {
+  await p.setViewportSize({ width, height });
+  await p.goto(`${kit.PUBLIC}/uc/account?kept=protect`);
+  await p.locator('.k-end').first().waitFor({ timeout: 40000 });
+  await p.getByRole('button', { name: 'Stop it' }).first().waitFor({ timeout: 40000 });
+  await laptop.snap(`waiting-${width}`);
+  all.push({ width, title: await p.locator('.k-say h1').innerText(), rows: await p.locator('.k-end').evaluateAll((rows) => rows.map((row) => {
+    const say = row.querySelector('.name small'), r = document.createRange();
+    r.selectNodeContents(say);
+    const t = r.getBoundingClientRect(), me = row.getBoundingClientRect(), track = row.querySelector('.k-track').getBoundingClientRect();
+    return { says: say.textContent, lines: r.getClientRects().length, clearOfPicture: Math.round(track.left - t.right), insideRow: t.top >= me.top && t.bottom <= me.bottom, cut: say.scrollWidth > say.clientWidth + 1 };
+  })) });
+}
+return all;
