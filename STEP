@@ -1,0 +1,2 @@
+await t.go('/'); await t.snap('home');
+print(await page.evaluate(()=>[...document.querySelectorAll('button,a,input')].filter(e=>e.offsetParent).map(e=>e.innerText||e.getAttribute('aria-label')||e.placeholder).join(' | ').slice(0,2500)));
