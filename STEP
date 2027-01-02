@@ -1,6 +1,18 @@
-print(new Date().toISOString());
-for (const [n, g] of [['straight', K.g], ['contract', K.g2], ['spending', K.g3]]) print(n, '|', (await g.read()).slice(0, 330));
 for (const [n, k] of [['langsung', K.two], ['kembali', K.one]]) {
-  await k.s.page.goto(`${kit.PUBLIC}/my/shop`); await k.s.page.locator('.till-today').waitFor(); await kit.wait(2500);
-  print('shop', n, '|', (await kit.squash(k.s.page.locator('.till-today'))).slice(0, 420));
+  const p = k.s.page;
+  await p.goto(`${kit.PUBLIC}/my/shop`); await p.locator('.till-today li button').first().click(); await kit.wait(2500);
+  print(n, 'sale |', (await k.read()).slice(0, 420)); await k.s.snap('sale-' + n);
+  await p.goto(`${kit.PUBLIC}/my/shop/book`); await kit.wait(4000);
+  print(n, 'book |', (await k.read()).slice(0, 700)); await k.s.snap('book-' + n);
+  await p.getByRole('button', { name: 'Close the day' }).click().catch((e) => print('not closed', e.message.slice(0, 90))); await kit.wait(5000);
+  print(n, 'closed |', (await k.read()).slice(0, 500));
+  const file = p.waitForEvent('download', { timeout: 15000 });
+  await p.getByRole('button', { name: 'Save day 1 as a file' }).click();
+  const fs = await import('node:fs'); print(n, 'file |\n' + fs.readFileSync(await (await file).path(), 'utf8'));
+}
+for (const [n, s] of [['straight', t], ['contract', K.p2], ['spending', K.old]]) {
+  await s.snap('guest-' + n); await s.page.goto(`${kit.PUBLIC}/money`); await kit.wait(5000);
+  print(n, 'money |', (await kit.squash(s.page.locator('body'))).slice(60, 260));
+  await s.page.goto(`${kit.PUBLIC}/my/pay`); await kit.wait(5000);
+  print(n, 'pay |', ((await kit.squash(s.page.locator('body'))).match(/.{0,80}(Refunded|Money back).{0,80}/g) ?? ['nothing']).join(' // '));
 }
