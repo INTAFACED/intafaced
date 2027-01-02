@@ -1,12 +1,11 @@
 const has = () => w.partner.has(user);
-// The answer gets lost, and then the partner is silent: nobody knows yet.
-await w.partner.hand('lose', 'submit'); let had = await has();
-await w.scan(null, 41007); await w.hold(); await w.until(/with the partner/, 20); await w.partner.hand('silent', true);
-print('8', await w.until(/hasn’t said yet/, 60)); await t.snap('8-nobody-knows-yet');
-await w.partner.hand('clock', 600000).catch((e) => print(kit.why(e)));
-await kit.wait(8000); print('8 still', await w.read(), 'buttons', await page.locator('.py-till button').allInnerTexts());
-await w.partner.hand('silent', false); print('8 then', await w.until(/\bPaid\b/, 90)); await t.snap('8-then-paid');
-print('less', String(had - (await has())), await w.last());
-// Somebody else calls and says that it is paid.
-had = await has(); await w.scan(null, 27303); await w.hold(); await w.until(/with the partner/, 20);
-const f = await w.last(); print('forged', await w.partner.forged(f.ref), (await w.read()).slice(-160)); print('9', await w.until(/\bPaid\b/, 40));
+// It was paid, and then it is taken back.
+const paid = await w.last(); print('last', paid.state); let had = await has();
+await w.partner.hand('back', paid.ref);
+print('10', await w.until(/reversed/, 90)); await t.snap('10-reversed'); print('came', String((await has()) - had));
+// Twice: the same wallet sends the same sum to the same address again. And another amount.
+await w.scan(null, 44006); await w.hold(); print('11', (await w.until(/\bPaid\b/, 40)).s);
+const two = await w.last(); had = await has(); await w.partner.sends(user, two.to, two.units); await w.partner.sends(user, two.to, '1000000');
+await kit.wait(6000); print('11 still', await w.read()); print('gone', String(had - (await has())));
+await w.partner.hand('clock', 86400000 + 60000); await w.partner.orders(); await kit.wait(3000);
+print('11 came back', String(had - (await has())), (await w.last()).came, await w.read());
