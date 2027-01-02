@@ -1,5 +1,8 @@
 const p = await open('phone');
 const pg = p.page;
-await pg.getByRole('button', { name: 'Not now' }).click(); await pg.waitForTimeout(2000);
-await p.snap('19-till-pad');
-return (await pg.locator('body').innerText()).slice(0, 900) + '\n' + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(0,24)) + JSON.stringify(await pg.locator('input:visible,textarea:visible').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.placeholder,e.value])));
+await pg.locator('input:visible[aria-label="Amount in dollars"]').fill('12.50');
+await pg.locator('input:visible[placeholder="Coffee and a pastry"]').fill('Coffee');
+await pg.getByRole('button', { name: 'Show code' }).click(); await pg.waitForTimeout(3000);
+await p.snap('20-till-code');
+const links = await pg.locator('a:visible').evaluateAll(a=>a.map(e=>e.href));
+return (await pg.locator('body').innerText()).slice(0, 700) + '\n' + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(0,12)) + JSON.stringify(links);
