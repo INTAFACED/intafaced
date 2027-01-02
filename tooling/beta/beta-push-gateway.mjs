@@ -68,6 +68,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'protocol.protected_account.own.payment_asked',
   'protocol.protected_account.own.leave_asked',
   'protocol.protected_account.own.change_asked',
+  'protocol.protected_account.own.friend_agreed',
   'protocol.protected_account.own.daily_changed',
   'protocol.protected_account.own.allowance_given',
   'protocol.protected_account.own.all_stopped',

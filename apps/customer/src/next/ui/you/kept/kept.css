@@ -939,6 +939,17 @@
     margin-top: 6px;
   }
 }
+/* One request at a friend's account, apart from the next one. */
+.k-asks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hair);
+  & .y-lead {
+    overflow-wrap: anywhere;
+  }
+}
 .k-helped .k-part {
   display: flex;
   flex-direction: column;

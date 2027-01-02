@@ -5,8 +5,9 @@ import type { Account, ProtectedOrder, ProtectedOutcome, ProtectedReviewed } fro
 import { useKnown, usePlug, useSomeRead } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { Press } from '../bits.tsx';
-import { atMost, long } from './ends.ts';
-import { calledOf, orderWords, same, short } from './said.ts';
+import { atMost, long, soonerWords, soonest } from './ends.ts';
+import { at as timeOf } from './rescue.tsx';
+import { askedWords, calledOf, orderWords, same, short } from './said.ts';
 import { useUnread } from './which.tsx';
 
 export type Said = Refused | ProtectedOutcome;
@@ -28,30 +29,50 @@ function whenWords(of: ProtectedOrder['do'], waits: number | null): { readonly w
           : 'You confirm it then. Until then you can stop it.',
   };
 }
-/** Which account it is and what happens to it: said of the very thing that is confirmed, and not of the page it stands on. */
-function What({ review }: { review: ProtectedReviewed }): JSX.Element {
-  const of = review.order,
-    part = usePlug().protected,
+/** Every account this person has something to do with, and the one an order is for. */
+function useAccount(of: ProtectedOrder): Account | null {
+  const part = usePlug().protected,
     all: readonly Account[] = [
       ...useSomeRead(part?.accounts),
       ...useSomeRead(part?.looked),
       ...useSomeRead(part?.helps).map((one) => one.account),
-    ],
+    ];
+  return of.do === 'protect' ? null : (all.find((one) => same(one.address, of.account)) ?? null);
+}
+/** Which account it is and what happens to it: said of the very thing that is confirmed, and not of the page it stands on. */
+function What({ review }: { review: ProtectedReviewed }): JSX.Element {
+  const of = review.order,
+    part = usePlug().protected,
     key = useKnown(part?.key)?.address ?? null,
-    noHeirs = useKnown(part?.offer)?.heirLater !== undefined,
+    offer = useKnown(part?.offer) ?? null,
+    noHeirs = offer?.heirLater !== undefined,
     unread = useUnread(),
     at = of.do === 'protect' ? null : of.account,
-    account = all.find((one) => same(one.address, at)) ?? null;
+    account = useAccount(of),
+    asked = of.do === 'agree' ? account?.waiting.find((one) => one.id === of.id) : undefined,
+    sooner = asked && account && offer ? soonest(account, asked, offer.waits) : null;
   return (
     <dl className="k-what">
       <dt>Account</dt>
       <dd>
         {at === null ? 'New protected account' : `${account ? `${calledOf(account)}, ` : unread ? '' : 'Not in your list, '}${short(at)}`}
       </dd>
+      {asked && account ? (
+        <>
+          <dt>Request</dt>
+          <dd>{askedWords(asked.deed)}</dd>
+        </>
+      ) : null}
       <dt>Action</dt>
       <dd>{orderWords(of, account, key, noHeirs)}</dd>
       <dt>{of.do === 'pay' ? 'Available' : 'Effective'}</dt>
-      <dd>{whenWords(of.do, review.waits).when}</dd>
+      <dd>
+        {sooner !== null
+          ? `They can confirm it from ${timeOf(sooner)}`
+          : review.waits !== null && account
+            ? `${whenWords(of.do, review.waits).when}, ${timeOf(account.now + review.waits * 1000)}`
+            : whenWords(of.do, review.waits).when}
+      </dd>
       <dt>Signed by</dt>
       <dd>{review.signs === 'main key' ? 'Main key' : 'The wallet open here'}</dd>
       <dt>Network fee</dt>
@@ -66,6 +87,8 @@ function useWaiting(of: ProtectedOrder): number {
   const all = useSomeRead(usePlug().protected?.accounts);
   return of.do === 'protect' ? 0 : (all.find((one) => same(one.address, of.account))?.waiting.length ?? 0);
 }
+/** They wait for reasons of their own. */
+const NEVER_SOONER: ReadonlySet<ProtectedOrder['do']> = new Set(['bring back', 'inherit']);
 export function Order({
   order,
   look = 'Review',
@@ -98,7 +121,15 @@ export function Order({
     here = useRef(true),
     // What was looked at counts only for what stands there now.
     review = seen?.key === key ? seen.is : null,
-    after = review && whenWords(order.do, review.waits).after;
+    after = review && whenWords(order.do, review.waits).after,
+    account = useAccount(order),
+    waits = useKnown(part?.offer)?.waits ?? null,
+    // Only what waits the long time gets shorter. A claim and an heir's notice never do.
+    sooner = review && account && waits && review.waits === waits.slow && !NEVER_SOONER.has(order.do) ? soonerWords(account, waits) : null,
+    later =
+      review && order.do === 'protect' && waits?.agreed !== undefined
+        ? `Check it all now. Later a lower limit counts at once, and anything that gives more away waits ${long(waits.slow)}${order.guardians.length ? `, or ${long(waits.agreed)} if one of your friends agrees` : ''}.`
+        : null;
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
@@ -134,10 +165,12 @@ export function Order({
         <>
           <What review={review} />
           {review.means ? <p className="k-means">{review.means}</p> : null}
-          {after || review.instead || review.open || review.gift ? (
+          {after || later || review.instead || review.open || review.gift ? (
             <p className="y-say">
               {[
                 after,
+                sooner,
+                later,
                 review.instead ? 'Your previous confirmation hasn’t gone through yet. This replaces it.' : null,
                 review.open ? 'An earlier request may still be open in your wallet. Reject it there first, or both can go through.' : null,
                 review.gift

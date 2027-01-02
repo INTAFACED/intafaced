@@ -4,18 +4,18 @@
  */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { Refused } from '../../../plug.ts';
-import type { Helped } from '../../../plug/protected.ts';
+import type { Helped, WaitingDeed } from '../../../plug/protected.ts';
 import { useKnown, usePlug, useSomeRead } from '../../columns/kit.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
 import { Draw } from './allow.tsx';
 import { Copy } from './copy.tsx';
-import { addressIn, GOOD, linkBad, long } from './ends.ts';
+import { addressIn, GOOD, linkBad, long, soonest } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { NotYet, Setting, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
-import { short } from './said.ts';
+import { askedWords, same, short } from './said.ts';
 import { TakeOff } from './unwarned.tsx';
 
 /** What goes on at that account. `worry`: they had better call, because only the person knows whether it is right. */
@@ -61,7 +61,7 @@ export function helpedNow({ who, account, guardian, heir, may }: Helped): {
   return {
     head: 'Nothing pending',
     words: guardian
-      ? 'If they lose their main key, they call you and you sign for the new one.'
+      ? 'If they lose their main key, they call you and you sign for the new one. If they request a large withdrawal, you can agree here so it goes sooner.'
       : 'You can claim their account when they are gone. If they only lose their key, their friends recover the account and you have nothing to do.',
     worry: false,
   };
@@ -158,6 +158,7 @@ function One({ of, phone, go }: { of: Helped; phone: boolean; go(act: Act): void
           <small>{now.words}</small>
         </span>
       </p>
+      {of.guardian ? account.waiting.map((one) => <Agree key={one.id} of={of} one={one} phone={phone} />) : null}
       {of.may.length ? <Draw of={of} phone={phone} /> : null}
       <p className="k-address">{who.address}</p>
       {of.guardian || of.heir ? <Copy of={linkBad('key lost', who.address)}>Copy their recovery link</Copy> : null}
@@ -167,6 +168,44 @@ function One({ of, phone, go }: { of: Helped; phone: boolean; go(act: Act): void
         asks="Don’t know whose account this is?"
         then={`You get no more warnings about it. ${of.may.length ? 'Your allowance stays, and' : 'If you do help them,'} their link adds it back.`}
       />
+    </div>
+  );
+}
+/**
+ * What waits at their account, whole, and the one thing a friend can do about it. Without a word from them it waits the long time by itself, so nobody has
+ * to hurry. They call first: whoever has the key can have asked for it too.
+ */
+function Agree({ of: { who, account, heir }, one, phone }: { of: Helped; one: WaitingDeed; phone: boolean }): JSX.Element {
+  const waits = useKnown(usePlug().protected?.offer)?.waits,
+    name = who.name ?? 'your friend',
+    sooner = waits ? soonest(account, one, waits) : null,
+    { deed } = one;
+  return (
+    <div className="k-asks">
+      <p className="y-lead">{askedWords(deed)}</p>
+      {deed.what === 'pay' ? (
+        <p className="y-say">
+          {same(deed.to.address, account.everyday)
+            ? 'That is their everyday wallet.'
+            : 'That isn’t their everyday wallet. Ask whose it is.'}
+        </p>
+      ) : null}
+      <p className="y-say">
+        {one.agreed ? `${one.agreed.name ?? short(one.agreed.address)} agreed to it. ` : ''}
+        {account.now >= one.from ? 'They can confirm it now.' : `They can confirm it from ${at(one.from)}.`}
+        {sooner === null ? '' : heir ? ' You are also the heir, so only another friend can agree.' : ` If you agree, from ${at(sooner)}.`}
+      </p>
+      {sooner === null || heir ? null : (
+        <>
+          <p className="y-say">Call {name} on a number you already had. If they requested nothing, don’t agree: they must stop it.</p>
+          <Order
+            order={{ do: 'agree', account: account.address, id: one.id }}
+            look="I called, and they want this"
+            hold="Hold to agree"
+            phone={phone}
+          />
+        </>
+      )}
     </div>
   );
 }

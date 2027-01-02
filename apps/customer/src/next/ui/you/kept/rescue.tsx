@@ -217,7 +217,7 @@ export function Road({
             ? [
                 [
                   'The stolen key can’t withdraw everything at once',
-                  `${sum(account.byMainKey.aDay)} a day at most. Larger withdrawals wait ${long(offer.waits.slow)}.`,
+                  `${sum(account.byMainKey.aDay)} a day at most. Larger withdrawals wait ${long(offer.waits.slow)}${offer.waits.agreed === undefined ? '' : `, or ${long(offer.waits.agreed)} if a friend agrees. Tell your friends to agree to nothing`}.`,
                 ],
                 ['It can’t stop your friends', `Once ${it.needed} of them have signed, the stolen key can’t block the recovery.`],
                 [
