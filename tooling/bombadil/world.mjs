@@ -345,7 +345,8 @@ export async function world({
       .map((one) => ({ rule: 'actsAsWhoIsIn', what: `an order left for somebody who had signed out (${one.name.split(':').at(-1)})` }));
   /** What the app waits for, for a fault that is a wait: the questions without an answer for over two seconds, and those whose newest answer was a no. */
   const [open, refused] = [new Map(), new Map()];
-  const answered = (path, status, said) => {
+  const answered = (path, status, said, at = Date.now(), query = '') => {
+    noted(path, at, status, `${query.slice(0, 60)}${said && status >= 400 ? ` ${JSON.stringify(said).slice(0, 160)}` : ''}`);
     if (status < 400) return void refused.delete(path);
     const { code, error, retryAfterSeconds } = said ?? {};
     const again = retryAfterSeconds ?? error?.retryAfterSeconds;
@@ -355,7 +356,16 @@ export async function world({
     held.times++;
     held.seconds = Math.max(held.seconds, again);
   };
+  const trail = [];
+  const noted = (path, at, status, more = '') => {
+    if (!/venue|trade|together|stream/.test(path)) return;
+    trail.push(
+      `${((at - now.began) / 1000).toFixed(1)}-${((Date.now() - at) / 1000).toFixed(1)} ${path.replace('/api/', '')} ${status}${more}`,
+    );
+    if (trail.length > 150) trail.shift();
+  };
   const asks = () => [
+    ...trail,
     ...[...open.values()]
       .filter((one) => Date.now() - one.at > 2000)
       .map((one) => `${one.path}, no answer for ${Math.round((Date.now() - one.at) / 1000)} s`),
@@ -643,6 +653,7 @@ export async function world({
       }
       if (api) open.set(req, { path: at.pathname, at: Date.now() });
       res.on('close', () => open.delete(req));
+      const askedAt = Date.now();
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => !name.startsWith(':') && !OF_ONE_LINE.has(name)));
       const from = await ask(req.method, req.url, { ...headers, 'accept-encoding': 'identity' }, sending);
       keep(from.headers['set-cookie']);
@@ -670,14 +681,22 @@ export async function world({
       if (/event-stream/.test(from.headers['content-type'] ?? '')) open.delete(req);
       // Many questions go in one, and its 200 says nothing about any of them.
       const together = at.pathname === '/api/v1/together' && from.statusCode === 200 && !plant?.answer;
-      if (api && from.statusCode < 400 && !together) answered(at.pathname, from.statusCode);
+      if (api && from.statusCode < 400 && !together) answered(at.pathname, from.statusCode, null, open.get(req)?.at);
       else if (api) {
         const whole = await body(from);
         const said = parsed(whole.toString());
         if (together)
           at.searchParams
             .getAll('ask')
-            .forEach((one, i) => answered(one.split('?')[0], said?.answers?.[i]?.status ?? 200, said?.answers?.[i]?.body));
+            .forEach((one, i) =>
+              answered(
+                one.split('?')[0],
+                said?.answers?.[i]?.status ?? 200,
+                said?.answers?.[i]?.body,
+                askedAt,
+                (one.split('?')[1] ?? '').replace(/0x[0-9a-f]+/gi, 'O'),
+              ),
+            );
         else answered(at.pathname, from.statusCode, said);
         return void res.writeHead(from.statusCode, back).end(whole);
       }

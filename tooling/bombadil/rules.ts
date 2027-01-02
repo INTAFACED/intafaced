@@ -69,7 +69,10 @@ const look = extract((state) => {
   window.__waited = waited;
   const counts = /Nothing is sent yet, Esc stops it · \d+s/.test(body);
   const calmSince = truth ? truth.at - truth.calmFor : Date.now();
-  const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
+  const waiting =
+    waits.find(
+      (words) => !counts && Date.now() - Math.max(waited[words], calmSince) > (/Checking your account/.test(words) ? 5_000 : 20_000),
+    ) ?? null;
   const free = pair('Available');
   const tallies = { positions: count('Positions'), orders: count('Open orders') };
 
