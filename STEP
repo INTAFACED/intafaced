@@ -1,4 +1,4 @@
-const p=page; const U=(s)=>new URL(s,p.url()).href;
-await p.goto(U('/my/till')); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:/Cashiers, cash and closing/}).click(); await p.waitForTimeout(4000); await t.snap('book-0');
-return p.url()+'\n'+(await p.locator('body').innerText()).slice(60,1500)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-700);
+const p=page;
+await p.getByRole('textbox',{name:'Shop name'}).fill('Test Warung'); await p.waitForTimeout(500);
+await p.getByRole('button',{name:'Open the shop'}).click(); await p.waitForTimeout(9000); await t.snap('shop-opened');
+return p.url()+'\n'+(await p.locator('body').innerText()).slice(60,1800)+'\nPRESS '+JSON.stringify(await kit.pressable(p)).slice(-900);
