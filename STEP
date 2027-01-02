@@ -1,1 +1,13 @@
-const w=ms=>new Promise(r=>setTimeout(r,ms)); await t.go('/follow').catch(async e=>{print('go '+e.message.slice(0,200)); await t.page.goto(new URL('/follow',t.page.url()).href)}); await w(6000); print(t.page.url()); print((await t.page.evaluate(()=>document.body.innerText)).slice(0,2500)); await t.snap('follow');
+const w=ms=>new Promise(r=>setTimeout(r,ms)); const p=t.page;
+await p.evaluate(()=>{globalThis.__c=''; const c=navigator.clipboard; c.writeText=async(x)=>{globalThis.__c=x}; c.write=async(i)=>{globalThis.__c=await (await i[0].getType('text/plain')).text()}});
+const cmpr=async(n)=>{ await p.evaluate(()=>{globalThis.__c=''}); await p.getByRole('button',{name:/Copy the answer/}).first().click({timeout:8000}); await w(800);
+ const [c,s]=await p.evaluate(()=>[globalThis.__c,document.body.innerText]);
+ const am=[...new Set(c.match(/\$[\d,]+(\.\d\d)?/g)??[])]; const on=new Set((s.match(/\$[\d,]+(\.\d\d)?/g)??[]).map(x=>x.replace(/\.00$/,'')));
+ print('== '+n+'\n'+c+'\nNOT ON SCREEN: '+(am.filter(x=>!on.has(x.replace(/\.00$/,''))).join(' ')||'none'));
+ const i=s.indexOf('Their result\n'); print(i<0?'no bars':s.slice(i,s.indexOf('Bitcoin return',i)).replace(/\n(?=[+−$])/g,' ')); };
+globalThis.cmpr=cmpr;
+await cmpr('example holder');
+await p.getByText('0x5fc0…4137').first().click(); 
+for(let i=0;i<90;i++){await w(2000); const s=await p.evaluate(()=>document.body.innerText); if(/0x5fc0…4137[\s\S]{0,4000}Their result/.test(s)||(/Their result/.test(s)&&!/161\.88/.test(s)))break;}
+await w(2000); await cmpr('0x5fc0').catch(e=>print(e.message.slice(0,300))); await t.snap('follow-5fc0');
+print((await p.evaluate(()=>document.body.innerText)).slice(0,1500)); print((await p.evaluate(()=>[...document.querySelectorAll('button,input,select,[role=radio]')].map(b=>(b.getAttribute('aria-label')||b.innerText||b.name||'').slice(0,40)).join(' | '))).slice(0,2500));
