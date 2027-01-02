@@ -1,10 +1,7 @@
 const l = await open('laptop');
-const b = l.page.getByRole('button',{name:'Hold to remove stop loss'});
-await b.hover(); await l.page.mouse.down(); await l.page.waitForTimeout(2800); await l.page.mouse.up();
-await l.page.waitForTimeout(10000);
-await l.snap('frozen-removed-narrow');
-const a = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500);
-await l.page.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
-await l.page.waitForTimeout(6000);
-await l.snap('frozen-after-narrow');
-return [a, (await kit.pressable(l.page)).slice(0,600)];
+await l.page.setViewportSize({ width: 1440, height: 900 });
+await l.page.reload(); await l.page.waitForTimeout(10000);
+await l.snap('frozen-reload-laptop');
+const a = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ');
+const names = await kit.pressable(l.page);
+return [a.slice(a.indexOf('Upcoming')-100, a.indexOf('Upcoming')+500), names.slice(0,600)];
