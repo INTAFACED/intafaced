@@ -8,6 +8,8 @@ import type { SpendNow } from '../plug/spend.ts';
 
 /** Why a payment can't go while that one is open. */
 export const otherOpen = (name: string): string => `Pay only uses your INTAFACED wallet, and ${name} is open.`;
+/** What earns is the dollars of the wallet we made, and only that one signs for it. */
+export const savesFromOurs = (name: string): string => `Savings only use your INTAFACED wallet, and ${name} is open.`;
 /** Why the wallet they brought pays nobody. `other`: our service didn't say that it knows of it, so it pays as before: not at all. */
 export const cantOf = (name: string, why: 'contract' | 'not_connected' | 'other_account' | 'unknown' | 'other'): string =>
   why === 'contract'

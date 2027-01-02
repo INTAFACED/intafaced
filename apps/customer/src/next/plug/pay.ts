@@ -187,8 +187,8 @@ export interface PayItem {
   mine?: Dec;
   got?: Dec;
   every?: Every;
-  /** For a repeat: each time, in order. One that a freeze kept back is an item of its own as well, with this `id`. */
-  each?: readonly { id: string; at: Time; state: PayState; final?: boolean; waits?: 'frozen'; heldBack?: true }[];
+  /** For a repeat: each time, in order, `at` the day it is due. `came`: when it arrived. One that a freeze kept back is an item of its own as well, with this `id`. */
+  each?: readonly { id: string; at: Time; state: PayState; final?: boolean; came?: Time; proof?: string; waits?: 'frozen'; heldBack?: true }[];
   /** For a link that can still be collected, in the browser it was made in. Null: it was made in another one, and only that one has it. */
   url?: string | null;
 }
@@ -267,6 +267,8 @@ export interface PayAsking {
   readonly older: boolean;
   /** They went back from it. It still stands in that wallet, and a yes to it does nothing. */
   readonly left?: true;
+  /** Going back doesn't end it: only a no in that wallet does, as for what it sends to the network by itself. */
+  readonly stays?: true;
 }
 export interface Pay {
   /** Null: no wallet of theirs is asked for anything. */

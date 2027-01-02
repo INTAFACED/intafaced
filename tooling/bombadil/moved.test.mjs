@@ -38,6 +38,10 @@ test('what an earlier run sent excuses nothing once it has left, nor does what n
   const lost = { ...sent, went: 'never arrived' };
   assert.deepEqual(told({ before: [lost], left: [sent] }), ['leavesOnce']);
   assert.deepEqual(told({ yes: [pays], sent: [lost, { ...sent, went: 'accepted, answer lost' }], left: [sent] }), []);
+  // It went, and only the question about it got lost: it can still leave in the next game.
+  const went = { ...sent, went: 'accepted, answer lost' };
+  assert.deepEqual(told({ before: late([went, lost], []), left: [sent] }), []);
+  assert.deepEqual(told({ before: late([went, lost], []), left: [sent, sent] }), ['leavesOnce']);
 });
 test('another amount or another place than the review said is told', () => {
   assert.deepEqual(told({ yes: [pays], sent: [one('pay', FRIEND, '4.28')] }), ['reviewedIsMoved']);
@@ -48,6 +52,23 @@ test('another amount or another place than the review said is told', () => {
   assert.deepEqual(told({ yes: [out], sent: [one('out', FRIEND, '1250.005')] }), ['movesOnlyAfterYes']);
   assert.deepEqual(told({ yes: [pays], sent: [one('out', FRIEND, '4.27')] }), []);
   assert.deepEqual(told({ yes: [yes('Hold to move $20.00', 'Move to trading')], sent: [one('in', FRIEND, '20')] }), ['reviewedIsMoved']);
+});
+test('one that waited for its signature is held against the review it came from', () => {
+  const line = (place, amount = '$4.27') => yes('Sign it', `${amount} waits for your signature From your wallet to ${place} Sign it`, 2500);
+  const short = '0xffff…ffff';
+  assert.deepEqual(told({ yes: [pays, line(short)], sent: [sent] }), []);
+  // In whole cents, and after the fee.
+  const small = yes('Hold to send $0.371', `Send $0.371 to ${FRIEND}`);
+  assert.deepEqual(told({ yes: [small, line(short, '$0.37')], sent: [one('pay', FRIEND, '0.371')] }), []);
+  const out = yes('Hold to withdraw $250.00', 'Withdraw to your wallet Leaves $250.00 Fee $1.00 Arrives $249.00');
+  const signs = yes('Sign it', '$249.00 waits for your signature From trading to your wallet, after the $1.00 fee', 2500);
+  assert.deepEqual(told({ yes: [out, signs], sent: [one('out', OWNER, '250')] }), []);
+  assert.deepEqual(told({ yes: [out, signs], sent: [one('out', OWNER, '251')] }), ['reviewedIsMoved']);
+  assert.deepEqual(told({ yes: [pays, line('0xdddd…dddd')], sent: [sent] }), ['reviewedIsMoved'], 'the line names somebody else');
+  assert.deepEqual(told({ yes: [line(short)], sent: [sent] }), ['reviewedIsMoved'], 'no review said the whole address');
+  const again = { ...sent, name: 'b' };
+  const twice = [pays, line(short), { ...line(short), at: 2600 }];
+  assert.deepEqual(told({ yes: twice, sent: [sent, again] }), ['reviewedIsMoved'], 'one review lets one go');
 });
 test('each way out is heard as what it is', () => {
   const word = (hex) => hex.padStart(64, '0');
@@ -68,7 +89,11 @@ test('each way out is heard as what it is', () => {
 });
 test('what is on its way is what left and has not come, and what nobody saw leave is named apart', () => {
   const left = [one('out', OWNER, '60'), one('in', DOOR, '25'), sent];
-  assert.deepEqual(underway({ left, arrived: 0n, credited: micro('25') }), { out: micro('60'), in: 0n });
+  assert.deepEqual(underway({ left, arrived: 0n, credited: micro('25') }, OWNER), { out: micro('60'), in: 0n });
+  // Catches: $11 that were paid to somebody straight out of trading stood on their way to the wallet for good (2 Jan 2027).
+  const both = [one('out', OWNER, '60', { fee: micro('1') }), one('out', FRIEND, '12', { fee: micro('1') })];
+  assert.deepEqual(underway({ left: both, arrived: 0n, credited: 0n }, OWNER), { out: micro('59'), in: 0n });
+  assert.deepEqual(underway({ left: both, arrived: micro('59'), credited: 0n }, OWNER), { out: 0n, in: 0n });
   assert.equal(unseen([sent, { ...sent, name: 'b' }], left, 'pay'), micro('4.27'));
   assert.equal(unseen([sent, sent], left, 'pay'), 0n);
 });

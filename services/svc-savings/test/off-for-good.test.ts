@@ -1,7 +1,7 @@
 import * as call from '@intafaced/savings-contract';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { beginOf, Line, only } from './support/line.js';
-import { units, usd, World, type Human } from './support/world.js';
+import { units, until, usd, World, type Human } from './support/world.js';
 
 /** Switched off or on another level, nothing they wanted before holds or moves their money: not a block that is taken back, nor something we had begun and never sent. */
 let w: World, line: Line;
@@ -88,5 +88,43 @@ it('the power was cut just before it was sent, and they keep more ready and let 
   // Nor does anything come out meanwhile, because the wallet looked short of it.
   expect([await w.runs(cyd, 'in'), await w.runs(cyd, 'out'), await w.has(cyd)]).toEqual([1, 0, usd(600)]);
   expect(await w.pay(cyd, '600')).toBe(true);
+  await w.pause();
+});
+
+// Catches: savings that were switched on again and go off because another tab only wanted to sign the end of the ones before, and an end that is asked for
+// again after it was signed, or never reaches the network.
+it('switched off without a signature, the end can be signed later, once, and ends nothing that is on', async () => {
+  await w.start();
+  const dot = await w.saver(1_000);
+  const signature = async (toSign: readonly call.ToSign[]) => ({ body: { signature: (await w.signed(dot, toSign))[0]?.signature } });
+  expect((await w.ok(dot, call.SAVINGS_OFF_WORDS)).toSign).toEqual([]);
+  await w.ok(dot, call.SAVINGS_OFF);
+  await w.look(dot, 'it to be off, and not signed', (seen) => seen.state === 'off' && seen.canSignStop);
+  const before = await w.ok(dot, call.SAVINGS_OFF_WORDS);
+  expect(before.toSign.map(({ part }) => part)).toEqual(['stop']);
+
+  await w.switchOn(dot, { keep: '200' });
+  await w.settled(dot);
+  expect(await w.ok(dot, call.SAVINGS_OFF_WORDS)).toMatchObject({ toSign: [], overview: { state: 'on' } });
+  expect(await w.no(dot, call.SAVINGS_OFF_SIGN, await signature(before.toSign))).toBe('409 savings.not_on');
+  expect((await w.see(dot)).state).toBe('on');
+
+  const { toSign } = await w.ok(dot, call.SAVINGS_OFF);
+  const later = await w.ok(dot, call.SAVINGS_OFF_WORDS);
+  expect(later.toSign).toEqual(toSign);
+  // Its answer got lost, or another tab had the same words.
+  for (let i = 0; i < 2; i++)
+    expect(await w.ok(dot, call.SAVINGS_OFF_SIGN, await signature(later.toSign))).toMatchObject({ canSignStop: false });
+  expect((await w.ok(dot, call.SAVINGS_OFF_WORDS)).toSign).toEqual([]);
+  await w.look(dot, 'all of it to be back', (seen) => seen.state === 'off' && !seen.canSignStop);
+  const ended = async (): Promise<boolean> => {
+    const network = w.running?.app.network;
+    if (!network) throw new Error('nothing runs');
+    return (
+      (await network.lowest(network.savings, dot.wallet.address, (await network.head()).newest)) >
+      BigInt(String(toSign[0]?.typedData.message.number))
+    );
+  };
+  await until('the network to know the end', ended, { good: (is) => is, seconds: 45 });
   await w.pause();
 });

@@ -39,7 +39,8 @@ import { askTill, depositRoute, spending, till, wallet, walletReads, type Wallet
 import { refusedAs, type Refusal } from '../../orders/words';
 import { wardSays } from '../../pay/limit-says';
 import { answered, api, made, owner, read, userId, venueStatus, walletNow } from '../../services';
-import { sign } from '../../wallet';
+import { press } from '../../pay/asked';
+import { broughtName, sign } from '../../wallet';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
 import { ownFee } from './own-fee';
@@ -455,6 +456,8 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     elsewhere: (address, chainId) => isElsewhere((one) => one.read(), address, chainId),
     pay,
     sign,
+    press: (work) =>
+      press({ userId, address: derive((get) => get(owner).address), brought: derive(broughtName) }, ({ left }) => work(left)),
     byUs: {
       takes: async (address, coin) => isHandedIn(await soon(handsIn), address, coin),
       load: () =>

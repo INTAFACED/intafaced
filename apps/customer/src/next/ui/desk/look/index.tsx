@@ -1,5 +1,5 @@
 import { useFrame } from '../parts';
-import { useEffect, useReducer, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
+import { memo, useEffect, useReducer, useRef, type MouseEvent, type ReactNode, type HTMLAttributes } from 'react';
 import { LAYS, layOver } from '../../../base/shut';
 import { boxOf } from '../../../base/size';
 import { paths, type IconName } from './icons';
@@ -75,11 +75,12 @@ export function Tool({
 
 /** So long the digits that changed keep the colour of their way. */
 const FLASH_MS = 180;
-export function Tick({ value }: { value: string }) {
+export const Tick = memo(function Tick({ value }: { value: string }) {
   const last = useRef(value),
     old = last.current,
     [, rests] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
+    if (last.current === value) return;
     last.current = value;
     const done = setTimeout(rests, FLASH_MS);
     return () => clearTimeout(done);
@@ -89,7 +90,7 @@ export function Tick({ value }: { value: string }) {
     <span aria-label={value}>
       {[...value].map((v, i) => (
         <span
-          key={i + v}
+          key={i}
           aria-hidden
           className={v !== old[i] ? 'tick' : ''}
           style={{ '--flash': up ? 'var(--up)' : 'var(--down)' } as React.CSSProperties}
@@ -99,7 +100,7 @@ export function Tick({ value }: { value: string }) {
       ))}
     </span>
   );
-}
+});
 /** The browser gives a press on what lies under a window to the window itself. */
 function isBeside(e: MouseEvent<HTMLDialogElement>): boolean {
   if (e.target !== e.currentTarget) return false;

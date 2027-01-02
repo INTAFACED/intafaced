@@ -148,6 +148,9 @@ export default {
   '{name} pays this one. Open that wallet to stop it. Nothing changed.':
     '{name} paga este. Abre esa billetera para detenerlo. No cambió nada.',
   'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pagar solo usa tu billetera de INTAFACED, y está abierta {name}.',
+  'Savings only use your INTAFACED wallet, and {name} is open.': 'Ahorros solo usa tu billetera de INTAFACED, y está abierta {name}.',
+  'Savings only use your INTAFACED wallet, and {name} is open. Nothing was signed.':
+    'Ahorros solo usa tu billetera de INTAFACED, y está abierta {name}. No se firmó nada.',
   'Your limit for {n} hours holds back {cash} for now.': 'Tu límite de {n} horas retiene {cash} por ahora.',
   'Your limit for {n} hours holds back {cash}.': 'Tu límite de {n} horas retiene {cash}.',
   'Your limit for {n} hours holds back {cash} until {clock}.': 'Tu límite de {n} horas retiene {cash} hasta las {clock}.',
@@ -274,6 +277,7 @@ export default {
     '{day} a {day2}, desde el primer depósito. Solo perpetuos en la billetera {name}. Puede que también opere con otras billeteras.',
   '{n} trades · Max drawdown {n2}. Net loss in this period.': '{n} operaciones · Caída máxima {n2}. Pérdida neta en este periodo.',
   '{name}, seller since {day}': '{name}, vende desde el {day}',
+  '{name}, seller since {clock}': '{name}, vende desde las {clock}',
   '{name} invited you. Loading your first payment date.': '{name} te invitó. Cargando la fecha de tu primer pago.',
   '{name} invited you. Open your wallet to see your first payment date before you authorize anything.':
     '{name} te invitó. Abre tu billetera para ver la fecha de tu primer pago antes de autorizar nada.',
@@ -1245,6 +1249,16 @@ export default {
     'Los ahorros están desactivados. No hay más depósitos. Tu saldo se retira automáticamente.',
   'Savings is off. No more deposits. Your balance stays yours and keeps earning.':
     'Los ahorros están desactivados. No hay más depósitos. Tu saldo sigue siendo tuyo y sigue rindiendo.',
+  'Savings is off. Your balance is withdrawn automatically.': 'Los ahorros están desactivados. Tu saldo se retira automáticamente.',
+  'Savings is off. Your balance stays yours and keeps earning.':
+    'Los ahorros están desactivados. Tu saldo sigue siendo tuyo y sigue rindiendo.',
+  'Savings is off. Your balance is withdrawn as soon as it’s available.':
+    'Los ahorros están desactivados. Tu saldo se retira en cuanto esté disponible.',
+  'Your approval for deposits is still valid. One signature ends it. No money moves.':
+    'Tu permiso para los depósitos sigue vigente. Una firma le pone fin. No se mueve dinero.',
+  'End approval': 'Terminar permiso',
+  'Ending approval…': 'Terminando permiso…',
+  'Sign once to end your approval for deposits.': 'Firma una vez para terminar tu permiso para los depósitos.',
   'Savings is off. Withdrawals went to your previous wallet, {name}.':
     'Los ahorros están desactivados. Los retiros fueron a tu billetera anterior, {name}.',
   'Say which invoice{a}': 'Di qué factura{a}',
@@ -1773,6 +1787,8 @@ export default {
     'Te roban la clave principal. Firman los {n} amigos en {n2} días. Después de {n3} días sin ellos puede salir todo. No sale nada durante {n4} días, y luego vuelve a ser tuya.',
   'Your membership is paid until {day}. The first {cash} is charged that day, and nothing before it.':
     'Tu membresía está pagada hasta el {day}. Los primeros {cash} se cobran ese día, y nada antes.',
+  'Your membership is paid until {clock}. The first {cash} is charged that day, and nothing before it.':
+    'Tu membresía está pagada hasta las {clock}. Los primeros {cash} se cobran ese día, y nada antes.',
   'Your money moves to an address of its own. Your everyday wallet pays out of it, up to your limit. The main key stays on your phone, and your friends bring you back. Key lost: {n} of {n2} bring you back. Key stolen: it takes {n3} of {n4}, so one can be away. ':
     'Tu dinero pasa a una dirección propia. Tu billetera diaria paga desde ahí, hasta tu límite. La clave principal se queda en tu teléfono, y tus amigos te traen de vuelta. Clave perdida: {n} de {n2} te traen de vuelta. Clave robada: hacen falta {n3} de {n4}, así que uno puede faltar. ',
   'Your open trades can spare up to {n} {name}.': 'Tus operaciones abiertas pueden ceder hasta {n} {name}.',
@@ -1938,6 +1954,7 @@ export default {
   'closed, not paid': 'cerrado, sin pagar',
   'once you confirm, after the fee': 'cuando confirmes, después de la comisión',
   'Seller since {day}': 'Vende desde el {day}',
+  'Seller since {clock}': 'Vende desde las {clock}',
   'Withdraw {n} {name} to your everyday wallet {name2}': 'Retirar {n} {name} a tu billetera diaria {name2}',
   'No name{a}': 'Sin nombre{a}',
   'Transfer {n}': 'Transferencia {n}',
@@ -1977,6 +1994,14 @@ export default {
     'El socio que paga a la tienda todavía no te conoce. No se envió nada. Paga de otra forma.',
   'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends them back.':
     'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve.',
+  'Your dollars go straight to the partner that pays the shop. If the shop can’t be paid, the partner sends all of them back, its fee included.':
+    'Tus dólares van directo al socio que paga a la tienda. Si no se puede pagar a la tienda, el socio los devuelve todos, incluida su comisión.',
+  'At this rate': 'A esta tasa',
+  'Partner’s fee': 'Comisión del socio',
+  'The shop couldn’t be paid. {cash} is back in your wallet, the partner’s fee included.':
+    'No se pudo pagar a la tienda. {cash} están de vuelta en tu billetera, incluida la comisión del socio.',
+  'It was paid, and then reversed. {cash} is back in your wallet, the partner’s fee included. Check with the shop.':
+    'Se pagó y después se revirtió. {cash} están de vuelta en tu billetera, incluida la comisión del socio. Consulta con la tienda.',
   '{cash} is with the partner that pays the shop. Don’t pay this again.':
     '{cash} están con el socio que paga a la tienda. No pagues esto de nuevo.',
   'It isn’t clear yet whether {cash} left your wallet. Don’t pay this again.':

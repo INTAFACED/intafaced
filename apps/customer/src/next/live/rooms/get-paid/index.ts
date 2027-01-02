@@ -69,6 +69,7 @@ import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/word
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
 import { cell } from '../../cell';
+import { keeper } from '../../kept';
 import { wardSays } from '../../pay/limit-says';
 import { said } from '../../orders/words';
 import type { Reading } from '../../services';
@@ -97,6 +98,8 @@ const no = (refused: string, words: string): Refused => ({ refused, words });
 const OTHER = no('next.other_account', 'You switched accounts. Nothing was sent.');
 /** Of a wallet they brought: its question stays there when they leave, and a yes that comes later moves nothing. */
 const LEFT = no('next.left', 'You went back before it was signed. Nothing was sent.');
+/** The same where it is signed already, and only their own wallet still has to send it. */
+const LEFT_UNSENT = no('next.left_unsent', 'You went back before it was sent. Nothing left your wallet.');
 const NO_WALLET = no('next.no_wallet', 'Open your wallet first. Nothing was signed.');
 
 /**
@@ -123,8 +126,18 @@ const sending: Live<readonly string[]> = live(
     return { value: [...new Set([...someRead(get(leaving)), ...just])], at: 0 };
   },
 );
-/** The refund that a wallet they brought is asked to send by itself. Without an answer it stays: a yes may still come. */
-const inWallet = cell<{ readonly back: string; readonly name: string } | null>({ is: 'known', value: null, at: 0 });
+type MayAsk = { readonly back: string; readonly name: string };
+/**
+ * The refunds that a wallet they brought was asked to send by itself. One without an answer stays, also when the page is loaded anew: a yes may still come.
+ * The till and Get paid are two rooms, and both ask here.
+ */
+const mayAsk = new WeakMap<Store<string | null>, ReturnType<typeof keptAsks>>();
+const keptAsks = (userId: Store<string | null>) => keeper(userId, { visitor: false })<readonly MayAsk[]>('refunds-asked', []);
+function asksOf(userId: Store<string | null>): ReturnType<typeof keptAsks> {
+  const one = mayAsk.get(userId) ?? keptAsks(userId);
+  mayAsk.set(userId, one);
+  return one;
+}
 const followed = new Set<string>();
 // They were told that it leaves by itself while the app is open, in whatever room they are by then.
 staysFor(() => followed.size > 0);
@@ -159,7 +172,8 @@ export function createGetPaid(
   >,
   { origin = () => location.origin, wait = (ms: number) => new Promise<void>((go) => setTimeout(go, ms)) } = {},
 ): GetPaidPart {
-  const { userId } = deps;
+  const { userId } = deps,
+    inWallet = asksOf(userId);
   const ask = async <T>(call: Call<T>, params: Record<string, string> = {}, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> =>
     deps.api().scopedRest(
       MODULE,
@@ -219,7 +233,7 @@ export function createGetPaid(
   );
   const look = (...more: string[]): void => {
     const user = userId.read();
-    if (user !== null) deps.again(...['morning', 'moved', 'waits', 'waits-now', ...more].map((what) => keyOf(user, what)));
+    if (user !== null) deps.again(...['morning', 'moved', 'waits', 'waits-now', 'into', ...more].map((what) => keyOf(user, what)));
   };
   const lookSoon = (...more: string[]): void => {
     look(...more);
@@ -628,13 +642,18 @@ export function createGetPaid(
     if (count === null)
       return no('next.refund_unread', 'Can’t reach the network right now. The refund isn’t sent yet. Try again in a moment.');
     if (userId.read() !== user || deps.address.read() !== wallet) return OTHER;
-    if (left?.aborted) return LEFT;
+    if (left?.aborted) return LEFT_UNSENT;
     // What a wallet they brought sends by itself nobody can take back from here, so the page goes on saying that it asks, also once they left.
-    const name = deps.brought?.read();
-    if (name) inWallet.set({ is: 'known', value: { back, name }, at: 0 });
+    const name = deps.brought?.read(),
+      // Another tab may have asked for another one meanwhile.
+      asked = (): readonly MayAsk[] => (inWallet.look(), [...someRead(inWallet.read())]),
+      others = (): readonly MayAsk[] => asked().filter((one) => one.back !== back),
+      // A question for the same refund that nobody answered. A no to this one leaves it standing.
+      before = asked().find((one) => one.back === back);
+    if (name) inWallet.set([...others(), { back, name }]);
     const sent = await deps.pay({ chainId: send.chainId, to: send.to, data: send.data, value: '0x0' }, wallet, count);
-    // Without an answer it may still stand there.
-    if (sent.is !== 'lost') inWallet.set({ is: 'known', value: null, at: 0 });
+    // Without an answer it may still stand there. Once it went out its number is used, so an older question can send nothing more.
+    if (userId.read() === user && (sent.is === 'sent' || (sent.is === 'no' && before === undefined))) inWallet.set(others());
     deps.moved();
     if (sent.is === 'no') return no(sent.refused, sent.words);
     if (sent.is === 'sent') {

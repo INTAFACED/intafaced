@@ -51,7 +51,7 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
         </ColIs.Provider>
       ) : last.k === 'move' ? (
         <ColIs.Provider value={after}>
-          <MoveIn id={last.id} />
+          <MoveIn key={last.id} id={last.id} />
         </ColIs.Provider>
       ) : last.k === 'surepay' ? (
         <ColIs.Provider value={after}>
@@ -59,7 +59,7 @@ export function MoneyIn({ trail }: { trail: readonly Page[] }): JSX.Element {
         </ColIs.Provider>
       ) : last.k === 'paid' ? (
         <ColIs.Provider value={after}>
-          <GlassPaid key={last.id} id={last.id} />
+          <GlassPaid key={last.id} id={last.id} leave={() => house.open(after.lane, after.at, '', null)} />
         </ColIs.Provider>
       ) : last.k === 'collect' ? (
         <ColIs.Provider value={after}>

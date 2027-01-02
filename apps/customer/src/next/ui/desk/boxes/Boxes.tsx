@@ -226,7 +226,9 @@ class Guard extends Component<{ name: string; close: () => void; children: React
     return { broken: true };
   }
   /** The first time it starts again by itself; when that doesn't last a minute, a person decides. */
-  override componentDidCatch() {
+  override componentDidCatch(error: unknown) {
+    // As in guard.tsx: it starts again before most people see it, and without this nobody else would know.
+    reportError(error);
     const now = Date.now();
     if (now - this.last > 60_000) this.again = setTimeout(() => this.setState({ broken: false }), 700);
     this.last = now;

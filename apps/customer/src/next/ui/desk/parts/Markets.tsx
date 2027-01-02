@@ -32,7 +32,6 @@ import {
   useMarket,
   useOnline,
   usePlug,
-  useQuote,
   useShell,
   useDisplay,
   useOpening,
@@ -61,9 +60,9 @@ const MarketPeek = extra<NonNullable<ReturnType<typeof useMarketPeek>['peek']>>(
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
     p = usePlug(),
-    feed = useDisplay(useQuote(m.id)),
+    feed = useDisplay(useFigures(useMemo(() => p.quote(m.id), [p, m.id]))),
     q = val(feed),
-    positions = useDisplay(useFeed(p.positions)),
+    positions = useDisplay(useFigures(p.positions)),
     pos = val(positions)?.find((r) => r.market === m.id);
   const urgent = useNearLiquidation(pos),
     told = usePrices(feed),
@@ -106,7 +105,7 @@ export function Strip({ m }: { m: Market }) {
       >
         {q ? <Tick value={price(q.last ?? q.mark, m)} /> : <State of={feed} />}
       </strong>
-      {hasAsOf && <small className="warn asOf">{told.say}</small>}
+      {hasAsOf && <small className={told.quiet ? 'muted asOf' : 'warn asOf'}>{told.say}</small>}
       {recorded && (
         <div className="stat">
           <small>Recorded</small>

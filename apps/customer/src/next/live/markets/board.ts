@@ -153,6 +153,22 @@ function carryOf(funding: Quote['funding']): Dec | null {
   return text(ratio(times(rate, 24_000n * SCALE), every), 4);
 }
 
+type CachedBoardRow = {
+  readonly quote: Quote;
+  readonly funding: Quote['funding'];
+  readonly days: Days | null;
+  readonly slice: DayLine | null;
+  readonly btc: Days | null;
+  readonly leverage: number | null;
+  readonly prices: Prices;
+  readonly hourBucket: number;
+  readonly shownMove: Dec | null;
+  readonly figures: Figures;
+  readonly countsChange: Scaled | null;
+  readonly volume24h: Scaled;
+};
+const cachedBoardRows = new WeakMap<Asset, CachedBoardRow>();
+
 export function boardOf(
   assets: readonly Asset[],
   quotes: Quotes,
@@ -164,42 +180,86 @@ export function boardOf(
     return one && daysOf(one);
   };
   const btc = lineOf(assets.find((one) => one.symbol === BTC));
+  const hourBucket = Math.floor(now / HOUR);
   const groups = new Map<GroupDay['group'], { count: number; days: Scaled[]; volume: Scaled }>();
   for (const asset of assets) {
     const quote = quotes[asset.main];
-    const mark = dec(quote?.mark);
-    if (!quote || mark === null) continue;
+    if (!quote) continue;
     const days = lineOf(asset);
-    // the same move that every screen shows beside it: a US share counts from New York's close
-    const shown = dec(dayOf(quote, now).move);
-    const usual = days && usualOf(days);
-    const since = (back: number) => (days ? text(move(mark, closeNear(days, now - back * DAY))) : null);
-    const counts = counted(quote, prices);
-    const alikeBtc = days && btc ? like(days, btc) : null;
-    rows[asset.id] = {
-      day: quote.change24h,
-      ...(quote.sinceClose ? { sinceClose: quote.sinceClose } : {}),
-      week: days?.weekAgo ? text(move(mark, days.weekAgo)) : since(7),
-      month: since(30),
-      quarter: since(90),
-      usual: text(usual),
-      times: usual && shown !== null ? text(ratio(abs(shown), usual), 2) : null,
-      volume: quote.volume24h,
-      interest: quote.openInterest,
-      carry: carryOf((asset.future && quotes[asset.future]?.funding) || null),
-      like: alikeBtc === null ? null : alikeBtc.toFixed(3),
-      listed: days?.since ?? null,
-      top: days ? topOf(days, pastOf(pasts.slices, asset), mark, now) : null,
-      range: days ? rangeOf(days, mark, now) : null,
-      leverage: (asset.future && market(asset.future)?.maxLeverage) || null,
-      counts: counts !== null,
-    };
+    const slice = days ? pastOf(pasts.slices, asset) : null;
+    const funding = (asset.future && quotes[asset.future]?.funding) || null;
+    const leverage = (asset.future && market(asset.future)?.maxLeverage) || null;
+    const shownMove = dayOf(quote, now).move;
+    const hit = cachedBoardRows.get(asset);
+    let figures: Figures;
+    let countsChange: Scaled | null;
+    let volume24h: Scaled;
+    if (
+      hit &&
+      hit.quote === quote &&
+      hit.funding === funding &&
+      hit.days === days &&
+      hit.slice === slice &&
+      hit.btc === btc &&
+      hit.leverage === leverage &&
+      hit.prices === prices &&
+      hit.hourBucket === hourBucket &&
+      hit.shownMove === shownMove
+    ) {
+      figures = hit.figures;
+      countsChange = hit.countsChange;
+      volume24h = hit.volume24h;
+    } else {
+      const mark = dec(quote.mark);
+      if (mark === null) continue;
+      // the same move that every screen shows beside it: a US share counts from New York's close
+      const shown = dec(shownMove);
+      const usual = days && usualOf(days);
+      const since = (back: number) => (days ? text(move(mark, closeNear(days, now - back * DAY))) : null);
+      const counts = counted(quote, prices);
+      const alikeBtc = days && btc ? like(days, btc) : null;
+      figures = {
+        day: quote.change24h,
+        ...(quote.sinceClose ? { sinceClose: quote.sinceClose } : {}),
+        week: days?.weekAgo ? text(move(mark, days.weekAgo)) : since(7),
+        month: since(30),
+        quarter: since(90),
+        usual: text(usual),
+        times: usual && shown !== null ? text(ratio(abs(shown), usual), 2) : null,
+        volume: quote.volume24h,
+        interest: quote.openInterest,
+        carry: carryOf(funding),
+        like: alikeBtc === null ? null : alikeBtc.toFixed(3),
+        listed: days?.since ?? null,
+        top: days ? topOf(days, slice, mark, now) : null,
+        range: days ? rangeOf(days, mark, now) : null,
+        leverage,
+        counts: counts !== null,
+      };
+      countsChange = counts ? counts.change : null;
+      volume24h = dec(quote.volume24h) ?? ZERO;
+      cachedBoardRows.set(asset, {
+        quote,
+        funding,
+        days,
+        slice,
+        btc,
+        leverage,
+        prices,
+        hourBucket,
+        shownMove,
+        figures,
+        countsChange,
+        volume24h,
+      });
+    }
+    rows[asset.id] = figures;
     for (const name of ['all', asset.group] as const) {
       const group = groups.get(name) ?? { count: 0, days: [], volume: ZERO };
       groups.set(name, group);
       group.count += 1;
-      group.volume = add(group.volume, dec(quote.volume24h) ?? ZERO);
-      if (counts) group.days.push(counts.change);
+      group.volume = add(group.volume, volume24h);
+      if (countsChange !== null) group.days.push(countsChange);
     }
   }
   return {

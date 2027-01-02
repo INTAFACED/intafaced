@@ -7,7 +7,7 @@ import { still } from '../../../base/known.ts';
 import type { Known, Live, Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
 import type { Move } from '../../../plug/money.ts';
-import type { PayNow } from '../../../plug/pay.ts';
+import type { Pay, PayAsking, PayNow } from '../../../plug/pay.ts';
 import type { Me } from '../../../plug/person.ts';
 import type { TillChoice, TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
@@ -759,3 +759,40 @@ it('never tells a seller that a sale waits or has expired once it can’t be rea
     for (const word of ['Waiting for payment', 'Expired', 'Take another payment']) expect(said).not.toContain(word);
   }
 });
+
+// Catches: a shopkeeper whose MetaMask asks behind this window, with no way back from it here, and who isn't told that the question still stands there.
+it.each(['sale/' + code, ''])(
+  'says at "%s" that their wallet asks, takes it back, and says that the question still stands there',
+  async (at) => {
+    const host = document.createElement('div'),
+      root = createRoot(host),
+      leaveAsked = vi.fn(),
+      engine: TillPart = {
+        owner: { read: () => 'alex', watch: () => () => {} },
+        sales: partial<TillPart['sales']>({
+          morning: live(partial<Morning>({ buys: [], came: [] })),
+          sale: () => live({ offer, came: [] }),
+          doing: live(null),
+          wallet: { read: () => null, watch: () => () => {} },
+          urlOf: ({ code: c }) => c,
+        }),
+      };
+    const draw = (asking: PayAsking | null) => {
+      const plug = partial<Plug>({ pay: partial<Pay>({ here: live(true), asking: live(asking), leaveAsked }) });
+      act(() => root.render(<Counter plug={plug} at={at} engine={engine} to={vi.fn()} door={vi.fn()} />));
+      return [...host.querySelectorAll('button')].filter((one) => one.textContent === 'Cancel');
+    };
+    expect(draw(null)).toEqual([]);
+    const [cancel, ...more] = draw({ name: 'MetaMask', older: false });
+    expect(more).toEqual([]);
+    expect(host.textContent).toContain('Waiting for MetaMask. Confirm there.');
+    await act(async () => cancel!.click());
+    expect(leaveAsked).toHaveBeenCalledOnce();
+    expect(draw({ name: 'MetaMask', older: false, left: true })).toEqual([]);
+    expect(host.textContent).toContain('MetaMask still shows a question you went back from. A yes to it now does nothing.');
+    // A refund that their own wallet sends ends only there, so no Cancel stands beside it.
+    expect(draw({ name: 'MetaMask', older: false, stays: true })).toEqual([]);
+    expect(host.textContent).toContain('Waiting for MetaMask. Confirm there.');
+    act(() => root.unmount());
+  },
+);

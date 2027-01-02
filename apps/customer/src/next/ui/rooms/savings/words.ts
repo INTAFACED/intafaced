@@ -109,14 +109,17 @@ export function heldSays({ held, plan }: SavingsNow): string | null {
     : 'Account status can’t be checked right now. Automatic transfers are paused until it can.';
 }
 /** What a change of theirs does now. Where something keeps their money inside, nobody reads that it comes back by itself. */
-export function stateSays({ state, savings }: SavingsNow): string | null {
+export function stateSays({ state, savings, canSignStop }: SavingsNow): string | null {
   switch (state) {
     case 'starting':
       return 'Waiting for the network to confirm. The first deposit follows right after.';
-    case 'stopping':
-      if (savings?.why === 'must_sign') return 'Savings is off. No more deposits. Your balance stays yours and keeps earning.';
-      if (savings?.why === 'lent_out') return 'Savings is off. No more deposits. Your balance is withdrawn as soon as it’s available.';
-      return 'Savings is off. No more deposits. Your balance is withdrawn automatically.';
+    case 'stopping': {
+      // As long as their approval stands, nobody reads that there can be no more.
+      const off = canSignStop ? 'Savings is off.' : 'Savings is off. No more deposits.';
+      if (savings?.why === 'must_sign') return `${off} Your balance stays yours and keeps earning.`;
+      if (savings?.why === 'lent_out') return `${off} Your balance is withdrawn as soon as it’s available.`;
+      return `${off} Your balance is withdrawn automatically.`;
+    }
     case 'must_sign':
       return 'No more deposits until you approve again. Your balance stays yours and keeps earning.';
     default:

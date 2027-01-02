@@ -2087,6 +2087,25 @@ describe('what is said of it', () => {
     expect(last('arrived')).toMatchObject([{ lastPaid: Date.parse(one!.payments[1]!.startsAt) }]);
     expect(last('planned')).toMatchObject([{ lastPaid: null }]);
   });
+  // Catches: the payment of 16 January on the friend's page under 2 January, the day on which it was agreed to for every week.
+  it('dates a payment by when it arrived, for both, or else by the day it was due', () => {
+    const weekly = repeats.find((r) => r.state === 'active')!;
+    const day = (n: number): string => new Date(Date.parse(weekly.createdAt) + n * 86_400_000).toISOString(),
+      [due, came] = [day(14), day(15)],
+      one = {
+        ...payment(90, 'paid', { kind: 'repeat', startsAt: due }),
+        from: linkForMe.from,
+        to: { handle: 'sam', handleThen: null, me: true },
+      },
+      dated = (more: Partial<Payment>) => itemsOf({ ...emptyOverview, received: [{ ...one, ...more }] }, () => null);
+    expect(dated({ arrivedAt: came })).toMatchObject([{ way: 'in', at: Date.parse(came) }]);
+    expect(peopleOf(dated({ arrivedAt: came }))).toMatchObject([{ lastGot: Date.parse(came) }]);
+    expect(dated({})).toMatchObject([{ at: Date.parse(due) }]);
+    expect(dated({ startsAt: undefined })).toMatchObject([{ at: Date.parse(one.createdAt) }]);
+    const payments = weekly.payments.map((p, i) => (i ? p : { ...p, payment: { ...p.payment, arrivedAt: came } }));
+    const [its] = itemsOf({ ...emptyOverview, repeats: [{ ...weekly, payments }] }, () => null);
+    expect(its!.each![0]).toMatchObject({ at: Date.parse(weekly.payments[0]!.startsAt), came: Date.parse(came) });
+  });
   // Catches: the time of a repeat that a freeze kept back shown as on its way or counted as paid, with nothing to pay it by.
   it('says of the very time of a repeat that it is kept back, and lets them pay that one', () => {
     const one = repeats.find((r) => r.state === 'active')!,

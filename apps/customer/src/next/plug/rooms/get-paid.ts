@@ -60,6 +60,8 @@ export type {
 
 /** `byItself`: the wallet that is open here sends it without a press, as soon as the sale is final and for as long as the app is open. */
 export type BackWaiting = BackWaits & { readonly byItself: boolean };
+/** Another wallet of theirs, or of whoever got in, that what they sell is paid into from `counts` on. */
+export type IntoWaiting = NonNullable<PaidInto['next']>;
 export type Done<T> = { readonly done: T } | Refused;
 /** `opened`: when the form was opened. The same form sent again, whatever happened to the answer, is the same link. */
 interface Form {
@@ -179,8 +181,8 @@ export interface GetPaidPart {
   follow?(code: string): void;
   /** The refunds that are being sent from here, by `Came.toSend.back`. Nobody has to press for those, and none is on its way before our network has seen it. */
   readonly leaving?: Live<readonly string[]>;
-  /** The refund that a wallet they brought was asked to send by itself, and its name. Nothing here takes that question back, so only a no in that wallet stops it. */
-  readonly inWallet?: Live<{ readonly back: string; readonly name: string } | null>;
+  /** The refunds that a wallet they brought was asked to send by itself, and its name. Nothing here takes such a question back, so only a no in that wallet stops it. */
+  readonly inWallet?: Live<readonly { readonly back: string; readonly name: string }[]>;
   /** Whether what goes back of it leaves by itself: our service sends it, or this app does (`follow`). Otherwise their own wallet is asked once more when it can go. */
   leavesByItself?(payment: Came): boolean;
 

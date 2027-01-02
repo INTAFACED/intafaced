@@ -112,6 +112,10 @@ export interface Place {
   /** Why it can't be opened right now. It is still found by its name, and says this. */
   off?: string;
 }
+export interface First {
+  words: string | null;
+  press?: { title: string; move: MoneyDraft } | { title: string; bring(): Promise<string | null> };
+}
 export interface Host {
   /** The market in front of the person. It is read once, when the box opens. */
   here(): MarketId | null;
@@ -132,6 +136,11 @@ export interface Host {
   money?(draft: MoneyDraft): void;
   /** What has to happen before that move can go, where its review offers it in one press. Null: there is nothing that helps, or nothing is missing. */
   before?(draft: MoneyDraft): string | null;
+  /**
+   * The same as a press, for the box's own sheet: a move that gets a review of its own, or `bring`, which answers why it couldn't. Without either only the
+   * words help. Null: nothing comes first.
+   */
+  first?(draft: MoneyDraft): First | null;
   /** The place a payment to somebody leaves from where the sentence names none, as the forms choose it: the wallet where it can pay. */
   pays?(asset: string): Where;
   /** The product's own review for selling a coin of the wallet. Without it those words stay an order for the market. */

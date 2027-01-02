@@ -62,6 +62,7 @@ import { useSpend } from '../spend/said.ts';
 import { usePayItem } from '../pay/acts.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
+import { useAsking } from '../pay/wallet-asks.tsx';
 import { Pane } from './pool.tsx';
 import { TO_PAYMENT } from './stage-money.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
@@ -147,6 +148,8 @@ export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element 
   const pays = paysOf(side),
     leave = (): void => (pays ? inner.open('home', 0, '', pays) : trail.length > 1 ? back(trail.length - 2) : shut());
   useCameFor(side, leave);
+  // What waits is answered in its list here, and its row is gone while the wallet asks. So it is this room that they leave.
+  useAsking();
   const form = !side || FILLS.has(side.k),
     pay = usePay(),
     people = form && !!pay && paysPeople(plug, t),
@@ -298,7 +301,7 @@ function Doors(): JSX.Element {
   );
 }
 /** After a review the receipt takes its place, so that nobody goes back to a review that was sent. */
-function Beside({ page, col, leave }: { page: Page; col: Col; leave?: () => void }): JSX.Element {
+function Beside({ page, col, leave }: { page: Page; col: Col; leave: () => void }): JSX.Element {
   if (page.k === 'suremoney')
     return (
       <ColIs.Provider value={HOME}>
@@ -309,7 +312,7 @@ function Beside({ page, col, leave }: { page: Page; col: Col; leave?: () => void
     return (
       <ColIs.Provider value={page.k === 'paid' ? col : HOME}>
         {page.k === 'paid' ? (
-          <GlassPaid key={page.id} id={page.id} />
+          <GlassPaid key={page.id} id={page.id} leave={leave} />
         ) : (
           <GlassSurePay key={JSON.stringify(page.draft)} draft={page.draft} />
         )}
@@ -374,11 +377,10 @@ function useSlices(): readonly Slice[] {
     elsewhere = useElsewhere(plug),
     byName = useByName(places.find((p) => p.where === 'wallet')),
     frozen = useFrozen(plug),
-    /** While a place or a price is missing there is no sum for the parts to come to. */ even =
-      places.every((p) => p.aside || p.read !== 'unknown') && pricesRead(gaps),
     all: Slice[] = [];
   for (const p of places) {
-    const worth = even ? freePart(p) : p.mayLeave;
+    // The same cents as the card of that place, also while another place can't be read.
+    const worth = freePart(p);
     all.push({
       id: p.where,
       name: FREE[p.where],

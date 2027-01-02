@@ -42,10 +42,14 @@ export function hearsMoves({ parse, door, dollar }) {
   };
 }
 
-/** What is on its way, from sums since the run began. */
-export const underway = ({ left, arrived, credited }) => {
+/**
+ * What is on its way between two places of `me`, from sums since the run began. What goes out of trading to somebody else never comes to their wallet, and of
+ * what does the exchange keeps its `fee`.
+ */
+export const underway = ({ left, arrived, credited }, me) => {
   const sum = (all) => all.reduce((n, one) => n + one, 0n);
-  const of = (way) => sum(left.filter((one) => one.way === way).map((one) => one.amount));
+  const of = (way) =>
+    sum(left.filter((one) => one.way === way && (way !== 'out' || one.to === me)).map((one) => one.amount - (one.fee ?? 0n)));
   return { out: of('out') - arrived, in: of('in') - credited };
 };
 
@@ -68,10 +72,12 @@ export function unseen(sent, left, way) {
     .reduce((n, one) => n + one.amount, 0n);
 }
 
+const went = (one) => !/^(refused|never arrived)/.test(one.went ?? '');
 /** What was sent and hasn't been seen leaving. All else an earlier run sent is settled, and may not excuse the same amount in a later one. */
 export function late(sent, left) {
   const there = left.map(kindOf);
-  return once(sent).filter((one) => {
+  // One that went and was asked about again went, also where that last question never arrived: so the one that went comes last, and is the one that is kept.
+  return once([...sent.filter((one) => !went(one)), ...sent.filter(went)]).filter((one) => {
     const i = there.indexOf(kindOf(one));
     if (i >= 0) there.splice(i, 1);
     return i < 0;
@@ -93,17 +99,23 @@ export function judgeMoves({ yes, sent, left, before = [], owner, door }) {
       say('movesOnlyAfterYes', `${sentence(one)} left without a yes of its own`);
       continue;
     }
-    const [{ words, review = '' }] = free.splice(i, 1);
-    const amounts = (`${words} ${review}`.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(micro);
+    const [{ words, review = '', goes: by }] = free.splice(i, 1);
     // Somebody paid by name stands there by name. Every address stands there whole, but for the person's own two places.
     const own = { in: low(door), out: low(owner) }[goes];
-    const place = own ? one.to === own : !one.to?.startsWith('0x') || review.toLowerCase().includes(one.to);
-    if (!place || (one.amount !== null && !amounts.includes(one.amount)))
-      say('reviewedIsMoved', `the review said "${review.slice(0, 160)}", and ${sentence(one)} left`);
+    const names = (y) =>
+      (own ? one.to === own : !one.to?.startsWith('0x') || (y.review ?? '').toLowerCase().includes(one.to)) &&
+      (one.amount === null || (`${y.words} ${y.review ?? ''}`.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(micro).includes(one.amount));
+    if (names({ words, review })) continue;
+    // One that waited says itself in short: "0x3333…5373", whole cents, or what arrives after the fee. The review it came from says it whole, and that one
+    // is used up with it. What the short line does say of the address has to be the same.
+    const short = /0x([0-9a-f]{4})…([0-9a-f]{4})/i.exec(review);
+    const first = by === 'any' ? free.findLastIndex((y) => y.at <= one.at && y.goes === goes && names(y)) : -1;
+    if (first >= 0 && (!short || (one.to?.startsWith(`0x${low(short[1])}`) && one.to.endsWith(low(short[2]))))) free.splice(first, 1);
+    else say('reviewedIsMoved', `the review said "${review.slice(0, 160)}", and ${sentence(one)} left`);
   }
   const may = new Map();
   // What never went excuses nothing that left.
-  const gone = new Set([...before, ...sent].filter((one) => !/^(refused|never arrived)/.test(one.went ?? '')).map((one) => one.name));
+  const gone = new Set([...before, ...sent].filter(went).map((one) => one.name));
   for (const one of once([...before, ...sent]).filter((one) => gone.has(one.name))) may.set(kindOf(one), (may.get(kindOf(one)) ?? 0) + 1);
   for (const one of left) {
     const n = may.get(kindOf(one)) ?? 0;

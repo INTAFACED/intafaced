@@ -78,10 +78,8 @@ export class ChartSteps {
   of(id: Id, market: MarketId, show: (to: MarketId) => void): Steps {
     const { store } = this,
       stands = (way: Way): Own | undefined => {
-        const all = this.at(id)[way];
-        // Its market was changed from elsewhere since: that step leads nowhere any more.
-        while (all.at(-1)?.market && all.at(-1)![way === 'back' ? 'is' : 'was'] !== market) all.pop();
-        return all.at(-1);
+        // Its market was changed from elsewhere since: that step leads nowhere. Only looked at, because a menu asks while it is drawn.
+        return this.at(id)[way].findLast((one) => !one.market || one[way === 'back' ? 'is' : 'was'] === market);
       };
     return {
       next: (way) => Math.max(stands(way)?.n ?? 0, store.chose(id, way)?.n ?? 0),
@@ -98,7 +96,7 @@ export class ChartSteps {
         if (!one) return null;
         const mine = this.at(id),
           [from, to] = way === 'back' ? [one.is, one.was] : [one.was, one.is];
-        mine[way].pop();
+        mine[way].length = mine[way].indexOf(one);
         mine[way === 'back' ? 'ahead' : 'back'].push({ ...one, n: nth() });
         if (one.market) {
           show(to as MarketId);

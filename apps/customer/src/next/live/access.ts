@@ -54,7 +54,7 @@ export interface Person {
 }
 export interface Wallet {
   address(): string | null;
-  sign(request: SignRequest, chainId: number): Promise<SignResult>;
+  sign(request: SignRequest, chainId: number, by?: string, left?: AbortSignal): Promise<SignResult>;
   watch(onChange: () => void): () => void;
 }
 
@@ -230,8 +230,10 @@ export function createAccess(person: Person, wallet: Wallet) {
       ? { closesByWallet: true, freezeUnread: byWallet === 'unread', ...(status()?.ownerSignsCloses ? {} : { serviceCloses: true }) }
       : {}),
   });
-  const connect: Acting['connect'] = async (address) => {
-    const answer = await connectWallet(createVenueWalletApi(person.api()), address, (request) => wallet.sign(request, chain()));
+  const connect: Acting['connect'] = async (address, left) => {
+    const answer = await connectWallet(createVenueWalletApi(person.api()), address, (request) =>
+      wallet.sign(request, chain(), undefined, left),
+    );
     if (answer.status === 'connected') return { ok: true };
     if (answer.status === 'refused') return { ok: false, detail: refusedAs(answer.failure).words };
     return { ok: false, detail: answer.status === 'failed' ? answer.message : null };
@@ -277,7 +279,7 @@ export function createAccess(person: Person, wallet: Wallet) {
   const acting = (): Acting => ({
     owner: owner(),
     venue: venueApi(person.api()),
-    sign: (request) => wallet.sign(request, chain()),
+    sign: (request, left) => wallet.sign(request, chain(), undefined, left),
     connect,
     ...onNow(),
     session,

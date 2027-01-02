@@ -133,6 +133,23 @@ test('every workflow on this branch reads, and passes against itself', () => {
   }
 });
 
+// Catches: words typed when a workflow is started by hand, run as a command on a machine that stores what main's builds are made from
+test('what is typed at a start by hand reaches a command only as a value, never as a part of it', () => {
+  const typed = /\$\{\{[^}]*\binputs\b/;
+  const loose = (text) =>
+    Object.entries(YAML.parse(text).jobs ?? {}).flatMap(([name, job]) => {
+      const list = typed.test(JSON.stringify(job.strategy?.matrix ?? ''));
+      const inside = (run) => typed.test(run) || (list && /\$\{\{[^}]*\bmatrix\b/.test(run));
+      return (job.steps ?? []).filter((s) => inside(s.run ?? '')).map((s) => `${name}: ${s.run}`);
+    });
+  const job = (matrix, run) => `jobs:\n  a:\n    strategy: { matrix: { part: ${matrix} } }\n    steps:\n      - run: ${run}\n`;
+  assert.equal(loose(job("'${{ fromJSON(inputs.parts) }}'", 'play ${{ matrix.part }}')).length, 1);
+  assert.equal(loose(job('[a]', 'play ${{ github.event.inputs.part }}')).length, 1);
+  assert.equal(loose(job('[a]', 'play ${{ matrix.part }} "$PART"')).length, 0);
+  for (const f of readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f)))
+    assert.deepEqual(loose(readFileSync(join(WORKFLOWS, f), 'utf8')), [], f);
+});
+
 test('--pushed refuses a pushed tip that brings the shape to stop, and passes one that reads', () => {
   const dir = mkdtempSync(join(tmpdir(), 'workflow-writes-'));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));

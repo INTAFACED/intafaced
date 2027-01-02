@@ -36,6 +36,7 @@ import { cash, many, pct, tone } from './figure.ts';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf, sumIn } from './outcome.ts';
 import { moveSays, proofSays, stepSays, useBroughtIn } from '../pay/brought.ts';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { baseOf, coinOf, known, placePage } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -476,11 +477,12 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
     [code, type] = useState(''),
     [bad, tell] = useState<string | null>(null),
     [busy, work] = useState(false);
+  useAsking();
   if (!m)
     return (
       <>
-        <Head face={<Sign of="between" />} name="This move" />
-        <div className="empty">{why}</div>
+        <Head face={<Sign of="between" />} name={say('This move')} />
+        <div className="empty">{why ? heard(why) : why}</div>
       </>
     );
   const reply = async (x: Parameters<typeof money.reply>[1]): Promise<void> => {
@@ -509,6 +511,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
       <div className="body">
         {o.now ? <p className="lead">{o.now}</p> : null}
         {m.problem ? <Words warn>{heard(m.problem)}</Words> : null}
+        <WalletAsking />
         {need?.what === 'code' ? (
           <>
             <Words>{heard(need.words)}</Words>
@@ -521,7 +524,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
               go={() => void reply({ code: code.trim() })}
               wrong={bad}
             />
-            {bad ? <Words warn>{heard(bad)}</Words> : plug.mode === 'practice' ? <Words>Any six digits work here.</Words> : null}
+            {bad ? <Words warn>{heard(bad)}</Words> : plug.mode === 'practice' ? <Words>{say('Any six digits work here.')}</Words> : null}
             <Go off={!/^\d{6}$/.test(code.trim()) || busy} press={() => void reply({ code: code.trim() })}>
               {say('Confirm the code')}
             </Go>

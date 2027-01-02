@@ -19,6 +19,7 @@ import { Anew } from '../columns/sure.tsx';
 import { broughtFor } from '../columns/trail.ts';
 import { ENTER } from '../../base/keys.ts';
 import { Hold } from '../glass/hold.tsx';
+import { forgetPaid } from '../glass/way-back.ts';
 import { ASKED, useAsking, WalletAsking, WalletCut } from './wallet-asks.tsx';
 import { useGoing } from '../glass/stage-parts.tsx';
 import { Bar, Face } from './between.tsx';
@@ -42,7 +43,7 @@ import {
   noWord,
 } from './acts.ts';
 import { pastedInto } from './elsewhere.ts';
-import { cutNow, LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, type PayForm as Form } from './form.ts';
+import { cutNow, offAtFoot, LINK_DAYS, MOST_TIMES, usePayForm, type Leads, type PayAsked, type PayForm as Form } from './form.ts';
 import { useTellsRoom } from './here.ts';
 import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
@@ -200,7 +201,7 @@ export function GlassPay({
       </label>
       {f.paidBefore ? <p className="m-warn">{f.paidBefore}</p> : null}
       {f.way === 'pay' && !f.link && !f.supplier && f.oftens ? <Often f={f} /> : null}
-      {f.bad && !cut && !f.stopped && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
+      {f.bad && !cut && !f.stopped && !offAtFoot(f) && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
         // Where the way to bring it stands right under this, a room that shows what the wallet has over the form needn't say it again (`has`).
         <p className={`${stops && !onItsWay ? 'm-warn' : 'm-note'}${lack !== null && bring && !onItsWay ? ' has' : ''}`}>
           {onItsWay ?? f.bad.words}
@@ -224,7 +225,7 @@ export function GlassPay({
           ? ''
           : f.way !== 'pay'
             ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
-            : ((f.now?.off ? speech.heard(f.now.off, 'Payments can’t go out right now.') : null) ??
+            : ((f.now?.off ? <span className="warn has">{speech.heard(f.now.off, 'Payments can’t go out right now.')}</span> : null) ??
               (f.now?.cant ? (
                 // The form says it already, as soon as it is filled in.
                 f.bad?.field === 'account' ? (
@@ -321,7 +322,7 @@ function Who({ f, enter }: { f: Form; enter(e: React.KeyboardEvent): void }): JS
           ))}
           {h.is === 'looking' ? null : (
             <button type="button" className="m-copy" onClick={() => f.settle(h, null)}>
-              Leave out
+              {say('Leave out')}
             </button>
           )}
         </div>
@@ -585,21 +586,30 @@ function Collect(): JSX.Element {
 }
 
 // ---------------------------------------------------------------- one thing between people
-export function GlassPaid({ id }: { id: string }): JSX.Element {
-  const x = usePayItem(id);
+interface PaidAsks {
+  id: string;
+  /** Puts this page away: once they left a payment there is nothing more to read here. */ leave(): void;
+}
+export function GlassPaid(p: PaidAsks): JSX.Element {
+  const x = usePayItem(p.id);
   return (
     <InShop is={spokenThere(x)}>
-      <Paid id={id} />
+      <Paid {...p} />
     </InShop>
   );
 }
-function Paid({ id }: { id: string }): JSX.Element {
-  const x = usePayItem(id),
+function Paid({ id, leave }: PaidAsks): JSX.Element {
+  const plug = usePlug(),
+    x = usePayItem(id),
     open = useOpen(),
     a = useAct(),
     speech = useSpeech(),
     { say, money } = speech,
-    [no, sayNo] = useState(false);
+    [no, sayNo] = useState(false),
+    isGone = x === null;
+  useEffect(() => {
+    if (isGone) forgetPaid(id);
+  }, [isGone, id]);
   if (!x) return <p className="m-note">{say(x === null ? 'This isn’t here any more.' : 'Reading it.')}</p>;
   const says = saysOf(x, speech),
     [state, tone] = x.way === 'out' && x.kind === 'ask' ? answerOf(x) : stateOf(x, speech),
@@ -710,7 +720,13 @@ function Paid({ id }: { id: string }): JSX.Element {
         {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
-            <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
+            <button
+              key={k}
+              type="button"
+              className="m-copy"
+              disabled={!!a.busy}
+              onClick={() => void a.act(x.id, k).then((ok) => ok && k === 'drop' && leave())}
+            >
               {a.busy === `${x.id} ${k}` ? say('One moment') : say(doesOf(x, k))}
             </button>
           ))}
@@ -720,7 +736,17 @@ function Paid({ id }: { id: string }): JSX.Element {
           </a>
         ) : null}
         {x.kind === 'payment' && x.final && x.who ? (
-          <button type="button" className="m-copy" onClick={() => open('again', { k: 'pay', who: [x.who!] })}>
+          <button
+            type="button"
+            className="m-copy"
+            onClick={() =>
+              open('again', {
+                k: 'pay',
+                who: [x.who!],
+                ...(x.supplier ? { supplier: plug.mode === 'practice' ? 'simulated' : 'real' } : {}),
+              })
+            }
+          >
             {say('Pay {name} again', { name: nameOf(x.who) })}
           </button>
         ) : null}

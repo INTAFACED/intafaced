@@ -151,13 +151,18 @@ const CODE = /^[\w@{}:-]+(\.[\w@{}:-]+)+\.?$/;
 /** A style, a pattern, a file, and the German that only a browser in German ever asked for. */
 const NO_TEXT =
   /\dpx|\}px|var\(|rgb|color-mix|system-ui|sans-serif|url\(|\(\?|\w\?\|.*\||^[\w./{}-]+\.(ts|tsx|txt|png|zip|csv|tsv)$|^\.txt|^https?:|\bsvc-|[äöüß]|^(Dein|Wenn|verlie)|von jetzt an/;
+/** "expires {fullDay}": one small word is a text too where a day stands behind it. */
+const BEFORE_A_DAY = /^\p{L}{2,} \{(?:fullDay|dayOf|dayDate|dateWords|moment|billTime|timeOf)\}/u;
 const looksLikeText = (s) => {
   if (CODE.test(s) || NO_TEXT.test(s)) return false;
   const t = s.replace(/\{\w*\}/g, '').trim();
   return (
     TEXT.test(t) &&
     /[a-z]/.test(t) &&
-    (/^[“"]?\p{Lu}[\p{L}’]*$/u.test(t) || /\p{L}{2,}[ ,.’]+\p{L}|\p{L}{2,}[.…?!]$/u.test(t) || /^\{\w*\} \p{L}+/u.test(s)) &&
+    (/^[“"]?\p{Lu}[\p{L}’]*$/u.test(t) ||
+      /\p{L}{2,}[ ,.’]+\p{L}|\p{L}{2,}[.…?!]$/u.test(t) ||
+      /^\{\w*\} \p{L}+/u.test(s) ||
+      BEFORE_A_DAY.test(s)) &&
     !/^(M\d|\/|#|\.|--|https?:|[a-z-]+:|data-|var\(|rgb)|=>|;$|^\w+\(|\[[a-z-]+/.test(t)
   );
 };
@@ -209,7 +214,7 @@ export function textsOf(from, file) {
       if (TEXT.test(text.replace(/\{\w*\}/g, '')) && (drawn || looksLikeText(text))) found.push({ text, line: line(it), drawn });
     }
   };
-  const walk = (it) => {
+  const walk = (it, drawsName = false) => {
     if (!isNode(it)) return;
     if (
       /^(Import|ExportAll|TS(Type|Interface|Union|Literal|Array|Function|Enum|Module))/.test(it.type) ||
@@ -228,7 +233,9 @@ export function textsOf(from, file) {
             : [one(`{#${n++}}`)],
       );
       if (kids.length) take(kids.reduce(join2, [one('')]), it, true);
-      if (it.openingElement) for (const a of it.openingElement.attributes) walk(a);
+      // `<Fact name="Filled">` draws its name. An `<input name>` and an `<Icon name>` only have one for the code.
+      const drawsName = /^(?!Icon$)[A-Z]/.test(nameOf(it.openingElement?.name));
+      if (it.openingElement) for (const a of it.openingElement.attributes) walk(a, drawsName);
       for (const c of it.children) {
         if (c.type === 'JSXText') continue;
         if (c.type === 'JSXExpressionContainer') inner(c.expression);
@@ -237,9 +244,10 @@ export function textsOf(from, file) {
       return;
     }
     if (it.type === 'JSXAttribute') {
-      if (MUTE.test(nameOf(it.name))) return;
+      if (MUTE.test(nameOf(it.name)) && !(drawsName && nameOf(it.name) === 'name')) return;
       const v = it.value?.type === 'JSXExpressionContainer' ? it.value.expression : it.value;
-      if (isStringy(v)) take(ways(v), it, !/^(side|mode|way|size|at|as|look|tone|kind|by|edge|what|part|room|unit)$/.test(nameOf(it.name)));
+      if (isStringy(v))
+        take(ways(v), it, !/^(name|side|mode|way|size|at|as|look|tone|kind|by|edge|what|part|room|unit)$/.test(nameOf(it.name)));
       else walk(v);
       return;
     }

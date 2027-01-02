@@ -54,6 +54,7 @@ import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
 import { leftOf } from './sums.tsx';
 import { sign } from './signs.ts';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { nowhere } from '../columns/later.tsx';
@@ -541,7 +542,16 @@ export function Form({
         set={(mode) => {
           if (t.out && mode === shown) return;
           if (mode === 'send' && pays?.k === 'pay') open('', pays);
-          else set({ mode, text: '', asked: null, paying: null, outside: false, ...(t.out ? { who: null, ...leaves() } : {}) });
+          // Whoever clicked "Send" before People loaded opened the address form: keep it instead of yanking it away when People arrives.
+          else
+            set({
+              mode,
+              text: '',
+              asked: null,
+              paying: null,
+              outside: mode === 'send' && !pay,
+              ...(t.out ? { who: null, ...leaves() } : {}),
+            });
         }}
         label="What you want to do"
       />
@@ -756,7 +766,9 @@ function Costs({ way: listed, v }: { way: Way | undefined; v: MoneyPreview | nul
   );
 }
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-function SendForm({ t, set, go }: Forms): JSX.Element {
+function SendForm({ t, set: put, go }: Forms): JSX.Element {
+  /** Whoever wrote or chose something here keeps this form, also when paying by name is read only afterwards. */
+  const set: Set = (x) => put({ outside: true, ...x });
   const plug = usePlug(),
     open = useOpen(),
     step = useStep('wallet'),
@@ -919,6 +931,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
             onChange={(e) => {
               const raw = e.target.value;
               type(raw);
+              set({});
               const trimmed = raw.trim();
               if (ADDRESS.test(trimmed)) accept(trimmed);
             }}
@@ -1177,6 +1190,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
+  useAsking();
   useGoing(state === 'sending');
   const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
@@ -1228,7 +1242,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       },
       () => {
         turn('sent');
-        fail('Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.');
+        fail(say('Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.'));
       },
     );
   };
@@ -1329,6 +1343,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       ) : null}
       {/* It stands there from the first picture on, and everything else comes in above it. */}
       <div className="r-foot">
+        <WalletAsking />
         {isDip && state === 'read' ? (
           <div className="m-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
@@ -1510,11 +1525,13 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
     { busy, bad, reply } = useReply(m?.id ?? id),
     speech = useBroughtIn(m),
     { say, heard } = speech;
+  // Also where only this card is closed and the room behind it stays.
+  useAsking();
   if (!m)
     return (
       <div className="m-form">
-        <h3>This move</h3>
-        <p className="m-lead">{why}</p>
+        <h3>{say('This move')}</h3>
+        <p className="m-lead">{why ? heard(why) : why}</p>
       </div>
     );
   const o = moveSays(m, speech, plain);
@@ -1525,6 +1542,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       <strong className="m-sum">{o.figure}</strong>
       <p className="m-lead">{o.under}</p>
       {o.now ? <p className="m-lead">{o.now}</p> : null}
+      <WalletAsking />
       {m.problem ? <Trouble>{heard(m.problem)}</Trouble> : null}
       {bad ? <Trouble>{heard(bad)}</Trouble> : null}
       <div className="m-facts">

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../base/still.ts';
 import type { Account, Known, Plug } from '../../plug.ts';
-import type { Payee, PayNow } from '../../plug/pay.ts';
+import type { Payee, PayNow, PayProblem } from '../../plug/pay.ts';
 import type { Standing } from '../../plug/person.ts';
 import { HouseIs } from '../columns/kit.tsx';
 import { Opens } from '../phone/opens.ts';
@@ -15,25 +15,27 @@ import type { PayAsked } from './form.ts';
 const partial = <T,>(one: Partial<T>): T => one as T,
   known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() });
 const LIMIT = 'Your limit lets $100.00 go now.';
-const plugOf = (is: Standing['is'], stopped = false): Plug =>
+const OVER: readonly PayProblem[] = [{ field: 'amount', words: LIMIT, weight: 'stops' }],
+  STOPS = partial<PayNow>({ stopped: true });
+const plugOf = (is: Standing['is'], more: Partial<PayNow>, problems: readonly PayProblem[]): Plug =>
   partial<Plug>({
     account: still(known(partial<Account>({}))),
     positions: still(known([])),
     person: partial<NonNullable<Plug['person']>>({ standing: still(known(partial<Standing>({ is }))) }),
     pay: partial<NonNullable<Plug['pay']>>({
-      now: still(known(partial<PayNow>({ most: '500', off: null, today: { left: '100', more: null }, ...(stopped ? { stopped } : {}) }))),
+      now: still(known(partial<PayNow>({ most: '500', off: null, today: { left: '100', more: null }, ...more }))),
       people: still(known([])),
       items: still(known([])),
-      look: () => [{ field: 'amount', words: LIMIT, weight: 'stops' }],
+      look: () => problems,
     }),
   });
 let root: Root,
   time = 0;
 const leave = vi.fn();
-const says = async (is: Standing['is'], what: JSX.Element, stopped = false): Promise<string> => {
+const says = async (is: Standing['is'], what: JSX.Element, more: Partial<PayNow> = {}, problems = OVER): Promise<string> => {
   await act(async () =>
     root.render(
-      <HouseIs key={++time} value={partial<ComponentProps<typeof HouseIs>['value']>({ plug: plugOf(is, stopped), leave })}>
+      <HouseIs key={++time} value={partial<ComponentProps<typeof HouseIs>['value']>({ plug: plugOf(is, more, problems), leave })}>
         <Opens value={vi.fn()}>{what}</Opens>
       </HouseIs>,
     ),
@@ -79,7 +81,7 @@ it.each(forms)('the form on the %s says the limit while the account is open', as
 it.each(forms)('the form on the %s says first that payments are stopped, and its button leads to where they go again', async (_, form) => {
   for (const a of [asked, { way: 'pay' } as const]) {
     leave.mockClear();
-    const words = await says('open', form(a), true);
+    const words = await says('open', form(a), STOPS);
     expect(words).toContain('You stopped payments, so nothing goes out.');
     expect(words.indexOf('You stopped payments')).toBeLessThan(words.indexOf('They get'));
     expect(words).not.toMatch(/limit|\$500|tomorrow/);
@@ -89,8 +91,23 @@ it.each(forms)('the form on the %s says first that payments are stopped, and its
     expect(leave).toHaveBeenCalledExactlyOnceWith({ room: 'more', part: 'limits' });
   }
   // Asking somebody for money still goes, and a freeze is said before this.
-  expect(await says('open', form({ ...asked, way: 'ask' }), true)).not.toContain('You stopped payments');
-  const frozen = await says('frozen', form(asked), true);
+  expect(await says('open', form({ ...asked, way: 'ask' }), STOPS)).not.toContain('You stopped payments');
+  const frozen = await says('frozen', form(asked), STOPS);
   expect(frozen).toContain('Your account is frozen');
   expect(frozen).not.toContain('Let them go again');
+});
+
+// Catches: the reason that nobody can pay now stands in the form and again at its foot, and a third time over the phone's keyboard.
+it.each(forms)('the form on the %s says once that payments are paused, before and after it is filled in', async (_, form) => {
+  const why = 'Payments are paused for everybody right now. You can still ask for money, and send to an address.';
+  const paused = partial<PayNow>({ off: why, halted: true });
+  const looks = [{ field: 'account', words: why, weight: 'stops' }] as const;
+  const times = (words: string): number => words.split('Payments are paused').length - 1;
+  for (const a of [asked, { way: 'pay' } as const]) {
+    expect(times(await says('open', form(a), paused, looks))).toBe(1);
+    await act(async () => document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.focus());
+    expect(times(document.body.textContent ?? '')).toBe(1);
+  }
+  // Asking somebody for money still goes.
+  expect(times(await says('open', form({ ...asked, way: 'ask' }), paused, looks))).toBe(0);
 });

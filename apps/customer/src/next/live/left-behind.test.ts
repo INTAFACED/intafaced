@@ -22,6 +22,8 @@ const GOES = [
   'morning',
   'alone-asks',
   'real-trades-address',
+  // The refunds that a wallet of theirs may still ask to send, by number and with that wallet's name.
+  'refunds-asked',
   'desk:receipt:*',
   // An order that was refused or filled in part: a market, a size and a price.
   'desk:unseen:*',

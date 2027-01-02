@@ -29,6 +29,7 @@ import { ProForm } from './pro-way.ts';
 import { useShutBehind } from '../../base/shut.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
+import { useAppSpeaks } from '../../speech/app/follow.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { askChart } from '../columns/ask-chart.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -87,6 +88,7 @@ const SentLater = later<ComponentProps<typeof import('./sent.tsx').PhoneSent>>((
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
 /** For whoever arrives on a sheet: it is drawn together with the page. */
 export const sheetsHere = Sheets.prefetch;
+if (typeof location !== 'undefined' && /^\/(?:trade\/(?:futures|perps|spot)|coin\/)/.test(location.pathname)) void Sheets.prefetch();
 const Tuner = later<{ shut(): void }>(
   () => import('../glass/tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,
@@ -185,6 +187,8 @@ function begin(
 }
 
 export default function Phone({ plug, at, leave, out, href, elsewhere, under = false, scope = 0 }: ProductProps): JSX.Element {
+  // A room that changes the language by itself leaves the bars around it to be said again here.
+  useAppSpeaks();
   const [begun] = useState(() => begin(at, plug)),
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<PhoneRoom>(begun.room),

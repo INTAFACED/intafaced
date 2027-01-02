@@ -595,6 +595,8 @@ export default {
   'Get it back': 'Recupéralo',
   'A payment from your wallet takes what it needs out of savings. For everything, press **Turn off and withdraw all**. It comes back to your wallet.':
     'Un pago desde tu billetera toma de los ahorros lo que necesita. Para todo, pulsa **Desactivar y retirarlo todo**. Vuelve a tu billetera.',
+  'If another wallet was open at that moment, one signature is left. Open your INTAFACED wallet and press **End approval**. It ends your approval for deposits.':
+    'Si en ese momento estaba abierta otra billetera, falta una firma. Abre tu billetera de INTAFACED y pulsa **Terminar permiso**. Pone fin a tu permiso para los depósitos.',
   'See what can go wrong': 'Mira qué puede salir mal',
   'The borrower here is one we simulate, and none of it is real money. Under **Simulate** you can try a month of interest, and the two bad cases below.':
     'El prestatario de aquí lo simulamos nosotros, y nada de ello es dinero real. En **Simular** puedes probar un mes de intereses, y los dos casos malos de abajo.',
@@ -612,8 +614,8 @@ export default {
   'At a till': 'En una caja',
   'Open Pay and press **Scan a shop’s code**. Point it at the code, or paste it.':
     'Abre Pagar y pulsa **Escanear el código de una tienda**. Apunta al código, o pégalo.',
-  'Read the price in the shop’s money and in dollars, with the rate and our part.':
-    'Lee el precio en la moneda de la tienda y en dólares, con el cambio y nuestra parte.',
+  'Read the price in the shop’s money and in dollars, with the rate and every fee.':
+    'Lee el precio en la moneda de la tienda y en dólares, con el cambio y todas las comisiones.',
   'Hold the button. It says **Paid** when the shop has its money.':
     'Mantén pulsado el botón. Dice **Pagado** cuando la tienda tiene su dinero.',
   'It reads the codes of Indonesia, Singapore, Thailand, Malaysia, Brazil and India. Our part is 2% at most. In Indonesia it is nothing on your first $300 a month if you trade here.':
@@ -830,4 +832,45 @@ export default {
     'Cada orden que añade riesgo las muestra entonces en su revisión, para marcarlas.',
   'Switch on **Hold the order until all are ticked**, and the order waits for you. A close, a stop loss or a cancel never does.':
     'Activa **Retener la orden hasta marcar todo** y la orden te espera. Cerrar, poner un stop loss o cancelar nunca espera.',
+  'Pay from MetaMask or another wallet': 'Pagar desde MetaMask u otra billetera',
+  'A wallet you connected, such as MetaMask, pays a person, a shop or a bill straight from its own dollars. Pay uses the wallet that is open.':
+    'Una billetera que conectaste, como MetaMask, paga a una persona, a un comercio o una factura directamente con sus propios dólares. Pagar usa la billetera que está abierta.',
+  'Open your account at the top right, press **Your wallet** and choose yours. Not there yet? [Connect it](wallets) first.':
+    'Abre tu cuenta arriba a la derecha, pulsa **Tu billetera** y elige la tuya. ¿Aún no está? [Conéctala](wallets) primero.',
+  'Open Pay. It shows the dollars in that wallet. Choose who or what you pay, and the amount.':
+    'Abre Pagar. Muestra los dólares de esa billetera. Elige a quién o qué pagas, y el importe.',
+  'Read the review. It names the wallet, and what it has before and after.':
+    'Lee la revisión. Nombra la billetera y lo que tiene antes y después.',
+  'Hold the button, then confirm in the wallet. The first time it asks twice: to connect it, and to pay.':
+    'Mantén pulsado el botón y confirma en la billetera. La primera vez pregunta dos veces: para conectarla y para pagar.',
+  'Nothing leaves before you confirm in the wallet. If you reject it there, nothing is paid. We send the payment and pay the network.':
+    'Nada sale antes de que confirmes en la billetera. Si lo rechazas ahí, no se paga nada. Nosotros enviamos el pago y pagamos la red.',
+  'What it can pay': 'Qué puede pagar',
+  'by name, or when they ask you for money.': 'por su nombre, o cuando te pide dinero.',
+  'A shop': 'Un comercio',
+  'by its code, also abroad, or with a [pass](shop-pass).': 'con su código, también en el extranjero, o con un [pase](shop-pass).',
+  'A bill': 'Una factura',
+  'that you [pay now](pay-a-shop).': 'que [pagas ahora](pay-a-shop).',
+  'What stays with your INTAFACED wallet': 'Lo que se queda en tu billetera de INTAFACED',
+  'That is the one we made with you. Open it for these:': 'Es la que creamos contigo. Ábrela para esto:',
+  'every week or every month.': 'cada semana o cada mes.',
+  '**Send by link**': '**Enviar por enlace**',
+  'because that money waits until somebody collects it.': 'porque ese dinero espera hasta que alguien lo recoge.',
+  'and a payment that takes a part out of them.': 'y un pago que toma una parte de ellos.',
+  'Your [card](card)': 'Tu [tarjeta](card)',
+  'which draws on that wallet.': 'que usa el dinero de esa billetera.',
+  'A sale on **Take a payment**': 'Una venta en **Aceptar un pago**',
+  'whose page names that wallet.': 'cuya página nombra esa billetera.',
+  '“You can spend” changes with the wallet.': '“Puedes gastar” cambia con la billetera.',
+  'It counts the dollars in the one that is open.': 'Cuenta los dólares de la que está abierta.',
+  'Your limit for 24 hours is one for all your wallets.': 'Tu límite de 24 horas es uno solo para todas tus billeteras.',
+  'What you pay from one counts for the other, and a [freeze](protected) stops payments here from both.':
+    'Lo que pagas desde una cuenta para la otra, y una [congelación](protected) detiene aquí los pagos de ambas.',
+  'A smart account can’t pay here.': 'Una cuenta inteligente no puede pagar aquí.',
+  'Pay can’t take its signature, and says so before you type.': 'Pagar no acepta su firma, y lo dice antes de que escribas.',
+  'Disconnected before it went out?': '¿Se desconectó antes de que saliera?',
+  'Then nothing was paid. Connect the wallet again and make a new payment.':
+    'Entonces no se pagó nada. Conecta la billetera otra vez y haz un pago nuevo.',
+  'Money that comes back': 'El dinero que vuelve',
+  'goes to the wallet that paid.': 'va a la billetera que pagó.',
 } satisfies Readonly<Record<string, string>>;

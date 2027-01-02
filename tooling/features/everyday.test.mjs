@@ -294,3 +294,22 @@ test('whether a payment to a friend arrived or is final leads to what the server
     assert.ok(world.read(path).includes(`it('${title}'`), title);
   }
 });
+
+test('a payment that repeats leads to who pays it, a person or the bank, and an order spread over time stays a trade', () => {
+  leads(
+    ['recurring payments', 'scheduled payment', 'schedule a payment', 'standing order', 'repeat payment', 'recurring payment to a friend'],
+    'Pay a person',
+    /svc-personal-pay\/src\/repeats\.ts#createRepeat \(line \d+\)/,
+    /svc-personal-pay\/test\/paying\.test\.ts/,
+  );
+  assert.ok(world.read('services/svc-personal-pay/test/paying.test.ts').includes("it('repeats: each payment goes out in its time"));
+  leads(
+    ['scheduled bank transfer', 'recurring bank transfer', 'bank standing order', 'schedules'],
+    'Bank money',
+    /svc-bank\/src\/transfers\/schedules\.rs#run_due\n/,
+    /svc-bank\/tests\/transfers_schedules_db\.rs/,
+  );
+  leads(['place order'], 'Order ticket');
+  leads(['scheduled order', 'edit a scheduled order', 'scheduled trade'], 'TWAP orders from another app');
+  leads(['recurring buy', 'recurring actions', 'dca bot'], 'Plans of an own agent');
+});

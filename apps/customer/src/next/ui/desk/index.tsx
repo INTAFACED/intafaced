@@ -39,7 +39,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import type { Draft, Live, Looking, Plug } from '../../plug';
+import type { Draft, Live, Looking, Plug, Position } from '../../plug';
+import { usePart } from '../../base/use-live';
 import {
   mostTraded,
   price as priced,
@@ -58,7 +59,6 @@ import {
   useMarket,
   useOnline,
   usePlug,
-  useQuote,
   useShell,
   useStored,
   val,
@@ -305,7 +305,9 @@ const RealTradesModal = modalLater<ComponentProps<typeof import('./parts/RealTra
 const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').Lists>>(() => import('./parts/Lists').then((m) => m.Lists));
 const useSize = () => useSyncExternalStore(pageSize.watch, pageSize.read);
 const NOWHERE = { is: 'loading' } as const,
-  NOBODY: Live<Looking | null> = { read: () => NOWHERE, watch: () => () => {} };
+  NOBODY: Live<Looking | null> = { read: () => NOWHERE, watch: () => () => {} },
+  EMPTY_POSITIONS = { is: 'known', value: [] as readonly Position[], at: 0 } as const,
+  NO_POSITIONS: Live<readonly Position[]> = { read: () => EMPTY_POSITIONS, watch: () => () => {} };
 function Mode() {
   const p = usePlug(),
     s = useFeed(p.who),
@@ -458,15 +460,14 @@ function Footer() {
   const { market, popup, compared, recompare } = useShell(),
     p = usePlug(),
     online = useOnline(),
-    q = useQuote(market),
+    q = usePart(
+      useMemo(() => p.quote(market), [p, market]),
+      (one) => one.tradesOf !== undefined,
+    ),
     s = useFeed(p.holds);
   const waits = useOverdue(val(s)),
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
-    told = usePrices(
-      q,
-      useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders }),
-      val(q)?.tradesOf !== undefined,
-    ),
+    told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders }), val(q) === true),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null),
     recorded = useRecorded();
@@ -807,9 +808,10 @@ function WorkspaceApp({
     if (came) show((now) => now ?? { trade: came });
   }, [came]);
   // A push notification deep-link (`/trade/futures?symbol=BTC-PERP&stop=1`) opens the stop editor once live position and stops load.
-  const positionsFeed = useFeed(p.positions);
-  const positions = positionsFeed.is === 'known' ? positionsFeed.value : undefined;
+  // Only subscribe to live positions while a stop deep-link is pending so top-level Desk does not re-render at 10 Hz.
   const stopLink = at?.room === 'desk' && at.part === 'stop' ? (at.market ?? place.market) : null;
+  const positionsFeed = useFeed(stopLink ? p.positions : NO_POSITIONS);
+  const positions = positionsFeed.is === 'known' ? positionsFeed.value : undefined;
   const openedStop = useRef<string | null>(null);
   useEffect(() => {
     if (!stopLink) {
@@ -938,13 +940,15 @@ function WorkspaceApp({
   );
   // The work area is shut before the native Search dialog can remember its opener.
   const beforeSearch = useRef<HTMLElement | ReturnType<typeof ticketOpener>>(null);
+  /** Where the keyboard stood on the desk before another window or a review lay over it. */
+  const stood = useRef<HTMLElement | null>(null);
   const signedIn = val(useFeed(p.who))?.as === 'person';
   useLayoutEffect(() => {
     beforeSearch.current = null;
   }, [noticeAccount, signedIn]);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
-      beforeSearch.current = null;
+      beforeSearch.current = stood.current = null;
       show(null);
       if (page !== 'desk') {
         if (!leave) {
@@ -965,9 +969,12 @@ function WorkspaceApp({
     [leave, enter],
   );
   const popup = useCallback((next: Popup | null, text = '') => {
+    const on = document.activeElement;
+    // Search has a way back of its own, and may lead to another market.
+    if (next === 'search') stood.current = null;
+    else if (next && on instanceof HTMLElement && on.closest('.workArea')) stood.current = on.matches(':focus-visible') ? on : null;
     if (next === 'search') {
-      const chart = searchChart(),
-        on = document.activeElement;
+      const chart = searchChart();
       // Asked for again from a window it opened, the way back is still the one from before.
       if (typeof beforeSearch.current !== 'function') beforeSearch.current = chart && on instanceof HTMLElement ? on : ticketOpener(on);
       seed({ text, chart });
@@ -1003,7 +1010,6 @@ function WorkspaceApp({
     go('desk', compared.before);
     popup('search', compared.words);
   }, [go, popup, compared]);
-  const stood = useRef<HTMLElement | null>(null);
   const review = useCallback(
     (draft: Draft, hold?: RowHold) => {
       if (p.mode === 'watching') {

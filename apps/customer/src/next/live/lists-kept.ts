@@ -28,6 +28,7 @@ export function keptList<T>(
   fits: (value: unknown) => T | null,
   goodMs = GOOD_MS,
   packs: (value: T) => unknown = (value) => value,
+  skipStale?: () => boolean,
 ): Store<Answer<T>> {
   let last: Kept<T> | null | undefined;
   let changed = false;
@@ -57,6 +58,8 @@ export function keptList<T>(
       }
       return one;
     }
+    // When fresh data from `<head>` is already parsed in RAM, skip synchronously JSON/Zod-parsing stale localStorage.
+    if (one.missing === 'loading' && skipStale?.()) return one;
     const was = read();
     // its time can be over while nothing else changes: then it goes by itself
     return was && !get(reached(was.at + goodMs)) ? { value: was.value, at: was.at, late: true } : one;

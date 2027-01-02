@@ -41,6 +41,8 @@ const order = price.extend({
   backOnWay: z.object({ cents: unit, sinceMs: z.string() }).optional(),
   // Cents of `debit` that stay with us. The rest went to the partner that pays the shop.
   ours: unit.optional(),
+  // Cents of `debit` that this partner asks beyond its own rate. Missing: nobody wrote it down, and that isn't none.
+  theirs: cents.optional(),
   // Their first bill at this shop: what of it comes back to them. `none`: the sale went back, and this with it.
   newGuest: z.object({ cents, state: z.enum(['waiting', 'came', 'none', 'owed']), atMs: z.string().nullable() }).optional(),
   // At a till: no answer for so long that they may pay another way. `elsewhere`: they have said that they did.
@@ -709,6 +711,8 @@ export const BANK_PAY_QUOTE = defineProcedure({
           .optional(),
         // At a shop: cents of `debit` that are ours. `free`: cents left this month on which somebody who trades here pays us nothing.
         ours: cents.optional(),
+        // Cents of `debit` that the partner asks beyond `minor` at `perDollar`. That and both parts add up to `debit`.
+        theirs: cents.optional(),
         free: cents.optional(),
         // Their first bill at a shop that gives something back for it: how much, and from when it is theirs.
         back: z.object({ cents: unit, atMs: z.string() }).optional(),

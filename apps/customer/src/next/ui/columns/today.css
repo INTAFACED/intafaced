@@ -56,19 +56,28 @@
     position: absolute;
     left: calc(var(--i) * var(--step));
     width: max(1px, calc(var(--step) - 2px));
-    height: max(1px, calc(var(--shared) * var(--by)));
+    height: calc(var(--shared));
+    transform: scaleY(max(0.01, var(--by)));
     background-color: currentColor;
     opacity: calc(0.26 + 0.5 * var(--lit, 1));
     border-radius: 1px;
     transition:
-      height 0.5s var(--ease),
+      transform 0.5s var(--ease),
       opacity 0.12s;
   }
   & > i.up {
     bottom: calc(100% - var(--zero));
+    transform-origin: bottom;
   }
   & > i.down {
     top: var(--zero);
+    transform-origin: top;
+  }
+  & > i.cut,
+  & > i.past {
+    height: max(1px, calc(var(--shared) * var(--by)));
+    transform: none;
+    transition: opacity 0.12s;
   }
   /* Both ends at the break are slanted the same way. */
   & > i.cut.up,
