@@ -1,1 +1,0 @@
-await page.goto(new URL('/follow', page.url()).href); await page.waitForTimeout(6000); print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1200)); await t.snap('follow');
