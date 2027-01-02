@@ -1,7 +1,8 @@
 const out = {};
 const n = globalThis.n; const p = n.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ');
-await n.ctx.grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
-const to = p.getByRole('textbox', { name: 'Pay to' }); await to.click(); await p.evaluate(x => navigator.clipboard.writeText(x), 'Pay to: Test Cottage Sort code: 00-00-00 Account number: 00000001 Total: £40.20 Reference: GATE-2'); await p.keyboard.press('Control+V'); await p.waitForTimeout(8000); await n.draws(20); await n.snap('invoice');
-await p.getByRole('textbox', { name: 'Total with currency' }).fill('£40.20'); await p.waitForTimeout(1500); await p.getByRole('button', { name: 'Check account with bank' }).click(); await p.waitForTimeout(8000); await n.draws(20); await n.snap('invoice-review'); const a = await txt(); out.r = a.slice(a.indexOf('Check the transfer'), a.indexOf('Check the transfer')+500);
-const b = p.getByRole('button', { name: 'Hold to pay', exact: true }); await b.scrollIntoViewIfNeeded(); const x = await b.boundingBox(); await p.mouse.move(x.x+x.width/2, x.y+x.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(80000); await n.draws(20); await n.snap('invoice-arrived'); out.b = (await txt()).slice(0,700);
+const hold = async (re) => { const b = p.getByRole('button', { name: re }); await b.scrollIntoViewIfNeeded(); const x = await b.boundingBox(); await p.mouse.move(x.x+x.width/2, x.y+x.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); };
+await p.getByRole('button', { name: 'Back to Pay' }).click().catch(()=>{}); await p.waitForTimeout(2500);
+await p.getByRole('button', { name: /^Scan a shop’s code/ }).click(); await p.waitForTimeout(3000); await n.draws(15); await n.snap('scan');
+await p.getByRole('button', { name: /Kopi Satu · Rp 45,000/ }).first().click(); await p.waitForTimeout(6000); await n.draws(15); await n.snap('kopi'); await hold(/^Hold to pay \$/); await p.waitForTimeout(55000); await n.draws(15); await n.snap('kopi-paid'); const a = await txt(); out.a = a.slice(0,500);
+await p.getByRole('button', { name: 'Done', exact: true }).click().catch(()=>{}); await p.waitForTimeout(2000); await n.snap('pay-after'); out.b = (await txt()).slice(0,900);
 return JSON.stringify(out);
