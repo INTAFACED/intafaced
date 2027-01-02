@@ -1,5 +1,5 @@
 // What one machine does for bombadil.mjs, as a step of a walk.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from './hunt.mjs';
 import { PLANTS } from './plants.mjs';
@@ -39,6 +39,7 @@ export async function step({ kit, print, job, pub }) {
         });
         row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;
+        if (!row.caught) copyFileSync(`${run.out}.missed.json`, path.join(into, 'missed.json'));
         row.tested += run.tested[row.rule] ?? 0;
         row.longest = run.longest;
         row.also = Object.keys(run.broken).filter((one) => one !== row.rule);

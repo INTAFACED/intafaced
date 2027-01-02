@@ -235,7 +235,7 @@ const transfer = ownStep('write a transfer', async (document, window, way, amoun
     await press('button', /^To an address$/);
     const known = find(`.m-people button[title="${to}" i]`);
     if (known) known.click();
-    else {
+    else if (!find('.m-whom')?.textContent?.toLowerCase().includes(to)) {
       // The last one is for a new address, and carries the one that was written before. Where nobody was ever paid it is a button beside that address.
       const other = find('.m-people > button:last-child') ?? find('.m-whom button');
       if (!find('.m-line input[placeholder^="0x"]')) other?.click();
@@ -369,7 +369,11 @@ const others = offers(() =>
 );
 
 /** In the money rooms dollars come and go with odd cents, and the person walks from one room that shows them to the next. */
-const moneys = offers(() => (!mood('money') ? [] : [0.37, 12.345678, 250.005].flatMap((by) => [arrive('USDC', by), leave('USDC', by)])));
+const moneys = offers(() =>
+  !mood('money')
+    ? []
+    : [...[0.37, 12.345678, 250.005].map((by) => arrive('USDC', by)), ...[0.37, 12.345678].map((by) => leave('USDC', by))],
+);
 const moneyStorms = offers(() =>
   !mood('money') ? [] : [lost, lost, never, blocks, ...(rough() ? [slow, down, half, cut] : [])].map((storm) => storm('BTC', 1)),
 );

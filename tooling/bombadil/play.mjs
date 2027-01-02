@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { PLANTS } from './plants.mjs';
-import { told } from './tested.mjs';
+import { beside, told } from './tested.mjs';
 import { world } from './world.mjs';
 
 /** One version, checked against the sum GitHub publishes with it. */
@@ -206,5 +206,6 @@ export async function play({
   const result = told(seen, w.log());
   // Who was signed out stays it, so the next game begins with a sign-in of its own.
   if (result.broken.staysSignedIn) globalThis.__ready = null;
+  if (plant && !result.broken[PLANTS[plant].rule]) writeFileSync(`${out}.missed.json`, JSON.stringify(beside(seen, PLANTS[plant].rule)));
   return { code, out, bin, log: w.log(), said, ...result };
 }
