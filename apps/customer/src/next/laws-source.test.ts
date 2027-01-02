@@ -7855,7 +7855,7 @@ ui/desk/core.tsx
   =sorted → open | volume24h ×3
   =sum → add#0:sum | add#1:of
   =val → value
-  =wallet → made
+  =wallet → used | made
   Coins → sub#0:all | sub#1:futures | sub#1:dollars
   number() money#0 → v
   number() → money·

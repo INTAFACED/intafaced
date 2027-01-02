@@ -12,6 +12,8 @@ import type { Draft, Outcome, Plug } from '../plug.ts';
 const KEY = 'intafaced.next.go-on',
   /** Whoever comes back later than this begins anew: they no longer know what they pressed. */
   GOOD_MS = 10 * 60_000;
+/** What it reads of the account. */
+type Reads = Pick<Plug, 'who' | 'positions' | 'unsent'>;
 interface Kept {
   readonly of: string;
   readonly at: number;
@@ -28,14 +30,14 @@ export const AGAIN = {
 } as const satisfies Outcome;
 
 /** A share of a trade means another amount in another trade. Undefined: it can't be read yet. */
-function tradeOf(plug: Plug, draft: Draft): string | null | undefined {
+function tradeOf(plug: Reads, draft: Draft): string | null | undefined {
   if (draft.do !== 'close' && draft.do !== 'flip' && draft.do !== 'protect') return null;
   const all = plug.positions.read();
   if (!('value' in all)) return undefined;
   const one = all.value.find((x) => x.market === draft.market);
   return one ? `${one.side}:${one.openedAt}` : null;
 }
-const whose = (plug: Plug): string | null => {
+const whose = (plug: Reads): string | null => {
   const now = plug.unsent?.all.read();
   return now && 'value' in now ? (now.value?.of ?? null) : null;
 };
@@ -57,7 +59,7 @@ function kept(): Kept | null {
   return null;
 }
 /** Kept for the page that comes next. */
-export function keepToGoOn(plug: Plug, draft: Draft): void {
+export function keepToGoOn(plug: Reads, draft: Draft): void {
   const of = whose(plug),
     trade = tradeOf(plug, draft);
   if (of === null || trade === undefined) return;
@@ -68,7 +70,7 @@ export function keepToGoOn(plug: Plug, draft: Draft): void {
   }
 }
 /** What was kept, once, for whoever it belongs to. Undefined: that can't be said yet. */
-export function takeToGoOn(plug: Plug): Draft | null | undefined {
+export function takeToGoOn(plug: Reads): Draft | null | undefined {
   const one = kept();
   if (!one) return null;
   const who = plug.who.read(),
@@ -84,7 +86,7 @@ export function takeToGoOn(plug: Plug): Draft | null | undefined {
   return trade === one.trade ? one.draft : null;
 }
 /** After such a page: offers what was kept. `off`: the page isn't the one they see yet. */
-export function useWentOn(plug: Plug, off: boolean, offer: (draft: Draft) => void): void {
+export function useWentOn(plug: Reads, off: boolean, offer: (draft: Draft) => void): void {
   const offers = useEffectEvent(offer);
   useEffect(() => {
     if (off || !kept()) return;
@@ -107,7 +109,7 @@ export function useWentOn(plug: Plug, off: boolean, offer: (draft: Draft) => voi
   }, [plug, off]);
 }
 /** What stands where such an order stayed: one line, and the one press that goes on. */
-export function useGoingOn(plug: Plug, draft: Draft): { words: string; label: string; busy: boolean; press(): void } {
+export function useGoingOn(plug: Reads, draft: Draft): { words: string; label: string; busy: boolean; press(): void } {
   const [newer, hear] = useState<boolean | null>(null),
     [state, go] = useState<'here' | 'going' | 'silent'>('here');
   useEffect(() => {
