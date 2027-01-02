@@ -1,6 +1,5 @@
 const out={};
-await page.getByRole('button',{name:'Sign in',exact:true}).last().click(); await t.draws(12); await t.snap('l-signin');
-let s=await page.locator('body').innerText(); out.s=s.slice(-600);
-out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).slice(-10);
-out.inputs=await page.locator('input:visible').evaluateAll(els=>els.map(e=>e.type+' '+(e.closest('label')?.innerText||e.placeholder)));
+await page.getByRole('button',{name:'Passkey'}).click(); await t.draws(10); await new Promise(r=>setTimeout(r,3000)); await t.draws(8);
+let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.s=s.slice(0,1200);
+await t.snap('l-after-signin-frozen');
 return out;
