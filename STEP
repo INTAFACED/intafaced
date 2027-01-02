@@ -2,6 +2,7 @@ t = await open('phone');
 const pg = t.page;
 await pg.reload();
 await pg.waitForTimeout(5000);
+await pg.getByRole('button', { name: 'Close this page' }).click().catch(()=>{}); await pg.waitForTimeout(1500);
 await pg.getByRole('button', { name: /^Pay$/ }).first().click();
 await pg.waitForTimeout(3000);
 await t.snap('p-pay');
