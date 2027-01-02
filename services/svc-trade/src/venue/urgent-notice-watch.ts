@@ -56,7 +56,7 @@ import type {
 } from './urgent-notice-store.js';
 import { isNotOfferedError } from './venue-capabilities.js';
 import { inWatchLane } from './venue-lane.js';
-import { brokenSince, type Broken } from './walk-away.js';
+import { brokenSince, firing, type Broken } from './walk-away.js';
 import type { Away, WalkAwayStore } from './walk-away-store.js';
 
 export interface UrgentNoticeEvent {
@@ -131,6 +131,8 @@ const loanIn = (fingerprint: string): string | undefined => /^loan:\d+/.exec(fin
 /** The exchange's clock and ours can differ by this much. What is told twice for it has the same name. */
 const CLOCKS_MS = 60_000;
 
+/** So long a stop that fired may close its trade before the rest counts as left open. */
+const CLOSING_MS = 60_000;
 const LIST_EVERY_MS = 30_000;
 /** Steady-state `positions` recheck interval for accounts holding an open position (weight 2/account). */
 export const ACTIVE_POS_AGAIN_MS = 3 * 60_000;
@@ -237,6 +239,8 @@ export class UrgentNoticeWatch {
   private readonly near = new Set<string>();
   /** Accounts with a loan that the exchange can't judge now, because a price is missing. */
   private readonly blind = new Set<string>();
+  /** Since when a stop has been closing its trade, for whoever walked away. */
+  private readonly firingSince = new Map<string, ReadonlyMap<string, number>>();
   private ordersAgain = ORDERS_AGAIN_MIN_MS;
   private rest: { credit: number; atMs: number } | null = null;
 
@@ -490,14 +494,23 @@ export class UrgentNoticeWatch {
     if (!this.deps.away || !this.listed?.away.some((one) => tagOf(one) === tag)) return [];
     const mine = (await this.deps.away.store.away(account.venueId)).filter((one) => tagOf(one) === tag && users.includes(one.userId));
     if (mine.length === 0) return [];
+    const nowMs = this.deps.now().getTime();
+    const before = this.firingSince.get(tag);
+    const since = new Map(firing(positions, orders).map((symbol) => [symbol, before?.get(symbol) ?? nowMs]));
+    if (since.size > 0) this.firingSince.set(tag, since);
+    else this.firingSince.delete(tag);
+    const fired = new Map([...since].map(([symbol, at]) => [symbol, nowMs - at < CLOSING_MS ? ('closing' as const) : ('stuck' as const)]));
+    // Looked at again with the next pass, until it is closed or told.
+    if ([...fired.values()].includes('closing')) this.movedMs.set(tag, nowMs + 1);
     const inDollars = await dollarMarkets(
       venue,
       positions.map((one) => one.symbol),
     );
-    if (!mine.some((one) => brokenSince(one, positions, orders, inDollars))) return [];
+    if (!mine.some((one) => brokenSince(one, positions, orders, inDollars, fired))) return [];
     const [again, resting] = [(await venue.positions(account)).value, (await venue.openOrders(account)).value];
+    for (const symbol of firing(again, resting)) if (!fired.has(symbol)) fired.set(symbol, 'closing');
     return mine.flatMap((away) => {
-      const now = brokenSince(away, again, resting, inDollars);
+      const now = brokenSince(away, again, resting, inDollars, fired);
       return now ? [{ away, now }] : [];
     });
   }

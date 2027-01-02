@@ -48,7 +48,7 @@ function Leaves() {
             {w.title}
             {w.is === 'reading' ? '' : '.'}
           </b>{' '}
-          {w.line}
+          {dollars(w.line)}
         </p>
         {w.is !== 'reading' && !!leaving?.words && <p className="muted">{staysWords(leaving, leaving.walk)}</p>}
         {!!leaving?.walk?.ahead && <p className="muted">{leaving.walk.ahead}</p>}

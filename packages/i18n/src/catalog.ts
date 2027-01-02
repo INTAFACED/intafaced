@@ -420,6 +420,11 @@ export const en = {
   'notify.trade.urgent.walk_away.stop_gone.body': 'Your {coin} {side} had a stop loss when you walked away. No stop loss covers it now.',
   'notify.trade.urgent.walk_away.stop_gone.body_part':
     'Your {coin} {side} was fully covered when you walked away. Its stop loss covers {coveredShare} of it now.',
+  'notify.trade.urgent.walk_away.stuck.title': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.title_part': '{coin} is still open after its stop loss',
+  'notify.trade.urgent.walk_away.stuck.body': 'The stop loss fired and couldn’t close your whole {coin} {side}. The rest is still open.',
+  'notify.trade.urgent.walk_away.stuck.body_part':
+    'A stop loss fired and couldn’t close its part of your {coin} {side}. Another still covers {coveredShare} of it.',
   'notify.trade.urgent.walk_away.larger.title': 'Your worst case is larger',
   'notify.trade.urgent.walk_away.larger.body': 'Your stops can lose ${cost} more than when you walked away. Most of it is {coin}.',
   'notify.trade.urgent.walk_away.several.title': 'Several trades aren’t fully covered',

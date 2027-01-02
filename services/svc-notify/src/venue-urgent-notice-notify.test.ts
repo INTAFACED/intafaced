@@ -438,6 +438,7 @@ it('tells whoever walked away what isn’t true any more, once for each time the
   await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:4', 3), coveredShare: '40%', coins: ['BTC'] });
   await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:5', 4), what: 'larger', more: '200.00', coins: ['BTC'] });
   await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:6', 5), what: 'several', coins: ['BTC', 'ETH'] });
+  await bus.publish('venueWalkAwayBroken', { ...gone, ...at('away:7', 6), what: 'stuck', coins: ['BTC'] });
   expect(push.sent.map((m) => [m.title, m.body])).toEqual([
     ['BTC has no stop loss anymore', 'Your BTC long had a stop loss when you walked away. No stop loss covers it now.'],
     ['BTC opened without a stop loss', 'This changed after you walked away: a BTC short is open, and no stop loss covers it.'],
@@ -445,9 +446,10 @@ it('tells whoever walked away what isn’t true any more, once for each time the
     ['BTC stop loss is partial', 'Your BTC long was fully covered when you walked away. Its stop loss covers 40% of it now.'],
     ['Your worst case is larger', 'Your stops can lose $200.00 more than when you walked away. Most of it is BTC.'],
     ['Several trades aren’t fully covered', 'This changed after you walked away: no stop loss covers all of BTC, ETH.'],
+    ['BTC is still open after its stop loss', 'The stop loss fired and couldn’t close your whole BTC long. The rest is still open.'],
   ]);
   expect(new Set(push.sent.map((m) => m.address))).toEqual(new Set(['https://push.example.invalid/alice']));
-  expect(new Set(push.sent.map((m) => m.tag)).size).toBe(6);
+  expect(new Set(push.sent.map((m) => m.tag)).size).toBe(7);
   expect(push.sent[0]?.href).toBe('/trade/futures?symbol=BTC-PERP&stop=1');
   expect(push.sent[4]?.quiet?.body).not.toContain('200');
   expect((await store.list({ userId: BOB, limit: 10, unreadOnly: false })).items).toEqual([]);

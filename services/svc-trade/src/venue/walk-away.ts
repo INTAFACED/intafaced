@@ -13,7 +13,7 @@ import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 import { isVenueAwayError } from './venue-capabilities.js';
 import type { Away, LeftTrade, WalkAwayStore } from './walk-away-store.js';
 
-export type BrokenKind = 'opened' | 'stop_gone' | 'larger' | 'several';
+export type BrokenKind = 'opened' | 'stop_gone' | 'stuck' | 'larger' | 'several';
 /** What isn't true any more. */
 export interface Broken {
   readonly what: BrokenKind;
@@ -60,18 +60,41 @@ export function leftAs(
   };
 }
 
-/** What stopped being true since they left. Null: everything they left with still holds. */
+/** Markets where a stop has fired and is still closing its trade. */
+export const firing = (positions: readonly UserVenuePosition[], orders: readonly UserVenueOrder[]): readonly string[] =>
+  positions
+    .filter(
+      ({ symbol, side, size }) =>
+        size > ZERO &&
+        orders.some(
+          (one) =>
+            one.symbol === symbol &&
+            one.reduceOnly &&
+            one.side === (side === 'long' ? 'sell' : 'buy') &&
+            one.trigger?.role === 'stop_loss' &&
+            one.trigger.state === 'triggered' &&
+            (one.status === 'open' || one.status === 'partially_filled'),
+        ),
+    )
+    .map((one) => one.symbol);
+
+/**
+ * What stopped being true since they left. Null: everything they left with still holds. `fired`: where a stop is closing its trade right now, and whether it
+ * has been at it for so long that the book doesn't take the rest (`stuck`). Until then it does what it is for, and that is no news.
+ */
 export function brokenSince(
   away: Pick<Away, 'trades' | 'worst'>,
   positions: readonly UserVenuePosition[],
   orders: readonly UserVenueOrder[],
   inDollars: (symbol: string) => boolean,
+  fired: ReadonlyMap<string, 'closing' | 'stuck'> = new Map(),
 ): Broken | null {
   const bare: Broken[] = [];
   const grown: { position: UserVenuePosition; by: Amount }[] = [];
   for (const position of positions) {
     if (position.size <= ZERO) continue;
     const { symbol, side, size } = position;
+    if (fired.get(symbol) === 'closing') continue;
     const was = away.trades.find((one) => one.symbol === symbol && one.side === side);
     const isMore = !was || compare(size, was.size) > 0;
     const cover = evaluateStopCover(position, orders);
@@ -87,7 +110,7 @@ export function brokenSince(
     // A liquidation price that crept past the stop has a warning of its own (`late_stop`), and what the exchange doesn't say is no news.
     if (!isMore && (cover.kind === 'late' || cover.kind === 'unsure')) continue;
     bare.push({
-      what: isMore ? 'opened' : 'stop_gone',
+      what: isMore ? 'opened' : fired.get(symbol) === 'stuck' ? 'stuck' : 'stop_gone',
       symbol,
       coin: coinOfSymbol(symbol),
       side,

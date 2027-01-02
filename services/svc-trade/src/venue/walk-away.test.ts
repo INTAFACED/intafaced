@@ -171,6 +171,32 @@ describe('walking away', () => {
     expect(await d.store.away(VENUE)).toEqual([]);
   });
 
+  // Catches: a stop that fired into an empty book, with the rest of the trade open all night, and an alarm for one that is just doing its work.
+  it('gives a stop that fired a minute to close its trade, and says so when it couldn’t', async () => {
+    const at48 = stop('0.06').trigger!;
+    const fired = stop('0.06', '48000', { status: 'partially_filled', trigger: { ...at48, state: 'triggered' } });
+    const d = desk([trade('0.1')], [stop('0.1')]);
+    await d.leave();
+    await d.pass();
+    d.at.positions = [trade('0.06')];
+    d.at.orders = [fired];
+    await d.pass(1);
+    expect(d.broken).toEqual([]);
+    await d.pass(6);
+    expect(d.broken).toMatchObject([{ what: 'stuck', coin: 'BTC' }]);
+
+    const good = desk([trade('0.1')], [stop('0.1')]);
+    await good.leave();
+    await good.pass();
+    good.at.positions = [trade('0.06')];
+    good.at.orders = [fired];
+    await good.pass(1);
+    good.at.positions = [];
+    good.at.orders = [];
+    await good.pass(20);
+    expect(good.broken).toEqual([]);
+  });
+
   // Catches: "your stop is gone" for a stop that did its work between the two reads.
   it('looks twice before it speaks', async () => {
     const d = desk([trade('0.1')], [stop('0.1')]);

@@ -981,7 +981,7 @@ export async function subscribeNotificationEvents(
             ...(coveredShare === null ? {} : { coveredShare }),
             ...(more === null ? {} : { cost: more }),
           },
-          href: what === 'opened' || what === 'stop_gone' ? `/trade/futures?symbol=${encodeURIComponent(symbol)}&stop=1` : '/trade/futures',
+          href: what !== 'larger' && what !== 'several' ? `/trade/futures?symbol=${encodeURIComponent(symbol)}&stop=1` : '/trade/futures',
           severity: 'action',
           sourceSubject: venueWalkAwayBroken.subject,
           sourceIdempotencyKey: payload.noticeKey,
