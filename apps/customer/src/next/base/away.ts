@@ -25,9 +25,8 @@ export function awaySays(kept: Kept, told: Telling | null): AwayNow | null {
   if (!told) return null;
   const push = told.ways.find((one) => one.way === 'push');
   if (push?.state !== 'on') return { words: 'Notifications are off, so nothing tells you if this changes.', warn: true, ask: true };
-  return push.here && !push.others
-    ? { words: 'If this changes, you get one notification, on this device only.', warn: false, ask: false }
-    : { words: 'If this changes, you get one notification.', warn: false, ask: !push.here };
+  const where = !push.here ? ' on another device' : push.others ? '' : ' on this device only';
+  return { words: `If this changes, you get one notification${where}.`, warn: false, ask: !push.here };
 }
 
 /** `go`: the check has just said yes. Each yes is kept once, and a press of their own ends it (`walk-away.ts` in svc-trade). */

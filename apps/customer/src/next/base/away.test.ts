@@ -15,11 +15,14 @@ describe('what is promised to somebody who walks away', () => {
     expect(awaySays('watching', null)).toBeNull();
     expect(awaySays('watching', told({ state: 'not set up' }))).toMatchObject({ warn: true, ask: true });
     expect(awaySays('watching', here)).toEqual({
-      words: 'If this changes, you get one notification, on this device only.',
+      words: 'If this changes, you get one notification on this device only.',
       warn: false,
       ask: false,
     });
-    expect(awaySays('watching', told({ here: false, others: 1 }))).toMatchObject({ warn: false, ask: true });
+    expect(awaySays('watching', told({ here: false, others: 1 }))).toMatchObject({
+      words: 'If this changes, you get one notification on another device.',
+      ask: true,
+    });
     expect(awaySays('watching', told({ here: true, others: 1 }))).toMatchObject({
       words: 'If this changes, you get one notification.',
       ask: false,
