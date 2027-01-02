@@ -1,5 +1,4 @@
-const p = mm.t.page;
-print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
-print((await p.locator('body').innerText()).replace(/\n+/g,' | ').match(/What you own.{0,500}/)?.[0]);
-await p.getByRole('button',{name:/^In the last 24 hours/}).first().click().catch(e=>print(String(e).slice(0,200))); await kit.wait(2500);
-print(p.url(), (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900)); print(await mm.t.snap('act'));
+await mm.t.page.goto('/home'); await kit.wait(6000);
+await mm.t.page.screenshot({path: kit.here.out + '/before.webp', type:'webp', quality:75});
+globalThis.ph = await kit.sameAt('phone', mm.t, who).catch(e=>print('E',String(e).slice(0,300)));
+if (ph) { await ph.page.goto('/home'); await kit.wait(6000); print((await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900)); print(await ph.snap('phone-before')); }
