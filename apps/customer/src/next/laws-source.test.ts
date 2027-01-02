@@ -13007,7 +13007,7 @@ ui/pay/shares.ts
   sharesOf() set#1 → add#0:one | add#1:CENT
 ui/pay/wallet-asks.tsx
   =useAsking → left
-  WalletCut() → shut.other
+  WalletCut() heard#0 → shut.other
   onClick=<button → shut.other
 ui/pay/words.ts
   # of → got

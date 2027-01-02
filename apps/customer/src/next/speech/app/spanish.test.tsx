@@ -14,7 +14,7 @@ import type { DraftImpact } from '../../plug.ts';
 import { allDrawnWords } from '../../ui/follow/words.ts';
 import { WHY } from '../../ui/desk/boxes/why.ts';
 import { TELLS as PAYOUTS } from '../../ui/rooms/payouts/words.ts';
-import { REFUSED, SENTENCES } from '../sentences.ts';
+import { HEARD, REFUSED, SENTENCES } from '../sentences.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
 
 vi.mock('react/jsx-dev-runtime', async (real) => {
@@ -99,6 +99,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
 it('what the dollar shop says in Spanish is never translated a second time', () => {
   const shop = [
       ...Object.values(SENTENCES).flatMap((place) => Object.values<string>(place)),
+      ...Object.values<string>(HEARD),
       ...Object.values(REFUSED).map(([, es]) => es),
     ],
     twice = shop
@@ -181,7 +182,7 @@ it('writes a refund on Home with the word and the amount of the till', () => {
     '{name} asks to give {refund} back',
     'Refund of {refund} not sent yet',
   ]);
-  const ofTill = Object.values(SENTENCES).flatMap((group) => Object.values(group)),
+  const ofTill = [...Object.values(SENTENCES).flatMap((group) => Object.values(group)), ...Object.values(HEARD)],
     ofApp = ['Refund of {refund} not sent yet', '{name} asks for a refund', 'A refund waits for an answer', '{amount} going back'];
   for (const words of [...ofTill, ...ofApp.map((one) => ALL[one] ?? 'devolución')]) expect(words).not.toMatch(/devoluci/i);
 });
