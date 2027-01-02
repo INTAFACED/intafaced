@@ -92,6 +92,7 @@ it('tells of a higher limit on every way that stands, whatever was muted, and on
     maxAttempts: 1,
     outOfAppEnabled: true,
     liveSignIns: async () => live,
+    takenBackAt: async () => null,
     mutePrefsOf: () => ({ muted: new Set(['push', 'email', 'sms'] as const) }),
     planOutOfApp: async () => 'muted',
     recipientHealth: { quarantineOf: async () => ({ reason: 'held' }), record: async () => undefined },

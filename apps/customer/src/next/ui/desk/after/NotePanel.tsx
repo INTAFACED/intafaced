@@ -1,7 +1,8 @@
 /** Why a trade was taken, in the person's own words, and what they call that kind of trade. */
 import { useRef } from 'react';
 import { NOTE_MAX, SETUP_MAX } from '../../../base/trade-notes';
-import { useNote, type About } from '../../../base/use-note';
+import type { About } from '../../../base/use-note';
+import { useNote } from '../../../base/write-note';
 import { usePlug } from '../core';
 import { Window } from '../look';
 import './note.css';

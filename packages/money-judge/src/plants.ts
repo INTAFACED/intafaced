@@ -80,8 +80,8 @@ const PEOPLE_PAY: readonly Plant[] = [
   {
     name: 'whoever signs what a freeze held back needn’t say that they want it now',
     file: 'payments.js',
-    from: 'if (!payNow && fresh.some(isHeld))',
-    by: 'payNow = true; if (false)',
+    from: '(!payNow || p.kept_back_why !== null)',
+    by: 'p.kept_back_why !== null',
   },
   {
     name: 'held back, and it goes all the same',
@@ -197,8 +197,8 @@ const WALLET_PROMISES: readonly Plant[] = [
     name: 'a higher limit holds at once',
     in: 'money-contract',
     file: 'rules.js',
-    from: 'day !== null && (holds === null || day < holds)',
-    by: 'day !== null',
+    from: 'will !== null && (holds === null || will < holds)',
+    by: 'will !== null',
   },
   {
     name: 'somebody reads what others have paid',
@@ -417,7 +417,7 @@ const GET_PAID: readonly Plant[] = [
     from: 'value: t.units.toString()',
     by: 'value: (t.units + (t.units % 5n === 0n ? 1n : 0n)).toString()',
   },
-  { name: 'a bill is paid by whoever comes', file: 'buys.js', from: 'const [taken] = !isOnlyOnce(offer)', by: 'const [taken] = true' },
+  { name: 'a bill is paid by whoever comes', file: 'taken.js', from: 'const [taken] = !isOnlyOnce(offer)', by: 'const [taken] = true' },
   { name: 'arrived before a block has it', file: 'judge.js', from: "return sends ? say('sending')", by: "return sends ? say('arrived')" },
   {
     name: 'paid for good while the network can still take it back',
@@ -471,8 +471,8 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'anybody can give back what came to somebody else',
     file: 'backs.js',
-    from: " AND owner = ${who.id} AND kind = 'pay'",
-    by: " AND kind = 'pay'",
+    from: 'const [pay] = await tx `SELECT * FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND',
+    by: 'const [pay] = await tx `SELECT * FROM payments WHERE id::text = ${asked.payment} AND',
   },
   {
     name: 'what was sent and then stopped leaves its dollars free',

@@ -44,7 +44,7 @@ import { firstKeys } from './base/first-keys';
 import { framed, letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
-import { outcomeWaits } from './base/recorded';
+import { outcomeWaits } from './base/handed';
 import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { drawUnseen, useLive, usePart } from './base/use-live';
@@ -76,8 +76,10 @@ import type { AtDoor, DoorPart, In } from './ui/door';
 type Product = Exclude<NextPage, 'door'>;
 const LOADS = {
   desk: async () => {
-    const [desk] = await Promise.all([import('./ui/desk'), import('./desk-way')]);
-    return desk;
+    const desk = import('./ui/desk');
+    // From Home it opens through a picture of its own. Whoever opens the desk directly doesn't wait for that.
+    if (standing?.is === 'home') await import('./desk-way').catch(() => undefined);
+    return await desk;
   },
   home: () => import('./ui/glass'),
   // Whoever comes from the film arrives on a sheet of the phone, so its files come along.

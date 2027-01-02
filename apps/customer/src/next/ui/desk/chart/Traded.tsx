@@ -1,7 +1,7 @@
 /** What a volume profile on the chart says: its three prices, whose volume it is and how fine its candles are. Under its name: which one, and alerts. */
 import { useState } from 'react';
 import type { Market } from '../../../plug';
-import { placeOf } from '../../columns/trail';
+import { placeOf } from '../../columns/market-place';
 import { Icon, price, Tool, usePlug, useShell } from '../core';
 import { plotInk } from '../look/chart';
 import { type ChartChoice, Drop, PROFILES, useSlot } from './Chart';

@@ -7,7 +7,7 @@ import { STOPPED } from '../../../base/stopped.ts';
 import type { Dec, Known } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
 import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
-import { cash } from '../../columns/kit.tsx';
+import { cash } from '../../columns/figure.ts';
 
 export interface Told {
   /** An amount, or null where `words` answers instead. */
@@ -76,7 +76,7 @@ export function inSpending(spending: Known<SpendNow | null>): Dec | null | undef
 export const walletAlone = (plan: PaydayPlan, spending: Known<SpendNow | null>): boolean =>
   plan.dollarsIn === 'wallet' && 'value' in spending && !!spending.value && !spending.value.parts.some((p) => p.pocket === 'spending');
 /** All that they can pay with. A part that can't be read leaves the whole unknown, for it could pay for the bill that seems to lack. */
-const canSpend = (spending: Known<SpendNow | null>): Dec | null =>
+export const canSpend = (spending: Known<SpendNow | null>): Dec | null =>
   spending.is !== 'known' || spending.value === null || spending.value.parts.some((p) => p.amount === null) ? null : spending.value.now;
 export function moneyOf(
   plan: PaydayPlan,

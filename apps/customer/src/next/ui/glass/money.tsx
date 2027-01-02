@@ -28,7 +28,8 @@ import { gapLine, inCents, placesRead, pricesRead, tenthsText } from '../../base
 import { Guard } from '../columns/guard.tsx';
 import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
-import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
+import { ColIs, HouseIs, Sign, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
+import { cash } from '../columns/figure.ts';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { ShutWallet, useShut } from '../columns/shut.tsx';
 import { Simulated } from '../columns/simulated.tsx';
@@ -64,7 +65,7 @@ import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
 import { Pane } from './pool.tsx';
 import { TO_PAYMENT } from './stage-money.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
-import { useWould } from './would.ts';
+import { useWould } from './would-is.ts';
 import './money.css';
 
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };

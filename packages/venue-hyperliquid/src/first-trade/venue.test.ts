@@ -23,8 +23,10 @@ it('asks again when the venue has no room now, and never sends a second time', a
   const waits: number[] = [];
   const venue = await runningVenue(`http://127.0.0.1:${typeof at === 'object' ? at?.port : ''}`, async (ms) => void waits.push(ms));
   expect(await venue.realMoney()).toEqual({ real: false });
-  expect(waits).toEqual([35_000]);
+  const order = `0x${'1'.repeat(32)}`;
+  expect(await venue.realMoney(order)).toEqual({ real: false });
+  expect(waits).toEqual([35_000, 35_000]);
   await expect(venue.submit({ intent: { kind: 'revoke_agent' } } as never, {} as never)).rejects.toThrow('spent for 34 s more');
-  expect(asked).toEqual(['/venue', '/real-money', '/real-money', '/submit']);
-  expect(lanes).toEqual(['order', 'order', 'order', 'exit']);
+  expect(asked).toEqual(['/venue', '/real-money', '/real-money', `/real-money/${order}`, `/real-money/${order}`, '/submit']);
+  expect(lanes).toEqual(['order', 'order', 'order', 'order', 'order', 'exit']);
 });

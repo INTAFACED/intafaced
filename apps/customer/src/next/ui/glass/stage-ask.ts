@@ -5,11 +5,13 @@
 import { coinThere, elsewhereNow } from '../../base/elsewhere.ts';
 import { someRead } from '../../base/known.ts';
 import { asksWatch, trails } from '../../base/command/newer-lines.ts';
-import { EVERY, listOf, short as briefly } from '../pay/words.ts';
+import { EVERY, short as briefly } from '../pay/words.ts';
+import { listOf } from '../pay/more-words.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
-import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
+import { NEAR, fits, typedOf, whoIn } from '../../base/command/match.ts';
+import { plain as bare } from '../../base/command/plain.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { offersToWait, waitsToBreak } from '../../base/command/breakout-words.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
@@ -24,7 +26,8 @@ import { LADDER } from '../../base/command/several-orders.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { alsoNow } from '../../base/also.ts';
 import { coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also-said.ts';
-import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { currentStop } from '../../base/held-now.ts';
 import { POLITE, readPay } from '../../base/pay-said.ts';
 import { metNoun } from '../../base/stop-words.ts';
 import { several, shareCovered, unsureSays } from '../../base/cover.ts';
@@ -36,21 +39,14 @@ import { madeInCents } from '../../base/total.ts';
 import type { Dec, Live, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Activity } from '../../plug/money.ts';
-import {
-  isUnread,
-  payFrom,
-  placesOf,
-  sells as canSell,
-  sendable,
-  staysHome,
-  staysInWallet,
-  unreadHere,
-  walletHas,
-} from '../columns/can.ts';
+import { sells as canSell, sendable, walletHas } from '../columns/can.ts';
+import { isUnread, payFrom, placesOf, staysHome, staysInWallet, unreadHere } from '../columns/can-pay.ts';
 import { nameAt } from '../columns/called.tsx';
-import { cash, many, marketsBy, whole } from '../columns/kit.tsx';
+import { marketsBy } from '../columns/kit.tsx';
+import { cash, many, whole } from '../columns/figure.ts';
 import { short } from '../columns/outcome.ts';
-import { SOME, leftOut, notKnownOf } from '../columns/state.tsx';
+import { SOME, leftOut } from '../columns/state.tsx';
+import { notKnownOf } from '../columns/state-move.tsx';
 import { walletSays } from '../from-wallet/words.ts';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 

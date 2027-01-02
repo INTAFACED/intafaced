@@ -1,4 +1,4 @@
-import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
+import { callerKey } from '@intafaced/contracts/s2s-env';
 import { overSafeLine } from '@intafaced/db';
 import { freezeReader } from '@intafaced/feature-kit';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -22,7 +22,6 @@ export async function build({ env, identity, notify, trust, rooms, most, network
     bodyLimit: 256 * 1024,
     logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
   });
-  const { signer, s2sMode } = s2sFromEnv(env, 'svc-money');
   const app: App = {
     sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
     network: await Network.open(at),
@@ -32,7 +31,7 @@ export async function build({ env, identity, notify, trust, rooms, most, network
       ...identity,
       service: 'svc-money',
       timeoutMs: 1_500,
-      s2s: signer && s2sMode ? { signer, mode: s2sMode } : undefined,
+      s2s: callerKey(env, 'svc-money'),
     }),
     ways:
       notify === undefined
@@ -41,7 +40,7 @@ export async function build({ env, identity, notify, trust, rooms, most, network
             url: notify,
             secret: identity.secret,
             timeoutMs: 1_500,
-            s2s: signer && s2sMode ? { signer, mode: s2sMode } : undefined,
+            s2s: callerKey(env, 'svc-money'),
           }),
     log: server.log,
     head: null,

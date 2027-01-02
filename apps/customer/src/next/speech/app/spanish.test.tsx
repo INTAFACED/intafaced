@@ -311,6 +311,17 @@ it('says the most an amount can be as that', () => {
   // As the review writes it, in four pieces.
   expect(childrenSaid(['Up to ', '0.000069', ' ', 'ETH'], said).join('')).toBe('Hasta 0.000069 ETH');
 });
+// Catches: the warning about friends in English on a Spanish page, because the sentences stand joined there.
+it('says what friends can do whole, however the sentences are joined', () => {
+  const two = 'Any two of them can take over the account unless you stop them within 3 days. With five friends, it takes three.';
+  for (const words of [
+    `${two} Add them under Friends.`,
+    `Key lost: 2 of 4 must sign. Key stolen: 3 of 4, so one can be unavailable. ${two}`,
+    `Key lost: 2 of 3 must sign. Key stolen: all 3. ${two}`,
+    'At least three, five recommended. Key lost: 3 of 5 must sign. Key stolen: 4 of 5, so one can be unavailable.',
+  ])
+    expect(said(words), words).not.toMatch(/\b(the|them|Key|With|friends|must|stolen)\b/);
+});
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
     'Cerrar la mitad de todo',
@@ -685,4 +696,28 @@ it('what stands there before the app does is said too', async () => {
   frame.remove();
   document.body.innerHTML = '';
   document.documentElement.lang = 'en';
+});
+
+// Catches: an English sentence in a Spanish list, where somebody looks for a payment that they just made.
+it.each([
+  [
+    'Your wallet transfers on Base Sepolia since 04:23 are still loading.',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia desde 04:23.',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia since 04:23 are still loading',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia desde 04:23',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia are still loading.',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia.',
+  ],
+  [
+    'Your wallet transfers on Base Sepolia are still loading',
+    'Todavía se están cargando las transferencias de tu billetera en Base Sepolia',
+  ],
+  ['Transfers can’t be read right now.', 'Ahora no se pueden leer las transferencias.'],
+  ['No transfers yet.', 'Todavía no hay transferencias.'],
+])('the list of transfers says in Spanish what it knows: %s', (en, es) => {
+  expect(said(en)).toBe(es);
 });

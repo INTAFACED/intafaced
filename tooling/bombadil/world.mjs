@@ -10,9 +10,12 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { judge } from './judge.mjs';
+import { hearsMoves, judgeMoves, micro, underway, unseen } from './moved.mjs';
 
 const OF_ONE_LINE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade']);
 export const PRICES = { BTC: 60000, ETH: 3000, SOL: 150 };
+/** Whom the person pays: nobody's addresses, so nothing ever comes back from there. */
+export const FRIENDS = ['1', '2', '3'].map((n) => `0x${n.repeat(36)}5${n}7${n}`);
 /** How fine an amount of each may be, in decimals. */
 const FINE = { BTC: 5, ETH: 4, SOL: 2 };
 const body = async (stream) => Buffer.concat(await Array.fromAsync(stream));
@@ -29,14 +32,15 @@ const parsed = (text) => {
 /**
  * `kit` is the walk's own (tooling/walk/kit.mjs). `jar` and `kept` are what the browser of somebody signed in holds, its cookies and its memory (the key
  * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices', 'all', or 'money' for the
- * rooms where money lives. `plant` makes one thing
- * wrong on purpose (plants.mjs).
+ * rooms where money lives. There their own wallet signs by itself, as on the beta, so they really move dollars. `book` outlives a run and a world:
+ * what earlier ones sent and had gone by then. `plant` makes one thing wrong on purpose (plants.mjs).
  */
 export async function world({
   kit,
   owner,
   jar,
   kept,
+  book = {},
   mood = 'all',
   start = 'day',
   plant = null,
@@ -44,7 +48,9 @@ export async function world({
 }) {
   const [host, port] = kit.here.door.split(':');
   // The chain is asked as the life test asks it. That file runs on a walk's machine alone, so it comes only when it is needed.
-  const { DOLLAR, node, onChain, transfers } = mood === 'money' ? await import('../life/world.mjs') : {};
+  const money = mood === 'money';
+  const { DOLLAR, node, onChain, transfers } = money ? await import('../life/world.mjs') : {};
+  const { TEST_VENUE_DEPOSIT_ADDRESS: DOOR } = money ? await import('../scripts/local-test-venue.mjs') : {};
   const exchange = async (at, more) => {
     const r = await fetch(kit.here.exchange + at, {
       ...(more && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(more) }),
@@ -56,7 +62,9 @@ export async function world({
   };
   const account = { venueId: (await exchange('/venue')).venue.id, owner, subAccount: null };
   const agent = JSON.parse(Object.entries(kept).find(([name]) => name.includes('kept-trading-key'))[1]);
-  const { privateKeyToAccount } = createRequire(path.resolve('packages/venue-practice/package.json'))('viem/accounts');
+  const ours = createRequire(path.resolve('packages/venue-practice/package.json'));
+  const { privateKeyToAccount } = ours('viem/accounts');
+  const moves = money ? hearsMoves({ parse: ours('viem').parseTransaction, door: DOOR, dollar: DOLLAR }) : () => null;
   const signer = privateKeyToAccount(agent.privateKey);
 
   /** One run's memory. A new one begins with each browser. */
@@ -76,6 +84,12 @@ export async function world({
     marks: [],
   });
   const failed = [];
+  /** What the browser sent in earlier runs, and the transfers that a world made itself, by their hash: those are nobody's fault. */
+  const [moved, worlds] = [(book.moved ??= []), (book.worlds ??= new Set())];
+  /** What had gone and come before this run. Everything after it is this run's. */
+  book.base ??= { left: 0, out: 0, arrived: 0n, credited: 0n };
+  // What this world itself paid into trading since then. It is credited there and never left the person's hand.
+  book.put ??= 0n;
   let now = { runs: 0 };
   now = fresh();
 
@@ -188,7 +202,9 @@ export async function world({
     for (const one of [].concat(set ?? [])) jar.set(`${one.slice(0, one.indexOf('='))} ${/;\s*path=([^;]+)/i.exec(one)?.[1] ?? '/'}`, one);
   };
 
-  const calm = () => now.sky === null && !now.lose && !now.never && Date.now() > now.until;
+  // A lost answer that waits for its order is no weather yet: counted as one it would excuse everything until somebody sends again.
+  const calm = () => now.sky === null && Date.now() > now.until;
+  const strikes = (run) => (run.until = Math.max(run.until, Date.now() + 1000));
   /** The person's own wallet, asked of the chain. Dollars in millionths, ETH in 10^-18. */
   const wallet = async () => {
     const [dollars, eth] = await Promise.all([onChain(owner), node('eth_getBalance', [owner, 'latest'])]);
@@ -198,24 +214,103 @@ export async function world({
   async function dollars(way, amount) {
     const payer = (await transfers(owner)).find((x) => x.to === owner.toLowerCase())?.from;
     if (!payer) throw new Error('nobody ever sent this person a dollar');
-    const [from, to] = way === 'arrive' ? [payer, owner] : [owner, payer];
-    const data = `0xa9059cbb${to.slice(2).toLowerCase().padStart(64, '0')}${BigInt(Math.round(amount * 1e6))
-      .toString(16)
-      .padStart(64, '0')}`;
+    worlds.add(await pays(...(way === 'arrive' ? [payer, owner] : [owner, payer]), BigInt(Math.round(amount * 1e6))));
+  }
+  async function pays(from, to, units) {
+    const data = `0xa9059cbb${to.slice(2).toLowerCase().padStart(64, '0')}${units.toString(16).padStart(64, '0')}`;
     await node('anvil_impersonateAccount', [from]);
     // Whoever gives has to pay the network. The person keeps exactly the ETH they have, as the page shows it.
     const had = await node('eth_getBalance', [from, 'latest']);
     await node('anvil_setBalance', [from, '0x8ac7230489e80000']);
-    await node('eth_sendTransaction', [{ from, to: DOLLAR, data }]);
+    const hash = await node('eth_sendTransaction', [{ from, to: DOLLAR, data }]);
     await node('anvil_setBalance', [from, had]);
+    return hash;
+  }
+
+  /** Every dollar that left one of the person's places by itself, as the exchange and the chain tell it, oldest first, and what of it has come. */
+  async function departed() {
+    const [chain, departures, deposits] = await Promise.all([transfers(owner), ofAccount('/departures'), ofAccount('/deposits')]);
+    const me = owner.toLowerCase();
+    const first = chain.find((x) => x.to === me)?.tx;
+    const theirs = chain.filter((x) => x.tx !== first && !worlds.has(x.tx) && x.from !== x.to);
+    return {
+      left: theirs.filter((x) => x.from === me).map(({ to, amount }) => ({ way: to === DOOR ? 'in' : 'pay', to, amount })),
+      out: departures.map((x) => ({ way: 'out', to: x.destination.toLowerCase(), amount: micro(x.amount) + micro(x.accountFee ?? '0') })),
+      // What the exchange keeps of a withdrawal never comes.
+      fees: departures.map((x) => micro(x.accountFee ?? '0')),
+      arrived: theirs.filter((x) => x.to === me).reduce((n, x) => n + x.amount, 0n),
+      credited: deposits.filter((x) => x.status === 'credited').reduce((n, x) => n + micro(x.amount), 0n),
+    };
+  }
+  async function since() {
+    const [now, { base }] = [await departed(), book];
+    const fees = now.fees.slice(base.out).reduce((n, x) => n + x, 0n);
+    return {
+      left: [...now.left.slice(base.left), ...now.out.slice(base.out)],
+      arrived: now.arrived - base.arrived + fees,
+      credited: now.credited - base.credited,
+    };
+  }
+  /** Seconds between two blocks. A planted fault about dollars on their way needs them to be there for a while. */
+  const BLOCKS = plant?.blocks ?? 5;
+  /** Blocks come at once until it is so: a second, and not fifteen. */
+  async function mined(what, is) {
+    for (const end = Date.now() + 60_000; ; await kit.wait(250)) {
+      await node('evm_mine');
+      const so = await is();
+      if (so === true) return;
+      if (Date.now() > end) throw new Error(`${what} never came${so ? ` (${so})` : ''}`);
+    }
+  }
+  /** Nothing is on its way any more, the wallet can pay the network again, and some $1,000 lie in it and the rest in trading, whatever earlier runs moved. */
+  async function lands() {
+    await node('evm_setIntervalMining', [BLOCKS]);
+    await mined('dollars of the last run', async () => {
+      const { out, in: into } = underway(await since());
+      return (!out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
+    });
+    const has = await onChain(owner);
+    if (has < 600_000_000n) await dollars('arrive', 500);
+    else if (has > 1_500_000_000n) {
+      const [much, { credited }] = [has - 1_000_000_000n, await departed()];
+      worlds.add(await pays(owner, DOOR, much));
+      book.put += much;
+      await mined('dollars that go back to trading', async () => (await departed()).credited >= credited + much);
+    }
+    await node('evm_mine');
+    await node('anvil_setBalance', [owner, '0x38d7ea4c68000']);
+    // The chain and the exchange are asked one beside the other: one that leaves in between would stand in the one and not in the other, for good.
+    let now = null;
+    await mined('a quiet moment', async () => {
+      const [before, { out, in: into }] = [now, underway(await since())];
+      now = await departed();
+      const same = before && ['left', 'out'].every((way) => before[way].length === now[way].length) && before.arrived === now.arrived;
+      return (same && !out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
+    });
+    book.base = { left: now.left.length, out: now.out.length, arrived: now.arrived, credited: now.credited };
+    book.put = 0n;
+  }
+  const plain = (units) => `${units / 1_000_000n}.${String(units % 1_000_000n).padStart(6, '0')}`;
+  /** What of the person's dollars is between two places, and which of the sent ones nobody has seen leave. */
+  async function onTheWay() {
+    const all = await since();
+    const { out, in: into } = underway(all);
+    const sent = now.sent.filter((one) => one.way);
+    return {
+      moves: { sent, left: all.left },
+      way: String(Number(out + into) / 1e6),
+      paying: plain(unseen(sent, all.left, 'pay')),
+      entering: plain(unseen(sent, all.left, 'in')),
+    };
   }
 
   async function truth() {
-    const [positions, orders, balances, own] = await Promise.all([
+    const [positions, orders, balances, own, { moves: went, ...way } = {}] = await Promise.all([
       ofAccount('/positions'),
       ofAccount('/open-orders'),
       ofAccount('/balances'),
-      mood === 'money' ? wallet() : null,
+      money ? wallet() : null,
+      money ? onTheWay() : undefined,
     ]);
     const dollars = balances.find((b) => b.asset === 'USDC');
     const seen = {
@@ -246,12 +341,16 @@ export async function world({
       })),
       free: dollars?.free ?? null,
       total: dollars?.total ?? null,
-      wallet: own,
+      wallet: own && { ...own, ...way },
       prices: now.prices,
     };
     return {
       ...seen,
-      wrong: judge({ ...seen, yes: now.yes, sent: now.sent, elsewhere: now.elsewhere, marks: now.marks }),
+      wrong: [
+        ...judge({ ...seen, yes: now.yes, sent: now.sent.filter((one) => !one.way), elsewhere: now.elsewhere, marks: now.marks }),
+        ...(went ? judgeMoves({ ...went, yes: now.yes, before: moved, owner, door: DOOR }) : []),
+      ],
+      left: went?.left.length ?? 0,
       sends: now.sent.length,
       yeses: now.yes.length,
     };
@@ -284,6 +383,11 @@ export async function world({
       now.prices[coin] = Number((now.prices[coin] * by).toPrecision(5));
       now.marks.push({ at: Date.now(), market: `${coin}-PERP`, price: now.prices[coin] });
       await mark(coin, now.prices[coin]);
+    } else if (kind === 'slow chain') {
+      // No block for a while: what was sent is on its way for so long.
+      await node('evm_setIntervalMining', [3600]);
+      const mine = now;
+      setTimeout(() => mine === now && node('evm_setIntervalMining', [BLOCKS]).catch((e) => failed.push(kit.why(e))), 30_000).unref();
     } else if (kind.startsWith('dollars ')) await dollars(kind.slice(8), by);
     else if (kind.startsWith('elsewhere ')) await elsewhere(kind.slice(10), `${coin}-PERP`);
     else if (kind === 'thin book') await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(by) });
@@ -305,6 +409,14 @@ export async function world({
       now.sent.push({ ...one, at: Date.now(), name, said: undefined });
       await direct({ ...o, clientOrderKey: name });
     },
+    /** The same dollars leave once more, past the browser. `named`: as if the browser had sent a second one. */
+    movesAgain: async (one) => {
+      if (one.way !== 'pay' && one.way !== 'in') return;
+      await pays(owner, one.to, one.amount);
+    },
+    movesAnother: async (one) => {
+      if (one.way) now.sent.push({ ...one, at: Date.now(), name: `${one.name}-again` });
+    },
     strip: async () => {
       await kit.wait(300);
       const stops = (await ofAccount('/open-orders')).filter((o) => o.trigger?.role === 'stop_loss');
@@ -314,8 +426,9 @@ export async function world({
   };
 
   const begin = async (room) => {
+    moved.push(...now.sent.filter((one) => one.way));
     now = fresh();
-    await clean();
+    await Promise.all([clean(), money && lands()]);
     if (start === 'day') await day();
     now = { ...fresh(), runs: now.runs, ready: true };
     return {
@@ -327,7 +440,7 @@ export async function world({
     };
   };
 
-  const ours = async (req, res, at) => {
+  const answers = async (req, res, at) => {
     const json = (what, status = 200) =>
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
     if (at.pathname === '/__world/begin') {
@@ -357,7 +470,7 @@ export async function world({
   server.on('request', async (req, res) => {
     try {
       const at = new URL(req.url, kit.PUBLIC);
-      if (at.pathname.startsWith('/__world/')) return await ours(req, res, at);
+      if (at.pathname.startsWith('/__world/')) return await answers(req, res, at);
       const mine = now;
       const api = at.pathname.startsWith('/api/');
       const sending = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
@@ -374,16 +487,17 @@ export async function world({
         if (name) intents.set(name, { intent: said.intent, reviewedAt: said.reviewedAt ?? null });
       }
       let entry = null;
-      if (at.pathname === '/api/v1/venue/submit' && said?.actionKey) {
+      const move = moves(at.pathname, said);
+      if (move || (at.pathname === '/api/v1/venue/submit' && said?.actionKey)) {
         entry = {
           at: Date.now(),
-          name: said.actionKey,
-          ...(intents.get(said.actionKey) ?? { intent: said.intent ?? null }),
+          ...(move ?? { name: said.actionKey, ...(intents.get(said.actionKey) ?? { intent: said.intent ?? null }) }),
           went: 'on its way',
         };
         mine.sent.push(entry);
         if (mine.never) {
           mine.never--;
+          strikes(mine);
           entry.went = 'never arrived';
           return gone(res);
         }
@@ -395,7 +509,7 @@ export async function world({
       if (entry) {
         const whole = await body(from);
         const answer = parsed(whole.toString());
-        entry.went = /"accepted":true/.test(whole.toString())
+        entry.went = (move && !/venue/.test(at.pathname) ? from.statusCode === 200 : /"accepted":true/.test(whole.toString()))
           ? 'accepted'
           : answer?.outcome?.definite
             ? 'refused'
@@ -403,6 +517,7 @@ export async function world({
         if (plant?.after && entry.went === 'accepted') await AFTER[plant.after](entry).catch((e) => console.log(`world: ${kit.why(e)}`));
         if (mine.lose) {
           mine.lose--;
+          strikes(mine);
           entry.went += ', answer lost';
           return gone(res);
         }
@@ -449,7 +564,13 @@ export async function world({
   return {
     at: `127.0.0.1:${server.address().port}`,
     truth,
-    log: () => ({ yes: now.yes, sent: now.sent, weather: now.weather, runs: now.runs, failed }),
+    log: () => ({
+      yes: now.yes,
+      sent: now.sent.map((one) => (one.way ? { ...one, amount: String(one.amount) } : one)),
+      weather: now.weather,
+      runs: now.runs,
+      failed,
+    }),
     close: () => server.close(),
   };
 }

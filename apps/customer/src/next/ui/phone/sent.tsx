@@ -13,7 +13,8 @@ import { deskOf, upTo } from '../desk/one-click-send.ts';
 import { useOffer } from '../sent/by-hand.ts';
 import { Judges, seen } from '../sent/judges.tsx';
 import { isSent, PART, scopeOf, sentOf, useSent, type Shown } from '../sent/sent.ts';
-import { useOpens, useTyping } from './opens.ts';
+import { useTyping } from './keyboard.ts';
+import { useOpens } from './opens.ts';
 import { tick } from './touch.ts';
 import './sent.css';
 

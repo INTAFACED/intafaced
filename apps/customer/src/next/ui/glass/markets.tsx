@@ -23,21 +23,8 @@ import type { Market } from '../../plug.ts';
 import type { Asset, Figures, PathPoint, Paths } from '../../plug/markets.ts';
 import { Guard } from '../columns/guard.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
-import {
-  Face,
-  HouseIs,
-  Moved,
-  Price,
-  cash,
-  day as date,
-  pct,
-  priced,
-  tone,
-  useKnown,
-  useMarket,
-  usePlug,
-  useSize,
-} from '../columns/kit.tsx';
+import { Face, HouseIs, Moved, Price, day as date, useKnown, useMarket, usePlug, useSize } from '../columns/kit.tsx';
+import { cash, pct, priced, tone } from '../columns/figure.ts';
 import { known, largest, type Page } from '../columns/trail.ts';
 import { comparedIn } from './way-back.ts';
 import { Beside, LEAST } from './markets-beside.tsx';

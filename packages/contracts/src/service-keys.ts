@@ -26,7 +26,7 @@ export const SERVICE_NAMES = [
   'svc-quant',
   'svc-savings',
   'svc-support',
-  'svc-tax',
+  'svc-tax', // left the code, but a deployed keyring still names it (as svc-market)
   'svc-token', // left the code, but a deployed keyring still names it (as svc-market)
   'svc-trade',
   'svc-ws',
@@ -373,6 +373,9 @@ export function createServiceVerifier(options: ServiceVerifierOptions): ServiceV
         if (typeof value !== 'string' || !PATTERNS[name].test(value)) return reject('malformed');
         values[name] = value;
       }
+      // Said twice, it is signed as one thing and read as another.
+      for (const name of [PRINCIPAL_HEADER, PRINCIPAL_SIGNATURE_HEADER, REGION_HEADER, CONTENT_TYPE_HEADER])
+        if (single(request.headers, name) === null) return reject('malformed');
       if (values[S2S_AUDIENCE_HEADER] !== options.self) return reject('wrong-audience');
       const known = keys.get(values[S2S_KID_HEADER]);
       if (!known) return reject('unknown-key');
