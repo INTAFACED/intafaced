@@ -1,11 +1,12 @@
 const ph = await open('phone');
-for (let i=0;i<3;i++){ const c = ph.page.getByRole('button', { name: 'Close this page' }); if (await c.count()) { await c.first().click({timeout:5000}).catch(()=>{}); await ph.page.waitForTimeout(800);} }
-await ph.page.keyboard.press('Escape');
-await ph.page.waitForTimeout(800);
-await ph.ask('long BTC risk $50 stop 45000');
-await ph.page.waitForTimeout(1500);
-await ph.page.keyboard.press('Enter');
-await ph.page.waitForTimeout(4000);
+const p = ph.page;
+await p.getByRole('button', { name: 'Loss', exact: true }).click();
+await p.getByRole('button', { name: 'Market', exact: true }).click();
+await p.waitForTimeout(500);
+await p.getByRole('textbox', { name: /^Loss/ }).fill('50');
+await p.getByRole('textbox', { name: /Stop loss/ }).fill('45000');
+await p.getByRole('button', { name: 'Review', exact: true }).click();
+await p.waitForTimeout(4000);
 await ph.snap('risk-review');
-const txt = await ph.page.locator('body').innerText();
-return txt.split('\n').slice(-30);
+const txt = await p.locator('body').innerText();
+return txt.split('\n').slice(-32);
