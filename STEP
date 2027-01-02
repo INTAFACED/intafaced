@@ -1,7 +1,7 @@
 const pp = ph.page;
-await pp.getByRole('button', { name: /^Language/ }).first().click({timeout:8000}); await pp.waitForTimeout(2000);
-await pp.getByRole('button', { name: /Español/ }).first().click({timeout:8000}).catch(async()=>pp.getByText('Español').last().click({timeout:8000}));
-await pp.waitForTimeout(7000);
-await ph.snap('esm-01-account');
-const t0 = await pp.locator('body').innerText();
-return { es: /Idioma|Cerrar sesión/.test(t0), odd: t0.match(/[^\n]*usad[oa][^\n]*/g), press: (await kit.pressable(pp)).slice(0,900) };
+const now = async () => (await pp.locator('body').innerText());
+for (let i=0;i<3;i++) { const s = await now(); if (/Cerrar sesión|Idioma/.test(s)) break; await pp.getByRole('button', { name: /^(Bahasa|Language|Idioma)/ }).first().click({timeout:8000}); await pp.waitForTimeout(3000); }
+await pp.goto(new URL('/uc/account', pp.url()).href); await pp.waitForTimeout(8000);
+await ph.snap('esm-02-account');
+const t0 = await now();
+return { es: /Cerrar sesión|Idioma/.test(t0), odd: t0.match(/[^\n]*usad[oa][^\n]*/g), en: [...new Set(t0.split('\n').filter(s=>EN.test(s)))].slice(0,10) };
