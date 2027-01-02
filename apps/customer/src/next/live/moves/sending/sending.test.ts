@@ -4,6 +4,7 @@ import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import { transferCalldata } from '../../../../features/protocol/wallet/transfer';
 import type { MoneyDraft } from '../../../plug/money';
 import { accountHeard } from '../../../../shared/account-stands';
+import { CONFIRM_IN_BROWSER } from '../../../../shared/passkeys-here';
 import { LOADING } from '../../store';
 import { depositIn, rowOf } from './rows';
 import { FAST, FRIEND, into, out, OWNER, reviewed, T0, toFriend, world, type Tab, type World } from './sending.testkit';
@@ -473,11 +474,6 @@ describe('one confirmation takes money out once', () => {
     expect(await tab.reply(turned.id, 'go on')).toMatchObject({ refused: 'next.not_here' });
     expect(w.state.prompts).toBe(1);
     expect([...w.prepared.values()]).toMatchObject([{ withdrawn: true }]);
-    // An app without passkeys sends them to their browser. Left here, the same payment could go out a second time.
-    w.state.wallet_ = 'no passkeys';
-    expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'refused', code: 'wallet.no_passkeys' });
-    expect(w.row().move).toMatchObject({ state: 'stopped', needs: null });
-    w.state.wallet_ = 'signs';
     const made = await reviewed(tab);
     expect(await tab.send({ ...made })).toMatchObject({ code: 'next.not_reviewed' });
     vi.setSystemTime(T0 + 61_000);
@@ -756,21 +752,25 @@ describe('one confirmation puts money in once', () => {
   });
 
   // Catches: rejecting a wallet prompt returning `accepted` with the move stuck in `sign`, immediately re-prompting the wallet or leaving `handed` set.
-  it('refuses and stops a deposit once when the wallet turns it down, without re-prompting', async () => {
+  // The second: an app without passkeys sends them to their browser. Left waiting here, the same payment could go out once more.
+  it.each([
+    ['turns down', 'next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.'],
+    ['no passkeys', 'wallet.no_passkeys', CONFIRM_IN_BROWSER],
+  ] as const)('refuses and stops a deposit once when the wallet says "%s", without re-prompting', async (says, code, words) => {
     const w = world({ wallet: '80' });
-    w.state.wallet_ = 'turns down';
+    w.state.wallet_ = says;
     const tab = w.tab();
     const made = await reviewed(tab, into());
     const answer = await tab.send(made);
     expect(answer).toEqual({
       result: 'refused',
-      code: 'next.wallet_rejected',
-      words: 'Rejected in your wallet. Nothing was sent.',
+      code,
+      words,
     });
     expect(w.row().move).toMatchObject({
       state: 'stopped',
       needs: null,
-      problem: 'Rejected in your wallet. Nothing was sent.',
+      problem: words,
     });
     expect(await tab.send(made)).toEqual(answer);
     expect(await tab.reply(made.id, { signature: 'yes' })).toMatchObject({ refused: 'next.not_here' });
@@ -783,7 +783,7 @@ describe('one confirmation puts money in once', () => {
 
     // Storage failing after the wallet already refused never marks the move unanswered (`handed` is cleared).
     const w2 = world({ wallet: '80' });
-    w2.state.wallet_ = 'turns down';
+    w2.state.wallet_ = says;
     const tab2 = w2.tab();
     const next = await reviewed(tab2, into());
     w2.state.onWallet = () => void (w2.state.keeps = false);
