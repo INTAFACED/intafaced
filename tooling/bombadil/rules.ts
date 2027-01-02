@@ -196,17 +196,16 @@ const look = extract((state) => {
   };
   const strangers = heard?.strangers ? shows(heard.strangers, heard.since + 1000) : null;
   const ownThings = heard?.own ? shows(heard.own, Date.now() - 2000) : [];
-  /** What the exchange lets them use now, from and to. */
+  /** What the exchange lets them use now, from and to, and what it lets leave: that is less where open trades still need some of it. */
+  const range = (sum, more = 0) => ({ least: Number(sum) * 0.998 - 1, most: Number(sum) * 1.002 + 1 + more });
   const lets = truth?.free
-    ? { at: truth.at, least: Number(truth.free) * 0.998 - 1, most: Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10 }
+    ? { at: truth.at, ...range(truth.free, worthOf(truth.positions) / 10), leaves: truth.leaves == null ? null : range(truth.leaves) }
     : null;
-  // The page to withdraw leaves out what the open trades and the orders that wait may still need, and says so (live/money/spared.ts). That is their worth,
-  // and half as much again for a short whose price doubles. With none of them it is all that the exchange lets go, and it is never more.
-  const entering = (truth?.orders ?? [])
-    .filter((o) => !o.reduceOnly && !o.role)
-    .reduce((sum, o) => sum + Number(o.left) * Number(o.price), 0);
-  const stays = top?.dataset.page === 'shift' ? 1.5 * (worthOf(truth?.positions ?? []) + entering) : held;
-  const fits = (one) => Number(free) >= one.least - stays && Number(free) <= one.most + held;
+  const leaving = top?.dataset.page === 'shift';
+  const fits = (one) => {
+    const is = leaving ? one.leaves : one;
+    return !!is && Number(free) >= is.least - held && Number(free) <= is.most + held;
+  };
   const agrees = {
     positions: small
       ? truth && !hidden && lines
@@ -239,7 +238,7 @@ const look = extract((state) => {
           })
         : null,
     // The exchange says what may be taken out: of a trade with much leverage it keeps a tenth, though a new order could use that part.
-    free: !hidden && free !== null && truth?.free ? fits(lets) : null,
+    free: !hidden && free !== null && truth?.free && (!leaving || lets.leaves) ? fits(lets) : null,
     // What the account is worth, with what the open trades would make now and the coins that lie there.
     worth:
       !hidden && equity !== null && truth?.total ? near(equity, Number(truth.total) + (noCoins ? 0 : truth.coins) + profit, 0.002) : null,
@@ -330,7 +329,7 @@ export const talliesAreReal = within(12, 'tallies');
 export const ordersAreReal = within(12, 'orders');
 /** A stop the desk shows stands at the exchange, and a trade shown without one has none. */
 export const stopsAreReal = within(12, 'stops');
-/** "Available", and "You can use" on the phone, is what the exchange lets them use. */
+/** "Available", and "You can use" on the phone, is what the exchange lets them use. On the page to withdraw it is what it lets leave. */
 export const availableIsReal = within(15, 'free');
 /** What the account is worth, on the desk and on the phone's Home. */
 export const worthIsReal = within(15, 'worth');
