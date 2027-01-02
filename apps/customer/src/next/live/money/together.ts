@@ -135,7 +135,15 @@ const withTotal = (own: Live<Account>, drawn: boolean): Live<Account> =>
 export const ownAccount = withTotal(open.ownAccount, false);
 /** The same, only to be drawn (`plug.seen`): while a place doesn't answer it has the last whole total, and says from when that is. */
 const drawnWhole = withTotal(open.ownAccount, true);
-const NO_TRADING = { equity: '0', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0' } as const;
+const NO_TRADING = {
+  equity: null,
+  free: null,
+  inTrading: null,
+  openProfit: null,
+  withdrawable: '0',
+  marginUsed: '0',
+  unread: ['withdrawable'],
+} as const;
 /**
  * The open one was never connected for trading, so the exchange tells nothing of it and nobody trades with it. What all of them hold is known all the same,
  * and stands there beside the gap that says so. Whoever trades asks `ownAccount`, which goes on knowing nothing.

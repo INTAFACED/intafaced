@@ -406,7 +406,10 @@ describe('whose money it is', () => {
       const all = await opened();
       const gaps = all.missing.read();
       expect('value' in gaps && gaps.value).toMatchObject([{ id: 'trading', unconnected: true }]);
-      expect(all.drawnAccount.read()).toMatchObject({ is: 'known', value: { everything: '10199', here: '149', free: '0' } });
+      expect(all.drawnAccount.read()).toMatchObject({
+        is: 'known',
+        value: { everything: '10199', here: '149', equity: null, inTrading: null, free: null },
+      });
       expect(all.ownAccount.read()).toMatchObject({ is: 'unknown' });
     });
 
