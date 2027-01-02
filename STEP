@@ -1,16 +1,2 @@
-const f = mm.page;
-await f.goto(new URL('/my/pay', f.url()).href); await f.waitForTimeout(6000);
-await f.getByRole('button', {name:/^Request money/}).click(); await f.waitForTimeout(3000);
-await f.locator('input[placeholder="Their @handle"]').first().fill('@'+h); await f.locator('input[placeholder="0"]:visible').first().fill('500'); await f.waitForTimeout(3000);
-await f.getByRole('button', {name:/^Ask @trader/}).click(); await f.waitForTimeout(6000);
-const g = o.page;
-await g.goto(new URL('/my/pay', g.url()).href); await g.waitForTimeout(8000);
-await g.getByRole('button', {name:'Pay $500'}).first().click(); await g.waitForTimeout(8000);
-await o.snap('older-bill500');
-print('LAPTOP', (await g.locator('body').innerText()).replace(/\n+/g,' · ').slice(100,500));
-const p = op.page;
-await p.goto(new URL('/my/pay', g.url()).href); await p.waitForTimeout(8000);
-await p.locator('button:visible', {hasText:'asks you'}).first().click(); await p.waitForTimeout(6000);
-await p.locator('button:visible', {hasText:'Pay $500'}).last().click(); await p.waitForTimeout(8000);
-await op.snap('older-bill500');
-print('PHONE', (await p.locator('body').innerText()).replace(/\n+/g,' · ').slice(-300));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a transfer nobody said yes to, on the phone"],"from":4}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAs5tpSD5CVdLUGpmdQY3b\n8Ow4To75wK/JW3tlN5QuHsO9DUlWU9XT2uladjkE+zIkvZrXcZ+nAyQ1G82LN8+4\nTbxsHY6TKfP1Bja9l4XOTy2MGX+/HSSx+ogBUF5VF/Hfk4kbcKFb1NFeraT6ANRx\nHI8Cj9O7/FpVUIg0Lm6h+obeytSl+icrd57upnuiw9OhoiVDBicORNtHmADC2yPm\nEqo9iOSKt+FLExXdDTlJPM1KVi1SzaDjEYTCWmOO55d6mx2MOAPjhFfKSf/VRACH\njJhS9Mg+NiYsD+w4KKA/uIA1BhIRgJCC0uPmo1hdB55d0a8IV6tw+5VhyVbxCtdC\nCgG7YxUBxsjDoCd15RVDWknHmRSRlWWVVKH5Z9wT7k1Iffz1HolJRlbOBfuK7wQo\niRCSytUQW0f744x5jTirTK3nwrvl6l4L3g53mYPFXfcIDO+BFThdOtsv2hAaazwi\n+pRlzekRGEiqAg9pb7VTnXA28be7qd4comOxi0F6+kXcyK6HtuJC2cVfUPkUiQZn\n3akArpX1d/eZKCjC6TgcIjHmaNCNHIEcLH18gt5VNcEJQ7WoQXlmOwPAxVnJKcMr\n5CLaZ3ffrcEOqwxofBv05AG+mM9p8ugwD4gq7cKyaeGpd101l+9eLYRI9m2twXz1\ncPxC337QLV/g4esfjEA+A6UCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
