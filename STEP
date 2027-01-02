@@ -1,1 +1,1 @@
-await BP.getByRole('button',{name:/Ayam/}).first().click(); await BP.waitForTimeout(2000); print('OVER LIMIT',(await S(BP,620,40)),'|',(await BT(BP)).slice(0,330),'|',await IN(BP)); 
+await BP.getByRole('button',{name:/Nasi/}).first().click(); await BP.waitForTimeout(2000); print('WITHIN',(await S(BP,620,40)),'|',(await BT(BP)).slice(0,330),'|',await IN(BP)); 
