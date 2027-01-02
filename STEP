@@ -1,12 +1,16 @@
-const out={};
-await page.getByRole('button',{name:/To @trader_67070f9e8df2 Not paid/}).first().click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
-await t.snap('p-decision-sheet');
-out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay \$|leave|hold/i.test(x)&&x.length<60).slice(-8);
-await page.getByRole('button',{name:/^Pay \$7 now/}).click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
-const h=page.getByRole('button',{name:/Hold to pay/}).last(); out.h=await h.count(); await t.snap('p-pay-review');
-if(out.h){const bb=await h.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,500));} await page.mouse.up();}
-for(let k=0;k<12;k++){await t.draws(5); await new Promise(r=>setTimeout(r,2000));}
-await t.snap('p-paid');
-let s=await page.locator('body').innerText(); out.left=(s.match(/Not paid: your account was frozen[^\n]*/g)||[]);
-const f=globalThis.friend; await f.go('/home'); await f.go('/money'); await f.draws(10); const fs=await f.page.locator('body').innerText(); out.friendAfter=(fs.match(/Your wallet\n\$[\d,.]+/g)||[]);
+const out={aborted:[]};
+await page.setViewportSize({width:1440,height:900});
+await page.goto(new URL('/money', page.url()).href); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,800));}
+await page.getByRole('tab',{name:'People'}).click(); await t.draws(6);
+const boxes=page.locator('input:visible'); await boxes.nth(1).fill('3.17'); await boxes.nth(2).fill('trader_67070f9e8df2'); await boxes.nth(3).fill('lost on the way'); for(let k=0;k<5;k++){await t.draws(5); await new Promise(r=>setTimeout(r,700));}
+await page.getByRole('button',{name:/^Review/}).first().click(); await t.draws(8); await t.snap('l-lost-review');
+await page.route('**/api/people-pay/v1/**/sign', route=>{ out.aborted.push(new URL(route.request().url()).pathname.replace(/[0-9a-f-]{36}/,'<id>')); return route.abort(); });
+const bb=await page.getByRole('button',{name:/Hold to pay/}).first().boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); for(let k=0;k<6;k++){await t.draws(5); await new Promise(r=>setTimeout(r,500));} await page.mouse.up();
+for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,1500));}
+await t.snap('l-lost-after');
+let s=await page.locator('body').innerText(); out.after=s.slice(s.lastIndexOf('Back\n'), s.lastIndexOf('Back\n')+400);
+await page.unroute('**/api/people-pay/v1/**/sign');
+await page.goto(new URL('/my/limits', page.url()).href); for(let k=0;k<10;k++){await t.draws(5); await new Promise(r=>setTimeout(r,900));}
+s=await page.locator('body').innerText(); out.leave=s.slice(s.indexOf('In one day'), s.indexOf('$100\n')); out.can=s.slice(s.indexOf('Can still go'), s.indexOf('Stop new payments'));
+await t.snap('l-lost-leave');
 return out;
