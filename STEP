@@ -1,7 +1,11 @@
-await o.page.getByRole('checkbox').last().check({force:true});
-const b = o.page.getByRole('button',{name:'Hold to deposit'});
-await b.evaluate(e=>e.scrollIntoView({block:'center'})); await o.page.waitForTimeout(1000);
-const r = await b.boundingBox(); await o.page.mouse.move(r.x+r.width/2, r.y+r.height/2); await o.page.mouse.down(); await o.page.waitForTimeout(3200); await o.page.mouse.up();
-await o.page.waitForTimeout(25000);
-await o.snap('owner-deposited-narrow');
-return (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Protected money.{0,600}/)?.[0];
+await h.page.bringToFront(); await h.page.reload(); await h.page.waitForTimeout(10000);
+await h.page.getByRole('button',{name:'Claim account'}).click({timeout:10000}).catch(()=>{});
+await h.page.waitForTimeout(4000);
+const b = h.page.getByRole('button',{name:'Hold to claim account'});
+await b.scrollIntoViewIfNeeded(); await b.hover(); await h.page.mouse.down(); await h.page.waitForTimeout(3200); await h.page.mouse.up();
+await h.page.waitForTimeout(12000);
+const c = (await h.page.locator('body').innerText()).replace(/\n+/g,' | ');
+await o.page.bringToFront(); await o.page.reload(); await o.page.waitForTimeout(6000);
+await o.snap('owner-claim2-narrow');
+const a = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ');
+return [c.slice(c.indexOf('People you help'), c.indexOf('People you help')+500), a.slice(0,400), (await kit.pressable(o.page)).slice(0,700)];
