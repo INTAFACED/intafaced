@@ -3,7 +3,7 @@ import { test, expect, devices } from './journey.mjs';
 import { signOutBrowser } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo } from './venue.mjs';
-import { button, coin, allow, inFull, openReview } from './next-phone.mjs';
+import { button, coin, allow, heard, inFull, openReview } from './next-phone.mjs';
 import { namedAccount, openAtHome } from './next-phone-wallet.mjs';
 import { expectFront, signInThere } from './next-front.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
@@ -20,6 +20,7 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
   const { privateKey, owner } = await wallet('BTC-PERP');
   const browserWallet = await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
   const { listed } = run.read();
+  const enter = await heard(page);
   // The first visit, in a browser that was never here. Keep what it remembers and expire just the session.
   await page.goto('/login?redirect=/home');
   await expectFront(page, 'next');
@@ -40,8 +41,7 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
       await button(page.getByRole('dialog', { name: 'Bitcoin', exact: true }), side).tap();
       const form = page.getByRole('dialog', { name: side + ' Bitcoin', exact: true });
       const amount = form.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ });
-      await amount.fill(typed);
-      await amount.blur();
+      await enter([[amount, typed]]);
       const asked = new Set();
       const review = button(form, 'Review');
       await openReview(form, review, asked, browserWallet);
