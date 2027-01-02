@@ -1,8 +1,3 @@
-// every typed sentence a trader would try for a whole-book action, answer read only
-for (const q of ['all stops to breakeven', 'move all stops to breakeven', 'close all losers', 'close half of everything', 'stop on every position', 'flatten btc']) {
-  await t.ask(q).catch((e) => print('ask failed', String(e).slice(0, 120)));
-  await page.waitForTimeout(700);
-  const box = page.locator('[role=dialog]:visible, [role=listbox]:visible').first();
-  print(q, '=>', (await box.innerText().catch(() => 'nothing')).replace(/\s+/g, ' ').slice(0, 260));
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-}
+for (const [m, side, d, o] of [['BTC','long',1500,{stop:45500}],['ETH','short',900,{stop:1560}],['SOL','long',700,{stop:false}],['HYPE','long',500,{stop:false}]]) print(m, String(await t[side](m, d, o)).slice(0, 60));
+await page.waitForTimeout(1500);
+await t.snap('w02-four');
