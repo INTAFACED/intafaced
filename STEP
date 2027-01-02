@@ -1,5 +1,1 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1500); await t.snap('empty-desk');
-print('DESK', await page.locator('.cmdPanel').innerText());
-await page.keyboard.press('Escape');
-const p = await home('phone'); await p.ask('a'); const b = p.page.getByRole('combobox').filter({visible:true}).last(); await b.fill(''); await p.page.waitForTimeout(1500); await p.snap('empty-phone'); print('PHONE', (await p.page.locator('body').innerText()).slice(0,1500));
+print('alive')
