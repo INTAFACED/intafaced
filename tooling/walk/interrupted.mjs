@@ -17,11 +17,12 @@ import { promisify } from 'node:util';
 import * as kit from './kit.mjs';
 import * as after from './day/after.mjs';
 import { day, dollars, holds, losesTheAnswer, until, visit } from './day.mjs';
-import { exact, movement } from './reckon.mjs';
+import { exact, holdsBelong, movement } from './reckon.mjs';
+import { heldFor, isPaid, reserved, sheetOf } from './settled.mjs';
 
 const { fail, units } = kit;
 const app = (file) => import(pathToFileURL(path.resolve(file)).href);
-const { STACK_PORTS } = await app('tooling/scripts/local-test-facts.mjs');
+const { GATE_URL, STACK_PORTS } = await app('tooling/scripts/local-test-facts.mjs');
 const STACK = path.resolve('tooling/scripts/local-test-stack.mjs');
 const SIGN = '*/people-pay/v1/payments/*/sign*';
 /** What is paid beside the day's own payments, each amount once, so that one of them is found by it. */
@@ -118,6 +119,23 @@ async function onlyAgreedIsHeld(t, user) {
   return after.nothingElseHeld(t, after.whose(user, overview), overview);
 }
 
+/** Asks the chain itself whether nothing can take this transfer back any more. The service's "Paid" is another matter. */
+async function isFinal(tx) {
+  const ask = async (method, ...params) => {
+    const r = await fetch(GATE_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    return (await r.json()).result ?? fail(`the chain has no answer to ${method}`);
+  };
+  const [its, last] = [await ask('eth_getTransactionReceipt', tx), await ask('eth_getBlockByNumber', 'finalized', false)];
+  const block = await ask('eth_getBlockByNumber', its.blockNumber, false);
+  return its.status === '0x1' && block.hash === its.blockHash && BigInt(its.blockNumber) <= BigInt(last.number);
+}
+/** What the service holds and lists for them right now, in its own words. */
+const openNow = (t) => after.answered(t, '/my/limits', '/money/v1/open');
+
 /** Pays the friend from a review that stands open, and holds every side of it against the terms. `hold` does the yes and what comes after it. */
 async function pays(ph, user, what, amount, hold) {
   const { friend } = after.sofar();
@@ -134,10 +152,7 @@ async function pays(ph, user, what, amount, hold) {
   try {
     await hold(calls);
     await after.paidFriend(pay, { review, had });
-    await until(
-      'the phone says that it went',
-      async () => /On its way|Received|Paid/.test(await words(ph)) || (await words(ph)).slice(0, 200),
-    );
+    await until('the phone says that it went', async () => isPaid(await sheetOf(ph.page), { name, amount }), 30_000);
   } finally {
     ph.page.off('request', hears);
   }
@@ -149,6 +164,8 @@ async function pays(ph, user, what, amount, hold) {
 let name;
 let lost;
 let bought;
+/** The record that held the assistant's payment before the network was done with it. */
+let held;
 /** The assistant whose payment they made, and the one they send away. */
 let helper;
 let sentAway;
@@ -226,6 +243,12 @@ const rows = {
         .waitFor();
       bought = await pays(ph, user(), 'The assistant’s payment', ASKED, () => holds(ph));
       if (bought.id !== helper.id) fail('another payment went than the one that was drafted');
+      const { friend } = after.sofar();
+      held = (await openNow(ph)).open.find(
+        (one) => heldFor([{ ...bought, to: friend.user }], { open: [one], signed: [], sending: [] }).length,
+      );
+      if (!held) fail('nothing is listed for it, and the network can still take it back');
+      print(`listed for it before it is final: ${held.state}`);
       const told = await helper.ask('status');
       if (!told.ok || told.job.receipt) fail('the assistant was told of the payment before its owner shared the receipt');
       await after.canSpend(after.sofar().spendable, ph, lt);
@@ -336,8 +359,19 @@ const rows = {
     await part('What the assistant drafted and they paid opens as paid, and never as a new review', async () => {
       const t = await on('phone');
       await visit(t, helper.pays);
-      await until('it opens as paid', async () => /Received|Paid/.test(await words(t)) || (await words(t)).slice(0, 200));
+      await until('it opens as paid', async () => isPaid(await sheetOf(t.page), { name, amount: ASKED }, { there: true }));
       if (await kit.vis(button(t, /^Hold to /).last())) fail('it can be paid again');
+      // The same check on the same sheet has to refuse another payment, and the words of a room with no sheet over it.
+      const sheet = await sheetOf(t.page);
+      for (const other of [
+        { name, amount: LOST },
+        { name: `${name}x`, amount: ASKED },
+      ])
+        if (isPaid(sheet, other, { there: true }) === true) fail('the open sheet passes for another payment');
+      await visit(t, '/money');
+      const behind = /Received|Paid/.exec(await words(t))?.[0];
+      if (isPaid(await sheetOf(t.page), { name, amount: ASKED }, { there: true }) === true) fail('a payment passes with no sheet open');
+      print(`with no sheet open the room says “${behind ?? 'nothing of it'}”, and that doesn’t pass`);
     });
     await part('The draft of the one they sent away can’t be opened or paid', async () => {
       const t = await on('phone');
@@ -399,6 +433,47 @@ const rows = {
       if (id !== bought.id || units(amount) !== units(ASKED) || asset !== 'USDC' || handle !== name)
         fail('the receipt is of another payment');
       await proof(t);
+    });
+    await part('Once both payments are final nothing is held for them, and the rest of the wallet is free', async () => {
+      const t = await on('phone');
+      const { friend, agreed } = after.sofar();
+      const to = friend.user.toLowerCase();
+      const settled = [lost, bought].map((one) => ({ ...one, to }));
+      const [sent, chain] = [await sentFrom(t), await after.transfers(user())];
+      for (const { id, amount } of settled) {
+        const tx = sent.find((one) => one.id === id)?.transaction?.hash.toLowerCase();
+        const moved = chain.filter((one) => one.tx === tx);
+        if (moved.length !== 1 || moved[0].to !== to || moved[0].amount !== units(amount)) fail(`$${amount} has no transfer of its own`);
+        await until(`the chain can’t take $${amount} back`, async () => (await isFinal(tx)) || 'it still can', 300_000);
+      }
+      let opened;
+      let overview;
+      await until(
+        'the service lets go of them, and only what can still leave is kept',
+        async () => {
+          opened = await openNow(t);
+          const left = heldFor(settled, opened);
+          if (left.length) return left.join('; ');
+          overview = await after.answered(t, '/my/savings', '/savings/v1/overview');
+          if (overview.free === null) return 'nobody can say what is free';
+          const should = (await after.inWallet(user())) - reserved(opened);
+          return units(overview.free) === should || `$${overview.free} is free, and it should be ${exact(should)}`;
+        },
+        60_000,
+      );
+      // What is still listed belongs to a movement that isn't one of these two.
+      const named = after.whose(user(), overview);
+      const rest = [...opened.open, ...opened.signed, ...opened.sending];
+      holdsBelong(
+        agreed.filter((one) => one.to !== 'friend' || !settled.some(({ amount }) => one.out === units(amount))),
+        rest.map((one) => ({ from: 'wallet', to: named(one.to), amount: units(one.amount) })),
+      );
+      await after.nothingElseHeld(t, named, overview);
+      // The record it really had, put back into this very answer: had it stayed, this would have been red.
+      if (!heldFor(settled, { ...opened, open: [...opened.open, held] }).length) fail('a hold that stays would not be seen');
+      print(
+        `free: $${overview.free}; still listed: ${rest.map((one) => `${one.state ?? 'signed or sent'} $${one.amount} to ${named(one.to)}`).join(', ') || 'nothing'}; its own record put back is caught`,
+      );
     });
     for (const t of Object.values(there)) await t.ctx.close().catch(() => {});
   },
