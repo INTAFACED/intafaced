@@ -1,12 +1,2 @@
-const out={sent:[]};
-const q=globalThis.pr; const a=q.page, b=globalThis.tab2; const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
-const open=async(p)=>{ await p.setViewportSize({width:1440,height:900}); await p.goto(new URL('/money',p.url()).href); await sleep(7000); await p.getByRole('button',{name:/^Protected money/}).first().click(); await sleep(5000); await p.getByRole('button',{name:/^Withdraw\s*390 USDC/}).click(); await sleep(2000); await p.getByRole('textbox',{name:/Amount/}).last().fill('10'); await sleep(1500); await p.getByRole('button',{name:'Review',exact:true}).last().click(); await sleep(2500); };
-for(const p of [a,b]){ await p.bringToFront(); await open(p); }
-for(const [n,p] of [['a',a],['b',b]]) p.on('request',r=>{ const u=new URL(r.url()); if(r.method()==='POST' && /signtx|embeddedWallet\.send|keeper|hand/i.test(u.pathname)) out.sent.push(n+' '+u.pathname); });
-const hs=[]; for(const p of [a,b]){ const h=p.getByRole('button',{name:'Hold to withdraw'}).last(); await h.scrollIntoViewIfNeeded(); hs.push(await h.boundingBox()); }
-await Promise.all([a,b].map(async(p,i)=>{ await p.mouse.move(hs[i].x+hs[i].width/2, hs[i].y+hs[i].height/2); await p.mouse.down(); }));
-for(let k=0;k<8;k++){ await q.draws(3); await sleep(400); }
-await Promise.all([a,b].map(p=>p.mouse.up()));
-for(let k=0;k<25;k++){ await q.draws(3); await sleep(1600); }
-for(const [n,p] of [['a',a],['b',b]]){ let t2=await p.locator('body').innerText(); out[n]=(t2.match(/\$3\d0\n|Withdrawal sent\.|Something else was sent[^\n]*|\$\d+ left today|\d+ USDC/g)||[]); await p.screenshot({path:'/tmp/look5859/gh/prot-two-tabs-laptop-'+n+'.png'}); }
-return out;
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["long shown as short","a trade that is not listed, on the phone","a review with another amount"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAlzanmL2NuDYddzP4QceL\nHtjQKPsCqV66+yjYH1pIUASDdprynSPnSIUy807+d0P7L6XijV0LavGqE383thVV\nXf8LQenzXcUjEQ7S+6pGN1flNqOZrPG3w4q6dKvEQqIv3ipSZf/brj+qutHFYJQg\noFuX0dCj/G7IbOQke+ujn4UgRhGMucxxH95H7Jfu0BaoSkf1dw3iHcJIBDFTsaFo\nzeuCzDd97bQuhK0wREh95tYnOD7nQCl7oXBmCzYleI/I8CySxTPzlEziaPjKeai7\n6nsRSC2PJZBLd6fMe0HtP9y+uSDNZFUBo9/l1ioEeGr0qxRnZ41LLhfXi5Sclqw0\nRtOBRfuYPcmIEL1VGmj+OMm3IVyGt0IJ534NeP2OmBhuXL4O1bLBYBNKuPJTvVlE\nCttuD5FqNuOLDYogvjIKLLlugF8OXSB769DHSL5QiRrtJZ7lHrejfQ4kGkxUMoX4\nbK0d3fhlyIpgNgIROzwezS5thKcPu9tPU+WImKU3PWYFEpqotHRJ2qeWl0wQYgQv\nrhCXT4LYe9XaBTpDWThj0/sJdVgHQ7xrs62R4ivvup97jPnptVEB2dOxMyMjaax6\nawx5ggejQ7WsYgsLNxigPfaTuJXrXOIkcWl+eVfkYMFpIc499dnQIwB3E6+PtJvb\nuijfBDbssqq3xZnoWrnMfhsCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
