@@ -1,7 +1,7 @@
 const g = globalThis, a = g.ayu.page;
 const body = await a.locator('body').innerText();
 const at = body.indexOf('asks to give'); print('AYU home:', body.slice(Math.max(0, at - 120), at + 120));
-await g.press(a, 'Answer'); await a.waitForTimeout(3500);
+await a.getByRole('button', { name: /^Made asks to give/ }).first().click(); await a.waitForTimeout(3500);
 print(a.url(), await g.text(a)); await g.ayu.snap('ask');
 await a.locator('.till-giveback input').first().fill('20000');
 const box = await a.locator('.hold').boundingBox();
