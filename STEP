@@ -1,9 +1,3 @@
-const q=ph.page,B=new URL(page.url()).origin; const step=async(n,f)=>{try{await f()}catch(e){print('!!',n,String(e).slice(0,400));}};
-await page.evaluate(()=>localStorage.removeItem('if.speech')); await page.goto(B+'/home'); await page.waitForTimeout(4000);
-await step('big',async()=>print(JSON.stringify(await t.long('BTC',110000,{leverage:25})).slice(-200)));
-await page.evaluate(()=>localStorage.setItem('if.speech','es'));
-for (const c of ['BTC','ETH']) { await q.goto(B+'/coin/'+c); await q.waitForTimeout(8000); print(c,JSON.stringify(await q.evaluate(()=>document.body.innerText.match(/[^\n]*(liquidaci|liquidation|patrimonio)[^\n]*/gi)))); await ph.snap('aviso-'+c); }
-await q.goto(B+'/home'); await q.waitForTimeout(6000); print('home',(await q.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,700)); await ph.snap('inicio-aviso');
-await page.goto(B+'/home'); await page.waitForTimeout(6000); print('laptop',(await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,900));
-const f=await kit.another('laptop','amiga'); print('friend', Object.keys(f), f.user?.handle ?? f.name ?? '');
-globalThis.fr=f;
+const q=ph.page,B=new URL(page.url()).origin; const step=async(n,f)=>{try{await f()}catch(e){print('!!',n,String(e).slice(0,400));}}; const body=(x,a=0,b=600)=>x.evaluate(()=>{const d=[...document.querySelectorAll('dialog[open],[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText).join(' ## ');return d||document.body.innerText}).then(s=>s.replace(/\s+/g,' ').slice(a,b));
+const vis=(p,name)=>p.getByRole('button',{name}).filter({visible:true}); print('who',JSON.stringify(fr.who).slice(0,200),JSON.stringify(fr.user).slice(0,200));
+for (const [n,s,x] of [['tel',ph,q],['laptop',t,page]]) await step(n,async()=>{ await x.goto(B+'/my/pay'); await x.waitForTimeout(5000); print(n,await body(x)); print(await x.evaluate(()=>[...document.querySelectorAll('input,button')].filter(i=>i.getClientRects().length).map(i=>(i.tagName[0]+':'+(i.getAttribute('aria-label')||i.placeholder||i.innerText||'')).replace(/\s+/g,' ').slice(0,40)).join(' | '))); await s.snap('pagar'); });
