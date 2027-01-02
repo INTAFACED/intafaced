@@ -887,6 +887,7 @@ it('counts a card that somebody shares and a yes to a payment with it, and lets 
   const set = leavesFromSetting({
     url: 'http://127.0.0.1:4062',
     secret: 's'.repeat(32),
+    s2s: undefined,
     dollars: JSON.stringify({ chainId: 84_532, token: DOLLARS, trading: [], spending: null, savings: null }),
   });
   const pay = payOnceAddress(DOLLARS);
