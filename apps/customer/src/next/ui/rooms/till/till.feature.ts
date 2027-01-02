@@ -34,6 +34,7 @@ export default {
   code: [
     'crates/svc-bank/src/cards/network/sale.rs',
     'apps/customer/src/next/live/rooms/card/sale.ts',
+    'apps/customer/src/next/live/rooms/shop/own-till.ts',
     'apps/customer/src/next/ui/rooms/till/counter.tsx#Counter',
     'apps/customer/src/next/ui/rooms/till/sale.tsx#Buyer',
     'apps/customer/src/next/ui/rooms/till/sale.tsx#Seller',
@@ -55,6 +56,7 @@ export default {
   proof: [
     'crates/svc-bank/tests/card_moves_db.rs',
     'apps/customer/src/next/live/rooms/card/sale.test.ts',
+    'apps/customer/src/next/live/rooms/shop/own-till.test.ts',
     'apps/customer/src/next/ui/rooms/till/till.test.tsx',
     'apps/customer/src/next/ui/rooms/receipt-file.test.tsx',
     'apps/customer/src/next/ui/rooms/till/dollars.test.tsx',

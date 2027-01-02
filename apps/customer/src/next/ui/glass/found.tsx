@@ -320,7 +320,7 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       });
     return out;
   }
-  // A win that still pays them. Whoever has a shop says "pay me" to a customer: their till stays first, and the win stands under it.
+  // A win that still pays them. Whoever has a shop says "pay me" to a customer: then their till answers, as on the phone.
   if (win && !told && !leadsThere(allRows[0]))
     out.push({
       key: 'win',
