@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { units } from './kit.mjs';
-import { centsDown, exact, holdsBelong, judge, movement, once, stands, TERMS } from './reckon.mjs';
+import { centsDown, exact, holdsBelong, judge, movement, once, stands, tellsStop, TERMS } from './reckon.mjs';
 
 const CENT = units('0.01');
 const win = movement('Pay myself', { way: 'out of trading', from: 'trading', to: 'wallet', out: units('65.24') });
@@ -61,4 +61,27 @@ test('a hold that no movement accounts for fails, and so does a second one for t
   holdsBelong(day, [seen(saved), seen(paid)]);
   assert.throws(() => holdsBelong(day, [{ from: 'wallet', to: 'friend', amount: CENT }]), /\$0\.01 from wallet to friend is held/);
   assert.throws(() => holdsBelong(day, [seen(paid), seen(paid)]), /is held, and no movement accounts for it/);
+});
+
+// Catches: a walk that is content with the price of a stop anywhere, while the trade itself shows another stop or none.
+test('only the trade’s own stop counts: its market, its side, all of it, at its price', () => {
+  const stop = ['id', 'sell', '0.00833', '0.00833', '58000', 'waiting'];
+  const shown = 'BTC long: all 0.00833 BTC, at 58,000';
+  assert.equal(tellsStop('BTC', stop, shown), true);
+  assert.equal(tellsStop('BTC', stop, 'BTC long: all 0.00833 BTC, at 58,000.0'), true);
+  for (const other of [
+    'BTC long: None · No stop loss',
+    'BTC long: all 0.00833 BTC, at No stop loss',
+    'BTC long: Unknown · Last seen at 58,000',
+    'BTC long: not certain, all 0.00833 BTC, at 58,000',
+    'BTC long: 0.004 of 0.00833 BTC, at 58,000',
+    'BTC long: all 0.00833 BTC, first at 58,000',
+    'BTC long: all 0.00833 BTC, at 57,000',
+    'BTC long: all 0.00834 BTC, at 58,000',
+    'BTC short: all 0.00833 BTC, at 58,000',
+    'ETH long: all 0.00833 ETH, at 58,000',
+    `a chart at 58,000 beside ${shown}`,
+  ])
+    assert.match(String(tellsStop('BTC', stop, other)), /and the exchange holds sell 0.00833 at 58000/, other);
+  assert.notEqual(tellsStop('BTC', stop.with(5, 'triggered'), shown), true);
 });
