@@ -1,5 +1,5 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: /^BTC stop loss 45,000/ }).first().click();
+await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+await t.go('/activity');
 await page.waitForTimeout(3000);
-await t.snap('c2-stop-row');
-return JSON.stringify(await kit.pressable(page)).slice(0,2500) + '\n' + (await page.locator('body').innerText()).split('Median daily move')[1]?.slice(0,1500);
+await t.snap('c3-activity');
+return (await page.locator('body').innerText()).slice(0,1800) + '\n' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
