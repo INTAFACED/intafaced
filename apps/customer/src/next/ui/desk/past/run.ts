@@ -68,7 +68,8 @@ export function useRun(desk: PastDesk, from: FromHere): Run {
   const late = !tape.over && !tape.ready(from.market),
     said = account.said;
   return {
-    runs,
+    // After the last candle there is nothing left to pause.
+    runs: runs && !tape.over,
     run,
     once: () => {
       run(false);

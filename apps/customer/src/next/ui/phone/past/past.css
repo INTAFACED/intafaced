@@ -139,8 +139,13 @@
     }
   }
   /* Every room fades out at its foot, for the dock. There is none here. */
-  & .c-bar {
+  & :is(.ps-chart, .ps-moves, .c-bar) {
     z-index: 6;
+  }
+  & .ps-moves {
+    position: relative;
+  }
+  & .c-bar {
     flex: none;
   }
 }

@@ -511,8 +511,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       visit('past');
     } else if (!asked?.open && was) {
       cameFrom.current = null;
-      if (now.current !== 'past') return;
-      visit(was.room);
+      if (now.current === 'past') visit(was.room);
+      else if (now.current !== was.room) return;
       open({ k: 'coin', id: was.id });
     }
   }, [asked, visit, open, plug]);
