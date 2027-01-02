@@ -1,8 +1,1 @@
-const d = page.getByRole('dialog').last();
-await d.locator('input:visible').first().fill('10830'); await page.waitForTimeout(3000);
-await d.getByRole('button', {name:/^Review/}).last().click(); await page.waitForTimeout(4000);
-const b = d.getByRole('button', {name:'Hold to buy BTC'});
-await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up();
-await page.waitForTimeout(8000);
-await page.goto(new URL('/my/money', page.url()).href); await page.waitForTimeout(8000);
-const y = await page.locator('body').innerText(); print(y.slice(y.indexOf('You can spend'), y.indexOf('You can spend')+500));
+const y = await page.locator('body').innerText(); print(y.replace(/\n+/g,' · ').slice(0,700));
