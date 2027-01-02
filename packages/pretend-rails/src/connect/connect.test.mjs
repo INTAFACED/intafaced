@@ -113,6 +113,51 @@ test('it stops between writing a payment down and hearing of it, and then only a
   assert.deepEqual(sent, ['a-1']);
 });
 
+// Catches: a refund that never arrived and stays without an answer for good, and a day that can't be explained because the sale came back first.
+test('a sale that comes back beside a refund without an answer is explained, whether the refund got there or not', async (t) => {
+  for (const arrives of [true, false]) {
+    const folder = mkdtempSync(join(tmpdir(), 'partner-open-refund-'));
+    const partner = await open(folder, 'snap');
+    t.after(async () => {
+      await partner.close();
+      rmSync(folder, { recursive: true, force: true });
+    });
+    const { ask, hands } = partner;
+    const owner = 'owner-1';
+    await ask({ op: 'claim', owner, name: 'Exam Shop', city: 'Jakarta' });
+    const { code } = await ask({ op: 'bill', owner, bill: 'OPEN1', minor: '60007' });
+    const { token } = await ask({ op: 'shop', code });
+    const { debit } = await ask({ op: 'quote', token, minor: '60007' });
+    await ask({ op: 'rupiah' });
+    await ask({ op: 'submit', ref: 'p-1', code, token, minor: '60007', currency: 'IDR', debit, fee: '0' });
+    while ((await ask({ op: 'lookup', ref: 'p-1' })).state !== 'arrived') hands.clock(1000);
+    const part = { op: 'refund', ref: 'r-1', of: 'p-1', owner, minor: '20003' };
+    if (arrives) hands.lose('refund');
+    else hands.silent(true);
+    await assert.rejects(ask(part));
+    hands.silent(true);
+    await hands.back('p-1');
+    hands.silent(false);
+    assert.equal((await ask({ op: 'lookup', ref: 'p-1' })).state, 'returned');
+    const lines = async () => {
+      const { days } = await ask({ op: 'days' });
+      const pages = await Promise.all(days.map((day) => ask({ op: 'daybook', day, after: '0' })));
+      return pages.flatMap((page) => page.lines.map(({ kind, minor }) => `${kind} ${minor}`));
+    };
+    if (arrives) {
+      assert.deepEqual(await lines(), ['paid -60007', 'refund 20003', 'returned 40004']);
+      assert.equal((await ask(part)).state, 'done');
+      continue;
+    }
+    // Nobody can say yet, and nothing wrong is written down meanwhile.
+    await assert.rejects(ask({ op: 'refund_lookup', ref: 'r-1' }));
+    assert.deepEqual(await lines(), ['paid -60007']);
+    hands.clock(301_000);
+    assert.equal((await ask({ op: 'refund_lookup', ref: 'r-1' })).state, 'refused');
+    assert.deepEqual(await lines(), ['paid -60007', 'returned 60007']);
+  }
+});
+
 // Catches: a refund that the partner took and hasn't finished, written down as refused. The shop would give the same rupiah back again.
 test('a refund is done or refused only when the partner says so, and until then it is looked for', async (t) => {
   let says = 200;
@@ -138,7 +183,8 @@ test('a refund is done or refused only when the partner says so, and until then 
   });
   const one = { ref: 'r-1', minor: '20000', day: '2027-01-02', n: 1, at: Date.now(), of: { theirs: '["a","b"]', merchant: 'm' } };
   assert.equal(await till.refund(one), 'done');
-  for (says of [202, 409, 500]) await assert.rejects(till.refund(one), Unknown, `${says}`);
+  for (says of [202, 409, 500])
+    await assert.rejects(till.refund(one), (err) => err instanceof Unknown && (err.hasIt === true) === (says !== 500));
   for (says of [400, 403, 404]) assert.equal(await till.refund(one), 'refused', `${says}`);
   assert.equal(await till.refunded(one), 'missing');
   listed.push({ type: 'REFUND', partnerReferenceNo: 'r-1' });

@@ -188,10 +188,6 @@ pub const FILES: [(&str, &str); 62] = [
         include_str!("../migrations/20270102050000_till_dollars.sql"),
     ),
     (
-        "20270102073913_what_is_left_comes_back.sql",
-        include_str!("../migrations/20270102073913_what_is_left_comes_back.sql"),
-    ),
-    (
         "20270102080000_bill_from_wallet.sql",
         include_str!("../migrations/20270102080000_bill_from_wallet.sql"),
     ),
@@ -250,6 +246,10 @@ pub const FILES: [(&str, &str); 62] = [
     (
         "20270103060000_till_manager.sql",
         include_str!("../migrations/20270103060000_till_manager.sql"),
+    ),
+    (
+        "20270103070000_what_is_left_comes_back.sql",
+        include_str!("../migrations/20270103070000_what_is_left_comes_back.sql"),
     ),
 ];
 

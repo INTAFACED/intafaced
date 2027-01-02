@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 const CENT: i128 = 10_000_000_000_000_000;
 const DAY: &str = "86400000";
+const KINDS: &str = include_str!("../../../packages/contracts/src/bank-ops-procedures.ts");
 
 /// Numbers that come out the same every time, so a run that fails can be run again.
 struct Dice(u64);
@@ -42,6 +43,14 @@ fn parts(k: &Kit) -> BTreeMap<String, [i64; 6]> {
     let mut all = BTreeMap::<String, [i64; 6]>::new();
     for row in rows {
         assert_ne!(row.get("bookedAt"), None);
+        // The operators' page refuses the whole table for one kind that its contract doesn't name.
+        let what = format!("'{}'", text(&row, "what"));
+        assert!(
+            KINDS
+                .lines()
+                .any(|l| l.contains("what: z.enum(") && l.contains(&what)),
+            "{what}"
+        );
         let said = ["guest", "partner", "asked", "ours"].map(|n| cents(&text(&row, n)));
         let whole = ["shop", "oursRupiah"].map(|n| text(&row, n).parse::<i64>().unwrap());
         // Each line adds up by itself, not only all of them together.

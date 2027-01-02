@@ -66,7 +66,7 @@ const GOING: &str = "stage NOT IN ('arrived','cancelled','returned','stopped')";
 /// So many a round takes on, and so many that have arrived are asked about however much is going: one of them may have come back.
 const ROUND: i64 = 48;
 const ARRIVED_AT_LEAST: i64 = 8;
-const HOUR_MS: i64 = 3_600_000;
+pub(super) const HOUR_MS: i64 = 3_600_000;
 /// How long after the partner said that a payment is still there it is asked again: the older, the less often, from an hour to a day.
 /// So one that came back is noticed within an hour on the first day, and always within a day.
 fn rests_for(arrived: Option<i64>, now: i64) -> i64 {
@@ -880,19 +880,27 @@ impl Order {
             self.arrived = self.arrived.or_else(|| time("arrived"));
         }
     }
-    /// What the shop gave back of it already went to the guest by itself. None: a refund of it is still open at the partner. Once the partner has taken
-    /// the payment back it gives no refund of it any more, so this says the same each time it is asked.
-    fn left_to_return(&self, d: &Deps<'_>) -> Result<Option<Amount>, Refusal> {
-        let (gone, is_open) = with(d.store(), |c| {
-            c.query_one(
-                "SELECT COALESCE(sum(cents),0)::int8,COALESCE(bool_or(gave_ms IS NULL),false) FROM bank.shop_refunds WHERE paid=$1::text::uuid AND refused_ms IS NULL",
+    /// What the shop gave back of it already went to the guest by itself. A refund that is still open at the partner moves nothing any more: all of the
+    /// payment is back, so its dollars go to the guest now, with the rest. Whichever is written first, this or that the partner gave it (`settle` in
+    /// `refund.rs`), the other one sees it. Asked again, this says the same.
+    fn left_to_return(&self, d: &Deps<'_>) -> Result<Amount, Refusal> {
+        let gone: i64 = super::in_tx(d.store(), |tx| {
+            tx.execute(
+                "UPDATE bank.shop_refunds SET cents=0,ours=CASE WHEN new_guest THEN ours ELSE 0 END
+                 WHERE paid=$1::text::uuid AND refused_ms IS NULL AND gave_ms IS NULL AND cents>0",
                 &[&self.id],
             )
-            .map(|r| (r.get::<_, i64>(0), r.get::<_, bool>(1)))
+            .map_err(|e| pg(&e))?;
+            tx.query_one(
+                "SELECT COALESCE(sum(cents),0)::int8 FROM bank.shop_refunds WHERE paid=$1::text::uuid AND refused_ms IS NULL",
+                &[&self.id],
+            )
+            .map(|r| r.get(0))
             .map_err(|e| pg(&e))
         })?;
-        let left = Amount::from_scaled(i128::from((self.debit - gone).max(0)) * CENT);
-        Ok((!is_open).then_some(left))
+        Ok(Amount::from_scaled(
+            i128::from((self.debit - gone).max(0)) * CENT,
+        ))
     }
     fn finish(&mut self, d: &Deps<'_>, held: &Held<'_>, answer: Json) -> Result<(), Refusal> {
         let next = field(&answer, "state")?;
@@ -912,11 +920,7 @@ impl Order {
         }
         self.note_times(&answer);
         if cancelled || matches!(next, "returned" | "stopped") {
-            let Some(left) = self.left_to_return(d)? else {
-                // One of its refunds has no answer yet. Nobody knows what is left before it has.
-                let (stage, soon) = (self.stage.clone(), d.now().0 + SHOP_RETRY_MS);
-                return self.save_at(d, &stage, soon);
-            };
+            let left = self.left_to_return(d)?;
             let back = MoveRequest {
                 amount: left,
                 ..self.leg(

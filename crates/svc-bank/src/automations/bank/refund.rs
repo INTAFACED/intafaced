@@ -195,15 +195,32 @@ impl Bank {
             else {
                 return Ok(());
             };
-            let (minor, number, paid, cents): (i64, String, String, i64) =
+            let (minor, number, paid, asked): (i64, String, String, i64) =
                 (row.get(3), row.get(6), row.get(7), row.get(8));
             if row.get::<_, Option<i64>>(5).is_none() {
-                let Some(gave) = self.ask_back(d, user, &number, (&paid, minor, cents))? else {
-                    return mark(d, user, id, "refused_ms", d.now().0);
-                };
-                mark(d, user, id, "gave_ms", gave)?;
+                let gave = self
+                    .ask_back(d, user, &number, (&paid, minor, asked))
+                    .inspect_err(|_| {
+                        // Nobody has to wait for a log line: the next round raises it just the same.
+                        let _next = super::rail::unanswered(d, &paid, &number);
+                    })?;
+                let (what, at) = gave.map_or(("refused_ms", d.now().0), |at| ("gave_ms", at));
+                mark(d, user, id, what, at)?;
+                super::rail::answered(d, &paid, &number)?;
+                if gave.is_none() {
+                    return Ok(());
+                }
             }
             super::rail::gave_back(d, &paid)?;
+            // Read only now. If the whole payment came back first, these dollars went with it.
+            let cents = with(d.store(), |c| {
+                c.query_one(
+                    "SELECT cents FROM bank.shop_refunds WHERE ref=$1::text::uuid",
+                    &[&number],
+                )
+                .map(|r| r.get(0))
+                .map_err(|e| pg(&e))
+            })?;
             let sure = self.credit(d, &paid, &number, cents)?;
             mark(d, user, id, "back_ms", d.now().0)?;
             if sure {

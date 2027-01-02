@@ -101,6 +101,26 @@ pub(crate) fn switched_off(d: &Deps<'_>) -> Result<(), Refusal> {
         .map_err(|e| pg(&e))
     })
 }
+/// The partner doesn't say what became of a refund. Asking goes on by itself. Somebody here can answer instead, from its statement (`ops_desk/shops.rs`).
+pub(super) fn unanswered(d: &Deps<'_>, paid: &str, number: &str) -> Result<(), Refusal> {
+    let since = d.now().0.saturating_sub(super::orders::HOUR_MS);
+    let open = with(d.store(), |c| {
+        c.query_opt(
+            "SELECT minor FROM bank.shop_refunds WHERE ref=$1::text::uuid AND made_ms<$2 AND gave_ms IS NULL AND refused_ms IS NULL",
+            &[&number, &since],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    let Some(row) = open else { return Ok(()) };
+    let says = format!(
+        "{} of payment {paid}: the partner hasn’t said for more than an hour whether the shop has given them back.",
+        rupiah(row.get(0))
+    );
+    alarm(d, "refund_open", &format!("{paid}/{number}"), Some(&says))
+}
+pub(super) fn answered(d: &Deps<'_>, paid: &str, number: &str) -> Result<(), Refusal> {
+    alarm(d, "refund_open", &format!("{paid}/{number}"), None)
+}
 /// Somebody was told that these dollars come, and after an hour they aren't there: the partner signs nothing, or what we send doesn't get through.
 pub(super) fn dollars_late(
     d: &Deps<'_>,

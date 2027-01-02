@@ -173,6 +173,18 @@ export function connection({ db, format, clock, samples = () => null }) {
       ...(state === 'returned' && row.came !== null ? { came: row.came } : {}),
     };
   }
+  /** Our shops' refunds, where the partner has any. */
+  let refunds = { settle: async () => {}, isOpen: () => false };
+  /** Of a payment that came back: what its shop had given back of it doesn't come a second time. So the line waits until every refund of it is known. */
+  function closes(ref) {
+    const row = order.get(ref);
+    if (row?.state !== 'back' || refunds.isOpen(ref)) return;
+    const before = format.till
+      ? all("SELECT l.minor,l.moved FROM lines l JOIN refunds r ON r.ref=l.ref WHERE r.paid=? AND l.kind='refund'", ref)
+      : [];
+    const rest = (whole, name) => String(BigInt(whole) - sum(before, name));
+    writeLine.run(ref, 'returned', rest(JSON.parse(row.terms).minor, 'minor'), rest(row.units, 'moved'), clock());
+  }
   /** What the partner said about a payment. What is paid stays paid until it says that it came back. */
   const learn = (ref, { state: word, units, theirs, receipt, backBy, came }) =>
     atomic(() => {
@@ -194,14 +206,7 @@ export function connection({ db, format, clock, samples = () => null }) {
       const kind = { paid: 'paid', back: 'paid', returning: 'taken', kept: 'kept' }[state];
       const isNew = !db.prepare("SELECT 1 FROM lines WHERE ref=? AND kind IN ('paid','taken','kept')").get(ref);
       if (kind && isNew) writeLine.run(ref, isGuests && state === 'back' ? 'taken' : kind, `-${minor}`, String(-BigInt(cost)), clock());
-      if (state === 'back') {
-        // What its shop has given back of it already doesn't come a second time.
-        const before = format.till
-          ? all("SELECT l.minor,l.moved FROM lines l JOIN refunds r ON r.ref=l.ref WHERE r.paid=? AND l.kind='refund'", ref)
-          : [];
-        const rest = (whole, name) => String(BigInt(whole) - sum(before, name));
-        writeLine.run(ref, 'returned', rest(minor, 'minor'), rest(cost, 'moved'), clock());
-      }
+      closes(ref);
       const [is, quoted] = [BigInt(cost ?? 0), BigInt(row.quoted)];
       if (is > quoted + cent + (quoted * SLACK_BP) / 10_000n)
         db.prepare('UPDATE book SET halted=coalesce(halted,?) WHERE id=1').run(`${ref} cost ${is}, and its price was ${quoted}`);
@@ -217,6 +222,7 @@ export function connection({ db, format, clock, samples = () => null }) {
       const { lateMs } = format.facts;
       const never = word.state === 'missing' && row.state === 'unknown' && lateMs !== undefined && clock() - row.at > lateMs;
       learn(ref, never ? { state: 'refused' } : word);
+      if (order.get(ref).state === 'back') await refunds.settle(ref);
     } catch (err) {
       if (!(err instanceof Unknown)) throw err;
     }
@@ -274,17 +280,19 @@ export function connection({ db, format, clock, samples = () => null }) {
     running.set(ref, paying);
     return { paying };
   }
-  /** Beside the partner's own balance: what came in, and what nobody can explain. Only while no payment is open, or its cost would look like a loss. */
+  /** Beside the partner's own balance: what came in, and what nobody can explain. Only while no payment and no refund is open, or it would look like a loss
+   * or a gain. */
   async function compare() {
     if (isGuests) {
       for (const { ref } of open.all(...OPEN)) await refresh(ref);
       return;
     }
     for (const { ref } of open.all(...OPEN)) await refresh(ref);
+    await refunds.settle();
     if (book.get().units === null) return;
     const before = changes;
     const [came, units] = [await format.added(book.get().began), await format.balance()];
-    if (before !== changes || open.all(...OPEN).length > 0) return;
+    if (before !== changes || open.all(...OPEN).length > 0 || refunds.isOpen()) return;
     const { perDollar } = isRupiah ? { perDollar: '1' } : await format.price('50000');
     atomic(() => {
       const write = (ref, kind, moved) =>
@@ -456,14 +464,14 @@ export function connection({ db, format, clock, samples = () => null }) {
     },
   };
   // Shops of our own, where the partner signs them up and takes back what they give back.
-  if (format.till)
-    Object.assign(
-      answers,
-      tillBook({
-        ...{ db, till: format.till, clock, atomic, writeLine, today, changed: () => void (changes += 1) },
-        ...{ refresh, unsaid, isGuests, places: format.places },
-      }),
-    );
+  if (format.till) {
+    const { answers: ofTills, ...rest } = tillBook({
+      ...{ db, till: format.till, clock, atomic, writeLine, today, changed: () => void (changes += 1) },
+      ...{ refresh, unsaid, learned: closes, lateMs: format.facts.lateMs, isGuests, places: format.places },
+    });
+    refunds = rest;
+    Object.assign(answers, ofTills);
+  }
   return {
     /** Null: not a question that this partner can be asked. */
     request: async (q) => (Object.hasOwn(answers, q?.op) ? answers[q.op](q) : null),

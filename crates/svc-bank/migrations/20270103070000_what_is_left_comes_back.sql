@@ -36,3 +36,9 @@ SELECT r.paid, 'new_guest', r.ref, r.back_ms, -r.cents, -r.cents, 0, 0, -r.minor
 UNION ALL
 SELECT r.paid, 'returned_guest', r.paid, s.returned_ms, r.cents, r.cents, 0, 0, r.minor, -r.ours, r.ours - r.minor
   FROM bank.shop_refunds r JOIN sold s ON s.paid = r.paid WHERE r.new_guest AND r.back_ms IS NOT NULL AND s.stage = 'returned';
+
+-- A refund that the partner has no answer about: somebody here says once, from the partner's own statement, whether it was given back.
+ALTER TABLE bank.shop_alarms
+  DROP CONSTRAINT shop_alarms_settled,
+  ADD CONSTRAINT shop_alarms_settled CHECK ((settled_by IS NULL) = (settled_why IS NULL)
+    AND (settled_by IS NULL OR (ended_ms IS NOT NULL AND kind IN ('paid_twice', 'partner_unpaid', 'refund_open'))));
