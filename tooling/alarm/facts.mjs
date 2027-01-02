@@ -138,13 +138,13 @@ const SHOPS = {
     ...MORNING,
     title: (many) => `${many} shop ${many > 1 ? 'payments were' : 'payment was'} made twice`,
     cause: () => 'The shop got our rupiah after its customer had paid another way. The customer has the dollars back, so the loss is ours.',
-    step: 'Ask the shop to refund it at its till. ops.shopAlarms names the payment.',
+    step: 'Ask the shop to refund it at its till. If it is sorted out another way, press Settled in the console: Bank operations, Paying shops, Alarms.',
   },
   partner_unpaid: {
     ...MORNING,
     title: (many) => `The partner lacks the dollars for ${many} shop ${many > 1 ? 'payments' : 'payment'}`,
     cause: () => 'It paid the shop after the dollars had gone back to the customer.',
-    step: 'Settle it with the partner. ops.shopAlarms names the payment.',
+    step: 'Sort it out with the partner, then press Settled in the console: Bank operations, Paying shops, Alarms. It names the payment.',
   },
   difference: {
     ...MORNING,

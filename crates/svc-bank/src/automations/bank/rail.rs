@@ -26,7 +26,7 @@ pub(super) fn rupiah(minor: i64) -> String {
     }
     out
 }
-/// One alarm for one thing, until it is over.
+/// One alarm for one thing, until it is over. What somebody here has settled isn't raised anew by the next look at the same thing.
 pub(super) fn alarm(
     d: &Deps<'_>,
     kind: &str,
@@ -37,7 +37,9 @@ pub(super) fn alarm(
     with(d.store(), |c| {
         match says {
             Some(says) => c.execute(
-                "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+                "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms) SELECT $1::text,$2::text,$3::text,$4::int8
+                 WHERE NOT COALESCE((SELECT a.settled_by IS NOT NULL AND a.says=$3 FROM bank.shop_alarms a
+                   WHERE a.kind=$1 AND a.ref=$2 ORDER BY a.id DESC LIMIT 1),false) ON CONFLICT DO NOTHING",
                 &[&kind, &about, &says, &now],
             ),
             None => c.execute(
@@ -72,14 +74,30 @@ const SILENCE: &str = "The partner that pays shops doesn’t answer. New payment
 const UNSURE: &str =
     "SELECT count(*) FROM bank.shop_payments s JOIN bank.bank_orders o ON o.plan=s.plan
     WHERE s.unsure_ms IS NOT NULL AND o.stage NOT IN ('arrived','cancelled','returned','stopped')";
-/// Nobody starts a payment at a till while this is true.
+/// Nobody starts a payment at a till while this is true. Switching shops off ends the alarm and not its reason: once they are on again, a payment
+/// that was open then still has to have its end.
 pub(super) fn stopped(d: &Deps<'_>) -> Result<bool, Refusal> {
     with(d.store(), |c| {
         c.query_one(
-            "SELECT EXISTS(SELECT 1 FROM bank.shop_alarms WHERE kind='silence' AND ended_ms IS NULL)",
+            &format!(
+                "SELECT COALESCE((SELECT a.ended_ms IS NULL OR a.shops_off AND ({UNSURE} AND s.unsure_ms<=a.ended_ms)>0
+                 FROM bank.shop_alarms a WHERE a.kind='silence' ORDER BY a.id DESC LIMIT 1),false)"
+            ),
             &[],
         )
         .map(|r| r.get(0))
+        .map_err(|e| pg(&e))
+    })
+}
+/// Shops are switched off, so nobody waits for their partner. What is about it alone (`ref` empty) is over, and comes back with the first look if
+/// it still holds when they are switched on. What is about a payment stays.
+pub(crate) fn switched_off(d: &Deps<'_>) -> Result<(), Refusal> {
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.shop_alarms SET ended_ms=GREATEST($1,at_ms),shops_off=true WHERE ref='' AND ended_ms IS NULL",
+            &[&d.now().0],
+        )
+        .map(|_| ())
         .map_err(|e| pg(&e))
     })
 }
@@ -234,6 +252,8 @@ impl Bank {
         })?;
         if open == 0 {
             alarm(d, "silence", "", None)?;
+        } else if stopped(d)? {
+            alarm(d, "silence", "", Some(SILENCE))?;
         }
         Ok(())
     }
