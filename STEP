@@ -1,6 +1,9 @@
 const r=[];
-await page.locator('button:visible',{hasText:/^Revisar ·/}).first().click({timeout:8000}); await page.waitForTimeout(5000);
-await t.snap('44-es-desk-review');
-r.push((await page.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\n+/g,' | ').slice(0,1800));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+await page.locator('button:visible',{hasText:/^ETH/}).first().click({timeout:8000}); await page.waitForTimeout(2000);
+const label = page.getByText('Repartir en el tiempo').locator('visible=true').first();
+const cb = page.getByLabel('Repartir en el tiempo').locator('visible=true').first();
+if (await cb.count() && !(await cb.isChecked())) await cb.check(); 
+await page.locator('input:visible').first().fill('900'); await page.waitForTimeout(3000);
+await t.snap('45-es-desk-refused');
+r.push((await page.locator('body').innerText()).split('\n').filter(x=>/repartid|necesita|orden|esperando|total|Cancel|already|waiting|protected|spread/i.test(x)).join(' | ').slice(0,900));
 return r.join('\n');
