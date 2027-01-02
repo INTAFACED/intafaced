@@ -76,8 +76,10 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
     );
   };
   let paused = false;
-  // A review that was asked for comes, even if it has to ask others first. One that nobody asked for doesn't.
-  let asked = false;
+  // What was written or asked for just before. Its review comes, even if it has to ask others first, and where it doesn't, the page missed it: a person
+  // does it once more. A review that nobody asked for isn't waited for as long.
+  let asked: ActionTemplate | null = null;
+  let twice = false;
   // What is written into a page that is still opening is gone a moment later. So it has to stand there, with its buttons, for two moments.
   let stands = 0;
   // A sheet that still slides in carries its buttons along, so one is pressed where it was seen twice.
@@ -108,12 +110,21 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
       }
       if (next && moves(next) && now - since < 5000) return ['Wait'];
       if (next) {
-        [at, since, paused, place, asked] = [at + 1, 0, false, '', decides(next)];
+        const one = list[at]!;
+        [at, since, paused, place, twice] = [at + 1, 0, false, '', false];
+        asked = decides(one) || /^write /.test((one as { Custom?: { name: string } }).Custom?.name ?? '') ? one : null;
         if (next === 'Reload' || next === 'Back' || next === 'Forward') [stands, began] = [0, now];
         return [next];
       }
-      if (now - since < (decides(list[at]!) ? (asked ? 6000 : 1500) : 1000)) return ['Wait'];
-      [since, paused, asked] = [now, false, false];
+      const waited = now - since;
+      const wanted = decides(list[at]!);
+      const once = wanted && asked && !twice && waited > 3000 ? possible(asked) : null;
+      if (once) {
+        twice = true;
+        return [once];
+      }
+      if (waited < (wanted ? (asked ? 7000 : 1500) : 1000)) return ['Wait'];
+      [since, paused, asked, twice] = [now, false, null, false];
     }
     const undecided = soon.includes(rule) || (as !== null && behind.includes(as)) || (rule === 'waitingEnds' && waits > 0);
     return [now - since < (undecided ? 40_000 : quiet) ? settle() : over()];
