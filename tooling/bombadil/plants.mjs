@@ -143,6 +143,14 @@ export const PLANTS = {
     ),
     money: true,
   },
+  'more to spend than lies there': {
+    ...page(
+      'spendIsThere',
+      `setInterval(() => { const real = [...document.querySelectorAll('.ph-spend strong')].find((e) => !e.closest('#planted') && e.checkVisibility()); let e = document.getElementById('planted'); if (!real) return e?.remove(); if (!e) { e = document.createElement('div'); e.id = 'planted'; e.className = 'm-spend'; e.style = 'position:fixed;bottom:0;left:0;z-index:99;pointer-events:none'; e.append(document.createElement('strong')); e.firstChild.textContent = '$98,765.00'; document.body.prepend(e); } }, 50)`,
+    ),
+    money: true,
+    phone: true,
+  },
   'dollars on their way that stand in both places': { ...page('onItsWayOnce', ONWAY(1)), money: true, phone: true, blocks: 30 },
   'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, phone: true, blocks: 30 },
   'the name of the one who left': LEFT('name', WORDS),
