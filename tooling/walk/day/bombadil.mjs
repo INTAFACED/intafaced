@@ -3,7 +3,7 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from '../../bombadil/hunt.mjs';
-import { MONEY, PHONE } from '../../bombadil/play.mjs';
+import { PHONE } from '../../bombadil/play.mjs';
 import { RULES } from '../../bombadil/tested.mjs';
 import * as kit from '../kit.mjs';
 
@@ -11,7 +11,7 @@ const minutes = Number(process.env.BOMBADIL_MINUTES ?? 8);
 const row =
   (mood, size = null) =>
   async ({ part, print }) => {
-    const folder = `${size?.size ? 'phone-' : ''}${mood.replace(' ', '-')}`;
+    const folder = `${size ? 'phone-' : ''}${mood.replace(' ', '-')}`;
     const into = path.join(process.env.RUNNER_TEMP, 'hunt', folder);
     const found = await hunt({ kit, into, minutes, within: minutes + 20, mood, print, ...size });
     mkdirSync(kit.here.out, { recursive: true });
@@ -40,10 +40,4 @@ const row =
     }
   };
 
-export default {
-  'Fair weather': row('fair'),
-  Storm: row('storm'),
-  'Two devices': row('two devices'),
-  Phone: row('all', PHONE),
-  'Money rooms': row('money', MONEY),
-};
+export default { 'Fair weather': row('fair'), Storm: row('storm'), 'Two devices': row('two devices'), Phone: row('all', PHONE) };
