@@ -52,6 +52,8 @@ mod partner_account_closure;
 mod partner_account_recovery;
 #[path = "partner_book_lasts_db.rs"]
 mod partner_book_lasts_db;
+#[path = "partner_connection_db.rs"]
+mod partner_connection_db;
 #[path = "partner_db.rs"]
 mod partner_db;
 #[path = "partner_probe.rs"]
@@ -64,6 +66,8 @@ mod ramps_book_db;
 mod ramps_offramp_db;
 #[path = "ramps_onramp_db.rs"]
 mod ramps_onramp_db;
+#[path = "shop_alarms_db.rs"]
+mod shop_alarms_db;
 #[path = "shop_days_db.rs"]
 mod shop_days_db;
 #[path = "shop_number_db.rs"]
@@ -72,6 +76,8 @@ mod shop_number_db;
 mod shop_payments_db;
 #[path = "shop_price_db.rs"]
 mod shop_price_db;
+#[path = "shop_rate_db.rs"]
+mod shop_rate_db;
 #[path = "shop_refunds_db.rs"]
 mod shop_refunds_db;
 #[path = "shop_sure_ends_db.rs"]

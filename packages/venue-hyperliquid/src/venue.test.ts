@@ -5858,6 +5858,23 @@ describe('an entry signed together with its take profit and stop loss: the venue
     for (const [answer, expected] of cases) expect(words((await sent(answer)).outcome), JSON.stringify(answer)).toEqual(expected);
   });
 
+  // Catches: an entry that the exchange's own answer says has filled, handed on as not known because its list shows it seconds later (2 January 2027).
+  it('an entry that filled is known from the answer itself, and its stop only once the exchange shows it', async () => {
+    const fake = fakeVenue();
+    fake.info.orderStatus = () => ({ status: 'unknownOid' });
+    fake.exchange.push(statuses(filled, 'waitingForTrigger'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, agentSigner, group(entry(), stop));
+    const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+    expect(outcome).toMatchObject({
+      accepted: true,
+      legs: [
+        { accepted: true, order: { venueClientOrderId: cloid(entry()), status: 'filled', filled: a('0.02'), averagePrice: a('64010') } },
+        { accepted: true, order: null },
+      ],
+    });
+  });
+
   // Catches: an exit behind a resting entry read as a live stop, so the desk says "protected" for a position nothing closes; the
   // venue reports both as open, and only the entry's own answer tells them apart.
   it('an exit behind an entry that rests waits for it; behind an entry that filled it stands now', async () => {

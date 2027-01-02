@@ -90,10 +90,12 @@ export interface Pen {
   /** The one that is picked. */ one: Drawing | null;
   /** The one whose words are being written. */ writing: Drawing | null;
   write(d: Drawing | null): void;
-  /** Something is drawn here. */ some: boolean;
+  /** All that is drawn on this market. */ all: readonly Drawing[];
 }
 export const Study = later<StudyProps>(() => import('./study.tsx').then((m) => m.Study));
-export const DrawRow = later<{ pen: Pen; done(): void }>(() => import('./study.tsx').then((m) => m.DrawRow));
+export const DrawRow = later<{ pen: Pen; done(): void; /** An alert on the average price since this candle. */ tell(since: number): void }>(
+  () => import('./study.tsx').then((m) => m.DrawRow),
+);
 export const StudyMenu = later<MenuProps>(() => import('./study.tsx').then((m) => m.StudyMenu));
 /** At the press that opens a coin: its chart and its candles, when that is what they left it on. False: a range is. */
 export function askStudy(plug: Plug, market: MarketId | null | undefined): boolean {

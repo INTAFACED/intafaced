@@ -312,3 +312,32 @@ it('leads a reversal with the loss at the price that is shown, and names the wor
   // Also where it stays a sentence.
   expect(made.words).toContain('The new position may fail to open after the close.');
 });
+
+// Catches: an estimate averaged over several levels of the book told with all its eighteen digits (#23105).
+it('shows both estimates of a reversal on the price step, also where the order takes several levels of the book', async () => {
+  const tab = exchange().tab({
+    depth: () => ({
+      bids: [
+        { price: '49999', size: '0.1' },
+        { price: '49990', size: '0.13' },
+        { price: '49981', size: '5' },
+      ],
+      asks: [{ price: '50001', size: '5' }],
+    }),
+  });
+  await press(tab, {
+    do: 'open',
+    market: BTC,
+    side: 'long',
+    size: { in: 'base', amount: '0.37' },
+    kind: 'market',
+    stop: '48000',
+    target: '53000',
+  });
+  const made = await running(tab.review({ do: 'flip', market: BTC }));
+  if ('refused' in made) throw new Error(made.words);
+  // The sums keep the exact average: (0.1 × 49,999 + 0.13 × 49,990 + 0.14 × 49,981) ÷ 0.37.
+  expect(made.preview.price).toMatch(/^49989\.027027/);
+  const rows = new Map(orderSummary(made)!.rows);
+  expect([rows.get('Est. exit'), rows.get('Est. entry')]).toEqual(['49,999', '49,989']);
+});

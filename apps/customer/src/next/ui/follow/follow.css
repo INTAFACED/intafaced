@@ -1048,9 +1048,12 @@
   & .item > .down {
     color: var(--down);
   }
-  /* Both halves of the line, one under the other. */
+  /* Both halves of the line, one under the other. A long one takes another line, because neither may be cut off. */
   & .fo-both {
     flex: 1;
+    min-width: 0;
+    padding-block: 4px;
+    white-space: normal;
     display: grid;
     line-height: 16px;
     text-align: end;

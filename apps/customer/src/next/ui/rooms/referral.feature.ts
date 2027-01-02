@@ -7,7 +7,7 @@ export default {
   never: [
     'Named only on their own yes, never by a trading key.',
     'The question says that we earn from it, and that it can’t be changed.',
-    'Not asked before there is money to trade with, when somebody is named already, or after a no.',
+    'Not asked before ten closed trades, without money, when somebody is named, or after a no.',
   ],
   note: 'The code belongs to an address that is no builder of ours: else our two incomes can’t be told apart.',
   reads: ['account', 'permission'],

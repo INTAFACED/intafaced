@@ -2,7 +2,7 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'Orders from the own wallet',
-  called: ['dca', 'buy every week', 'onchain order', 'cow', 'limit order from the wallet', 'swap from wallet'],
+  called: ['dca', 'buy every week', 'onchain order', 'cow', 'limit order from the wallet', 'swap from wallet', 'lost wallet answer'],
   for: 'Trades coins straight from the person’s wallet: now, at a price, every week or as a stop.',
   never: [
     'The money stays in the wallet until it trades.',

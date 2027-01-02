@@ -319,6 +319,11 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         "BANK_SPACE_UNLOCK_WAIT_HOURS",
         "BANK_INCOME_SORTER_MIN_CREDIT",
         "BANK_SHARED_POT_INVITE_MINUTES",
+        // A second source for the rupiah. Left out: no shop is paid.
+        "BANK_SHOP_RATE_SOURCE",
+        "BANK_SHOP_RATE_OLD_SECONDS",
+        "BANK_SHOP_RATE_APART_BP",
+        "BANK_SHOP_RATE_JUMP_BP",
     ] {
         o.opt_string(k);
     }

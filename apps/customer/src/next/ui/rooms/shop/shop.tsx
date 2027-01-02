@@ -653,7 +653,17 @@ function Sale({
           {link ? (
             <HeldOut url={link(code)} />
           ) : (
-            <Code url={code} words={say('Your customer opens Pay and presses Scan. It can be paid once.')} copy={say('Copy code')} />
+            <>
+              {/* Above the code, because the customer looks at it before they try another app. */}
+              <p className="till-who">{say('Pay with the INTAFACED app')}</p>
+              <Code
+                url={code}
+                words={say(
+                  'Your customer opens Pay in the INTAFACED app and presses Scan. Other bank and wallet apps can’t pay this code. It can be paid once.',
+                )}
+                copy={say('Copy code')}
+              />
+            </>
           )}
           <TestMoney />
           {bad ? <p role="alert">{heard(bad)}</p> : null}
@@ -682,7 +692,7 @@ function stateOf(sale: ShopSale, { say, show, usd }: ShopMoney): string {
     return cash ? say('{amount} given back in cash', { amount: show(refunded) }) : say('{amount} given back', { amount: show(refunded) });
   if (cash) return say('cash');
   // `busy` is also a card whose owner is still being asked, or said no.
-  if (!arrivedMs && onWay) return onWay === 'received' ? say('just paid') : say('not confirmed yet');
+  if (!arrivedMs && onWay) return onWay === 'received' ? say('received') : say('not confirmed yet');
   return arrivedMs ? say('received') : closed ? say(usd ? 'closed, not paid' : 'cancelled') : say('not paid yet');
 }
 const isToday = (one: ShopSale): boolean => dayIn(Number(one.arrivedMs ?? one.madeMs)) === dayIn(Date.now());

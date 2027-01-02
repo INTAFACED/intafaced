@@ -486,8 +486,8 @@ function testing(testProgress: NonNullable<AssistantJob['testProgress']>, going:
     laptop = device(Page, partial<Plug>({ candles: () => prices })),
     start = (): HTMLButtonElement | undefined =>
       [...laptop.host.querySelectorAll('button')].find((one) => one.textContent?.startsWith('Test the first')),
-    /** The Lab's list as it is read now, with its idea in it. */
-    made = () =>
+    /** The Lab's list as it is read now, with its idea in it. `days`: how many it covers, up to the last whole day it had. */
+    made = (days = 90, until = NOW) =>
       act(async () =>
         ideas.now([
           partial<LabIdea>({
@@ -495,9 +495,9 @@ function testing(testProgress: NonNullable<AssistantJob['testProgress']>, going:
             name: 'Its words',
             coin: 'BTC',
             step: '1h',
-            from,
-            until: NOW - 9,
-            kept: partial<LabIdea['kept']>({ until: NOW }),
+            from: until - days * 86_400_000,
+            until: until - 9,
+            kept: partial<LabIdea['kept']>({ until }),
           }),
         ]),
       ),
@@ -521,6 +521,25 @@ it('finds a test again that was begun before the page was loaded, and starts it 
   expect(laptop.says()).toContain('The result appears here.');
   expect(start()).toBeUndefined();
   expect(decide).toHaveBeenCalledExactlyOnceWith({ action: 'progress', id: begun.id, stage: 'awaiting_share' });
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+// Catches: "the Lab has no result" over a finished test that was begun just after midnight UTC: the Lab left out the day that had only just ended (#23045).
+it('finds a test again that the Lab stored a day short, and takes none of another length for it', async () => {
+  const day = 86_400_000;
+  for (const other of [88, 91, 60]) {
+    const { laptop, start, made } = testing('awaiting_share', false);
+    await laptop.draw();
+    await made(other, NOW - day);
+    await later(65_000);
+    expect(laptop.says()).toContain('the Lab has no result');
+    expect(start()?.disabled).toBe(false);
+  }
+  const { confirm, laptop, start, made } = testing('awaiting_share', false);
+  await laptop.draw();
+  await made(89, NOW - day);
+  expect(laptop.says()).toContain('The result appears here.');
+  expect(start()).toBeUndefined();
   expect(confirm).not.toHaveBeenCalled();
 });
 
