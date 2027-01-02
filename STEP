@@ -30,13 +30,17 @@ const shape = (p) => p.evaluate(() => [...new Set(document.body.innerText.split(
 const eye = (p, name, ms = 150) => { let was = null, on = true; const go = (async () => { while (on) { const now = await shape(p); if (now && was) { const a = now.filter((x) => !was.includes(x)).slice(0, 5), b = was.filter((x) => !now.includes(x)).slice(0, 4); if (a.length || b.length) say(name, a.length ? `+ ${a.join(' | ').slice(0, 240)}` : '', b.length ? `- ${b.join(' | ').slice(0, 160)}` : ''); } was = now ?? was; await new Promise((r) => setTimeout(r, ms)); } })(); return () => { on = false; return go; }; };
 const wires = (p, n) => { const posts = []; p.on('request', (r) => { if (r.method() === 'POST' && /\/api\/v1\/|submit|order|pay/.test(r.url())) { posts.push(new URL(r.url()).pathname); say(n, 'sends', new URL(r.url()).pathname); } }); p.on('response', (r) => { if (r.request().method() === 'POST' && /\/api\/v1\/|submit|order|pay/.test(r.url())) say(n, 'answer', r.status(), new URL(r.url()).pathname); else if (r.status() >= 500) say(n, r.status(), new URL(r.url()).pathname); }); p.on('framenavigated', (f) => f === p.mainFrame() && say(n, 'PAGE LOADED', new URL(f.url()).pathname)); return posts; };
 await frontLike(page.context()); wires(page, 'page');
-say('start', kit.bookLine(await kit.venueBook(user)));
-await page.keyboard.press('Escape');
-const line = page.getByRole('button', { name: /^Stop 58,000\. Arrows move it/ }).or(page.getByRole('slider', { name: /^Stop 58,000/ })).first();
-const b = await line.boundingBox(); say('line at', JSON.stringify(b));
-const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+say('start', kit.bookLine(await kit.venueBook(user))); await page.keyboard.press('Escape');
+const grab = { x: 590, y: 546 };
 const stop = eye(page, 'screen', 200);
-await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 6, { steps: 4 }); say('dragging');
-await move(['trade', 'venue'], { onShut: async () => { await page.mouse.move(x, y + 14, { steps: 4 }); await page.mouse.up(); say('let go with the door shut'); await page.waitForTimeout(700); await t.snap('s3-shut'); await page.keyboard.press('Enter'); say('pressed Enter'); } });
-await page.waitForTimeout(5000); await stop(); await t.snap('s3-after');
+await page.mouse.move(grab.x, grab.y); await page.waitForTimeout(300); await page.mouse.down(); await page.mouse.move(grab.x, grab.y - 10, { steps: 5 }); say('dragging');
+await move(['trade', 'venue'], { onShut: async () => { await page.mouse.move(grab.x, grab.y - 30, { steps: 5 }); await page.mouse.up(); say('let go with the door shut'); await page.waitForTimeout(600); await t.snap('s3-shut'); await page.keyboard.press('Enter'); say('pressed Enter'); } });
+await page.waitForTimeout(5000); await t.snap('s3-after');
 say('exchange', kit.bookLine(await kit.venueBook(user)), 'held', JSON.stringify(held).slice(0, 250));
+// A door that stays shut for 12 s, longer than a call may wait: a confirmed order is turned away. What is said, and does it go out later?
+await page.keyboard.press('Escape'); held.turned.length = 0;
+const posts = wires(page, 'long');
+say('review', String(JSON.stringify(await t.long('ETH', 500, { stop: 2900, send: false }))).slice(0, 90));
+fs.writeFileSync(PAUSE, ''); say('LONG DOOR shut'); await page.keyboard.press('Enter'); await page.waitForTimeout(12000); await t.snap('s3-long'); fs.rmSync(PAUSE, { force: true }); say('LONG DOOR open');
+await page.waitForTimeout(8000); await stop(); await t.snap('s3-long-after');
+say('exchange', kit.bookLine(await kit.venueBook(user)), 'turned', JSON.stringify(held.turned).slice(0, 300));
