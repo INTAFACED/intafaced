@@ -32,7 +32,7 @@ jobs:
           node-version-file: .node-version
       - name: Keep the pair of today
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
