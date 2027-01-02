@@ -1,7 +1,4 @@
-await page.goto('https://app.local-test.invalid/pay'); await page.waitForTimeout(5000)
-let btns = (await page.getByRole('button').allInnerTexts()).filter(Boolean)
-const first = {url: page.url(), body: (await page.locator('body').innerText()).slice(0,900), btns}
-const s = page.getByRole('button', { name: /shop|QRIS|Scan/i }).first()
-if (await s.count()) { await s.click(); await page.waitForTimeout(5000) }
+await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(4000)
+await t.ask('pay a shop'); await page.waitForTimeout(2500); await page.keyboard.press('Enter'); await page.waitForTimeout(5000)
 await t.snap('20-shop-scan')
-return JSON.stringify({first, url: page.url(), body: (await page.locator('body').innerText()).slice(0,1500), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean)}, null, 1)
+return JSON.stringify({url: page.url(), body: (await page.locator('body').innerText()).slice(0,900), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean), inputs: await page.locator('input:visible').evaluateAll(es=>es.map(e=>e.placeholder))}, null, 1)
