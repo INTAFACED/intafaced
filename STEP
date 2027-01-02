@@ -1,0 +1,81 @@
+const ph = await open('phone');
+const p = ph.page;
+await ph.ctx.addInitScript(() => {
+  const set = () => document.documentElement && ((document.documentElement.dataset.feedback = ''), true);
+  if (!set()) new MutationObserver((_, o) => set() && o.disconnect()).observe(document, { childList: true });
+});
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const look = async (name) => {
+  for (const width of [390, 360]) {
+    await p.setViewportSize({ width, height: 844 });
+    await pause(900);
+    print(name, width, JSON.stringify(await p.evaluate(() => {
+      const sheet = [...document.querySelectorAll('.sh.on')].at(-1);
+      if (!sheet) return 'no sheet';
+      const f = sheet.querySelector('.feedback');
+      if (!f) return 'no Feedback';
+      const r = f.getBoundingClientRect(), on = [];
+      for (const e of sheet.querySelectorAll('.sh-in *, .sh-slim.on *, .sh-x')) {
+        if (!e.matches('button,input,a') && ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+        let b = e.getBoundingClientRect();
+        if (!e.matches('button,input,a')) { const w = document.createRange(); w.selectNodeContents(e); b = w.getBoundingClientRect(); }
+        if (b.width && b.left < r.right && r.left < b.right && b.top < r.bottom + 8 && r.top - 8 < b.bottom) on.push(e.textContent.trim().slice(0, 30) || e.className);
+      }
+      return { page: sheet.dataset.page, word: f.textContent, left: Math.round(r.left), covers: on };
+    })));
+    await ph.snap(`${name}-${width}`);
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
+};
+const tried = async (name, act) => { try { await act(); } catch (e) { print('FAILED', name, String(e).slice(0, 400)); await ph.snap(`failed-${name}`).catch(() => {}); } };
+const scrolled = () => p.evaluate(() => { const b = [...document.querySelectorAll('.sh.on .sh-body')].at(-1); b.scrollTop = 60; });
+await p.goto('/home'); await ph.settle();
+await tried('arrival', async () => {
+  print(await ph.out(500));
+  await pause(3000);
+  await look('arrival-en');
+  for (const end = Date.now() + 90000; Date.now() < end && !/Arrived in your wallet/.test(await p.locator('body').innerText()); await pause(1000));
+  await look('arrived-en');
+});
+const title = () => p.evaluate(() => { document.querySelectorAll('.sh.on .sh-body').forEach((b) => (b.scrollTop = 0)); });
+await tried('order', async () => {
+  print((await ph.long('BTC', 1000, { send: false, stop: false })).slice(0, 300));
+  await look('review-en');
+  await p.getByRole('dialog').last().getByRole('button', { name: 'Close this page' }).tap();
+  await pause(1200); await title();
+  await look('order-en');
+});
+await tried('coin', async () => {
+  await p.goto('/coin/BTC'); await ph.settle(); await pause(1500);
+  await look('coin-en'); await scrolled(); await look('coin-slim-en');
+});
+await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await tried('coin-es', async () => {
+  await p.goto('/coin/BTC'); await ph.settle(); await pause(2000);
+  await look('coin-es'); await scrolled(); await look('coin-slim-es'); await title();
+  const go = p.locator('.sh.on button').filter({ hasText: /^(Long|Largo|Comprar)/ }).last();
+  await go.tap(); await pause(2000); await look('order-es');
+  const dialog = p.getByRole('dialog').last();
+  await dialog.locator('input').first().fill('1000'); await pause(1500);
+  print(await dialog.getByRole('button').allInnerTexts());
+  const r = dialog.getByRole('button', { name: /^(Revisar|Review)/ }).last();
+  await r.tap(); await pause(2500); await look('review-es');
+});
+await tried('move-es', async () => {
+  await p.goto('/money/activity'); await ph.settle(); await pause(2500); await ph.snap('activity-es');
+  await p.getByRole('button').filter({ hasText: /500/ }).filter({ visible: true }).first().tap(); await pause(2000);
+  await look('arrived-es');
+});
+await tried('pay-es', async () => {
+  await p.goto('/money'); await ph.settle(); await pause(2000); await ph.snap('money-es');
+  await p.getByRole('button', { name: /^(Enviar|Pagar|Retirar)/ }).filter({ visible: true }).first().tap(); await pause(2000);
+  await look('money-sheet-es');
+});
+await tried('side', async () => {
+  await p.goto('/coin/BTC'); await ph.settle(); await pause(1500);
+  print(await p.locator('.sh.on button').evaluateAll((all) => all.map((b) => b.ariaLabel || b.textContent)));
+  for (const [width, height] of [[844, 390], [667, 375]]) {
+    await p.setViewportSize({ width, height }); await pause(2500); await ph.snap(`side-${width}`);
+    print('side', width, await p.evaluate(() => JSON.stringify([...document.querySelectorAll('.sh.on .spans button, .sh.on .feedback, .sh.on .sh-x')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent || b.ariaLabel, Math.round(r.left), Math.round(r.right), Math.round(r.top)]; }))));
+  }
+});
