@@ -1,7 +1,5 @@
-globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `me-${x}.webp` });
-me.who = kit.freshTester();
-await me.page.addInitScript(() => { const on = () => document.documentElement.style.setProperty('font-size', '130%'); document.documentElement ? on() : 0; addEventListener('DOMContentLoaded', on); });
-await me.page.goto('/');
-await me.page.waitForTimeout(1500);
-await me.snap('01');
-return me.who.email + ' ' + JSON.stringify(me.page.viewportSize()) + ' ' + await me.page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Buy Bitcoin' }).first().click({ timeout: 8000 });
+await me.page.waitForTimeout(700);
+await me.snap('02');
+return Date.now() - s;
