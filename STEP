@@ -1,1 +1,2 @@
-console.log('url', new URL(page.url()).pathname);
+const btns = await page.getByRole('button').evaluateAll(a => a.filter(b=>b.checkVisibility()).map(b => (b.getAttribute('aria-label')||b.textContent||'').trim().slice(0,40)));
+return new URL(page.url()).pathname + ' :: ' + btns.join(' | ');
