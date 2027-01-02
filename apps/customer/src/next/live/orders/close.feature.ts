@@ -30,6 +30,7 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/parts/RowExit.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#CloseForm' },
   code: [
     'apps/customer/src/next/base/way-out.ts',
+    'apps/customer/src/next/base/go-on.ts',
     'apps/customer/src/next/live/way-out.ts',
     'apps/customer/src/next/live/orders/plans.ts',
     'apps/customer/src/next/live/orders/rules.ts#judgeClose',
@@ -43,6 +44,7 @@ export default {
   marks: ['judgeClose'],
   proof: [
     'apps/customer/src/next/way-out.test.ts',
+    'apps/customer/src/next/base/go-on.test.ts',
     'apps/customer/src/next/live/orders/orders.test.ts',
     'apps/customer/src/next/live/orders/allow.test.ts',
     'packages/contracts/src/signed-close.test.ts',

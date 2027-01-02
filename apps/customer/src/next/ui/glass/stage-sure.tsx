@@ -690,12 +690,25 @@ function AfterStep({ draft }: { draft: Draft }): JSX.Element {
     </Press>
   );
 }
+const NotOut = ({ children }: { children: ReactNode }): JSX.Element => (
+  <div className="slip bad">
+    <i className="mark">
+      <Sign of="warn" />
+    </i>
+    <h2>It didn’t go out</h2>
+    <small>Nothing changed</small>
+    <hr />
+    {children}
+  </div>
+);
 /** A file of the app didn't come, so the order stayed here. */
 function LoadsAgain({ draft }: { draft: Draft }): JSX.Element {
   const { words, label, press } = useGoingOn(usePlug(), draft);
   return (
     <>
-      <Say warn>{words}</Say>
+      <NotOut>
+        <Say warn>{words}</Say>
+      </NotOut>
       <Press press={press}>{label}</Press>
     </>
   );
@@ -788,16 +801,12 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
       <div className="form receipt">
         {out.result === 'unanswered' ? (
           <Lost market={market} words={out.words} since={since ?? Infinity} presses={out.presses ?? []} atOnce={out.atOnce} />
+        ) : isNotLoaded(out.code) ? (
+          <LoadsAgain draft={draft} />
         ) : (
-          <div className="slip bad">
-            <i className="mark">
-              <Sign of="warn" />
-            </i>
-            <h2>It didn’t go out</h2>
-            <small>Nothing changed</small>
-            <hr />
-            {out.result === 'refused' && isNotLoaded(out.code) ? <LoadsAgain draft={draft} /> : <Say warn>{plain(out.words)}</Say>}
-          </div>
+          <NotOut>
+            <Say warn>{plain(out.words)}</Say>
+          </NotOut>
         )}
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="View trade history" /> : null}
         {out.result === 'refused' && !isNotLoaded(out.code) ? <AfterStep draft={draft} /> : null}
