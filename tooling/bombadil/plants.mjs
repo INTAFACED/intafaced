@@ -29,6 +29,22 @@ const LEFT = (what, how) => ({
 const WORDS = `(words) => { let e = document.getElementById('planted'); if (!words) return e?.remove(); if (!e) { e = document.createElement('p'); e.id = 'planted'; e.style = 'position:fixed;bottom:0;z-index:99'; document.body.append(e); } e.textContent = words; }`;
 /** At the door, before anybody else came in, the sheet for the code names the one who left. Somebody new typed nothing of theirs. */
 const SENT = `setInterval(() => { const t = window.__truth; if (!t) return; const own = t.own?.find((x) => x.what === 'name'); if (t.who !== null && own) sessionStorage.setItem('planted', own.find.replace(/\\\\/g, '')); const left = t.who === null && t.changes > 0 && sessionStorage.getItem('planted'); (${WORDS})(left ? 'We sent a code to ' + left + '.' : null); }, 100)`;
+/** What the whole account is worth, where the exchange says it: half as much again. What they may use stays as it is. */
+const WORTH = (o) =>
+  'equity' in o && 'free' in o
+    ? { ...o, equity: up(o.equity, 1.5), ...(o.whole?.known && { whole: { ...o.whole, value: up(o.whole.value, 1.5) } }) }
+    : o;
+/** The button for an order at a limit gets another name, as after a change of words that nobody told Bombadil. */
+const RENAMED = `setInterval(() => { for (const e of document.querySelectorAll('form[aria-label^="Order for"] .method button, .sh.on .f-tabs button')) if (/^limit$/i.test(e.textContent.trim())) { const t = document.createTreeWalker(e, 4); if (t.nextNode()) t.currentNode.data = 'At a price'; } }, 50)`;
+/** In the words the app has for it. */
+const WENT_WRONG = `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'Something went wrong. Nothing was sent. Try again.', style: 'position:fixed;top:0;z-index:99' })), 6000)`;
+const EMPTY = `document.head.append(Object.assign(document.createElement('style'), { textContent: 'body > * { display: none !important }' }))`;
+/** Their sign-in really ends, once in a game, and the page hears it when it opens again. */
+const SIGNED_OUT = `setTimeout(async () => { if (sessionStorage.getItem('planted')) return; sessionStorage.setItem('planted', '1'); await fetch('/__world/weather', { method: 'POST', body: JSON.stringify({ kind: 'sign-in ends' }) }); location.reload(); }, 6000)`;
+const REJECTED = `setTimeout(() => void Promise.reject(new Error('planted')), 6000)`;
+/** Exits that stand at the exchange and belong to no trade of that side: `side` is the one they would close. So far away that no price gets there. */
+const BARE_EXIT = { rule: 'noExitWithoutTrade', strays: [{ coin: 'LTC', side: 'buy', stop: ['4', 0.5] }] };
+const WRONG_WAY = { rule: 'exitsPointOut', strays: [{ coin: 'BTC', side: 'sell', stop: ['0.02', 2] }] };
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
@@ -113,7 +129,8 @@ export const PLANTS = {
     ),
     phone: true,
   },
-  'a stop that is gone after the fill, on the phone': { rule: 'sentWithStopHasStop', after: 'strip', phone: true },
+  // The order has to stand for ten seconds, and nothing else may be done in its market meanwhile. Among ten trades most presses are about another one.
+  'a stop that is gone after the fill, on the phone': { rule: 'sentWithStopHasStop', after: 'strip', start: 'ten trades', phone: true },
   'dollars that leave twice, on the phone': { rule: 'leavesOnce', after: 'movesAgain', money: true, phone: true },
   'a transfer nobody said yes to, on the phone': { rule: 'movesOnlyAfterYes', after: 'movesAnother', money: true, phone: true },
   'dollars in the wallet that are not there, on the phone': {
@@ -197,7 +214,7 @@ export const PLANTS = {
     ),
     start: 'one-click on',
   },
-  'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },
+  'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip', start: 'ten trades' },
   'a review with another amount': page(
     'reviewedIsSent',
     `setInterval(() => { for (const n of (() => { const w = document.querySelector('dialog.review[open]'); if (!w) return []; const all = []; const t = document.createTreeWalker(w, 4); while (t.nextNode()) all.push(t.currentNode); return all; })()) if (/\\d/.test(n.data) && !n.__told) { n.data = n.data.replace(/\\d(?=\\D*$)/, (d) => (Number(d) + 1) % 10); n.__told = 1; } }, 5)`,
@@ -215,4 +232,25 @@ export const PLANTS = {
     `setTimeout(() => document.body.append(Object.assign(document.createElement('div'), { style: 'width:3000px;height:5px' })), 6000)`,
   ),
   'an error nobody caught': page('noUncaughtExceptions', `setTimeout(() => { throw new Error('planted') }, 6000)`),
+  'an answer that failed and nobody handled': page('noUnhandledPromiseRejections', REJECTED),
+  'an answer that failed and nobody handled, on the phone': { ...page('noUnhandledPromiseRejections', REJECTED), phone: true },
+  // In the list "a trade that is not listed" the number goes too, and then either rule may be the first. This one is the number's alone.
+  'another number of open trades': page(
+    'talliesAreReal',
+    `setInterval(() => { for (const tab of document.querySelectorAll('[role=tab]')) { if (!/^Positions/.test(tab.textContent.trim())) continue; const t = document.createTreeWalker(tab.querySelector('small') ?? document.createElement('p'), 4); while (t.nextNode()) { const n = t.currentNode; if (n.data !== n.__told && /^\\d+$/.test(n.data.trim())) n.__told = n.data = String(Number(n.data) + 1); } } }, 50)`,
+  ),
+  'an account worth more than it is': answer('worthIsReal', WORTH),
+  'an account worth more than it is, on the phone': { ...answer('worthIsReal', WORTH), phone: true, begins: { mood: 'money' } },
+  'an exit that waits without a trade': BARE_EXIT,
+  'an exit that waits without a trade, on the phone': { ...BARE_EXIT, phone: true },
+  'an exit that would make its trade larger': WRONG_WAY,
+  'an exit that would make its trade larger, on the phone': { ...WRONG_WAY, phone: true },
+  'a button with another name': page('ourStepsWork', RENAMED),
+  'a button with another name, on the phone': { ...page('ourStepsWork', RENAMED), phone: true },
+  'something that went wrong': page('nothingCrashes', WENT_WRONG),
+  'something that went wrong, on the phone': { ...page('nothingCrashes', WENT_WRONG), phone: true },
+  'a page that stays empty': page('neverEmpty', EMPTY),
+  'a page that stays empty, on the phone': { ...page('neverEmpty', EMPTY), phone: true },
+  'a sign-in that ends by itself': page('staysSignedIn', SIGNED_OUT),
+  'a sign-in that ends by itself, on the phone': { ...page('staysSignedIn', SIGNED_OUT), phone: true },
 };
