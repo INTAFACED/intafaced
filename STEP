@@ -1,4 +1,4 @@
-await page.goto(new URL('/home',page.url()).href); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Pay',exact:true}).click(); await page.waitForTimeout(6000);
-await t.snap('l33-pay');
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Pay somebody/}).or(page.getByRole('link',{name:/^Pay somebody/})).first().click(); await page.waitForTimeout(6000);
+await t.snap('l34-pay-room');
 return {url:page.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'), text:(await page.locator('body').innerText()).slice(0,2000), buttons: await page.getByRole('button').allInnerTexts()};
