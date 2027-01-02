@@ -19,8 +19,7 @@ const isWait = (action) => action === null || action === 'Wait' || WAITS.test(ac
 /** What somebody did up to a state, without the waits: playing it again waits by itself, for as long as it takes. */
 export const pressed = (states, upTo) => states.filter((s) => s.index <= upTo && !isWait(s.metadata.action)).map((s) => s.metadata.action);
 
-const DOES =
-  /^(review|confirm|close|half|hold|reverse|cancel|cover|buy|sell|long|short|market|limit|stop entry|change|move|set|withdraw|send|pay|max|\d+%|click to review)|\d×(long|short)/i;
+const DOES = /^(review|confirm|close(?! (this|search))|half|hold|reverse|cancel|buy|sell|max|\d+%|click to review)|\d×(long|short)/i;
 const WRITES = /^(write|fill|answer)\b/;
 /** What sends something: whole orders and transfers, and the buttons of a trade. Typing, weather and looking around rarely matter. */
 export const likely = (list) =>
