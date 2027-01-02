@@ -11,8 +11,9 @@ import { readEnv } from './env.js';
 import { answerParent, tellParentItListens } from './parent.js';
 import { VenueClient } from './venue/client.js';
 import { sslFor } from '@intafaced/db';
-import { sure } from '@intafaced/feature-kit';
+import { endsPlainly, sure } from '@intafaced/feature-kit';
 
+endsPlainly();
 const env = readEnv();
 const sql = postgres(env.DATABASE_URL, {
   infer: true,

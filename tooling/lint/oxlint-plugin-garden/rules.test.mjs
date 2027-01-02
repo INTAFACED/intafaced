@@ -118,9 +118,9 @@ const CASES = [
     'export const t = (log, err) => log.warn(`down: ${err}`);\n',
   ].map((planted) => ({
     rule: 'log-names-hosts-only',
-    fault: { [TRADE]: planted },
+    fault: { 'services/svc-new/src/planted.ts': planted },
     right: {
-      [TRADE]:
+      'services/svc-new/src/planted.ts':
         "export const a = Fastify({ logger: { serializers: logged } });\nexport const b = Fastify({ logger: { serializers: { req, err: logged.err } } });\nexport const c = Fastify({ logger: false });\nexport const t = (log, err) => {\n  log.warn({ err }, 'down');\n  log.warn({ err: messageOf(err).slice(0, 300) }, 'down');\n};\n",
     },
   })),

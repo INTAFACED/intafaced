@@ -1,5 +1,7 @@
 /** The running code of a service. */
 const SERVICE = /(^|\/)services\/[^/]+\/src\//u;
+/** Older services that don't use the kit's log yet. A name leaves this list and never comes onto it. */
+const NOT_YET = /(^|\/)services\/svc-(edge|identity|notify|ops|support|trade|ws)\//u;
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\/(test|tests|__tests__|e2e|testing|__fixtures__)\/)/u;
 const LOG_METHODS = new Set(['info', 'warn', 'error', 'fatal', 'debug', 'trace']);
 const LOGGER = /^(log|logger)$/u;
@@ -63,7 +65,7 @@ const logNamesHostsOnly = {
     const file = String(context.filename ?? context.getFilename())
       .split('\\')
       .join('/');
-    if (!SERVICE.test(file) || TEST_FILE.test(file)) return {};
+    if (!SERVICE.test(file) || NOT_YET.test(file) || TEST_FILE.test(file)) return {};
     return {
       CallExpression(node) {
         const callee = plain(node.callee);

@@ -1,4 +1,5 @@
 import { JetStreamEventBus } from '@intafaced/events';
+import { endsPlainly } from '@intafaced/feature-kit';
 import { DRAWN } from '@intafaced/follow-contract/drawn';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { buildApp } from './app.js';
@@ -11,6 +12,7 @@ import { Source } from './source.js';
 import { openDatabase, Store } from './store.js';
 import { Teller } from './tell.js';
 
+endsPlainly();
 const { env, signedIn } = readSettings();
 const sql = openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
 const store = new Store(sql);

@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { ZodError, type z } from 'zod';
 import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
+import { logged } from '@intafaced/feature-kit';
 import { formatAmount, parseAmount } from '@intafaced/money-math';
 import {
   LAB_DELETE_IDEA,
@@ -69,7 +70,7 @@ export function buildApp({ sql, settings, history, coins, tests, wants }: AppPar
   const app = Fastify({
     bodyLimit: 128 * 1024,
     // What somebody tests is their business: the log has the route only.
-    logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+    logger: { level: env.LOG_LEVEL, serializers: logged },
   });
 
   app.setErrorHandler((error, request, reply) => {
