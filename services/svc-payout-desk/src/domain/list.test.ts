@@ -1,5 +1,5 @@
 import { parseAmount } from '@intafaced/money-math';
-import { savingsPlace } from '@intafaced/savings-pool';
+import { allSavingsPlaces } from '@intafaced/savings-pool';
 import { describe, expect, it } from 'vitest';
 import { ON_THE_NETWORK, TOKEN } from '../chain/network.js';
 import { deskPlace } from '../chain/place.js';
@@ -245,7 +245,7 @@ describe('every line is checked', () => {
     ['this desk by its code', deskPlace(TOKEN).address],
     ['a stop order', '0xc9Ef086E54E8F5c358F29F0220D8684bA1E20d62'],
     ['a repeated order', '0x61FCa4bafE6c7dAb826F161f7069ae246d182cD3'],
-    ['savings', savingsPlace(TOKEN).address],
+    ...allSavingsPlaces(TOKEN).map(({ address }, i): [string, string] => [`savings, contract ${i + 1}`, address]),
   ])('nobody can be paid at the address of %s', (_, address) => {
     expect(codes(`address,amount\n${address},5\n${B},5`)).toEqual(['2 address_nobody']);
     expect(codes(`address,amount\n${address},5`, { contracts: new Set([address.toLowerCase()]) })).toEqual(['2 address_nobody']);
