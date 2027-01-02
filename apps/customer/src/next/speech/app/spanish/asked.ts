@@ -413,7 +413,7 @@ export default {
   'at entry': 'en la entrada',
   'from {from} to {to}': 'de {from} a {to}',
   'stop {price}% away': 'stop a {price}% de distancia',
-  'stop entry': 'stop en la entrada',
+  'stop entry': 'entrada stop',
   'target {price}': 'objetivo {price}',
   'target {price}% away': 'objetivo a {price}% de distancia',
   'target entry': 'objetivo en la entrada',

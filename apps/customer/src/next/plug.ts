@@ -142,7 +142,8 @@ export type Step = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
 
 export interface WalletShut {
   readonly words: string;
-  readonly other: { readonly words: string; start(): Promise<void> };
+  /** `ours`: it opens the wallet we made. Left out: a card with every way on. */
+  readonly other: { readonly words: string; readonly ours?: true; start(): Promise<void> };
 }
 export interface Who {
   /** A visitor sees the whole market and may try everything in practice. Only what is private needs a sign-in. */
@@ -1645,6 +1646,11 @@ export interface Plug {
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
+  /**
+   * They leave: our service keeps how everything stands now and tells them once when that changes. `not_covered`: to the service a trade isn't covered whole.
+   * `not_linked`: it doesn't look after this account. Null: it didn't answer, so nobody watches.
+   */
+  watchAway?(): Promise<'watching' | 'not_covered' | 'not_linked' | null>;
   /** Why each trade was taken, in the person's own words, and its setup: `plug/notes.ts`. Absent on an account that isn't theirs. */
   notes?: import('./plug/notes.ts').Notes;
   /** What each closed trade risked and how far it went while open: `plug/measured.ts`. Only watch it where that is shown. */

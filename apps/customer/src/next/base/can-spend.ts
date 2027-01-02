@@ -11,21 +11,22 @@ export const asksSpend = (text: string): boolean =>
   /^(?:what|how much)(?: money)? (?:can|could|may) i (?:still )?spend(?: (?:now|right now|today))?\s*\?*$/i.test(text.trim());
 
 const readings = new WeakMap<Plug, Live<SpendNow | null>>();
-/** Search follows the same three readings as Money and Pay, even when the balance stays put. */
+/** Search follows the same readings as Money and Pay, and who is signed in, even when the balance stays put. */
 export function spendLive(plug: Plug): Live<SpendNow | null> | undefined {
   const now = plug.spend?.now,
     pay = plug.pay?.now,
-    standing = plug.person?.standing;
-  if (!now || (!standing && !pay)) return now;
+    standing = plug.person?.standing,
+    who = plug.who;
+  if (!now || (!standing && !pay && !who)) return now;
   const kept = readings.get(plug);
   if (kept) return kept;
-  const sources = [now, pay, standing];
+  const sources = [now, pay, standing, who];
   let last: { inputs: readonly unknown[]; snapshot: Known<SpendNow | null> } | undefined;
   const one: Live<SpendNow | null> = {
     read: () => {
       // React compares snapshots by identity. A notification alone doesn't change an open answer.
       const sum = now.read(),
-        inputs = [sum, pay?.read(), standing?.read()];
+        inputs = [sum, pay?.read(), standing?.read(), who?.read()];
       if (!last || inputs.some((input, i) => input !== last?.inputs[i])) last = { inputs, snapshot: { ...sum } };
       return last.snapshot;
     },
@@ -46,12 +47,20 @@ export interface CanSpend {
   /** Left out while nobody can say it. */
   readonly sum?: Dec;
 }
-/** Null: there is no sum of theirs to tell, and the question is answered in general. */
+/** Somebody signed in whose account has no such figure here. What lies in Trading is no answer to what they can spend. */
+const NO_FIGURE: CanSpend = {
+  title: 'What you can spend isn’t known right now',
+  words: 'Money in Trading can’t pay a shop or a friend directly.',
+};
+/** Null: a visitor has no sum of their own, and the question is answered in general. */
 export function canSpend(plug: Plug, shown: (amount: Dec) => string, at = Date.now()): CanSpend | null {
   const now = spendNow(plug.spend?.now.read(), plug.pay?.now.read(), plug.person?.standing.read(), at);
-  if (!now) return null;
+  if (!now) {
+    const who = plug.who.read();
+    return 'value' in who && who.value.as === 'person' ? NO_FIGURE : null;
+  }
   if (now.is === 'reading') return { title: 'Reading what you can spend…', words: '' };
-  if (now.is === 'unknown') return { title: 'What you can spend isn’t known right now', words: now.why };
+  if (now.is === 'unknown') return { title: NO_FIGURE.title, words: now.why };
   if (now.is === 'late') {
     const kept = now.says(shown);
     return {

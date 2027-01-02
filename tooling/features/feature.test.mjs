@@ -559,6 +559,43 @@ test('a payment by name without an answer leads to what asks before it sends aga
     assert.equal(reached(asked)[0].name, name, asked);
 });
 
+test('editing a protective stop during a partial fill leads to the stop, and editing an order, an entry or a spread keeps its own record', () => {
+  const near = (asked) => nearest(world, asked)[0].f.name;
+  for (const asked of [
+    'edit a stop loss during a partial fill',
+    'editing a protective stop in a partial fill',
+    'can I edit my stop while the order is partly filled',
+    'can the stop be edited during a partial fill',
+    'I edited my BTC stop loss during a partial fill',
+  ]) {
+    assert.equal(near(asked), 'Stop and target', asked);
+    const first = none(world, asked).split('    full record:')[0];
+    assert.match(first, /decision: .*\/orders\/rules\.ts#judgeProtect \(line \d+\)/, asked);
+    assert.match(first, /decision: .*\/orders\/still-trades\.ts#besideStop \(line \d+\)/, asked);
+    assert.match(first, /proof: .*\/orders\/still-trades\.test\.ts\n/, asked);
+  }
+  for (const [asked, name] of Object.entries({
+    'edit an open order': 'Open orders',
+    'edit an order during a partial fill': 'Open orders',
+    'edit my order while my stop stands': 'Open orders',
+    'edit a stop entry order': 'Stop entry',
+    'edit my stop entry during a partial fill': 'Stop entry',
+    'edit my trailing stop during a partial fill': 'Trailing stop',
+    'edit a spread order during a partial fill': 'Spread orders',
+    'edit the stop of a spread': 'Spread orders',
+    'protection while a scheduled order': 'Stop and target',
+  }))
+    assert.equal(near(asked), name, asked);
+  for (const [asked, name] of Object.entries({
+    'edit a stop': 'Stop and target',
+    'edit an order': 'Open orders',
+    'edit orders': 'Open orders',
+  }))
+    assert.equal(find(world, asked)[0]?.name, name, asked);
+  for (const asked of ['edit a scheduled order', 'edit my scheduled orders', 'edit a scheduled order that is partly filled'])
+    assert.equal(reached(asked)[0].name, 'TWAP orders from another app', asked);
+});
+
 test('what a question does to a thing goes before the words around it, and a longer name is a thing of its own', () => {
   const near = (asked) => nearest(world, asked).map(({ f }) => f.name);
   for (const asked of [

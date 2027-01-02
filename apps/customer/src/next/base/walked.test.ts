@@ -44,6 +44,15 @@ it('says yes only from what was read after the press', () => {
   });
 });
 
+// Catches: "You can go" without a word on the money, as if there were nothing to spend, because it couldn't be read.
+it('says what can be spent, or that it could not be read', () => {
+  const line = (spend: WalkReads['spend']) => walkedOf(reads({ spend }), 10, false, cash).line;
+  expect(line({ is: 'now', sum: '240' } as never)).toBe('No trade is open. You can spend 240.');
+  expect(line({ is: 'reading' } as never)).toBe('No trade is open. Reading what you can spend.');
+  expect(line({ is: 'unknown', why: '' } as never)).toBe('No trade is open. What you can spend can’t be read right now.');
+  expect(line(null)).toBe('No trade is open.');
+});
+
 const asked = { do: 'leave', orders: ['a', 'b'], stops: [{ market: 'BTC-PERP', stop: '47500' }] } as Extract<Draft, { do: 'leave' }>;
 const v = {
   guards: [{ market: 'BTC-PERP', side: 'long', stop: '47500', was: null, makes: '-250' }],

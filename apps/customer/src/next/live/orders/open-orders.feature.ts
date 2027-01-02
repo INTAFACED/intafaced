@@ -9,6 +9,7 @@ export default {
     'remaining order size',
     'cancel an order',
     'change an order',
+    'edit an order',
     'move orders',
     'pending orders',
     'move an order',

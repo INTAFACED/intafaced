@@ -566,11 +566,11 @@ function Sale({
     </button>
   ) : null;
   // Dollars go back from the owner's own wallet, which signs on the sale's own page. Cash goes back out of the drawer.
-  const signs = usd && !sale.cash ? () => to(`sale/${code}`) : null,
+  const signs = usd && !sale.cash ? (asked = '') => to(`sale/${code}${asked}`) : null,
     asksFor = !engine ? (
       <AskOwner engine={kept} sale={sale} ask={ask} again={again} />
     ) : ask && !ask.no ? (
-      <Asked engine={engine} sale={sale} ask={ask} again={again} signs={signs} />
+      <Asked engine={engine} sale={sale} ask={ask} again={again} signs={signs && (() => signs(`/${ask.minor}`))} />
     ) : null;
   if (sale.cash)
     return (
@@ -633,7 +633,7 @@ function Sale({
             asksFor
           ) : signs ? (
             // Also while the network could still undo the sale: signed there, it leaves once the sale is final.
-            <button type="button" className="till-back" onClick={signs}>
+            <button type="button" className="till-back" onClick={() => signs()}>
               {say('Give money back')}
             </button>
           ) : (

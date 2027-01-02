@@ -14,6 +14,7 @@ export default {
     'own window',
     'multi window',
     'second screen',
+    'desktop desk',
     'wide desk',
     'ultrawide',
     'tabs',

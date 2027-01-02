@@ -85,7 +85,7 @@ export function Flowing({
   return (
     <HouseIs.Provider value={here}>
       <div className="py-top">
-        {flow.bill ? <span className="rk-note">For the shop’s bill</span> : <CanSend after={over ? undefined : after} />}
+        {flow.bill ? <span className="rk-note">For the shop’s bill</span> : <CanSend after={over ? undefined : after} filled />}
         <button
           type="button"
           className="m-copy"

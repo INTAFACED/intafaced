@@ -60,7 +60,8 @@ export default {
     {
       title: 'Pay many people at once',
       has: [
-        '**Payout desk** pays a list in one transaction out of your own wallet. Put in your list, check every name and amount, and sign once.',
+        'Open **Payout desk** in **Money**. Name your firm, and give the @name of who approves with you. They get a link that opens for nobody else.',
+        'Press **New payout** and paste one person a line: address, amount, name. Hold to approve. Your second person sees the same list and approves with their own wallet. Then everybody is paid at once, out of yours.',
       ],
     },
     {

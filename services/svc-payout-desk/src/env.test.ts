@@ -107,7 +107,9 @@ it('only accounts of INTAFACED: off unless it is switched on, and then it needs 
     expect(() => readSettings()).toThrow('maxLifetimeSeconds');
     vi.stubEnv('EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS', '60');
     vi.stubEnv('EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS', '5');
-    expect(readSettings().settings.accountsOnly).toBe(true);
+    expect(readSettings().settings).toMatchObject({ accountsOnly: true, appUrl: null });
+    vi.stubEnv('PAYOUT_DESK_APP_URL', 'https://app.example/');
+    expect(readSettings().settings.appUrl).toBe('https://app.example');
     vi.stubEnv('PAYOUT_DESK_ACCOUNTS_ONLY', 'yes');
     expect(() => readSettings()).toThrow('PAYOUT_DESK_ACCOUNTS_ONLY');
   } finally {

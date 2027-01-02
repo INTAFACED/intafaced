@@ -484,7 +484,7 @@ test('a cancellation that never arrived names the places that the phone and Home
     'its line on Home': <LostIs market={market} since={at} words="" only />,
   };
   for (const [name, page] of Object.entries(pages)) {
-    draw(<div key={name}>{page}</div>, { became: told });
+    draw(<div key={name}>{page}</div>, { became: told, who: cell({ as: 'person', name: null, blocked: null }) });
     expect(box.textContent, name).toContain(`never reached the exchange. ${LOOK_FROM_HOME}`);
     expect(box.textContent, name).not.toMatch(/Open orders|History/);
   }
@@ -648,6 +648,7 @@ test.each([
     trades = cell<readonly Trade[]>([lost('older', now - 3_600_000)]),
     left: string[] = [],
     plug = partial<Plug>({
+      who: cell({ as: 'person', name: null, blocked: null }),
       told,
       holds,
       trades,

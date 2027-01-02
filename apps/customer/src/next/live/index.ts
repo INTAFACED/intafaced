@@ -153,6 +153,7 @@ import { usualStop } from './usual';
 import { createWaits } from './waits';
 import {
   asksThem,
+  askingThem,
   broughtName,
   connect,
   connected,
@@ -614,6 +615,7 @@ const pay = payLater(
         sign,
         asksThem,
         brought: derive(broughtName),
+        shut: derive(shutNow),
         connect: (address) => access.acting().connect(address),
         read,
         again: reloadVenueReads,
@@ -627,6 +629,7 @@ const pay = payLater(
     ),
   ),
   derive((get) => get(userId) !== null && (get(payRuns) || waitsNow(get(payWaits)).length > 0)),
+  askingThem,
 );
 const walletRuns = runsNow('onchain'),
   goings = kept<readonly Going[]>('from-wallet-goings', []),
@@ -1364,6 +1367,7 @@ const rooms = later(async () => {
     userId,
     address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
     brought: derive(broughtName),
+    shut: derive(shutNow),
     connect: (address) => access.acting().connect(address),
     running: nextDoor,
     sign,
@@ -1500,6 +1504,13 @@ const plug: Plug = {
   dangersWith: risk.dangersWith,
   leaving,
   walkAway,
+  async watchAway() {
+    const { address } = owner.read();
+    const copy = ownCopy.now.read();
+    // A copy to practise on is no account anybody leaves alone.
+    if (!address || ('value' in copy && copy.value.at === 'copied')) return null;
+    return import('./risk/away').then(({ watchAway }) => watchAway(api.read(), address)).catch(() => null);
+  },
   lines: oneLine.lines,
   stopSold: createStopSold(soldFrom),
   shared,
