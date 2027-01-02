@@ -170,6 +170,15 @@ it('says beside the way in that a payment names its account', async () => {
   expect(await told(await start(new Exchange(), freshFile()))).toMatchObject({ deposit: null });
 });
 
+// Catches: the beta, or any exchange at the real market's prices, leaving the parts of somebody's order without the stop it can set by itself.
+it('covers each part that fills by itself, and leaves that to the trading service only on a made-up market', async () => {
+  const told = async ({ url }: Server) => ((await (await fetch(`${url}/venue`)).json()) as { venue: Record<string, unknown> }).venue;
+  expect(await told(await start(new Exchange(), freshFile()))).toMatchObject({ protectsEachFill: true });
+  expect(await told(await start(new Exchange(), freshFile(), { exitsWaitForWholeEntry: true }))).not.toHaveProperty('protectsEachFill');
+  for (const reader of [undefined, {}])
+    await expect(start(new Exchange(), freshFile(), { exitsWaitForWholeEntry: true, reader })).rejects.toThrow('here people trade');
+});
+
 // Catches: an order in a market that was let go, filled at the book from before that because it was still on its way.
 it('never fills an order at the book of a subscription it had ended', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
