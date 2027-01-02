@@ -1,5 +1,1 @@
-t = await open('phone'); const p = t.page;
-await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(6000);
-await p.getByRole('button', {name:/Buy ETH for \$100/}).first().click().catch(e=>print('no row')); await p.waitForTimeout(5000);
-await p.getByRole('button', {name:'Cancel it on the network'}).click().catch(e=>print('no button')); await p.waitForTimeout(10000);
-print((await p.getByRole('dialog').last().innerText().catch(()=>'')).slice(0,600)); await t.snap('frozen-chain-ph');
+t = await open('phone'); const p = t.page; print((await kit.pressable(p)).slice(0,900)); await t.snap('ph-now');
