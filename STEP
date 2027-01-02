@@ -1,6 +1,6 @@
-await page.keyboard.press('Escape');
-const r = await t.long('BTC', 1000, { stop: 46000 });
-await page.waitForTimeout(3000);
-await t.snap('after-order-laptop');
-const txt = await page.locator('body').innerText();
-return { r: JSON.stringify(r).slice(0,800), hits: txt.split('\n').filter(l => /No action|Stop loss covers|SL covers|allow|stop loss if filled|Loss at|Loss if/i.test(l)) };
+t = await home('phone');
+const r = await t.long('ETH', 500, { stop: 1400 });
+await page.waitForTimeout(6000);
+await t.snap('after-order-phone');
+const txt = await t.page?.locator('body').innerText().catch(()=>null) ?? await page.locator('body').innerText();
+return { r: JSON.stringify(r).slice(0,900), txt: txt.slice(0,2500) };
