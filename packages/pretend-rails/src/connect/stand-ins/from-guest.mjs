@@ -9,7 +9,7 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { practicePartner, addressWords } from '../../one-address.mjs';
 import { readShopCode } from '../../shops.mjs';
-import { number, read, textOf } from '../line.mjs';
+import { number, read, textOf, unitsOf } from '../line.mjs';
 import { serve } from './book.mjs';
 import { madeUpChain } from './chain.mjs';
 
@@ -100,12 +100,15 @@ export async function standIn({
     if (!isWallet(q.from)) return no('wallet');
     const was = orders.get(q.ref);
     // The same number for another wallet, code or amount is another payment.
-    if (was) return was.from === q.from && was.code === q.code && was.rupiah === q.rupiah ? tell(await now(was)) : no('ref');
+    const dollars = unitsOf(q.dollars, PLACES);
+    const isSame = was && was.from === q.from && was.code === q.code && was.rupiah === q.rupiah && was.units === dollars;
+    if (was) return isSame ? tell(await now(was)) : no('ref');
     const shop = readShopCode(q.code);
     if (!shop || (shop.minor !== null && shop.minor !== q.rupiah)) return no('code');
+    if (dollars < cost(q.rupiah)) return no('price');
     const one = {
       ...{ ref: q.ref, from: q.from, code: q.code, rupiah: q.rupiah },
-      ...{ state: 'WAITING', units: cost(q.rupiah), until: Math.floor((clock() + OPEN_MS) / SECOND), end: next },
+      ...{ state: 'WAITING', units: dollars, until: Math.floor((clock() + OPEN_MS) / SECOND), end: next },
       ...{ came: new Map(), receipt: String(800_000_000_000 + orders.size) },
     };
     next = null;

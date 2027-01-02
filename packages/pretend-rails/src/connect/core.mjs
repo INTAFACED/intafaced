@@ -370,11 +370,13 @@ export function connection({ db, format, clock, samples = () => null }) {
         // The address is for one wallet, and what doesn't fit goes back there.
         if (!isWallet(from)) return null;
         const price = await quote({ token, minor });
-        const ready = await format.ready({ ref, guest, from, code, minor });
+        if (!price) return { state: 'short', from: 'guest' };
+        // The guest reads whole cents and pays exactly that.
+        const exact = BigInt(price.debit) * cent;
+        const ready = await format.ready({ ref, guest, from, code, minor, units: exact });
         // It doesn't know this guest, or doesn't pay this code. Nothing has moved.
         if (ready.no) return { state: ready.no === 'guest' ? 'guest_unknown' : 'short', from: 'guest' };
-        // What it wants for this one is what it said for it before, or nobody pays.
-        if (!price || ready.units > price.units) return { state: 'short', from: 'guest' };
+        if (ready.units !== exact) return { state: 'short', from: 'guest' };
         const { to, chainId, token: dollars, signature } = ready;
         const pays = {
           ...{ from, to, unit: format.unit, places: format.places, units: String(ready.units), untilMs: String(ready.until * 1000) },
