@@ -1,7 +1,7 @@
 const r=[];
-r.push((await page.locator('body').innerText()).match(/Confirm buy[\s\S]{0,600}/)?.[0]);
-await page.keyboard.press('Enter'); await page.waitForTimeout(12000);
-await t.snap('16-spread-running');
-const txt = await page.locator('body').innerText();
-r.push(txt.split('\n').filter(x=>/spread|piece|kyc|verification|denied|filled|running|stop/i.test(x)).slice(0,25).join(' | '));
+await page.locator('button:visible',{hasText:/^Home$/}).first().click({timeout:8000}).catch(e=>r.push(e.message.slice(0,200))); await page.waitForTimeout(1500);
+await t.ask('follow a trader'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+await t.snap('17-copy');
+r.push(page.url());
+r.push((await page.locator('[role=dialog]:visible, main:visible').last().innerText()).slice(0,1500));
 return r.join('\n');
