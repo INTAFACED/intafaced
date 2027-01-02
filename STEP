@@ -21,6 +21,7 @@ const fix = async (page) => {
     if (!all) return r.fulfill(a);
     (q.reads ?? []).forEach((one, i) => {
       const c = one.params?.[0];
+      if (one.method === 'eth_getBalance' && all[i]) all[i] = { result: '0x2386f26fc10000', error: null };
       if (one.method === 'eth_call' && c?.to?.toLowerCase() === token && c.data?.startsWith('0x70a08231') && all[i]) all[i] = { result: '0x' + ATOMS.toString(16).padStart(64, '0'), error: null };
     });
     await r.fulfill({ ...a, body: JSON.stringify(j) });
@@ -53,4 +54,8 @@ for (const [size, one] of [['laptop', o], ['phone', ph]]) {
   await new Promise((r) => setTimeout(r, 3000));
   print(size, 'pay', await figure(one));
   await one.snap('pay');
+  await one.page.goto(kit.PUBLIC + '/money');
+  await figure(one);
+  print(size, 'search', JSON.stringify(await one.ask('what can i spend')));
+  await one.snap('search');
 }
