@@ -1,2 +1,3 @@
-await t.go('/money'); await t.snap('money');
+await page.getByRole('button',{name:'Get paid'}).first().click(); await t.draws(30); await t.snap('getpaid');
+print(await kit.squash(page.locator('body')));
 print(await kit.pressable(page));
