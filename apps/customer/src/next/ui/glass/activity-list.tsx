@@ -18,12 +18,15 @@ import { MADE_BY_TRADING, byForce, dayResult, fillPrice, isBesideCash, isUnderwa
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Known, Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
-import { PENDING, booked, listed, listedLine, madeIn, pendingNotice } from '../columns/cents.ts';
+import { booked, listed, listedLine, madeIn, pendingNotice } from '../columns/cents-of.ts';
+import { PENDING } from '../columns/pending.ts';
 import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
-import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { Face, Sign, day, hour, plain, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { cash, inCoin, many, tone } from '../columns/figure.ts';
 import { SaveList } from '../columns/paper.tsx';
 import { Rest } from '../columns/rest.tsx';
-import { Why, summed } from '../columns/state.tsx';
+import { Why } from '../columns/state.tsx';
+import { summed } from '../columns/state-move.tsx';
 import { WHOLE_TRADE, lastOf, madeBy, onlyFee, partOf, starts, tellsWhole } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
 import { daySpan, keyDay, longDay, useRoom, type Kind } from './activity-look.ts';

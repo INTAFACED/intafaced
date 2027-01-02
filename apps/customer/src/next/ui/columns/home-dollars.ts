@@ -5,7 +5,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { inCents } from '../../base/total.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug } from '../../plug.ts';
-import { useWould } from '../glass/would.ts';
+import { useWould } from '../glass/would-is.ts';
 import { seenOf } from './kit.tsx';
 import { useAt } from './times.tsx';
 

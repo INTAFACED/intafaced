@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /** The same hundred requests on Home and on the phone: what each of the two would show first. */
 import { expect, it, vi } from 'vitest';
-import { closedPart, selectionOf, selectionAt } from '../base/closed-summary.ts';
+import { closedPart, selectionAt } from '../base/closed-summary.ts';
+import { selectionOf } from '../base/period.ts';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import { Command, type Row } from '../base/command/index.ts';

@@ -1,14 +1,35 @@
-/** The chart's studies. Their arithmetic is the one the alerts use too, so that an alert and the chart say the same number for a candle. */
+/** What a chart needs of its studies before it can work one out. Who set up none never loads their arithmetic (`own-studies.ts`). */
 import { money, short } from '../../../base/format.ts';
-import { ownStudy } from '@intafaced/conditions/own-line';
-import { nameOf as ourName, studyOf as ours, type Study, type Used } from '@intafaced/conditions/studies';
+import type { Study, Used } from '@intafaced/conditions/study-kinds';
+import type { drawLane, drawTraces } from './study-draw.ts';
 
-export * from '@intafaced/conditions/studies';
-export { type Own, ownId, ownLine, ownOf } from '@intafaced/conditions/own-line';
+export * from '@intafaced/conditions/study-kinds';
+export { type Own, ownId, ownOf } from '@intafaced/conditions/own-id';
 
-/** One of ours, or a line somebody wrote (`own-lines.feature.ts`). Only the charts know those: an alert and a scan ask the services, which don't. */
-export const studyOf = (id: string): (Study & { readonly needs?: number }) | undefined => ours(id) ?? ownStudy(id);
-export const nameOf = (u: Used): string => ownStudy(u.id)?.name ?? ourName(u);
+export interface Reads {
+  studyOf(id: string): (Study & { readonly needs?: number }) | undefined;
+  nameOf(u: Used): string;
+  readonly draw: { readonly traces: typeof drawTraces; readonly lane: typeof drawLane };
+}
+let all: Reads | null = null;
+const heard = new Set<() => void>();
+/** Whether the studies can be worked out already. What does it comes with the first chart that has one. */
+export const studyReads = {
+  here: (): boolean => all !== null,
+  watch(f: () => void): () => void {
+    heard.add(f);
+    return () => void heard.delete(f);
+  },
+  by(reads: Reads): void {
+    all = reads;
+    for (const f of heard) f();
+  },
+};
+/** Only for what draws a chart, which waits until they are here. Whoever keeps, checks or names studies takes these from `own-studies.ts`. */
+export const studyOf: Reads['studyOf'] = (id) => all?.studyOf(id);
+export const nameOf: Reads['nameOf'] = (u) => all?.nameOf(u) ?? '';
+/** Draws one. Null: nothing can be worked out yet either. */
+export const drawStudy = (): Reads['draw'] | null => all?.draw ?? null;
 
 /** Three or four figures that count. */
 export function loosely(v: number): string {

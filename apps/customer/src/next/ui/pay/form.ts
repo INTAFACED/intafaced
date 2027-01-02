@@ -15,7 +15,8 @@ import { useLack } from './acts.ts';
 import { limitWords, overLimit } from './limit-words.ts';
 import { putAs } from './elsewhere.ts';
 import { inWholeCents, sameFor, sharesOf, type Shares } from './shares.ts';
-import { FROZEN, at, dayOf, keyOf, nothingMoved, openSays, short, sum } from './words.ts';
+import { FROZEN, at, short, sum } from './words.ts';
+import { dayOf, keyOf, nothingMoved, openSays } from './more-words.ts';
 
 export interface PayAsked {
   way?: PayWay;
