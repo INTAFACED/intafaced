@@ -1,7 +1,14 @@
-const p = await open('phone'); const q=p.page;
-const href = await q.getByRole('link',{name:'Open Telegram'}).getAttribute('href').catch(()=>null);
-if(!href) { print('no link'); return; }
-await page.goto(href.replace(/^https:\/\/t\.me/, kit.TELEGRAM).replace('tg://resolve?domain=',kit.TELEGRAM+'/'));
-await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Start'}).click(); await page.waitForTimeout(4000);
 print((await page.locator('body').innerText()).slice(0,600));
-print(await kit.pressable(page));
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
+const p = await home('phone');
+await kit.price('BTC', 17500);
+await page.waitForTimeout(90000);
+const p2 = await home('phone'); await p2.page.waitForTimeout(3000);
+await p2.snap('home-9pct');
+print((await p2.page.locator('body').innerText()).slice(0,500));
+const l = await home(); await l.page.waitForTimeout(3000); await l.snap('home-9pct');
+print((await l.page.locator('body').innerText()).slice(0,600));
+await page.goto(kit.TELEGRAM+'/practice_bot'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,900));
+print(await kit.phone());
