@@ -1,18 +1,12 @@
 const pg=page; await pg.setViewportSize({width:1710,height:980});
-await pg.getByRole('button',{name:'Close',exact:true}).last().click({timeout:1500}).catch(()=>{});
-const X=520;
-const line=()=>pg.evaluate(()=>{const big=[...document.querySelectorAll('.chart')].sort((a,b)=>b.getBoundingClientRect().width-a.getBoundingClientRect().width)[0]; const hit=[];
- for(const c of big.querySelectorAll('canvas')){const r=c.getBoundingClientRect(); if(r.width<300) continue; const k=c.height/r.height,w=Math.round(430*k); let d; try{d=c.getContext('2d').getImageData(Math.round(14*k),0,w,c.height).data}catch{continue}
-  for(let y=0;y<c.height;y++){let n=0; for(let i=0;i<w;i++){const o=(y*w+i)*4,R=d[o],G=d[o+1],B=d[o+2],A=d[o+3]; if(A>40&&R>G+10&&G>B+20&&R-G<90) n++;} if(n>w*0.3) hit.push(+(r.y+y/k).toFixed(1));}}
- return hit;});
-const card=()=>pg.evaluate(()=>{const e=[...document.querySelectorAll('.chart *')].filter(x=>/^(Stop|Take|Limit)[^]*\d/.test(x.innerText||'')&&x.getClientRects().length).map(x=>x.innerText.replace(/\s+/g,' ').slice(0,90)); return e[0]});
-const rest=(await line()).at(-1); print('rest',rest);
-for(const d of [15,28,45,60,90,-25,-8]){
- const y=(await line()).at(-1)??rest; const tr=[];
- await pg.mouse.move(X,y); await pg.waitForTimeout(150); await pg.mouse.down();
- for(let i=1;i<=6;i++){await pg.mouse.move(X,y+d*i/6); await pg.waitForTimeout(60); tr.push((await card())?.match(/[\d,]{5,}/)?.[0]);}
- const h=(await line()).at(-1); await pg.mouse.up(); await pg.waitForTimeout(1300); const a=(await line()).at(-1); await t.snap('m'+d+'a');
- const open=await pg.evaluate(()=>(document.body.innerText.match(/(New stop|Stop loss|Move)[^\n]*\n?[^\n]*/g)||[]).slice(0,2).join(' ').replace(/\s+/g,' ').slice(0,80)+(/Confirm/i.test(document.body.innerText)?' +Confirm':''));
- await pg.keyboard.press('Escape'); await pg.waitForTimeout(1500); const n=(await line()).at(-1);
- print('pull',d,'mouse',y+d,'hand',h,'asked',a,'review',open,'after no',n,'prices',tr.join(' '));
-}
+const F=()=>pg.evaluate(()=>{const a=document.activeElement;return a.tagName+' '+(a.getAttribute('aria-label')||a.className||'').slice(0,60)});
+const bar=()=>pg.locator('.chart').getByRole('button',{name:'Remove',exact:true}).count();
+await pg.getByRole('button',{name:'Trend line tool'}).first().click().catch(async()=>{await pg.getByRole('button',{name:/Trend/}).first().click()});
+await pg.mouse.click(400,300); await pg.mouse.move(600,420); await pg.mouse.click(600,420); await pg.waitForTimeout(600); print('drawn',await F(),await bar());
+await pg.keyboard.press('Escape'); await pg.mouse.click(480,500); await pg.waitForTimeout(300); print('let go',await F(),await bar());
+await pg.mouse.click(500,360); await pg.waitForTimeout(600); print('picked',await F(),await bar());
+await pg.keyboard.press('Delete'); await pg.waitForTimeout(900); print('deleted',await F(),await bar()); await t.snap('d1');
+await pg.getByRole('button',{name:'Draw',exact:true}).first().click(); await pg.waitForTimeout(400); await pg.locator('[popover]:popover-open').getByText('Callout',{exact:true}).first().click(); await pg.waitForTimeout(300);
+await pg.mouse.click(600,300); await pg.mouse.move(450,250); await pg.mouse.click(450,250); await pg.waitForTimeout(500); await pg.keyboard.type('abc'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500); print('words',await F(),await bar());
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.mouse.click(540,280); await pg.waitForTimeout(600); print('picked',await F(),await bar());
+await pg.keyboard.press('Delete'); await pg.waitForTimeout(900); print('deleted',await F(),await bar()); await t.snap('d2');
