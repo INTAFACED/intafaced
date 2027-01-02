@@ -46,7 +46,7 @@ class Somebody extends Person {
   }
   async call(method, path, body, again) {
     const answer = await super.call(method, path, body, again);
-    if (method === 'POST' && answer.status !== 200 && /venue\/(prepare|submit)$/.test(path))
+    if (method === 'POST' && answer.status !== 200 && /(venue\/(prepare|submit)|protections\/move)$/.test(path))
       this.noes.push(`${answer.status} ${answer.body?.intafacedCode ?? answer.body?.code ?? ''} at ${path.split('/').at(-1)}`.trim());
     return answer;
   }
@@ -133,12 +133,15 @@ class Somebody extends Person {
 
   async press(what, intent, key) {
     this.noes = [];
+    this.stopNow = null;
     const from = Date.now();
-    const said = await this.byDesk(intent, key).catch((err) => ({ lost: err.message.slice(0, 300) }));
+    const sends = intent.moves ? this.movesStop(MARKET, orderName(intent.moves), intent.to) : this.byDesk(intent, key);
+    const said = await sends.catch((err) => ({ lost: err.message.slice(0, 300) }));
     const ok = said.outcome?.accepted === true;
     const keys = intent.orders?.map((one) => one.clientOrderKey) ?? (intent.kind === 'place_order' ? [key] : []);
+    const names = [...keys.map(orderName), ...(this.stopNow ? [this.stopNow] : [])];
     const why = ok ? null : (said.lost ?? JSON.stringify(said.outcome?.refusal ?? said.outcome).slice(0, 300));
-    tell({ pressed: what, from, ms: Date.now() - from, ok, noes: this.noes, why, owner: this.owner, orders: keys.map(orderName) });
+    tell({ pressed: what, from, ms: Date.now() - from, ok, noes: this.noes, why, owner: this.owner, orders: names });
     // Recorded at a way in. Only there the app asks the exchange once more for the leverage the order goes out by.
     const asked = what === 'order' ? desk.afterPress : desk.afterPress.filter((path) => !/[?&]fresh=1/.test(path));
     this.askAll(asked.map((path) => this.mine(path)));
@@ -165,18 +168,9 @@ class Somebody extends Person {
       parentClientOrderKey: `${key}:entry`,
       trigger: { price: far, source: 'mark', role: 'stop_loss' },
     };
-    // As the app moves one at this exchange: the new one stands first, then the old one goes.
-    const nearer = {
-      ...stop,
-      price: worst('sell', close, TICK),
-      clientOrderKey: `${key}:nearer`,
-      parentClientOrderKey: null,
-      trigger: { ...stop.trigger, price: close },
-    };
     return [
       ['order', { kind: 'place_orders', actionKey: key, orders: [entry, stop] }, key],
-      ['stop', nearer, nearer.clientOrderKey],
-      ['cancel', { kind: 'cancel_order', symbol: MARKET, clientOrderKey: stop.clientOrderKey }, `${key}:old-stop-gone`],
+      ['stop', { moves: stop.clientOrderKey, to: close }, key],
       ['order', { ...limit, clientOrderKey: `${key}:waits` }, `${key}:waits`],
       ['cancel', { kind: 'cancel_order', symbol: MARKET, clientOrderKey: `${key}:waits` }, `${key}:taken-back`],
       ['close', { ...market, side: 'sell', price: figures(near * 0.95), reduceOnly: true, clientOrderKey: `${key}:out` }, `${key}:out`],
@@ -187,10 +181,17 @@ class Somebody extends Person {
     for (const [what, intent, of] of steps) {
       const from = Date.now();
       const ok = await this.press(what, intent, of);
+      if (ok && what === 'close') await this.sweeps(of);
       await pause(Math.max(500, ROUND_MS / steps.length - (Date.now() - from)));
       // Who isn't in has nothing to move or to close.
       if (!ok && intent.kind === 'place_orders') return;
+      if (intent.kind === 'place_orders') this.stands = orderName(steps[1][1].moves);
+      if (what === 'stop' && this.stopNow) this.stands = this.stopNow;
     }
+  }
+  /** What a close leaves behind goes with it, as in the app: at this exchange a stop outlives its trade. */
+  async sweeps(key) {
+    await this.press('cancel', { kind: 'cancel_orders', orders: [{ symbol: MARKET, venueClientOrderId: this.stands }] }, `${key}:left`);
   }
   /** In with a stop, and from then on they only look: what they have moves with every price. */
   async holds() {
