@@ -1,8 +1,11 @@
-const o = await kit.another('laptop', 'older', { older: true });
-await o.go('/money');
-await o.ask('card');
-await o.page.waitForTimeout(800);
-await o.page.getByRole('option', { name: /Balance, purchases, limits and freeze/ }).click();
-await o.page.waitForTimeout(6000);
-await o.snap('37-older-card');
-return o.page.url() + '\n' + (await o.page.locator('body').innerText()).slice(0, 1500) + '\n' + JSON.stringify((await o.page.getByRole('button').allInnerTexts()).slice(3,25));
+const o = await open('laptop');
+await kit.clock('2027-01-05T13:00:00Z');
+await page.waitForTimeout(15000);
+await page.reload();
+await page.waitForTimeout(8000);
+const tab = page.getByRole('tab', { name: 'Money' });
+if (await tab.count()) { await tab.click(); await page.waitForTimeout(3000); }
+await t.snap('38-returned-money');
+const s = await page.locator('body').innerText();
+const i = s.indexOf('Recent transfers');
+return s.slice(0, 700) + '\n--- LIST\n' + (i < 0 ? '(no list)' : s.slice(i, i + 700));
