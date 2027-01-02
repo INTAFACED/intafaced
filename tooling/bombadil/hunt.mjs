@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { play } from './play.mjs';
 import { belongs, reached, RULES, story } from './tested.mjs';
 import { STARTS } from './world.mjs';
@@ -80,6 +81,26 @@ export async function hunt({
       if (!had || at < had.at) met.set(rule, { run, at, times, games: had?.games ?? 1 });
     }
   }
+  for (const [i, run] of games.entries())
+    writeFileSync(
+      path.join(into, `looks-${i}.json.gz`),
+      gzipSync(
+        JSON.stringify({
+          start: run.start,
+          log: run.log,
+          states: statesOf(run).map((one) => ({
+            index: one.index,
+            metadata: {
+              action: one.metadata.action,
+              violations: one.metadata.violations,
+              snapshots: one.metadata.snapshots.filter(
+                (x) => x.value && typeof x.value === 'object' && ('truth' in x.value || 'found' in x.value),
+              ),
+            },
+          })),
+        }),
+      ),
+    );
   const faults = [];
   for (const [rule, { run, at, times, games: inGames }] of met) {
     const states = statesOf(run);
