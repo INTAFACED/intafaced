@@ -1,11 +1,2 @@
-await page.getByRole('button', { name: 'Home' }).first().click().catch(()=>{}); await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(3000);
-const box = page.getByRole('combobox', { name: /Search/ }).first(); await box.click(); await page.keyboard.type('convert', { delay: 30 }); await page.waitForTimeout(1500); await box.press('Enter'); await page.waitForTimeout(1500);
-print('line after Enter: ' + JSON.stringify(await box.inputValue()));
-await page.keyboard.type('100 usd to btc', { delay: 30 }); await page.waitForTimeout(2000); await t.snap('convert-typed-laptop'); print(JSON.stringify(await box.inputValue()));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-for (const w of ['my last trade','what did I make on SMSN','hide','withdraw 5','qqzzxx']) {
-  await page.goto(new URL(page.url()).origin + '/home'); await page.waitForTimeout(2500);
-  await box.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w, { delay: 20 }); await page.waitForTimeout(2000);
-  await t.snap('ask-' + w.replace(/\W+/g,'-') + '-laptop');
-  if (w === 'qqzzxx') { const before = page.url(); await box.press('Enter'); await page.waitForTimeout(1500); print('enter on nothing stays: ' + (before === page.url()) + ' ' + page.url().replace(/.*invalid/,'')); }
-}
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["an order that goes out twice"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAu974gZXpNHs51+NVtOR4\nc62WUuiz0x6YaBrB10ewr6wAfo1H+J9mAMlSk/wRbzU2BGalN6j2WvIm++N2SCWB\nncJxaJvNPhgCshrXycnVLeoIG2P9rukT1/amj9Ca6vzrsQsEhoT+er+XN/empomZ\nJxy/gnNwy6bsG4uWdcP4Qzt730TxXPgRd5JHBqEB4qNHyXk6sqUHjONGNiHGA7z+\nM77HpxMoFZU/yvmz/E8FqGat/PxsWJBo0y1bfu+qo90MWCFlbyIEYrXJiUUiAz0Y\nbzYVt+PLyTEvSSu/0/ge9qTVV37bWN+uwIotkuQzthEBr927hB2ZRZ9jeHZgORiJ\nAu39hX3AvL7T8jEyAVPpN5z9Gg485ptIqoQgWQVH8ykDmupZs22NCSzoXIoFwhlt\n9KgvCpxZHD4ro7ulxVr4Ny9BV72V71AEULZfvQKxWHlg9zMhkOlM/j3hHXRVd5tR\nfQs/em+MhxE1R5z2jJNCIXThV4iRqpcDwH8MSxDxJ5z/03Izbtt4JS0qMmWVS3cL\nyiFT6a49TrCjbYPhgJg8qJPw1zQLvMD/usdcy6520/lH1a5uZbwDO2Zi2kwM6nCd\n+/8KyvtAz75IcGKhTj9N76IK4I/Wf6ramLoyS6IEz5/zFZbZjMsLU0xXlnk0n4y+\nJGeUbz1gsfYucP4exOs/5l0CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
