@@ -1,20 +1,7 @@
-const perf = await me.page.evaluate(() => { const n = performance.now(); return performance.getEntriesByType('resource').slice(-25).map((e) => Math.round(e.startTime - n) + '..' + Math.round(e.responseEnd - n)).join(' | '); });
-globalThis.watch2 = async (act, ms, shot, from) => {
-  const s = Date.now(); const log = [];
-  const read = () => me.page.evaluate((f) => { const t = (document.body?.innerText || '').replace(/\s+/g, ' ').trim(); const i = f ? t.lastIndexOf(f) : -1; return (i < 0 ? 'X ' + t.slice(0, 700) : t.slice(i, i + 700)); }, from).catch(() => null);
-  const norm = (x) => (x || '').replace(/[\d.,]+/g, '#');
-  let last = await read(); let on = true;
-  const poll = (async () => { while (on) { const t = await read(); if (t !== null && norm(t) !== norm(last)) { log.push((Date.now() - s) + ': ' + t); last = t; } await new Promise((r) => setTimeout(r, 120)); } })();
-  await act(s, log); log.push('act done ' + (Date.now() - s));
-  await new Promise((r) => setTimeout(r, Math.max(0, ms - (Date.now() - s)))); on = false; await poll;
-  await me.snap(shot); return log.join('\n');
-};
-const b = await me.page.getByRole('button', { name: /Hold to buy/ }).first().boundingBox();
-const out = await watch2(async (s, log) => {
-  await me.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await me.page.mouse.down();
-  await me.page.waitForTimeout(1600);
-  await me.page.mouse.up();
-}, 3500, '12', 'Review order');
-await me.page.waitForTimeout(5000); await me.snap('13');
-return perf + '\n' + out;
+const s = Date.now();
+const v = me.page.viewportSize();
+await me.page.mouse.click(1065 / 1170 * v.width, 987 / 1170 * v.width);
+await me.page.waitForTimeout(700);
+const t = Date.now() - s;
+await me.snap('14');
+return t + ' ' + String(await Promise.race([globalThis.paid, new Promise((r) => setTimeout(() => r('pending'), 500))])).slice(0, 200);
