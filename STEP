@@ -1,10 +1,8 @@
-await kit.price('BTC', 15900); await page.waitForTimeout(120000);
-await page.reload(); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).split('1.5% from $15,997')[1]);
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(3000);
-let l = await home(); await l.page.waitForTimeout(3000); await l.snap('home-sold');
-print((await l.page.locator('body').innerText()).slice(0,900));
-await l.t?.go?.('/home');
-await l.ask('borrow'); await l.page.waitForTimeout(1500); await l.page.getByRole('option').first().click().catch(async()=>{ await l.page.keyboard.press('Enter'); });
-await l.page.waitForTimeout(5000); await l.snap('borrow-sold');
-print((await l.page.locator('body').innerText()).slice(100,1300));
+await kit.price('BTC', 14000); await page.waitForTimeout(240000);
+await page.goto(kit.TELEGRAM+'/practice_bot'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).split('$994.00 to $795.20.')[1]);
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(4000);
+let l = await home(); await l.page.waitForTimeout(3000); await l.snap('home-sold2');
+print((await l.page.locator('body').innerText()).split('Withdraw')[1]?.slice(0,700));
+await l.page.goto('https://app.local-test.invalid/my/borrow'); await l.page.waitForTimeout(6000); await l.snap('borrow-sold2');
+print((await l.page.locator('body').innerText()).slice(80,900));
