@@ -117,6 +117,8 @@ test('a shop alarm is settled on a phone, from the tap on', async ({ page, brows
     await expect(list).toContainText(`The payment of ${amounts} to ${shop.name} on `);
     await expect(settled).toBeDisabled();
     await fits(settled);
+    const first = await settled.boundingBox();
+    expect(first.y + first.height, 'Settled is on the first screen').toBeLessThanOrEqual(844);
     await shot('1-open');
     await list.getByLabel(/^How it was sorted out/).fill('Agreed by phone, I have it in writing.');
     await settled.click();
@@ -126,9 +128,10 @@ test('a shop alarm is settled on a phone, from the tap on', async ({ page, brows
     await shot('2-settled');
     await list.getByLabel(/^Why it isn’t sorted out/).fill('It was about another payment.');
     await list.getByRole('button', { name: 'Not settled after all' }).click();
-    const again = list.getByRole('button', { name: 'Open', exact: true }).first();
-    await expect(again).toBeVisible({ timeout: 30_000 });
-    await fits(again);
+    // The page stays on the alarm that rings now.
+    await expect(settled).toBeVisible({ timeout: 30_000 });
+    await expect(list.getByTestId('row-detail')).toContainText('It was about another payment.');
+    await fits(settled);
     await shot('3-rings-again');
   };
   await settle('paid-twice', 'Rp 50,000 ($2.70)');
