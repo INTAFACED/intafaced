@@ -1,13 +1,11 @@
 const out = {};
-out.home = await page.locator('.home .coming:visible').innerText().catch(e=>String(e));
-for (const q of ['what do i have open', 'my orders']) {
-  await page.getByRole('button', { name: 'Close search' }).click({ timeout: 1000 }).catch(() => {});
-  await page.keyboard.press('Control+k');
-  const input = page.getByRole('combobox', { name: /^Search/ }).last();
-  await input.fill(q);
-  await page.waitForTimeout(3000);
-  out[q] = (await page.locator('.found, .inkbody').filter({ visible: true }).last().innerText()).slice(0, 700);
-  await t.snap('search-' + q.split(' ')[0]);
-}
-await page.keyboard.press('Escape');
+const grab = async (name) => { await page.waitForTimeout(2500); await t.snap(name); out[name] = (await page.getByRole('dialog').last().innerText().catch(e=>'none')).slice(0, 900); };
+const back = async () => { await page.getByRole('button', { name: /^(Dismiss)$/ }).last().click({ timeout: 3000 }).catch(() => page.keyboard.press('Escape')); await page.getByRole('button', { name: 'Close search' }).click({ timeout: 1000 }).catch(() => {}); };
+const ask = async (q) => { await page.keyboard.press('Control+k'); const i = page.getByRole('combobox', { name: /^Search/ }).last(); await i.fill(q); await page.waitForTimeout(2000); await i.press('Enter'); };
+await ask('move my btc stop to 46000'); await grab('review-move-stop'); await back();
+await ask('remove my btc stop loss'); await grab('review-remove-stop'); await back();
+try { out.half = String(await t.close('BTC', { half: true, send: false })).slice(0, 900); await t.snap('review-half'); } catch (e) { out.half = String(e).slice(0, 900); }
+await back();
+try { out.full = String(await t.close('BTC', { send: false })).slice(0, 900); await t.snap('review-full'); } catch (e) { out.full = String(e).slice(0, 900); }
+await back();
 return out;
