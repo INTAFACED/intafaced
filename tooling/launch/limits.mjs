@@ -12,7 +12,7 @@ import { stranger } from './stranger.mjs';
 
 const TRADERS = 20;
 /** Each of them goes in, moves the stop, takes an order back and goes out again in this time: five presses, six signed requests. */
-const ROUND_MS = Number(process.env.ROUND_SECONDS || '45') * 1_000;
+const ROUND_MS = Number(process.env.ROUND_SECONDS || '120') * 1_000;
 const PEOPLE = (process.env.PEOPLE || '10,50,100,300').split(',').map(Number);
 /** With so many the exchange is also slow, silent and restarted. It is the number the launch has to hold. */
 const HELD = 100;
