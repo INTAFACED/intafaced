@@ -1,7 +1,0 @@
-t = await home('phone');
-const p = t.page;
-await t.go('/money');
-await p.getByRole('button',{name:'Pay',exact:true}).first().click({timeout:8000});
-await p.waitForSelector('.py-line input'); await new Promise(r=>setTimeout(r,2500));
-print(await p.evaluate(()=>{const i=document.querySelector('.py-line input');return innerWidth+' '+i.placeholder+' '+i.clientWidth+' '+getComputedStyle(i,'::placeholder').fontSize}));
-await t.snap('main');
