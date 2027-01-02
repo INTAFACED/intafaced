@@ -1,2 +1,2 @@
-globalThis.W = await (await import(process.cwd() + '/apps/mobile/tap/played/together.mjs')).open({ kit, mailed: (...m) => t.mailedCode(...m) });
-W.before = { guest: await W.dollars(W.guest.wallet), shop: await W.dollars(W.shop.wallet) }; W.done = []; print('both are signed in');
+const F = await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs');
+const r = await F.payment(W, 0); W.done.push(r); print('PAID ' + JSON.stringify(r)); print((await W.counter.text()).slice(0, 900));
