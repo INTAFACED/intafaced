@@ -57,7 +57,9 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
   const faults = [];
   for (const [rule, { run, at, times, games: inGames }] of met) {
     const states = statesOf(run);
-    const error = (rule === 'noUnhandledPromiseRejections' && lookOf(states, at)?.rejected) || thrown(states, at);
+    const look0 = lookOf(states, at);
+    const own = { noUnhandledPromiseRejections: look0?.rejected, ourStepsWork: look0?.broken, waitingEnds: look0?.waiting };
+    const error = own[rule] || thrown(states, at);
     const says = (run.wrong[rule]?.[0] ?? error?.split('\n')[0] ?? '').slice(0, 300);
     const time = Math.min(5, left() / (met.size - faults.length) - 0.3);
     print(`shrinking ${rule}`);

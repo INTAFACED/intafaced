@@ -82,6 +82,9 @@ test('a trade sent with a stop has one, unless its person took it away', () => {
   assert.deepEqual(told({ ...filled, sent: [...filled.sent, sent({ kind: 'cancel_orders' }, 5000, 'cancel:a')] }), []);
   assert.deepEqual(told({ ...filled, elsewhere: 6000 }), []);
   assert.deepEqual(told({ ...filled, at: 2000 }), []);
+  const fell = (price) => [{ at: 5000, market: 'BTC-PERP', price }];
+  assert.deepEqual(told({ ...filled, marks: fell(57000) }), [], 'the price fell past it, so it went off');
+  assert.deepEqual(told({ ...filled, marks: fell(59000) }), ['sentWithStopHasStop']);
 });
 test('amounts are compared exactly, however they are written', () => {
   assert.equal(units('1,234.50'), units('1234.5'));

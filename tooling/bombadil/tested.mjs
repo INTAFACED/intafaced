@@ -40,7 +40,7 @@ const MET = {
   reviewedIsSent: (l) => l.review !== null,
   noExitWithoutTrade: (l) => l.truth?.orders.some((o) => o.reduceOnly),
   exitsPointOut: (l) => l.truth?.orders.some((o) => o.reduceOnly && !o.waits) && some(l.truth?.positions),
-  waitingEnds: (l) => l.waiting !== null,
+  waitingEnds: (l) => l.waits > 0,
 };
 
 export function told(states, { sent, yes, weather }) {

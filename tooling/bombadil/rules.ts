@@ -45,7 +45,13 @@ const look = extract((state) => {
   const review = shown('dialog.review[open]')[0] ?? null;
   const body = text(document.body);
   const wide = document.documentElement.scrollWidth - window.innerWidth;
-  const waiting = /\b(Loading|Reading|Checking|Waiting for|Opening|Sending)[^.]{0,40}…/.exec(body)?.[0] ?? null;
+  // Every wait on the page with the moment it began. One that counts its seconds aloud is told, not stuck.
+  const waits = body.match(/\b(?:Loading|Reading|Checking|Waiting for|Opening|Sending)[^.…]{0,40}…/g) ?? [];
+  const waited = Object.fromEntries(waits.map((words) => [words, window.__waited?.[words] ?? Date.now()]));
+  window.__waited = waited;
+  const counts = /· \d+ ?s\b/.test(body);
+  const calmSince = truth ? truth.at - truth.calmFor : Date.now();
+  const waiting = waits.find((words) => !counts && Date.now() - Math.max(waited[words], calmSince) > 20_000) ?? null;
   const free = pair('Available');
   const tallies = { positions: count('Positions'), orders: count('Open orders') };
 
@@ -55,15 +61,15 @@ const look = extract((state) => {
   const trade = (p) => `${p.market} ${p.side} ${plain(p.size)}`;
   const hidden = body.includes('••');
   const seen = hidden ? null : (positions ?? (tally('Positions') === '0' ? [] : null));
-  const waits = orders ?? (tally('Open orders') === '0' ? [] : null);
+  const listed = orders ?? (tally('Open orders') === '0' ? [] : null);
   const agrees = {
     positions: seen && truth && same(seen.map(trade), truth.positions.map(trade)),
     tallies: tallies.positions !== null && truth ? Number(tallies.positions) === truth.positions.length : null,
     orders:
-      waits &&
+      listed &&
       truth &&
       same(
-        waits.map((o) => o.ref),
+        listed.map((o) => o.ref),
         truth.orders.map((o) => o.ref),
       ),
     // A stop on a part, or several, stands there without a price of its own: then it counts that one is named at all.
@@ -78,18 +84,15 @@ const look = extract((state) => {
         : null,
     free: !hidden && free !== null && truth?.free ? Math.abs(Number(free) - Number(truth.free)) <= 1 + Number(truth.free) * 0.002 : null,
     exits: truth ? !truth.wrong.some((one) => one.rule === 'noExitWithoutTrade') : null,
-    wait: waiting === null ? true : waiting === window.__waited ? false : null,
     filled: !(body.length < 20 && window.location.pathname !== '/__world/begin'),
     width: wide <= 2,
   };
-  window.__waited = waiting;
   // For how long each has been wrong without a break, in milliseconds. Out of sight is no proof that it came right, and bad weather begins it anew.
   const since = (window.__since ??= {});
   const wrongFor = {};
   for (const [name, holds] of Object.entries(agrees)) {
     if (holds === true) delete since[name];
     else if (holds === false) since[name] ??= Date.now();
-    else if (name === 'wait') delete since[name];
     if (since[name] && truth && name !== 'width') since[name] = Math.max(since[name], truth.at - truth.calmFor);
     wrongFor[name] = holds === false && since[name] ? Date.now() - since[name] : 0;
   }
@@ -98,13 +101,14 @@ const look = extract((state) => {
     path: window.location.pathname,
     truth,
     positions: seen,
-    orders: waits,
+    orders: listed,
     tallies,
     equity: shown('section.wallet strong data')[0]?.value ?? null,
     free,
     review: review ? { label: review.ariaLabel, words: text(review).slice(0, 600) } : null,
     nonsense: /(?:^|[\s($:])(?:NaN|undefined|null|Infinity)(?=$|[\s),.%])|\[object Object\]/.exec(body)?.[0] ?? null,
     crashed: /Something went wrong|Unexpected Application Error/.exec(body)?.[0] ?? null,
+    waits: waits.length,
     waiting,
     wrongFor,
     broken: window.__brokenStep ?? null,
@@ -143,5 +147,5 @@ export const neverEmpty = within(10, 'filled');
 export const noSideways = within(2, 'width');
 export const staysSignedIn = always(() => !look.current.signedOut);
 /** "Checking…" ends: with an answer, or by saying that there is none. */
-export const waitingEnds = within(8, 'wait');
+export const waitingEnds = always(() => look.current.waiting === null);
 export { noUncaughtExceptions, noUnhandledPromiseRejections } from '@antithesishq/bombadil/browser/defaults/properties';

@@ -35,7 +35,10 @@ export const PLANTS = {
     'reviewedIsSent',
     `setInterval(() => { for (const n of (() => { const w = document.querySelector('dialog.review[open]'); if (!w) return []; const all = []; const t = document.createTreeWalker(w, 4); while (t.nextNode()) all.push(t.currentNode); return all; })()) if (/\\d/.test(n.data) && !n.__told) { n.data = n.data.replace(/\\d(?=\\D*$)/, (d) => (Number(d) + 1) % 10); n.__told = 1; } }, 5)`,
   ),
-  'a wait without an end': { rule: 'waitingEnds', hold: '/api/v1/venue/prepare' },
+  'a wait without an end': page(
+    'waitingEnds',
+    `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'Checking your order…', style: 'position:fixed;top:0;z-index:99' })), 3000)`,
+  ),
   'NaN on the screen': page(
     'nothingReadsNonsense',
     `setTimeout(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'You have $NaN', style: 'position:fixed;top:0;z-index:99' })), 6000)`,

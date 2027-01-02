@@ -28,7 +28,7 @@ function wayOf({ words, review }) {
   return way ? (/buy|long/.test(way) ? 'buy' : 'sell') : null;
 }
 
-export function judge({ at, positions, orders, yes, sent, elsewhere = 0 }) {
+export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks = [] }) {
   const wrong = [];
   const say = (rule, what) => wrong.push({ rule, what });
   const meant = new Map();
@@ -97,10 +97,16 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0 }) {
           one.went.startsWith('accepted'),
       )
       .at(-1);
-    const withStop = last && ordersOf(last.intent).some((o) => o.trigger?.role === 'stop_loss');
+    const stop = last && ordersOf(last.intent).find((o) => o.trigger?.role === 'stop_loss');
+    const withStop = !!stop;
+    // A price that jumped past the stop let it go off, and in a gap it may find nobody to trade with.
+    const long = trade.side === 'long';
+    const went = marks.some(
+      (m) => stop && m.at > last.at && m.market === trade.market && (long ? m.price <= stop.trigger.price : m.price >= stop.trigger.price),
+    );
     const has = orders.some((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly);
     const since = sent.some((one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name));
-    if (withStop && !has && !since && elsewhere < last.at && at - last.at > SETTLES)
+    if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > SETTLES)
       say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
   }
   return wrong;

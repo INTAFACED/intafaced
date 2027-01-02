@@ -67,6 +67,8 @@ export async function world({
     elsewhere: 0,
     prices: { ...PRICES },
     runs: now.runs + 1,
+    ready: false,
+    marks: [],
   });
   const failed = [];
   let now = { runs: 0 };
@@ -210,7 +212,7 @@ export async function world({
     };
     return {
       ...seen,
-      wrong: judge({ ...seen, yes: now.yes, sent: now.sent, elsewhere: now.elsewhere }),
+      wrong: judge({ ...seen, yes: now.yes, sent: now.sent, elsewhere: now.elsewhere, marks: now.marks }),
       sends: now.sent.length,
       yeses: now.yes.length,
     };
@@ -240,6 +242,7 @@ export async function world({
     else if (kind === 'never arrives') now.never = 1;
     else if (kind === 'price') {
       now.prices[coin] = Number((now.prices[coin] * by).toPrecision(5));
+      now.marks.push({ at: Date.now(), market: `${coin}-PERP`, price: now.prices[coin] });
       await mark(coin, now.prices[coin]);
     } else if (kind.startsWith('elsewhere ')) await elsewhere(kind.slice(10), `${coin}-PERP`);
     else if (kind === 'thin book') await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(by) });
@@ -273,7 +276,7 @@ export async function world({
     now = fresh();
     await clean();
     if (start === 'day') await day();
-    now = { ...fresh(), runs: now.runs };
+    now = { ...fresh(), runs: now.runs, ready: true };
     return {
       cookies: [...jar.values()],
       page: `<!doctype html><title>begin</title><script>
@@ -290,7 +293,8 @@ export async function world({
       const { cookies, page } = await begin(at.searchParams.get('room') ?? '/trade/futures');
       return res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store', 'set-cookie': cookies }).end(page);
     }
-    if (at.pathname === '/__world/truth') return json(await truth());
+    // Until the account stands as it should there is nothing to hold the page against.
+    if (at.pathname === '/__world/truth') return json(now.ready ? await truth() : null);
     if (at.pathname === '/__world/ears.js')
       return res
         .writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' })
@@ -315,9 +319,12 @@ export async function world({
       if (at.pathname.startsWith('/__world/')) return await ours(req, res, at);
       const mine = now;
       const api = at.pathname.startsWith('/api/');
-      if (plant?.hold === at.pathname && mine.sent.length) return;
       const sending = req.method === 'GET' || req.method === 'HEAD' ? undefined : await body(req);
-      if (api && mine.sky === 'slow') await kit.wait(1500 + Math.random() * 2500);
+      if (api && mine.sky === 'slow') {
+        await kit.wait(1500 + Math.random() * 2500);
+        // A page that is gone took its question back. Passed on late, an old sign-in would look stolen and end every other one.
+        if (at.pathname.endsWith('/auth.refresh') && (res.stream ?? res).destroyed) return;
+      }
       if (api && (mine.sky === 'down' || (mine.sky === 'half' && Math.random() < 0.5)))
         return void res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"unavailable","message":"TEST weather"}');
       const said = sending?.length ? parsed(sending.toString()) : null;

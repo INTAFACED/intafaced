@@ -89,13 +89,17 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
   if (!form) return;
   const frame = () => new Promise((ok) => window.setTimeout(ok, 60));
   const button = (name) => [...form.querySelectorAll('button')].find((e) => e.textContent.trim() === name);
+  // Somebody who goes elsewhere in the middle of it leaves it unfinished.
+  const here = () => form.isConnected && form.checkVisibility();
   const write = (label, value) => {
+    if (!here()) return;
     const input = form.querySelector(`.field[data-label="${label}"] input`);
     if (!input) throw new Error(`no field ${label}`);
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
   };
   const press = (name) => {
+    if (!here()) return;
     const one = button(name);
     if (!one) throw new Error(`no button ${name}`);
     one.click();
@@ -119,6 +123,7 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
   const sign = side === 'long' ? 1 : -1;
   if (type === 'limit') write('Limit price', at(-0.3 * sign));
   const stop = form.querySelector('label[title="Stop loss"] input');
+  if (!here()) return;
   if (!stop) throw new Error('no box for a stop');
   if (stop.checked !== away > 0) stop.click();
   await frame();

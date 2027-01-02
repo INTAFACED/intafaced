@@ -116,5 +116,8 @@ export async function play({
     .filter(Boolean)
     .map((line) => JSON.parse(line))
     .filter((one) => one.metadata);
-  return { code, out, bin, log: w.log(), said, ...told(seen, w.log()) };
+  const result = told(seen, w.log());
+  // Who was signed out stays it, so the next game begins with a sign-in of its own.
+  if (result.broken.staysSignedIn) globalThis.__ready = null;
+  return { code, out, bin, log: w.log(), said, ...result };
 }
