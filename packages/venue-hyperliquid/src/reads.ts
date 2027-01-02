@@ -107,6 +107,7 @@ import {
   type Json,
   type Traded,
   numberOfOrder,
+  READ_FRESH_MS,
 } from './core.js';
 import { OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival, type FastWithdrawals } from './fast-withdrawal.js';
 import { accountFeeRates, REFERRAL_TERMS } from './fee-rates.js';
@@ -353,6 +354,9 @@ const TWAP_PIECES = {
 
 /** External: a claim in dollars names no token (`token: ""`), one in another coin names it. */
 const claimedIn = (delta: { readonly [key: string]: Json }): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
+
+/** How one order is asked for: by our own name for it, or by the exchange's number. */
+export const orderAsked = (user: string, name: string) => ({ type: 'orderStatus', user, oid: numberOfOrder(name) ?? name.toLowerCase() });
 
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
@@ -1760,13 +1764,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async orderByClientId(account: UserVenueAccount, cloid: string, opts: { fresh?: boolean } = {}): Promise<AsOf<UserVenueOrder | null>> {
-    const answer = obj(
-      await this.info(
-        { type: 'orderStatus', user: this.user(account), oid: numberOfOrder(cloid) ?? cloid.toLowerCase() },
-        { fresh: opts.fresh === true },
-      ),
-      'orderStatus',
-    );
+    const answer = obj(await this.info(orderAsked(this.user(account), cloid), { fresh: opts.fresh === true }), 'orderStatus');
     if (answer.status === 'unknownOid') return this.asOf(null);
     const wrapped = obj(answer.order, 'orderStatus.order');
     const venueStatus = str(wrapped.status, 'order status');
@@ -2639,7 +2637,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async referral(account: UserVenueAccount): Promise<AsOf<UserVenueReferral>> {
-    const { referredBy } = obj(await this.info({ type: 'referral', user: this.user(account) }), 'referral');
+    // Who brought somebody is said once and never changes.
+    const { referredBy } = obj(
+      await this.info({ type: 'referral', user: this.user(account) }, { withinMs: READ_FRESH_MS.rare }),
+      'referral',
+    );
     const by = referredBy == null ? null : obj(referredBy, 'referredBy');
     return this.asOf({
       ...REFERRAL_TERMS,
@@ -2808,8 +2810,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   ): Promise<AsOf<UserVenueLeverage | null>> {
     const m = await this.market(symbol);
     if (m.kind !== 'perpetual') return this.asOf(null);
-    const asked = { type: 'activeAssetData', user: this.user(account), coin: m.coin };
-    const data = obj(await this.info(asked, { fresh: opts.fresh === true }), 'activeAssetData');
+    const user = this.user(account);
+    // External: a position carries the leverage that is set for its market. Asked for that way it weighs 2, and by itself 20.
+    const held = opts.fresh === true ? await this.heldLeverage(user, m) : null;
+    const asked = { type: 'activeAssetData', user, coin: m.coin };
+    const data = held === null ? obj(await this.info(asked, { fresh: opts.fresh === true }), 'activeAssetData') : { leverage: held };
     if (!data.leverage) return this.asOf(null);
     const lev = obj(data.leverage, 'leverage');
     return this.asOf({
@@ -2817,6 +2822,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       leverageBps: int(lev.value, 'leverage value') * BPS_PER_X,
       marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
     });
+  }
+
+  private async heldLeverage(user: string, m: HlMarket): Promise<Json | null> {
+    const state = obj(
+      await this.info({ type: 'clearinghouseState', user, ...(m.dex ? { dex: m.dex.name } : {}) }, { fresh: true }),
+      'clearinghouseState',
+    );
+    const positions = arr(state.assetPositions ?? [], 'assetPositions').map((one) => obj(obj(one, 'assetPosition').position, 'position'));
+    return positions.find(({ coin }) => coin === m.coin)?.leverage ?? null;
   }
 
   async marketMargin(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>> {

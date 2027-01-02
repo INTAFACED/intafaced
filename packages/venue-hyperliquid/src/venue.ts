@@ -19,6 +19,7 @@ import {
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueAgent,
   type UserVenueOrder,
   type VenueAssetAmount,
   type VenueIntent,
@@ -67,7 +68,8 @@ import { L2_LEVELS } from './l2-book.js';
 import { HyperliquidMarketStream } from './market-stream.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
-import { HyperliquidReads, marginAccountOf } from './reads.js';
+import { waitingRow, type QuietPress } from './own-press.js';
+import { HyperliquidReads, marginAccountOf, orderAsked } from './reads.js';
 import { realMoneyMoves, type WhatIsSigned } from './real-money.js';
 import type { RealMoneyLock, RealMoneyMove } from '@intafaced/real-money-lock';
 import { HL_TESTNET, type HlMainnet, type HlTestnet } from './network.js';
@@ -772,10 +774,10 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     assertSignerMaySign(account, signer, intent);
     if (signer.role === 'agent') {
       const now = this.clock().getTime();
-      const agents = (await this.agents(account)).value;
-      const live = agents.find(
-        (a) => a.address === signer.address.toLowerCase() && (a.validUntil === null || a.validUntil.getTime() > now),
-      );
+      const among = (agents: readonly UserVenueAgent[]) =>
+        agents.some((a) => a.address === signer.address.toLowerCase() && (a.validUntil === null || a.validUntil.getTime() > now));
+      // One that was approved a moment ago can be missing from the list that was read right after it, and that list is kept for long.
+      const live = among((await this.agents(account)).value) || among((await this.agents(account, true)).value);
       if (!live)
         throw refusal(
           this.venue.id,
@@ -1349,9 +1351,27 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     this.spendSent(String(built.action.type), 1 + Math.floor(batch / 40), this.user(prepared.account));
     const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
     if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
+    const before = this.standsNow(this.user(prepared.account));
     const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
+    try {
+      const press = this.quietPress(prepared, outcome);
+      if (press !== null) this.afterQuietPress(before, press);
+    } catch (error) {
+      // It is sent and answered, whatever we make of it: then everything is read again.
+      this.warn(`venue order: what it left as it was isn't known: ${messageOf(error)}`);
+    }
     await this.giveBackRefused(prepared.intent, counted, outcome);
     return outcome;
+  }
+
+  /** What this one changed, if it traded nothing and the exchange said so. Null: what the account has must be read again. */
+  private quietPress({ intent, account, venueClientOrderId }: PreparedVenueAction, outcome: VenueSubmitOutcome): QuietPress | null {
+    if (!outcome.definite || !outcome.accepted || venueClientOrderId === null) return null;
+    const name = venueClientOrderId.toLowerCase();
+    if (intent.kind === 'cancel_order') return outcome.order?.status === 'canceled' ? { gone: [name] } : null;
+    if (intent.kind !== 'place_order' || outcome.order?.status !== 'open') return null;
+    const added = waitingRow(this.lastSaid(orderAsked(this.user(account), name)));
+    return added === null ? null : { added };
   }
 
   private async sendAndRead(

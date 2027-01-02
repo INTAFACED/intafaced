@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import type { FetchLike, Json } from './core.js';
 import type { MarketStreamSocket } from './market-stream.js';
+import { waitingRow, type QuietPress } from './own-press.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
 class Probe extends HyperliquidTestnetUserVenue {
@@ -13,6 +14,13 @@ class Probe extends HyperliquidTestnetUserVenue {
   }
   sends(action: string) {
     this.forgetReads([ME], action);
+  }
+  /** An order of ours is sent and answered: it traded nothing. `meanwhile` happens before the answer. */
+  quiet(press: QuietPress, meanwhile = () => {}) {
+    const before = this.standsNow(ME);
+    meanwhile();
+    this.sends('order');
+    this.afterQuietPress(before, press);
   }
 }
 
@@ -204,6 +212,78 @@ describe('an account that nothing happens to', () => {
     expect(await s.look(STATE)).toEqual(['clearinghouseState']);
   });
 
+  // Catches: a close that is refused because the minute is full of what pages read, though what it asks for is known.
+  it('in a full minute gives an exit the money that is known to be right, and refuses what is not known', async () => {
+    const s = setup();
+    await s.settle();
+    s.caller.lane = 'exit';
+    const OTHERS = { type: 'clearinghouseState', user: OTHER };
+    const isRead = (oid: number) =>
+      s.venue.read({ type: 'orderStatus', user: ME, oid }).then(
+        () => true,
+        () => false,
+      );
+    for (let oid = 0; await isRead(oid);) oid += 1;
+    expect(await s.look(STATE)).toEqual([]);
+    await expect(s.look(OTHERS)).rejects.toThrow('weight is spent');
+  });
+
+  // Catches: a list of 20 points read again every 45 seconds by everybody, though funding is paid once an hour.
+  it('is asked for its funding after the full hour, once more a minute later, and not before the next one', async () => {
+    const s = setup({ held: true });
+    const FUNDING = { type: 'userFunding', user: ME, startTime: START - 3_600_000 };
+    await s.look(FUNDING);
+    const times: number[] = [];
+    for (let i = 0; i < 1_800; i += 1) {
+      await s.pass(4_000);
+      if ((await s.look(FUNDING)).length > 0) times.push(Math.round(((s.now() - START) % 3_600_000) / 1_000));
+    }
+    expect(times.filter((at) => at > 130 && at < 3_590)).toEqual([]);
+    expect(times.length).toBeLessThanOrEqual(6);
+    expect(times.length).toBeGreaterThanOrEqual(4);
+  });
+
+  // Catches: three lists of 20 points after every press for orders over time nobody has, and one that began elsewhere and is never seen.
+  it('without an order over time is asked for none after a press, and after a trade that no press explains', async () => {
+    const s = setup();
+    const PIECES = { type: 'userTwapSliceFillsByTime', user: ME, startTime: START - 3_600_000 };
+    await s.settle();
+    await s.look(PIECES);
+    await s.pass(60_000);
+    s.venue.sends('order');
+    s.trade(OTHER, ME);
+    await s.pass(5_000);
+    expect(await s.look(PIECES)).toEqual([]);
+    await s.pass(20_000);
+    s.trade(OTHER, ME);
+    await s.pass(5_000);
+    expect(await s.look(PIECES)).toEqual(['userTwapSliceFillsByTime']);
+    s.venue.sends('twapOrder');
+    expect(await s.look(PIECES)).toEqual(['userTwapSliceFillsByTime']);
+  });
+
+  // Catches: a list of 20 points read after every trade though no trade is in it, and money that came in and isn't in the list.
+  it('is asked for its payments after money that no trade explains, and after a trade only within ten minutes', async () => {
+    const s = setup();
+    const PAYMENTS = { type: 'userNonFundingLedgerUpdates', user: ME, startTime: START - 3_600_000 };
+    const goesOn = async (ms: number) => {
+      const asked: string[] = [];
+      for (const end = s.now() + ms; s.now() < end; await s.pass(5_000)) asked.push(...(await s.look(STATE, ORDERS, PAYMENTS)));
+      return asked.filter((type) => type === PAYMENTS.type).length;
+    };
+    await goesOn(40_000);
+    s.venue.sends('order');
+    s.trade(OTHER, ME);
+    s.account.cash = '99.0';
+    expect(await goesOn(120_000)).toBe(0);
+    s.account.cash = '599.0';
+    expect(await goesOn(40_000)).toBe(1);
+    s.venue.sends('withdraw3');
+    expect(await goesOn(40_000)).toBeGreaterThanOrEqual(1);
+    s.trade(OTHER, ME);
+    expect(await goesOn(620_000)).toBe(1);
+  });
+
   // Catches: a trade that went by while the connection was gone, and is never heard of.
   it.each([
     ['their money is the same as before', '100.0', []],
@@ -253,5 +333,101 @@ describe('an account that nothing happens to', () => {
       expect(await s.look(STATE)).toEqual(['clearinghouseState']);
       await s.pass(2_000);
     }
+  });
+});
+
+describe('an order of ours that traded nothing', () => {
+  const STOP = { coin: 'ETH', side: 'A', limitPx: '1800', sz: '1', origSz: '1', oid: 8, cloid: '0xb', isTrigger: true, children: [] };
+  /** The answer, and what was asked of the exchange for it. */
+  const list = async (s: ReturnType<typeof setup>) => {
+    const asked = await s.look(ORDERS, FILLS);
+    return { oids: (await s.venue.read(ORDERS)) as Json, asked };
+  };
+
+  // Catches: everybody who sets a stop or takes an order back paying 40 points for two lists, so that twenty people fill the minute.
+  it('stands in the list of what waits, or is gone from it, and nothing is asked for again', async () => {
+    const s = setup();
+    await s.settle();
+    const readAt = s.venue.of(ORDERS);
+    await s.pass(3_000);
+    await s.look(STATE);
+    s.venue.quiet({ added: STOP });
+    expect(await list(s)).toEqual({ oids: [STOP, ORDER], asked: [] });
+    expect(s.venue.of(ORDERS)).toBe(readAt);
+    await s.look(STATE);
+    await s.pass(16_000);
+    await s.look(STATE);
+    expect(await list(s)).toEqual({ oids: [STOP, ORDER], asked: [] });
+    s.venue.quiet({ gone: ['7'] });
+    expect(await list(s)).toEqual({ oids: [STOP], asked: [] });
+    await s.pass(3_000);
+    await s.look(STATE);
+    s.venue.quiet({ gone: ['0xb'] });
+    expect(await list(s)).toEqual({ oids: [], asked: [] });
+  });
+
+  // Catches: a list that was worked out from a press counting as read, for whoever watches over the stops in it.
+  it('gives its list to a page only', async () => {
+    const s = setup();
+    await s.settle();
+    await s.pass(13_000);
+    s.venue.quiet({ added: STOP });
+    s.caller.lane = 'watch';
+    expect(await s.look(ORDERS)).toEqual(['frontendOpenOrders']);
+  });
+
+  // Catches: the money of everybody who moves a stop being read four times over, and a limit order that reserves money nobody sees leave.
+  it.each([
+    ['a stop that only closes', { ...STOP, reduceOnly: true }, []],
+    ['an order that may reserve money', { ...STOP, isTrigger: false }, ['clearinghouseState']],
+  ])('leaves the money as it was only if it is %s', async (_, added, asked) => {
+    const s = setup();
+    await s.settle();
+    s.venue.quiet({ added });
+    expect(await s.look(STATE)).toEqual(asked);
+  });
+
+  // Catches: a stop that went off at the same moment and is shown as waiting, and two orders at once of which the list knows one.
+  it.each([
+    ['a trade was heard of before the answer', (s: ReturnType<typeof setup>) => s.venue.quiet({ added: STOP }, () => s.trade(OTHER, ME))],
+    ['a trade is heard of after it', (s: ReturnType<typeof setup>) => (s.venue.quiet({ added: STOP }), s.trade(OTHER, ME))],
+    ['another was sent meanwhile', (s: ReturnType<typeof setup>) => s.venue.quiet({ added: STOP }, () => s.venue.sends('order'))],
+    [
+      'the one taken back belongs to others',
+      (s: ReturnType<typeof setup>) => {
+        s.venue.quiet({ gone: ['7', '9'] });
+      },
+    ],
+  ])('proves nothing where %s: the list is read', async (_, happens) => {
+    const s = setup();
+    await s.settle();
+    happens(s);
+    await s.pass(16_000);
+    expect((await s.look(ORDERS, FILLS))[0]).toBe('frontendOpenOrders');
+  });
+
+  // Catches: a list that was only ever worked out, and is never compared with the exchange in a busy minute.
+  it('is compared with what the exchange says within five minutes', async () => {
+    const s = setup();
+    await s.settle();
+    s.venue.quiet({ added: STOP });
+    const asked: string[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      await s.pass(16_000);
+      asked.push(...(await s.look(STATE, ORDERS)));
+    }
+    expect(asked).toContain('frontendOpenOrders');
+  });
+
+  // Catches: an order that traded in part, or a stop that waits for its entry, taken for one that waits alone.
+  it.each([
+    ['one that waits whole', {}, 'open', true],
+    ['one that traded in part', { sz: '0.4' }, 'open', false],
+    ['one with stops of its own', { children: [STOP] }, 'open', false],
+    ['one for a whole position', { isPositionTpsl: true }, 'open', false],
+    ['one that is done', {}, 'filled', false],
+  ])('is %s', (_, more, status, waits) => {
+    const order = { ...STOP, ...more };
+    expect(waitingRow({ status: 'order', order: { order, status } })).toEqual(waits ? order : null);
   });
 });
