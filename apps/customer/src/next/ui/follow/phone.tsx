@@ -2,6 +2,7 @@
 import { useRef, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { FollowPart } from '../../plug/follow.ts';
+import { Feedback } from '../../base/feedback.tsx';
 import { FOLLOW_TITLE } from '../../base/follow-of.ts';
 import { Pane } from '../phone/pool.tsx';
 import { Worth } from './chart.tsx';
@@ -54,6 +55,7 @@ const Way = ({ back }: { back: () => void }): JSX.Element => (
       ← Home
     </button>
     <h1>{FOLLOW_TITLE}</h1>
+    <Feedback />
   </header>
 );
 

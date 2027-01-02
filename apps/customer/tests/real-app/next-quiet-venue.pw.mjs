@@ -135,6 +135,8 @@ test('ten orders go out as fast as somebody types, and what went wrong afterward
   const wrong = page.locator('.sentOne[role="alert"]');
   await meanwhile(page, ...halted, () => order('0.01'));
   await expect(wrong.filter({ hasText: 'Buy 0.01 BTC: declined' })).toBeVisible(wait);
+  // The desk reads once a minute which markets are open. Did it read in that moment, it says so until the next time, and rightly takes no order.
+  await expect(page.getByText('Trading is paused.'), 'the market is open again').toHaveCount(0, { timeout: 90_000 });
   await order('9');
   const part = wrong.filter({ hasText: /^Bought [\d.]+ of 9 BTC/ });
   await expect(part).toBeVisible(wait);

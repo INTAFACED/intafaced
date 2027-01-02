@@ -3074,7 +3074,6 @@ live/moves/sending/hands-in.ts
 live/moves/sending/index.ts
   .amount → amount
   .byUs → value
-  .decimals → decimals ×3
   .fee → fee ×2
   .flying → to
   .frozen → value
@@ -4243,16 +4242,19 @@ live/pay/index.ts
   =lookInBrowser → waits | made
   =made → made
   =most → amount
+  =namesOf → was
   =out → from
   =over → sub#0:a | sub#1:b
   =own → need
   =pressed → made
   =repeating → value
+  =result → open
   =said → free | data.free
   =same → made ×2
   =sent → waits
   =shares → from | amount
   =short → amount
+  =theirs → to
   =to → to
   =today → raise
   =total → amount
@@ -4276,9 +4278,10 @@ live/pay/index.ts
   go() → add#0:id
   has #. → most
   intafaced.paying.#.## → to
-  lookForCut() valueOf#0 → made
+  lookForCut() someRead#0 → made
   review() → add#0:id
   settle() → waits
+  to → to
 live/pay/items.ts
   .amount → amount ×4 | total
   .saw → changed
@@ -4316,6 +4319,17 @@ live/pay/may-sign.ts
   .sender → from
   =isCancel → from
   =isPart → amount ×2
+live/pay/own-sent.ts
+  .amount → amount
+  .to → to
+live/pay/paid-at.ts
+  .amount → amount
+  .at → max#0:at
+  =mineOf → sent | from
+  =needs → amount
+  =one → to | amount
+  =times → each
+  otherThanLast() endsOf#0 → to ×2
 live/pay/payouts-moved.ts
   steady() → by
 live/pay/spend.ts
@@ -5402,7 +5416,6 @@ live/rooms/get-paid/book-file.ts
 live/rooms/get-paid/index.ts
   () staysFor#0 → size
   .amount → amount ×4
-  .backComing → add#0:backComing | add#1:toSend.amount
   .done → done ×9
   .id → sold
   .network → value ×7 | done
@@ -5410,7 +5423,7 @@ live/rooms/get-paid/index.ts
   .says → done.says | done
   .to → leader.wallet ×2 | leader ×2 | to
   .toSign → done | max·1 | max#1:months
-  .value → value ×3
+  .value → value ×2
   =backFor → done
   =buy → done | amount
   =came → done
@@ -5419,6 +5432,7 @@ live/rooms/get-paid/index.ts
   =going → add#0:back ×2
   =handOver → done
   =into → value
+  =just → value
   =kept → amount
   =leader → trading.leader | value.trading | value
   =leavesByItself → from ×2
@@ -5432,7 +5446,6 @@ live/rooms/get-paid/index.ts
   =signOffer → done
   =stop → done
   =to → wallet
-  =until → value
   =withWallet → done
   sale:# → done
 live/rooms/get-paid/moved.ts
@@ -6969,6 +6982,7 @@ ui/columns/outcome.ts
   feeAhead() → most
 ui/columns/outside.ts
   =crossing → add#0:effect | add#1:fee
+  =isWallet → out
   useOutside() map#0 → amount
 ui/columns/pays-out.ts
   =now → goes | room
@@ -7783,6 +7797,13 @@ ui/desk/after/receipt.ts
   at# → price
 ui/desk/asked.ts
   =future → open
+ui/desk/boxes/AddPanel.tsx
+  =at → min#0:nth
+  =id → add#0:k | add#2:spot
+  =left → max·4 | min#0:left
+  =where → by
+  AddPanel() useLayoutEffect#0 → style.left
+  ref=<i → style.left
 ui/desk/boxes/BoxMenuInside.tsx
   onChange=Find market → target.value | target
   onClick=<button → add#0:kind | add#2:undefined | add#3:id
@@ -7813,24 +7834,12 @@ ui/desk/boxes/DeskBar.tsx
   onPointerEnter=Add a box → near
 ui/desk/boxes/DeskLists.tsx
   =cols → min·4 | min#1:n
-  =id → add#0:kind
   =own → made
   Row() → made
   SetUps() find#0 → made
   onChange=Name for this desk → target.value | target
   onChange=Name → target.value | target
   onFocus=Name → target
-ui/desk/boxes/Glimpse.tsx
-  =Mark → mark
-  =Money → all
-  =Open → openProfit
-  =Rate → pct·4 | funding.rate | funding
-  =h → max·1 | max#1:length
-  =most → max·1e-9
-  =w → max·1 | abs#0:v
-  className=<b → openProfit
-  height=<rect → max·1
-  of=<Bars → size ×3 | move
 ui/desk/boxes/Pop.tsx
   =left → max·4 | min#0:left
   =top → max·4
@@ -7960,6 +7969,13 @@ ui/desk/boxes/own-place.ts
   pair() delete#0 → value
 ui/desk/boxes/place.ts
   place() → style.left
+ui/desk/boxes/places.ts
+  .x → max#0:HALF | min#1:x
+  .y → max#0:HALF | min#1:y
+  =on → by
+  =s → min·0.35
+  =suits → min·1 ×2
+  =tree → add#0:tree | add#1:id | add#2:spot | add#3:r | add#4:know
 ui/desk/boxes/say.ts
   .h → max·150 | max#1:least.h | max#1:least
   .least → least
@@ -12840,9 +12856,10 @@ ui/pay/limit-words.ts
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/more-words.ts
-  .amount → amount ×3
+  .amount → amount ×4
   .waits → waits
-  .was → was ×2
+  .was → was ×4
+  .who → to
   =last → each
   =missed → each
   =next → each
@@ -14757,6 +14774,7 @@ ui/rooms/get-paid/receipt.tsx
   =canTrade → wallet
   =leaving → leaving
   =left → left
+  Cancel the refund of # → amount
   From wallet → wallet ×2
   From → from | amount
   Invoice → to
@@ -15867,7 +15885,8 @@ ui/sent/judged.ts
   .filled → size
   .price → price
   .stop → stop
-  =asked → stop | cover.stop | exits.stop ×2
+  =accepted → result
+  =asked → exits.stop
   =between → result
   =checking → trigger ×2
   =closedByExit → did ×3 | size | preview.size | value | asked.trigger
@@ -15877,6 +15896,7 @@ ui/sent/judged.ts
   =live → value.mark | value
   =mine → value
   =missing → preview.effect
+  =ownStop → stop | cover.stop
   =part → out
   =partial → filled
   =pos → value
@@ -15916,7 +15936,7 @@ ui/sent/line.ts
   =whole → size
   =wrong → whole
   Close Buy Sell → size ×2
-  SL # → trigger | asked ×2
+  SL # → trigger | ownStop | asked
   Set # again → stop
   at # → price ×3
   bareLine() units#0 → size
@@ -16660,10 +16680,12 @@ live/orders/still-trades.ts → 3 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 6
-live/pay/index.ts → 30 | 15
+live/pay/index.ts → 31 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
+live/pay/paid-at.feature.ts → 0 | 1
+live/pay/paid-at.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
 live/pay/payouts-moved.ts → 3 | 0
 live/pay/spend.ts → 2 | 2
@@ -16721,7 +16743,7 @@ live/rooms/card/wallet.ts → 0 | 4
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/follow-bill.ts → 0 | 1
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 23 | 18
+live/rooms/get-paid/index.ts → 19 | 16
 live/rooms/get-paid/moved.ts → 4 | 0
 live/rooms/get-paid/waits.ts → 2 | 0
 live/rooms/get-paid/web.ts → 0 | 1
@@ -16866,6 +16888,7 @@ ui/columns/no-stop.ts → 0 | 2
 ui/columns/note.tsx → 0 | 1
 ui/columns/one-line.ts → 6 | 2
 ui/columns/outcome.ts → 1 | 10
+ui/columns/outside.ts → 1 | 0
 ui/columns/paper.tsx → 0 | 1
 ui/columns/pieces.tsx → 14 | 8
 ui/columns/reach.ts → 1 | 0
@@ -17127,7 +17150,7 @@ ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 2 | 6
 ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 26
-ui/phone/scrub.tsx → 33 | 8
+ui/phone/scrub.tsx → 34 | 8
 ui/phone/sent.tsx → 1 | 0
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 2

@@ -75,7 +75,7 @@ import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } fr
 import { stroked } from './stroke.ts';
 import { evened } from './tools/geometry.ts';
 import { planned } from './tools/plan.ts';
-import { type Columns, type Used, columns, drawStudy, loosely, studyOf } from './studies.ts';
+import { type Used, drawStudy, loosely, runs, studyOf } from './studies.ts';
 import type { Lying, Worked } from './study-draw.ts';
 
 export type Style = 'candles' | 'hollow' | 'bars' | 'line' | 'area' | 'heikin';
@@ -248,8 +248,13 @@ export class Stage implements Drawn {
 
   protected shown: readonly Candle[] = [];
   private seen = -1;
-  private worked = new Map<string, Worked>();
-  private workLate = 0;
+  private running: ReturnType<typeof runs> = null;
+  /** The candles moved since the studies were worked out, and since it was asked whether their lanes still hold them. */
+  private stale = true;
+  private moved = false;
+  /** From where to where each lane below reaches, as it is drawn. */
+  private spans = new Map<string, readonly [number, number] | null>();
+  private anchorLate = 0;
   private stamps: { key: string; list: { i: number; text: string }[]; upto: number; was: Moment | null } = {
     key: '',
     list: [],
@@ -343,9 +348,8 @@ export class Stage implements Drawn {
     if (this.attached) return;
     this.attached = true;
     const { host, sheets, plug, market, setup, ears } = this;
-    // A fresh Feed starts its `whole` counter at 0/1; reset `seen` and `worked` so resumed side charts never keep pre-pause candles.
+    // A fresh Feed starts its `whole` counter at 0/1; reset `seen` so resumed side charts never keep pre-pause candles.
     this.seen = -1;
-    this.worked.clear();
     this.feed = new Feed(plug, market.id, setup.iv, (whole) => this.fed(whole));
     this.takeFeed();
     this.compare();
@@ -444,8 +448,8 @@ export class Stage implements Drawn {
     window.clearTimeout(this.restLate);
     this.restLate = 0;
     this.money.rest();
-    window.clearTimeout(this.workLate);
-    this.workLate = 0;
+    window.clearTimeout(this.anchorLate);
+    this.anchorLate = 0;
     window.clearTimeout(this.ticking);
     this.ticking = 0;
     this.pointer = null;
@@ -487,7 +491,6 @@ export class Stage implements Drawn {
       if (this.shown.length) for (let i = 0; i < this.ink.length; i++) this.begin(i);
       this.shown = [];
       this.hover = null;
-      this.kept = null;
       this.labels = [];
       this.card.set(null);
       this.lanes.set([]);
@@ -496,7 +499,6 @@ export class Stage implements Drawn {
       this.firstBefore = 0;
     }
     this.seen = -1;
-    this.worked.clear();
     if (!this.attached) {
       if (next.iv !== was.iv) {
         this.manual = null;
@@ -627,13 +629,11 @@ export class Stage implements Drawn {
       this.lengthBefore = list.length;
       this.firstBefore = first;
     }
-    if ((this.setup.studies.length || this.drawings.some(isAnchor)) && !this.workLate)
-      this.workLate = window.setTimeout(() => {
-        this.workLate = 0;
-        this.worked.clear();
+    this.stale = this.moved = true;
+    if (this.drawings.some(isAnchor))
+      this.anchorLate ||= window.setTimeout(() => {
+        this.anchorLate = 0;
         this.lay('back');
-        // The phone writes what each one says over the candles, and a price that stands still asks for no other drawing.
-        this.lay('over');
       }, 250);
   }
   private compare(anew = false): void {
@@ -939,6 +939,10 @@ export class Stage implements Drawn {
         !this.ghost &&
         (this.manual !== null || this.right < n - 0.9 || this.right > this.homeRight(this.bar) + 8),
     );
+    if (this.moved) {
+      this.moved = false;
+      if (!this.back && this.outgrown()) this.back = true;
+    }
     if (this.back) {
       this.back = false;
       this.paintBack();
@@ -1210,13 +1214,12 @@ export class Stage implements Drawn {
       list = this.shown,
       n = list.length;
     if (!n || !this.range) return;
-    const from = Math.max(0, Math.floor(this.placeOfX(PAD)) - 1),
-      to = Math.min(n - 1, Math.ceil(this.right));
+    const [from, to] = this.seenPlaces;
     if (this.ahead) this.unseen(c, n);
     this.traded(c, from, to);
     this.clip(c, 0, this.foot, () => {
       this.bodies(c, from, Math.min(to, n - 2));
-      if (this.plain) this.path(c, from, to);
+      if (this.plain) this.path(c, from, Math.min(to, n - 2));
     });
     this.clip(c, 0, this.bottom + 8, () => {
       const base = this.base(from, to);
@@ -1232,7 +1235,7 @@ export class Stage implements Drawn {
           c.stroke();
         }
       }
-      this.studies(c, from, to);
+      this.studies(c, from, to, false);
       this.mineBefore(c, from);
       this.said = [...this.cities];
       const stands = this.setup.profile === 'screen' ? this.profiled.read() : null;
@@ -1464,34 +1467,17 @@ export class Stage implements Drawn {
     c.lineWidth = 1;
   }
 
-  /** Every study worked out once, for all places. */
+  /** A study at every place. A new price costs the newest one alone (`running.ts`). */
   private work(u: Used): Worked | null {
-    const have = this.worked.get(u.key);
-    if (have) return have;
     const s = studyOf(u.id),
-      list = this.feed.list;
-    if (!s || !list.length) return null;
-    const solid: number[] = [];
-    list.forEach((b, i) => {
-      if (!isHole(b)) solid.push(i);
-    });
-    const c = this.asColumns(solid);
-    const lines = s.run(c, u.p).map((line) => {
-      const wide = new Float64Array(list.length).fill(Number.NaN);
-      solid.forEach((i, k) => (wide[i] = line[k] as number));
-      return wide;
-    });
-    const done = { used: u, lines };
-    this.worked.set(u.key, done);
-    return done;
-  }
-  private kept: { at: string; c: Columns } | null = null;
-  private asColumns(solid: readonly number[]): Columns {
-    const list = this.feed.list,
-      last = list.at(-1) as Candle,
-      key = `${this.feed.whole}|${last.c}|${last.v}`;
-    if (this.kept?.at !== key) this.kept = { at: key, c: columns(solid.map((i) => list[i] as Candle)) };
-    return this.kept.c;
+      { list } = this.feed;
+    this.running ??= runs();
+    if (!s || !list.length || !this.running) return null;
+    if (this.stale) {
+      this.stale = false;
+      this.running.take(list);
+    }
+    return { used: u, lines: this.running.lines(s, u) };
   }
   /** What a study says at a place: for the words in the corner. */
   values(u: Used, place: number): { name: string; ink: string; value: number }[] {
@@ -1508,18 +1494,19 @@ export class Stage implements Drawn {
     const s = studyOf(u.id);
     return ink[k === 0 && u.ink ? u.ink : (s?.traces[k]?.ink ?? 'pale')];
   }
-  private studies(c: CanvasRenderingContext2D, from: number, to: number): void {
+  private studies(c: CanvasRenderingContext2D, from: number, to: number, tip: boolean): void {
     for (const u of this.setup.studies) {
       const s = studyOf(u.id);
       if (u.hidden || s?.on !== 'price') continue;
       const w = this.work(u);
-      if (w) drawStudy()?.traces(c, s, w, this.lying(from, to), this.yAt);
+      if (w) drawStudy()?.traces(c, s, w, this.lying(from, to, tip), this.yAt);
     }
   }
-  private lying(from: number, to: number): Lying {
+  private lying(from: number, to: number, tip: boolean): Lying {
     return {
       from,
       to,
+      tip,
       right: this.right,
       list: this.feed.list,
       bar: this.bar,
@@ -1533,29 +1520,45 @@ export class Stage implements Drawn {
     const out: Lane[] = [],
       tall = this.laneH;
     let top = this.volBottom;
+    this.spans.clear();
     for (const u of this.setup.studies) {
       const s = studyOf(u.id);
       if (u.hidden || s?.on !== 'lane') continue;
       const lane = { used: u, top, bottom: top + tall };
       out.push(lane);
       top += tall;
-      const w = this.work(u);
       c.fillStyle = ink.hair;
       c.fillRect(PAD, lane.top + 4, this.w - PAD * 2, 1);
-      if (!w) continue;
-      drawStudy()?.lane(c, s, w, this.lying(from, to), {
-        top: lane.top,
-        bottom: lane.bottom,
-        w: this.w,
-        X: this.X,
-        pad: PAD,
-        hair: this.hair,
-        brief: this.brief,
-        clip: (...of) => this.clip(...of),
-      });
+      this.spans.set(u.key, this.spanned(u, from, to));
+      this.laneOn(c, lane, from, to, false);
     }
     const was = this.lanes.read();
     if (was.length !== out.length || out.some((l, i) => l.top !== was[i]?.top || l.used !== was[i]?.used)) this.lanes.set(out);
+  }
+  private spanned(u: Used, from: number, to: number): readonly [number, number] | null {
+    const s = studyOf(u.id),
+      w = s && this.work(u);
+    return (w && drawStudy()?.span(s, w, { from, to })) ?? null;
+  }
+  private laneOn(c: CanvasRenderingContext2D, { used, top, bottom }: Lane, from: number, to: number, tip: boolean): void {
+    const s = studyOf(used.id),
+      w = s && this.work(used),
+      span = this.spans.get(used.key);
+    if (!w || !span) return;
+    const on = { top, bottom, w: this.w, X: this.X, pad: PAD, hair: this.hair, brief: this.brief, clip: this.clip.bind(this) };
+    drawStudy()?.lane(c, s, w, this.lying(from, to, tip), on, span);
+  }
+  /** The places on the screen, with one more at each side, so that a line runs to the edge. */
+  private get seenPlaces(): readonly [number, number] {
+    return [Math.max(0, Math.floor(this.placeOfX(PAD)) - 1), Math.min(this.shown.length - 1, Math.ceil(this.right))];
+  }
+  /** The newest figure of a lane stands above or below what is drawn there: its whole scale is another one. */
+  private outgrown(): boolean {
+    return this.lanes.read().some(({ used }) => {
+      const now = this.spanned(used, ...this.seenPlaces),
+        was = this.spans.get(used.key);
+      return now?.[0] !== was?.[0] || now?.[1] !== was?.[1];
+    });
   }
   /** Three or four figures that count. */
   loose(v: number): string {
@@ -1752,6 +1755,7 @@ export class Stage implements Drawn {
           c.fillRect(left, this.volBottom, w, -Math.max(one, this.crisp((this.volH * b.v) / this.vmax)));
         }
         if (this.plain) {
+          this.path(c, Math.max(0, i - 1), i);
           c.fillStyle = ink.last;
           c.beginPath();
           c.arc(x, y, 2.6, 0, 7);
@@ -1775,6 +1779,9 @@ export class Stage implements Drawn {
       });
       this.normal(c, x);
     }
+    const [from, to] = this.seenPlaces;
+    this.clip(c, 0, this.bottom + 8, () => this.studies(c, from, to, true));
+    for (const lane of this.lanes.read()) this.laneOn(c, lane, from, to, true);
     if (this.landed && !this.ghost) this.lands(c, this.landed, now);
     if (!this.ghost) this.awaits(c);
     if (!this.ghost) this.beside(c);
@@ -2717,7 +2724,7 @@ export class Stage implements Drawn {
       return;
     }
     if (this.tool && p.x < this.X && p.y < this.bottom + 8) {
-      this.dot(p, this.aimed(e, p, this.before));
+      this.dot(p, this.aimed(e, p, this.before), true);
       this.hold = { ...plain, what: 'draw' };
       return;
     }
@@ -2871,6 +2878,8 @@ export class Stage implements Drawn {
     } else if (h.what === 'draw') {
       // Pulled in one go, or set point by point: both work. A line by hand ends where the hand lets go.
       if (this.brushes && !h.moved) this.making = null;
+      if (this.wordless) this.ears.write(this.wordless);
+      this.wordless = null;
       if (this.tool && h.moved && this.making && this.making.at.length >= 2) this.finish(this.aimed(e, p, this.before));
     } else if (h.what === 'pan') {
       if (h.moved) {
@@ -2903,6 +2912,7 @@ export class Stage implements Drawn {
   cancel = (): boolean => {
     const busy = !!(this.drag?.moved || this.pencil || this.making || this.tool || this.choosing);
     this.choosing?.(null);
+    this.wordless = null;
     this.money.cancel();
     this.pencil = null;
     if (this.making || this.tool) this.ears.tool(null);
@@ -3070,7 +3080,9 @@ export class Stage implements Drawn {
   protected grown(d: Drawing, to: Spot): Drawing {
     return { ...d, at: [...(toolFor(d).hand ? d.at : d.at.slice(0, -1)), to] };
   }
-  protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y)): void {
+  /** A text that stands and waits for its words: the press that set it takes the keyboard to the chart, so they are asked for when it ends. */
+  private wordless: Drawing | null = null;
+  protected dot(p: { x: number; y: number }, at = this.hit(p.x, p.y), pressed = false): void {
     const shape = this.tool as Shape;
     if (this.making) {
       if (this.making.at.length >= spotsOf(shape)) this.finish(at);
@@ -3097,7 +3109,9 @@ export class Stage implements Drawn {
       const d = begun(id, shape, [at]);
       this.keep((all) => [...all, d], id);
       this.drawnOne(shape);
-      if (shape === 'text') this.ears.write(d);
+      if (shape !== 'text') return;
+      if (pressed) this.wordless = d;
+      else this.ears.write(d);
     } else this.making = begun(id, shape, [at, at]);
   }
   protected finish(at: Spot): void {

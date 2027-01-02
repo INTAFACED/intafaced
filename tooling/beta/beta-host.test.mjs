@@ -42,6 +42,7 @@ import {
   stackSettings,
   serveMailbox,
   statusLine,
+  tradesLine,
   betaPaths,
   decide,
   recordLimits,
@@ -589,6 +590,20 @@ test("the beta runs the owner's provider under its paid-signature ceiling; walke
   assert.match(statusLine({ state: 'up', sha, walletProvider: 'test' }), /new wallets at the TEST provider; invites refused/);
   assert.match(statusLine({ state: 'up', sha, walletProvider: 'turnkey' }), /new wallets at the owner's wallet provider/);
   assert.doesNotMatch(statusLine({ state: 'up', sha, walletProvider: 'turnkey' }), /invites refused/);
+  const now = Date.UTC(2027, 0, 3);
+  const tape = {
+    atMs: now,
+    heardToMs: now - 6_000,
+    markets: 330,
+    firstDay: '2027-01-02',
+    bytes: 34e6,
+    droppedDays: 0,
+    lost: 0,
+    problem: null,
+  };
+  assert.equal(tradesLine(tape, now), 'trades: recording 330 markets, whole up to 6 s ago; 34 MB since 2027-01-02');
+  assert.match(tradesLine({ ...tape, atMs: now - 600_000 }, now), /NOT recording since 2027-01-02T23:50/);
+  assert.match(tradesLine({ ...tape, heardToMs: now - 600_000, droppedDays: 2 }, now), /NOT heard since .*2 oldest days deleted/);
   assert.match(invitesRefused('test'), /TEST wallet provider/);
   assert.equal(invitesRefused('turnkey'), null);
 });

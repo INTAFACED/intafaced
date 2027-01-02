@@ -156,6 +156,7 @@ function stand(
     secrets,
     waits,
     made,
+    paidAt: keptOf([]),
     runs,
     saves,
     wait: async () => void (pace.ms > 0 && vi.setSystemTime(Date.now() + pace.ms)),
@@ -2469,7 +2470,7 @@ describe('a link', () => {
   // Catches: the key of a link that somebody made and nobody has collected yet, left behind in the browser after they signed out.
   // Catches: a signed payment and what it was for, readable in a browser that its owner has left.
   it('leaves nothing of what they paid to whoever uses this browser next', () => {
-    const own = ['pay-links', 'pay-waits', 'pay-made'];
+    const own = ['pay-links', 'pay-waits', 'pay-made', 'pay-paid-at'];
     for (const name of own) localStorage.setItem(`intafaced.next.sam.${name}`, JSON.stringify({ one: secret }));
     localStorage.setItem('intafaced.next.sam.wallet', '"mine"');
     const who = box<string | null | undefined>(undefined),
