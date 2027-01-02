@@ -2590,7 +2590,7 @@ body {
     }
   }
 }
-/* The beta's own button: in the first line of Home, beside the name of a room, and beside the cross of a page. */
+/* The beta's own button: in the first line of Home, beside the name of a room, beside the cross of a page, and at the end of a line that leads back. */
 .ph .feedback {
   height: 28px;
   padding: 0 10px;
@@ -2600,11 +2600,13 @@ body {
   border-radius: var(--r);
   touch-action: manipulation;
   /* A finger gets more than it sees. */
-  &::before {
-    content: '';
-    position: absolute;
-    inset: -8px -5px;
+  & .reach {
+    inset: -9px -5px;
   }
+}
+.ph :is(.rm-back, .fo-back, .lab-way, .rp-ph-top, .ps-top) .feedback {
+  position: relative;
+  flex: none;
 }
 .ph .top .feedback {
   margin-left: auto;
