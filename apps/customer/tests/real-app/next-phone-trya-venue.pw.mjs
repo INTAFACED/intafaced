@@ -110,12 +110,17 @@ test('try a types an amount many times', async ({ page }) => {
           stops = 0;
         const bitcoin = page.getByRole('dialog', { name: 'Bitcoin', exact: true });
         while (Date.now() - since < 840_000 && bad.length < 5) {
-          const load = loads++ % 2 ? Array.from({ length: 6 }, () => spawn(process.execPath, ['-e', 'for(;;);'])) : [];
+          const load = loads++ % 2 ? Array.from({ length: 2 + (loads % 9) }, () => spawn(process.execPath, ['-e', 'for(;;);'])) : [];
           try {
             broke.length = 0;
             await coin(page);
-            // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the trial needs a random moment after the load
-            await page.evaluate((ms) => new Promise((done) => setTimeout(done, ms)), Math.random() * 5000);
+            const stands = [
+              null,
+              button(bitcoin, 'Candles'),
+              bitcoin.getByText('What it is', { exact: true }),
+              bitcoin.getByText(/^\$[1-9]/).last(),
+            ][loads % 4];
+            if (stands) await expect(stands).toBeVisible();
             const first = [
               ['Sell', /^You sell/, '0.001'],
               ['Short', /^(Worth|Size)/, '600'],
