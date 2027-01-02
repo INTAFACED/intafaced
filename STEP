@@ -1,9 +1,15 @@
-globalThis.old = await kit.another('laptop', 'older', { older: true });
 const p = old.page;
-await old.go('/money');
-await p.waitForTimeout(6000);
-print((await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1800));
-const radios = async () => p.getByRole('radiogroup').evaluateAll(g => g.map(x => x.getAttribute('aria-label')+': '+[...x.querySelectorAll('[role=radio],input')].map(r => (r.getAttribute('aria-label')||r.innerText)+(r.disabled||r.getAttribute('aria-disabled')?'(off)':'')).join(',')));
-await p.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click().catch(()=>{});
-print(JSON.stringify(await radios()));
-await old.snap('money');
+const move = async (from, to, amount) => {
+  await p.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click().catch(()=>{});
+  await p.getByRole('radiogroup',{name:'From',exact:true}).getByRole('radio',{name:from,exact:true}).click();
+  await p.waitForTimeout(500);
+  await p.getByRole('radiogroup',{name:'To',exact:true}).getByRole('radio',{name:to,exact:true}).click();
+  const pane = p.getByRole('region', { name: 'Move, send, add', exact: true });
+  const box = pane.getByRole('textbox', { name: /^Amount/ });
+  await box.fill(amount); await p.waitForTimeout(1500);
+  print(from+'→'+to, await box.inputValue(), (await pane.innerText()).replace(/\s+/g,' ').slice(0,700));
+};
+await move('Spending','Your wallet','894.490001');
+await old.snap('spending-form');
+await move('Trading','Your wallet','71.254999');
+await old.snap('trading-form');
