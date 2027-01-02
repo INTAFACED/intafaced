@@ -1,7 +1,7 @@
 const p = await home('phone'), q = p.page;
-const before = (await q.locator('body').innerText()).match(/[\d.]+ \/ [\d.]+ filled/)?.[0];
-await q.getByRole('button',{name:'Stop loss',exact:true}).first().click(); await q.waitForTimeout(2000);
+await q.getByRole('button',{name:/^BTC stop loss 46,105/}).first().click(); await q.waitForTimeout(2000);
 await p.snap('p-stop-sheet');
-const btns = await q.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)).filter(Boolean));
-const sheet = (await q.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,700);
-return {before, sheet, btns: btns.slice(-14)};
+const txt = (await q.locator('body').innerText()).slice(0,200);
+const dlg = (await q.locator('[role=dialog]').last().innerText().catch(()=>'')).slice(0,700);
+const btns = await q.locator('[role=dialog] button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\n/g,' ').slice(0,40)).filter(Boolean)).catch(()=>[]);
+return {dlg, btns, txt};
