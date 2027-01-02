@@ -48,6 +48,7 @@ function Leaves() {
           {w.line}
         </p>
         {w.is !== 'reading' && !!leaving?.words && <p className="muted">{staysWords(leaving, leaving.walk)}</p>}
+        {!!leaving?.walk?.ahead && <p className="muted">{leaving.walk.ahead}</p>}
         {p.mode !== 'watching' && w.is !== 'go' && <WalkFix w={leaving?.walk} fix={w.fix} then={review} />}
       </div>
     </Card>
@@ -133,6 +134,7 @@ export function WalkedAway({ out, close }: { out: Accepted; close: () => void })
       ) : (
         <p className={go || w.is === 'reading' ? undefined : 'warn'}>{dollars(w.line)}</p>
       )}
+      {!!walk?.ahead && <p>{walk.ahead}</p>}
       <div className="facts">
         {parts.map((one, i) =>
           one.state === 'done' ? (

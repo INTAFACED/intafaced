@@ -8,7 +8,7 @@ import { canOfferFix } from '../../base/cover.ts';
 import { leaveTitle } from '../../base/leave-words.ts';
 import { filteredAnswers, NOT_YET } from '../../base/known.ts';
 import { afterSays, alsoCancel, alsoWaits, goesLines, seenLines, useWalked, type Walked } from '../../base/walked.ts';
-import { staysWords } from './alone.ts';
+import { aheadOf, staysWords } from './alone.ts';
 import { Head, Row, Sign, Words, cash, many, plain, priced, tone, useKnown, usePlug } from './kit.tsx';
 import { useHeard } from './left.ts';
 import { timeWords } from './locale.ts';
@@ -78,7 +78,7 @@ export const Goes = (p: Ticks & { asked: Draft; draft: Draft; v: Preview | undef
 
 export interface WalkNow extends Walked {
   /** The review of everything one press can do. It is what was offered first, and doesn't turn under the thumb with the price. */ draft: Leave | null;
-  /** What stays at the exchange without them. */ stays: string;
+  /** What stays at the exchange without them, and what is published meanwhile. */ stays: string;
   /** What is left to repair, and what its button says. */ next: { readonly draft: Draft; readonly name: string } | null;
 }
 /** `since`: the press whose answer is awaited. */
@@ -96,7 +96,7 @@ export function useWalkNow(since = 0): WalkNow {
   return {
     ...w,
     draft: first ?? now,
-    stays: leaving && w.is !== 'reading' ? staysWords(leaving, leaving.walk) : '',
+    stays: leaving && w.is !== 'reading' ? (staysWords(leaving, leaving.walk) + aheadOf(leaving.walk)).trim() : '',
     next: now
       ? { draft: now, name: leaveTitle(now) }
       : fix && {

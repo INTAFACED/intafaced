@@ -15639,7 +15639,6 @@ ui/desk/protection.ts → 4 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/slippage.tsx → 0 | 2
 ui/desk/waits/cards.tsx → 13 | 4
-ui/desk/waits/index.tsx → 11 | 7
 ui/desk/waits/row.tsx → 5 | 4
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
