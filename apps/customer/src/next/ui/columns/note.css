@@ -17,6 +17,7 @@
     color: var(--w2);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
   }
   & label {
@@ -36,6 +37,7 @@
     border-radius: 10px;
     outline: 0;
     resize: vertical;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }

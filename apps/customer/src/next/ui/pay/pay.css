@@ -895,6 +895,7 @@
     letter-spacing: -0.015em;
     color: var(--w1);
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
     text-wrap: balance;
     &.long {

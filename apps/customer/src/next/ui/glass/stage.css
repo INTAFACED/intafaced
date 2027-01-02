@@ -507,6 +507,7 @@
   line-height: 19px;
   color: var(--w2);
   text-wrap: pretty;
+  -webkit-user-select: text;
   user-select: text;
 }
 .glass .g-lead {
@@ -1045,6 +1046,7 @@
     flex: 1;
     min-width: 0;
     height: 36px;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }
@@ -1192,6 +1194,7 @@
     height: 22px;
     font-weight: 540;
     color: var(--w1);
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
     border-radius: calc(4px * var(--k));
@@ -1329,6 +1332,7 @@
     font-weight: 560;
     color: var(--w1);
     height: 30px;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }
@@ -1391,6 +1395,7 @@
     text-align: right;
     font-weight: 540;
     color: var(--w1);
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }
@@ -1441,6 +1446,7 @@
   line-height: 18px;
   color: var(--w3);
   text-wrap: pretty;
+  -webkit-user-select: text;
   user-select: text;
   &.warn {
     color: var(--warn);
@@ -1672,6 +1678,7 @@
   font-size: 13px;
   line-height: 19px;
   word-break: break-all;
+  -webkit-user-select: text;
   user-select: text;
   color: var(--w1);
   padding: 10px 14px;
@@ -2097,6 +2104,7 @@
   font-size: 13px;
   line-height: 19px;
   word-break: break-all;
+  -webkit-user-select: text;
   user-select: text;
   color: var(--w1);
 }

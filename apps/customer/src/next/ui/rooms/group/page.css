@@ -409,6 +409,7 @@
   font-size: var(--rk-read);
   color: var(--w2);
   overflow-wrap: anywhere;
+  -webkit-user-select: text;
   user-select: text;
 }
 .rm .gp-add,

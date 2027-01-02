@@ -309,6 +309,7 @@
     color: var(--w1);
     background: none;
     outline: 0;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
     &::placeholder {

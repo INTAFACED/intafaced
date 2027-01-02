@@ -125,6 +125,7 @@
   color: var(--w1);
   font: inherit;
   font-size: var(--pd-read);
+  -webkit-user-select: text;
   user-select: text;
   transition: box-shadow 0.08s linear;
   &:focus {

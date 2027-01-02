@@ -46,6 +46,9 @@ class Seen extends Stage {
   get picture(): { lo: number; hi: number } {
     return { ...this.range! };
   }
+  get wide(): number {
+    return this.bar;
+  }
   get perPixel(): number {
     return (this.range!.hi - this.range!.lo) / (this.bottom - this.top);
   }
@@ -251,4 +254,26 @@ it('leaves the label at the hand also where the old one waits at the edge', () =
   const { at, room } = stage.label(String(price));
   expect(Math.abs(at - (y - 12))).toBeLessThan(2);
   expect(room).toBeGreaterThan(15);
+});
+
+// Catches: Safari on a Mac, where two fingers that pinch on a chart enlarged the whole page and left the candles as they were. Chrome sends a wheel with Ctrl
+// for them, Safari only events of its own, whose `scale` counts from the start of each pinch.
+it('takes two fingers on a Mac’s trackpad in Safari for the candles, and keeps the page its size', () => {
+  open(520, 'long', 'stop', '48400');
+  const pinch = (type: string, scale: number): boolean => {
+    const e = Object.assign(new MouseEvent(type, { clientX: 200, clientY: 200, bubbles: true, cancelable: true }), { scale });
+    stage.host.querySelector('canvas')!.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  const before = stage.wide;
+  expect(pinch('gesturestart', 1)).toBe(true);
+  for (const scale of [1.2, 1.5, 2]) expect(pinch('gesturechange', scale)).toBe(true);
+  expect(pinch('gestureend', 2)).toBe(true);
+  frames(60);
+  expect(stage.wide / before).toBeCloseTo(2, 1);
+  pinch('gesturestart', 1);
+  pinch('gesturechange', 0.5);
+  pinch('gestureend', 0.5);
+  frames(60);
+  expect(stage.wide / before).toBeCloseTo(1, 1);
 });

@@ -156,6 +156,7 @@
     font-size: 14.5px;
     font-weight: 520;
     text-align: start;
+    -webkit-user-select: text;
     user-select: text;
   }
   & input::placeholder {
@@ -292,6 +293,7 @@
   color: var(--w2);
   font-size: 13.5px;
   line-height: 20px;
+  -webkit-user-select: text;
   user-select: text;
   & h2 {
     font-size: 27px;
@@ -407,6 +409,7 @@
 }
 :is(.glass, .ph) .fo-copy {
   color: var(--w2);
+  -webkit-user-select: text;
   user-select: text;
   & h2 {
     font-size: 19px;
@@ -765,6 +768,7 @@
   color: var(--w3);
   font-size: 12.5px;
   line-height: 18px;
+  -webkit-user-select: text;
   user-select: text;
   & dt {
     font-weight: 560;
@@ -970,6 +974,7 @@
   list-style: none;
   padding: 0 10px;
   color: var(--w2);
+  -webkit-user-select: text;
   user-select: text;
   & li {
     padding: 6px 0;

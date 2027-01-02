@@ -1811,6 +1811,7 @@
   & input {
     max-width: 270px;
     height: 44px;
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
     caret-color: rgb(var(--t4));
@@ -1902,6 +1903,7 @@
     height: 36px;
     text-align: right;
     color: var(--w1);
+    -webkit-user-select: text;
     user-select: text;
     cursor: text;
   }
@@ -2032,6 +2034,7 @@
   text-wrap: pretty;
 }
 .money .m-address {
+  -webkit-user-select: text;
   user-select: text;
   word-break: break-all;
   /* its last characters are compared, so they never stand alone on a line */
