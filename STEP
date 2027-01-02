@@ -1,0 +1,5 @@
+const { execSync } = await import('node:child_process');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1e8 }); } catch (e) { return String(e.stdout) + String(e.stderr); } };
+print(await page.evaluate(async () => (await fetch('/api/rooms')).text()));
+print(sh(`ss -ltn | grep 406 ; ps aux | grep -i payout | grep -v grep | cut -c1-200`));
+print(sh(`grep -rlsI "payout" /tmp /home/runner/.intafaced* /home/runner/work/_temp --include=*.log 2>/dev/null | head; find / -name "*firm-payouts*" -not -path "/proc/*" 2>/dev/null | head`));
