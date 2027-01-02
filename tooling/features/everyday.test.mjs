@@ -236,3 +236,33 @@ test('the vault, a blocked trade, a lost wallet answer and getting back in keep 
   leads(['the wallet never answered after I sent usdc to an address'], 'Send to an address');
   leads(['I forgot my password and my money is in there'], 'Get back in');
 });
+
+test('whether a payment to a friend arrived or is final leads to what the server decides and its tests, beside the retry and the limit', () => {
+  const [pay, ...others] = find(world, 'Pay a person');
+  assert.deepEqual(others, []);
+  const said = answer(world, pay, 'x');
+  const part = (title) => said.split(`${title}\n`)[1]?.split(/\n(?=\S)/)[0] ?? '';
+  for (const ref of [
+    // What the network shows, when it can't be undone, and the two answers made of it. A link has its own.
+    'services/svc-personal-pay/src/network.ts#paymentAt',
+    'services/svc-personal-pay/src/watch.ts#forGood',
+    'services/svc-personal-pay/src/views.ts#stateOf',
+    'services/svc-personal-pay/src/views.ts#linkOf',
+    'services/svc-personal-pay/src/outcomes.ts#outcomeOf',
+    'apps/customer/src/next/live/pay/index.ts#deliver',
+    'apps/customer/src/next/live/pay/index.ts#resend',
+    'packages/money-contract/src/rules.ts#leftIn',
+  ])
+    assert.match(part('DECISIONS IN THIS RECORD'), new RegExp(`^  ${ref.replaceAll('.', '\\.')} \\(line \\d+\\)$`, 'm'), ref);
+  // A lost answer that is asked about and paid once, and a block that is taken back before the payment is final.
+  for (const [path, title] of [
+    ['services/svc-personal-pay/test/paying.test.ts', 'an answer that got lost: asked about under the same id, sent again, and paid once'],
+    [
+      'services/svc-personal-pay/test/two-nodes.test.ts',
+      'a payment is paid for good only when its own block is under the last one that nothing can take back',
+    ],
+  ]) {
+    assert.ok(said.split('PROOF THAT EXISTS')[1].includes(`\n  ${path}\n`), path);
+    assert.ok(world.read(path).includes(`it('${title}'`), title);
+  }
+});
