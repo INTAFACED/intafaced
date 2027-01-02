@@ -1024,6 +1024,7 @@ live/index.ts
   =waitsNow → value
   =what → value
   =who → value
+  =withoutAccount → value
   =withoutTrading → value
   allow() set#0 → value.wallet | value
   dollarsAt() → value
@@ -1487,6 +1488,7 @@ live/market.ts
   =now → value.last | value ×2 | value.mark
   =oldest → value
   =one → value
+  =publicSlippage → value.value | value
   =publicState → value.value | value
   =published → mark.value | mark ×2
   =quotes → value.value | value
@@ -3852,6 +3854,16 @@ live/orders/still-trades.ts
   The spread was set with its own stop at #. Changing or removing it → stop
   is for the # → size
   stopEffect() → spread
+live/orders/stranger.ts
+  .ask → ask | mark
+  .bid → bid | mark
+  .lot → lotSize
+  .price → bid
+  .size → size ×2
+  .value → size.amount | size ×2
+  =likely → ask | bid
+  =lost → stop
+  =worst → tickSize
 live/orders/targets.ts
   .at → trigger.price | trigger
   .share → remaining
@@ -10930,7 +10942,7 @@ ui/glass/stage-forms.tsx
   =hasSafeTarget → target ×4
   =head → leverage
   =liq → liquidation.after | liquidation
-  =loss → makes
+  =loss → makes | bare.stop | bare
   =mark → mark ×4
   =mine → amount
   =mineAt → price ×2 | trigger
@@ -10987,6 +10999,7 @@ ui/glass/stage-forms.tsx
   You keep → left
   at # → price
   at=<LossLine → stopAt
+  before=<LossLine → bare.stop | bare
   cost=<LossLine → abs#0:loss
   es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
@@ -12454,7 +12467,7 @@ ui/phone/forms.tsx
   =inDollars → mul·floor | mul#0:amount
   =lever → leverage
   =lines → stop
-  =loss → makes
+  =loss → makes | bare.stop | bare
   =lossIs → sum
   =m → risk
   =mark → mark ×5
@@ -15548,7 +15561,7 @@ live/lines/sold.ts → 7 | 7
 live/lines/urgent-notice.ts → 2 | 1
 live/lists-kept.ts → 1 | 0
 live/lists.ts → 4 | 5
-live/market.ts → 47 | 11
+live/market.ts → 48 | 11
 live/markets/assets.ts → 2 | 0
 live/markets/away.ts → 7 | 0
 live/markets/day.ts → 2 | 0

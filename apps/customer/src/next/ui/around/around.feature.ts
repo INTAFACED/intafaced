@@ -15,13 +15,13 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/around/index.tsx', phone: 'apps/customer/src/next/ui/phone-around/guide.ts' },
   code: [
     'apps/customer/src/next/ui/around/index.tsx',
-    'apps/customer/src/app/comes-new.ts#comesNew',
+    'apps/customer/src/app/asks-around.ts#asksAround',
     'apps/customer/src/next/base/around.ts',
     'apps/customer/src/next/base/command/rows.ts#placesOf',
     'apps/customer/src/next/ui/phone-around/guide.ts',
     'apps/customer/src/next/base/phone-around.ts',
   ],
-  decides: ['comesNew'],
+  decides: ['asksAround'],
   proof: [
     'apps/customer/src/next/base/around.test.ts',
     'apps/customer/src/next/ui/around/index.test.tsx',

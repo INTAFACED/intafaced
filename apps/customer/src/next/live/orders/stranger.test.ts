@@ -2,10 +2,11 @@ import { expect, it } from 'vitest';
 import type { Draft, Preview } from '../../plug';
 import { asStranger } from './stranger';
 
+const partial = <T>(some: Partial<T>): T => some as T;
 /** TEST figures. */
 const market = { symbol: 'BTC-PERP', kind: 'perpetual', tickSize: '1', lotSize: '0.0001' } as never,
   quote = { mark: '50000', bid: '49990', ask: '50000' },
-  nothing = { problems: [{ field: 'account', words: 'Sign in to trade.', weight: 'stops' }], size: null } as unknown as Preview;
+  nothing = partial<Preview>({ problems: [{ field: 'account', words: 'Sign in to trade.', weight: 'stops' }], size: null });
 const buy = (more: object = {}): Draft =>
   ({
     do: 'open',
