@@ -1,8 +1,6 @@
-globalThis.paid = kit.getFunded(me).catch((e) => String(e));
 const s = Date.now();
-await me.page.mouse.move(195, 560);
-await me.page.mouse.wheel(0, 600);
+await me.page.getByRole('button', { name: 'Review', exact: true }).first().click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
 const r = Date.now() - s;
-await me.snap('07');
+await me.snap('08');
 return r;
