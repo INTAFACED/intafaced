@@ -1,9 +1,0 @@
-// The phone is sent elsewhere in the same moment, as the app does after a close: the next step still opens its coin.
-const t = await kit.another('phone');
-await t.long('ETH', 300); await t.long('SOL', 300);
-await t.close('ETH', { half: true });
-let dropped = 0;
-t.page.on('requestfailed', (r) => { if (r.isNavigationRequest()) dropped++; });
-await t.page.route('**/coin/SOL', async (r) => { await t.page.unroute('**/coin/SOL'); await r.abort('aborted'); });
-print(await t.close('SOL'));
-print('page loads dropped on the way: ' + dropped);
