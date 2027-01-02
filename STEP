@@ -1,8 +1,9 @@
 globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(); await me.snap(name); const d = me.page.getByRole('dialog').filter({visible:true}).last(); print('##', name, at(), me.page.url().replace(kit.PUBLIC,'')); print((await kit.squash((await d.count())? d : me.page.locator('body'))).slice(0,n)); print('PRESS', (await kit.pressable(me.page)).slice(0,900)); };
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
-me.page.setDefaultTimeout(8000);
-await me.page.getByRole('textbox',{name:/^They get/}).fill('5'); await kit.wait(1500); await say('35-filled', 500);
-await tap(b(/^Review|^Pay \$|^Say/)); await kit.wait(1500); await say('36-review', 900);
-const al=b(/^(Allow|Agree)/); if(await al.count()) {print('ALLOW', await al.innerText()); await tap(al); await kit.wait(2000);}
-const h=b(/^Hold to/); print('HOLD', await h.innerText()); await h.click({delay:1300}); await kit.wait(3000); await say('37-paid', 800); await kit.wait(12000); await say('38-later', 800);
+me.page.setDefaultTimeout(8000); const ph=me.size==='phone';
+await B.go('/home'); await B.go('/money'); await kit.wait(2000); await B.snap('05-received'); const t=await kit.squash(B.page.locator('body')); print('B HAS', t.match(/You can spend.{0,140}/)?.[0]); print('B IN', t.match(/.{0,60}5\.00.{0,80}/g)?.slice(0,4));
+await me.page.keyboard.press('Escape'); await kit.wait(500); await me.go('/home'); await me.snap('40-home2');
+const fb = me.page.getByRole('button',{name:/feedback/i}); print('FEEDBACK count', await fb.count(), await fb.evaluateAll(a=>a.map(e=>[e.ariaLabel||e.innerText, e.checkVisibility(), JSON.stringify(e.getBoundingClientRect())])));
+print('has text', /feedback/i.test(await me.page.content()));
+await tap(b(/^Your account/).or(b(/trader_/)).last()); await say('41-account', 1500);
