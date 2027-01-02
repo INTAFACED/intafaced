@@ -59,11 +59,16 @@ export const BOX_HISTORY_KEEP_MS: Readonly<Record<string, number>> = {
 };
 
 const WINDOW_MS = 60_000;
-/** What exits, other orders and the short reads of pages needed in their busiest minute is kept for them so long after it. */
-const LEARNED_MS = 10 * 60_000;
-/** But no more than this share of the minute each, or nobody else would get anything. */
-const LEARNED_MOST = { exit: 0.35, order: 0.2, page: 0.25 } as const;
-type Learned = keyof typeof LEARNED_MOST;
+/**
+ * What exits, other orders and the short reads of pages needed in their busiest minute is kept for them so long after it, but no more than this
+ * share of the minute, or nobody else would get anything.
+ */
+const LEARNED = {
+  exit: { forMs: 600_000, most: 0.35 },
+  order: { forMs: 600_000, most: 0.2 },
+  page: { forMs: 120_000, most: 0.25 },
+} as const;
+type Learned = keyof typeof LEARNED;
 /** How soon a list that waits for others looks again. */
 const LIST_GAP_MS = 50;
 
@@ -240,14 +245,15 @@ export class WeightBudget {
     if (ownJob(lane)) return;
     const of = lane === 'person' ? 'page' : lane;
     const [nowMs, weight, known] = [this.clock().getTime(), this.needed(of), this.busiest.get(of)];
-    if (known === undefined || weight >= known.weight || nowMs - known.atMs >= LEARNED_MS) this.busiest.set(of, { weight, atMs: nowMs });
+    if (known === undefined || weight >= known.weight || nowMs - known.atMs >= LEARNED[of].forMs)
+      this.busiest.set(of, { weight, atMs: nowMs });
   }
 
   /** What is still kept for one of them: what is set, or what they lately needed where that is more, without what they already had of it. */
   private stillFor(of: Learned, floor = 0): number {
     const known = this.busiest.get(of);
-    const isLately = known !== undefined && this.clock().getTime() - known.atMs < LEARNED_MS;
-    const kept = Math.max(floor, isLately ? Math.min(known.weight, this.budget.limit * LEARNED_MOST[of]) : 0);
+    const isLately = known !== undefined && this.clock().getTime() - known.atMs < LEARNED[of].forMs;
+    const kept = Math.max(floor, isLately ? Math.min(known.weight, this.budget.limit * LEARNED[of].most) : 0);
     return Math.max(0, kept - this.needed(of));
   }
 
