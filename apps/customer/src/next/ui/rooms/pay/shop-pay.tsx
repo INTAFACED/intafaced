@@ -22,7 +22,7 @@ import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
 import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
-import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, useOwnWallet, type From } from './pay-from.tsx';
+import { BACK_TO_WALLET, FromBoth, fromSays, PayFrom, RaiseLimit, useOwnWallet, type From } from './pay-from.tsx';
 import { useSpending } from './invoice.tsx';
 import { Abroad, AbroadLately, AbroadReceipt, AbroadTries, isAbroad, isPaidHere, receiptOf } from './abroad.tsx';
 import { ASKED, useAsking, WalletAsking, WalletCut } from '../../pay/wallet-asks.tsx';
@@ -540,6 +540,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           {ownNo}
         </p>
       ) : null}
+      {isOwn && !frozen && !busy && asked.lost === null && costs && !own.tooMuch(costs) ? <RaiseLimit costs={costs} /> : null}
       {over && !isOwn ? (
         <p className="rk-warn">
           {preview.leavesMs

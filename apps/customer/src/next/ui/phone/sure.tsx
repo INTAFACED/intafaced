@@ -84,6 +84,7 @@ import { AllFigures, useFirstReview } from '../columns/first-review.tsx';
 import { afterLift, useOpens } from './opens.ts';
 import { useStill } from '../columns/kept.ts';
 import { useMeant } from '../columns/meant.ts';
+import { useRaise } from '../pay/limit-words.ts';
 
 const fact = (name: string, value: JSX.Element | string | null): JSX.Element | null =>
   value === null ? null : (
@@ -522,7 +523,11 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
     once = useRef(false),
     look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
-    step = look.retired ? look.step : wallet,
+    // Refused for their limit: the page of a higher one, where that would let it go.
+    raise = useRaise(
+      no && !r && draft.do === 'send' && draft.asset === 'USDC' && draft.from === 'wallet' && draft.amount !== 'all' ? draft.amount : null,
+    ),
+    step = look.retired ? look.step : (wallet ?? raise),
     speech = useBroughtBy(draft),
     { say, heard } = speech,
     asks = useAsked(money, draft, r);

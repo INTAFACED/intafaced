@@ -124,6 +124,23 @@ it('says before a payment to an address why it can’t go, and nothing where it 
   for (const much of ['1', null]) expect(wardSays({ ...open, offSince: AT }, much, at)).toBe(OFF);
 });
 
+// Catches: a dead end for a rent of $1,500, a raise that is offered where it wouldn't help, or one that waits already offered again.
+it('says with the refusal from when a higher limit would let it go', () => {
+  const at = Date.parse(AT),
+    open = { ...ward, start: '1000', most: '5000', left: '1000', frees: [] },
+    next = (day: string) => ({ ...open, next: { day, from: new Date(at + 86_400_000).toISOString() } });
+  const asks = 'Your limit lets $1,000.00 go now. You can raise it to $5,000. That counts 24 hours after you ask.';
+  expect(wardSays(open, '1500', at)).toBe(asks);
+  expect(wardSays(open, '5000', at)).toBe(asks);
+  expect(wardSays(next('2500'), '3000', at)).toBe(asks);
+  expect(wardSays(next('5000'), '1500', at)).toMatch(/go now\. Your \$5,000 a day counts from tomorrow \d\d:\d\d\.$/);
+  const none = 'Your limit lets $1,000.00 go now.';
+  expect(wardSays(open, '5000.01', at)).toBe(none);
+  // Nobody can raise it, or an older service answers.
+  expect(wardSays({ ...open, most: '1000' }, '1500', at)).toBe(none);
+  expect(wardSays({ ...open, start: undefined }, '1500', at)).toBe(none);
+});
+
 // Catches: a line of Activity that vanishes or says something else because svc-money doesn't answer.
 it('says what a line was for, that nobody can say, or nothing where nobody ever paid through it', async () => {
   const of = async (answer: Answer, moved = '-12.5') => {

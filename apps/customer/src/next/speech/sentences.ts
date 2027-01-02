@@ -536,6 +536,10 @@ export const SENTENCES = {
     'Your limit lets {amount} go now.': 'Tu límite deja salir {amount} por ahora.',
     'Your limit lets nothing more go now.': 'Tu límite no deja salir nada más por ahora.',
     'More from {when}: {amount}.': 'Más desde {when}: {amount}.',
+    'You can raise it to {amount}. That counts 24 hours after you ask.':
+      'Podés subirlo a {amount}. Cuenta 24 horas después de que lo pidas.',
+    'Your {amount} a day counts from {when}.': 'Tu límite de {amount} por día cuenta desde {when}.',
+    'Raise your daily limit': 'Subir tu límite diario',
     'Your available balance can’t be read right now.': 'No pudimos leer con cuánto podés pagar.',
     '{amount} in your wallet': '{amount} en tu billetera',
     '{amount} in {wallet}': '{amount} en {wallet}',
