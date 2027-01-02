@@ -16,24 +16,20 @@
  *   node rehearsal.mjs <book file> over              all of it ends, except the clock and the rupiah */
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { takeBack } from './comes-back.mjs';
 import { rupiahBook } from './rupiah.mjs';
 
 /** The exam measures how long this partner takes, and this is what came out. */
 const DOUBT_MS = 20_000;
 
-/** The rupiah of a payment that had arrived lie here again. What the shop has given back of it already doesn't come a second time. */
-function takeBack(db, ref, now) {
+/** It can also come back on purpose, whatever its shop is called. */
+function comesBackNow(db, ref, now) {
   // One that knows a number only for a day has it with that day.
   const order = db
-    .prepare("SELECT ref,terms FROM orders JOIN journal USING(ref) WHERE state='arrived' AND (ref=?1 OR ref LIKE ?1||'-____-__-__')")
+    .prepare("SELECT ref FROM orders JOIN journal USING(ref) WHERE state='arrived' AND (ref=?1 OR ref LIKE ?1||'-____-__-__')")
     .get(ref);
   if (!order) throw new Error('That payment hasn’t arrived.');
-  ref = order.ref;
-  db.prepare("INSERT INTO journal(ref,at,state) VALUES(?,?,'returned')").run(ref, now);
-  const gone = db
-    .prepare('SELECT CAST(coalesce(sum(minor),0) AS TEXT) AS minor FROM refunds WHERE paid=? AND at IS NOT NULL')
-    .get(ref).minor;
-  rupiahBook(db, () => now).back(ref, BigInt(JSON.parse(order.terms).minor) - BigInt(gone), 'returned');
+  takeBack(db, order.ref, now);
 }
 
 export function rehearsal(db, clock) {
@@ -76,7 +72,7 @@ export function rehearsal(db, clock) {
       if (what === 'silent') return void set(what, '', Date.now() + n(rest[0]) * 1000);
       if (what === 'hides' && n(rest[0]) < 5_000) return void db.prepare('UPDATE rate SET hides=? WHERE id=1').run(n(rest[0]));
       if (what === 'slow') return void [set(what, 'takes', n(rest[0]) * 1000), set(what, 'doubt', n(rest[1]) * 1000)];
-      if (what === 'back' && /^[a-z0-9_-]{1,96}$/.test(rest[0] ?? '')) return takeBack(db, rest[0], clock());
+      if (what === 'back' && /^[a-z0-9_-]{1,96}$/.test(rest[0] ?? '')) return comesBackNow(db, rest[0], clock());
       if (what === 'daily' || what === 'quiet') return void set(what, '', 1);
       if (what === 'clock') return void db.prepare('UPDATE clock SET offset=offset+? WHERE id=1').run(n(rest[0]));
       if (what === 'forget') return void db.exec('DELETE FROM codes; DELETE FROM journal; DELETE FROM orders');
