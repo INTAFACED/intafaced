@@ -42,7 +42,8 @@ export const TRADE_CHECKS_KEEP = defineProcedure({
   name: 'trade.checks.keep',
   kind: 'mutation',
   path: 'checks.keep',
-  access: { caller: 'scope', scope: 'trade:write' },
+  // A tick says that the person looked themselves, so no program's key sets one.
+  access: { caller: 'scope', scope: 'trade:write', keys: 'never' },
   refusals: {},
   input: z
     .object({ id: z.string().guid(), account, market, ticked: lines, open: lines, agoMs: z.number().int().min(0).max(TRADE_CHECKS_AGO_MS) })

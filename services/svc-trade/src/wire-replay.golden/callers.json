@@ -56,6 +56,8 @@
   { "path": "admin.vipApplications.list", "type": "query", "caller": "scope" },
   { "path": "admin.vipApplications.proof", "type": "mutation", "caller": "scope" },
   { "path": "admin.vipApplications.review", "type": "mutation", "caller": "scope" },
+  { "path": "checks.keep", "type": "mutation", "caller": "scope" },
+  { "path": "checks.list", "type": "query", "caller": "scope" },
   { "path": "coolDown.get", "type": "query", "caller": "scope" },
   { "path": "coolDown.hold", "type": "mutation", "caller": "scope" },
   { "path": "coolDown.off", "type": "mutation", "caller": "scope" },
