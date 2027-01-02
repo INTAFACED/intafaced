@@ -13,6 +13,7 @@ import { HouseIs, type House } from '../ui/columns/kit.tsx';
 import type { Page as Sheet } from '../ui/columns/trail.ts';
 import { GlassPaid, GlassPay, GlassSurePay } from '../ui/pay/glass.tsx';
 import { PhonePaid, PhonePay, PhoneSurePay } from '../ui/pay/phone.tsx';
+import { WalletAsking, WalletCut } from '../ui/pay/wallet-asks.tsx';
 import { Opens } from '../ui/phone/opens.ts';
 import { Counter } from '../ui/rooms/till/counter.tsx';
 import { Dollars } from '../ui/rooms/till/dollars.tsx';
@@ -547,4 +548,45 @@ it('shows the shop’s dollars and what its suppliers were paid, in Spanish', as
   isSpanish('paid');
   await draw([], { off: 'Payments are off.' });
   isSpanish('none yet');
+});
+it('keeps supplier mode when paying a supplier again and translates wallet prompts and card checkout refusals', async () => {
+  await shop(<Speaks>{<GlassPaid id="p1" />}</Speaks>, { items: live([item({ supplier: true })]) });
+  await act(async () => button('Pagarle de nuevo a @frio_sur').click());
+  expect(opened.at(-1)).toMatchObject({ k: 'pay', who: [supplier], supplier: 'real' });
+
+  await shop(<PhonePaid id="p1" at={0} />, { items: live([item({ supplier: true })]) });
+  await act(async () => button('Pagarle de nuevo a @frio_sur').click());
+  expect(opened.at(-1)).toMatchObject({ k: 'pay', who: [supplier], supplier: 'real' });
+
+  await shop(
+    <Speaks>
+      <WalletAsking />
+      <WalletCut words="MetaMask isn’t connected any more." />
+    </Speaks>,
+    { asking: live({ name: 'MetaMask', older: true }) },
+  );
+  expect(box.textContent).toContain('MetaMask todavía muestra un pedido anterior');
+  expect(box.textContent).toContain('MetaMask ya no está conectada.');
+  expect(leftInEnglish(box, ['MetaMask'])).toEqual([]);
+
+  const payWalletCard = vi.fn().mockRejectedValueOnce(new Error('This card is over. Choose another way to pay.'));
+  till(
+    `pay/${code}`,
+    { page: { ...page, amount: '50' } },
+    {
+      cards: {
+        offer: async () => null,
+        walletOffer: async () => [{ id: 'c1', tail: '1234', wallet: true, version: '1', frozen: false, limit: null, confirm: false }],
+        payWalletCard,
+        send: vi.fn(),
+      },
+    },
+  );
+  await vi.waitFor(() => {
+    expect(box.textContent).toContain('Tarjeta •• 1234');
+    expect(button('Mantené apretado para pagar').getAttribute('aria-disabled')).toBeNull();
+  });
+  await hold('Mantené apretado para pagar', () => expect(payWalletCard).toHaveBeenCalled());
+  await vi.waitFor(() => expect(box.textContent).toContain('Esta tarjeta ya terminó.'));
+  isSpanish('card checkout error');
 });

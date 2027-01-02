@@ -63,7 +63,12 @@ export function Flowing({
               over: { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to } },
               goesOn: over?.k === 'surepay' ? over : null,
             });
-          else if (page?.k === 'pay') set({ n: flow.n + 1, asked: page, over: null });
+          else if (page?.k === 'pay')
+            set({
+              n: flow.n + 1,
+              asked: { ...page, ...(flow.asked.supplier ? { supplier: flow.asked.supplier } : {}) },
+              over: null,
+            });
           else house.open(lane, at, id, page, walk);
         },
       }),
@@ -85,7 +90,7 @@ export function Flowing({
   return (
     <HouseIs.Provider value={here}>
       <div className="py-top">
-        {flow.bill ? <span className="rk-note">For the shop’s bill</span> : <CanSend after={over ? undefined : after} filled />}
+        {flow.bill ? <span className="rk-note">{say('For the shop’s bill')}</span> : <CanSend after={over ? undefined : after} filled />}
         <button
           type="button"
           className="m-copy"

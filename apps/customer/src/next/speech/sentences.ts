@@ -238,6 +238,9 @@ export const SENTENCES = {
     'Nobody paid this. You can pay it here from {time}.': 'Nadie pagó esto. Podés pagarlo acá desde {time}.',
     'Somebody is paying this right now.': 'Alguien está pagando esto en este momento.',
     'This payment isn’t available.': 'Este pago no está disponible.',
+    'Your transfers can’t be read right now, so money may already be on its way. Keep this page open.':
+      'No podemos leer tus transferencias ahora, así que el dinero puede que ya esté en camino. Dejá esta página abierta.',
+    'For the shop’s bill': 'Para la cuenta del negocio',
     Details: 'Detalles',
     '{coin} on {network}': '{coin} en {network}',
   },
@@ -562,6 +565,14 @@ export const SENTENCES = {
     'Your account is frozen, so nothing goes out.': 'Tu cuenta está congelada, así que no sale nada.',
     'Let them go again': 'Volver a permitirlos',
     'Payments can’t go out right now.': 'Ahora no pueden salir pagos.',
+    'Payments to people aren’t available right now.': 'Ahora no se pueden hacer pagos a personas.',
+    'Leave out': 'Quitar',
+    'Connect again': 'Conectar de nuevo',
+    'Pay from your INTAFACED wallet': 'Pagar desde tu billetera de INTAFACED',
+    '{wallet} still shows a question you went back from. A yes to it now does nothing.':
+      '{wallet} todavía muestra un pedido del que volviste atrás. Aunque lo aceptes ahora, no pasa nada.',
+    '{wallet} still shows an older question. Reject that one, then confirm this.':
+      '{wallet} todavía muestra un pedido anterior. Rechazá ese y después confirmá este.',
     'There are no dollars in your wallet.': 'No hay dólares en tu billetera.',
     'Your wallet has {amount}.': 'En tu billetera hay {amount}.',
     'You can pay with {amount} now, your savings included.': 'Ahora podés pagar hasta {amount}, con tus ahorros incluidos.',
@@ -834,6 +845,10 @@ export const SENTENCES = {
       'Esto deja menos margen para tus posiciones abiertas, así que pueden liquidarse antes.',
     'No response yet. It may have gone out, so it isn’t sent again. Check Activity.':
       'Todavía no hay respuesta. Puede que haya salido, así que no se envía de nuevo. Miralo en Activity.',
+    'Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.':
+      'Sin confirmar. Puede que haya salido, así que no se envía de nuevo. Miralo en Activity.',
+    'This move': 'Esta transferencia',
+    'Any six digits work here.': 'Acá sirve cualquier número de seis dígitos.',
     'Arrived in your wallet': 'Llegó a tu billetera',
     'Should arrive in your wallet': 'Tendría que llegar a tu billetera',
     'We are finding out': 'Lo estamos averiguando',
@@ -1144,7 +1159,102 @@ export const SENTENCES = {
     Save: 'Guardar',
     'Something went back that isn’t whole cents. Receipt …{end}': 'Se devolvió algo que no son centavos enteros. Comprobante …{end}',
     'One code takes up to {amount}. Split the bill, or take cash.': 'Un código llega hasta {amount}. Dividí la cuenta o cobrá en efectivo.',
+    Alex: 'Martín',
+    'Only what this shop’s till sold since the shop was opened. Links and earlier sales are not in this file.':
+      'Solo lo que vendió la caja de este negocio desde que se abrió. Los enlaces y las ventas anteriores no están en este archivo.',
+    'Share receipt': 'Compartir comprobante',
+    'Receipt copied. Paste it into a message.': 'Comprobante copiado. Pegalo en un mensaje.',
+    'The receipt couldn’t be shared.': 'No se pudo compartir el comprobante.',
+    'RECEIPT FOR PAYMENT': 'COMPROBANTE DE PAGO',
+    'Cashier: {name}': 'Cajero: {name}',
+    'Total: {amount}': 'Total: {amount}',
+    'Cash received: {amount}': 'Efectivo recibido: {amount}',
+    'Change: {amount}': 'Vuelto: {amount}',
+    'Given back: {amount}': 'Devuelto: {amount}',
+    'Receipt number: {number}': 'Comprobante n.º: {number}',
   },
+} as const;
+
+/**
+ * Sentences that arrive already worded in English from a service, a card checkout, an external wallet or a book file, and are translated through `heard`.
+ */
+export const HEARD = {
+  // The shop's book as a file.
+  Date: 'Fecha',
+  'Time ({zone})': 'Hora ({zone})',
+  Number: 'Número',
+  What: 'Tipo',
+  Note: 'Nota',
+  Cashier: 'Cajero',
+  'Gross, {money}': 'Bruto, {money}',
+  'Fee, {money}': 'Comisión, {money}',
+  'Given back, {money}': 'Devuelto, {money}',
+  'New guests, {money}': 'Clientes nuevos, {money}',
+  'Net, {money}': 'Neto, {money}',
+  'Cash in the drawer, {money}': 'Efectivo en la caja, {money}',
+  'In the wallet on': 'En la billetera el',
+  'In the wallet at': 'En la billetera a las',
+  'Given back from': 'Devuelto de',
+  'Closed day': 'Día cerrado',
+  'Refund asked by': 'Reembolso pedido por',
+  'Cash missing': 'Faltante de caja',
+  'Cash too much': 'Sobrante de caja',
+  'New guest': 'Cliente nuevo',
+  'Cash sale': 'Venta en efectivo',
+  'still open': 'todavía abierto',
+  Total: 'Total',
+  // Refusals from the shop's service.
+  'Open the drawer first. Cash goes back out of it.': 'Abrí la caja primero. El efectivo sale de ahí.',
+  'By the book only {amount} lies in the drawer.': 'Según los registros, en la caja solo hay {amount}.',
+  'This sale isn’t paid yet, so there is nothing to give back.': 'Esta venta todavía no está pagada, así que no hay nada para devolver.',
+  'This payment was reversed. There is nothing to give back.': 'Este pago se revirtió. No hay nada para devolver.',
+  'This sale is older than seven days. It can’t be given back here.': 'Esta venta tiene más de siete días. No se puede devolver desde acá.',
+  'This can’t be given back. Nothing has moved.': 'Esto no se puede devolver. No se movió nada.',
+  'Nothing has come in since you last closed.': 'No entró nada desde tu último cierre.',
+  'Not every cent is explained yet, so this day stays open.': 'Todavía falta aclarar algún centavo, así que este día sigue abierto.',
+  'One file has at most 20,000 lines. Take single days.': 'Un archivo tiene como máximo 20.000 líneas. Guardá de a un día.',
+  'Too many wrong PINs. Try again in {n} min.': 'Demasiados PIN incorrectos. Probá de nuevo en {n} min.',
+  // External wallets.
+  'Pay only uses your INTAFACED wallet, and {name} is open.': 'Pay solo usa tu billetera de INTAFACED, y está abierta {name}.',
+  '{name} is a smart account, and Pay can’t take its signature. Open your INTAFACED wallet to pay.':
+    '{name} es una cuenta inteligente y Pay no acepta su firma. Abrí tu billetera de INTAFACED para pagar.',
+  '{name} isn’t connected to your account.': '{name} no está conectada a tu cuenta.',
+  'Another account here pays from {name}. Open your INTAFACED wallet to pay.':
+    'Otra cuenta de acá paga con {name}. Abrí tu billetera de INTAFACED para pagar.',
+  '{name} can’t be checked right now, so nothing goes from it. Try again in a moment.':
+    'Ahora no podemos revisar {name}, así que no sale nada desde ahí. Probá de nuevo en un momento.',
+  'Waiting for {name}. Confirm there.': 'Esperando a {name}. Confirmá ahí.',
+  '{name} isn’t connected any more.': '{name} ya no está conectada.',
+  'Repeating payments go from your INTAFACED wallet. Open it, or pay once.':
+    'Los pagos periódicos salen de tu billetera de INTAFACED. Abrila o pagá una sola vez.',
+  'Payment links go from your INTAFACED wallet. Open it, or pay by name.':
+    'Los enlaces de pago salen de tu billetera de INTAFACED. Abrila o pagá por nombre.',
+  'You confirmed this payment before. Look at it in your list. Nothing more was sent.':
+    'Ya confirmaste este pago antes. Miralo en tu lista. No se envió nada más.',
+  // Card checkout at the till.
+  'The card or the sale changed. Check both again before paying.': 'Cambió la tarjeta o la venta. Revisá las dos antes de pagar.',
+  'Your wallet card is frozen. Unfreeze it in Card before paying.':
+    'La tarjeta de tu billetera está congelada. Descongelala en Tarjeta antes de pagar.',
+  'Confirm this purchase again before paying.': 'Volvé a confirmar esta compra antes de pagar.',
+  'This card is over. Choose another way to pay.': 'Esta tarjeta ya terminó. Elegí otra forma de pagar.',
+  'Finish the other request in your wallet first.': 'Terminá primero el otro pedido en tu billetera.',
+  'What its owner said can’t be read right now.': 'Ahora no podemos leer la respuesta de su dueño.',
+  'This price can’t be paid by card.': 'Este importe no se puede pagar con tarjeta.',
+  'This card checkout isn’t available.': 'El pago con tarjeta no está disponible ahora.',
+  'The account changed. Open the sale again.': 'Cambió la cuenta. Volvé a abrir la venta.',
+  'Check this sale again. It hasn’t been confirmed.': 'Revisá esta venta de nuevo. Todavía no está confirmada.',
+  'Open your wallet first.': 'Primero abrí tu billetera.',
+  'The account changed. Open Card again.': 'Cambió la cuenta. Volvé a abrir Tarjeta.',
+  'The open wallet and this card don’t match.': 'La billetera abierta y esta tarjeta no coinciden.',
+  'The open wallet and these cards don’t match.': 'La billetera abierta y estas tarjetas no coinciden.',
+  'Can’t read this wallet card. Try again in a moment.': 'No podemos leer la tarjeta de tu billetera. Probá de nuevo en un momento.',
+  'Can’t read these cards. Try again in a moment.': 'No podemos leer estas tarjetas. Probá de nuevo en un momento.',
+  'Declined in your wallet.': 'Lo rechazaste en tu billetera.',
+  'Your wallet couldn’t sign.': 'Tu billetera no pudo firmar.',
+  // Transfers brought in for a payment.
+  'This transfer isn’t listed here. Check Activity.': 'Esta transferencia no figura acá. Miralo en Activity.',
+  'This move can’t be read right now.': 'No podemos leer esta transferencia ahora.',
+  'Loading…': 'Cargando…',
 } as const;
 
 /** Why something didn't go, by the code of the service or of the app. On the left what it says in English, which it can word more closely itself. */
@@ -1606,4 +1716,38 @@ export const REFUSED = {
   ],
   'next.uncertain': ['Can’t connect right now. Try again in a moment.', 'No podemos conectarnos ahora. Probá de nuevo en un momento.'],
   'next.unreachable': ['Can’t connect right now. Try again in a moment.', 'No podemos conectarnos ahora. Probá de nuevo en un momento.'],
+  'next.free_used': ['You already used your free trial here. Nothing was charged.', 'Ya usaste tu prueba gratis acá. No se cobró nada.'],
+  'next.not_connected': ['Your wallet wasn’t connected. Nothing was sent.', 'Tu billetera no estaba conectada. No se envió nada.'],
+  'next.only_ours': [
+    'Open your INTAFACED wallet for this. Nothing was sent.',
+    'Para esto abrí tu billetera de INTAFACED. No se envió nada.',
+  ],
+  'next.other_wallet': [
+    'Another wallet is open now. Open the right one and try again. Nothing was sent.',
+    'Ahora hay otra billetera abierta. Abrí la correcta y probá de nuevo. No se envió nada.',
+  ],
+  'next.pay_unsigned': [
+    'Nothing was signed, so nothing left your wallet. Try again in a moment.',
+    'No se firmó nada, así que no salió nada de tu billetera. Probá de nuevo en un momento.',
+  ],
+  'next.signed_before': [
+    'You confirmed this payment before. Look at it in your list. Nothing more was sent.',
+    'Ya confirmaste este pago antes. Miralo en tu lista. No se envió nada más.',
+  ],
+  'next.invalid_response': [
+    'No clear answer came back. Check here before you try again.',
+    'No llegó una respuesta clara. Revisá acá antes de probar de nuevo.',
+  ],
+  'next.error': ['Something went wrong. Check here before you try again.', 'Algo salió mal. Revisá acá antes de probar de nuevo.'],
+  'next.aborted': [
+    'This was stopped before it finished. Check here before you try again.',
+    'Esto se frenó antes de terminar. Revisá acá antes de probar de nuevo.',
+  ],
+  'next.forbidden': ['You can’t do this with this account. Nothing changed.', 'No podés hacer esto con esta cuenta. No cambió nada.'],
+  'next.unauthorized': ['Sign in again to continue.', 'Iniciá sesión de nuevo para seguir.'],
+  'next.not_mounted': [
+    'This isn’t available right now. Try again in a moment.',
+    'Esto no está disponible ahora. Probá de nuevo en un momento.',
+  ],
+  'next.not_supported': ['This isn’t available here.', 'Esto no está disponible acá.'],
 } as const satisfies Readonly<Record<string, readonly [string, string]>>;

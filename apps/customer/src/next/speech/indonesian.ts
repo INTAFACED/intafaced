@@ -20,7 +20,9 @@ type InDollars =
   | 'closed, not paid'
   | 'This shop has no wallet yet. Its owner signs in on this page once, and then codes work.'
   | 'Take a payment of your own'
-  | 'Something went back that isn’t whole cents. Receipt …{end}';
+  | 'Something went back that isn’t whole cents. Receipt …{end}'
+  | 'Alex'
+  | 'Only what this shop’s till sold since the shop was opened. Links and earlier sales are not in this file.';
 type Shared = Exclude<keyof (typeof SENTENCES)['shop'], InDollars>;
 
 /** What the shop in rupiah says with the one in dollars. */
@@ -286,6 +288,17 @@ export const SHARED = {
   'Sound off': 'Suara mati',
   'Till sound': 'Suara kasir',
   'Sound blocked. Tap to enable': 'Suara diblokir. Tekan untuk mengaktifkan',
+  // The receipt for the guest.
+  'Share receipt': 'Bagikan struk',
+  'Receipt copied. Paste it into a message.': 'Struk tersalin. Tempel di pesan untuk pelanggan.',
+  'The receipt couldn’t be shared.': 'Struk belum bisa dibagikan.',
+  'RECEIPT FOR PAYMENT': 'STRUK PEMBAYARAN',
+  'Total: {amount}': 'Total: {amount}',
+  'Cash received: {amount}': 'Tunai: {amount}',
+  'Change: {amount}': 'Kembalian: {amount}',
+  'Given back: {amount}': 'Refund: {amount}',
+  'Cashier: {name}': 'Kasir: {name}',
+  'Receipt number: {number}': 'No. struk: {number}',
 } as const satisfies Record<Shared, string>;
 
 /** What the shop shares with the rest of the app. `sentences.test.ts` finds the ones that are missing. */
@@ -394,17 +407,7 @@ export const RUPIAH = {
   'Not stopped yet. Press again.': 'Belum dihentikan. Tekan lagi.',
   'This can’t be read right now.': 'Belum bisa dimuat.',
   // The receipt for the guest.
-  'Share receipt': 'Bagikan struk',
-  'Receipt copied. Paste it into a message.': 'Struk tersalin. Tempel di pesan untuk pelanggan.',
-  'The receipt couldn’t be shared.': 'Struk belum bisa dibagikan.',
-  'RECEIPT FOR PAYMENT': 'STRUK PEMBAYARAN',
-  'Total: {amount}': 'Total: {amount}',
   'Paid with QRIS': 'Dibayar dengan QRIS',
-  'Cash received: {amount}': 'Tunai: {amount}',
-  'Change: {amount}': 'Kembalian: {amount}',
-  'Given back: {amount}': 'Refund: {amount}',
-  'Cashier: {name}': 'Kasir: {name}',
-  'Receipt number: {number}': 'No. struk: {number}',
   // What the shop's service words itself.
   'Open the drawer first. Cash goes back out of it.': 'Isi kas awal dulu. Uang refund diambil dari laci.',
   'By the book only {amount} lies in the drawer.': 'Menurut laporan, uang di laci hanya {amount}.',

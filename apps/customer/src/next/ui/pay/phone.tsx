@@ -74,22 +74,20 @@ const Tick = (): JSX.Element => (
 );
 
 /** The till has no form for the money that is missing: how much was worked out already, its fee included, so its review comes next, in the till's language. */
-function broughtAs(page: Page, shop: unknown): Page {
+export function broughtAs(page: Page, shop: unknown): Page {
   if (!shop) return page;
   if (page.k === 'shift' && page.amount)
     return { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount: page.amount, from: page.from, to: page.to }, shop: true };
   return page.k === 'move' ? { ...page, shop: true } : page;
 }
+function PayClosed(): JSX.Element {
+  const { say } = useSpeech();
+  return <p className="words">{say('Payments to people aren’t available right now.')}</p>;
+}
 // ---------------------------------------------------------------- the form
 export function PhonePay({ asked, at }: { asked: PayAsked; at: number }): JSX.Element {
   const plug = usePlug();
-  return plug.pay ? (
-    <InShop is={!!asked.supplier}>
-      <PayFields asked={asked} at={at} />
-    </InShop>
-  ) : (
-    <p className="words">Payments to people aren’t available right now.</p>
-  );
+  return <InShop is={!!asked.supplier}>{plug.pay ? <PayFields asked={asked} at={at} /> : <PayClosed />}</InShop>;
 }
 function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element {
   const open = useOpens(),
@@ -395,24 +393,27 @@ function Hit({ p, press }: { p: Payee; press(): void }): JSX.Element {
     </button>
   );
 }
-const HuntedLine = ({ h, settle }: { h: Hunted; settle(p: Payee | null): void }): JSX.Element => (
-  <div className="pay-hunt" role={h.is === 'looking' ? undefined : 'alert'}>
-    <span>
-      <b>{h.name}</b>
-      <small className={h.is === 'looking' ? '' : 'warn'}>{h.words}</small>
-    </span>
-    {h.of.map((p) => (
-      <button key={keyOf(p)} type="button" className="press" onClick={() => settle(p)}>
-        {nameOf(p)}
-      </button>
-    ))}
-    {h.is === 'looking' ? null : (
-      <button type="button" className="press quiet" onClick={() => settle(null)}>
-        Leave out
-      </button>
-    )}
-  </div>
-);
+const HuntedLine = ({ h, settle }: { h: Hunted; settle(p: Payee | null): void }): JSX.Element => {
+  const { say } = useSpeech();
+  return (
+    <div className="pay-hunt" role={h.is === 'looking' ? undefined : 'alert'}>
+      <span>
+        <b>{h.name}</b>
+        <small className={h.is === 'looking' ? '' : 'warn'}>{h.words}</small>
+      </span>
+      {h.of.map((p) => (
+        <button key={keyOf(p)} type="button" className="press" onClick={() => settle(p)}>
+          {nameOf(p)}
+        </button>
+      ))}
+      {h.is === 'looking' ? null : (
+        <button type="button" className="press quiet" onClick={() => settle(null)}>
+          {say('Leave out')}
+        </button>
+      )}
+    </div>
+  );
+};
 
 /** Each person with their share. A share that is typed stands, and the others share what is left. */
 function SharesOf({ f }: { f: Form }): JSX.Element {
@@ -670,7 +671,8 @@ export function PhonePaid(p: { id: string; at: number }): JSX.Element {
   );
 }
 function Paid({ id, at }: { id: string; at: number }): JSX.Element {
-  const x = usePayItem(id),
+  const plug = usePlug(),
+    x = usePayItem(id),
     open = useOpens(),
     a = useAct(),
     speech = useSpeech(),
@@ -774,7 +776,20 @@ function Paid({ id, at }: { id: string; at: number }): JSX.Element {
           </a>
         ) : null}
         {x.kind === 'payment' && x.final && x.who && !x.may.length ? (
-          <button type="button" className="press" onClick={() => open({ k: 'pay', who: [x.who!] }, at)}>
+          <button
+            type="button"
+            className="press"
+            onClick={() =>
+              open(
+                {
+                  k: 'pay',
+                  who: [x.who!],
+                  ...(x.supplier ? { supplier: plug.mode === 'practice' ? 'simulated' : 'real' } : {}),
+                },
+                at,
+              )
+            }
+          >
             {say('Pay {name} again', { name: nameOf(x.who) })}
           </button>
         ) : null}

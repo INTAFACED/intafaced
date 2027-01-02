@@ -119,7 +119,7 @@ export function bookFile(lines: readonly BookLine[], zone = deviceTimeZone(), ti
       '',
     ],
     // Whoever sold by link or code before has money in the same wallet that they would look for here.
-    ...(till ? [['Only what this shop’s till sold since the shop was opened. Links and earlier sales are not in this file.']] : []),
+    ...(till ? [[say('Only what this shop’s till sold since the shop was opened. Links and earlier sales are not in this file.')]] : []),
     [say('Simulated money. Not a real payment.')],
   ]);
 }

@@ -231,7 +231,7 @@ export function Cashiers({
             <input
               maxLength={40}
               translate="no"
-              placeholder="Made"
+              placeholder={usd ? say('Alex') : 'Made'}
               autoComplete="off"
               disabled={!!busy}
               value={name}
