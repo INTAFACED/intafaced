@@ -11,6 +11,8 @@ import type { Candle, Known, Market, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import { whileAway } from '../../base/waits.ts';
+import { onPrice } from '../../base/conditions.ts';
+import { useAmount } from '../columns/which-number.tsx';
 import {
   against,
   askOf,
@@ -218,6 +220,13 @@ export function Condition({ plug, market, first, on, edits, done, waits, close }
     candles = told(useLive<readonly Candle[]>(feed)) ?? NONE,
     quote = told(useLive(useMemo(() => plug.quote(market.id), [plug, market.id]))),
     now = useNow(60_000),
+    // A price is read by the one of now, and dollars that can be two amounts are asked. An indicator has numbers of its own.
+    isPrice = onPrice(d.what),
+    isDollars = d.what.is === 'fact' && d.what.fact === 'interest',
+    level = useAmount(d.value, (value) => put({ value }), {
+      counts: isPrice ? { near: quote?.mark } : isDollars ? 'dollars' : null,
+      words: true,
+    }),
     watch = watchOf(d),
     ask = askOf(d, market.id, quote?.mark ?? null),
     reached = onlyReached(d),
@@ -306,12 +315,11 @@ export function Condition({ plug, market, first, on, edits, done, waits, close }
             <input
               aria-label="The number"
               data-start
+              {...(isPrice || isDollars ? level.field : { value: d.value, onChange: (e) => put({ value: e.target.value }) })}
               inputMode="decimal"
               autoComplete="off"
               placeholder={is ?? ''}
-              aria-invalid={(!!d.value.trim() && !watch) || undefined}
-              value={d.value}
-              onChange={(e) => put({ value: e.target.value })}
+              aria-invalid={(!!d.value.trim() && !watch && !level.asks) || undefined}
             />
             {unitOf(d.what)}
           </label>
@@ -319,6 +327,7 @@ export function Condition({ plug, market, first, on, edits, done, waits, close }
           <Study side={d.than} change={(than) => put({ than })} />
         )}
       </div>
+      {d.than.is === 'level' ? level.which : null}
       {fact ? null : (
         <>
           {reached ? null : (

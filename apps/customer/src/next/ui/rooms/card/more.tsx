@@ -4,7 +4,7 @@ import { clockTime, dayHeading } from '../../../../shared/time.ts';
 import { moment } from '../../../base/moment.ts';
 import type { CardPart, HeldCard, HeldCards, LentCard, MoreCards } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/figure.ts';
-import { useNumber } from '../../columns/number.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { Asks } from './asks.tsx';
 import { Small } from './metal.tsx';
 import { goodMost } from './parts.tsx';
@@ -272,7 +272,7 @@ function Once({
   const [slot] = useState(newSlot),
     [name, call] = useState(''),
     [limit, set] = useState(''),
-    typed = useNumber(limit, set, { group: true }),
+    { field, which } = useAmount(limit, set, { group: true }),
     ok = !!name.trim() && goodMost(limit);
   return (
     <form
@@ -295,16 +295,9 @@ function Once({
       </label>
       <label className="rk-field">
         <span>Maximum · $</span>
-        <input
-          aria-label="Maximum"
-          inputMode="decimal"
-          autoComplete="off"
-          disabled={busy}
-          value={typed.value}
-          onChange={typed.onChange}
-          onBlur={typed.left}
-        />
+        <input {...field} aria-label="Maximum" disabled={busy} />
       </label>
+      {which}
       <p className="rk-note">Pays one purchase from your wallet, then it’s over.</p>
       <button type="submit" className="press" disabled={!ok || off}>
         {busy ? 'Creating card' : 'Create single-use card'}

@@ -6164,12 +6164,14 @@ ui/account-scope.ts
   =viewChanged → value
   =walletChanged → value.used | value
 ui/alerts/Condition.tsx
+  .near → mark
   .note → target.value | target
   .price → price
-  .value → target.value | target
+  .value → value | target.value | target
   =answer → ask
   =ask → mark
   =days → max·1 | round#0:days
+  =level → value
   =orders → waits
   =other → than
   =ready → ask
@@ -6181,7 +6183,6 @@ ui/alerts/Condition.tsx
   onChange=<select → target.value | target
   onChange=The order → target.value | target
   side=<Study → than
-  value=The number → value
   value=What it is held against → than
 ui/alerts/TellHere.tsx
   .part → part
@@ -7317,6 +7318,9 @@ ui/columns/walk.tsx
   className=<b → makes
   disabled=<input → to
   onChange=<input → to ×2
+ui/columns/which-number.tsx
+  .onBlur → left
+  .value → value
 ui/desk/Answer.tsx
   =asksOneCoin → rest
   =left → daily.away
@@ -10034,7 +10038,6 @@ ui/first/risk.tsx
   className=<b → change
   className=<span → value.change24h | value
   height=<rect → max·0.85
-  onChange=Risk in dollars → target.value | target
   says=<Finger → change
   …Drag the line → stop
   …Mark → many·10 | size
@@ -11162,7 +11165,7 @@ ui/glass/money-bills.tsx
   amount=<BillAmount → amount
   amount=<SafeFigure → target | shortfall ×2 | outsideCents | outsideSafe | inTransitToSafe
   arrives (# USDC fee). → moveOffer.fee
-  onChange=<input → target.value ×4 | target ×4
+  onChange=<input → target.value ×2 | target ×2
   onClick=<button → safeMoney ×2
 ui/glass/money-form.tsx
   # can go → most | may
@@ -13651,7 +13654,7 @@ ui/phone/room-money.tsx
   b=<Line → value | amount
   className=<span → booked
   less → less
-  onChange=<input → target.value ×4 | target ×4
+  onChange=<input → target.value ×2 | target ×2
   onClick=<button → safeMoney ×2
   repeat(#,minmax(0,1fr)) → max·4 | max#1:min·4 | min#1:length
   sub=<Line → says | from
@@ -14172,6 +14175,7 @@ ui/replay/index.tsx
   markPrice=<T0CandleChart → markPrice
   rp-pair-val # → unrealisedPnl
 ui/replay/mobile-ticket.tsx
+  .near → markPrice
   =accepted → toStep#0:cleaned | toStep#1:step
   =existingStops → triggerPrice
   =fee → div·ceil | div#0:mul·ceil | mul#0:notional | add#0:takerFeeBps ×2 | add#1:platformFeeBps
@@ -14204,7 +14208,6 @@ ui/replay/mobile-ticket.tsx
   below above → markPrice | tickSize
   free cash (margin + fee); # is free at this minute. → free
   of # while the other version → tickSize ×2 | bid | ask
-  onChange=<input → target.value ×3 | target ×3
   standing stops on the # → size
   standing stops on your # → size
   stop at # → triggerPrice | tickSize
@@ -14551,7 +14554,6 @@ ui/rooms/borrow/parts.tsx
   Repay # → min#0:amount | min#1:owed
   Sold() soldSays#0 → value
   Sold() when#0 → value
-  onChange=<input → currentTarget.value
   …Borrowing…Hold to borrow ## Hold to borrow → least
 ui/rooms/borrow/phone.tsx
   =owes → owed
@@ -14572,7 +14574,6 @@ ui/rooms/borrow/to-pay.tsx
   You borrow → amount
   is the minimum, so # of it stays in Trading. → rest
   loan would go over your limit of → most
-  onChange=<input → currentTarget.value
   …loan would go over your limit of → amount
   …plus interest → amount
 ui/rooms/borrow/words.ts
@@ -14633,9 +14634,7 @@ ui/rooms/card/more.tsx
   One purchase, up to # → limit
   Paying · Approved by youApproved by @## → amount
   of # left → limit
-  onBlur=Maximum → left
   onChange=Card name → target.value | target
-  value=Maximum → value
   · # of → left
 ui/rooms/card/parts.tsx
   # on hold. → held
@@ -14656,11 +14655,9 @@ ui/rooms/card/parts.tsx
   Weeks() cash#0 → amount
   Your cards → open
   disabled=<button → makes ×2
-  onBlur=Custom amount → left
   onChange=Card name → target.value | target
   purchases → amount
   value=<Most → most
-  value=Custom amount → value
   …Request a refund by #.# → says
   …in refunds deducted. → cameBack
 ui/rooms/card/phone.tsx
@@ -14677,10 +14674,8 @@ ui/rooms/card/refill.tsx
 ui/rooms/card/share.tsx
   @# has this name now. → changed
   Per day any 24 hours → limit
-  onBlur=Per day → left
   onChange=Card name → target.value | target
   onChange=Who pays with it → target.value | target
-  value=Per day → value
 ui/rooms/card/shop-pass.tsx
   =room → closed
 ui/rooms/card/state.ts
@@ -14703,8 +14698,6 @@ ui/rooms/card/trouble.tsx
   onChange=<textarea → target.value | target
 ui/rooms/card/wallet.tsx
   # spent in the last 24 hou → spent
-  onBlur=<input → left
-  value=<input → value
 ui/rooms/family.tsx
   .after → sub#0:has | sub#1:takes
   .missing → sub#0:takes | sub#1:has
@@ -14780,7 +14773,6 @@ ui/rooms/get-paid/offer.tsx
   None since yesterday. → got
   call=<ChatWindow → done
   for # → to
-  onChange=New price → target.value | target
   onChange=One per line: name and paid-until date → target.value | target
   onClick=<button → amount
   wallet=<PaysTo → wallet
@@ -14803,7 +14795,6 @@ ui/rooms/get-paid/receipt.tsx
   From wallet → wallet ×2
   From → from | amount
   Invoice → to
-  onChange=Refund amount → target.value | target
   onClick=<button → amount
 ui/rooms/get-paid/room.tsx
   1 payment# payments# → amount
@@ -14911,7 +14902,7 @@ ui/rooms/leaves.tsx
 ui/rooms/limits/parts.tsx
   # more can go → amount
   # of your → wentOut
-  , from # → from
+  , from # → from ×2
   =goes → value
   =now → open
   =part → min·1 | min#1:wentOut
@@ -14923,7 +14914,6 @@ ui/rooms/limits/parts.tsx
   Set for # → from
   from → from
   key=<Another → value ×2
-  onChange=Another limit in dollars → target.value | target
   or promised.#Up to # in any 24 hours. Nothing has gone yet.# → from
   ward=<Another → value
   ward=<Used → value
@@ -14976,8 +14966,6 @@ ui/rooms/passes/parts.tsx
   left of #, as you entered it → face
   lost=<Ready → lost
   of the # is still to pay at the t → bill
-  onChange=<input → target.value | target
-  onChange=Price at the till, in dollars → target.value | target
   onClick=<button → face
   onSubmit=<form → sub#0:face | sub#1:left
   placeholder=<input → left
@@ -15275,8 +15263,7 @@ ui/rooms/payday/history.tsx
   =start → max#1:from
   =withdrawals → value | from | elsewhere
   Mine() → add#0:market
-  onChange=<input → target.value ×6 | target ×6
-  onChange=Monthly cost in dollars → target.value | target
+  onChange=<input → target.value ×3 | target ×3
   onToggle=<details → currentTarget.open
 ui/rooms/payday/index.tsx
   # ready → noBetter#0:ready
@@ -15378,7 +15365,7 @@ ui/rooms/payday/plan.tsx
   blocked=<BillAccount → lost
   n=<Dollars → rewardedHigh
   n=<Money → cap ×2 | amount ×2 | sub#0:amount | sub#1:selected | preview.fee | preview.arrives
-  onChange=<input → target.value ×4 | target ×4
+  onChange=<input → target.value ×2 | target ×2
   onClick=<button → value
   question() → cap
 ui/rooms/payday/ready.tsx
@@ -15558,7 +15545,6 @@ ui/rooms/savings/parts.tsx
   Moves() came#0 → amount ×2
   Savings balance → worth
   key=<Level → keep
-  onChange=<input → currentTarget.value
 ui/rooms/savings/words.ts
   #% a year. Variable, not g → hundredths·floor | hundredths#0:percent
   =over → sub#0:free | sub#1:keep
@@ -16177,10 +16163,7 @@ ui/you/kept/allow.tsx
   Left today → left
   To your wallet #. → to
   a day, # left in total, until → total
-  onChange=Amount in ## → target.value | target
-  onChange=Daily limit, in ## → target.value | target
   onChange=To whom → target.value | target
-  onChange=Total limit, in ## → target.value | target
   …Copy link → who.address
 ui/you/kept/ends.ts
   =atLeast → round·floor | round#0:has
@@ -16260,7 +16243,6 @@ ui/you/kept/money.tsx
   can withdraw # a day, and everything → byMainKey.aDay
   onChange=Address of another of your wallets → target.value | target
   onChange=Address of the receiving wallet → target.value | target
-  onChange=Amount New daily limit → target.value | target
   onChange=Which coin → target.value | target
   waits=<NotCovered → waits
   …Some of this account’s data couldn’t be read. A coin or a pe → inside
@@ -16389,7 +16371,6 @@ ui/you/kept/send-in.tsx
   Deposit → preview.arrives
   Your account → address
   onChange=<input → target
-  onChange=Amount to deposit → target.value | target
   upTo=<Fill → walletFill
 ui/you/kept/which.tsx
   =comesHere → next.by
@@ -16853,7 +16834,7 @@ live/you/traders.ts → 9 | 6
 live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 7 | 23
 ui/account-scope.ts → 5 | 0
-ui/alerts/Condition.tsx → 8 | 2
+ui/alerts/Condition.tsx → 10 | 2
 ui/alerts/TellHere.tsx → 11 | 6
 ui/alerts/draft.ts → 27 | 0
 ui/alerts/offer.ts → 2 | 1
