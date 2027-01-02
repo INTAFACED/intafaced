@@ -1,5 +1,4 @@
 t = await open('laptop'); const p = t.page;
-const b = p.getByRole('button',{name:'Hold to buy SOL'}); const box = await b.boundingBox();
-await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(1800); await p.mouse.up();
-await p.waitForTimeout(3000); await t.snap('bought');
-return String(await kit.pressable(p)).slice(0,500) + '\n' + (await p.locator('body').innerText()).slice(-600);
+await p.getByRole('button',{name:'Close',exact:true}).first().click(); await p.waitForTimeout(800);
+await t.ask('stop loss on my SOL coin at 147'); await p.waitForTimeout(1500); await t.snap('askstop');
+return (await p.locator('body').innerText()).slice(0,600) + '\nPRESS ' + String(await kit.pressable(p)).slice(0,300);
