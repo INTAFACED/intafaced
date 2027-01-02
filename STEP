@@ -1,7 +1,4 @@
-globalThis.o = await kit.another('laptop', 'older', { older: true });
-globalThis.mm = await kit.another('laptop', 'biller');
-for (const x of [o, mm]) await x.page.waitForTimeout(1000);
-await o.page.goto(new URL('/my/pay', o.page.url()).href); await o.page.waitForTimeout(6000);
-await o.page.getByRole('button', {name:'Let others find me'}).click(); await o.page.waitForTimeout(3000);
-await o.snap('findme');
-print((await o.page.locator('button:visible, input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8,30).join(' | '));
+await o.page.getByRole('button', {name:'Choose a name'}).click(); await o.page.waitForTimeout(3000);
+const inp = o.page.locator('input:visible').last(); await inp.fill('payer_walk'); await o.page.waitForTimeout(1000);
+print((await o.page.locator('button:visible').evaluateAll(x=>x.map(e=>(e.innerText||'').replace(/\n/g,' ').slice(0,40)))).filter(Boolean).slice(8,30).join(' | '));
+await o.snap('findme2');
