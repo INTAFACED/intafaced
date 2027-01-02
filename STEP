@@ -1,5 +1,9 @@
-const room = page.locator('.py-invoice').first();
-await page.getByRole('button', { name: 'Check account with bank' }).click(); await page.waitForTimeout(3500);
-const all = page.getByRole('button', { name: /Hold to (pay|set|sched)|Pay now|^Now|Check the transfer|Review|Continue/i });
-print((await room.innerText()).slice(0,1500)); print(JSON.stringify(await room.getByRole('button').allInnerTexts()));
-await t.snap('checked');
+await page.getByRole('button', { name: 'Hold to pay' }).click({ delay: 3000 });
+await page.waitForTimeout(6000);
+print('RECEIPT', (await page.locator('.py-invoice').first().innerText()).slice(0,700));
+await t.snap('receipt');
+const lines = async (when) => { const x = (await page.locator('body').innerText()).split('\n').filter(l => /Cottage|£|GBP/.test(l)); print(when, page.url(), JSON.stringify(x)); };
+await t.go('/money'); await page.waitForTimeout(1500); await lines('money at once');
+await page.waitForTimeout(14000); await lines('money later');
+await t.snap('money');
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).filter(x=>/transfer|moves|activity|Cottage|all/i.test(x))));
