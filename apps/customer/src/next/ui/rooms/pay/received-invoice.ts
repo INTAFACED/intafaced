@@ -16,7 +16,7 @@ const labels = {
 export type InvoiceFields = Record<keyof typeof labels, string>;
 export const keys = Object.keys(labels) as (keyof InvoiceFields)[];
 export const clean = (s: string) => s.replace(/[ -]/g, '').toUpperCase();
-const nameOf = (s: string) => s.trim().replace(/ +/g, ' ').toUpperCase();
+export const nameOf = (s: string) => s.trim().replace(/ +/g, ' ').toUpperCase();
 
 /** Keep unknown, ambiguous and missing fields blank. Never infer an amount from a subtotal or a date from a locale. */
 export function readInvoice(text: string): InvoiceFields {
@@ -169,7 +169,13 @@ export async function checkInvoice<D extends number | null>(
 
 export function recentPayment(orders: readonly BankOrder[], plan: Pick<BankPlan, 'payee' | 'minor'>, due: number) {
   const active = orders.filter(
-    (o) => o.payee === plan.payee && o.minor === plan.minor && o.stage !== 'cancelled' && o.stage !== 'returned' && o.stage !== 'stopped',
+    (o) =>
+      !o.toSign &&
+      o.payee === plan.payee &&
+      o.minor === plan.minor &&
+      o.stage !== 'cancelled' &&
+      o.stage !== 'returned' &&
+      o.stage !== 'stopped',
   );
   active.sort((a, b) => Number(b.dueMs) - Number(a.dueMs) || a.id.localeCompare(b.id));
   const next = new Map(active.map((o) => [o.repeatedFrom, o]));

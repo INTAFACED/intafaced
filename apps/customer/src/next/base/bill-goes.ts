@@ -11,7 +11,7 @@ const DAY_MS = 86_400_000;
 /** What the bank says of one bill, the same for one of the list and for one that goes by bank transfer. */
 export type BillLike =
   | (Pick<DueBill, 'dueAt' | 'leavesAt' | 'pause' | 'releaseFrozen' | 'why' | 'wait'> & { stage: DueBill['stage'] | 'draft' })
-  | Pick<BankOrder, 'stage' | 'dueMs' | 'leavesMs' | 'pause' | 'why' | 'wait'>;
+  | Pick<BankOrder, 'stage' | 'dueMs' | 'leavesMs' | 'pause' | 'why' | 'wait' | 'toSign'>;
 /** Why one that is still to leave hasn't yet. Null: nothing is in its way. */
 export type Wait = 'day' | 'new' | 'turn' | 'money' | 'bank' | null;
 export type BillGoes =
@@ -60,6 +60,11 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     case 'leaves':
   }
   const { from, due, set, wait } = goes;
+  // Out of their own wallet: nothing is set aside, and nothing leaves without their signature.
+  if ('toSign' in b && b.toSign)
+    return b.toSign.now
+      ? `You can pay it until ${billTime(Number(b.toSign.untilMs))}.`
+      : `New recipient or larger amount, so you can pay it from about ${billTime(from)}. Not you? Cancel it.`;
   if (wait === 'turn') {
     const at = Number(b.wait?.fromMs);
     return at > now
