@@ -1,3 +1,12 @@
-const Hp = await kit.sameAt('phone', H, H.who); globalThis.Hp = Hp; const p = Hp.page;
-await p.goto(new URL('/uc/account?kept=helped&of=' + acct, H.page.url()).href); await p.waitForTimeout(9000);
-await Hp.snap('heir-phone').catch(()=>{}); await p.screenshot({path:'/tmp/beta-look/g/heir-phone.webp', timeout:20000}).catch(()=>print('no shot')); const x = await p.locator('body').innerText(); print(x.slice(x.indexOf('People you help'), x.indexOf('People you help')+700));
+const L = H.page, P = globalThis.Hp.page;
+await L.goto(new URL('/', L.url()).href); await P.goto(new URL('/', L.url()).href); await L.waitForTimeout(9000);
+const txt = async () => await L.locator('body').innerText();
+print('before: position shown=' + /BTC[\s\S]{0,20}Long/.test(await txt()));
+let held = 0; const hang = (r) => { held++; }; await L.route('**/api/**', hang);
+await L.waitForTimeout(3000);
+print((await globalThis.Hp.long('BTC', 200, {stop:false}).catch(e=>String(e))).slice(0,200));
+await L.waitForTimeout(25000); await L.screenshot({path:'/tmp/beta-look/g/out-during.webp', timeout:20000}).catch(()=>{});
+const mid = await txt(); print('during: held '+held+', position shown=' + /BTC[\s\S]{0,20}Long/.test(mid)); print(mid.split('\n').filter(l=>/couldn’t|as of|had at|Checking|not checked|reach/i.test(l)).slice(0,5).join(' / '));
+await L.unroute('**/api/**', hang); const at = Date.now(); let got = null;
+for (let i=0;i<40;i++) { await L.waitForTimeout(1000); const x = await txt(); if (/BTC[\s\S]{0,20}Long/.test(x) && !/couldn’t be read|What you had at/.test(x)) { got = Math.round((Date.now()-at)/1000); break; } }
+print('current again after ' + got + ' s'); await L.screenshot({path:'/tmp/beta-look/g/out-after.webp', timeout:20000}).catch(()=>{});
