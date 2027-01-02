@@ -1,9 +1,2 @@
-const run=()=>page.evaluate(async()=>{const c=[...document.querySelectorAll('canvas')][0].parentElement;const r=c.getBoundingClientRect();const f=[];let spent=0;const raf=window.requestAnimationFrame;window.requestAnimationFrame=(g)=>raf((n)=>{const a=performance.now();g(n);spent+=performance.now()-a});
-for(let i=0;i<180;i++){spent=0;const el=document.elementFromPoint(r.x+250,r.y+250);el.dispatchEvent(new WheelEvent('wheel',{deltaX:i%60<30?40:-40,deltaY:0,bubbles:true,cancelable:true,clientX:r.x+250,clientY:r.y+250}));await new Promise(k=>raf(()=>setTimeout(k,0)));if(i>20)f.push(spent)}
-window.requestAnimationFrame=raf;f.sort((a,b)=>a-b);return {median:+f[f.length>>1].toFixed(2),p95:+f[Math.floor(f.length*.95)].toFixed(2)}});
-await page.mouse.click(300,600); await page.keyboard.press('Escape'); await kit.wait(300);
-const w=[await run(),await run()];
-let n=0;while(await page.getByRole('button',{name:'Remove the VWAP'}).count()&&n<4){await page.getByRole('button',{name:'Remove the VWAP'}).first().click({timeout:4000});n++;await kit.wait(200)}
-const o=[await run(),await run()];
-print('with',n,JSON.stringify(w),'without',JSON.stringify(o));
-await t.snap('10-none');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a waiting order that is not listed","a trade that is not listed, on the phone","a review with another amount","an error nobody caught"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAtDABGcP00qdc4J9QjJ1j\nOUhJN3XzLB781m/IHbWufHMX9CbXXSmNeEZD6NDoH1CSAyvdPrbzRrTleXT/bNtZ\nLLBVsPNURPIowqREpnqX8QxdUPRDMMqk1lvl0SutF0jbC7v87Mim8WMuuOxeSyD4\nWVSmVNmaaM0A8j8FDkVyWRegjglFE/0BnTp2SS1ME6EjOFD6ahKOJ1QMOjpJr7qF\ngRbdxTdYi7BzcaFXqmV8uVJL/gxyEViM9fc9Bllyrcm/nXY8MWO9o5rfgqdDyZ2H\nZcs4Pr9OB9DbbJTuLn1AiI9UrEpFBEXupYM3je7rt9T3On/33+tNv1f0TYYSwNik\nzkRpq1EE3llkgPnBK5NuFtUUUmUvFjabaWqkB5CSUWj7nF6udXLtSrz8EXnHEesq\nvFT+pQz//hkGPo0+Dk78gXUb6kzX0oqS6KcvcpsNKfWW9olaMD4a/57mWWOhubIs\ncTuskkIIcr8Ld44/74VZEQRCIhfjLHInCnJ/gKdRfY2s+TVbCQg6QqenxOM1XAvZ\nahgu8DhO3vL8cfqq7TBruDZVBCC1/3JvDh+xuVy0bUgq+InuKkd7qGNyU53jCh/H\nHStQkDnOt7sZ1W+XIu9sHeNZXZqpgewuQv6fzvkDd+64qZU7/irqs7zBEU1DrvgV\n1u/qURBpv0vFka3KfpeuZkcCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
