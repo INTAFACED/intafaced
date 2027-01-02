@@ -1,8 +1,2 @@
-await t.go('/home'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Your account',exact:true}).click(); await page.waitForTimeout(2500);
-const row=page.getByRole('button',{name:/^Language /}); await row.click(); await page.waitForTimeout(3000);
-await t.go('/home').catch(e=>print('go', e.message.slice(0,60))); await page.waitForTimeout(2500);
-await page.mouse.click(42,853); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^SOL \d/}).first().click({timeout:8000}); await page.waitForTimeout(2000);
-const s=await page.$$eval('select', l=>l.map((x,i)=>i+' '+x.getAttribute('aria-label')+' ['+[...x.options].map(o=>o.value+':'+o.text).join(',')+']')); print(s.join(' ; ').slice(0,300));
-await t.snap('s-desk');
+const h=await page.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.checkVisibility()&&/^\s*USDC\s*$/.test(e.textContent)&&!e.children.length).map(e=>{let p=e.parentElement; return e.tagName+' in '+p.tagName+' '+(p.getAttribute('role')||'')+' '+(p.getAttribute('aria-label')||'')+' '+(e.getAttribute('aria-label')||'')}).join(' ; ')); print(h.slice(0,400));
+print((await kit.pressable(page)).split(', ').filter(l=>/USDC|combobox|textbox|Revisar|Reducir|Solo/i.test(l)).join(', ').slice(0,500));
