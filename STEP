@@ -1,4 +1,11 @@
 const p=o.page;
-await p.getByRole('button',{name:/^Send an invoice/}).click(); await p.waitForTimeout(3500);
-await o.snap('l29-invoice');
-return {text:(await p.locator('body').innerText()).slice(0,1200), inputs: await p.locator('input:visible, textarea:visible').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'),i.labels?.[0]?.innerText,i.placeholder,i.type])), buttons: await p.getByRole('button').allInnerTexts()};
+await p.getByLabel('Who it’s for').fill('Kim');
+await p.getByLabel('What line 1 is for').fill('Poster design');
+await p.getByLabel('Price of line 1').fill('14.25');
+await p.getByRole('button',{name:'Create invoice'}).click(); await p.waitForTimeout(6000);
+await o.snap('l30-invoice-made');
+await p.evaluate(()=>{window.__c=null; navigator.clipboard.writeText=async s=>{window.__c=s}});
+const copy=p.getByRole('button',{name:/Copy/}).first();
+if(await copy.count()) { await copy.click(); await p.waitForTimeout(800); }
+globalThis.link=await p.evaluate(()=>window.__c);
+return {link: !!link, text:(await p.locator('body').innerText()).slice(0,900), buttons: await p.getByRole('button').allInnerTexts()};
