@@ -1,4 +1,5 @@
 const out={};
-await globalThis.hold(page,/Hold to freeze/); await new Promise(r=>setTimeout(r,5000)); await t.draws(10); await t.snap('l-frozen');
-let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.s=s.slice(0,900);
+await page.getByRole('button',{name:'Sign in again'}).or(page.getByText('Sign in again')).first().click(); await t.draws(8);
+let s=await page.locator('body').innerText(); out.s=s.slice(-400);
+out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<40).slice(-10);
 return out;
