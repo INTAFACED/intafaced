@@ -30,7 +30,7 @@
     "@intafaced/venue-contracts": "workspace:*",
     "@intafaced/venue-hyperliquid": "workspace:*",
     "@intafaced/venue-sim": "workspace:*",
-    "viem": "^2.58.14"
+    "viem": "^2.58.16"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

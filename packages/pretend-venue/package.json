@@ -22,7 +22,7 @@
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/money-math": "workspace:*",
     "@nktkas/hyperliquid": "0.33.3",
-    "viem": "^2.58.14",
+    "viem": "^2.58.16",
     "ws": "^8.23.4"
   },
   "devDependencies": {

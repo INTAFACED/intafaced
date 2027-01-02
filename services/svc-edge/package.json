@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@fastify/helmet": "^13.2.1",
-    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/rate-limit": "^11.3.1",
     "@intafaced/auth": "workspace:*",
     "@intafaced/config": "workspace:*",
     "@intafaced/contracts": "workspace:*",
