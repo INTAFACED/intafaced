@@ -17,11 +17,12 @@ export function waysReader(at: {
   readonly timeoutMs: number;
 }): WaysReader {
   const sign = serviceCallSigner({ service: 'svc-money', audience: NOTIFY_WAY_GONE.service, legacySecret: at.secret, s2s: at.s2s });
+  const fetcher: typeof fetch = (input, init) => fetch(input, { ...init, redirect: 'error', signal: AbortSignal.timeout(at.timeoutMs) });
   const asks = (what: string) => ({
     baseUrl: at.url,
     sign,
     errorOf: (_path: string, status: number) => new Error(`svc-notify answered ${status} instead of ${what}`),
-    fetcher: ((input, init) => fetch(input, { ...init, redirect: 'error', signal: AbortSignal.timeout(at.timeoutMs) })) as typeof fetch,
+    fetcher,
   });
   const about = <T extends { readonly userId: string }>(userId: string, said: T): T => {
     if (said.userId.toLowerCase() !== userId.toLowerCase()) throw new Error('svc-notify answered about somebody else');

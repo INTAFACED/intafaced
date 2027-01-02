@@ -44,24 +44,32 @@ function callerOf(req: FastifyRequest, { auth, readSecret }: WaysGoneDoor): stri
 
 /** Both questions of whoever holds something back until its owner could hear of it. */
 export function registerWaysGone(app: FastifyInstance, deps: WaysGoneDeps & WaysGoneDoor & { readonly chats: () => boolean }): void {
-  const door = <P extends typeof NOTIFY_WAY_GONE | typeof NOTIFY_HEARD>(asked: P, says: (input: z.output<P['input']>) => Promise<object>) =>
+  /** `answers`: null for what isn't a question. */
+  const door = (asked: typeof NOTIFY_WAY_GONE | typeof NOTIFY_HEARD, answers: (body: unknown) => (() => Promise<object>) | null) =>
     app.post(asked.path, async (req, reply) => {
       const service = callerOf(req, deps);
       if (service === null) return reply.code(401).send({ error: 'service credentials required', code: 'notify.unauthenticated' });
-      if (!(asked.access.callers as readonly string[]).includes(service))
+      if (!asked.access.callers.some((one) => one === service))
         return reply.code(403).send({ error: 'not read by this service', code: 'notify.forbidden' });
-      const input = asked.input.safeParse(req.body);
-      if (!input.success) return reply.code(400).send({ error: 'not a person and what is asked of them', code: 'notify.input_invalid' });
+      const answer = answers(req.body);
+      if (answer === null) return reply.code(400).send({ error: 'not a person and what is asked of them', code: 'notify.input_invalid' });
       try {
-        return await says(input.data as z.output<P['input']>);
+        return await answer();
       } catch (err) {
         app.log.warn({ err }, `nobody could answer ${asked.name}`);
         return reply.code(503).send({ error: 'not known right now', code: 'notify.ways_unavailable' });
       }
     });
-  door(NOTIFY_WAY_GONE, async ({ userId, from, to }) => ({ userId, gone: await wayGone(deps, userId, new Date(from), new Date(to)) }));
-  door(NOTIFY_HEARD, async ({ userId, notice }) => ({
-    userId,
-    since: (await heardSince(deps, userId, notice))?.toISOString() ?? null,
-  }));
+  door(NOTIFY_WAY_GONE, (body) => {
+    const { data } = NOTIFY_WAY_GONE.input.safeParse(body);
+    return data
+      ? async () => ({ userId: data.userId, gone: await wayGone(deps, data.userId, new Date(data.from), new Date(data.to)) })
+      : null;
+  });
+  door(NOTIFY_HEARD, (body) => {
+    const { data } = NOTIFY_HEARD.input.safeParse(body);
+    return data
+      ? async () => ({ userId: data.userId, since: (await heardSince(deps, data.userId, data.notice))?.toISOString() ?? null })
+      : null;
+  });
 }
