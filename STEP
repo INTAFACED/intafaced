@@ -1,4 +1,6 @@
 const p = await home('phone');
+await p.ask('pay myself');
+await p.page.waitForTimeout(1500);
 await p.page.getByRole('button',{name:'Review'}).click();
 await p.page.waitForTimeout(4000);
 await p.snap('paymyself-review-phone');
