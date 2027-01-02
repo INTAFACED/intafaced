@@ -1,2 +1,6 @@
-print(await page.evaluate(()=>[...document.querySelectorAll('input,[role=combobox]')].filter(e=>e.checkVisibility()).map(e=>[e.tagName,e.type,e.ariaLabel,e.labels?.[0]?.innerText,e.value??e.innerText].join('~'))));
-await t.snap('m-state');
+const panel = () => page.evaluate(()=>{const e=[...document.querySelectorAll('button')].find(b=>/^Review · /.test(b.innerText));let p=e; while(p && p.getBoundingClientRect().height<500) p=p.parentElement; return p.innerText.replace(/\s+/g,' ').split('Slippage')[0];});
+await page.getByRole('textbox',{name:'Risk'}).fill('100'); await page.waitForTimeout(1500);
+print(await panel()); await t.snap('m-risk-typed');
+const stop = page.getByRole('textbox',{name:'Stop loss price'});
+if (await stop.count()) { await stop.fill('1500'); await page.waitForTimeout(1500); print(await panel()); await t.snap('m-risk-desk');
+ await stop.press('Enter'); await page.waitForTimeout(2500); const d = page.locator('[role=dialog]:visible, dialog[open]').last(); print('review:', await kit.squash(d)); await t.snap('m-risk-review'); await page.keyboard.press('Escape'); }
