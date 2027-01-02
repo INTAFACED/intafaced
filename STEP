@@ -1,9 +1,10 @@
 page.setDefaultTimeout(5000);
-const marks = () => page.locator('.bigDates').filter({ visible: true }).first().getByRole('button').evaluateAll(a => a.map(e => (e.getAttribute('aria-label') || e.innerText) + ' @' + Math.round(e.getBoundingClientRect().x)));
-for (const [sym, iv] of [['BTC-PERP', '1D'], ['BTC-PERP', '1h'], ['CL', '1D']]) {
-  if (sym === 'CL') { await page.getByRole('button', { name: /^CL / }).filter({ visible: true }).first().click(); await page.waitForTimeout(2000); }
-  await page.getByRole('button', { name: iv, exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(3500);
-  const m = await marks().catch(e => [String(e).slice(0, 80)]); print(sym, iv, m.length, JSON.stringify(m));
-  if (m.length && !/Error/.test(m[0])) { await page.locator('.bigDates').filter({ visible: true }).first().getByRole('button').last().click(); await page.waitForTimeout(500); print('card', await kit.squash(page.locator('.bigDates').filter({ visible: true }).first())); print(await t.snap('dates-' + sym + '-' + iv)); await page.keyboard.press('Escape'); }
-}
-for (const q of ['what\'s today', 'cpi', 'fed meeting', 'us jobs', 'ecb']) { await page.keyboard.press('Control+k'); await page.waitForTimeout(200); await page.keyboard.type(q); await page.waitForTimeout(1300); print(q, '=>', (await kit.squash(page.getByRole('dialog').filter({ visible: true }))).slice(0, 420)); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
+const all = () => page.evaluate(() => [...document.querySelectorAll('.bigDates')].map(d => { const r = d.getBoundingClientRect(); return { box: [r.x, r.y, r.width, r.height].map(Math.round), shown: d.checkVisibility(), marks: [...d.querySelectorAll('button')].map(e => (e.getAttribute('aria-label') || e.innerText) + ' @' + Math.round(e.getBoundingClientRect().x) + ',' + Math.round(e.getBoundingClientRect().y)) }; }));
+print('CL 1D', JSON.stringify(await all())); print(await t.snap('cl-1d'));
+await page.getByRole('button', { name: /^BTC / }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500);
+print('BTC 1D', JSON.stringify(await all())); print(await t.snap('btc-1d'));
+// pull the chart to the left so that the days ahead are in the picture
+await page.mouse.move(650, 400); await page.mouse.down(); await page.mouse.move(350, 400, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(800);
+print('BTC 1D pulled', JSON.stringify(await all())); 
+const mark = page.locator('.bigDates button').first(); if (await mark.count()) { await mark.click().catch(e => print(String(e).slice(0, 200))); await page.waitForTimeout(500); print('card', await kit.squash(page.locator('.bigDates').first())); }
+print(await t.snap('btc-1d-pulled'));
