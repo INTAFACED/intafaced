@@ -5,6 +5,7 @@ export * from './bus.js';
 export * from './memory-bus.js';
 export {
   JetStreamEventBus,
+  busAddress,
   ensureStream,
   nakBackoffMs,
   retryTransientJetStream,

@@ -370,7 +370,11 @@ fn dial(server: &Server, name: &str, timeout: Duration) -> Result<Conn, NatsErro
     let mut conn = Conn {
         writer: stream,
         reader,
-        inbox: format!("_INBOX.{}", random_token()?),
+        // Where each service signs in as itself, it may read only what is addressed to it.
+        inbox: match &server.user {
+            Some(user) => format!("_INBOX.{user}.{}", random_token()?),
+            None => format!("_INBOX.{}", random_token()?),
+        },
         next: 0,
         broken: None,
     };
