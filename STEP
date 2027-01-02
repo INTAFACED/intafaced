@@ -1,8 +1,11 @@
-await t.ask('how did I do in the last 30 days'); await page.waitForTimeout(4000)
-const grab = async () => { const x = await page.locator('body').innerText(); const i = x.indexOf('Esc\n'); return x.slice(i, i+400) }
-const out = {none: await grab()}
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-out.a = await t.long('BTC', 1000, { stop: 5 ? undefined : undefined })
-out.b = await t.long('ETH', 800)
-out.c = await t.long('SOL', 600, { stop: false })
+const grab = async (pg=page, n=600) => { const x = await pg.locator('body').innerText(); const i = x.indexOf('Esc\n'); return i>=0 ? x.slice(i, i+n) : x.slice(0,n) }
+const out = {}
+const esc = async()=>{ await page.keyboard.press('Escape'); await page.keyboard.press('Escape') }
+await t.go('/'); await esc(); await page.waitForTimeout(4000)
+await t.snap('home3')
+const h = await page.locator('body').innerText()
+out.home = h.slice(h.indexOf('Upcoming'), h.indexOf('What you own')>0?h.indexOf('What you own'):h.indexOf('Upcoming')+900)
+for (const q of ['how much can I lose','am I safe?','what needs me','how much can I spend']) {
+  await t.ask(q); await page.waitForTimeout(3500); out[q] = await grab(page,600); await t.snap(q.split(' ').join('-').replace('?','')); await esc()
+}
 return out
