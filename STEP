@@ -1,2 +1,6 @@
 const mm = globalThis.mm, p=mm.t.page;
-await mm.t.snap('m-mm-net-2'); print((await kit.squash(p.locator('body'))).slice(0,500));
+await p.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click().catch(()=>{}); await p.waitForTimeout(2000);
+const home=async()=>(await kit.squash(p.locator('body'))).match(/(What could be read|Everything you have).{0,200}/)?.[0];
+await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
+for (let i=0;i<6;i++){ const q=await mm.asks(); print('ask',i, q&&q.slice(0,90)); if(!q) break; await mm.yes(); await p.bringToFront(); await p.waitForTimeout(5000); }
+await p.waitForTimeout(3000); await mm.t.snap('m-mm-yes'); print('HOME', await home()); print('could not complete:', (await kit.squash(p.locator('body'))).includes('could not complete'));
