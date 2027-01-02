@@ -289,6 +289,42 @@ export const SHUT: Record<NonNullable<Page['shut']>, readonly [Plain, Plain]> = 
   paused: ['This link is paused', 'The seller takes no payments right now. Nothing is charged. This page resumes automatically.'],
   moved: ['This link is out of date', 'The seller is paid into another wallet now. Ask them for a new link.'],
 };
+/** Nearer than this no clock time is named: it is only about right, and the page looks again by itself. */
+const A_MOMENT = 60_000;
+/**
+ * The same for one page, with the time from which the next one can pay where the service knows it (`opensAt`). Title and words. Only a payment that somebody
+ * may still make is called in progress.
+ */
+export function shutSays(
+  { shut, freeAt, busyUntil, opensAt }: Pick<Page, 'freeAt' | 'busyUntil' | 'opensAt'> & { readonly shut: NonNullable<Page['shut']> },
+  { say, date }: Speech = ENGLISH,
+  now = Date.now(),
+): readonly [string, string] {
+  const at = (time: string) => ({ time: date(when(time), time) }),
+    [title, why] = SHUT[shut];
+  if (shut !== 'busy') return [say(title), say(why)];
+  if (freeAt) return [say('Not paid yet'), say('Nobody paid this. You can pay it here from {time}.', at(freeAt))];
+  if (busyUntil)
+    return [
+      say(title),
+      !opensAt
+        ? say('Someone approved this and hasn’t sent it yet.')
+        : say('Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from about {time}.', at(opensAt)),
+    ];
+  if (!opensAt) return [say(title), say(why)];
+  return [
+    say('Not paid yet'),
+    Date.parse(opensAt) - now < A_MOMENT
+      ? say('An approved payment didn’t arrive in time. This link opens again in a moment.')
+      : say('An approved payment didn’t arrive in time. You can pay here from about {time}.', at(opensAt)),
+  ];
+}
+/**
+ * They signed it, their own wallet had to send it, and the time for that is over (`stateOfPayment`). Until the network can't go back to before it, nobody
+ * says that nothing left. `sends`: who hands it in on this page.
+ */
+export const isRunOut = ({ state, address, payments }: Pick<Purchase, 'state' | 'address' | 'payments'>, sends: Page['sends']): boolean =>
+  sends === 'buyer' && address === null && state === 'over' && payments.some((p) => p.state === 'stopping' && p.why === null);
 /** The most that can ever be taken by what is signed now. */
 export const most = (page: Pick<Page, 'amount'>, months: number, { say, money }: Speech = ENGLISH): string =>
   months === 1
