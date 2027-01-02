@@ -1,10 +1,5 @@
-t = await open('phone');
 const pg = t.page;
-await pg.setViewportSize({width:390,height:844});
-await pg.goto(`${kit.PUBLIC}/money`);
-await pg.waitForTimeout(6000);
-await t.snap('p-money2');
-await pg.getByRole('button', { name: /^Protected money/ }).first().click();
-await pg.waitForTimeout(5000);
-await t.snap('p-protect');
-return { w: pg.viewportSize(), btns: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-16), text: (await pg.locator('body').innerText()).slice(-700) };
+await pg.getByRole('button', { name: 'Create main key' }).click();
+await pg.waitForTimeout(8000);
+await t.snap('p-key');
+return { btns: (await pg.getByRole('button').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(-10), text: (await pg.locator('body').innerText()).slice(-700), inputs: await pg.locator('input,textarea').evaluateAll(e=>e.filter(x=>x.offsetParent).map(x=>x.placeholder||x.getAttribute('aria-label')||x.closest('label')?.innerText)) };
