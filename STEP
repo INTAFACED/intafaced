@@ -1,7 +1,7 @@
-const code = await me.mailedCode(me.who.email, 'signup-code');
-await me.page.mouse.click(567, 369);
-await me.page.keyboard.type(String(code), { delay: 60 });
-const s = Date.now();
+await me.page.mouse.click(700, 368);
+await me.page.keyboard.type('TEST Walk Person', { delay: 20 });
+await me.page.mouse.click(620, 414);
+await me.page.keyboard.type('01051990', { delay: 40 });
+await me.page.mouse.click(810, 414);
 await me.page.waitForTimeout(700);
-await me.snap('07');
-return Date.now() - s;
+await me.snap('08');
