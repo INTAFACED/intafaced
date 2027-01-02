@@ -1,5 +1,12 @@
-const p = o
-await p.page.getByRole('button',{name:/^Spending/}).first().click()
-await p.page.waitForTimeout(2000)
-await p.snap('p-spending')
-return (await p.page.locator('body').innerText()).slice(-700) + '\nBUTTONS: ' + (await p.page.getByRole('button').allInnerTexts()).join(' ; ').slice(-400)
+const page = o.page
+const read = async () => {
+  const x = await page.locator('body').innerText()
+  const pick = (re) => (x.match(re)?.[1]||'-').replace(/\n/g,'')
+  return ['month '+pick(/You have now\n(\$[\d,.]+)/), 'wallet '+pick(/Your wallet\nOnly you\n(\$[\d,.]+)/), 'spending '+pick(/Spending\nPartner bank\n(\$[\d,.]+)/), 'trading '+pick(/Only you can take it out[^\n]*\n(\$[\d,.]+)/), 'wentout '+pick(/Went out\n([^\n]+)/), 'total '+pick(/Everything you have\n([^\n]*(?:\n\.\d\d)?)/), x.match(/[^\n]*(on (its|the) way|not known)[^\n]*/i)?.[0]||''].join(' | ')
+}
+const poll = async (secs) => { const seen=[]; const t0=Date.now(); let last='', shot=0; while (Date.now()-t0 < secs*1000) { const r = await read(); if (r!==last) { seen.push(Math.round((Date.now()-t0)/100)/10+'s '+r); last=r } const m = r.match(/^month (\$[\d,.]+)/); if (m && !m[1].startsWith('$11,00') && !shot++) { await o.snap('p-short'); await page.getByText('You have now').scrollIntoViewIfNeeded(); await o.snap('p-short-month') } await page.waitForTimeout(250) } return seen.join('\n') }
+const hold = async (re) => { const b = page.getByRole('button',{name:re}).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up() }
+await page.getByRole('button',{name:'Move to your wallet'}).click()
+await page.waitForTimeout(2000)
+await o.snap('p-takeback')
+return (await page.locator('body').innerText()).slice(-700) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' ; ').slice(-300)
