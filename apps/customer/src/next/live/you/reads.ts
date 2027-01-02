@@ -2,6 +2,7 @@
 import { IDENTITY_ASSISTANT_LIST } from '@intafaced/contracts/identity-assistant-procedures';
 import { IDENTITY_ACCOUNT_CLOSURE_STATUS } from '@intafaced/contracts/identity-account-closure-procedures';
 import { IDENTITY_ACCOUNT_COMPROMISED_MINE } from '@intafaced/contracts/identity-account-procedures';
+import { IDENTITY_AFFILIATES_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_EMBEDDED_WALLET_KEPT, IDENTITY_EMBEDDED_WALLET_RECOVERY } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
@@ -91,6 +92,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
     ),
     told: createTold(own, api),
     assistant: own('assistant', (signal) => api().call(IDENTITY_ASSISTANT_LIST, undefined, { signal }), 5_000, why('Your assistant')),
+    inviting: own('inviting', (signal) => api().call(IDENTITY_AFFILIATES_SHARE, undefined, { signal }), SLOW_MS, why('Your link')),
     keys: own('dev-keys', (signal) => readDeveloperKeys(api(), signal), SLOW_MS, why('Your keys')),
   };
 }

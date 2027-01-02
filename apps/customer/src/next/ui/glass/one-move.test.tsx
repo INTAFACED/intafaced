@@ -3,12 +3,14 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { dayDate } from '../../../shared/time.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { activityOf, rowsOf } from '../../live/money/activity.ts';
 import { hash, month, none, NOW, passed, price } from '../../live/money/month.testkit.ts';
 import { movedOf, type Left, type Lists } from '../../live/money/moved.ts';
 import { movesOf } from '../../live/money/moves.ts';
+import { spentOf } from '../../live/money/spent.ts';
 import type { Row } from '../../live/moves/sending/rows.ts';
 import { Moves } from '../columns/below.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -225,6 +227,32 @@ test.each([
   expect(reply.mock.calls.map(([id]) => id)).toEqual(['deposit:2']);
 });
 
+// Catches: a withdrawal that leaves by a late yes in MetaMask, because its own page took nothing back when they left it.
+test.each([
+  ['the Mac', (id: string) => <MoneyIn trail={[{ k: 'move', id }]} />],
+  ['the Mac, where only its card closes', (id: string) => <MoveCard id={id} />],
+  ['the phone', (id: string) => <MoveIs id={id} />],
+])('on %s whoever leaves a move that waits takes its press back, and not while the wallet still asks', async (_, page) => {
+  const waits = move('withdraw:1', HERE, {
+      state: 'needs you',
+      endedAt: null,
+      needs: { what: 'signature', words: 'Sign in your wallet.', until: null },
+    }),
+    leaveAsked = vi.fn(),
+    plug = (one: Move): Plug => ({
+      ...plugOf({ is: 'known', value: [one], at: 1 }, []),
+      pay,
+    }),
+    pay = partial<NonNullable<Plug['pay']>>({ leaveAsked, asking: live({ name: 'MetaMask', older: false }) });
+  draw(plug(waits), page(waits.id));
+  // While a press is at work its row says no more that it waits.
+  draw(plug({ ...waits, state: 'moving', needs: null }), page(waits.id));
+  expect(box.textContent).toContain('MetaMask');
+  expect(leaveAsked).not.toHaveBeenCalled();
+  draw(plug(waits), <p>Elsewhere</p>);
+  expect(leaveAsked).toHaveBeenCalledOnce();
+});
+
 // Catches: another figure sent than the one on the button, and a refusal that nobody sees because the button went away with it.
 test.each([
   ['the Mac', () => <MoveCard id="send:1" />],
@@ -290,6 +318,43 @@ test('both receipts drop an unspent quote and keep a network fee that was paid',
   const gas = cost(sent.hash, '0.00005183', 1, { failed: true });
   check({ ...none, passed: [sent] }, 'The network’s own');
   check({ ...none, passed: [sent], costs: [gas] }, '0.00005183 ETH');
+});
+
+// Catches: a bill set aside for the 5th whose last step says "now", as if it were leaving this moment (#23440).
+test('a bill that waits for its day shows that day on every page, never "now"', () => {
+  const due = NOW + 3 * 86_400_000,
+    bill = (dueMs: string | null) =>
+      spentOf({
+        id: 'bill:1',
+        kind: 'bill',
+        atMs: String(NOW),
+        name: 'Rent',
+        asset: 'USDC',
+        cents: '80000',
+        gone: '0',
+        waits: '80000',
+        stage: 'set_aside',
+        reference: null,
+        dueMs,
+      });
+  for (const [dueMs, day] of [
+    [String(due), dayDate(due)],
+    [null, ''],
+  ] as const) {
+    const moved = [bill(dueMs)],
+      [m] = movesOf(moved, NOW),
+      plug = plugOf({ is: 'known', value: [m!], at: NOW }, []),
+      story = { ...line(m!.id), at: NOW };
+    for (const page of [
+      <MoveCard key="mac" id={m!.id} />,
+      <MoveIs key="phone" id={m!.id} />,
+      <Story key="story" of={[story]} trade={undefined} />,
+    ]) {
+      draw(plug, page);
+      const last = [...box.querySelectorAll('.m-steps li, .fact, .s-fact')].find((one) => one.textContent!.startsWith('It goes to Rent'))!;
+      expect(last.textContent).toBe(`It goes to Rent${day}`);
+    }
+  }
 });
 
 // Catches: "No money has moved yet" on a page that couldn't read what moved, or hasn't read all of it yet (the beta with slowed reads, 25 Dec 2026).

@@ -43,7 +43,7 @@ export interface Pays {
   /** The network that stands on its row, or on the row of what goes back. */
   readonly chainId: number | null;
 }
-/** A wallet and what it has. All that is handed out to it and not paid yet never counts for more, so nobody fills the founders' day with money they don't have. */
+/** A wallet and what it has. All that is handed out to it and not paid yet never counts for more. */
 export interface Payer {
   readonly wallet: Address;
   readonly has: bigint;

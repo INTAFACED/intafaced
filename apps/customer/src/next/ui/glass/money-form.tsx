@@ -3,6 +3,7 @@
  * poured there at once. What may be typed, what it costs and what a review asks for comes from the engine, as in every other form.
  */
 import { TestMoney } from '../rooms/test-money.tsx';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { noBetter } from '../../base/cents.ts';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { canGo } from '../../base/can-go.ts';
@@ -53,6 +54,7 @@ import { Hold } from './hold.tsx';
 import { Dot, Lens } from './parts.tsx';
 import { leftOf } from './sums.tsx';
 import { sign } from './signs.ts';
+import { useAsking, WalletAsking } from '../pay/wallet-asks.tsx';
 import { entered, useGoing } from './stage-parts.tsx';
 import { useOn, useStill } from '../columns/kept.ts';
 import { nowhere } from '../columns/later.tsx';
@@ -351,7 +353,7 @@ function Amount({
   go(): void;
   onUnit?: (() => void) | undefined;
 }): JSX.Element {
-  const typed = useNumber(text, set, { group: true }),
+  const typed = useNumber(text, set, { group: true, counts: usd(asset) ? 'dollars' : { most } }),
     current = good(text),
     ratio: Dec = current && most && isDec(most) && cmp(most, '0') > 0 ? min(div(current, most, 'half-up'), '1') : '0',
     at = toPixel(ratio),
@@ -385,6 +387,7 @@ function Amount({
           {money ? null : <em>{asset}</em>}
         </div>
       </label>
+      <WhichNumber value={text} pick={set} unit={money ? '$' : asset} />
       {onUnit ? (
         <button type="button" className="m-unit" onClick={onUnit}>
           {money ? 'Dollars' : asset}
@@ -774,6 +777,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
   const d = draftOf(plug, t),
     v = d ? money.preview(d) : null,
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
+    /** What is wrong with whom it goes to, while no amount is typed. Afterwards the preview says it. */
+    refuses = useKnown(money.refusesTo),
+    notTo = !d && t.who ? refuses?.(t.who.address) : null,
     ok = !!d && bad?.weight !== 'stops' && (!t.out || !!way),
     first = useFirst(t.out ? null : d, !ok && !step),
     brings = first?.move ?? null,
@@ -942,6 +948,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           )}
         </p>
       ) : null}
+      {notTo ? <Trouble>{notTo}</Trouble> : null}
       {t.who ? (
         <Called key={t.who.address} address={t.who.address} className="m-line" wrong={(words) => <Trouble>{words}</Trouble>} />
       ) : null}
@@ -1171,6 +1178,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
+  useAsking();
   useGoing(state === 'sending');
   const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
@@ -1186,7 +1194,9 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
     asks = useAsked(money, draft, r),
     must = useMust(draft, r),
     asked = !!must.asks,
-    ready = awake && must.all;
+    ready = awake && must.all,
+    first = useFirst(draft, !!no && !step && state === 'read', look.again),
+    brings = first?.move ?? null;
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     m = useMarket(v?.risk?.market),
     ask = useRef<HTMLInputElement>(null),
@@ -1246,6 +1256,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       ) : (
         <p className="m-lead">{waits ? heard(waits, 'One moment…') : reviewSays(r!, plain(r!.words), speech)}</p>
       )}
+      {first && !first.move ? <Trouble>{first.words}</Trouble> : null}
       {retry && !bad && !(step && !r) ? (
         <button type="button" className="press m-again" onClick={() => void retry.start()}>
           {heard(retry.words)}
@@ -1320,6 +1331,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       ) : null}
       {/* It stands there from the first picture on, and everything else comes in above it. */}
       <div className="r-foot">
+        <WalletAsking />
         {isDip && state === 'read' ? (
           <div className="m-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
@@ -1337,6 +1349,10 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
         {step && !r ? (
           <Bright press={() => {}} step={{ ...step, words: heard(step.words) }}>
             {null}
+          </Bright>
+        ) : first && (brings || first.step) ? (
+          <Bright press={() => brings && open('go', brings, true)} step={brings ? undefined : first.step}>
+            {first.move ? `Move ${exact(first.amount)} from trading first` : null}
           </Bright>
         ) : (
           <Hold
@@ -1497,6 +1513,8 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
     { busy, bad, reply } = useReply(m?.id ?? id),
     speech = useBroughtIn(m),
     { say, heard } = speech;
+  // Also where only this card is closed and the room behind it stays.
+  useAsking();
   if (!m)
     return (
       <div className="m-form">
@@ -1512,6 +1530,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       <strong className="m-sum">{o.figure}</strong>
       <p className="m-lead">{o.under}</p>
       {o.now ? <p className="m-lead">{o.now}</p> : null}
+      <WalletAsking />
       {m.problem ? <Trouble>{heard(m.problem)}</Trouble> : null}
       {bad ? <Trouble>{heard(bad)}</Trouble> : null}
       <div className="m-facts">
@@ -1537,7 +1556,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
                   ? when(s.at) === hour(s.at)
                     ? hour(s.at)
                     : `${speech.date(day(s.at), s.at)}, ${hour(s.at)}`
-                  : ''}
+                  : s.due}
             </small>
           </li>
         ))}

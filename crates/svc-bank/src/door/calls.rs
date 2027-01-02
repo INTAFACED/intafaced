@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 158] = [
+pub static CALLS: [Call; 160] = [
     Call {
         path: "addMoney.methods",
         kind: Kind::Query,
@@ -647,6 +647,23 @@ pub static CALLS: [Call; 158] = [
         has_input: false,
     },
     Call {
+        path: "bankPay.tillLimits",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
         path: "bankPay.tillOffer",
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
@@ -665,6 +682,23 @@ pub static CALLS: [Call; 158] = [
     },
     Call {
         path: "bankPay.tillRefund",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "bank:write",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+        }),
+        slice: Slice::Automations,
+        has_input: true,
+    },
+    Call {
+        path: "bankPay.tillRole",
         kind: Kind::Mutation,
         access: Access::Scope(Scoped {
             scope: "bank:write",

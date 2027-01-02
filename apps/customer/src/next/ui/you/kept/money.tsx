@@ -3,10 +3,12 @@ import { useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import {
   closedWords,
+  everydayShows,
   FROZEN_HOLDS,
   FROZEN_WORKS,
   frozenReach,
   limited,
+  limitOf,
   protectedWords,
   paysDaily,
   restsWords,
@@ -19,12 +21,13 @@ import type { Dec } from '../../../plug.ts';
 import type { Account, Offer, ProtectedOrder, Someone, WaitingDeed } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { many } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
-import { atLeast, canAgree, friendsWords, linkHelp, linkTo, long, proposed, soonerWords, soonest, twoAlone } from './ends.ts';
+import { activeWords, atLeast, canAgree, friendsWords, linkHelp, linkTo, long, proposed, soonerWords, soonest, twoAlone } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { helpedNow } from './helping.tsx';
-import { Older } from './older.tsx';
+import { Active, Older } from './older.tsx';
 import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeBack, TakeOver } from './main-key.tsx';
 import { TellOfIt } from './reach.tsx';
@@ -76,7 +79,7 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
     owns = account.key === 'wallet' ? 'wallet' : 'main key',
     canStop = account.key === 'main' || (account.key === 'wallet' && !onlySigns),
     /** The everyday wallet says that they are there, and ends the heir's claim with it. It stops nothing else here. */
-    saysHere = !canStop && !!heir?.opens && account.everydayHere && !cantSend;
+    saysHere = !canStop && !!heir?.opens && account.everydayHere && !cantSend && everydayShows(account);
   if (!alarmed(account)) return null;
   const standing = next?.overrules && canStop;
   return (
@@ -359,6 +362,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       <Frozen account={account} />
       <Unwarned account={account} />
       <Older account={account} offer={offer} />
+      {everydayShows(account) ? null : <Active account={account} phone={phone} />}
       <TellOfIt account={account} />
       {unknownKey(account) && !findsInWarning(account) ? <FindKey account={account} /> : null}
       <TakeOver account={account} phone={phone} />
@@ -560,6 +564,8 @@ function Change({
     coin = choose.find((one) => one.asset === picked) ?? choose[0],
     asset = coin?.asset ?? picked,
     of = { account: account.address },
+    isDollar = coin?.dollar === true || asset === offer.dollar,
+    much = useAmount(amount, setAmount, { counts: isDollar ? 'dollars' : { most: coin?.holds }, unit: asset }),
     typed = /^\d{1,18}(\.\d{1,18})?$/.test(amount) && !/^0+(\.0+)?$/.test(amount);
   if (what === 'Deposit')
     return (
@@ -601,7 +607,9 @@ function Change({
     return (
       <>
         {account.heir ? <Tell account={account} who="your heir" /> : null}
+        {everydayShows(account) ? <Active account={account} phone={phone} /> : null}
         <Friends all={heir} set={setHeir} most={1} />
+        {offer.waits.key === undefined ? null : <p className="y-say">{activeWords(offer.waits.key)}</p>}
         <Order
           order={{ do: 'heir', ...of, heir: heir[0] ?? null, silence: heir[0] ? offer.waits.silence : 0 }}
           hold="Hold to request change"
@@ -630,7 +638,7 @@ function Change({
     sooner = shut || (!pays && !higher) ? '' : soonerWords(account, offer.waits),
     order: ProtectedOrder = pays
       ? { do: 'pay', ...of, asset, amount, to: to ?? '', ...(asked ? { slowly: true as const } : {}) }
-      : { do: 'limit', ...of, asset, aDay: amount, perPayee: amount };
+      : { do: 'limit', ...of, asset, ...limitOf(typed ? coin : undefined, amount) };
   return (
     <>
       {choose.length > 1 ? (
@@ -642,9 +650,7 @@ function Change({
       ) : null}
       <input
         className="k-field"
-        inputMode="decimal"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value.trim())}
+        {...much.field}
         placeholder={
           over
             ? `Amount in ${asset}`
@@ -654,6 +660,7 @@ function Change({
         }
         aria-label={pays ? 'Amount' : 'New daily limit'}
       />
+      {much.which}
       {asks ? (
         <input
           className="k-field"

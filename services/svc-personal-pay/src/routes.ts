@@ -6,7 +6,7 @@ import { shopsClosed, type ShopsAbroad } from './abroad/index.js';
 import type { App } from './app.js';
 import { leave, pressed } from './leave.js';
 import { changeCard, readCard } from './card.js';
-import { answerAsk, endCard, endShared, listCards, makeCard, shareCard } from './held-cards.js';
+import { answerAsk, endCard, endLeave, endShared, listCards, makeCard, shareCard } from './held-cards.js';
 import * as links from './links.js';
 import * as payments from './payments.js';
 import { lookUp, nobody, payerOf, somebody, type Who } from './people.js';
@@ -62,6 +62,7 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
   serve(call.HELD_CARD_END, ({ req, params, input }) => endCard(app, who(req.headers), idOf(params), input.signature));
   serve(call.HELD_CARD_SHARE, ({ req, input }) => shareCard(app, who(req.headers), input));
   serve(call.SHARED_CARDS_END, ({ req }) => endShared(app, who(req.headers)));
+  serve(call.SHARED_CARDS_LEAVE_END, ({ req, input }) => endLeave(app, who(req.headers), input.signature));
   serve(call.CARD_ASK_ANSWER, ({ req, params, input }) => answerAsk(app, who(req.headers), idOf(params), input));
   /** The wallet whose dollars an overview speaks of. One they brought and can't pay from is named with the reason, and everything else of the overview stands. */
   const openOf = async (me: Who, from: string | undefined): Promise<Open> => {
@@ -76,7 +77,7 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
       if (!(err instanceof Refusal)) throw err;
       // What lies in it is public, and it can pay as soon as they have connected it. One that never can is said now, and not after that.
       if (err.code === 'personal_pay.not_your_wallet') {
-        const contract = await app.network.isThere(address).catch(() => null);
+        const contract = await app.network.isContract(address).catch(() => null);
         if (contract === false) return { made, pays: address, asked: { address, cant: 'not_connected' } };
         return { made, pays: null, asked: { address, cant: contract ? 'contract' : 'unknown' } };
       }
@@ -145,6 +146,7 @@ export function registerRoutes(server: FastifyInstance, app: App, only: ServiceO
   asked(call.SPEND_TOLD, ({ input }) => turn(`spend ${input.id}`, () => spends.told(app, input)));
   asked(call.SPEND_REFUND, ({ input }) => turn(`spend ${input.id}`, () => spends.refund(app, input)));
   asked(call.SPEND_REFUND_SIGNED, ({ input }) => turn(`refund ${input.refund}`, () => spends.refundSigned(app, input)));
+  asked(call.SPEND_RETURNS, ({ input }) => spends.returns(app, input));
   serve(call.SPENDS_LIST, ({ req }) => spends.mySpends(app, who(req.headers)));
   serve(call.SPEND_READ, ({ req, params }) => spends.readSpend(app, who(req.headers), idOf(params)));
   serve(call.SPEND_WORDS, ({ req, params, input }) => spends.spendWords(app, who(req.headers), { id: idOf(params), ...input }));

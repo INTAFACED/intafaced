@@ -1159,7 +1159,7 @@ function moneyLine(s: Seen, text: string): Row | null {
         '',
         known.length > 1 ? `${known.length} people are called that.` : 'Paste an address, or type a name you gave somebody.',
       );
-    draft = { do: 'send', asset: coin, amount, from: from?.[1] ?? 'wallet', to: address };
+    draft = { do: 'send', asset: coin, amount, from: from?.[1] ?? s.host.pays?.(coin) ?? 'wallet', to: address };
     where = `to ${people.find((p) => p.address.toLowerCase() === address.toLowerCase())?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
   } else {
     if (verb === 'send' || verb === 'pay') return made(`Send ${shown}`, '', 'To whom?');
@@ -1178,6 +1178,9 @@ function moneyLine(s: Seen, text: string): Row | null {
   const inTitle = stop !== null || !!s.host.money;
   if (inTitle && leaves) where = `${leaves} ${where}`;
   const title = `${draft.do === 'send' ? 'Send' : draft.from === 'trading' && draft.to === 'wallet' ? 'Withdraw' : 'Move'} ${shown} ${where}`;
+  // the wallet has too little and another place of theirs has the rest: the review stands behind the line and offers to bring it
+  const first = stop !== null ? (s.host.before?.(draft) ?? null) : null;
+  if (first !== null) return made(title, first, null, draft);
   if (stop !== null) return made(title, '', stop, draft);
   return made(
     title,

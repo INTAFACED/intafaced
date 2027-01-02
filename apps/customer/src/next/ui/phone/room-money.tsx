@@ -1,9 +1,11 @@
 import { Win } from '../rooms/payday/win.tsx';
+import { whichDollars } from '../../base/command/numbers.ts';
 import { Payday, PaydayReady, useBillsInPayday } from '../rooms/payday/index.tsx';
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { Suspense, useContext, useEffect, useState, type JSX } from 'react';
 import { add, cmp, isDec, sub } from '../../base/dec.ts';
 import { cents as safeCents } from '../../base/safe-short.ts';
+import { Pots, underPots } from '../rooms/pots.tsx';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
@@ -21,6 +23,7 @@ import { HouseIs, Sign, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { cash, tone } from '../columns/figure.ts';
 import { MonthLines } from '../columns/months.tsx';
 import { plainly } from '../columns/number.ts';
+import { useAmount } from '../columns/which-number.tsx';
 import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { useBillNoted } from '../columns/bill-noted.ts';
 import { BecauseOf } from '../columns/because.tsx';
@@ -120,6 +123,7 @@ export function PhoneBills(): JSX.Element | null {
   const safeStatusState = useLive(safeEnabled && plug.safeMoney ? plug.safeMoney.status : NO_SAFE_STATUS);
   const safeStatus = safeStatusState.is === 'known' || safeStatusState.is === 'old' ? safeStatusState.value : undefined;
   const safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
+  const pots = useKnown(safeEnabled ? plug.safeMoney?.setting : undefined)?.pots;
   const saveError = useKnown(plug.safeMoney?.saveError);
   const account = useKnown(safeEnabled ? plug.account : undefined);
   const [adding, setAdding] = useState(false);
@@ -130,6 +134,8 @@ export function PhoneBills(): JSX.Element | null {
   const [editingSafe, setEditingSafe] = useState(false);
   const [safeInput, setSafeInput] = useState('');
   const [safeErr, setSafeErr] = useState<string | null>(null);
+  const due = useAmount(amount, setAmount);
+  const apart = useAmount(safeInput, setSafeInput);
   const shown = Boolean(plug.bills) && plug.mode !== 'watching' && !(managed && !safeEnabled);
   const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
   const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
@@ -178,6 +184,11 @@ export function PhoneBills(): JSX.Element | null {
       setError('Enter a name for this bill.');
       return;
     }
+    const which = whichDollars(cleanAmount);
+    if (which) {
+      setError(which);
+      return;
+    }
     if (!isDec(cleanAmount) || cmp(cleanAmount, '0') <= 0) {
       setError('Enter an amount above zero.');
       return;
@@ -216,14 +227,29 @@ export function PhoneBills(): JSX.Element | null {
     }
     const trimmed = safeInput.trim();
     if (!trimmed) {
+      const less = underPots(null, pots, safeStatus?.billsTotal);
+      if (less) {
+        setSafeErr(less);
+        return;
+      }
       plug.safeMoney!.setTarget(null);
       setSafeErr(null);
       setEditingSafe(false);
       return;
     }
     const clean = plainly(trimmed.replace(/^\$\s*/, ''));
+    const which = whichDollars(clean);
+    if (which) {
+      setSafeErr(which);
+      return;
+    }
     if (!isDec(clean) || cmp(clean, '0') < 0) {
       setSafeErr('Enter a dollar amount of zero or more.');
+      return;
+    }
+    const less = underPots(clean, pots, safeStatus?.billsTotal);
+    if (less) {
+      setSafeErr(less);
       return;
     }
     if (!plug.safeMoney!.setTarget(clean)) {
@@ -250,14 +276,15 @@ export function PhoneBills(): JSX.Element | null {
       <div className="ph-b-pair">
         <label className="ph-b-field">
           <span>Amount ($)</span>
-          <input type="text" inputMode="decimal" value={amount} placeholder="2500" onChange={(e) => setAmount(e.target.value)} />
+          <input type="text" {...due.field} placeholder="2500" />
         </label>
         <label className="ph-b-field">
           <span>Due in (days)</span>
           <input type="number" min={0} max={45} value={days} onChange={(e) => setDays(e.target.value)} />
         </label>
       </div>
-      {error ? (
+      {due.which}
+      {error && !due.asks ? (
         <p className="words ph-b-err" role="status">
           {error}
         </p>
@@ -377,10 +404,11 @@ export function PhoneBills(): JSX.Element | null {
             <span>Keep out of trading</span>
             <span className="ph-s-input">
               <em aria-hidden="true">$</em>
-              <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
+              <input type="text" {...apart.field} placeholder="" />
             </span>
           </label>
-          {safeErr || saveError ? (
+          {apart.which}
+          {(safeErr && !apart.asks) || saveError ? (
             <p className="words ph-b-err" role="status">
               {safeErr ?? saveError}
             </p>
@@ -389,7 +417,7 @@ export function PhoneBills(): JSX.Element | null {
             <button type="submit" className="ph-b-save" disabled={!canSaveSafe}>
               Keep separate
             </button>
-            {editingSafe && safeStatus?.explicitTarget ? (
+            {editingSafe && safeStatus?.explicitTarget && !pots?.length ? (
               <button
                 type="button"
                 className="ph-b-add"
@@ -484,6 +512,9 @@ export function PhoneBills(): JSX.Element | null {
             </button>
           ) : null}
         </div>
+      ) : null}
+      {safeStatus && !editingSafe ? (
+        <Pots target={safeStatus.target} billsNeed={safeStatus.billsTotal} c="ph-b" sub="ph-s-sub" field="ph-b-field" />
       ) : null}
       <div className="ph-s-sub">
         <div className="ph-s-sub-head">

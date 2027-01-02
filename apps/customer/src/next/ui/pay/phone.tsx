@@ -13,7 +13,9 @@ import { InShop } from '../../speech/in-shop.tsx';
 import { Meant } from '../../speech/meant.tsx';
 import { useSpeech, type Speech } from '../../speech/speech.ts';
 import { SpeechSwitch } from '../../speech/switch.tsx';
-import { plainly } from '../columns/number.ts';
+import { unsureIn } from '../../base/command/field-number.ts';
+import { useNumber } from '../columns/number.ts';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { Anew } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -51,7 +53,7 @@ import {
   inWords,
   noWord,
 } from './acts.ts';
-import { Before } from './before.tsx';
+import { Before, Tells } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
 import { useRaise } from './limit-words.ts';
 import { pastedInto } from './elsewhere.ts';
@@ -450,7 +452,9 @@ function ShareLine({
   set(t: string | null): void;
   drop(): void;
 }): JSX.Element {
-  const [types, begin] = useState(false);
+  const [types, begin] = useState(false),
+    typed = useNumber(own ?? '', (t) => set(t || null), { counts: 'dollars' }),
+    unsure = unsureIn(own ?? '') !== null;
   return (
     <div className="fct">
       <button type="button" className="pay-drop" aria-label={`Leave ${name} out`} onClick={drop}>
@@ -464,17 +468,18 @@ function ShareLine({
         autoComplete="off"
         enterKeyHint="done"
         placeholder="–"
-        value={types ? (own ?? '') : value ? sum(value) : ''}
+        value={types || unsure ? typed.value : value ? sum(value) : ''}
         onFocus={() => begin(true)}
-        onChange={(e) => {
-          const t = plainly(e.target.value.replace(/[^\d.,]/g, ''));
-          set(t === '' ? null : t);
+        onChange={typed.onChange}
+        onBlur={() => {
+          typed.left();
+          begin(false);
         }}
-        onBlur={() => begin(false)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
       />
+      <WhichNumber value={own ?? ''} pick={set} unit="$" />
     </div>
   );
 }
@@ -565,12 +570,18 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
           <small>
             {s.no
               ? say(s.unsure ? 'Not certain yet' : 'Not sent')
-              : say(s.before.length ? 'Look at this one first' : (GOES[s.state] ?? 'Look once, then hold to send'))}
+              : say(
+                  s.before.length
+                    ? 'Look at this one first'
+                    : s.state === 'sending' && asks
+                      ? ASKED
+                      : (GOES[s.state] ?? 'Look once, then hold to send'),
+                )}
           </small>
         </span>
       </div>
       {simulated ? <TestMoney /> : null}
-      {s.no && !s.cut ? (
+      {s.no && (!s.cut || s.unsure) ? (
         <p className="lead warn">{s.no}</p>
       ) : s.before.length ? (
         <Before of={s.before} />
@@ -579,6 +590,7 @@ function Sure({ draft, at, simulated }: { draft: PayDraft; at: number; simulated
       ) : (
         <p className="lead">{s.waits}</p>
       )}
+      {r ? <Tells of={r} /> : null}
       {r ? (
         <div className="facts">
           {factsOf(r, s.most, speech).map(([k, v]) => (
@@ -752,7 +764,13 @@ function Paid({ id, at }: { id: string; at: number }): JSX.Element {
         {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
-            <button key={k} type="button" className="press" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
+            <button
+              key={k}
+              type="button"
+              className="press"
+              disabled={!!a.busy}
+              onClick={() => void a.act(x.id, k).then((ok) => ok && k === 'drop' && open(null, at - 1))}
+            >
               {say(a.busy === `${x.id} ${k}` ? 'One moment' : doesOf(x, k))}
             </button>
           ))}

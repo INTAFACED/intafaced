@@ -64,6 +64,21 @@ it('names each order and each stop in one review, and does each of them once', a
   expect(x.held(BTC)).toBe('0.4');
 });
 
+// Catches: a stop that leaves without a word. Its order had filled in part and only made a short smaller, so no part of it is open (Bombadil, 2 Jan 2027).
+it('says that the stop of an order ends with it, also where the part that filled is no longer open', async () => {
+  const x = exchange();
+  const tab = x.tab();
+  await press(tab, open(ETH, 'long', '1', { ...limit('2800'), stop: '2700' }));
+  const entry = x.resting(ETH).find((o) => !o.trigger)!.venueClientOrderId!;
+  await press(tab, open(ETH, 'short', '2'));
+  x.fill(entry, '0.4');
+  const made = await reviewed(tab, { do: 'leave', orders: [entry], stops: [] });
+  expect(made.preview.cancels).toMatchObject([{ market: ETH, side: 'buy', size: '0.6' }]);
+  expect(reviewLine(made)).toContain('The waiting ETH stop loss at 2,700 on a cancelled entry also ends.');
+  const one = await reviewed(tab, { do: 'cancel', market: ETH, orders: [entry] });
+  expect(one.words).toContain('The 0.4 that filled is no longer open. Its waiting stop loss at 2,700 also ends.');
+});
+
 // Catches: a receipt that says "a spread may still trade" under "you can go", from what was true before it was sent.
 it('says of a stop what it did, and repeats nothing of the review', async () => {
   const { tab, leave } = await desk();

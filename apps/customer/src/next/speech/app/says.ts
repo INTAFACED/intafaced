@@ -2,6 +2,7 @@
  * Finds the Spanish of an English text that is about to stand on a page. English is its own key, with a {gap} for whatever is filled in, so nobody who
  * writes a screen has to think of it: what isn't on the list stays English, whole.
  */
+import { inDollars } from '../dollars.ts';
 
 /** Stands for an element in the middle of a sentence: "We sent a code to <b>…</b>." */
 const FIRST = 0xe000,
@@ -11,6 +12,11 @@ const TYPED = 0xf000,
   TYPED_MANY = 0x800,
   IS_TYPED = /[\uf000-\uf7ff]/g;
 const LETTERS = /\p{L}{2}/u;
+/** "≈" as a word, before a figure (`plain`, `ui/columns/kit.tsx`). */
+const ABOUT = /\babout (?=−?\u2060?[$\d])/,
+  ABOUT_ALL = new RegExp(ABOUT, 'g');
+/** A sentence that has ended, and the elements behind it. */
+const ENDED = /^([^]*[.?!])(\s*[\ue000-\uefff]+)$/;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
 /** Everything a gap for a stop or a target can hold. */
@@ -23,6 +29,8 @@ const PRONOUN =
   /(?:^|\s)(?:It|They|This|That|These|Those|You|We|One|Both|Each|None|Nothing|Nobody|The|Your|Its|Their|Our)$|^(?:The|Your|Its|Their|Our|This|That|No)\s/;
 /** A sentence that ends and another one that begins: what is filled in holds no such place. */
 const REACHES = /(?:\p{L}{2}|\d)[.?!] [\p{Lu}\d$]/u;
+/** The mark between two labels, also where the sentence took the space beside it: "Paid · Taxi" isn't "Paid {who}". */
+const BETWEEN_LABELS = /(?:^| )·(?: |$)/;
 const GAP = /\{(\w+)\}/g;
 /** "0x1111…1111", "@test_ana" and "an•••@mail.com": what stands in them is no word. */
 const ADDRESS = /\b0x\w*…?\w*|[\w.+•-]*@\w[\w.-]*/g;
@@ -84,6 +92,8 @@ interface Pattern {
   readonly days: ReadonlySet<string>;
   /** The gaps that count stop losses: "2 stop losses", and no name. Elsewhere the same gap holds what stops somebody, as in "Your passkey blocks it". */
   readonly counts: ReadonlySet<string>;
+  /** The gaps before minutes, hours or days: in "used 14 min ago" that is "14", and "used 14" belongs to another sentence. An element may stand there too. */
+  readonly lasts: ReadonlySet<string>;
   /** It is several labels with " · " between them. In any other one a gap holds no such mark, or it would reach into the label beside it. */
   readonly labels: boolean;
   /** The gaps that stand for sentences of their own: "Then our fee: {words}". In any other one a gap ends where its sentence ends. */
@@ -168,7 +178,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
                 .map((part, i) => {
                   if (i === gaps.length) return escaped(part);
                   const many = words > 1 && written[i + 1] === ' ' && i + 1 < gaps.length;
-                  return `${escaped(part)}${/\p{L}$/u.test(part) ? '(?!\\p{L})' : ''}(${many ? `\\S+(?: \\S+){${words - 1}}` : '[^]+?'})`;
+                  // Two gaps side by side never cut a word in two: "left Spending" isn't "left S" and "pending".
+                  const apart = i > 0 && part === '' ? '(?<!\\p{L}(?=\\p{L}))' : '';
+                  return `${escaped(part)}${apart}${/\p{L}$/u.test(part) ? '(?!\\p{L})' : ''}(${many ? `\\S+(?: \\S+){${words - 1}}` : '[^]+?'})`;
                 })
                 .join('')}$`,
               'u',
@@ -180,6 +192,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         days: new Set([...says.matchAll(/\bel \{((?:\w*[dD]ay\w*|date\w*|when|until|billTime)\d*)\}/g)].map(([, name]) => name!)),
         whole: new Set(gaps.filter((_, i) => /(?:^|[:.?!] )$/.test(written[i]!) && /^(?: \p{Lu}|$)/u.test(written[i + 1]!))),
         counts: new Set([...english.matchAll(/\{(stops\d*)\} stop loss/g)].map(([, name]) => name!)),
+        lasts: new Set([...english.matchAll(/\{(\w+)\} (?:min|h|d|s|minutes|hours|days|seconds)(?![\p{L}\d])/gu)].map(([, name]) => name!)),
         labels: english.includes(' · '),
         quoted: new Set([...english.matchAll(/“\{(\w+)\}”/g)].map(([, name]) => name!)),
         weight: written.join('').length,
@@ -204,6 +217,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     if (typed.has(text)) return text;
     // A market keeps the name its own row has: "US Oil" is "Petróleo de EE. UU." in a sentence too.
     if (/^(?:name|nameOf|coin|base|baseOf|market|symbol)$/.test(name) && names.has(text)) return exact.get(text) ?? text;
+    // "…f2fa50" is the end of a receipt's number, whatever letter it begins with.
+    if (/^(?:id|receipt)$/.test(name) && IS_ID.test(text.replace(/^…/, ''))) return text;
     // An address and somebody's @name hold no word of a sentence.
     if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
     // Somebody's own name, or "the leader" where there is none.
@@ -219,6 +234,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         !speaks(text, false)
         ? text
         : null;
+    // "Checking your orders…": what is waited for, and it has to be on the list itself.
+    if (name === 'awaited') return whole(text);
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
     // A line that Search offers holds a name as somebody types it: "close half of btc", "send 20 to mara".
     if (name === 'typedAs')
@@ -243,6 +260,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     }
     // An example of what can be typed stays as it is typed: an order is read in English.
     if (name === 'line') return text;
+    // Only what a refund on Home comes to, written as the till writes it: the two name the same one. Every other amount keeps the app's own way.
+    if (name === 'refund') return LETTERS.test(text) && !/^Rp /.test(text) ? null : inDollars(text);
     if (!LETTERS.test(text)) return text;
     // "This account: the stop loss on BTC …" goes on with a sentence that begins large where it stands alone.
     if (name === 'words' && /^\p{Ll}/u.test(text)) {
@@ -265,16 +284,17 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "stop loss" in the middle of a line is the "Stop loss" of a label.
     if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
     const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
-    for (const { test, gaps, says, weight, clocks, days, counts, labels, whole: free, quoted } of [...near, ...bare]
+    for (const { test, gaps, says, weight, clocks, days, counts, lasts, labels, whole: free, quoted } of [...near, ...bare]
       .sort((a, b) => b.weight - a.weight)
       .flatMap((one) => one.tests.map((test) => ({ ...one, test })))) {
       const [, ...by] = test.exec(text) ?? [];
-      if (!by.length || (!labels && by.some((it) => it.includes(' · ')))) continue;
+      if (!by.length || (!labels && by.some((it) => BETWEEN_LABELS.test(it)))) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
       if (
         weight < SENTENCE &&
         !gaps.includes('line') &&
         !gaps.includes('typedAs') &&
+        !gaps.includes('awaited') &&
         !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))
       )
         continue;
@@ -282,6 +302,12 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       if (
         !gaps.every((name, i) => {
           if (counts.has(name) && !/[\d•]/.test(by[i]!)) return false;
+          // ", $5 went out" goes on behind another sum: its comma stays in front, also where the Spanish begins with the verb.
+          // A fee at the end brings its own comma, and keeps its place there.
+          if (/^[,;] /.test(by[i]!) && text.startsWith(by[i]!)) return false;
+          // "4.36 left" is an amount: with the label before it, its words would stand in front of that label.
+          if (name === 'left' && /(?:^| )· /.test(by[i]!)) return false;
+          if (lasts.has(name) && !/^[^\p{L}]*[\d•\ue000-\uefff]/u.test(by[i]!)) return false;
           // What stands in quotation marks is somebody's own name for a thing, or one of ours.
           if (!(free.has(name) && /[.?!]$/.test(by[i]!)) && !quoted.has(name) && name !== 'words' && REACHES.test(by[i]!)) return false;
           const it =
@@ -317,6 +343,14 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       );
       if (all.every((part) => part !== null) && all.some((part, i) => part !== parts[i])) return all.join(glue);
     }
+    // Two sentences that stand on the list as one, with a third behind them.
+    const all = text.split(/(?<=[.?!]) (?=[\p{Lu}\d“$≈])/u);
+    if (all.length > 2 && all.length < 9)
+      for (let cut = all.length - 1; cut > 0; cut--) {
+        const ahead = whole(all.slice(0, cut).join(' ')),
+          behind = ahead && whole(all.slice(cut).join(' '));
+        if (behind) return `${ahead} ${behind}`;
+      }
     // "BTC is liquidated, ETH ends at its stop loss": what happens to each trade, one after the other. Each has to be on the list.
     const each = text.split(', ');
     if (each.length > 1 && each.every((part) => EACH.test(part))) {
@@ -332,6 +366,19 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const sentence = whole(text.slice(0, -1));
       if (sentence) return /[.?!]$/.test(sentence) ? sentence : `${sentence}.`;
     }
+    if (/^[,;] /.test(text)) {
+      const part = whole(text.slice(2));
+      if (part) return text.slice(0, 2) + part[0]!.toLowerCase() + part.slice(1);
+    }
+    // "about −$27" is "≈−$27" that a screen wrote out, and the list has the sign.
+    if (ABOUT.test(text)) {
+      const sign = whole(text.replace(ABOUT_ALL, '≈'));
+      if (sign) return sign.replace(/≈/g, 'aprox. ');
+    }
+    // "Puts your BTC long in danger. [Cut to $400]": a button behind a sentence that has ended is none of its words.
+    const [, sentence, button] = ENDED.exec(text) ?? [],
+      told = sentence && whole(sentence);
+    if (told) return told + button!;
     return null;
   };
   /** "Opening" is a word of ours and Late Opening is a shop: its name is taken out of the sentence first, and put back as it was typed. */

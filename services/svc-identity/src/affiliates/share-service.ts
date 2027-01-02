@@ -117,6 +117,33 @@ export class ShareService {
     }
   }
 
+  /** This person's link, or none yet, and how many ever joined by it: one whose fee share has ended did join. */
+  async shareOf(userId: string): Promise<{ token: string | null; joined: number }> {
+    const id = requireId(userId, 'userId');
+    const rows = await this.sql<Array<{ token: string | null; joined: number }>>`
+      SELECT (SELECT token FROM affiliate_share_tokens WHERE referrer_id = ${id} AND revoked_at IS NULL LIMIT 1) AS token,
+             (SELECT count(*)::int FROM (
+                SELECT user_id FROM referral_edges WHERE referrer_id = ${id}
+                UNION
+                SELECT user_id FROM referral_lapses WHERE referrer_id = ${id}
+              ) came) AS joined
+    `;
+    const mine = rows[0];
+    if (!mine) throw new ShareError('The link could not be read [share.not_found]', 'share.not_found');
+    return mine;
+  }
+
+  /** One link for each person, also when two presses arrive together: the table takes only one that works. */
+  async makeShare(userId: string): Promise<{ token: string | null; joined: number }> {
+    const id = requireId(userId, 'userId');
+    await this.assertReferrerAlive(id);
+    await this.sql`
+      INSERT INTO affiliate_share_tokens (referrer_id) VALUES (${id})
+      ON CONFLICT (referrer_id) WHERE revoked_at IS NULL DO NOTHING
+    `;
+    return this.shareOf(id);
+  }
+
   async referrerOf(token: string): Promise<string | null> {
     const rows = await this.sql<Array<{ referrer_id: string }>>`
       SELECT referrer_id FROM affiliate_share_tokens WHERE token = ${requireId(token, 'token')} AND revoked_at IS NULL LIMIT 1

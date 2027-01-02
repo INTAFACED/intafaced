@@ -11,7 +11,8 @@ import { Taxes } from './taxes.tsx';
 import { Done, Lost } from './sure.tsx';
 import { baseOf, known, type Page } from './trail.ts';
 
-const MorningIs = later<{ said: string }>(() => import('./morning-is.tsx').then((m) => m.MorningIs));
+const MorningIs = later<{ said: string }>(() => import('./morning-is.tsx').then((m) => m.MorningIs)),
+  ChecklistPage = later(() => import('./checklist-edit.tsx').then((m) => m.ChecklistPage));
 
 export function PageOf({ page: p }: { page: Page }): JSX.Element {
   switch (p.k) {
@@ -36,11 +37,13 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'order':
       return <OrderIs id={p.id} />;
     case 'move':
-      return <MoveIs id={p.id} />;
+      return <MoveIs key={p.id} id={p.id} />;
     case 'line':
       return <LineIs id={p.id} />;
     case 'morning':
       return <MorningIs said={p.said} />;
+    case 'checklist':
+      return <ChecklistPage />;
     case 'told':
       return <Told {...p} />;
     case 'lost':
@@ -138,6 +141,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Alert';
     case 'morning':
       return 'Your morning';
+    case 'checklist':
+      return 'Checklist';
     case 'told':
       return 'Done';
     case 'lost':

@@ -2,7 +2,7 @@
 import { useState, type JSX } from 'react';
 import type { MoreCards, Sharer } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/figure.ts';
-import { useNumber } from '../../columns/number.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { newSlot } from './more.tsx';
 import { goodMost } from './parts.tsx';
 
@@ -26,7 +26,7 @@ export function Share({
     [to, found] = useState<Sharer | null>(null),
     [looks, look] = useState(false),
     [bad, say] = useState(''),
-    typed = useNumber(limit, set, { group: true }),
+    { field, which } = useAmount(limit, set, { group: true }),
     ok = !!who.trim() && !!name.trim() && goodMost(limit);
   async function find(): Promise<void> {
     look(true);
@@ -110,16 +110,9 @@ export function Share({
       </label>
       <label className="rk-field">
         <span>Per day · $</span>
-        <input
-          aria-label="Per day"
-          inputMode="decimal"
-          autoComplete="off"
-          disabled={looks}
-          value={typed.value}
-          onChange={typed.onChange}
-          onBlur={typed.left}
-        />
+        <input {...field} aria-label="Per day" disabled={looks} />
       </label>
+      {which}
       {bad ? (
         <p role="alert" className="rk-warn">
           {bad}

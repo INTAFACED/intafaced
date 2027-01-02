@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { add, formatAmount, isNegative, isZero, mul, neg, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Payload } from '@intafaced/events';
 import type {
@@ -500,9 +501,7 @@ export class VenueBalanceWatch {
         this.listRefused.delete(tag);
       } catch (err) {
         failed++;
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.read_failed', account: tag, message: String(err) })}\n`,
-        );
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.venue_balance_watch.read_failed', account: tag, message: String(err) }));
         if (err instanceof ListRefused) this.noteListRefused(tag);
         else if (isRateLimitError(err)) {
           // Something was read before it: the venue's allowance is used up for now, and it isn't refusing every look.

@@ -12,13 +12,20 @@ import { ALL_OF_IT, kindOf } from './also.ts';
 /** What an idea holds, in half a sentence. Null: it isn't known, which doesn't mean that it holds nothing. */
 export const holdingOf = (holds: AloneRun['holds']): string | null =>
   holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
-/** What lies in the account of one that is over, in the whole cents that come back. Null: nobody can say it right now. */
-export const liesIn = ({ worth }: Pick<EndedIdea, 'worth'>): Dec | null => worth && noBetter(worth);
 /** What really came back, or left for home: that has happened, so it is written as Home and Activity write it. */
 export const cameBack = (amount: Dec | null): Dec | null => amount && nearest(amount);
 type Ends = Pick<AloneRun, 'state' | 'closing' | 'holds'> & Partial<Pick<AloneRun, 'leaving'>>;
 /** It is over, holds nothing and nothing of it is under way: what it made is booked and doesn't change any more. What can't be read isn't that. */
 export const isBooked = (run: Ends): boolean => run.state === 'over' && !run.closing && !run.leaving && run.holds?.length === 0;
+/**
+ * What lies in the account of one of them, in cents, for every page and every button that says it. Booked: all of it comes back in one move, so it reads as
+ * what came back will read (`cameBack`), to the cent. Until then it can still change and is rounded down. Null: nobody can say it right now.
+ */
+export const liesIn = (run: Pick<AloneRun, 'worth'> & Omit<Ends, 'state'> & Partial<Ends>): Dec | null =>
+  // One that ended by itself (`EndedIdea`) is over, and says no state.
+  isBooked({ state: 'over', ...run }) ? cameBack(run.worth) : run.worth && noBetter(run.worth);
+/** Whether a whole cent or more lies there. Nothing offers to bring less than that. */
+export const hasCents = (worth: Dec): boolean => sign(noBetter(worth)) > 0;
 /**
  * What one of them made or lost, in the cents that are written, for every page that says it. Booked: to the nearest, as Home and Activity say the same
  * trade. Until then it is cut toward less, so that a loss that still runs never reads smaller than it is.
@@ -30,7 +37,7 @@ export const settledAs = (idea: Pick<EndedIdea, 'id' | 'needsThem'>): string => 
 export const emptyAs = ({ id }: Pick<EndedIdea, 'id'>): string => `${id}:empty`;
 const isBusy = (one: EndedIdea): boolean => one.closing || one.leaving || !!one.holds?.length;
 /** Nothing of theirs lies there any more, and nothing of it still has to end. */
-export const isEmpty = (one: EndedIdea): boolean => !isBusy(one) && one.worth !== null && sign(liesIn(one)!) <= 0;
+export const isEmpty = (one: EndedIdea): boolean => !isBusy(one) && one.worth !== null && !hasCents(one.worth);
 /** The ended ideas that Home still speaks of: their money waits, or can, and they haven't put the notice away. */
 export const endedNow = ({ ended }: Pick<Also, 'ended'>, settled: readonly string[]): readonly EndedIdea[] =>
   ended.filter(

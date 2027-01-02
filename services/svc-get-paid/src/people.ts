@@ -121,6 +121,23 @@ export const ownersOf = ({ wallets }: Pick<App, 'wallets'>, wallet: Address): Pr
     throw unseen();
   });
 /**
+ * With real money everybody sends it themselves, out of a wallet of their own, and nobody has to have an account or leave the page for it. Also where that
+ * wallet is connected to an account here: no other part of the app pays from it, so no other part has to be asked. One that the app made does, and nobody
+ * counts that with real money yet. Who is asked about a freeze comes back.
+ */
+export async function paysItself({ wallets }: Pick<App, 'wallets'>, wallet: Address): Promise<readonly string[]> {
+  const { owners, made } = await wallets.whose(wallet).catch(() => {
+    throw unseen();
+  });
+  if (made) throw madeWallet();
+  return owners;
+}
+export const madeWallet = () =>
+  new Refusal(
+    'get_paid.made_wallet',
+    'The wallet that INTAFACED made for you can’t pay a link with real money yet. Open this link where you have a wallet of your own, such as MetaMask, and pay from that one. Nothing was sent.',
+  );
+/**
  * What the wallet of an account pays for stands in that account, however it was signed: its owner sees it there, can stop it, and it counts among
  * everything else that leaves the wallet.
  */

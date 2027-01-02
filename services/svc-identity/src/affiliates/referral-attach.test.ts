@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { ReferralService } from './referral-service.js';
+import { ShareService } from './share-service.js';
 
 const REF = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const FRIEND = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -31,6 +32,7 @@ if (!available) {
     migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
   });
   const referral = new ReferralService(db.sql);
+  const share = new ShareService(db.sql);
 
   async function seedUser(id: string, handle: string) {
     await db.sql`
@@ -49,6 +51,27 @@ if (!available) {
 
   afterAll(async () => {
     await db.drop();
+  });
+
+  describe('the link somebody sends to a friend', () => {
+    // Catches: a second press that makes the first link worthless, and a friend counted for somebody else.
+    it('is one for each person, leads to them, and counts only who came by it', async () => {
+      expect(await share.shareOf(REF)).toEqual({ token: null, joined: 0 });
+      const [one, same] = await Promise.all([share.makeShare(REF), share.makeShare(REF)]);
+      expect(one.token).toBe(same.token);
+      const other = await share.makeShare(OTHER);
+      expect(other.token).not.toBe(one.token);
+      await referral.attribute({ userId: FRIEND, referrerId: (await share.referrerOf(one.token!))! });
+      expect(await share.shareOf(REF)).toEqual({ token: one.token, joined: 1 });
+      expect(await share.shareOf(OTHER)).toEqual({ token: other.token, joined: 0 });
+      // Whoever came stays counted after the quiet period ended what the two had.
+      await db.sql`DELETE FROM referral_edges WHERE user_id = ${FRIEND}`;
+      await db.sql`INSERT INTO referral_lapses (user_id, referrer_id, attributed_at, last_activity_at, period_seconds) VALUES (${FRIEND}, ${REF}, now(), now(), 60)`;
+      expect(await share.shareOf(REF)).toEqual({ token: one.token, joined: 1 });
+      await share.revokeShare(REF);
+      expect(await share.referrerOf(one.token!)).toBeNull();
+      expect((await share.makeShare(REF)).token).not.toBe(one.token);
+    });
   });
 
   describe('attaching a referrer at sign-up', () => {

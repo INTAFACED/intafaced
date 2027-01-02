@@ -1076,8 +1076,6 @@ interface TestCode {
 const FREEZES = process.env['FREEZES'] === '1';
 const PLANT = process.env['PLANT'] ?? '';
 const PLAIN_MS = 40;
-/** Our service holds an order back from other devices while the wallet of one is asked to place it. */
-const HOLDS = process.env['HOLDS'] === '1';
 /** One request at our service: who asked for it, and the last word it got about a pause. */
 const asking = new AsyncLocalStorage<{ readonly what: string; said: string | null; saidAt?: number }>();
 const readTx = new Map<string, ReturnType<typeof viem.parseTransaction<Raw>>>();
@@ -1142,12 +1140,29 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   };
   /** What took effect so far, as long as no block comes or goes. */
   let effects: ReturnType<typeof readsTx>[] | null = null;
+  /** Told once of each, though every block looks again. */
+  const wasTwice = new Set<string>();
   const looksAnew = async (): Promise<void> => {
     effects = null;
     const is: string[] = [];
     for (const [hash, block] of failed) if (chain.mined.has(hash) && (await blockOfHash(hash)) === block) is.push(hash);
     judge.bad.clear();
     for (const hash of is) judge.bad.add(hash);
+    // CoW's contract takes an order under its own number once. Placed again, whatever number the wallet gives it, the whole transaction fails there and changes
+    // nothing. Proof with the real contract: "placed a second time" in services/svc-onchain-desk/test/e2e/lost.test.ts.
+    const placed = new Set<string>();
+    const inOrder = [...chain.mined].sort(([, a], [, b]) => (readsTx(a).nonce ?? 0) - (readsTx(b).nonce ?? 0));
+    for (const [hash, raw] of inOrder) {
+      const data = (readsTx(raw).data ?? '').toLowerCase();
+      const id = [...judge.drafts].find(([, { rule }]) => rule !== null && data.includes(rule))?.[0];
+      if (id === undefined || judge.bad.has(hash)) continue;
+      if (placed.has(id)) {
+        judge.bad.add(hash);
+        if (!wasTwice.has(hash)) log(`${hash.slice(0, 8)} fails there: ${id.slice(0, 8)} is placed already`);
+        wasTwice.add(hash);
+      }
+      placed.add(id);
+    }
     effects = null;
     judge.counts();
   };
@@ -1206,7 +1221,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   const begun = new Map<string, BegunView>();
   const lines = new Map<string, string[]>();
   const away = new Set<string>();
-  /** Those whose placing a wallet was asked for. Whether it was confirmed nobody knows, so no other one ever takes its place. */
+  /** Those whose placing a wallet was asked for, as `begun.ts` of the service keeps them. Whether it was confirmed nobody knows, so no other one ever takes its place. */
   const opened = new Set<string>();
   const plans = new Map<string, PlanView>();
   const orders = new Map<string, OrderView>();
@@ -1228,7 +1243,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       countedHash: block.hash,
       begun: [...begun.values()]
         .filter((b) => !orders.has(b.id) && !placed.some((p) => p.id === b.id))
-        .map((b) => ({ ...b, ...(HOLDS ? { open: opened.has(b.id) } : {}), placed: isPlaced(b.id) })),
+        .map((b) => ({ ...b, open: opened.has(b.id), placed: isPlaced(b.id) })),
     };
     const view = madeWallet(bare, { plans: placed, orders: listed });
     const judged = (may: string, need: string) =>
@@ -1432,16 +1447,16 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     if (path === `/v1/wallets/${ME}/begun`) {
       const id = String(body['id']).toLowerCase();
       judge.names(page, id);
-      if (HOLDS && plans.has(id) && typeof body['opens'] !== 'boolean') return says('onchain_desk.app_old');
+      if (plans.has(id) && typeof body['opens'] !== 'boolean') return says('onchain_desk.app_old');
       if (away.has(id)) return says('onchain_desk.put_away');
       const old = typeof body['instead'] === 'string' ? body['instead'].toLowerCase() : null;
       // It counts what is there, and is a block behind now and then.
-      const counts = HOLDS && roll() < 0.3 ? 1 : 0;
+      const counts = roll() < 0.3 ? 1 : 0;
       // All that it came from, the oldest first: any of them can be the one that is there.
       const isAnyThere = (line: readonly string[]): boolean =>
         line.some((one) => orders.has(one) || isPlaced(one, chain.usedBelow(counts)));
       const its = lines.get(id) ?? (old === null ? [] : [...(lines.get(old) ?? []), old]);
-      if (isAnyThere(HOLDS && body['opens'] === true ? [...its, id] : its)) return says('onchain_desk.order_is_there');
+      if (isAnyThere(body['opens'] === true ? [...its, id] : its)) return says('onchain_desk.order_is_there');
       if (old !== null && !begun.has(id) && !away.has(old) && opened.has(old)) return says('onchain_desk.open_elsewhere', 409);
       if (old !== null && !begun.has(id)) {
         if (!begun.delete(old)) return says('onchain_desk.put_away');
@@ -1449,15 +1464,15 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       }
       if (!lines.has(id)) lines.set(id, its);
       const sent = body as Omit<BegunView, 'before' | 'beganAt' | 'placed'>;
-      if (HOLDS && body['opens'] === true) opened.add(id);
+      if (body['opens'] === true) opened.add(id);
       if (!begun.has(id)) begun.set(id, { ...sent, before: its, id, beganAt: seconds(), placed: false });
       return { ok: true, data: { kept: true } };
     }
     if (path.endsWith('/away')) {
       const id = path.split('/').at(-2)!.toLowerCase();
-      if (orders.has(id) || isPlaced(id, chain.usedBelow(HOLDS && roll() < 0.3 ? 1 : 0))) return says('onchain_desk.order_is_there');
+      if (orders.has(id) || isPlaced(id, chain.usedBelow(roll() < 0.3 ? 1 : 0))) return says('onchain_desk.order_is_there');
       if (begun.delete(id)) away.add(id);
-      return { ok: true, data: { away: true, ...(HOLDS ? { mayStillCome: opened.has(id) } : {}) } };
+      return { ok: true, data: { away: true, mayStillCome: opened.has(id) } };
     }
     if (path === `/v1/wallets/${ME}/approval`) {
       const view = await viewAt();

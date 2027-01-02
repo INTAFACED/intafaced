@@ -1,5 +1,6 @@
 /** Paying people on the Mac: the same form, review and pages as on the phone, in the hand of the Money room and in the sheet over any other room. */
 import { useContext, useEffect, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
+import { WhichNumber } from '../columns/which-number.tsx';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft } from '../../plug/pay.ts';
@@ -12,11 +13,13 @@ import { useSpeech } from '../../speech/speech.ts';
 import { SpeechSwitch } from '../../speech/switch.tsx';
 import { useOn } from '../columns/kept.ts';
 import { pressedEnter, useMeant } from '../columns/meant.ts';
-import { plainly, useNumber } from '../columns/number.ts';
+import { unsureIn } from '../../base/command/field-number.ts';
+import { useNumber } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
 import { broughtFor } from '../columns/trail.ts';
 import { ENTER } from '../../base/keys.ts';
 import { Hold } from '../glass/hold.tsx';
+import { forgetPaid } from '../glass/way-back.ts';
 import { ASKED, useAsking, WalletAsking, WalletCut } from './wallet-asks.tsx';
 import { useGoing } from '../glass/stage-parts.tsx';
 import { Bar, Face } from './between.tsx';
@@ -46,7 +49,7 @@ import type { PayWay } from '../../base/pay-said.ts';
 import { letThemGo } from '../../base/stopped.ts';
 import { answerOf, at as nameOf, fullDay, hasPaid, needsMe, owedOf, saysOf, stateOf, short, sum, withOf } from './words.ts';
 import { changedOf, dayOf, keyOf, lastOf, meansOf, mustSays, NAME_CHANGED, namesNow, runsSay, spokenThere, whoSees } from './more-words.ts';
-import { Before } from './before.tsx';
+import { Before, Tells } from './before.tsx';
 import { LimitNear } from './limit-near.tsx';
 import { useRaise } from './limit-words.ts';
 import { MyCode } from './my-code.tsx';
@@ -103,7 +106,7 @@ export function GlassPay({
     { say, money } = speech,
     isSpanish = speech.lang === 'es',
     spoken = useSpokenField(f.text, f.type),
-    number = useNumber(f.text, f.type, { group: true }),
+    number = useNumber(f.text, f.type, { group: true, counts: 'dollars' }),
     typed = isSpanish
       ? { value: spoken.value, left: undefined, onChange: (e: ChangeEvent<HTMLInputElement>) => spoken.hear(e.target.value) }
       : number;
@@ -181,7 +184,7 @@ export function GlassPay({
           </div>
         </label>
       </div>
-      {isSpanish ? <Meant of={spoken.read} pick={spoken.hear} /> : null}
+      {isSpanish ? <Meant of={spoken.read} pick={spoken.hear} /> : <WhichNumber value={f.text} pick={f.type} unit="$" />}
       <Who f={f} enter={enter} />
       {f.way === 'split' && f.who.length ? <Shares f={f} /> : null}
       <label className="m-line">
@@ -396,7 +399,9 @@ function Share({
   set(t: string | null): void;
   drop(): void;
 }): JSX.Element {
-  const [types, begin] = useState(false);
+  const [types, begin] = useState(false),
+    typed = useNumber(own ?? '', (t) => set(t || null), { counts: 'dollars' }),
+    unsure = unsureIn(own ?? '') !== null;
   return (
     <div>
       <button type="button" className="pay-off" aria-label={`Leave ${nameOf(p)} out`} onClick={drop}>
@@ -409,14 +414,15 @@ function Share({
         inputMode="decimal"
         autoComplete="off"
         placeholder="–"
-        value={types ? (own ?? '') : value ? sum(value) : ''}
+        value={types || unsure ? typed.value : value ? sum(value) : ''}
         onFocus={() => begin(true)}
-        onBlur={() => begin(false)}
-        onChange={(e) => {
-          const t = plainly(e.target.value.replace(/[^\d.,]/g, ''));
-          set(t === '' ? null : t);
+        onBlur={() => {
+          typed.left();
+          begin(false);
         }}
+        onChange={typed.onChange}
       />
+      <WhichNumber value={own ?? ''} pick={set} unit="$" />
     </div>
   );
 }
@@ -475,13 +481,14 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
   return (
     <div className="m-form review pay-mac">
       <h3>{s.title}</h3>
-      {s.no && !s.cut ? (
+      {s.no && (!s.cut || s.unsure) ? (
         <p className="m-warn">{s.no}</p>
       ) : s.before.length ? (
         <Before of={s.before} />
       ) : (
         <p className="m-lead">{r ? agreesTo(r, speech) : s.waits}</p>
       )}
+      {r ? <Tells of={r} /> : null}
       {r ? (
         <div className="m-facts">
           {factsOf(r, s.most, speech).map(([k, v]) => (
@@ -579,21 +586,29 @@ function Collect(): JSX.Element {
 }
 
 // ---------------------------------------------------------------- one thing between people
-export function GlassPaid({ id }: { id: string }): JSX.Element {
-  const x = usePayItem(id);
+interface PaidAsks {
+  id: string;
+  /** Puts this page away: once they left a payment there is nothing more to read here. */ leave(): void;
+}
+export function GlassPaid(p: PaidAsks): JSX.Element {
+  const x = usePayItem(p.id);
   return (
     <InShop is={spokenThere(x)}>
-      <Paid id={id} />
+      <Paid {...p} />
     </InShop>
   );
 }
-function Paid({ id }: { id: string }): JSX.Element {
+function Paid({ id, leave }: PaidAsks): JSX.Element {
   const x = usePayItem(id),
     open = useOpen(),
     a = useAct(),
     speech = useSpeech(),
     { say, money } = speech,
-    [no, sayNo] = useState(false);
+    [no, sayNo] = useState(false),
+    isGone = x === null;
+  useEffect(() => {
+    if (isGone) forgetPaid(id);
+  }, [isGone, id]);
   if (!x) return <p className="m-note">{say(x === null ? 'This isn’t here any more.' : 'Reading it.')}</p>;
   const says = saysOf(x, speech),
     [state, tone] = x.way === 'out' && x.kind === 'ask' ? answerOf(x) : stateOf(x, speech),
@@ -704,7 +719,13 @@ function Paid({ id }: { id: string }): JSX.Element {
         {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
-            <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
+            <button
+              key={k}
+              type="button"
+              className="m-copy"
+              disabled={!!a.busy}
+              onClick={() => void a.act(x.id, k).then((ok) => ok && k === 'drop' && leave())}
+            >
               {a.busy === `${x.id} ${k}` ? say('One moment') : say(doesOf(x, k))}
             </button>
           ))}

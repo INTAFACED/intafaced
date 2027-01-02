@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { randomUUID } from 'node:crypto';
 import type { TypedDataDefinition } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
@@ -42,6 +43,7 @@ import type { ServerAgentKeyStore } from './server-agent-keys.js';
 import { isVenueAwayError } from './venue-capabilities.js';
 import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
+import { listNaming } from './whole-list.js';
 import { inPlaceOf } from './stops-by-key.js';
 import {
   assertTradingLevel,
@@ -501,9 +503,7 @@ export class VenueProtections implements AgentUse {
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         refused.set(id, message);
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.hand_over_failed', protection: id, message })}\n`,
-        );
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.protection_engine.hand_over_failed', protection: id, message }));
         if (!mayTakeLater(err)) return;
       }
       await sleep(HAND_OVER_AGAIN_MS);
@@ -763,7 +763,7 @@ export class VenueProtections implements AgentUse {
       const resting =
         replaces.length === 0
           ? []
-          : (await venue.openOrders(account)).value.filter(
+          : (await listNaming({ venue, account }, replaces)).value.filter(
               (o) => o.symbol === symbol && o.reduceOnly && o.side === side && exitProtectsNow(o) && o.trigger?.role === role,
             );
       const replacesClose = replaces.map((id) => {
@@ -997,7 +997,7 @@ export class VenueProtections implements AgentUse {
     const venue = await this.deps.door.venue();
     const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') bad(`${symbol} is not a perpetual on ${venue.venue.displayName}`);
-    const resting = (await venue.openOrders(account)).value.filter((o) => o.symbol === symbol && exitProtectsNow(o));
+    const resting = (await listNaming({ venue, account }, [cloid])).value.filter((o) => o.symbol === symbol && exitProtectsNow(o));
     const order = resting.find((o) => o.venueClientOrderId?.toLowerCase() === cloid);
     const orderId = order?.venueClientOrderId;
     if (!order?.trigger || !order.reduceOnly || !orderId) {
@@ -1307,9 +1307,7 @@ export class VenueProtections implements AgentUse {
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.pass_failed', protection: row.id, message })}\n`,
-        );
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.protection_engine.pass_failed', protection: row.id, message }));
         await this.deps.store
           .note(row.id, `our engine could not send the closing order (${message}); it tries again on every pass`, this.deps.now())
           .catch(() => undefined);
@@ -1378,7 +1376,7 @@ export class VenueProtections implements AgentUse {
 
   private untold(protection: string, err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.notice_unsent', protection, message })}\n`);
+    process.stderr.write(logLine({ level: 'warn', msg: 'trade.protection_engine.notice_unsent', protection, message }));
   }
 
   private async send(row: EngineProtection, known?: UserVenueMarket): Promise<void> {

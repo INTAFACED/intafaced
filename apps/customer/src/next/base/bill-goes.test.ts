@@ -68,7 +68,9 @@ it('says why one still waits, and from when only where the bank named it', () =>
   expect(waiting({})).toMatch(/full amount/);
   expect(waiting({ wait: { reason: 'bank' } })).toMatch(/hasn’t answered/);
   expect(waiting({ wait: { reason: 'checking' } })).toMatch(/Checking whether it can leave/);
-  expect(billSays(bill({ wait: { reason: 'firstDay', fromMs } }), now)).toMatch(/New recipient, so it can leave from about .*:00/);
+  expect(billSays(bill({ wait: { reason: 'firstDay', fromMs } }), now)).toMatch(
+    /New recipient or larger amount, so it can leave from about .*:00/,
+  );
   expect(waiting({ wait: { reason: 'day', limit: '1000' } })).toContain('Your $1,000 a day for cards and transfers has no room');
   expect(waiting({ wait: { reason: 'day', limit: '5000' } })).toContain('Your $5,000 a day for bills has no room');
   // Only one that was sent waits for a receipt.

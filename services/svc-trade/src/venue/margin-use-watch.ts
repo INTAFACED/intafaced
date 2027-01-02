@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { compare, div, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { WorkItem } from '@intafaced/contracts/home-work-items';
 import {
@@ -263,9 +264,7 @@ export class MarginUseWatch {
         return 'ok';
       } catch (err) {
         pass.failed++;
-        process.stderr.write(
-          `${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.read_failed', account: tag, message: String(err) })}\n`,
-        );
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.margin_use_watch.read_failed', account: tag, message: String(err) }));
         // It keeps its turn: the next pass, seconds from now, begins with it.
         if (refusedForNow(err)) return 'refused';
         this.failedMs.set(tag, this.deps.now().getTime());
@@ -305,7 +304,7 @@ export class MarginUseWatch {
       failed: this.said.failed,
       longestSeconds: Math.round(Math.max(...waited) / 1000),
     };
-    process.stderr.write(`${JSON.stringify({ level: late > 0 ? 'warn' : 'info', msg: 'trade.margin_use_watch.minute', ...line, late })}\n`);
+    process.stderr.write(logLine({ level: late > 0 ? 'warn' : 'info', msg: 'trade.margin_use_watch.minute', ...line, late }));
     this.said = { atMs: nowMs, read: 0, failed: 0 };
   }
 

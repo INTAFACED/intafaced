@@ -97,6 +97,8 @@ export interface PaymentRow {
   readonly chain_id: number | null;
   /** The transfer that the seller took it from, where whoever paid sent it by themselves (`by-hand.ts`). */
   readonly hand_tx: Hex | null;
+  /** Which one of that transaction's payments to this wallet. */
+  readonly hand_log: number | null;
   /** Of a card: the payments service said that it won't be made. It keeps the sale until its time is over, and nobody is told that they are paying. */
   readonly declined_at: Date | null;
   /** Of a card: the number that whoever keeps the cards gave it. */
@@ -138,6 +140,8 @@ export interface PaymentRow {
   /** The network's time when it last said that nobody had used this one. Null: it wasn't read yet. */
   readonly unused_at: bigint | null;
   readonly sent_at: Date | null;
+  /** The transaction that our sender made of it last. Null: it made none. */
+  readonly sent_tx: Hex | null;
   readonly was_sent: boolean;
   readonly excused_at: Date | null;
   readonly left_units: string | null;
@@ -185,6 +189,8 @@ export const isSaid = (p: Pick<PaymentRow, 'signature' | 'how' | 'agreed'>): boo
 export const said = (db: Db) => db`(p.signature IS NOT NULL OR p.how = 'card' OR p.agreed)`;
 /** Signed, and their own wallet can still send it. */
 export const isToSend = (p: PaymentRow): boolean => p.own_send && p.signature !== null && isIdle(p);
+/** Signed, and ours is still to send it. */
+export const isOurs = (p: PaymentRow): boolean => !p.own_send && p.signature !== null && isIdle(p);
 export const isByCard = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.how === 'card');
 /** Only a payment submitted here can be stopped here. A wallet card is submitted by
  * the payment service, even while the till has no receipt or local signature. */

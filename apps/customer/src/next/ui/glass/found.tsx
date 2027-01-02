@@ -68,6 +68,7 @@ import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, 
 import { useAskedMove } from './if-asked.ts';
 import type { HeldLine, RoomCommand } from './held-line.ts';
 import { GoIs } from './read-told.tsx';
+import { useWinAsked } from '../rooms/payday/win-row.tsx';
 import { Dot, Track } from './parts.tsx';
 import { useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
@@ -245,7 +246,8 @@ function starts(plug: Plug): Entry[] {
     });
   return out;
 }
-function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; rows: readonly Row[] }[], text: string): Entry[] {
+type Win = ReturnType<typeof useWinAsked>;
+function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; rows: readonly Row[] }[], text: string, win: Win): Entry[] {
   const out: Entry[] = [],
     seen = new Set<string>(),
     q = text.trim().toLowerCase(),
@@ -318,6 +320,17 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
       });
     return out;
   }
+  // A win that still pays them. Whoever has a shop says "pay me" to a customer: then their till answers, as on the phone.
+  if (win && !told && !leadsThere(allRows[0]))
+    out.push({
+      key: 'win',
+      group: 'Answer',
+      face: <Sign of="in" />,
+      title: win.title,
+      page: win.page,
+      look: <Plain sign="in" title={win.title} words={win.words} />,
+      more: [],
+    });
   // Somebody he knows by that name stands before a company that only sounds like it.
   if (q.length > 1 && !last && !there)
     for (const p of someRead(plug.money?.people.read())
@@ -630,7 +643,8 @@ function Answers({
   // A limit that was asked for: what it does is read here, and one more press sets it.
   const asking = s.open ? cmd.reads() : null;
   const query = s.open && s.rows[0]?.id !== 'question' ? s.text : '';
-  const time = useAskedTime(plug, query);
+  const time = useAskedTime(plug, query),
+    win = useWinAsked(plug, query);
   useEffect(() => {
     const over = new AbortController();
     void freeMoments(over.signal)().then(() => {
@@ -653,8 +667,8 @@ function Answers({
       },
     ]);
   }, [plug, cmd]);
-  const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
-    !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, heard(s.text)),
+  const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time, win?.title, win?.words], () =>
+    !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, heard(s.text), win),
   );
   // What stands at each place of the list, and since when. What was typed may change it at once; what changes by itself under a hand that is about to press sleeps for a moment.
   const stood = useRef<{ text: string; ids: readonly string[]; since: readonly number[] }>({ text: '', ids: [], since: [] });

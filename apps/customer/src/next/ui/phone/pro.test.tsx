@@ -201,6 +201,28 @@ it('takes the price of a row in the book, and only the review can send it', asyn
   });
   expect(send).not.toHaveBeenCalled();
 });
+// Catches: the whole page gone at the moment somebody empties the price beside the book to type another.
+it('keeps the book while the limit price is empty, and marks the row again once one stands there', async () => {
+  await open();
+  await row('59998');
+  const picked = () => [...box.querySelectorAll<HTMLElement>('.p-rows .picked')].map((one) => one.dataset['price']);
+  expect(picked()).toEqual(['59998']);
+  await write('Limit price', '');
+  expect([field('Limit price').value, picked().length, box.querySelectorAll('.p-rows .bid, .p-rows .ask').length]).toEqual(['', 0, 6]);
+  await write('Limit price', '59997');
+  expect(picked()).toEqual(['59997']);
+});
+// Catches: "1.000" that holds the order up without a word of why, or goes as one dollar.
+it('asks whether a size of 1.000 is one or a thousand, and sends the one that was chosen', async () => {
+  await open();
+  await count('quote');
+  await write('Size', '1.000');
+  await press('Review');
+  expect(opened).toEqual([]);
+  await press('$1,000');
+  await press('Review');
+  expect(asked()).toMatchObject({ do: 'open', size: { in: 'quote', amount: '1000' } });
+});
 // Catches: a long's limit, stop or target in the short that is written next, where it would fill or fire at once.
 it('takes the amount along to the other side, and no price', async () => {
   await open();

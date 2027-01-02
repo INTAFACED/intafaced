@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { EventBus, PayloadOf } from '@intafaced/events';
@@ -95,7 +96,12 @@ export class AutoTopUpEnded {
       return await run();
     } catch (err) {
       process.stderr.write(
-        `${JSON.stringify({ level: 'warn', msg: 'trade.auto_top_up_ended.failed', setting, message: err instanceof Error ? err.message : String(err) })}\n`,
+        logLine({
+          level: 'warn',
+          msg: 'trade.auto_top_up_ended.failed',
+          setting,
+          message: err instanceof Error ? err.message : String(err),
+        }),
       );
       return undefined;
     }
@@ -190,7 +196,7 @@ export function endAutoTopUps(ended: Pick<AutoTopUpEnded, 'tick'>): void {
         if (left === 0) clearInterval(again);
       })
       .catch((err: unknown) =>
-        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.auto_top_up_ended.tick_failed', message: String(err) })}\n`),
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.auto_top_up_ended.tick_failed', message: String(err) })),
       )
       .finally(() => {
         busy = false;

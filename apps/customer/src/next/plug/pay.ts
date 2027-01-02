@@ -75,6 +75,13 @@ export interface PayReviewed {
   readonly open: readonly PayItem[];
   /** Repeats that bring the same person the same amount. It is good to know, and nothing has to be agreed to. */
   readonly runs?: readonly PayItem[];
+  /**
+   * It goes to another wallet than the one this friend was last paid at: the end of both. `here`: this browser knows that one, and they were paid from
+   * another device since. Left out: it is the same one, or they were never paid.
+   */
+  readonly otherWallet?: { readonly was: string; readonly is: string; readonly here?: true };
+  /** They ask for it, and at least as much has reached them from a wallet of this person since. It pays nothing by itself. */
+  readonly sentAlready?: { readonly amount: Dec; readonly at: Time };
   /** For a repeated one: each time it goes, and what it comes to. */
   readonly times?: readonly Time[];
   readonly total?: Dec;
@@ -180,8 +187,8 @@ export interface PayItem {
   mine?: Dec;
   got?: Dec;
   every?: Every;
-  /** For a repeat: each time, in order. One that a freeze kept back is an item of its own as well, with this `id`. */
-  each?: readonly { id: string; at: Time; state: PayState; final?: boolean; waits?: 'frozen'; heldBack?: true }[];
+  /** For a repeat: each time, in order, `at` the day it is due. `came`: when it arrived. One that a freeze kept back is an item of its own as well, with this `id`. */
+  each?: readonly { id: string; at: Time; state: PayState; final?: boolean; came?: Time; proof?: string; waits?: 'frozen'; heldBack?: true }[];
   /** For a link that can still be collected, in the browser it was made in. Null: it was made in another one, and only that one has it. */
   url?: string | null;
 }
@@ -208,6 +215,8 @@ export interface PayNow {
   today?: {
     left: Dec;
     limit?: Dec;
+    /** It is the one everybody begins with: they set none of their own. */
+    everybodys?: true;
     more: { from: Time; amount: Dec } | null;
     later?: readonly { from: Time; amount: Dec }[];
     raise?: Raise;
@@ -256,10 +265,14 @@ export interface PayCame {
 export interface PayAsking {
   readonly name: string;
   readonly older: boolean;
+  /** They went back from it. It still stands in that wallet, and a yes to it does nothing. */
+  readonly left?: true;
 }
 export interface Pay {
   /** Null: no wallet of theirs is asked for anything. */
   asking?: Live<PayAsking | null>;
+  /** They left the room that asked a wallet they brought for a payment. A yes that comes later is thrown away. */
+  leaveAsked?(): void;
   /** Whether its service runs. Until it does a screen looks complete without it: no empty place, no press that leads nowhere. */
   here: Live<boolean>;
   now: Live<PayNow>;

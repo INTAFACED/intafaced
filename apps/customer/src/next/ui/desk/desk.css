@@ -1533,8 +1533,6 @@
   }
   & .counts > .primary {
     margin-left: auto;
-  }
-  & .counts > .primary[data-opening] {
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -1755,9 +1753,9 @@
   & .receipt .statement {
     animation: one-arrive 218ms cubic-bezier(0.2, 0.75, 0.23, 1);
   }
+  /* It stands and doesn't fade: a colour on its way had the page drawn sixty times a second for as long as trades came in. */
   & .tick {
-    display: inline-block;
-    animation: one-price 180ms ease-out;
+    color: var(--flash);
   }
   & .trend.wait {
     background: var(--fade) center / 100% 1px no-repeat;
@@ -1777,15 +1775,6 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes one-price {
-  from {
-    transform: translateY(var(--dir, 1px));
-    color: var(--flash, var(--fg));
-  }
-  to {
     transform: translateY(0);
   }
 }
@@ -2854,6 +2843,62 @@
   & .openPositions tr[tabindex]:focus-visible {
     outline: none;
   }
+  /* The way out stands at the edge, whatever the words and figures before it take: those go under it, and come with a scroll. */
+  & .openPositions tr.selected {
+    --row-ground: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+  & .openPositions tr:focus-within {
+    --row-ground: var(--lift);
+  }
+  & .openPositions tr:not(.offerRow) > :nth-child(10) {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+  }
+  & .openPositions thead tr > :nth-child(10) {
+    z-index: 3;
+  }
+  & .ledger > .scroll:has(> .openPositions) {
+    container: trades / scroll-state;
+    scroll-padding-inline-end: 150px;
+  }
+  /* A ground of its own only where something lies under it. */
+  @container trades scroll-state(scrollable: x) {
+    & .openPositions tr:not(.offerRow) > td:nth-child(10) {
+      background: linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
+    }
+    /* A figure that goes under it fades, so that it never looks like a shorter one. */
+    & .openPositions tr:not(.offerRow) > td:nth-child(10)::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 100%;
+      width: 22px;
+      background: linear-gradient(to right, transparent, var(--panel) 75%);
+      pointer-events: none;
+    }
+    & .openPositions td:nth-child(10):dir(rtl)::before {
+      transform: scaleX(-1);
+    }
+  }
+  @supports not (container-type: scroll-state) {
+    & .openPositions tr:not(.offerRow) > td:nth-child(10) {
+      background: linear-gradient(var(--row-hover, transparent) 0 0), linear-gradient(var(--row-ground, transparent) 0 0), var(--panel);
+    }
+    /* A figure that goes under it fades, so that it never looks like a shorter one. */
+    & .openPositions tr:not(.offerRow) > td:nth-child(10)::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 100%;
+      width: 22px;
+      background: linear-gradient(to right, transparent, var(--panel) 75%);
+      pointer-events: none;
+    }
+    & .openPositions td:nth-child(10):dir(rtl)::before {
+      transform: scaleX(-1);
+    }
+  }
   /* What the move does needs the room of three columns: over two of them its first words ran into the margin. */
   & .openPositions tr[data-moving] td:nth-last-child(3) {
     color: transparent;
@@ -2862,9 +2907,6 @@
   & .openPositions tr[data-moving] td:nth-last-child(2) > button,
   & .openPositions tr[data-moving] .rowActions {
     visibility: hidden;
-  }
-  & .openPositions tr[data-moving] td:last-child {
-    position: relative;
   }
   & .stopResult {
     position: absolute;

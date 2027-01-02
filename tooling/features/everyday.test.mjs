@@ -87,6 +87,34 @@ test('the desk on the desktop is the desk, not the tour, its keys or a group’s
   leads(['desk keys', 'desktop keyboard shortcuts'], 'Desk keys');
 });
 
+test('what a first amount means, what the line after an order says and where a new panel lands lead to what decides it', () => {
+  leads(
+    ['first order', 'first order size', 'is the first amount what I buy or what I lose'],
+    'First order',
+    /base\/use-loss-unit\.ts#useLossUnit \(line \d+\)/,
+    /base\/first-order\.ts#firstAmounts \(line \d+\)/,
+    /(first-order|loss-unit)\.test\.tsx|stranger\.test\.ts/,
+  );
+  leads(['first order as a stranger'], 'First order', /never-ordered\.ts#useStranger \(line \d+\)/);
+  leads(
+    ['order receipt line', 'what does the receipt say after my order filled', 'stop missing after my order'],
+    'What was sent',
+    /sent\/line\.ts#useLine \(line \d+\)/,
+    /sent\/judged\.ts#useJudged \(line \d+\)/,
+    /sent\/sent\.test\.tsx/,
+  );
+  // With a decision named, a guess shows no other code of the same record: the one about another account has to be among them.
+  leads(['order went wrong after I switched accounts'], 'What was sent', /start: .*account-scope\.ts#useElsewhere\n/);
+  leads(
+    ['add a panel', 'where does a new panel land'],
+    'Desks and layout',
+    /boxes\/places\.ts#places \(line \d+\)/,
+    /boxes\/store\.ts#suited \(line \d+\)/,
+    /boxes\/layout\.ts#add \(line \d+\)/,
+    /boxes\/(places|store)\.test\.ts/,
+  );
+});
+
 test('paying a shop’s QRIS code and taking a payment with one are two features', () => {
   leads(
     ['pay a QRIS shop', 'QRIS payment', 'scan a QRIS code to pay', 'paying an existing shop code'],
@@ -192,4 +220,77 @@ test('new records whose sentences share a question’s words by chance don’t c
       assert.equal(near(1)[0], name, asked);
       assert.doesNotMatch(near(5)[0], /Harbour tides/, asked);
     }
+});
+
+test('money a friend should have got is a payment, and a limit that was asked for by name comes before a word it shares', () => {
+  leads(
+    [
+      'did my friend get the money, the wallet never answered',
+      'I sent my friend money and the wallet went silent, has it been paid',
+      'has the money reached my friend, the wallet stopped responding',
+      'my friend says the money never came',
+    ],
+    'Pay a person',
+    /live\/pay\/index\.ts#deliver \(line \d+\)/,
+    /live\/pay\/index\.ts#itemOfWaiting \(line \d+\)/,
+    /proof: .*(live\/pay\/pay|svc-personal-pay\/test\/paying)\.test\.ts\n/,
+  );
+  // Nobody said which daily limit, so the payments' and the vault's both stand, before the price after a stopped order.
+  for (const asked of ['How much of my daily limit is left', 'have I used up my daily limit', 'remaining daily limit'])
+    assert.deepEqual(names(asked).slice(0, 2).sort(), ['Protected money', 'What can leave'], asked);
+  leads(['how much of my daily loss limit is left'], 'Own rules');
+  leads(['how much is left on my card limit'], 'Card');
+});
+
+test('the vault, a blocked trade, a lost wallet answer and getting back in keep their own records', () => {
+  leads(
+    [
+      'daily limit of my vault',
+      'how much of my vault allowance is left',
+      'put money in a vault with a friend as guardian',
+      'a friend agrees to my vault limit',
+      'is my protected money safe',
+    ],
+    'Protected money',
+  );
+  leads(
+    [
+      'what did my daily limit save me',
+      'what happened to the trade my daily limit blocked',
+      'how far did the price go after my limit stopped the order',
+    ],
+    'Held back by your limit',
+  );
+  leads(['the wallet never answered after I sent usdc to an address'], 'Send to an address');
+  leads(['I forgot my password and my money is in there'], 'Get back in');
+});
+
+test('whether a payment to a friend arrived or is final leads to what the server decides and its tests, beside the retry and the limit', () => {
+  const [pay, ...others] = find(world, 'Pay a person');
+  assert.deepEqual(others, []);
+  const said = answer(world, pay, 'x');
+  const part = (title) => said.split(`${title}\n`)[1]?.split(/\n(?=\S)/)[0] ?? '';
+  for (const ref of [
+    // What the network shows, when it can't be undone, and the two answers made of it. A link has its own.
+    'services/svc-personal-pay/src/network.ts#paymentAt',
+    'services/svc-personal-pay/src/watch.ts#forGood',
+    'services/svc-personal-pay/src/views.ts#stateOf',
+    'services/svc-personal-pay/src/views.ts#linkOf',
+    'services/svc-personal-pay/src/outcomes.ts#outcomeOf',
+    'apps/customer/src/next/live/pay/index.ts#deliver',
+    'apps/customer/src/next/live/pay/index.ts#resend',
+    'packages/money-contract/src/rules.ts#leftIn',
+  ])
+    assert.match(part('DECISIONS IN THIS RECORD'), new RegExp(`^  ${ref.replaceAll('.', '\\.')} \\(line \\d+\\)$`, 'm'), ref);
+  // A lost answer that is asked about and paid once, and a block that is taken back before the payment is final.
+  for (const [path, title] of [
+    ['services/svc-personal-pay/test/paying.test.ts', 'an answer that got lost: asked about under the same id, sent again, and paid once'],
+    [
+      'services/svc-personal-pay/test/two-nodes.test.ts',
+      'a payment is paid for good only when its own block is under the last one that nothing can take back',
+    ],
+  ]) {
+    assert.ok(said.split('PROOF THAT EXISTS')[1].includes(`\n  ${path}\n`), path);
+    assert.ok(world.read(path).includes(`it('${title}'`), title);
+  }
 });

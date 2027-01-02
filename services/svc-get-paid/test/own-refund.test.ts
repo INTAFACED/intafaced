@@ -6,11 +6,12 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { moneyGate } from '../src/real-money.js';
 import { until, usd, World, type Human, type Stranger } from './support/world.js';
 
-/** What goes back leaves from the seller's own wallet, sent by it. No key of ours has any part in it. */
+/** Where nobody here can send, what goes back is sent by the seller's own wallet too. No key of ours has any part in it. */
 let w: World;
 beforeAll(async () => {
   w = await World.create({ town: false });
   w.env.GET_PAID_SENDS = 'buyer';
+  w.sender(null);
   await w.start();
 });
 afterEach(() => w.frozen.clear());
@@ -31,8 +32,8 @@ const came = async (seller: Human, code: string): Promise<call.Came> => {
   return one;
 };
 /** A sale that somebody has paid, and that nothing can take back any more unless `final` says otherwise. */
-async function paid(name: string, amount = '20', { final = true } = {}) {
-  const [seller, buyer] = await Promise.all([w.person(name), w.stranger(500)]);
+async function paid(name: string, amount = '20', { final = true, own = false } = {}) {
+  const [seller, buyer] = await Promise.all([own ? w.seller(name) : w.person(name), w.stranger(500)]);
   const { code } = await w.offer(seller, { kind: 'sale', title: 'Two coffees', amount });
   const id = await w.buy(buyer, code);
   const { send } = await w.ok(buyer, call.OPEN_BUY_SEND, { params: { id } });
@@ -237,7 +238,7 @@ it('says what stands in the way while the money isn’t free, and hands nothing 
 
 // Catches: real dollars given back before both founders have opened it.
 it('on every real network the lock refuses a refund before there is anything to sign, and before it is sent', async () => {
-  const { seller, came: pay } = await paid('mason');
+  const { seller, came: pay } = await paid('mason', '20', { own: true });
   const { gate } = w.app;
   const { id } = await signed(seller, pay.id, '5', '20');
   try {

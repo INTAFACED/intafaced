@@ -249,6 +249,9 @@ export class TradingChecksDesk {
     if (!list || !key) return done;
     const today = { list, digest: digestOf(list) };
     let after = '00000000-0000-0000-0000-000000000000';
+    // Back on the list they were cleared against, nobody is due, so the loop below would leave their mark.
+    await this
+      .sql`UPDATE trading_checks SET unreadable_since = NULL WHERE unreadable_since IS NOT NULL AND screened_list = ${today.digest}`;
     for (;;) {
       const due = await this.sql<Array<{ user_id: string }>>`
         SELECT user_id FROM trading_checks
@@ -258,6 +261,10 @@ export class TradingChecksDesk {
       for (const { user_id: userId } of due) {
         after = userId;
         const said = await this.screenOneAgain(userId, today, key);
+        // They stay cleared, and somebody has to look: the founders' alarm reads this (tooling/alarm/facts.mjs).
+        await this.sql`
+          UPDATE trading_checks SET unreadable_since = CASE WHEN ${said === 'unreadable'} THEN coalesce(unreadable_since, now()) END
+          WHERE user_id = ${userId} AND (unreadable_since IS NOT NULL) IS DISTINCT FROM ${said === 'unreadable'}`;
         if (said === 'held') done.held++;
         if (said === 'unreadable') done.unreadable++;
         else if (said !== 'not_due') done.screened++;
@@ -271,7 +278,9 @@ export class TradingChecksDesk {
     key: Buffer,
   ): Promise<'cleared' | 'held' | 'not_due' | 'unreadable'> {
     return inTurn(this.sql, async (tx) => {
-      await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      const [user] = await tx<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${userId} FOR UPDATE`;
+      // A closed account can't trade, so nobody has to look. It stays due, and counts again from the next round if it is reopened.
+      const unread = user?.status === 'closed' ? 'not_due' : 'unreadable';
       const [row] = await tx<Array<{ country: string; name_ciphertext: Buffer; name_nonce: Buffer }>>`
         SELECT country, name_ciphertext, name_nonce FROM trading_checks
         WHERE user_id = ${userId} AND outcome = 'cleared' AND screened_list IS DISTINCT FROM ${digest} FOR UPDATE`;
@@ -279,13 +288,13 @@ export class TradingChecksDesk {
       const [birth] = await tx<
         Array<{ ciphertext: Buffer; nonce: Buffer }>
       >`SELECT ciphertext, nonce FROM birth_dates WHERE user_id = ${userId}`;
-      if (!birth) return 'unreadable';
+      if (!birth) return unread;
       let person: SanctionsPerson;
       try {
         const name = keptName.parse(JSON.parse(decryptDocument(key, row.name_ciphertext, row.name_nonce).toString('utf8')));
         person = { legalName: assertLegalName(name.legalName), dateOfBirth: openBirthDate(key, birth), country: row.country };
       } catch {
-        return 'unreadable';
+        return unread;
       }
       if (screenPerson(list, person) === 'clear') {
         await tx`UPDATE trading_checks SET screened_list = ${digest} WHERE user_id = ${userId}`;

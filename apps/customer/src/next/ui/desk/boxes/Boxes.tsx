@@ -38,6 +38,7 @@ import { beginsOn, type Box, kinds, type Link } from './desks';
 import { KINDS, marks, sends } from './kinds';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { place } from './place';
+import { saidAt } from './said-at';
 import { Hand } from './hand';
 import { roomOf, sharpOf } from '../../../base/size';
 import { wanted } from '../../../base/wanted';
@@ -266,18 +267,19 @@ function Count({ kind }: { kind: string }) {
     <small>{s.value.length + (kind === 'orders' ? waits.length + spreads + (val(timed)?.length ?? 0) : 0)}</small>
   ) : null;
 }
+export const nameOf = (n: Now, id: Id, market: string, guest: boolean): string => {
+  const b = boxOf(n, id),
+    part = partOf(b?.kind ?? '');
+  if (b?.kind === 'chart' && Object.values(n.desk.boxes).filter((x) => x.kind === 'chart').length > 1) {
+    const step = (b.chosen as { step?: string } | undefined)?.step;
+    return base(marketOf(b, n, market)) + (step ? ' ' + step : '');
+  }
+  return (guest && b ? guestTitle(b.kind, recordedOffered()) : undefined) ?? part?.name ?? 'Box';
+};
 export function useName(id: Id) {
   const { market } = useShell(),
-    guest = useGuest();
-  return useSome((n) => {
-    const b = boxOf(n, id),
-      part = partOf(b?.kind ?? '');
-    if (b?.kind === 'chart' && Object.values(n.desk.boxes).filter((x) => x.kind === 'chart').length > 1) {
-      const step = (b.chosen as { step?: string } | undefined)?.step;
-      return base(marketOf(b, n, market)) + (step ? ' ' + step : '');
-    }
-    return (guest && b ? guestTitle(b.kind, recordedOffered()) : undefined) ?? part?.name ?? 'Box';
-  });
+    guest = !!useGuest();
+  return useSome((n) => nameOf(n, id, market, guest));
 }
 function Tab({ id, g }: { id: Id; g: Group }) {
   const { store } = useBench(),
@@ -816,6 +818,11 @@ export function Desk() {
   const { desk, area } = now,
     rects = useMemo(() => standIn(look, store, desk, area), [look, store, desk, area]);
   const all = useMemo(() => groups(desk.tree), [desk]);
+  const saidOn = useMemo(() => {
+    const isChart = (id: Id) => desk.boxes[id]?.kind === 'chart',
+      whole = now.full && isChart(now.full) ? [{ x: 0, y: 0, ...area }] : [];
+    return saidAt(now.full ? whole : all.filter((g) => isChart(g.on)).map((g) => rects.groups.get(g.g)!), area);
+  }, [now.full, desk, all, rects, area]);
   const marked = useMemo(() => marks([...Object.values(desk.boxes), ...Object.values(now.away)]), [desk, now.away]);
   // A box out there and one here may have the same name: every desk has a first chart. The one out there keeps its place in React.
   const keyOf = (id: Id) => store.panelKey(id, now);
@@ -888,7 +895,7 @@ export function Desk() {
   return (
     <main
       ref={ref}
-      className={'desk boxes' + (now.full ? ' full' : '')}
+      className={'desk boxes' + (now.full ? ' full' : '') + (now.said && !saidOn ? ' saysOnRows' : '')}
       data-width={now.width}
       onPointerDown={press}
       onDoubleClick={(e) => {
@@ -967,12 +974,12 @@ export function Desk() {
         </>
       )}
       <div className="handLayer" ref={layer} aria-hidden />
-      <Said />
+      <Said at={saidOn} />
     </main>
   );
 }
 /** One line about what just happened, with the way back beside it. */
-function Said() {
+function Said({ at }: { at: ReturnType<typeof saidAt> }) {
   const { store } = useBench(),
     said = useSome((n) => n.said);
   useEffect(() => {
@@ -981,7 +988,7 @@ function Said() {
     return () => clearTimeout(t);
   }, [said, store]);
   return (
-    <div className="deskSaid" role="status">
+    <div className="deskSaid" role="status" style={at ?? undefined}>
       {said && (
         <div key={said.n}>
           <span>{said.words}</span>

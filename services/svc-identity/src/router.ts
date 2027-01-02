@@ -175,7 +175,12 @@ import {
   IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
 import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
-import { IDENTITY_AFFILIATES_REVOKE_SHARE, IDENTITY_AFFILIATES_SHARE_TAG_HIT } from '@intafaced/contracts/identity-affiliates-procedures';
+import {
+  IDENTITY_AFFILIATES_MAKE_SHARE,
+  IDENTITY_AFFILIATES_REVOKE_SHARE,
+  IDENTITY_AFFILIATES_SHARE,
+  IDENTITY_AFFILIATES_SHARE_TAG_HIT,
+} from '@intafaced/contracts/identity-affiliates-procedures';
 import {
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
@@ -2754,6 +2759,30 @@ export function createIdentityRouter(
     }),
 
     affiliates: router({
+      share: mountRecord(
+        IDENTITY_AFFILIATES_SHARE,
+        async ({ ctx }) => {
+          try {
+            return await requireShare().shareOf(ctx.principal.userId);
+          } catch (err) {
+            throw toTrpcError(err);
+          }
+        },
+        kycProfileRefusal,
+      ),
+
+      makeShare: mountRecord(
+        IDENTITY_AFFILIATES_MAKE_SHARE,
+        async ({ ctx }) => {
+          try {
+            return await requireShare().makeShare(ctx.principal.userId);
+          } catch (err) {
+            throw toTrpcError(err);
+          }
+        },
+        kycProfileRefusal,
+      ),
+
       revokeShare: mountRecord(
         IDENTITY_AFFILIATES_REVOKE_SHARE,
         async ({ ctx }) => {

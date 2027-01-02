@@ -1,7 +1,7 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { hundredths, nearest, noBetter, noLess } from '../../../base/cents.ts';
 import { abs, add, cmp, div, inUnits, isDec, isZero, max, mul, plain, round, sign, sub } from '../../../base/dec.ts';
-import { holdingOf } from '../../../base/also-said.ts';
+import { hasCents, holdingOf, liesIn } from '../../../base/also-said.ts';
 import { stopNoun, stopNouns } from '../../../base/stop-words.ts';
 import type { Dec, Known, Side, Time } from '../../../plug.ts';
 import type {
@@ -694,13 +694,13 @@ export interface Kind {
 /** Stopped while an order of it was under way. Until that order has an answer it may still open something. */
 const LEAVING = 'stopped, last order still unconfirmed';
 /** Taken back before it traded, and what they had signed for it came all the same or still can. Null: nothing like that. `run` is over and holds nothing. */
-export function leftOf(run: Pick<AloneRun, 'left' | 'worth' | 'unread'>): string | null {
+export function leftOf(run: Pick<AloneRun, 'left' | 'worth' | 'unread' | 'state' | 'holds' | 'closing' | 'leaving'>): string | null {
   const { left, worth, unread } = run;
   if (!left) return null;
   if (left.arrives) return 'taken back, signature still unconfirmed';
-  const lies = worth === null ? null : noBetter(worth),
+  const lies = liesIn(run),
     has = [
-      lies !== null && sign(lies) > 0 ? `${exact(lies, false)} is still in its account` : '',
+      lies !== null && hasCents(worth!) ? `${exact(lies, false)} is still in its account` : '',
       lies === null && unread ? 'its balance can’t be read' : '',
       left.permission ? 'the exchange still lists its permission' : left.permission === null ? 'its permission can’t be read' : '',
     ].filter(Boolean);

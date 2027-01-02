@@ -7,8 +7,10 @@ import type { MoneyDraft, MoneyReviewed } from '../../../plug/money.ts';
 import type { Account, Offer } from '../../../plug/protected.ts';
 import { useKnown, usePlug, useSomeRead } from '../../columns/kit.tsx';
 import { many } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { useMust } from '../../columns/must.ts';
 import { Hold } from '../../glass/hold.tsx';
+import { useAsking, WalletAsking } from '../../pay/wallet-asks.tsx';
 import { Press } from '../bits.tsx';
 import { atMost } from './ends.ts';
 import { NotYet } from './protect.tsx';
@@ -69,6 +71,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
     [busy, setBusy] = useState(false),
     [move, follow] = useState<string | null>(null),
     here = useRef(true),
+    { field, which } = useAmount(amount, setAmount, { unit: asset }),
     draft: MoneyDraft = {
       do: 'send',
       asset,
@@ -87,6 +90,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
     here.current = true;
     return () => void (here.current = false);
   }, []);
+  useAsking();
   const closed = closedWords(account),
     came =
       move === null ? null : (
@@ -154,14 +158,8 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
     };
   return (
     <div className="k-order">
-      <input
-        className="k-field"
-        inputMode="decimal"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value.trim())}
-        placeholder={`Amount, ${many(way.most)} in your wallet`}
-        aria-label="Amount to deposit"
-      />
+      <input className="k-field" {...field} placeholder={`Amount, ${many(way.most)} in your wallet`} aria-label="Amount to deposit" />
+      {which}
       {much ? <p className="y-wrong">More than your wallet balance. Move dollars from trading to your wallet first, in Money.</p> : null}
       {review ? (
         <>
@@ -200,6 +198,7 @@ export function SendIn({ account, offer, phone }: { account: Account; offer: Off
         </p>
       ) : null}
       {came}
+      <WalletAsking />
       {review ? (
         <Hold off={busy || !ready} thumb={phone} go={() => void send(review)}>
           Hold to deposit

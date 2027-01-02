@@ -84,7 +84,7 @@ const came = async (seller: Human, code: string): Promise<call.Came> => {
 };
 
 // Catches: money that goes to the wallet of the app although another was chosen, and a refund that only the app's wallet could send.
-it('a seller is paid into their own wallet, which signs the link and sends the refund', async () => {
+it('a seller is paid into their own wallet, which signs the link and the refund', async () => {
   const [seller, buyer, own] = [await w.person('carver'), await w.stranger(500), fresh()];
   expect((await w.ok(seller, call.MORNING_READ)).paidInto).toMatchObject({ own: false, seller: 'carver' });
   expect(await into(seller, own)).toEqual({ wallet: own.address.toLowerCase(), own: true, seller: 'carver' });
@@ -117,11 +117,10 @@ it('a seller is paid into their own wallet, which signs the link and sends the r
     '400 get_paid.signature_wrong',
   );
   await w.ok(seller, call.BACK_SIGN, { params: { id: back }, body: await w.signed(own, toSign) });
-  const { send: sent } = await w.ok(seller, call.BACK_SEND, { params: { id: back } });
-  if (sent === null) throw new Error('no refund to send');
-  await sends(own, sent);
   await until('the refund', () => came(seller, offer.code), { good: (c) => c.back === '5' });
   expect([await w.balance({ wallet: own }), await w.balance(buyer)]).toEqual([usd(15), usd(485)]);
+  // It only signed. Nothing was asked of it that another network under the same name could have taken.
+  expect(await w.chain.read.getTransactionCount({ address: own.address })).toBe(0);
 
   // They have left that wallet twice since. The money of this sale lies there all the same.
   const third = fresh();
@@ -260,6 +259,10 @@ it('one press stops it, also from a frozen account, and only the one it names', 
   const { next: first } = await w.ok(seller, call.PAID_INTO_SET, body);
   const stop = (who: Human, id = first?.id) => w.ok(who, call.PAID_INTO_STOP, { body: { id } });
   await tell();
+  // What Home asks: the seller's own change, and nothing of it for anybody else.
+  expect((await w.ok(seller, call.PAID_INTO_READ)).next).toMatchObject({ id: first?.id, wallet: at(own) });
+  expect((await w.ok(other, call.PAID_INTO_READ)).next).toBeUndefined();
+  expect(await w.no(null, call.PAID_INTO_READ)).toMatch(/^401 /);
   expect(await w.no(other, call.PAID_INTO_STOP, { body: { id: first?.id } })).toBe('404 get_paid.not_found');
   w.frozen.add(seller.id);
   expect((await stop(seller)).next).toBeUndefined();

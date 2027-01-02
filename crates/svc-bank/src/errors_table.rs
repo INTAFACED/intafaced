@@ -12,7 +12,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 278] = [
+pub static CODES: [Row; 280] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -686,6 +686,12 @@ pub static CODES: [Row; 278] = [
         suffix: false,
     },
     Row {
+        code: "bank.till_name_ours",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
         code: "bank.till_drawer",
         trpc: "CONFLICT",
         copy: None,
@@ -759,6 +765,12 @@ pub static CODES: [Row; 278] = [
     },
     Row {
         code: "bank.shop_alarm_ends_itself",
+        trpc: "CONFLICT",
+        copy: None,
+        suffix: false,
+    },
+    Row {
+        code: "bank.shop_refund_unclear",
         trpc: "CONFLICT",
         copy: None,
         suffix: false,

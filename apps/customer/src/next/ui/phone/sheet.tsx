@@ -79,6 +79,7 @@ const TALL = new Set([
   'activity',
   'worth',
   'taxes',
+  'checklist',
   'months',
   'place',
   'next',

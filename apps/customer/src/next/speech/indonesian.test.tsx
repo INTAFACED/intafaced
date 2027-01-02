@@ -14,6 +14,7 @@ import { receiptText } from '../ui/rooms/shop/receipt.tsx';
 import { said } from './app/indonesian/index.ts';
 import { choose } from './lang.ts';
 import { AROUND, INDONESIAN, RUPIAH, SHARED } from './indonesian.ts';
+import { wholeSentences } from './marked.testkit.ts';
 import { SENTENCES } from './sentences.ts';
 import { ENGLISH } from './speech.ts';
 
@@ -74,7 +75,7 @@ it('has Indonesian for every sentence that the shop in rupiah can say', () => {
 });
 it('says what the shop’s service words itself, with its sums in Indonesian', () => {
   const service = (file: string): string => readFileSync(join(NEXT, '../../../../crates/svc-bank/src/automations/bank', file), 'utf8'),
-    words = ['refund.rs', 'asks.rs', 'cash.rs', 'book.rs', 'staff.rs'].flatMap((file) =>
+    words = ['refund.rs', 'asks.rs', 'gives.rs', 'cash.rs', 'book.rs', 'staff.rs'].flatMap((file) =>
       [...service(file).matchAll(/"([A-Z][^"\n]* [^"\n]*\.)"/g)].map(([, one]) => one!),
     );
   expect(words.length).toBeGreaterThan(8);
@@ -208,8 +209,18 @@ const at = String(new Date().setHours(9, 30, 0, 0)),
     drawer: { openedMs: at, openedBy: null, last: id(1), countedMs: null },
   },
   cashier: ShopDay = { ...day, me: 'Made', link: id(20), staff: [], held: null },
+  manager: ShopDay = { ...cashier, me: 'Ayu', manages: true, staff: day.staff },
   closedDay = { no: '3', closedMs: at, sales: '2', gross: '90000', fee: '0', back: '20000', guests: '4500', net: '65500', cash: drawer },
-  book: Book = { open: { ...closedDay, no: null, closedMs: null }, gaps: [], days: [closedDay], held: '1230000' },
+  book: Book = {
+    open: { ...closedDay, no: null, closedMs: null },
+    gaps: [],
+    days: [{ ...closedDay, by: 'Ayu' }],
+    held: '1230000',
+    gave: [
+      { id: id(94), atMs: at, minor: '20000', cash: true, what: '', by: 'Ayu', asked: 'Made' },
+      { id: id(95), atMs: at, minor: '5000', cash: false, what: '', by: null, asked: null },
+    ],
+  },
   guests: Guests = {
     offer: { on: true, from: '14:00', to: '17:00', zone: '480', most: '1000000', spent: '4500' },
     guests: (['waiting', 'taken', 'none', 'owed'] as const).map((state, n) => ({
@@ -221,7 +232,7 @@ const at = String(new Date().setHours(9, 30, 0, 0)),
       takenMs: at,
     })),
   },
-  NAMES = ['Kopi Satu', 'Ubud', 'Made', 'Bahasa Indonesia', 'English', 'QRIS', 'PIN', 'PDF'];
+  NAMES = ['Kopi Satu', 'Ubud', 'Made', 'Ayu', 'Bahasa Indonesia', 'English', 'QRIS', 'PIN', 'PDF'];
 async function draw(where: string, part: Partial<ShopPart> = {}, signedIn = true) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
@@ -264,7 +275,7 @@ const KNOWN = Object.values(ALL)
   .map((one) => new RegExp(`^${one.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+')}:?$`, 'u'));
 function notIndonesian(host: HTMLElement): string[] {
   const words: string[] = [],
-    walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    walk = document.createTreeWalker(wholeSentences(host), NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) words.push(walk.currentNode.textContent!);
   for (const one of host.querySelectorAll('[aria-label], [placeholder]'))
     for (const name of ['aria-label', 'placeholder']) words.push(one.getAttribute(name) ?? '');
@@ -309,6 +320,28 @@ it.each<[string, string, Partial<ShopPart>?, Step?]>([
   ],
   ['cashiers', 'cashiers'],
   ['one cashier', 'cashiers', {}, (p) => act(async () => p.host.querySelector<HTMLButtonElement>('.till-staff button')!.click())],
+  [
+    'somebody who manages',
+    'cashiers',
+    { day: async () => ({ ...day, staff: [{ id: id(20), name: 'Made', manages: true }] }) },
+    (p) => act(async () => p.host.querySelector<HTMLButtonElement>('.till-staff button')!.click()),
+  ],
+  ['the till of a manager', '', { day: async () => manager }],
+  ['a manager’s cashiers', 'cashiers', { day: async () => manager }],
+  [
+    'a manager who sends somebody home',
+    'cashiers',
+    { day: async () => manager },
+    (p) => act(async () => p.host.querySelector<HTMLButtonElement>('.till-staff button')!.click()),
+  ],
+  ['a manager without cashiers', 'cashiers', { day: async () => ({ ...manager, staff: [] }) }],
+  ['a manager who is asked', id(3), { day: async () => ({ ...manager, asks: [asked] }) }],
+  ['a manager who has asked', id(3), { day: async () => ({ ...manager, asks: [{ ...asked, mine: true }] }) }],
+  [
+    'what a manager gave back',
+    id(3),
+    { day: async () => ({ ...day, sales: [{ ...paid, refunds: [{ ...back, by: 'Ayu', asked: 'Made' }] }] }) },
+  ],
   ['a code that waits', id(5)],
   ['a code nobody can check', id(5), { day: async () => ({ ...day, checked: false }) }],
   ['a code that was cancelled', id(6)],
@@ -323,12 +356,7 @@ it.each<[string, string, Partial<ShopPart>?, Step?]>([
       await p.write('90000');
     },
   ],
-  [
-    'a cashier who typed too much',
-    id(3),
-    { day: async () => ({ ...cashier, sales: day.sales }) },
-    (p) => p.press('Ask the owner for a refund'),
-  ],
+  ['a cashier who typed too much', id(3), { day: async () => ({ ...cashier, sales: day.sales }) }, (p) => p.press('Ask for a refund')],
   ['a cashier who has asked', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [asked] }) }],
   ['a cashier whose owner said yes', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [{ ...asked, agreed: true }] }) }],
   ['a cashier who hears no', id(3), { day: async () => ({ ...cashier, sales: day.sales, asks: [{ ...asked, no: true }] }) }],

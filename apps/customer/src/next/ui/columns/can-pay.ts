@@ -70,7 +70,10 @@ export const payers = (plug: Plug, asset: string): Where[] => {
   // One place can have more than one way to somebody, and it is still one place.
   return [...new Set(pays.map((w) => w.from as Where))].sort((a) => (a === 'wallet' ? -1 : 1));
 };
-/** Where it leaves from: as the person chose, where that place can pay. */
+/**
+ * Where it leaves from: as the person chose, where that place can pay. A new way into a payment asks this and `firstFor`, and joins the test that walks
+ * every way at once: "a payment goes the same way…" in `glass/money-form.test.tsx`.
+ */
 export const payFrom = (plug: Plug, asset: string, wish: Where = 'wallet'): Where => {
   const all = payers(plug, asset);
   return all.includes(wish) ? wish : (all[0] ?? 'wallet');
@@ -130,6 +133,11 @@ export function firstFor(
   return money.preview({ do: 'move', asset: d.asset, amount, from: 'trading', to: 'wallet' }).problems.some((p) => p.weight === 'stops')
     ? null
     : { move: { k: 'shift', from: 'trading', to: 'wallet', amount }, amount };
+}
+/** The same in a few words, where one press does it. */
+export function firstSays(plug: Plug, d: MoneyDraft): string | null {
+  const first = firstFor(plug, d);
+  return first?.move ? `Move ${exact(first.amount)} from trading first` : first?.need ? first.words : null;
 }
 /** The same of every place at once, for whoever says how much of a coin somebody has, or that they have none. */
 export function unreadHere(plug: Plug, asset?: string, of: Live<readonly Gap[]> | undefined = plug.money?.gaps): readonly Gap[] {

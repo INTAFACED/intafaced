@@ -100,7 +100,7 @@ it('says what of the total lies in a wallet that isn’t open, in both languages
   ];
   const beside = { ...plug, money: { ...plug.money!, elsewhere: live(others) } };
   expect(ask(beside, 'how much do I have')).toContain(
-    '$1,001.55 of it is in your INTAFACED wallet and $10,000.00 in its trading account. Your wallet 0x9234…cdef couldn’t be read and isn’t counted here',
+    '$1,001.55 of the total is in your INTAFACED wallet and $10,000.00 in its trading account. Your wallet 0x9234…cdef couldn’t be read and isn’t counted here',
   );
   expect(ask(beside, 'wie viel habe ich')).toContain(
     'Davon sind 1.001,55 USD in deiner INTAFACED-Wallet und 10.000,00 USD im Handelskonto deiner INTAFACED-Wallet. Deine Wallet 0x9234…cdef konnte nicht gelesen werden und ist hier nicht mitgezählt',
@@ -141,6 +141,13 @@ it('says that a part is missing while the wallet isn’t read', () => {
     last = as<Account>({ is: 'old', value: { ...account, everything: '9998.92' }, at }),
     silent = { ...plug, account: live(account), seen: { account: last, holdings: plug.holdings } };
   expect(ask(silent, 'how much do I have')).toBe(`What you had at 14:30: ${home(silent)}. Your wallet on Arbitrum couldn’t be read.`);
+  // A place was missing in that one too.
+  const some = {
+    ...silent,
+    seen: { ...silent.seen, account: as<Account>({ is: 'old', value: { ...account, everything: '6996.92', part: true }, at }) },
+  };
+  expect(ask(some, 'how much do I have')).toBe(`What could be read at 14:30: ${home(some)}. Your wallet on Arbitrum couldn’t be read.`);
+  expect(ask(some, 'wie viel habe ich')).toMatch(/^Was um 14:30 gelesen werden konnte: /);
   now.mockRestore();
   // Nobody ever had a total: trading alone never stands as one, and while the rest is on its way there is no answer yet.
   expect(ask({ ...plug, account: live(account) }, 'how much do I have')).toBe('You have $6,996.92 in trading. The rest isn’t known now.');

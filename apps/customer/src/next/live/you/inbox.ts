@@ -204,10 +204,10 @@ function sellsTo({ kind, title, body, params }: Notification): Own | null {
     ? null
     : { title: title.replace(`${from} (UTC)`, `${day(at)}, ${hour(at)}`), words: body.trim() };
 }
-/** Protected money, or a limit that goes up: the time from which something can happen, in the time of this device and no longer in UTC. */
+/** Protected money, a limit that goes up or a bill to somebody new: the time from which something can happen, in the time of this device and no longer in UTC. */
 function ownTime({ kind, title, body, params }: Notification): Own | null {
   const [from, at] = [text(params.from), Date.parse(text(params.fromAt) ?? '')];
-  if (!/^(protocol\.protected_account|money\.guard)\./.test(kind) || !from || Number.isNaN(at)) return null;
+  if (!/^(protocol\.protected_account|money\.guard|bank\.bill)\./.test(kind) || !from || Number.isNaN(at)) return null;
   const isToday = new Date(at).toDateString() === new Date().toDateString();
   return { title, words: body.trim().replaceAll(from, isToday ? hour(at) : `${day(at)}, ${hour(at)}`) };
 }
@@ -234,6 +234,7 @@ export function messageOf(one: Notification): Message {
     ...(one.kind === ASKS_HOW && text(one.params.ticketId) ? { letter: text(one.params.ticketId)! } : {}),
     ...(one.kind === 'money.card_asks' ? { place: 'card' } : {}),
     ...(one.kind === 'money.guard.higher_limit' ? { place: 'limits' } : {}),
+    ...(one.kind === 'bank.bill.new_payee' && text(one.params.billId) ? { place: `pay/stop/${text(one.params.billId)!}` } : {}),
     ...(/^money\.guard\.(paid_into_|links_paused)/.test(one.kind) ? { place: 'get-paid/into' } : {}),
     ...(one.kind === 'bank.shop.refund_asked' && text(one.params.saleId)
       ? { place: `${one.params.dollars === 'yes' ? 'till' : 'shop'}/${text(one.params.saleId)!}` }

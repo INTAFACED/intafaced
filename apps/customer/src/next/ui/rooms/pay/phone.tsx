@@ -20,6 +20,8 @@ import { isShop, together, useShopsPaid } from './shops-paid.ts';
 import { AtShop, Bill, Examples, Line, People, useHasCard, Ways, type Begins } from './parts.tsx';
 import { Invoice, hand } from './invoice.tsx';
 import { ShopPay, scan } from './shop-pay.tsx';
+import { ShopJoins } from './shop-joins.tsx';
+import { StopBill } from './stop-bill.tsx';
 import { PASSES } from './passes-in.ts';
 import './pay.css';
 
@@ -61,9 +63,10 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     begin.current = begins;
   });
   useEffect(() => {
-    if (kind !== 'to' || !id || !pay || asked.current === id) return;
-    asked.current = id;
-    begin.current.people({ names: [id] });
+    const which = kind === 'to' && id ? id : kind === 'ask' ? '/ask' : null;
+    if (!which || !pay || asked.current === which) return;
+    asked.current = which;
+    begin.current.people(kind === 'ask' ? { way: 'ask' } : { names: [which] });
   }, [kind, id, pay]);
   const prepared = usePrepared(kind === 'ai' && id ? id : null, (page) => open(page, -1));
   if (kind === 'invoice' && id)
@@ -94,6 +97,18 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
             </Hold>
           )}
         />
+      </Pane>
+    );
+  if (kind === 'joins')
+    return (
+      <Pane className="py-main" label="Pay a shop">
+        <ShopJoins engine={engine} back={() => to('')} />
+      </Pane>
+    );
+  if (kind === 'stop' && id)
+    return (
+      <Pane className="py-main" label="Bill">
+        <StopBill key={id} engine={engine} id={id} back={() => to('')} bring={(page) => open(page, -1)} />
       </Pane>
     );
   if (kind === 'bill' && id)
@@ -157,7 +172,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <div className="ttl">
             <h2>Payment options</h2>
           </div>
-          <Ways begins={begins} engine={engine} invoice={(invoiceId) => to('invoice/' + invoiceId)} />
+          <Ways begins={begins} engine={engine} invoice={(invoiceId) => to('invoice/' + invoiceId)} joins={() => to('joins')} />
         </Pane>
       ) : null}
     </div>

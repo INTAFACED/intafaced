@@ -43,6 +43,10 @@ export const proposed = (friends: number): Pick<Choice, 'need' | 'overrule'> => 
   overrule: friends < 4 ? friends : friends - 1,
 });
 
+/** What the heir waits for. Something that pays by itself every month would keep them out for good, so the main key has to be used now and then. */
+export const activeWords = (key: number): string =>
+  `Withdrawals with your everyday wallet show that you are active for ${long(key)} after you last used your main key. Then only the main key does.`;
+
 /** The fewest of whom three have to agree, so that two who turn bad together are never enough. */
 export const GOOD = 5;
 /** What this many friends do for somebody who lost their key, and for somebody whose key was stolen: two different numbers, and never said as one. */

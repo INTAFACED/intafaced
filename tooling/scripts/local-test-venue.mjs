@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TEST_CHAIN_ID } from './local-test-chain.mjs';
-import { STACK_PORTS, localStackState, stackUrl } from './local-test-facts.mjs';
+import { STACK_PORTS, TEST_VENUE_DEPOSIT_ADDRESS, localStackState, stackUrl } from './local-test-facts.mjs';
 import { testRealMarket } from './local-test-real-market.mjs';
 import { oneFileOf } from './one-file.mjs';
 import { loadProfile } from './owner-settings.mjs';
@@ -88,7 +88,7 @@ export function startedVenueKind(raw) {
 const FIRST_TEST_VENUE_ORDERS_PER_ACTION = 10;
 const SECOND_TEST_VENUE = { id: 'test-venue-sim-b', displayName: 'Venue simulator B', levelSize: '5' };
 
-export const TEST_VENUE_DEPOSIT_ADDRESS = '0x00000000000000000000000000000000de905170';
+export { TEST_VENUE_DEPOSIT_ADDRESS };
 const TEST_VENUE_DEPOSIT_ASSET = 'USDC';
 const TEST_USD_DECIMALS = 6;
 const TEST_VENUE_DEPOSIT_TERMS = {
@@ -337,6 +337,8 @@ const PRACTICE_START = '10000';
 export const practiceAccountsFile = (state) => path.join(state, 'practice-accounts.sqlite');
 /** Written whole every hour by the venue itself; the beta's backup takes this one, never the file in use. */
 export const PRACTICE_ACCOUNTS_COPY = 'practice-accounts.copy.sqlite';
+/** Every public trade of the real market, day by day. It stays on this machine: no backup takes it. */
+export const REAL_TRADES = 'real-trades';
 
 async function atTestProvider(address) {
   const reply = await fetch(`${stackUrl('test-wallet-provider')}/server/test-wallet`, {
@@ -404,11 +406,14 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
     copy: path.join(path.dirname(file), PRACTICE_ACCOUNTS_COPY),
     candles: path.join(path.dirname(file), 'real-candles.sqlite'),
     interest: path.join(path.dirname(file), 'real-open-interest.sqlite'),
+    tape: path.join(path.dirname(file), REAL_TRADES),
     start: PRACTICE_START,
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,
     noStart: practiceNoStart(),
     lends: process.env.PRACTICE_VENUE_LENDS === 'on',
+    // Never on the real market's prices, so never on the beta.
+    exitsWaitForWholeEntry: market !== null && process.env.TEST_VENUE_LIKE_REAL === 'on',
     // The made-up market has no people, so no public account is ever found there.
     ...(market ? { reader: market.reader, addresses: market.addresses } : {}),
   });
@@ -421,12 +426,13 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
   return started;
 }
 
-/** What a test may do to the made-up market: move a price, as on the simulator, leave less in a book, and cut the line to it for some seconds. Every other request is the exchange's own. */
+/** What a test may do to the made-up market: move a price, as on the simulator, let somebody trade at one, leave less in a book, and cut the line to it for some seconds. Every other request is the exchange's own. */
 function answerTestsAt(server, market) {
   const does = {
     '/test/set-mark': ({ symbol, price }) => market.setPrice(symbol, price),
     '/test/set-depth': ({ symbol, dollars }) => market.setDepth(symbol, dollars),
     '/test/set-funding': ({ symbol, rate }) => market.setFunding(symbol, rate),
+    '/test/trade': ({ symbol, side, price, amount }) => market.tradeAt(symbol, { side, price, amount }),
     '/test/cut-line': ({ seconds }) => market.cutLine(seconds),
   };
   const [exchange] = server.listeners('request');

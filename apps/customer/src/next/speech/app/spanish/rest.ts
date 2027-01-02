@@ -139,12 +139,19 @@ export default {
   'You pay {name} {amount} {often} already, next on {day}.': 'Ya le pagas a {name} {amount} {often}, el próximo el {day}.',
   'You pay {name} {amount} {often} already.': 'Ya le pagas a {name} {amount} {often}.',
   'This one goes on top of that.': 'Este va aparte.',
+  'Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Otra billetera: …{is}. La última vez le pagaste a {name} en …{was}. Primero confírmalo por teléfono o en persona.',
+  'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Otra billetera: …{is}. La última vez que le pagaste a {name} desde este dispositivo fue en …{was}. Primero confírmalo por teléfono o en persona.',
+  'You already sent them {amount} on {day}, {time}.': 'Ya le enviaste {amount} el {day}, {time}.',
   'Usually settled within a minute.': 'Suele liquidarse en un minuto.',
   'Usually settled within {n} minutes.': 'Suele liquidarse en {n} minutos.',
   '{gone} of {all} went out, {paid} in all.': 'Salieron {gone} de {all}, {paid} en total.',
   'Nothing went out and nothing was charged.': 'No salió ninguno, así que no se cobró nada.',
   'It can still go out until {day}.': 'Todavía puede salir, hasta el {day}.',
   'If you confirmed it, it can still go out until {day}.': 'Si lo confirmaste, todavía puede salir, hasta el {day}.',
+  'It can still go out until {clock}.': 'Todavía puede salir, hasta las {clock}.',
+  'If you confirmed it, it can still go out until {clock}.': 'Si lo confirmaste, todavía puede salir, hasta las {clock}.',
   'If you confirmed it, it can still go out.': 'Si lo confirmaste, todavía puede salir.',
   'Balance too low in the wallet that pays. It goes out automatically once there is enough, or not at all.':
     'No hay suficiente en la billetera de la que sale. Sale solo en cuanto haya, o no sale.',
@@ -152,6 +159,8 @@ export default {
     'No se envió nada, y nadie puede cobrarlo. Crea un enlace nuevo si todavía quieres uno.',
   'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {day}, or leave it.':
     'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta puedes pagarlo ahora, hasta el {day}, o dejarlo.',
+  'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, until {clock}, or leave it.':
+    'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta puedes pagarlo ahora, hasta las {clock}, o dejarlo.',
   'Nothing was sent, and it won’t go out on its own. Once your account is unfrozen, you can pay it, or leave it.':
     'No se envió nada, y nunca sale solo. Cuando tu cuenta esté abierta puedes pagarlo ahora, o dejarlo.',
   'If you leave it, the {amount} is yours to spend again.': 'Si lo dejas, vuelves a tener los {amount} para gastar.',
@@ -187,6 +196,7 @@ export default {
   'Finish this one instead of starting a new one: it can’t go out twice.':
     'Termina este en vez de crear uno nuevo: nunca puede salir dos veces.',
   'Or leave it, and it never goes out.': 'O déjalo, y no sale nunca.',
+  'It was sent a moment ago, so it can’t be left any more.': 'Salió hace un momento, así que ya no se puede dejar.',
   'Leave it, and it never goes out.': 'Déjalo, y no sale nunca.',
   'It failed. Nothing was sent.': 'No salió, y no se envió nada.',
   'It isn’t retried automatically. You can retry it, or pay something else.':
@@ -215,13 +225,13 @@ export default {
   'This wasn’t given back. Nothing has moved.': 'Esto no se devolvió. No se movió nada.',
   'Giving back…': 'Devolviendo…',
   'Something went back that isn’t whole cents. Receipt …{end}': 'Se devolvió algo que no son centavos enteros. Recibo …{end}',
-  '{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}':
-    '{amount} que anotamos como pagados ya no están en tu billetera. Recibo …{end}',
+  '{amount} that we wrote down as paid isn’t in the shop’s wallet any more. Receipt …{end}':
+    '{amount} que anotamos como pagados ya no están en la billetera de la tienda. Recibo …{end}',
   'Day {n}, closed': 'Día {n}, cerrado',
   'Since you last closed': 'Desde tu último cierre',
   Cash: 'Efectivo',
-  'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
-    'Ahora no podemos ver lo que llegó a tu billetera, así que nadie puede comprobarlo. Deja el libro abierto para reintentar automáticamente.',
+  'The incoming payments of the shop’s wallet can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
+    'Ahora no podemos ver lo que llegó a la billetera de la tienda, así que nadie puede comprobarlo. Deja el libro abierto para reintentar automáticamente.',
   'Not closed yet. Press again: it stays one day.': 'Aún sin cerrar. Pulsa otra vez: sigue siendo un solo día.',
   'Can’t read your book right now. Keep this page open.': 'Ahora no se puede leer tu libro. Deja esta página abierta.',
   'Save day {n} as a file': 'Guardar el día {n} como archivo',
@@ -283,7 +293,7 @@ export default {
     'Ahora no se puede comprobar esta venta. Deja esta página abierta para volver a comprobarla.',
   'Refund on the way': 'Reembolso en camino',
   '{amount} back in Spending at {time}': '{amount} de vuelta en Spending a las {time}',
-  '{amount} going back': '{amount} en devolución',
+  '{amount} going back': '{amount} en camino de vuelta',
   'Amount to refund in dollars': 'Cantidad a reembolsar en dólares',
   'At most {amount} can go back.': 'Se pueden devolver {amount} como máximo.',
   '{amount} stays with you.': '{amount} se quedan contigo.',
@@ -293,6 +303,8 @@ export default {
   'It may have been paid since: don’t take it a second time.': 'Puede que ya se haya pagado: no lo cobres una segunda vez.',
   '{amount} more is coming in for this sale.': 'Vienen {amount} más para esta venta.',
   'Checking payment… Don’t pay again.': 'Comprobando el pago… No pagues otra vez.',
+  'This card can’t be used right now. Nothing was paid.': 'Esta tarjeta no se puede usar ahora. No se ha pagado nada.',
+  'To pay now, ask the shop for a new code.': 'Para pagar ahora, pide un código nuevo en la tienda.',
   'This card can’t pay this right now': 'Esta tarjeta no puede pagar esto ahora',
   'Confirmed. Hold again to pay.': 'Confirmado. Mantén pulsado otra vez para pagar.',
   'Your wallet card needs a second confirmation.': 'Tu tarjeta de la billetera necesita una segunda confirmación.',

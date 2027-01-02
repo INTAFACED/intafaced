@@ -8,6 +8,7 @@ import type { Dec, Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
 import { when } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
 import {
   dollarSays,
@@ -139,6 +140,7 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
   const on = now.state === 'on' || now.state === 'starting',
     first = now.plan?.keep ?? now.offers.keep ?? '',
     [typed, type] = useState<string | null>(null),
+    { field, which, asks } = useAmount(typed ?? first, type),
     read = dollarsIn(typed ?? first),
     keep = read ?? '0',
     fits = read !== null,
@@ -155,12 +157,15 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
         <span>Keep in wallet</span>
         <span className="rk-field">
           <span>$</span>
-          <input inputMode="decimal" autoComplete="off" value={typed ?? first} onChange={(e) => type(e.currentTarget.value)} />
+          <input {...field} />
         </span>
       </label>
+      {which}
       <p className="rk-note">
         {!fits
-          ? 'Enter an amount in dollars, for example 200.'
+          ? asks
+            ? null
+            : 'Enter an amount in dollars, for example 200.'
           : on && !changed
             ? 'You can change this anytime.'
             : (firstMove(now, keep) ?? 'Wallet balance can’t be read right now.')}

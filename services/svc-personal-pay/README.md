@@ -53,6 +53,9 @@ whole amount with the part named, and a no frees it at once. If the pool says so
 was sent. What comes back, because nobody made it, comes back to the wallet, also what came out of savings. Not for a payment whose payer or guard was named
 when it was offered (a till, a card).
 
+**What comes back of a payment with a shared card** goes to the card's owner, our part too, whoever hands the refund in: our own service, or anybody with the
+partner's signature. The contract of these cards is the payer, and one call sends on what it got (`sendBack`, `dueBack` in `src/held-cards.ts`).
+
 **A shop that takes nothing of ours** (`src/passes`). The person buys a pass of that shop for its till. It is a payment to a partner like the one above: the
 supplier makes the code, and its signed word brings it the dollars. The code is written down, closed (`box.ts`), before anybody hears that the pass is made.
 Its buyer alone reads it, only at `paid` and not while the account is frozen. A code that comes after the dollars went back is thrown away unread. So far only
@@ -67,6 +70,7 @@ signature is dropped and no new yes sends it (`kept_back_why`), because they may
 While nobody can say, it waits, and nothing else waits with it. The token takes a number once from each wallet, so a request that was ever signed stays with
 that wallet (`signed_once`). What comes back goes to the wallet that paid. The limit for a day is the person's, over all their wallets. Repeats, links, cards
 and a part out of savings are only for the wallet we made, and a wallet that is a contract pays nothing here: we can't tell what it signs.
+An ordinary MetaMask that said yes to its "smart account activation" still signs with its own key, so it pays as before (`isContract`).
 
 **A frozen account.** Whoever froze their account pays nobody, whenever they signed it. svc-identity is asked when they sign, again before a payment is made
 ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What falls due while it is frozen, or fell

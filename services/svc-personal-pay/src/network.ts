@@ -18,6 +18,7 @@ import {
   type TokenDomain,
   type TypedData,
 } from '@intafaced/personal-pay-vault';
+import { isContractCode } from '@intafaced/contracts/wallet-code';
 import { Blocks, lowerHex } from '@intafaced/feature-kit';
 import {
   createPublicClient,
@@ -189,6 +190,10 @@ export class Network {
   async isThere(address: Address): Promise<boolean> {
     return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
   }
+  /** What such a wallet signs isn't the word of one key. An ordinary MetaMask after its "smart account activation" still signs with its key, so it is none. */
+  async isContract(address: Address): Promise<boolean> {
+    return isContractCode((await this.client.getCode({ address })) ?? '0x');
+  }
 
   /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. It takes a key of ours, never an address. */
   async practise({ address: relayer }: PrivateKeyAccount): Promise<void> {
@@ -238,6 +243,10 @@ export class Network {
    */
   async isFinal({ block, blockHash }: Trace, { finalBlock, finalHash }: Head): Promise<boolean> {
     return block <= finalBlock && (await this.blocks.under({ number: block, hash: blockHash }, { number: finalBlock, hash: finalHash }));
+  }
+  /** When this very block was made, by the network's own clock: the time that every list of transfers says. */
+  async madeAt(blockHash: Hex): Promise<Date> {
+    return new Date(Number((await this.client.getBlock({ blockHash })).timestamp) * 1000);
   }
   /** Whether nobody had used this number up to that very block. A node that doesn't have the block can't say. */
   async isUnused({ from, nonce }: Pick<Terms, 'from' | 'nonce'>, blockHash: Hex): Promise<boolean> {

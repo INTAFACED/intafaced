@@ -141,7 +141,6 @@ import {
   unheard,
   type Refusal,
 } from './words';
-import { wayOf } from '../our-fee';
 
 /** A review speaks for half a minute, like the desk's own. */
 // Like transfer reviews, keep the page and a page-wide sequence. A second engine can start on the same page.
@@ -246,8 +245,6 @@ const waitsForFee = ({ steps }: Plan, facts: Facts): boolean =>
     (step) => step.do === 'order' && (isCoin(facts) ? step.intent.side === 'sell' && !sellsAtAgreed(facts) : !step.intent.reduceOnly),
   );
 /** The same, before anything was read. False where it isn't sure: its review finds out. */
-/** What a new trade in a future pays us. Everything else says all of it. */
-const futureWay = (draft: Draft) => (draft.do === 'open' && !tradesCoins(draft.market) ? wayOf(draft) : undefined);
 const surelyWaitsForFee = (draft: Draft): boolean =>
   draft.do === 'flip' ||
   draft.do === 'ladder' ||
@@ -324,6 +321,13 @@ const turnedDown = (why: Refusal): Extract<Sent, { is: 'refused' }> => ({ is: 'r
 /** External: how an exchange turns down an order that may only wait, as in "Post only order would have immediately matched". */
 const WOULD_TRADE = /post.only|asked only to rest/i;
 const pause = (ms = 700) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * How often the exchange is asked whether what had to go first is there, before the order after it leaves. It answers at once that it took a cancel, and its
+ * lists showed that up to ten seconds later (Hyperliquid's test network, 2 Jan 2027). Whoever gives up sooner has cancelled an order and placed none. So
+ * four quick looks, and then slower ones for about a quarter of a minute in all.
+ */
+const BEFORE_IT_LEAVES = 9;
+const pauseBefore = (look: number) => pause(look < 4 ? 700 : 2_500);
 /** Our engine reads an order that fills in parts every five seconds, and once more before it takes it off its list. */
 const ENGINE_LOOKS = 9;
 const ENGINE_LOOK_MS = 1_500;
@@ -1308,7 +1312,7 @@ export function createOrders(deps: OrdersDeps) {
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
     if (await mayNotTrade(asked)) {
       if (await frozenNow?.()) return frozenFirst(draft, status());
-      const first = lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false, futureWay(draft)) : TRADING_FIRST;
+      const first = lacksFee?.() && surelyWaitsForFee(draft) ? bothFirst(status(), asksThem?.() ?? false, true) : TRADING_FIRST;
       return offeredWith(first);
     }
     if (isWide(draft)) return reviewWide(draft);
@@ -2240,17 +2244,17 @@ export function createOrders(deps: OrdersDeps) {
         // The exchange itself, never what a screen read: that it took the change doesn't say that the market stands so.
         const back = await venue().leverage(owner, symbol, undefined, undefined, true);
         if (back.ok && back.data.value && sameSetting(back.data.value, onceSet)) break;
-        if (look === 3)
+        if (look === BEFORE_IT_LEAVES - 1)
           return refusal(
             'next.leverage_unsure',
             `We can't see yet that ${coin} is set to ${onceSet.leverageBps / 10_000}×, ${onceSet.marginMode} margin. Your order has not been sent.`,
           );
-        await pause();
+        await pauseBefore(look + 1);
       }
     }
     if (replaces) {
-      for (let look = 0; look < 4; look += 1) {
-        if (look > 0) await pause();
+      for (let look = 0; look < BEFORE_IT_LEAVES; look += 1) {
+        if (look > 0) await pauseBefore(look);
         const back = await venue().orderByClientId(owner, replaces.id);
         const order = back.ok ? back.data.value : null;
         if (!order) continue;
@@ -2269,8 +2273,8 @@ export function createOrders(deps: OrdersDeps) {
     }
     if (!onceFlat) return null;
     let open: string | null = null;
-    for (let look = 0; look < 4; look += 1) {
-      if (look > 0) await pause();
+    for (let look = 0; look < BEFORE_IT_LEAVES; look += 1) {
+      if (look > 0) await pauseBefore(look);
       const now = await read(symbol);
       if (!now.ok) continue;
       open = positionIn(now.facts)?.size ?? null;

@@ -40,7 +40,7 @@ export const SHOP_SECTION = 'shops';
 export const SHOP_ALARMS: ReadSpec = {
   id: 'bank.shop-alarms',
   title: 'Alarms',
-  note: 'What still holds comes first. Without an end it is still so. Most end by themselves. A partner that wasn’t paid, or a shop that was paid twice, ends when somebody here opens it and says that it is settled.',
+  note: 'What still holds comes first. Without an end it is still so. Most end by themselves. A partner that wasn’t paid, or a shop that was paid twice, ends when somebody here opens it and says that it is settled. So does a refund that the partner says nothing about: look in its statement first.',
   ...readOf(BANK_OPS_SHOP_ALARMS),
   shape: 'list',
   idKey: 'id',
@@ -59,7 +59,10 @@ export const SHOP_ALARMS: ReadSpec = {
     text('againWhy', 'Not settled after all, because', { nullable: true, detail: true }),
     text('againByName', 'Taken back by', { nullable: true, detail: true }),
     text('againBy', 'Taken back by (account id)', { nullable: true, under: 'againByName' }),
-    text('ends', 'Who ends it', { unseen: true, words: { settle: 'Somebody here', open: 'Settled by somebody here', none: 'Itself' } }),
+    text('ends', 'Who ends it', {
+      unseen: true,
+      words: { settle: 'Somebody here', answer: 'Somebody here', open: 'Settled by somebody here', none: 'Itself' },
+    }),
   ],
   emptyText: 'No alarm about paying shops has been raised.',
   forbiddenText: FORBID_BANK_OPS,

@@ -164,8 +164,9 @@ export interface Acting {
   /** The connected wallet can't sign for that owner: it is another one, or it stands on another network. */
   readonly stranger?: boolean;
   readonly venue: Pick<VenueApi, 'prepare' | 'submit' | 'release'>;
-  readonly sign: (request: SignRequest) => Promise<SignResult>;
-  readonly connect: (address: string) => Promise<WalletConnected>;
+  /** `left`: they went back, so a wallet they brought isn't waited for any more and a late yes counts for nothing. */
+  readonly sign: (request: SignRequest, left?: AbortSignal) => Promise<SignResult>;
+  readonly connect: (address: string, left?: AbortSignal) => Promise<WalletConnected>;
   /** Absent while nobody knows the exchange yet: then nothing is approved. */
   readonly on?: SignedOn;
   /** Read again while an action runs: the key may be replaced or dropped in between. */

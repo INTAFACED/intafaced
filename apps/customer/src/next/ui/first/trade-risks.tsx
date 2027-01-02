@@ -3,9 +3,11 @@ import { clockTime } from '../../../shared/time.ts';
 import { boxOf } from '../../base/size.ts';
 import { coverOf, lateSays, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { day, hour } from '../../base/locale.ts';
 import { oldSince } from '../../base/old.ts';
 import { billGoes } from '../../base/bill-due.ts';
 import { NOT_YET, someRead } from '../../base/known.ts';
+import { shortOf } from '../../base/use-real.ts';
 import { veil } from '../../base/veil.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { fromMinor } from '../../base/bank-amount.ts';
@@ -69,7 +71,7 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
         ? `${ask.by} asks for a refund`
         : `${ask.by} asks to give ${ask.till ? cash(fromMinor(ask.minor)) : rupiah(ask.minor)} back`,
       cost: null,
-      says: 'Only you can give it back',
+      says: 'Give it back or decline',
       act: 'Answer',
       page: { k: 'account' } as const,
       press: () => leave?.({ room: 'more', part: `${ask.till ? 'till' : 'shop'}/${ask.sale}` }),
@@ -100,6 +102,25 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
       act: 'Review',
       page: { k: 'account' },
       press: () => leave?.({ room: 'more', part: `get-paid/paid-${one.code}.${one.payment}` }),
+    });
+  }
+  const moves = useSomeRead((!reading && plug.intoWaits) || NOT_YET);
+  const left = useLeft(plug);
+  for (const { id, wallet: to, counts } of moves) {
+    if (left.isIntoSeen(id)) continue;
+    const at = Date.parse(counts);
+    need.push({
+      id: `need:into:${id}`,
+      market: null,
+      words: 'Your sales go to another wallet',
+      cost: null,
+      says: `${shortOf(to)} from ${day(at)}, ${hour(at)}`,
+      act: 'Stop or go on',
+      page: { k: 'account' },
+      press: () => {
+        left.seeInto(id);
+        leave?.({ room: 'more', part: 'get-paid/into' });
+      },
     });
   }
   const wallet = useWalletNeed(plug, !!reading);

@@ -9,9 +9,9 @@ const shown = (units) => `$${units / 1_000_000n}.${String(units % 1_000_000n).pa
 
 /** `out`: trading to their wallet. `in`: their wallet to trading. `pay`: their wallet to somebody. */
 const WAY = { withdraw: 'out', move: 'in', send: 'pay', pay: 'pay' };
-/** The way a yes lets dollars go. `any`: a transfer that waited for them goes on. Null: it is no yes to a transfer. */
+/** The way a yes lets dollars go. `any`: a transfer that waited for them goes on. Null: it is no yes to a transfer. "Hold to move stop loss" moves no dollars. */
 export const wayOfYes = ({ words }) =>
-  /^(Sign it|Go on)$/.test(words) ? 'any' : (WAY[/^Hold to (withdraw|move|send|pay)\b/.exec(words)?.[1]] ?? null);
+  /^(Sign it|Go on)$/.test(words) ? 'any' : (WAY[/^Hold to (withdraw|send|pay|move(?=$| [$\d]| all of it))\b/.exec(words)?.[1]] ?? null);
 
 /** Listens to one browser. `parse` reads a signed transaction, `door` is where the exchange takes dollars, `dollar` the coin. */
 export function hearsMoves({ parse, door, dollar }) {
@@ -42,10 +42,14 @@ export function hearsMoves({ parse, door, dollar }) {
   };
 }
 
-/** What is on its way, from sums since the run began. */
-export const underway = ({ left, arrived, credited }) => {
+/**
+ * What is on its way between two places of `me`, from sums since the run began. What goes out of trading to somebody else never comes to their wallet, and of
+ * what does the exchange keeps its `fee`.
+ */
+export const underway = ({ left, arrived, credited }, me) => {
   const sum = (all) => all.reduce((n, one) => n + one, 0n);
-  const of = (way) => sum(left.filter((one) => one.way === way).map((one) => one.amount));
+  const of = (way) =>
+    sum(left.filter((one) => one.way === way && (way !== 'out' || one.to === me)).map((one) => one.amount - (one.fee ?? 0n)));
   return { out: of('out') - arrived, in: of('in') - credited };
 };
 
@@ -66,6 +70,18 @@ export function unseen(sent, left, way) {
       return i < 0;
     })
     .reduce((n, one) => n + one.amount, 0n);
+}
+
+const went = (one) => !/^(refused|never arrived)/.test(one.went ?? '');
+/** What was sent and hasn't been seen leaving. All else an earlier run sent is settled, and may not excuse the same amount in a later one. */
+export function late(sent, left) {
+  const there = left.map(kindOf);
+  // One that went and was asked about again went, also where that last question never arrived: so the one that went comes last, and is the one that is kept.
+  return once([...sent.filter((one) => !went(one)), ...sent.filter(went)]).filter((one) => {
+    const i = there.indexOf(kindOf(one));
+    if (i >= 0) there.splice(i, 1);
+    return i < 0;
+  });
 }
 
 /** `before`: what earlier runs sent, which can still arrive in this one. `left`: what the chain and the exchange say has gone. */
@@ -92,7 +108,9 @@ export function judgeMoves({ yes, sent, left, before = [], owner, door }) {
       say('reviewedIsMoved', `the review said "${review.slice(0, 160)}", and ${sentence(one)} left`);
   }
   const may = new Map();
-  for (const one of once([...before, ...sent])) may.set(kindOf(one), (may.get(kindOf(one)) ?? 0) + 1);
+  // What never went excuses nothing that left.
+  const gone = new Set([...before, ...sent].filter(went).map((one) => one.name));
+  for (const one of once([...before, ...sent]).filter((one) => gone.has(one.name))) may.set(kindOf(one), (may.get(kindOf(one)) ?? 0) + 1);
   for (const one of left) {
     const n = may.get(kindOf(one)) ?? 0;
     if (!n) say('leavesOnce', `${sentence(one)} left once more than this person sent it`);

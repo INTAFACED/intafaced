@@ -38,6 +38,7 @@ export interface Act {
     | 'letter'
     | 'dollars'
     | 'my data'
+    | 'invite'
     | 'protect'
     | 'key lost'
     | 'key taken'
@@ -112,6 +113,8 @@ export type Page =
   /** `title`: what it is about, where nothing was done. */
   /** One page for a whole morning, from what was said of it. */
   | { k: 'morning'; said: string }
+  /** Their own lines to look at before a trade. */
+  | { k: 'checklist' }
   | { k: 'told'; words: string; good: boolean; title?: string }
   /**
    * An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it.
@@ -169,6 +172,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   coin: null,
   told: null,
   morning: null,
+  checklist: null,
   taken: null,
   swap: null,
   trade: null,
@@ -289,6 +293,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   authenticator: { do: 'add authenticator' },
   keys: { do: 'keys' },
   telling: { do: 'telling' },
+  invite: { do: 'invite' },
   support: { do: 'letters' },
   close: { do: 'close account' },
   compromised: { do: 'someone got in' },

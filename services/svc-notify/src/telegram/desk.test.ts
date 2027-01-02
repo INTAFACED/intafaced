@@ -1,3 +1,4 @@
+import type { TakenBack } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { describe, expect, it } from 'vitest';
 import type { TradeDeskSnapshot, TradeDeskSnapshotResult } from '@intafaced/contracts/trade-desk-snapshot';
 import { MemoryTelegramStore } from './store.js';
@@ -49,7 +50,7 @@ function snapshot(over: Partial<TradeDeskSnapshot> = {}): TradeDeskSnapshot {
 
 function rig(opts: { token?: boolean } = {}) {
   let now = T0;
-  let takenBack: Date | null | 'unknown' = null;
+  let takenBack: TakenBack | 'unknown' = null;
   let desk: TradeDeskSnapshotResult = snapshot();
   const sent: { chatId: string; text: string }[] = [];
   const reads: { userId: string; since: string }[] = [];
@@ -90,7 +91,7 @@ function rig(opts: { token?: boolean } = {}) {
     news,
     fails,
     reads,
-    takenBack: (at: Date | null | 'unknown') => {
+    takenBack: (at: TakenBack | 'unknown') => {
       takenBack = at;
     },
     at: (d: Date) => {
@@ -144,6 +145,26 @@ describe('a chat ends when the person takes their account back', () => {
     const again = await r.service.issueLinkCode(USER);
     await r.message(`/start ${again.code}`);
     expect(await r.store.linkByUser(USER)).not.toBeNull();
+  });
+
+  // Catches: somebody whose account we froze losing an open trade because the warning about it was held back with everything else.
+  it('while we hold the account frozen it tells of a trade in danger and of nothing else, and goes on afterwards', async () => {
+    const r = await linked();
+    r.news.push({ key: 'fill-0', text: 'Your order filled', at: T0 });
+    await r.service.sweep();
+    r.sent.length = 0;
+    r.takenBack({ frozen: true, at: null });
+    r.news.push({ key: 'fill-1', text: 'Another order filled', at: T0 });
+    r.news.push({ key: 'near', text: 'SOL is near a forced close', at: T0, danger: true });
+    await r.message('/positions');
+    await r.service.sweep();
+    await r.service.sweep();
+    expect(r.sent.map((m) => m.text)).toEqual([expect.stringContaining('account is frozen'), 'SOL is near a forced close']);
+    expect(r.reads).toEqual([]);
+    r.takenBack(null);
+    r.news.push({ key: 'fill-2', text: 'A later order filled', at: T0 });
+    await r.service.sweep();
+    expect(r.sent.map((m) => m.text).slice(2)).toEqual(['A later order filled']);
   });
 
   it('while nobody can say, it shows no figures and keeps the news for later', async () => {
@@ -309,6 +330,33 @@ describe('what happened to somebody', () => {
     expect(toldOnTelegram(first)?.key).toBe(toldOnTelegram(second)?.key);
     expect(toldOnTelegram(end)?.key).toBe('3');
     expect(toldOnTelegram(notice('4', 'trade.fill', { order: 'o2' }))?.key).toBe('4');
+  });
+
+  // Catches: a message of ours in which somebody can press an address that isn't ours.
+  it('has nothing to press but our own page: an address in a name or a note is text like the rest', () => {
+    const told = (name: string) =>
+      toldOnTelegram({
+        ...{ id: '1', userId: USER, kind: 'alert.price.crossed', href: '/trade', severity: 'info', readAt: null },
+        ...{ titleKey: 'notify.alert.price.crossed.named.title', bodyKey: 'notify.alert.price.crossed.message.body' },
+        ...{ params: { name, message: name }, sourceSubject: 's', sourceIdempotencyKey: '1', createdAt: T0 },
+      })?.text ?? '';
+    for (const address of [
+      'help.example.com',
+      'https://help.example.com/undo',
+      'HELP.EXAMPLE',
+      'help\u200b.example\u2024com',
+      'help。example．com',
+      'ours@example.com',
+      '@somebody',
+      'tg://resolve',
+      '192.168.10.20/undo',
+      'пример.рф',
+    ]) {
+      const text = told(`Call ${address} now`);
+      expect(text, address).toContain('Call');
+      expect(text, address).not.toMatch(/[\p{L}\p{N}_-][.。．․][\p{L}_-]|:\/\/|@[\p{L}\p{N}_]|\d\.\d+\.\d+\.\d/u);
+    }
+    expect(told('BTC/USDT over 61.5, 3.5% up')).toContain('BTC/USDT over 61.5, 3.5% up');
   });
 });
 

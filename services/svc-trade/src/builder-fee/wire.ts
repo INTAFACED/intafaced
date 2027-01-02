@@ -1,3 +1,4 @@
+import { hostOnly } from '@intafaced/feature-kit';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Sql } from 'postgres';
 import { env } from '../env.js';
@@ -187,7 +188,10 @@ export function wireBuilderFees(deps: {
               store: builderFeeStore,
               ourOrders: (venueId, account, ids) => venueActions.builderFeeSharesOf(venueId, account, ids),
               onStop: (stop) =>
-                log.error({ alert: 'trade.builder_fee_poster_stopped', job: 'venue.builder_fees', ...stop }, 'builder-fee poster stopped'),
+                log.error(
+                  { alert: 'trade.builder_fee_poster_stopped', job: 'venue.builder_fees', ...stop, message: hostOnly(stop.message) },
+                  'builder-fee poster stopped',
+                ),
               now: () => new Date(),
             });
             if (run.accounts > 0 || run.posted > 0 || run.refused > 0 || run.unread.length > 0) allEmpty = false;

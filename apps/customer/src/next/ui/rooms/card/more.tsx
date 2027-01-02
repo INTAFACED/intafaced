@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useState, type ComponentType, type JSX, type ReactNode } from 'react';
 import { clockTime, dayHeading } from '../../../../shared/time.ts';
 import { moment } from '../../../base/moment.ts';
-import type { CardPart, HeldCard, HeldCards, LentCard, MoreCards } from '../../../plug/rooms/card.ts';
+import type { CardAsk, CardPart, HeldCard, HeldCards, LentCard, MoreCards } from '../../../plug/rooms/card.ts';
 import { cash } from '../../columns/figure.ts';
-import { useNumber } from '../../columns/number.ts';
+import { useAmount } from '../../columns/which-number.tsx';
+import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { limitNo } from '../pay/pay-from.tsx';
 import { Asks } from './asks.tsx';
 import { Small } from './metal.tsx';
 import { goodMost } from './parts.tsx';
@@ -116,7 +118,11 @@ function Yours({
   Pane: ComponentType<{ className: string; label: string; children: ReactNode }>;
   shares: boolean;
 }): JSX.Element {
-  const { view, bad, busy, run } = useMore(cards),
+  const { view, bad: lost, busy, run } = useMore(cards),
+    now = useKnown(usePlug().pay?.now),
+    limitOf = (ask: CardAsk): string | null => (cards.signed(ask) ? null : limitNo(now, ask.amount)),
+    // The ask says it already, where that is why a yes of theirs didn't go.
+    bad = view?.asks.some((ask) => limitOf(ask) === lost) ? '' : lost,
     [makes, make] = useState<'once' | 'share' | null>(shares ? 'share' : null),
     [at, look] = useState<string | null>(null),
     all: readonly Any[] = view ? [...view.cards, ...view.lent] : [],
@@ -149,7 +155,7 @@ function Yours({
     ) : null;
   return (
     <Pane className="cd-more" label="More cards">
-      <Asks all={view?.asks ?? []} busy={busy} answer={(ask, yes) => void run(ask.id, () => cards.answer(ask, yes))} />
+      <Asks all={view?.asks ?? []} busy={busy} over={limitOf} answer={(ask, yes) => void run(ask.id, () => cards.answer(ask, yes))} />
       <h2>More cards</h2>
       {makes === 'once' ? (
         <Once
@@ -195,6 +201,14 @@ function Yours({
         <p className="rk-note">
           A single-use card pays one purchase. A shared card lets somebody else pay from your wallet, up to your limit.
         </p>
+      ) : null}
+      {view?.stays ? (
+        <div role="note" className="cd-stays">
+          <p className="rk-note">Your wallet still allows shared cards to take dollars. None is open, so nothing can be taken.</p>
+          <button type="button" className="cd-act" disabled={!!busy} onClick={() => void run('stays', cards.endLeave)}>
+            {busy === 'stays' ? 'Removing permission' : 'Remove permission'}
+          </button>
+        </div>
       ) : null}
       {pile('Single-use cards', single, given.length + lent.length > 0)}
       {pile('Cards you share', given, true)}
@@ -272,7 +286,7 @@ function Once({
   const [slot] = useState(newSlot),
     [name, call] = useState(''),
     [limit, set] = useState(''),
-    typed = useNumber(limit, set, { group: true }),
+    { field, which } = useAmount(limit, set, { group: true }),
     ok = !!name.trim() && goodMost(limit);
   return (
     <form
@@ -295,16 +309,9 @@ function Once({
       </label>
       <label className="rk-field">
         <span>Maximum · $</span>
-        <input
-          aria-label="Maximum"
-          inputMode="decimal"
-          autoComplete="off"
-          disabled={busy}
-          value={typed.value}
-          onChange={typed.onChange}
-          onBlur={typed.left}
-        />
+        <input {...field} aria-label="Maximum" disabled={busy} />
       </label>
+      {which}
       <p className="rk-note">Pays one purchase from your wallet, then it’s over.</p>
       <button type="submit" className="press" disabled={!ok || off}>
         {busy ? 'Creating card' : 'Create single-use card'}

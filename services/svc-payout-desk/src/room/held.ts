@@ -3,6 +3,7 @@ import type { App, Room } from '../app.js';
 import { settle } from '../domain/settle.js';
 import { Refusal } from '../errors.js';
 import { transact } from '../store/db.js';
+import type { RoomSummary } from '@intafaced/payout-desk-contract';
 import { accountsOf } from './desks.js';
 import { frozen } from './promises.js';
 
@@ -79,10 +80,14 @@ async function takeBack(app: App, { payoutId, version }: Signed, whose: Signer):
 
 /**
  * Before somebody adds their signature to what another one signed. One that its owner withdrew has the same answer as one that a freeze stopped: two answers
- * would tell the second person that the owner's account is frozen.
+ * would tell the second person that the owner's account is frozen. Only the owner can ask for approval again, so only they hear of it.
  */
-export async function stillGood(app: App, room: Room, signed: Signed): Promise<void> {
-  const stopped = () => new Refusal('payout_desk.not_possible_now', 'This payout was stopped. It needs approval again.');
+export async function stillGood(app: App, room: Room, signed: Signed & Pick<RoomSummary, 'role'>): Promise<void> {
+  const stopped = () =>
+    new Refusal(
+      'payout_desk.not_possible_now',
+      signed.role === 'owner' ? 'This payout was stopped. It needs approval again.' : 'This payout was cancelled. Nothing was sent.',
+    );
   const [withdrawn] = await app.sql`
     SELECT 1 FROM payouts WHERE id = ${signed.payoutId} AND withdrawn_at IS NOT NULL AND state IN ('withdrawn', 'closed')`;
   if (withdrawn) throw stopped();

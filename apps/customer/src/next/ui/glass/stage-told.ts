@@ -55,7 +55,7 @@ import { nameOf as walletOrder, underOf, walletSays } from '../from-wallet/words
 import { EVERY, fullDay, withOf } from '../pay/words.ts';
 import { linesElsewhere } from '../columns/beside.tsx';
 import { coinThere, elsewhereNow, missingOf } from '../../base/elsewhere.ts';
-import { SOME, hadWords, leftOut } from '../columns/state.tsx';
+import { SOME, hadTotal, hadWords, leftOut } from '../columns/state.tsx';
 import { whyNow } from '../columns/state-move.tsx';
 import { NO_TAX_SUM } from '../../base/tax-words.ts';
 import { NO_YEAR, yearLacks, yearLines } from '../columns/taxes.tsx';
@@ -501,7 +501,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     total
       ? `${unread.length ? `${SOME}:` : 'You have'} ${usd(total, false)}`
       : drawn.is === 'old' && last
-        ? `${hadWords(drawn.at)}: ${usd(last, false)}`
+        ? `${hadTotal(drawn.at, drawn.value.part)}: ${usd(last, false)}`
         : equity === null
           ? 'What lies in trading isn’t known now'
           : `You have ${usd(equity, false)} in trading. The rest isn’t known now`,

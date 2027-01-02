@@ -15,6 +15,7 @@ const part_cards: readonly ProcedureRecord[] = [
   m_cards.HELD_CARD_SHARE,
   m_cards.CARD_ASK_ANSWER,
   m_cards.SHARED_CARDS_END,
+  m_cards.SHARED_CARDS_LEAVE_END,
   m_cards.HELD_CARD_END,
 ];
 
@@ -67,6 +68,7 @@ const part_spends: readonly ProcedureRecord[] = [
   m_spends.SPEND_OFF,
   m_spends.SPEND_SAID,
   m_spends.SPEND_TOLD,
+  m_spends.SPEND_RETURNS,
   m_spends.SPEND_REFUND,
   m_spends.SPEND_REFUND_SIGNED,
   m_spends.SPENDS_LIST,

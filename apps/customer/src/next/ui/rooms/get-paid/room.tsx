@@ -10,15 +10,16 @@ import { Leaves } from '../leaves.tsx';
 import type { Ahead, Arrived as Let, Morning, MyTrading, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
+import { WalletAsking } from '../../pay/wallet-asks.tsx';
 import { Letter, Sum } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { Link, OfferPage } from './offer.tsx';
+import { ByHand, Link, OfferPage } from './offer.tsx';
 import { Receipt } from './receipt.tsx';
 import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
 import { billFor, InvoicePage } from './invoice.tsx';
 import { Month } from './month.tsx';
-import { IntoNeeds, PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
+import { IntoNeeds, needsOwn, OwnFirst, PaidIntoPage, PaidIntoRow } from './paid-into.tsx';
 import { TheySee } from './they-see.tsx';
 import { TradingPage } from './trading.tsx';
 import { WebPage } from './web.tsx';
@@ -68,8 +69,17 @@ function Yours({ at }: { at: string }): JSX.Element {
     );
   if (kind === 'trading' && morning.trading) return <TradingPage trading={morning.trading} />;
   if (kind === 'into' && morning.paidInto) return <PaidIntoPage into={morning.paidInto} morning={morning} />;
+  if (kind === 'invoice' && needsOwn(morning.paidInto))
+    return (
+      <div className="gr one">
+        <Box className="gr-main">
+          <OwnFirst />
+        </Box>
+      </div>
+    );
   if (kind === 'web') return <WebPage />;
   if (kind === 'invoice') return <InvoicePage />;
+  if (kind === 'transfers') return <Transfers hands={morning.hands ?? []} />;
   if (kind === 'discord') return <FromDiscord given={id} />;
   if (kind === 'link') {
     const offer = morning.offers.find((o) => o.id === id);
@@ -121,6 +131,27 @@ function FromDiscord({ given }: { given: string }): JSX.Element {
     </div>
   );
 }
+/** What came by transfer to whoever sells at a till or in a web shop and has no link. Each stands beside the last sale before it. */
+function Transfers({ hands }: { hands: NonNullable<Morning['hands']> }): JSX.Element {
+  const { Box, to } = useHere();
+  return (
+    <div className="gr one">
+      <Box className="gr-main">
+        <header className="gr-top">
+          <button type="button" className="m-copy" onClick={() => to('')}>
+            ← Get paid
+          </button>
+        </header>
+        <p className="rk-note">
+          {hands.length === 0 ? 'No transfers left to match.' : 'Each transfer is listed under your last sale before it.'}
+        </p>
+      </Box>
+      {hands.map((h) => (
+        <ByHand key={h.code} code={h.code} title={h.title} />
+      ))}
+    </div>
+  );
+}
 function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
   const { engine, Box, to } = useHere(),
     { offers, came, buys, needs, short, ahead, paidInto } = morning,
@@ -139,6 +170,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
     <div className={`gr${sells ? (still ? ' calm' : ' full') : ' fresh'}`}>
       <div className="gr-col">
         <Box className="gr-main">
+          <WalletAsking />
           {sells ? <Arrived morning={morning} late={late} /> : null}
           {ahead && ahead.count > 0 ? (
             <div className="gr-ahead">
@@ -160,9 +192,10 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
               <Link url={engine.urlOf(shown)} />
             </div>
           ) : null}
-          <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />
+          {needsOwn(paidInto) ? <OwnFirst /> : <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />}
           {sells ? (
             <div className="gr-ways">
+              {way.transfers}
               {way.till}
               {way.invoice}
               {way.web}
@@ -173,7 +206,9 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
         </Box>
         {sells
           ? null
-          : [way.till, way.invoice, way.web, way.shop, way.into, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
+          : [way.transfers, way.till, way.invoice, way.web, way.shop, way.into, way.example].map((one, i) =>
+              one ? <Box key={i}>{one}</Box> : null,
+            )}
       </div>
       {sells && !still ? (
         <div className="gr-col">
@@ -257,9 +292,24 @@ function useWays({
   practice,
   trading,
   paidInto,
-}: Morning): Record<'till' | 'invoice' | 'web' | 'shop' | 'example' | 'trading' | 'into', JSX.Element | null> {
-  const { has, go, to } = useHere();
+  hands = [],
+}: Morning): Record<'transfers' | 'till' | 'invoice' | 'web' | 'shop' | 'example' | 'trading' | 'into', JSX.Element | null> {
+  const { has, go, to } = useHere(),
+    came = hands.reduce((n, { count }) => n + count, 0);
   return {
+    transfers:
+      came > 0 ? (
+        <button type="button" className="gr-row gr-way" onClick={() => to('transfers')}>
+          <i className="rk-dot" aria-hidden>
+            <Sign of="in" />
+          </i>
+          <span>
+            <b>Sent without the link</b>
+            <small>{came === 1 ? '1 transfer to match or refund.' : `${came} transfers to match or refund.`}</small>
+          </span>
+          <Sign of="go" />
+        </button>
+      ) : null,
     into: paidInto ? <PaidIntoRow into={paidInto} press={() => to('into')} /> : null,
     trading: trading ? (
       <button type="button" className="gr-row gr-way" onClick={() => to('trading')}>

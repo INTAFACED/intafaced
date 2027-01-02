@@ -210,11 +210,15 @@ export function gradeStrangerRun(input) {
     stoppedAt: input.recording?.stoppedAt ?? null,
   };
   const neverStuck = stuckEvents.length === 0 && REQUIRED_STAGES.every((name) => !stages[name].stuck);
-  const cleanPass = allStagesPassed && neverStuck && invariants.ok && windowsFaults === 0 && recording.findings.length === 0;
+  // A merged run carries what the newcomer's own session came to. No recording that stopped later explains that failure.
+  const sessionFailed = input.session?.outcome === 'app failed';
+  const cleanPass =
+    !sessionFailed && allStagesPassed && neverStuck && invariants.ok && windowsFaults === 0 && recording.findings.length === 0;
   // A recording that stopped leaves its later stages undone. Only what was really seen to go wrong counts against the app then.
   const recordingStopped = recording.findings.length > 0 && recording.stoppedAt !== null;
   const appFailed =
-    !cleanPass && (stuckEvents.length > 0 || !invariants.ok || windowsFaults > 0 || (!allStagesPassed && !recordingStopped));
+    !cleanPass &&
+    (sessionFailed || stuckEvents.length > 0 || !invariants.ok || windowsFaults > 0 || (!allStagesPassed && !recordingStopped));
   const outcome = cleanPass ? 'clean' : appFailed ? 'app failed' : 'recording out of date';
   const cleanOnRealWindows = cleanPass && windows.verifiedOnRealWindows;
 
@@ -235,6 +239,7 @@ export function gradeStrangerRun(input) {
     cleanOnRealWindows,
     outcome,
     recording,
+    ...(input.session ? { session: input.session } : {}),
     walks: walksOf(input),
     counts: {
       hesitations: hesitations.length,
@@ -257,7 +262,7 @@ export function gradeStrangerRun(input) {
 }
 
 /** What came of a run. A line written before there were three outcomes knows only clean or not. */
-const outcomeOf = (run) => run.outcome ?? (run.cleanPass ? 'clean' : 'app failed');
+export const outcomeOf = (run) => run.outcome ?? (run.cleanPass ? 'clean' : 'app failed');
 
 /** The step where a recording that has gone out of date stopped the newcomer. Null when it was the app, or nothing did. */
 export function outOfDateStep(run) {

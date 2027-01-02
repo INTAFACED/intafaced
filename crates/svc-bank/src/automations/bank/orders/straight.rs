@@ -15,7 +15,7 @@ use crate::automations::bank::{rail, spends::Said};
 use service_kit::time::Instant;
 
 /// A payment that was paid can still be taken back by the shop's side. For so long the partner is asked about that.
-const TAKES_BACK_MS: i64 = 90 * DAY;
+pub(super) const TAKES_BACK_MS: i64 = 90 * DAY;
 /// How often the partner is asked whether dollars that are on their way back have left it. With the next one it stays under the minute after which the day's
 /// comparison rings (`SETTLES_MS` in `days.rs`).
 const ASKS_MS: i64 = 40_000;
@@ -71,7 +71,7 @@ impl Place {
     }
 }
 /// When the partner says that this happened.
-fn when(answer: &Json, state: &str) -> Option<i64> {
+pub(super) fn when(answer: &Json, state: &str) -> Option<i64> {
     let Some(Json::Array(events)) = answer.get("events") else {
         return None;
     };

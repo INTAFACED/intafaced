@@ -38,9 +38,10 @@ export default {
     'No hay suficiente libre en Spending. Si confirmas, el banco esperará a que esté el importe completo.',
   'The bank couldn’t confirm when this bill can leave.': 'El banco no pudo confirmar cuándo puede salir esta factura.',
   'It could leave from about {billTime}.': 'Podría salir desde más o menos el {billTime}.',
-  'This may miss its due time because the recipient is new.': 'Puede que no llegue a tiempo porque el destinatario es nuevo.',
-  'This may miss its due time because the recipient is new. It could leave from about {billTime}.':
-    'Puede que no llegue a tiempo porque el destinatario es nuevo. Podría salir desde más o menos el {billTime}.',
+  'This may miss its due time because the recipient is new or the amount is larger.':
+    'Puede que no llegue a tiempo porque el destinatario es nuevo o el importe es mayor.',
+  'This may miss its due time because the recipient is new or the amount is larger. It could leave from about {billTime}.':
+    'Puede que no llegue a tiempo porque el destinatario es nuevo o el importe es mayor. Podría salir desde más o menos el {billTime}.',
   'The due day has passed. Wait for the bank to confirm payment or release before paying another way.':
     'Ya pasó el día de vencimiento. Espera a que el banco confirme el pago o libere el dinero antes de pagar de otra forma.',
   'Checking with the bank whether it is set aside.': 'Comprobando con el banco si está apartado.',
@@ -586,10 +587,20 @@ export default {
     'Apartado. Tu límite diario no tiene sitio para ella todavía. Sale en cuanto haya.',
   'Set aside. Your daily limit has no room for it yet. It goes as soon as there is. Keep the money free until then.':
     'Apartado. Tu límite diario no tiene sitio para ella todavía. Sale en cuanto haya. Mantén el dinero libre hasta entonces.',
-  'New recipient, so it can leave from about {billTime}. Not you? Cancel it.':
-    'Destinatario nuevo, así que puede salir desde más o menos el {billTime}. ¿No fuiste tú? Cancélala.',
-  'Set aside. New recipient, so it can leave from about {billTime}. Not you? Cancel it.':
-    'Apartado. Destinatario nuevo, así que puede salir desde más o menos el {billTime}. ¿No fuiste tú? Cancélala.',
+  'New recipient or larger amount, so it can leave from about {billTime}. Not you? Cancel it.':
+    'Destinatario nuevo o importe mayor, así que puede salir desde más o menos el {billTime}. ¿No fuiste tú? Cancélala.',
+  'Set aside. New recipient or larger amount, so it can leave from about {billTime}. Not you? Cancel it.':
+    'Apartado. Destinatario nuevo o importe mayor, así que puede salir desde más o menos el {billTime}. ¿No fuiste tú? Cancélala.',
+  'New recipient or larger amount, so you can pay it from about {billTime}. Not you? Cancel it.':
+    'Destinatario nuevo o importe mayor, así que puedes pagarla desde más o menos el {billTime}. ¿No fuiste tú? Cancélala.',
+  'You can pay it until {billTime}.': 'Puedes pagarla hasta el {billTime}.',
+  'You can pay it from {dateOf}': 'Puedes pagarla desde el {dateOf}',
+  'New recipient or larger amount. We tell you on every device now, and nothing leaves before you sign.':
+    'Destinatario nuevo o importe mayor. Te avisamos ahora en todos tus dispositivos, y nada sale antes de que firmes.',
+  'Hold to set up': 'Mantén pulsado para prepararla',
+  '${costs} at the rate now.': '${costs} al cambio actual.',
+  'The bank can’t say the price right now.': 'El banco no puede decir el precio ahora mismo.',
+  'Reading the price': 'Leyendo el precio',
   'You are done until {clock} already. It can’t be made shorter.': 'Ya terminaste hasta las {clock}. No se puede acortar.',
   'You are done until tomorrow {clock} already. It can’t be made shorter.':
     'Ya terminaste hasta mañana a las {clock}. No se puede acortar.',
@@ -823,6 +834,7 @@ export default {
   'SL checking…': 'Comprobando el SL…',
   'SL unconfirmed': 'SL sin confirmar',
   'SL {price} on fill': 'SL {price} al ejecutarse',
+  'No SL on this order': 'Esta orden no lleva SL',
   '{size} long open': '{size} en long abierto',
   '{size} short open': '{size} en short abierto',
   '{size} long left': 'queda un long de {size}',

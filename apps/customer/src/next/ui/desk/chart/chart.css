@@ -45,7 +45,7 @@
   & .pop .field{height:28px;margin:3px 3px 5px}
   & .pop .field input{text-align:left;font-weight:480}
   & .pop .field input::placeholder{color:var(--dim)}
-  & .pop.draws{width:392px;max-height:min(calc(92*var(--vh,1vh)),640px)}
+  & .pop.draws{width:392px;max-height:min(calc(92*var(--vh,1vh)),790px)}
   & .pop.draws .two{display:grid;grid-template-columns:1fr 1fr;column-gap:4px}
   & .pop.draws h4:first-child{padding-top:4px}
   & .pop.draws .line{min-width:0}

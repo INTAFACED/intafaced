@@ -1,7 +1,7 @@
 // The judge of transfers is right about what it accuses and about what it lets pass. `node --test tooling/bombadil/moved.test.mjs`
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hearsMoves, judgeMoves, micro, underway, unseen } from './moved.mjs';
+import { hearsMoves, judgeMoves, late, micro, underway, unseen } from './moved.mjs';
 
 const [OWNER, DOOR, FRIEND, DOLLAR] = ['a', 'd', 'f', '0'].map((c) => `0x${c.repeat(40)}`);
 const yes = (words, review, at = 1000) => ({ how: 'hold', words, review, at });
@@ -17,6 +17,10 @@ test('one yes sends dollars once, and a second payment under another name has no
 });
 test('a yes to withdraw is none to pay somebody, and a yes to an order is none at all', () => {
   assert.deepEqual(told({ yes: [yes('Hold to withdraw $4.27', 'Withdraw $4.27')], sent: [sent] }), ['movesOnlyAfterYes']);
+  const stop = yes('Hold to move stop loss', 'Move stop loss · BTC long Stop loss at 57,000 −$20.00');
+  assert.deepEqual(told({ yes: [stop], sent: [one('in', DOOR, '20')] }), ['movesOnlyAfterYes'], 'a stop that is moved moves no dollars');
+  const dollars = (words) => told({ yes: [yes(words, 'Move to trading $20.00')], sent: [one('in', DOOR, '20')] });
+  for (const words of ['Hold to move $20.00', 'Hold to move 20.00 USDC', 'Hold to move all of it']) assert.deepEqual(dollars(words), []);
   assert.deepEqual(told({ yes: [yes('Hold to long BTC', `$4.27 ${FRIEND}`)], sent: [sent] }), ['movesOnlyAfterYes']);
 });
 test('the same one sent again after a lost answer is no second one, unless the dollars leave twice', () => {
@@ -26,6 +30,19 @@ test('the same one sent again after a lost answer is no second one, unless the d
   assert.deepEqual(told({ yes: [pays], sent: [sent], left: [sent, one('in', DOOR, '9')] }), ['leavesOnce']);
 });
 test('one from the run before may arrive in this one', () => assert.deepEqual(told({ before: [sent], left: [sent] }), []));
+test('what an earlier run sent excuses nothing once it has left, nor does what never went', () => {
+  const again = { ...sent, name: 'b' };
+  assert.deepEqual(late([sent], [sent]), []);
+  assert.deepEqual(late([sent, again], [sent]), [again]);
+  assert.deepEqual(told({ before: late([sent], [sent]), yes: [pays], sent: [again], left: [again, again] }), ['leavesOnce']);
+  const lost = { ...sent, went: 'never arrived' };
+  assert.deepEqual(told({ before: [lost], left: [sent] }), ['leavesOnce']);
+  assert.deepEqual(told({ yes: [pays], sent: [lost, { ...sent, went: 'accepted, answer lost' }], left: [sent] }), []);
+  // It went, and only the question about it got lost: it can still leave in the next game.
+  const went = { ...sent, went: 'accepted, answer lost' };
+  assert.deepEqual(told({ before: late([went, lost], []), left: [sent] }), []);
+  assert.deepEqual(told({ before: late([went, lost], []), left: [sent, sent] }), ['leavesOnce']);
+});
 test('another amount or another place than the review said is told', () => {
   assert.deepEqual(told({ yes: [pays], sent: [one('pay', FRIEND, '4.28')] }), ['reviewedIsMoved']);
   assert.deepEqual(told({ yes: [pays], sent: [one('pay', DOOR, '4.27')] }), ['reviewedIsMoved']);
@@ -55,7 +72,11 @@ test('each way out is heard as what it is', () => {
 });
 test('what is on its way is what left and has not come, and what nobody saw leave is named apart', () => {
   const left = [one('out', OWNER, '60'), one('in', DOOR, '25'), sent];
-  assert.deepEqual(underway({ left, arrived: 0n, credited: micro('25') }), { out: micro('60'), in: 0n });
+  assert.deepEqual(underway({ left, arrived: 0n, credited: micro('25') }, OWNER), { out: micro('60'), in: 0n });
+  // Catches: $11 that were paid to somebody straight out of trading stood on their way to the wallet for good (2 Jan 2027).
+  const both = [one('out', OWNER, '60', { fee: micro('1') }), one('out', FRIEND, '12', { fee: micro('1') })];
+  assert.deepEqual(underway({ left: both, arrived: 0n, credited: 0n }, OWNER), { out: micro('59'), in: 0n });
+  assert.deepEqual(underway({ left: both, arrived: micro('59'), credited: 0n }, OWNER), { out: 0n, in: 0n });
   assert.equal(unseen([sent, { ...sent, name: 'b' }], left, 'pay'), micro('4.27'));
   assert.equal(unseen([sent, sent], left, 'pay'), 0n);
 });

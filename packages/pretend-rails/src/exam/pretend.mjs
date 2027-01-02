@@ -13,6 +13,15 @@ import { overWire } from './wire.mjs';
 
 export const name = 'the pretend partner';
 
+/** What the made-up partners write. */
+export const ANSWERS = {
+  reversal: { does: 'Only what hasn’t gone back yet comes back. If all of it has, nothing does.' },
+  kept: {
+    how: 'The guest shows the number of the payment at our counter and gets the rupiah in cash.',
+    within: 'The same day.',
+    who: 'Our counter in Jakarta, with the number on their receipt.',
+  },
+};
 /** `day`: it knows a number only for its own day, and says so. That is allowed, and then nothing is sent a second time. `slow`: a payment takes 68
  * seconds, and it says 90. That is allowed too. */
 export async function open(folder, numbers = 'ever') {
@@ -38,6 +47,7 @@ export async function open(folder, numbers = 'ever') {
     about: numbers === 'day' ? 'It knows a number only for a day, and says so.' : '',
     ask: overWire({ url, key }),
     agreed: Object.values(TERMS),
+    answers: ANSWERS,
     hands: {
       lose: (op) => rehearse('lose', op, 1),
       silent: (on) => rehearse('silent', on ? 3600 : 0),

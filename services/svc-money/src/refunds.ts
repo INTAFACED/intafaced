@@ -134,12 +134,12 @@ export async function givesBack(app: App, { userId, wallet, nonce, to, amount, d
 export async function cameBack(
   app: App,
   room: Room,
-  { userId, wallet, key, transactions, straight }: CameBack,
+  { userId, wallet, key, transactions, straight, parts = [] }: CameBack,
 ): Promise<{ sure: boolean }> {
   const [row] = await app.sql<PromiseRow[]>`
     SELECT * FROM promises WHERE room = ${room} AND key = ${key} AND user_id = ${userId} AND wallet = ${wallet}`;
   if (row === undefined) throw new Refusal('money.not_found', 'There is no such promise of yours.');
-  const { came, final } = await shownBack(app, row, [...new Set(transactions)], straight === true);
+  const { came, final } = await shownBack(app, row, [...new Set(transactions)], straight === true ? parts : null);
   const all = came.map(({ units, block, tx, log }) => ({
     ...{ room, key, tx, log, units: units.toString(), at: block.time.toString(), sure: block.number <= final },
   }));
@@ -157,7 +157,8 @@ export async function cameBack(
   });
   return { sure: came.length > 0 && all.every((one) => one.sure) };
 }
-async function shownBack(app: App, row: PromiseRow, transactions: readonly string[], straight: boolean) {
+/** `parts`: null where a contract of ours says itself how much it was. */
+async function shownBack(app: App, row: PromiseRow, transactions: readonly string[], parts: CameBack['parts'] | null) {
   try {
     const known = await proven(app.sql);
     if (known === null) throw new Error('nobody has seen the network yet');
@@ -165,9 +166,15 @@ async function shownBack(app: App, row: PromiseRow, transactions: readonly strin
       if (!(await app.network.under(known.final, block)))
         throw new Error('a node shows a block that isn’t on the branch of the last final one');
       const all = transactions.map(lowerHex);
-      return straight
-        ? app.network.paidBack({ to: row.wallet, units: BigInt(row.units) }, all, block)
-        : app.network.sentBack({ from: row.pay_to, to: row.wallet, number: row.nonce }, all, block);
+      if (parts === null) return app.network.sentBack({ from: row.pay_to, to: row.wallet, number: row.nonce }, all, block);
+      const whole = BigInt(row.units);
+      const each = all.map((tx) => {
+        const part = parts?.find((one) => lowerHex(one.transaction) === tx);
+        return app.network.paidBack({ to: row.wallet, units: part === undefined ? whole : toUnits(part.amount) }, [tx], block);
+      });
+      const came = (await Promise.all(each)).flat();
+      if (came.reduce((sum, { units }) => sum + units, 0n) > whole) throw new Error('more came back than was paid');
+      return came;
     });
     return { came, final: known.final.number };
   } catch (err) {

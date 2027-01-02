@@ -11,13 +11,18 @@ import {
   venueDepositsSchema,
   venueOwnMovesSchema,
 } from '@intafaced/contracts/protocol-venue-account';
+import { isRecord } from '@intafaced/contracts/guards';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import { keptHere } from '../../shared/kept-here';
 import { notePractice } from '../../shared/practice';
+import { NAME as AHEAD } from '../../shared/ahead';
+import { readFast } from '../../shared/read-fast';
+import { canWaitForPolls } from '../../shared/together';
 import { ofStandingAccount } from '../../shared/account-stands';
 import type { TypedDataDocument, WithdrawalRoute } from '../protocol/plain';
 import {
   asOf,
+  type AsOf,
   venueStatusSchema,
   type VenueStatus,
   type VenueTimeInForce,
@@ -25,6 +30,17 @@ import {
   type VenueAccountMode,
   type VenuePositionMode,
   venueMarketSchema,
+  venueMarketRulesSchema,
+  venueMarketColumnsSchema,
+  marketRows,
+  venueMarketFiguresSchema,
+  venueMarketFiguresReadSchema,
+  venueMarketRulesVersion,
+  joinVenueMarket,
+  withMovedFigures,
+  type VenueMarket,
+  type VenueMarketFigures,
+  type VenueMarketRules,
   venueFundingPaymentSchema,
   venueBestPricesReadSchema,
   venueBookReadSchema,
@@ -447,6 +463,59 @@ function refusedOf(api: ApiClient) {
   return kept;
 }
 
+const rulesRowsSchema = z.array(venueMarketRulesSchema);
+/** Rules that came back as unchanged are the very ones from before, and those were checked then. */
+const checkedRules = new WeakMap<object, readonly VenueMarketRules[]>();
+const venueMarketRulesReadSchema = asOf(
+  z.unknown().transform((said, ctx): readonly VenueMarketRules[] => {
+    const before = typeof said === 'object' && said !== null ? checkedRules.get(said) : undefined;
+    if (before) return before;
+    const columns = readFast(venueMarketColumnsSchema, said);
+    const read = readFast(rulesRowsSchema, columns.success ? marketRows(columns.data) : null);
+    if (!read.success) {
+      ctx.addIssue({ code: 'custom', message: 'not the rules of a market' });
+      return z.NEVER;
+    }
+    if (typeof said === 'object' && said !== null) checkedRules.set(said, read.data);
+    return read.data;
+  }),
+).extend({ version: venueMarketRulesVersion });
+const isAskedAhead = (venueId: string | undefined): boolean => {
+  const ahead: unknown = Reflect.get(globalThis, AHEAD);
+  return venueId === undefined && isRecord(ahead) && isRecord(ahead.of) && ahead.of['/api/v1/venue/markets'] !== undefined;
+};
+const checkedFigures = (said: unknown): VenueMarketFigures | null => {
+  const read = readFast(venueMarketFiguresSchema, said);
+  return read.success ? read.data : null;
+};
+/** The figures this page holds of each venue, so that only what moved after them is asked for. */
+const heldFigures = new WeakMap<ApiClient, Map<string, { readonly version: string; readonly value: readonly VenueMarketFigures[] }>>();
+const joinedBefore = new WeakMap<VenueMarketFigures, { readonly rules: VenueMarketRules; readonly market: VenueMarket }>();
+
+/** Null where the two don't name the same markets in the same order. */
+function joinMarkets(rules: readonly VenueMarketRules[], figures: readonly VenueMarketFigures[]): VenueMarket[] | null {
+  if (rules.length !== figures.length) return null;
+  const markets: VenueMarket[] = [];
+  for (const [i, rule] of rules.entries()) {
+    const moving = figures[i];
+    if (!moving) return null;
+    const before = joinedBefore.get(moving);
+    const market = before?.rules === rule ? before.market : joinVenueMarket(rule, moving);
+    if (!market) return null;
+    if (market !== before?.market) joinedBefore.set(moving, { rules: rule, market });
+    markets.push(market);
+  }
+  return markets;
+}
+
+/**
+ * First reads leave in one question at the end of the turn they were asked in (`shared/together.ts`). The list goes in the one after it, its two
+ * halves together, so that no price and nothing of the account waits until all the rules are read. This sets no timer.
+ */
+async function afterFirstReads(): Promise<void> {
+  for (let turn = 0; turn < 3; turn += 1) await Promise.resolve();
+}
+
 const offerOf = (path: string, query: Record<string, string | undefined>): string =>
   JSON.stringify([path, Object.entries(query).filter(([name, value]) => value !== undefined && !VARIES_WITHIN_AN_OFFER.has(name))]);
 
@@ -542,11 +611,39 @@ export function venueApi(api: ApiClient) {
     if (!openOrders.ok) return openOrders;
     return { ok: true, data: { fills: fills.data.value, positions: positions.data.value, openOrders: openOrders.data.value } };
   };
+  const markets = async (signal?: AbortSignal, venueId?: string): Promise<ApiResult<AsOf<VenueMarket[]>>> => {
+    const whole = () => read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal);
+    const all = heldFigures.get(api) ?? new Map<string, { version: string; value: readonly VenueMarketFigures[] }>();
+    heldFigures.set(api, all);
+    const held = all.get(venueId ?? '');
+    // The head script has asked for the whole list already, and nothing is downloaded twice: this page's first list is that one.
+    if (!held && isAskedAhead(venueId)) return whole();
+    if (!canWaitForPolls(signal)) await afterFirstReads();
+    const [rules, figures] = await Promise.all([
+      read('/market-rules', venueMarketRulesReadSchema, { venueId }, signal),
+      read('/market-figures', venueMarketFiguresReadSchema, { venueId, since: held?.version }, signal),
+    ]);
+    for (const one of [rules, figures]) {
+      if (one.ok) continue;
+      // A service from before the two halves has only the whole list.
+      return one.reason === 'not_mounted' ? whole() : one;
+    }
+    if (!rules.ok || !figures.ok) return whole();
+    const moving = withMovedFigures(held, figures.data, checkedFigures);
+    if (moving) all.set(venueId ?? '', { version: figures.data.version, value: moving });
+    else all.delete(venueId ?? '');
+    // Never two halves that don't belong together: when the rules changed between the two reads, or either doesn't follow on what this page
+    // holds, this question is answered by the whole list.
+    const joined = moving && rules.data.version === figures.data.rules ? joinMarkets(rules.data.value, moving) : null;
+    if (!joined) return whole();
+    const { venueId: of, account, asOf: at } = figures.data;
+    return { ok: true, data: { venueId: of, ...(account === undefined ? {} : { account }), value: joined, asOf: at } };
+  };
   return {
     status,
     recordOf,
     markets: async (signal?: AbortSignal, venueId?: string) => {
-      const answer = await read('/markets', asOf(z.array(venueMarketSchema)), { venueId }, signal);
+      const answer = await markets(signal, venueId);
       if (answer.ok) tellListed(answer.data.value);
       return answer;
     },

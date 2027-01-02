@@ -1,14 +1,16 @@
-//! A cashier who typed too much asks the shop's owner to give it back. Asking moves nothing. The owner gives back as always, under the number of the
-//! ask, so that pressing yes on two devices gives back once. Or they say no.
-use super::{Bank, DAY, Deps, Json, Refusal, dollars, invalid, pg, positive, refund};
-use super::{refuse, staff::At, text, with};
+//! Somebody at the till who typed too much asks to have it given back. Asking moves nothing. Whoever may give it back does so as always, under the number
+//! of the ask, so that pressing yes on two devices gives back once. Or they say no.
+use super::{Bank, DAY, Deps, Json, Refusal, dollars, gives, invalid, pg, positive, refund};
+use super::{refuse, staff, staff::At, text, with};
 use crate::{door::Ctx, spaces::space::in_tx, transfers::notices::RefundAsked};
+use postgres::GenericClient;
+use service_kit::edge::Principal;
 
 /// Nothing of that sale went back since. With a null `no_ms` nobody has answered at all.
 const SINCE: &str = "NOT EXISTS (SELECT 1 FROM bank.till_refunds r WHERE r.user_id=a.user_id AND r.sale=a.sale
       AND NOT r.new_guest AND r.refused_ms IS NULL AND r.made_ms>=a.asked_ms)
     AND NOT EXISTS (SELECT 1 FROM bank.till_cash c WHERE c.user_id=a.user_id AND c.sale=a.sale AND c.kind='back' AND c.at_ms>=a.asked_ms)";
-const ASKS: &str = "SELECT a.id::text,a.sale::text,a.minor,w.name,a.asked_ms,a.no_ms IS NOT NULL,a.user_id,a.agreed_ms IS NOT NULL FROM bank.till_refund_asks a
+const ASKS: &str = "SELECT a.id::text,a.sale::text,a.minor,w.name,a.asked_ms,a.no_ms IS NOT NULL,a.user_id,a.agreed_ms IS NOT NULL,a.staff::text FROM bank.till_refund_asks a
     JOIN bank.till_staff w ON w.id=a.staff";
 
 fn no(message: impl Into<String>) -> Refusal {
@@ -25,26 +27,62 @@ fn view(r: &postgres::Row) -> Json {
         ("agreed", Json::Bool(r.get(7))),
     ])
 }
-/// What waits for the owner. A cashier reads their own, also those the owner said no to or has signed already.
+/// What waits for an answer, and of their own (`mine`) also what was declined or is signed already. A cashier reads only those.
 pub(super) fn at_till(d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
     let since = d.now().0 - refund::DAYS * DAY;
     with(d.store(), |c| {
         c.query(
             &format!(
-                "{ASKS} WHERE a.user_id=$1 AND a.asked_ms>$3 AND (a.staff=$2::text::uuid OR $2::text IS NULL)
-                 AND (a.no_ms IS NULL AND a.agreed_ms IS NULL OR $2::text IS NOT NULL) AND {SINCE} ORDER BY a.asked_ms DESC,a.id LIMIT 100"
+                "{ASKS} WHERE a.user_id=$1 AND a.asked_ms>$3 AND (a.staff=$4::text::uuid OR $4::text IS NULL)
+                 AND (a.no_ms IS NULL AND a.agreed_ms IS NULL OR a.staff=$2::text::uuid) AND {SINCE} ORDER BY a.asked_ms DESC,a.id LIMIT 100"
             ),
-            &[&at.shop, &at.staff, &since],
+            &[&at.shop, &at.staff, &since, &at.only()],
         )
-        .map(|rows| Json::Array(rows.iter().map(view).collect()))
+        .map(|rows| {
+            let one = |r: &postgres::Row| {
+                let mut ask = view(r);
+                if let Json::Object(fields) = &mut ask {
+                    let mine = at.staff.as_deref() == Some(r.get(8));
+                    fields.push(("mine".to_owned(), Json::Bool(mine)));
+                }
+                ask
+            };
+            Json::Array(rows.iter().map(one).collect())
+        })
         .map_err(|e| pg(&e))
     })
 }
-/// For Home, over both shops of this person, also while they work at somebody else's till. `sells` false: nobody works for them, so nobody asks.
-pub(super) fn waiting(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+/// So long a manager has for an answer before the owner hears of it too.
+const MANAGERS_MS: i64 = 600_000;
+/// Whether a manager who is at this till now can give this back themselves. One whose shift is over answers nobody.
+fn answers(
+    c: &mut impl GenericClient,
+    shop: &str,
+    (sale, minor): (&str, i64),
+    now: i64,
+) -> Result<bool, Refusal> {
+    let managers = c
+        .query(
+            "SELECT DISTINCT s.id::text FROM bank.till_staff s JOIN bank.till_shifts x ON x.staff=s.id
+             WHERE s.user_id=$1 AND s.active AND s.role='manager' AND x.ends_ms>$2 ORDER BY 1",
+            &[&shop, &now],
+        )
+        .map_err(|e| pg(&e))?;
+    for one in &managers {
+        let left = gives::up_to(c, shop, one.get(0), &[sale.to_owned()], now)?;
+        if left.get(sale).is_some_and(|most| *most >= minor) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+/// For Home, over both shops of this person, also while they work at somebody else's till: at once what only they can answer, and the rest when no manager
+/// has answered for a while. And over the shop that they manage on this phone: what they can give back. `sells` false: nobody asks them.
+pub(super) fn waiting(d: &Deps<'_>, p: &Principal) -> Result<Json, Refusal> {
+    let (user, now) = (p.user_id.as_str(), d.now().0);
     let usd = dollars::shop_of(user);
     let shops = vec![user.to_owned(), usd.clone()];
-    let since = d.now().0 - refund::DAYS * DAY;
+    let since = now - refund::DAYS * DAY;
     // In dollars the owner answers in their own wallet, which only the network's side knows of. When that can't be read, what was known last stands.
     let of_usd = with(d.store(), |c| {
         c.query(
@@ -60,7 +98,8 @@ pub(super) fn waiting(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
     if !of_usd.is_empty() {
         let _read = dollars::there(d, &usd, &of_usd);
     }
-    let (sells, rows) = with(d.store(), |c| {
+    let here = staff::manages(d, p)?;
+    with(d.store(), |c| {
         let sells = c
             .query_one(
                 "SELECT EXISTS(SELECT 1 FROM bank.till_staff WHERE user_id=ANY($1))",
@@ -68,29 +107,101 @@ pub(super) fn waiting(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
             )
             .map(|r| r.get::<_, bool>(0))
             .map_err(|e| pg(&e))?;
-        let rows = c
-            .query(
-                &format!(
-                    "{ASKS} WHERE a.user_id=ANY($1) AND a.asked_ms>$2 AND a.no_ms IS NULL AND a.agreed_ms IS NULL AND {SINCE} ORDER BY a.asked_ms,a.id LIMIT 20"
-                ),
-                &[&shops, &since],
-            )
-            .map_err(|e| pg(&e))?;
-        Ok((sells, rows))
-    })?;
-    let one = |r: &postgres::Row| {
-        let mut ask = view(r);
-        if dollars::is(&r.get::<_, String>(6))
-            && let Json::Object(fields) = &mut ask
+        let mut asks = Vec::new();
+        for (shop, staff) in shops
+            .iter()
+            .map(|shop| (shop, None))
+            .chain(here.iter().map(|(shop, staff)| (shop, Some(staff))))
         {
-            fields.push(("till".to_owned(), Json::str("usd")));
+            for r in &open(c, shop, since)? {
+                let (sale, minor): (String, i64) = (r.get(1), r.get(2));
+                let theirs = match staff {
+                    Some(staff) => gives::up_to(c, shop, staff, std::slice::from_ref(&sale), now)?
+                        .get(&sale)
+                        .is_some_and(|most| *most >= minor),
+                    None => {
+                        now - r.get::<_, i64>(4) >= MANAGERS_MS
+                            || !answers(c, shop, (&sale, minor), now)?
+                    }
+                };
+                if !theirs {
+                    continue;
+                }
+                let mut ask = view(r);
+                if dollars::is(shop)
+                    && let Json::Object(fields) = &mut ask
+                {
+                    fields.push(("till".to_owned(), Json::str("usd")));
+                }
+                asks.push(ask);
+            }
         }
-        ask
-    };
-    Ok(Json::obj([
-        ("sells", Json::Bool(sells)),
-        ("asks", Json::Array(rows.iter().map(one).collect())),
-    ]))
+        Ok(Json::obj([
+            ("sells", Json::Bool(sells || !here.is_empty())),
+            ("asks", Json::Array(asks)),
+        ]))
+    })
+}
+/// What waits for an answer in this shop, the oldest first.
+fn open(c: &mut impl GenericClient, shop: &str, since: i64) -> Result<Vec<postgres::Row>, Refusal> {
+    c.query(
+        &format!(
+            "{ASKS} WHERE a.user_id=$1 AND a.asked_ms>$2 AND a.no_ms IS NULL AND a.agreed_ms IS NULL AND {SINCE} ORDER BY a.asked_ms,a.id LIMIT 20"
+        ),
+        &[&shop, &since],
+    )
+    .map_err(|e| pg(&e))
+}
+/// Tells the owner's phone of what no manager can answer, or hasn't for a while. Written down after it was told, and told under one number, so it rings once.
+pub(super) fn tell(d: &Deps<'_>) -> Result<(), Refusal> {
+    let now = d.now().0;
+    let asks = with(d.store(), |c| {
+        c.query(
+            &format!(
+                "{ASKS} WHERE a.told_ms IS NULL AND a.asked_ms>$1 AND a.no_ms IS NULL AND a.agreed_ms IS NULL AND {SINCE} ORDER BY a.asked_ms,a.id LIMIT 50"
+            ),
+            &[&(now - refund::DAYS * DAY)],
+        )
+        .map_err(|e| pg(&e))
+    })?;
+    for r in &asks {
+        let (id, sale, minor): (String, String, i64) = (r.get(0), r.get(1), r.get(2));
+        let (asked, shop): (i64, String) = (r.get(4), r.get(6));
+        let waits = now - asked < MANAGERS_MS
+            && with(d.store(), |c| answers(c, &shop, (&sale, minor), now))?;
+        if !waits {
+            owner_told(d, &shop, &(id, sale, r.get(3), minor))?;
+        }
+    }
+    Ok(())
+}
+fn notice(shop: &str, (id, sale, name, minor): &(String, String, String, i64)) -> RefundAsked {
+    RefundAsked {
+        ask_id: id.clone(),
+        user_id: dollars::owner_of(shop).to_owned(),
+        sale_id: sale.clone(),
+        cashier: name.clone(),
+        amount: dollars::says(shop, *minor),
+        dollars: dollars::is(shop),
+    }
+}
+fn owner_told(
+    d: &Deps<'_>,
+    shop: &str,
+    ask: &(String, String, String, i64),
+) -> Result<(), Refusal> {
+    // It stands at the top of their Home either way. Where nobody could be told, the next round tries again.
+    if d.t.notices().refund_asked(&notice(shop, ask)).is_err() {
+        return Ok(());
+    }
+    with(d.store(), |c| {
+        c.execute(
+            "UPDATE bank.till_refund_asks SET told_ms=$3 WHERE user_id=$1 AND id=$2::text::uuid AND told_ms IS NULL",
+            &[&shop, &ask.0, &d.now().0],
+        )
+        .map(|_| ())
+        .map_err(|e| pg(&e))
+    })
 }
 
 impl Bank {
@@ -115,8 +226,8 @@ impl Bank {
             // Two asks for one sale wait for each other here.
             let sold = tx
                 .query_opt(
-                    "SELECT minor,arrived_ms,given IS NOT NULL FROM bank.till_sales WHERE user_id=$1 AND id=$2::text::uuid AND staff=$3::text::uuid FOR UPDATE",
-                    &[&at.shop, &sale, &staff],
+                    "SELECT minor,arrived_ms,given IS NOT NULL FROM bank.till_sales WHERE user_id=$1 AND id=$2::text::uuid AND (staff=$3::text::uuid OR $3::text IS NULL) FOR UPDATE",
+                    &[&at.shop, &sale, &at.only()],
                 )
                 .map_err(|e| pg(&e))?
                 .ok_or_else(invalid)?;
@@ -177,24 +288,23 @@ impl Bank {
             .map(|_| ())
             .map_err(|e| pg(&e))
         })?;
-        // It stands at the top of the owner's Home either way. Under one number, so a second press rings no second time.
-        let _told = d.t.notices().refund_asked(&RefundAsked {
-            ask_id: id,
-            user_id: dollars::owner_of(&at.shop).to_owned(),
-            sale_id: sale,
-            cashier: name.clone(),
-            amount: dollars::says(&at.shop, minor),
-            dollars: dollars::is(&at.shop),
-        });
+        // A manager at the till who can answer reads it on their Home and at the till. No phone rings about somebody else's shop, so where none can, the
+        // owner's rings at once. Under one number, so a second press rings no second time.
+        let ask = (id, sale, name.clone(), minor);
+        if !with(d.store(), |c| answers(c, &at.shop, (&ask.1, minor), now))? {
+            owner_told(d, &at.shop, &ask)?;
+        }
         at_till(d, at)
     }
-    /// The owner's no. It can be said again, and never takes back what went back already.
-    pub(super) fn till_ask_no(d: &Deps<'_>, shop: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    /// The first no stands, and the owner's also over a manager's. It can be said again, and never takes back what went back already.
+    pub(super) fn till_ask_no(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        at.same_hand(ctx)?;
         let (id, now) = (text(&ctx.input, "id"), d.now().0);
         let found = with(d.store(), |c| {
             c.execute(
-                "UPDATE bank.till_refund_asks SET no_ms=COALESCE(no_ms,$3) WHERE user_id=$1 AND id=$2::text::uuid",
-                &[&shop, &id, &now],
+                "UPDATE bank.till_refund_asks SET no_ms=COALESCE(no_ms,$3),no_staff=CASE WHEN no_ms IS NULL OR $4::text IS NULL THEN $4::text::uuid ELSE no_staff END
+                 WHERE user_id=$1 AND id=$2::text::uuid",
+                &[&at.shop, &id, &now, &at.staff],
             )
             .map_err(|e| pg(&e))
         })?;

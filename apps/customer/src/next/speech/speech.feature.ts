@@ -18,6 +18,7 @@ export default {
     'apps/customer/src/next/speech/sentences.ts',
     'apps/customer/src/next/speech/speech.ts',
     'apps/customer/src/next/speech/amount.ts',
+    'apps/customer/src/next/speech/dollars.ts',
     'apps/customer/src/next/speech/lang.ts',
     'apps/customer/src/next/ui/pay/brought.ts',
   ],

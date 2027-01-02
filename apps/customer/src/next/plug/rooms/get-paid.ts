@@ -60,6 +60,8 @@ export type {
 
 /** `byItself`: the wallet that is open here sends it without a press, as soon as the sale is final and for as long as the app is open. */
 export type BackWaiting = BackWaits & { readonly byItself: boolean };
+/** Another wallet of theirs, or of whoever got in, that what they sell is paid into from `counts` on. */
+export type IntoWaiting = NonNullable<PaidInto['next']>;
 export type Done<T> = { readonly done: T } | Refused;
 /** `opened`: when the form was opened. The same form sent again, whatever happened to the answer, is the same link. */
 interface Form {
@@ -168,18 +170,20 @@ export interface GetPaidPart {
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
   /** What dollars were for that came without a link (`Sale.loose`). Saying it again changes nothing. */
   byHand(code: string, one: Loose, as: 'paid' | 'stray'): Promise<Done<{ readonly payment: string }>>;
-  /** One that they signed and their own wallet hasn't sent yet (`Came.toSend`). However often it is pressed, it goes back once. */
+  /** One that they signed and their own wallet has to send (`Came.toSend`), where our service can't. However often it is pressed, it goes back once. */
   sendBack(payment: Came): Promise<Done<Back>>;
   /** Takes back one that waits for its sale to be final (`Came.waiting`). Nothing of it has left, and nothing will. */
   cancelBack(payment: Came, back: string): Promise<Done<Back>>;
   /**
-   * Sends what waits for this sale as soon as it can, for as long as the app stays open, in whatever room. Only out of the wallet that the app made, which
-   * asks nothing. Asked again for the same sale it goes on as it was. Left out: nothing leaves by itself here.
+   * Where our service can't send refunds: sends what waits for this sale as soon as it can, for as long as the app stays open, in whatever room. Only out of
+   * the wallet that the app made, which asks nothing. Asked again for the same sale it goes on as it was. Left out: nothing leaves by itself here.
    */
   follow?(code: string): void;
-  /** The refunds that `follow` has in its hands, by `Came.toSend.back`: nobody has to press for those. */
+  /** The refunds that are being sent from here, by `Came.toSend.back`. Nobody has to press for those, and none is on its way before our network has seen it. */
   readonly leaving?: Live<readonly string[]>;
-  /** Whether what goes back of it leaves by itself from here (`follow`). Otherwise their own wallet is asked once more when it can go. */
+  /** The refund that a wallet they brought was asked to send by itself, and its name. Nothing here takes that question back, so only a no in that wallet stops it. */
+  readonly inWallet?: Live<{ readonly back: string; readonly name: string } | null>;
+  /** Whether what goes back of it leaves by itself: our service sends it, or this app does (`follow`). Otherwise their own wallet is asked once more when it can go. */
   leavesByItself?(payment: Came): boolean;
 
   /** The receipt as a file (base64), once the payment is final. `sold`: a payment that came. `bought`: a purchase of theirs. Both give the same bytes. */

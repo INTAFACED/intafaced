@@ -101,6 +101,7 @@ import { createUnsent } from './orders/unsent';
 import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
 import type { MadeHere, Waiting } from './pay';
+import type { PaidAt } from './pay/paid-at';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
@@ -577,6 +578,10 @@ const risk = createRisk({
     const now = safeMoneyStore.read();
     return now.is === 'known' ? now.value.target : null;
   },
+  safePots: () => {
+    const now = safeMoneyStore.read();
+    return now.is === 'known' ? now.value.pots : undefined;
+  },
   safeMoneyUnread: () => bills.read().is !== 'known' || (oneLineOn() && safeMoneyStore.read().is !== 'known'),
   have: money.have,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
@@ -657,6 +662,8 @@ const pay = payLater(
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),
+        paidAt: kept<readonly PaidAt[]>('pay-paid-at', []),
+        sent: (on, open) => import('./pay/own-sent').then(({ ownSent }) => ownSent(on, open)),
         runs: payRuns,
         saves: savesNow,
       }),
@@ -685,6 +692,7 @@ const fromWallet = fromWalletLater(
         api: () => api.read(),
         userId,
         address: ordersOf,
+        brought: derive(broughtName),
         sign,
         node: nodeFor,
         async reach(address, chainId) {
@@ -1149,16 +1157,21 @@ function whole<T>(now: T): T | null {
   const missing = together.missing.read();
   return 'value' in all && (lacksPlace(all.value) || ('value' in missing && lacksPlace({ gaps: missing.value }))) ? null : now;
 }
+/** While nobody can tell where a transfer lies there is no sum of now, and the last whole one stands with its time. */
+const isUndecided = (get: Get): boolean => {
+  const all = get(money.have);
+  return 'value' in all && all.value.undecided === true;
+};
 const seenAccount = remembered('account', together.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
   fill: (get, now, last) =>
     now.everything === undefined &&
     last.everything !== undefined &&
-    (get(money.have).is === 'loading' || get(together.total).is === 'loading')
+    (get(money.have).is === 'loading' || get(together.total).is === 'loading' || isUndecided(get))
       ? { ...now, everything: last.everything }
       : null,
-  keep: (now) => (now.everything === undefined ? null : whole(now)),
+  keep: (now) => (now.everything === undefined || now.part ? null : whole(now)),
 });
 const withoutTrading = (get: Get): boolean => {
   const all = get(money.have);
@@ -1389,6 +1402,8 @@ const safeMoney: SafeMoneyPart = {
   status: sentences.live((part) => part.safeMoney.status),
   line: sentences.live((part) => part.safeMoney.line),
   setTarget: (amount) => safeMoneyStore.setTarget(amount, Date.now()),
+  addPot: (name, amount) => safeMoneyStore.addPot?.(name, amount, Date.now()) ?? false,
+  removePot: (id) => safeMoneyStore.removePot?.(id, Date.now()) ?? false,
   checkMove(draft) {
     const here = sentences.here();
     if (here) return here.safeMoney.checkMove(draft);
@@ -1475,6 +1490,7 @@ const rooms = later(async () => {
     api: () => api.read(),
     userId,
     address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    made: derive((get) => get(madeNow)?.wallet?.address.toLowerCase() ?? null),
     brought: derive(broughtName),
     shut: derive(shutNow),
     connect: (address) => access.acting().connect(address),
@@ -1487,6 +1503,10 @@ const rooms = later(async () => {
     async reach(address, chainId) {
       if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
       return nodeFor(address, chainId);
+    },
+    async finds(address, chainId, contract) {
+      const code = await nodeFor(address, chainId)?.('eth_getCode', [contract, 'latest']).catch(() => null);
+      return typeof code === 'string' ? code !== '0x' : null;
     },
     alone: (address, work) => alone(navigator.locks, address, work, true),
     read,
@@ -1701,6 +1721,9 @@ const plug: Plug = {
         running: nextDoor,
       }),
     ),
+  ),
+  intoWaits: lazyLive(() =>
+    import('./rooms/get-paid/waits').then((m) => m.intoWaits({ api: () => api.read(), userId, read, running: nextDoor })),
   ),
   shopAsks: lazyLive(() => import('./rooms/shop/asks').then((m) => m.shopAsks({ api: () => api.read(), userId, read }))),
   more: {

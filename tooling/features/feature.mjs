@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // `pnpm feature "trailing stop"` prints one feature: what it is for, what it must never change, where it stands in the code now, and what shares a state with it.
-// `pnpm feature <a file>` prints which features that file belongs to. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
-import { execFileSync } from 'node:child_process';
+// `pnpm feature <a file>` prints which features that file belongs to, and what Bombadil plays and tests of it. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { picks } from '../bombadil/before.mjs';
+import { RULES } from '../bombadil/tested.mjs';
 
 const HERE = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 export const NEXT = 'apps/customer/src/next';
@@ -160,6 +162,21 @@ export async function load(root = HERE) {
       throw e;
     }
   };
+  /** Of each file that holds one of these words, in any case and also inside a longer word, the lines with them. */
+  const linesWith = (words) => {
+    const by = new Map();
+    // A letter outside ASCII keeps its case in git, so it is asked for in both.
+    const either = [...new Set(words.flatMap((w) => [w, w.toUpperCase()]))].flatMap((w) => ['-e', w]);
+    const how = ['--untracked', '-I', '-i', '-F', '-n', '--heading', '--no-color', '--no-column'];
+    const found = spawnSync('git', ['-C', root, 'grep', ...how, ...either, '--', ...code], { encoding: 'utf8', maxBuffer: 1024 ** 3 });
+    if (found.error || found.status > 1) throw found.error ?? new Error(found.stderr);
+    let lines;
+    // The name of a file stands on a line of its own, and every line of it begins with its number.
+    for (const line of found.stdout.split('\n'))
+      if (/^\d+:/.test(line)) lines.push(line.slice(line.indexOf(':') + 1));
+      else if (line) by.set(line, (lines = []));
+    return new Map([...by].map(([path, lines]) => [path, lines.join('\n')]));
+  };
   const asked = new Map();
   const grep = (names, more = []) => {
     const key = JSON.stringify([names, more]);
@@ -172,6 +189,8 @@ export async function load(root = HERE) {
     isFile: (path) => exists(path) && statSync(join(root, path)).isFile(),
     git,
     grep,
+    linesWith,
+    size: (path) => statSync(join(root, path), { throwIfNoEntry: false })?.size ?? 0,
     files,
     read,
     features,
@@ -186,6 +205,7 @@ export async function load(root = HERE) {
         .map((s) => `${d}/${s}`),
     ),
     waiting: JSON.parse(read(WAITING) || '{}'),
+    rules: RULES,
   };
 }
 
@@ -321,6 +341,17 @@ export function check(world) {
         say(WAITING, `the ${one} "${it}" ${held[l].has(it) ? 'has a record now' : 'is gone'}, so take it off`);
   }
 
+  // A promise in new words has to be held against its rule anew, or it would silently stand there as one that nobody tries.
+  for (const [rule, { keeps = [] }] of Object.entries(world.rules))
+    for (const [path, words] of keeps) {
+      const f = features.find((one) => one.path === path);
+      if (!f?.never?.includes(words))
+        say(
+          'tooling/bombadil/tested.mjs',
+          `${rule} keeps "${words}", and ${f ? `${path} promises that no more` : `there is no record ${path}`}. Name the promise the rule judges whole now, or take the pair out`,
+        );
+    }
+
   for (const service of world.services)
     if (!features.some((f) => f.code?.some((ref) => ref.startsWith(`${service}/`))))
       say(
@@ -414,7 +445,7 @@ export function find({ features }, asked, onlyNames = false) {
 
 /** Words of a question or a sentence that say nothing about its subject. Only for a guess: a name may hold them. */
 const ASKING = new Set(
-  'what when where which who whose why while there their its happens before after they them my our we you your i me this that these those be been are was were am has have had can could should would will does did if so no not but from as than then somebody someone something person people'
+  'what when where which who whose why while there their its happens before after they them my our we you your i me this that these those be been are was were am has have had can could should would will does did if so no not never but from as than then somebody someone something person people'
     .split(' ')
     .flatMap(stems),
 );
@@ -422,7 +453,7 @@ const ASKING = new Set(
 const subject = (asked) => [...new Set(meant(asked))].filter((w) => !ASKING.has(w));
 
 const MINE = new Set(['a', 'an', 'the', 'my']);
-const BEING = new Set('be been being is was has have to get gets'.split(' '));
+const BEING = new Set('be been being is was has have to get gets got went'.split(' '));
 /** Whether `word` is this verb as people write it: move, moves, moved, moving. */
 const isVerb = (word, verb) => {
   const root = verb.replace(/e$/, '');
@@ -485,6 +516,8 @@ function actedOn({ features }, asked) {
 
 /** What the sentences of a record may count where its names say less than that. */
 const ALONE = 0.25;
+/** What words of the question that stand together in one name count on top. More would let a common pair beat a rare word. */
+const TOGETHER = 0.25;
 
 /** A whole name can describe a condition on another feature. Weigh it alongside the subject of the question.
  * What the question does to a thing goes before the words around it. */
@@ -496,31 +529,54 @@ export function nearest({ features }, asked) {
     asks = (f) => stems(f.name).some((w) => ASKING.has(w)) && stems(f.name).every((w) => EMPTY.has(w) || sentence.includes(` ${w} `)),
     named = (f) =>
       [f.name, ...(f.called ?? [])].some((name) => subject(name).length > 1 && sentence.includes(` ${stems(name).join(' ')} `)),
-    held = features.map((f) => {
-      const names = new Set([f.name, ...(f.called ?? [])].flatMap(stems)),
-        prose = new Set([f.for, ...(f.never ?? []), f.note ?? ''].flatMap(stems));
+    holds = features.map((f) => ({
+      names: new Set([f.name, ...(f.called ?? [])].flatMap(stems)),
+      prose: new Set([f.for, ...(f.never ?? []), f.note ?? ''].flatMap(stems)),
+    })),
+    inNames = (w) => holds.filter(({ names }) => names.has(w)).length,
+    /** The words of a title that the question asks for. "Money" alone, the commonest word of "Protected money", doesn't say which money.
+     * "Account and security" is two titles. */
+    titled = (f) =>
+      new Set(
+        f.name.split(/ and |, /).flatMap((part) => {
+          const own = subject(part),
+            most = Math.max(...own.map(inNames)),
+            said = own.filter((w) => words.includes(w));
+          return own.length === 1 || said.some((w) => inNames(w) < most) ? said : [];
+        }),
+      ),
+    held = holds.map(({ names, prose }) => {
       return words.filter((w) => names.has(w) || prose.has(w)).map((w) => ({ w, inName: names.has(w) }));
     }),
     times = new Map();
   for (const { w } of held.flat()) times.set(w, (times.get(w) ?? 0) + 1);
   return features
     .map((f, i) => {
-      const title = new Set(stems(f.name));
+      const title = titled(f);
       const whole = named(f);
       const sumOf = (part) => part.reduce((sum, { w }) => sum + (title.has(w) ? 2 : 1) / times.get(w), 0);
-      const byName = sumOf(held[i].filter((x) => x.inName)),
+      /** For each of its names, the words of the question that stand in it. */
+      const saidIn = [f.name, ...(f.called ?? [])].map(stems).map((name) => held[i].filter(({ w }) => name.includes(w)));
+      // "Send money to a friend" holds both words of a question. A friend in one name and money in another say less.
+      const together = Math.max(
+        0,
+        ...saidIn.filter((said) => said.length > 1).map((said) => said.reduce((sum, { w }) => sum + 1 / times.get(w), 0)),
+      );
+      const byName = sumOf(held[i].filter((x) => x.inName)) + TOGETHER * together,
         byProse = sumOf(held[i].filter((x) => !x.inName));
       // What a record is called says what it is about. Its sentences can hold any word by chance, and one that stands in no other record would count the
       // most there. So they only back up a name, and a record that no word of the question names comes after those that one does.
-      const sum = byName + Math.min(byProse, Math.max(byName, ALONE));
+      // A title that is asked for counts twice, and the sentences only where a whole name was said.
+      const backed = Math.min(byProse, Math.max(byName, ALONE));
       return {
         f,
         named: whole,
         acted: acted.has(f),
         first: acted.has(f) || (acted.size > 0 && asks(f)),
         called: byName > 0,
+        about: saidIn.filter((said) => said.length > 0).length / saidIn.length,
         words: held[i].map(({ w }) => w),
-        sum: whole || held[i].some(({ w }) => title.has(w)) ? 2 * sum : sum,
+        sum: (whole || title.size ? 2 : 1) * byName + (whole ? 2 : 1) * backed,
       };
     })
     .filter(({ named, first, sum }) => named || first || sum >= 0.1)
@@ -530,7 +586,9 @@ export function nearest({ features }, asked) {
         Number(y.named || y.words.length > 1) - Number(x.named || x.words.length > 1) ||
         Number(y.called) - Number(x.called) ||
         y.sum - x.sum ||
-        Number(y.named) - Number(x.named),
+        Number(y.named) - Number(x.named) ||
+        // Of two that fit alike, the one more of whose names speak of it.
+        y.about - x.about,
     )
     .slice(0, 5);
 }
@@ -599,14 +657,36 @@ export function ofFile(world, path) {
   };
 }
 
-function fileWords(world, path) {
+/** The promises of a record as they are listed everywhere, and how many of them the robot tries to break (`keeps` in tooling/bombadil/tested.mjs). */
+function triedOf({ rules }, f) {
+  const tried = new Set(
+    Object.values(rules).flatMap(({ keeps = [] }) => keeps.filter(([path]) => path === f.path).map(([, words]) => words)),
+  );
+  return {
+    tried: tried.size,
+    said: f.never.map((words) => `${words}${tried.has(words) ? ' (Bombadil tries to break this each night)' : ''}`),
+  };
+}
+
+/** What a change of this file plays before it goes in, by the same choice as its pull request (`picks` in tooling/bombadil/before.mjs). */
+async function playsFor(world, path, promised) {
+  const rows = await picks([path], world);
+  return (
+    (rows.length ? `BOMBADIL PLAYS a change here in its pull request: ${rows.join(', ')}.` : 'BOMBADIL PLAYS nothing for a change here.') +
+    (promised ? ' It tries only the promises marked so. Try the others yourself.' : '')
+  );
+}
+
+async function fileWords(world, path) {
   const { starts, proof, words, states } = ofFile(world, path),
     out = [path],
     list = (title, items) => items.length && out.push(title, ...items.map((x) => `  ${x}`)),
     full = (f) =>
-      [`${f.name}: ${f.for}`, ...f.never.map((n) => `  never: ${n}`), ...explained(world, f).map((page) => `  manual: ${page}`)].join(
-        '\n  ',
-      );
+      [
+        `${f.name}: ${f.for}`,
+        ...triedOf(world, f).said.map((n) => `  never: ${n}`),
+        ...explained(world, f).map((page) => `  manual: ${page}`),
+      ].join('\n  ');
   list('PART OF', starts.map(full));
   list('ALSO HOLDS WORDS OF', words.map(full));
   list(
@@ -624,7 +704,22 @@ function fileWords(world, path) {
     );
   }
   if (out.length === 1) out.push('No record names it. Ask for the feature it serves: pnpm feature "<name>"');
+  out.splice(1, 0, await playsFor(world, path, starts.length + words.length > 0));
   return out.join('\n');
+}
+
+/** What changes one of these can lose somebody an order, a stop or money. */
+const NEAR_MONEY = ['order', 'protection', 'balance', 'spendable', 'transfer'];
+/** What it must never lose, and where money is near, how much of that the robot tries. */
+function promises(world, f) {
+  const { tried, said } = triedOf(world, f);
+  const lines = said.map((words) => `  ${words}`);
+  if (!f.changes?.some((state) => NEAR_MONEY.includes(state))) return lines;
+  const rest = tried < f.never.length ? ' What it doesn’t try, try yourself.' : '';
+  return [
+    ...lines,
+    `Bombadil tries ${tried} of ${f.never.length}.${rest} It plays your branch with: node tooling/bombadil/bombadil.mjs --branch <branch>`,
+  ];
 }
 
 export function answer(world, f, sha) {
@@ -633,7 +728,7 @@ export function answer(world, f, sha) {
     list = (title, items) => items?.length && out.push(title, ...items.map((x) => `  ${x}`)),
     others = (of, key) => features.filter((o) => o !== f && of.some((s) => o[key]?.includes(s)));
   out.push(`${f.name.toUpperCase()}: ${f.for}`, `  record: ${f.path}`);
-  list('MUST NEVER CHANGE', f.never);
+  out.push('MUST NEVER CHANGE', ...promises(world, f));
   if (f.note) list('KNOW', [f.note]);
   out.push(`ON THE DESKTOP ${short(f.on.desktop)}`, `ON THE PHONE ${short(f.on.phone)}`);
   const named = decisions(world, f);
@@ -700,45 +795,53 @@ const sourceFile = (path) =>
   /\.(tsx?|rs|m?js)$/.test(path) &&
   !/\.feature\.ts$|\/laws-source\.test\.ts$|\/speech\/|\/feature-map\.ts$/.test(path);
 
+const codeWords = (text) =>
+  text
+    .replace(/([a-z])(?=[A-Z])/g, '$1 ')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+/** How many bytes of our code hold one such word. Only for the average length of a file, where a few percent change next to nothing. */
+const BYTES_A_WORD = 8.88;
+
 /** A record describes the feature, but can miss the file where a detail lives. Look in the code itself.
- * BM25: repeated words count less each time, a rare word more, and long files don't win by being long. */
-function relatedSource({ files, read }, asked) {
+ * BM25: repeated words count less each time, a rare word more, and long files don't win by being long.
+ * Git finds the lines that hold the words. Only a file that could still be the best of its layer is read whole, for its length.
+ * A world without `linesWith` and `size` reads every file, with the same answer. */
+function relatedSource({ files, read, linesWith, size = (path) => read(path).length }, asked) {
   const wanted = new Set(subject(asked).filter((w) => w.length >= 3));
   if (wanted.size < 2) return [];
-  const frequency = new Map(),
+  const sources = files.filter(sourceFile),
+    lines = linesWith?.([...wanted]),
+    frequency = new Map(),
     candidates = [];
-  let total = 0,
-    count = 0;
-  for (const path of files) {
-    if (!sourceFile(path)) continue;
-    const text = read(path).replace(/([a-z])(?=[A-Z])/g, '$1 ');
-    const words = text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  for (const path of sources) {
     const hits = new Map();
-    for (const word of words) {
+    for (const word of codeWords((lines ? lines.get(path) : read(path)) ?? '')) {
       const key = stem(word);
       if (wanted.has(key)) hits.set(key, (hits.get(key) ?? 0) + 1);
     }
     for (const key of hits.keys()) frequency.set(key, (frequency.get(key) ?? 0) + 1);
-    total += words.length;
-    count++;
-    if (hits.size >= 2) candidates.push({ path, hits, length: words.length });
+    if (hits.size >= 2) candidates.push({ path, hits });
   }
-  const seen = new Set();
-  return candidates
-    .map(({ path, hits, length }) => {
-      const weight = 1.2 * (0.25 + (0.75 * length * count) / total);
-      let score = 0;
-      for (const [word, n] of hits) score += (Math.log((count + 1) / (frequency.get(word) + 0.5)) * n) / (n + weight);
-      return { path, score, words: [...hits.keys()] };
-    })
-    .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path))
-    .filter(({ path }) => {
-      const layer = TESTS.test(path) ? 'tests' : SCREENS.includes(areaOf(path)) ? 'screens' : path.split('/')[0];
-      if (seen.has(layer)) return false;
-      seen.add(layer);
-      return true;
-    })
-    .slice(0, 5);
+  if (!candidates.length) return [];
+  const average = sources.reduce((sum, path) => sum + size(path), 0) / sources.length / BYTES_A_WORD,
+    rare = (word) => Math.log((sources.length + 1) / (frequency.get(word) + 0.5)),
+    before = (a, b) => b.score - a.score || a.path.localeCompare(b.path),
+    best = new Map();
+  // However often a word stands in a file, it never counts more than its rarity. So the sum of those is the most a file can reach.
+  for (const { path, hits, most } of candidates
+    .map((it) => ({ ...it, most: [...it.hits.keys()].reduce((sum, word) => sum + rare(word), 0) }))
+    .sort((a, b) => b.most - a.most)) {
+    const layer = TESTS.test(path) ? 'tests' : SCREENS.includes(areaOf(path)) ? 'screens' : path.split('/')[0],
+      leader = best.get(layer);
+    if (leader && most < leader.score) continue;
+    const weight = 1.2 * (0.25 + (0.75 * codeWords(read(path)).length) / average);
+    let score = 0;
+    for (const [word, n] of hits) score += (rare(word) * n) / (n + weight);
+    const it = { path, score, words: [...hits.keys()] };
+    if (!leader || before(it, leader) < 0) best.set(layer, it);
+  }
+  return [...best.values()].sort(before).slice(0, 5);
 }
 
 function guess(world, { f, words, acted }, about, first) {
@@ -901,7 +1004,7 @@ async function main(args) {
   const path = asked.replace(/^\.\//, '').replace(/#.*$/, '');
   if (path.includes('/') || /\.[\w]+$/.test(path)) {
     const file = !path.startsWith('/') && !path.split('/').includes('..') && [path, `${NEXT}/${path}`].find(world.isFile);
-    if (file) return void console.log(fileWords(world, file));
+    if (file) return void console.log(await fileWords(world, file));
     if (
       !/\s/.test(path) &&
       (/^(apps|packages|crates|services|tooling|live|base|ui)\//.test(path) || /\.(tsx?|rs|m?js|json|md|css)$/.test(path))

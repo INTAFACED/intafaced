@@ -977,6 +977,8 @@ const TRADE_KEYWORDS = new Set([
   'io',
 ]);
 
+/** Whether the reader knows this word as talk, or as a part of a trade. */
+export const isSaid = (w: string): boolean => SAFE_FUNCTION_WORDS.has(w) || TRADE_KEYWORDS.has(w) || PROTECTED_DANGER_WORDS.has(w);
 /** Build lookup set of listed markets (bases, names, ids, full-name -> base map). */
 function marketLookup(all: readonly Market[]): {
   exact: Set<string>;

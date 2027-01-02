@@ -1,6 +1,6 @@
 /** The page behind a link. Whoever opens it sees who is paid, how much and when, pays from a wallet of their own, and gets into the group. No account. */
 import type { Arrived, Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contract';
-import { FIRST_MINUTES, OPEN_ARRIVE } from '@intafaced/get-paid-contract';
+import { FIRST_MINUTES, OPEN_ARRIVE, TEST_NETWORKS } from '@intafaced/get-paid-contract';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { NO_YES, takeBack, toRoom } from '../get-paid/back';
 import { ChatWindow } from '../get-paid/chat';
@@ -17,10 +17,12 @@ import {
   NEXT,
   nextSays,
   isChecking,
+  isNeverLeft,
+  isRunOut,
   paymentSays,
   PER,
   seatSays,
-  SHUT,
+  shutSays,
   standing,
   sum,
   total,
@@ -293,6 +295,17 @@ function Buy({
         </p>
       </>
     );
+  // Before the page's own words: while this was open the link was theirs, so what was read of it then is old.
+  if (was !== null && isRunOut(was, page.sends))
+    return (
+      <>
+        <h2>{say('Not sent in time')}</h2>
+        <p role="status">{say('The time to send it is over. We’re checking that nothing left your wallet.')}</p>
+      </>
+    );
+  // What became of the payment they approved here before.
+  const before =
+    was !== null && was.state === 'over' && was.address === null && !member ? <p role="status">{standing(was, speech)}</p> : null;
   if (page.shut === null && hasLost(page, location.hash))
     return (
       <>
@@ -301,18 +314,13 @@ function Buy({
       </>
     );
   if (page.shut !== null) {
-    const [title, why] = SHUT[page.shut];
+    const [title, why] = shutSays({ ...page, shut: page.shut }, speech);
     return (
       <>
-        <h2>{say(page.freeAt ? 'Not paid yet' : title)}</h2>
+        <h2>{title}</h2>
+        {page.shut === 'paid' ? null : before}
         <p>
-          {page.freeAt
-            ? say('Nobody paid this. You can pay it here from {time}.', { time: speech.date(when(page.freeAt), page.freeAt) })
-            : page.busyUntil
-              ? say('Someone approved this and hasn’t sent it yet. If nothing comes, you can pay here from {time}.', {
-                  time: speech.date(when(page.busyUntil), page.busyUntil),
-                })
-              : say(why)}
+          {page.shut === 'paid' && before !== null && isNeverLeft(was) ? say('Somebody else paid this. Nothing left your wallet.') : why}
         </p>
         {(page.shut === 'paid' && page.kind === 'sale') || page.busyUntil ? (
           <>
@@ -378,9 +386,12 @@ function Buy({
               Pay from an exchange
             </button>
           ) : null}
-          <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
-            {say('Pay with your INTAFACED account')}
-          </button>
+          {/* With real money an account pays by no link yet, so nobody is sent there for nothing. */}
+          {!(page.network.chainId in TEST_NETWORKS) ? null : (
+            <button type="button" className="press quiet" onClick={() => location.assign(inOurApp(page))}>
+              {say('Pay with your INTAFACED account')}
+            </button>
+          )}
         </div>
         {wallets.length === 0 ? (
           <p className="note">
@@ -421,6 +432,7 @@ function Buy({
   return (
     <>
       <h2>{member ? `Join ${page.group?.title ?? page.title}` : say('Pay {amount}', { amount: money(sum(page.amount)) })}</h2>
+      {before}
       {from}
       {place ? <p className="gp-first">{firstOf(place.purchase)}</p> : null}
       {page.kind === 'sale' || place ? null : (

@@ -28,6 +28,7 @@ import type {
   Offered,
   SPEND_OFFER,
   SPEND_REFUND,
+  SPEND_RETURNS,
   SPEND_SAID,
   SPEND_SIGN,
   SPEND_TOLD,
@@ -154,6 +155,8 @@ export interface RefundRow {
   readonly units: string;
   readonly refund_id: Hex;
   readonly valid_before: bigint;
+  /** The transaction in which a partner sent it back itself. Null: it comes out of our contract. */
+  readonly came_tx: Hex | null;
   readonly signature: Hex | null;
   readonly signed_at: Date | null;
   readonly seen: 'arrived' | null;
@@ -267,7 +270,7 @@ function wayOf(name: string): WayId {
   return name;
 }
 const refundState = (r: RefundRow): Spend['refunds'][number]['state'] =>
-  r.outcome ?? r.seen ?? (r.signature === null ? 'to_sign' : 'sending');
+  r.outcome ?? r.seen ?? (r.signature === null && r.came_tx === null ? 'to_sign' : 'sending');
 const refundSeen = (r: RefundRow): Spend['refunds'][number] => ({
   id: r.id,
   amount: toAmount(BigInt(r.units)),
@@ -454,18 +457,45 @@ export async function told(app: App, input: z.output<(typeof SPEND_TOLD)['input'
       const isThere = isStraight(row) && (row.seen === 'held' || row.seen === 'paid') && (row.outcome === null || row.outcome === 'paid');
       if (!isThere || !AFTER[row.told ?? 'nothing'].includes(input.told))
         throw new Refusal('personal_pay.not_waiting', 'Its dollars aren’t there, or something else was said of them.');
+      if (came !== null) await bringsOnly(tx, came, row);
       // One that was paid is looked at again.
       await tx`UPDATE spends SET told = ${input.told}, back_by = coalesce(${backBy}, back_by), came_tx = ${came}, outcome = NULL WHERE id = ${row.id}`;
     })
     .catch((err: unknown) => {
-      if (fieldOf(err, 'constraint_name') === 'spends_came_back_by')
-        throw new Refusal('personal_pay.id_used', 'That transaction brought another payment back.');
+      if (fieldOf(err, 'constraint_name') === 'spends_came_back_by') throw broughtOther();
       throw err;
     });
   app.wake();
   return seenBy(app, input.id);
 }
 
+/** What the partner still has of one that went straight to it. Parts that the shop gave back came by themselves, so a return of it brings only this. */
+export async function restOf(sql: Db, { id, units }: Pick<SpendRow, 'id' | 'units'>): Promise<bigint> {
+  const all = await refundsOf(sql, id);
+  return all.filter((r) => refundState(r) === 'arrived').reduce((rest, r) => rest - BigInt(r.units), BigInt(units));
+}
+/**
+ * Whether what came to this wallet is the partner giving back of a payment out of it: from the address of that payment, or in the transaction that the
+ * partner named. Only what went straight there comes back like this. Anything else comes out of our contract.
+ */
+export async function returns(app: App, input: z.output<(typeof SPEND_RETURNS)['input']>): Promise<{ theirs: boolean }> {
+  const [wallet, from, came] = [lowerHex(input.wallet), lowerHex(input.from), hexOf(input.transaction)];
+  const [one] = await app.sql<{ theirs: boolean }[]>`
+    SELECT EXISTS (SELECT 1 FROM spends WHERE partner = ${from} AND straight_signature IS NOT NULL AND only_wallet = ${wallet})
+      OR EXISTS (SELECT 1 FROM spends WHERE came_tx = ${came} AND only_wallet = ${wallet})
+      OR EXISTS (SELECT 1 FROM spend_refunds r JOIN spends s ON s.id = r.spend WHERE r.came_tx = ${came} AND s.only_wallet = ${wallet}) AS theirs`;
+  return { theirs: one?.theirs === true };
+}
+const broughtOther = () => new Refusal('personal_pay.id_used', 'That transaction brought another payment back.');
+/** One transaction brings a wallet the dollars of one payment back, or of one refund. `refund`: the one that it is said of now. */
+async function bringsOnly(tx: Db, came: Hex, s: Pick<SpendRow, 'id' | 'from_wallet'>, refund: string | null = null): Promise<void> {
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`personal-pay:came:${came}`}, 0))`;
+  const [other] = await tx`
+    SELECT 1 FROM spends WHERE came_tx = ${came} AND from_wallet = ${s.from_wallet} AND (id <> ${s.id} OR ${refund}::uuid IS NOT NULL)
+    UNION ALL SELECT 1 FROM spend_refunds r JOIN spends s ON s.id = r.spend
+      WHERE r.came_tx = ${came} AND s.from_wallet = ${s.from_wallet} AND r.id IS DISTINCT FROM ${refund}::uuid`;
+  if (other) throw broughtOther();
+}
 /** It can still arrive, and no block has it. */
 const isUnseen = (r: RefundRow): boolean => r.outcome === null && r.seen === null;
 /** One at a time moves the mark up to where the refunds of our contract were read. */
@@ -477,7 +507,7 @@ export const refundsReadLock = (tx: Db) => tx`SELECT pg_advisory_xact_lock(hasht
 async function cameBack(app: App, { id, refund: number }: { id: string; refund: string }): Promise<bigint> {
   const row = await spendById(app.sql, id);
   const all = await refundsOf(app.sql, id);
-  if (!isFixed(row) || all.some((r) => r.id === number || isUnseen(r))) return 0n;
+  if (!isFixed(row) || isStraight(row) || all.some((r) => r.id === number || isUnseen(r))) return 0n;
   const { finalBlock } = seenNow(app);
   // Before the payment was there, nothing of it can have come back.
   const isOld = row.seen_block !== null && row.seen_block <= finalBlock;
@@ -501,11 +531,13 @@ async function cameBack(app: App, { id, refund: number }: { id: string; refund: 
 }
 /**
  * Made once under its id, and once for its reason. Another one of the same payment waits until this one is seen in a block, or its time ran out: each number
- * follows from what came back before it, so the contract never takes the next one without this one.
+ * follows from what came back before it, so the contract never takes the next one without this one. What went straight to a partner only the partner gives
+ * back: it names the transaction, and may name another one until the network shows it.
  */
 export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['input']>) {
   const units = toUnits(input.amount);
   const { reason = null } = input;
+  const came = input.transaction === undefined ? null : hexOf(input.transaction);
   const there = await cameBack(app, input);
   const made = await transact(app.sql, async (tx) => {
     const [row] = await tx<SpendRow[]>`SELECT * FROM spends WHERE id = ${input.id} FOR UPDATE`;
@@ -514,33 +546,52 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
     if (known !== undefined) {
       if (known.spend !== row.id || BigInt(known.units) !== units)
         throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
-      return { row, its: known };
+      if (came === known.came_tx || known.seen !== null || known.outcome !== null) return { row, its: known };
+      if (came === null || known.came_tx === null) throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
+      await bringsOnly(tx, came, row, known.id);
+      const [its = known] = await tx<RefundRow[]>`UPDATE spend_refunds SET came_tx = ${came} WHERE id = ${known.id} RETURNING *`;
+      return { row, its };
     }
     const all = await refundsOf(tx, row.id);
     const cannot = (why: string) => new Refusal('personal_pay.not_refundable', why);
-    // The shop sends these to the card's owner itself. Whatever somebody hands to the contract gets there too, by way of the one for shared cards.
-    if (row.card_owner !== null) throw cannot('This was paid with a shared card. It goes back to the card’s owner from the shop’s wallet.');
-    if (isStraight(row)) throw cannot('Its dollars went straight to the partner, and only the partner gives them back.');
-    if (!isFixed(row) || (row.seen !== 'paid' && row.outcome !== 'paid')) throw cannot('It isn’t paid, so nothing of it can come back.');
+    if (isStraight(row) !== (came !== null))
+      throw cannot(
+        came === null
+          ? 'Its dollars went straight to the partner, and only the partner gives them back.'
+          : 'Its dollars went into our contract, and come back out of it.',
+      );
+    // The partner can have taken the sale back before anybody heard of a part that the shop had given back. That part came all the same.
+    const isLate = came !== null && row.told === 'returned' && row.seen === 'held';
+    if (!isFixed(row) || (row.seen !== 'paid' && row.outcome !== 'paid' && !isLate))
+      throw cannot('It isn’t paid, so nothing of it can come back.');
+    // With a shared card its contract is the payer, and sends on all that comes back, our part too, to the card's owner (`dueBack`). Before 2 January 2027 its
+    // holder was, and the contract would give it to them.
+    if (row.card_owner !== null && spendId(place(app), spendTermsOf(row)) !== row.spend_id)
+      throw cannot('This was paid with a shared card. It goes back to the card’s owner from the shop’s wallet.');
     if (reason !== null && all.some((r) => r.reason === reason && r.outcome !== 'missed')) throw cannot('It came back for this already.');
-    if (all.some(isUnseen)) throw cannot('Another refund of it is on its way.');
+    // Those that a partner sends don't wait for each other.
+    if (came === null && all.some(isUnseen)) throw cannot('Another refund of it is on its way.');
     // One that arrived in a block that isn't final counts already. Should the network take that block back, its number comes back with it, and so does ours.
     // Whoever gives no reason can mean the same dollars by another id, so there both have to be settled.
-    if (all.some((r) => r.outcome === null && (reason === null || r.reason === null)))
+    if (came === null && all.some((r) => r.outcome === null && (reason === null || r.reason === null)))
       throw cannot('The refund before this one isn’t settled yet.');
     const before = all.filter((r) => r.outcome !== 'missed').reduce((sum, r) => sum + BigInt(r.units), 0n);
-    if (before !== there) throw cannot('Something else of it came back a moment ago, and that isn’t settled yet.');
+    if (came === null && before !== there) throw cannot('Something else of it came back a moment ago, and that isn’t settled yet.');
     if (units <= 0n || before + units > BigInt(row.units)) throw wrongAmount('Nothing, or more than is left of it.');
+    if (came !== null) await bringsOnly(tx, came, row, input.refund);
     const number = refundId({ id: row.spend_id, before, back: units });
     const [its] = await tx<RefundRow[]>`
-      INSERT INTO spend_refunds (id, spend, reason, before, units, refund_id, valid_before)
-      VALUES (${input.refund}, ${row.id}, ${reason}, ${before.toString()}, ${units.toString()}, ${number}, ${seenNow(app).time + REFUND_SECONDS}) RETURNING *`;
+      INSERT INTO spend_refunds (id, spend, reason, before, units, refund_id, valid_before, came_tx)
+      VALUES (${input.refund}, ${row.id}, ${reason}, ${before.toString()}, ${units.toString()}, ${number}, ${seenNow(app).time + REFUND_SECONDS}, ${came}) RETURNING *`;
     if (its === undefined) throw new Error('a refund that was made is gone');
     return { row, its };
   });
   const { row, its } = made;
+  if (came !== null) app.wake();
   const toSign: ToSign | null =
-    isFixed(row) && its.signature === null && its.outcome === null ? { id: its.id, typedData: refundWords(app, row, its) } : null;
+    isFixed(row) && its.signature === null && its.outcome === null && its.came_tx === null
+      ? { id: its.id, typedData: refundWords(app, row, its) }
+      : null;
   return { offered: await seenBy(app, row.id), refund: refundSeen(its), toSign };
 }
 const refundWords = (app: App, s: Fixed, r: RefundRow) =>
@@ -554,7 +605,7 @@ export async function refundSigned(app: App, { refund: id, signature }: { refund
   const row = await one();
   if (row.signature === null) {
     const spend = await spendById(app.sql, row.spend);
-    if (!isFixed(spend) || row.outcome !== null) throw tooLate();
+    if (!isFixed(spend) || row.outcome !== null || row.came_tx !== null) throw tooLate();
     const given = hexOf(signature);
     if (!(await signedBy(spend.partner, refundWords(app, spend, row), given))) throw wrongSignature();
     await app.sql`UPDATE spend_refunds SET signature = ${given}, signed_at = now() WHERE id = ${id} AND signature IS NULL AND outcome IS NULL`;
@@ -788,6 +839,12 @@ async function provenBy(app: App, row: Fixed, proof: Hex) {
   if (confirmation !== '0x' && !(await second())) throw wrongSignature();
   return { pays, signature: its.signature, approval: its.approval, isConfirmed: confirmation !== '0x' };
 }
+/** Called off because its card ended: whoever holds the card hears that, and not that they were too slow. */
+async function notEnded(app: App, { card, held_at }: SpendRow): Promise<void> {
+  if (held_at === null || card === null) return;
+  const [ended] = await app.sql`SELECT 1 FROM held_cards WHERE id = ${card} AND end_asked_at IS NOT NULL`;
+  if (ended) throw cardOver();
+}
 async function writeDown(
   app: App,
   {
@@ -798,6 +855,7 @@ async function writeDown(
     approved,
   }: { row: SpendRow; given: Hex; proof: Hex; from?: { who: Who; savings: Press['savings'] }; approved: boolean },
 ): Promise<bigint | null> {
+  if (!approved) await notEnded(app, row);
   if (!isFixed(row) || row.outcome !== null || row.held_at !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
   if (!(await signedBy(row.from_wallet, words(app, row).typedData, given))) throw wrongSignature();
   if (approved) {
@@ -851,6 +909,7 @@ const MOST_ASKS = 5;
 /** Signed by whoever holds the card, and kept. Without its owner's signature the contract takes nothing of it, and after its time it never does. */
 async function askOwner(app: App, row: SpendRow, { given, proof }: { given: Hex; proof: Hex }): Promise<void> {
   if (row.ask_at !== null) return;
+  await notEnded(app, row);
   if (!isFixed(row) || row.card_owner === null || row.card === null || row.outcome !== null || row.held_at !== null) throw tooLate();
   if (row.put_in_before <= seenNow(app).time) throw tooLate();
   if (!(await signedBy(row.from_wallet, words(app, row).typedData, given))) throw wrongSignature();

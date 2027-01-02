@@ -100,6 +100,21 @@ export const stateOf = (
 };
 /** Of a bill: who paid. A payment that is still on its way hasn't. */
 export const hasPaid = (x: Pick<PayItem, 'state'>): boolean => x.state === 'arrived';
+/** Of one that repeats: each time that reached them, a payment of its own on its own day. */
+export const timesOf = (x: PayItem): readonly PayItem[] =>
+  x.kind !== 'repeat'
+    ? []
+    : (x.each ?? []).flatMap(({ id, at, came, final, proof, state }) =>
+        state !== 'arrived'
+          ? []
+          : [
+              {
+                ...({ id, kind: 'payment', state, way: x.way, who: x.who, amount: x.amount, note: x.note, at: came ?? at } as const),
+                ...(x.once ? { once: x.once } : {}),
+                ...{ final: final ?? false, waits: null, ends: null, may: [], proof: proof ?? null },
+              },
+            ],
+      );
 export const isOpen = (x: Pick<PayItem, 'state'>): boolean => ['asked', 'on its way', 'unsure', 'planned'].includes(x.state);
 /** The state of one part of a bill, or of an ask, from the side of whoever asked. */
 export const answerOf = (x: PayItem): readonly [string, Tone] => stateOf(x);
@@ -170,9 +185,12 @@ export const goesOn = (x: PayItem): boolean =>
     ? (x.parts ?? []).some(isOpen)
     : isOpen(x) || ['stopping', 'waits', 'collecting', 'going back', 'runs'].includes(x.state);
 /** A label for a face that has no picture. */
-export const moneyOf = (x: PayItem): string =>
-  x.kind === 'bill' && x.got !== undefined
-    ? `${short(x.got)} of ${short(owedOf(x))}`
-    : `${x.way === 'in' && !x.may.includes('yes') && x.state === 'arrived' && x.kind !== 'ask' ? '+' : ''}${sum(x.amount)}`;
+export const moneyOf = (x: PayItem): string => {
+  if (x.kind === 'bill' && x.got !== undefined) return `${short(x.got)} of ${short(owedOf(x))}`;
+  // Each time that arrived stands beside it with its amount, so here it is how many.
+  const { all, gone } = wentOf(x);
+  if (x.kind === 'repeat' && gone && !goesOn(x)) return `${gone} of ${all}`;
+  return `${x.way === 'in' && !x.may.includes('yes') && x.state === 'arrived' && x.kind !== 'ask' ? '+' : ''}${sum(x.amount)}`;
+};
 /** What the others owe of a bill in all. */
 export const owedOf = (x: PayItem): Dec => sub(x.amount, x.mine ?? '0');

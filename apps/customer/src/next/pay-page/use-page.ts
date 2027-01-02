@@ -74,6 +74,12 @@ const isMoving = (p: Purchase): boolean =>
   p.address?.sent.some((x) => !['arrived', 'paid'].includes(x.state) && !x.final) === true ||
   p.payments.some((x) => ['sending', 'stopping'].includes(x.state)) ||
   p.every === 'minute';
+/** Until it looks again. The moment that the page names is looked at when it comes, and not some seconds later. */
+const nextLook = ({ page, bought }: Pick<Now, 'page' | 'bought'>): number => {
+  if (bought && isMoving(bought)) return QUICK_MS;
+  const named = [page?.busyUntil, page?.opensAt, page?.freeAt].flatMap((at) => (at ? [Date.parse(at) - Date.now()] : []));
+  return Math.min(CALM_MS, ...named.filter((ms) => ms > 0).map((ms) => Math.max(QUICK_MS, ms)));
+};
 
 export function usePayPage(code: string | null) {
   const [now, set] = useState<Now>({
@@ -166,7 +172,7 @@ export function usePayPage(code: string | null) {
           latest.current.page === null || latest.current.bought === null || latest.current.bought.state === 'over' ? readPage() : null,
           readBought(),
         ]);
-      if (!over) timer = setTimeout(() => void round(), latest.current.bought && isMoving(latest.current.bought) ? QUICK_MS : CALM_MS);
+      if (!over) timer = setTimeout(() => void round(), nextLook(latest.current));
     };
     void round();
     const seen = (): void => {
@@ -438,10 +444,10 @@ export function usePayPage(code: string | null) {
       making.current = null;
       proven.current = payer && { wallet: payer.address, key: by };
       put({ place: null });
-      // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
       // The same wallet has opened it in another browser since, and it is that one's now.
       if (signed.code === 'get_paid.not_found')
         return say('You opened this on another device too. Press again to pay here. Nothing was sent.');
+      // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
       return signed.code === 'get_paid.have_it' && payer !== null ? openTheirs(page, payer) : why(signed.code, signed.words);
     }
     if (!early && before.id !== id) rememberBought(page.code, own);

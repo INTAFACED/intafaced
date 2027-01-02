@@ -23,7 +23,11 @@ function byHand(): void {
       ...was,
       set(this: unknown, text: unknown) {
         // The stylesheet of a kept picture holds its letters too: looked for among the sentences, it held the whole page up for minutes (#22775).
-        const ours = speaking && typeof text === 'string' && !(this instanceof Element && OWN.has(this.localName));
+        // React writes a lone text here too, so a name that stays as it was typed is left alone here as well.
+        const ours =
+          speaking &&
+          typeof text === 'string' &&
+          !(this instanceof Element && (OWN.has(this.localName) || this.closest('[translate="no"]')));
         set.call(this, ours ? speaking!.late(text) : text);
       },
     });

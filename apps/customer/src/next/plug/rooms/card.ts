@@ -96,11 +96,15 @@ export interface MoreCards {
   /** For one purchase. The same `slot` again is the same card, also after an answer that never came. */
   once(card: {slot: string; name: string; limit: string}): Promise<HeldCards>;
   end(id: string): Promise<HeldCards>;
+  /** Where the wallet still lets shared cards take its dollars though none is open (`stays`). One signature takes that away. */
+  endLeave(): Promise<HeldCards>;
   find(name: string): Promise<Sharer>;
   /** `limit` is for any 24 hours. What is above it waits for a yes of theirs. The same `slot` again is the same card. */
   share(card: {slot: string; name: string; limit: string; to: Sharer}): Promise<HeldCards>;
   /** The first answer counts. No answer is a no. */
   answer(ask: CardAsk, yes: boolean): Promise<HeldCards>;
+  /** They signed a yes to it, and no answer came. It counts in their day already, so the limit doesn't stand in its way. */
+  signed(ask: CardAsk): boolean;
 }
 export interface CardPart {
   walletCard?: WalletCard;

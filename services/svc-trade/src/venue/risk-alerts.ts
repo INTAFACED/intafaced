@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { EventBus } from '@intafaced/events';
@@ -133,8 +134,7 @@ function crossings(s: RiskAlertSetting, f: RiskFigures): { kind: RiskAlertKind; 
   return out;
 }
 
-const log = (msg: string, fields: Record<string, unknown>) =>
-  process.stderr.write(`${JSON.stringify({ level: 'warn', msg, ...fields })}\n`);
+const log = (msg: string, fields: Record<string, unknown>) => process.stderr.write(logLine({ level: 'warn', msg, ...fields }));
 
 export class VenueRiskAlerts {
   private readonly driving = new Set<string>();

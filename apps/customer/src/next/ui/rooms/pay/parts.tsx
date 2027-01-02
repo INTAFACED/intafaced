@@ -1,5 +1,6 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { alsoCalled } from '../../../base/command/heard.ts';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { useSpendNow } from '../../../base/spend-now.ts';
@@ -170,7 +171,7 @@ const mark = (of: string): JSX.Element => (
 export const shortAddress = (to: string): string => `${to.slice(0, 6)}…${to.slice(-4)}`;
 
 /** A sale opens in the till's own room where that is open here, else on its public page. */
-function useSale(): (code: string) => void {
+export function useSale(): (code: string) => void {
   const rooms = useKnown(usePlug().more?.rooms),
     { leave } = useContext(HouseIs);
   return (code) =>
@@ -396,14 +397,16 @@ export const TRY: readonly (readonly [string, string])[] = [
 export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Element => (
   <div className="py-try">
     {TRY.map(([line, says]) => {
+      // What is pressed is what stood there, in the words of the app's language.
+      const shown = alsoCalled(line) ?? line;
       const it = (
         <>
-          <b>{line}</b>
+          <b>{shown}</b>
           <small>{says}</small>
         </>
       );
       return press ? (
-        <button key={line} type="button" onClick={() => press(line)}>
+        <button key={line} type="button" onClick={() => press(shown)}>
           {it}
         </button>
       ) : (
@@ -419,8 +422,10 @@ export function Ways({
     abroad: { codes },
   },
   invoice,
+  joins,
 }: {
   begins: Begins;
+  /** The shop they stand in takes nothing of ours. */ joins: () => void;
   engine: Pick<PayPart, 'bank' | 'abroad'>;
   invoice: (id: string) => void;
 }): JSX.Element {
@@ -495,6 +500,11 @@ export function Ways({
       {hasTill && leave ? (
         <Go press={() => leave({ room: 'more', part: 'till' })} face={mark('wallet')} title="Take a payment">
           In person. The customer pays by phone.
+        </Go>
+      ) : null}
+      {hasTill ? (
+        <Go press={joins} face={mark('link')} title="A shop that isn’t here yet">
+          It opens an account while you wait, and you pay it.
         </Go>
       ) : null}
     </div>

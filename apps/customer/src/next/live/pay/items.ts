@@ -36,6 +36,8 @@ const ACTS: Record<Exclude<Payment['can'][number], 'sign'>, readonly PayAct[]> =
 };
 const actsOf = (can: Payment['can']): PayAct[] => can.flatMap((one) => (one === 'sign' ? [] : ACTS[one]));
 
+/** The day it belongs to: when it arrived, as Money has it from the same network, or else when that time of a repeat was due. Null: neither is told. */
+const cameAt = (p: Payment): number | null => (p.arrivedAt ? time(p.arrivedAt) : p.startsAt ? time(p.startsAt) : null);
 export function ofPayment(p: Payment): PayItem | null {
   const asked = p.kind === 'ask' || p.kind === 'share';
   // An ask that somebody is about to pay is still an ask: until it is signed nothing has happened.
@@ -44,17 +46,18 @@ export function ofPayment(p: Payment): PayItem | null {
   if (p.toAddress !== undefined) return null;
   // Whoever is asked is the one who pays, so the request goes the other way than the money.
   const fromMe = p.from.me,
-    way = asked ? (fromMe ? 'in' : 'out') : fromMe ? 'out' : 'in';
+    way = asked ? (fromMe ? 'in' : 'out') : fromMe ? 'out' : 'in',
+    at = cameAt(p) ?? time(p.createdAt);
   return {
     id: p.id,
     kind: asked ? 'ask' : 'payment',
     way,
-    who: fromMe && p.changed ? paidBy(p) : payee(fromMe ? p.to : p.from, time(p.createdAt)),
+    who: fromMe && p.changed ? paidBy(p) : payee(fromMe ? p.to : p.from, at),
     ...onceOf(fromMe ? p.to : p.from),
     amount: p.amount,
     note: p.note || p.bill?.title || null,
     ...(p.supplier ? { supplier: true as const } : {}),
-    at: time(((p.heldBack || p.paidLate) && p.startsAt) || p.createdAt),
+    at,
     state: p.state !== 'to_sign' ? PAYMENT[p.state] : asked ? 'asked' : 'not paid',
     final: p.final,
     waits: p.waitsFor,
@@ -119,6 +122,8 @@ export function ofRepeat(r: Repeat): PayItem | null {
             at: time(startsAt),
             state: payment.state === 'to_sign' ? ('not paid' as const) : PAYMENT[payment.state],
             final: payment.final,
+            ...(payment.arrivedAt ? { came: time(payment.arrivedAt) } : {}),
+            ...(payment.transaction?.url ? { proof: payment.transaction.url } : {}),
             ...(payment.waitsFor === 'frozen' ? { waits: payment.waitsFor } : {}),
             ...(payment.heldBack ? { heldBack: true as const } : {}),
           },
@@ -233,6 +238,8 @@ export function undoableOf(o: Overview): string[] {
 }
 /** For so long the service takes the signature of a link after it was made. */
 const LINK_SIGNS_MS = 3_600_000;
+/** Until when a repeat can be signed. All of its times are signed at once, so after the end of the first one none of them can be. */
+export const signsUntil = (r: Repeat): number => Math.min(...r.payments.map((p) => time(p.payment.payBefore)));
 /** Payments that were made and that the service has no signature for. If somebody confirmed one elsewhere, it can still come in until `ends`. */
 export function unsignedOf(o: Overview, now: number): PayItem[] {
   const single = o.sent.flatMap((p) =>
@@ -240,12 +247,7 @@ export function unsignedOf(o: Overview, now: number): PayItem[] {
         ? [{ ...p, kind: 'payment' as const, ends: time(p.payBefore) }]
         : [],
     ),
-    each = o.repeats.flatMap((r) =>
-      r.state === 'to_sign' && r.from.me
-        ? // All of its times are signed at once, so after the end of the first one none of them can be.
-          [{ ...r, kind: 'repeat' as const, ends: Math.min(...r.payments.map((p) => time(p.payment.payBefore))) }]
-        : [],
-    ),
+    each = o.repeats.flatMap((r) => (r.state === 'to_sign' && r.from.me ? [{ ...r, kind: 'repeat' as const, ends: signsUntil(r) }] : [])),
     links = o.links.flatMap((l) =>
       l.state === 'to_sign' && l.from.me
         ? [{ ...l, kind: 'link' as const, to: null, ends: Math.min(time(l.createdAt) + LINK_SIGNS_MS, time(l.openUntil)) }]
@@ -289,7 +291,7 @@ function wentBy(x: PayItem): { at: number; way: PayItem['way'] } | null {
     case 'link':
       return x.state === 'collected' ? { at: x.collectedAt ?? x.at, way: x.way } : null;
     case 'repeat': {
-      const times = (x.each ?? []).flatMap((e) => (went(e) ? [e.at] : []));
+      const times = (x.each ?? []).flatMap((e) => (went(e) ? [e.came ?? e.at] : []));
       return times.length ? { at: Math.max(...times), way: x.way } : null;
     }
     case 'bill':

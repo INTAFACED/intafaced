@@ -572,6 +572,7 @@ say('wallet', 'next-made-wallet:ann', {
   provider: { id: 'turnkey', test: false, displayName: 'TEST', capabilities: { export: true, recovery: true } },
   backedUpAt: null,
 });
+say('wallet', 'next-money-wallets:ann', { connections: [], made: null });
 say('exchange', ['next-venue-status:ann', 'ask:status'], UP);
 say('exchange', 'next-money-venue:ann', UP);
 say('me', 'next-me:ann', { kind: 'ok', userId: 'ann', handle: 'TESTANN', email: 'test@example.test', emailVerified: true });
@@ -3717,6 +3718,7 @@ Trading @ glass send → $13,290.67
 Trading @ glass shift → $13,290.67
 Trading account @ desk whole → $13,290.67
 Equity @ phone sure → $12,345.67 | $12,343.24 | $12,338.66 | $12,341.38 | $12,345.26 | $12,344.82
+Reverse SOL → $6,960.26
 Trading to your wallet costs # and takes ~ → $1.00
 Trading, can leave now → $6,543.21
 Trading: # → $13,290.67
@@ -3730,7 +3732,6 @@ Try exit · net → +5% | 3,283.8 | +$23.75 | +2.5% | 3,205.6 | +$11.60
 Tue # → +$80.05
 Tuesday ~ @ asked what → −$3.89
 Tuesday ~ was your best day, # → +$80.05
-Turn SOL around → $6,960.26
 Turn your SOL short of # into a long of the same size. Close all of yo → 23 23 152.82 $52.06 23 152.06 7×
 UNI @ glass home → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
 UNI @ glass markets → 6.125 | −2.93% | 1.0 | +6.3% | +3.8% | −29% | 2.8% | 100 | 2025
@@ -3764,7 +3765,7 @@ Until now #, # away. → 167.86 10.9%
 Median daily move → 2.8%
 Valid for → 25 | 18 | 20 | 19
 Vol → 12.00
-Waiting for history → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loading chart → 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waits # → 47,000
 Waits for its price → 3,127.4 | +2.00%
 Wed # → −$2.90
@@ -5502,7 +5503,7 @@ Uniswap @ glass home → −2.93% | 1.0×
 Until now # → 144.20 | 1% | 2% | 3% | 5% | 8% | 133.70 | 12%
 Up to # @ phone pro → 40× | 50,250 | +2.53%
 Valid for → 24
-Waiting for history → 50,250
+Loading chart → 50,250
 Wednesday ~ @ asked what → −$2.82 | −$275.89
 Wednesday ~ @ glass home → +$85.30
 Wednesday ~ @ phone activity → +$85.30 | +$45.80
@@ -6303,7 +6304,7 @@ USDC withdrawn @ glass lines → −$42.50
 USDC · Amount → −$42.50
 Uniswap @ glass home → −2.93% | 1.0×
 Valid for → 25
-Waiting for history → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loading chart → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waiting for the network’s fee → $250.75
 Wednesday ~ @ asked what → −$0.22
 Wednesday ~, #, no closed trades → $0.00
@@ -6761,7 +6762,7 @@ Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
 Try exit · net → +5% | 52,763 | +$0.56 | +2.5% | 51,506 | +$0.27
 Uniswap @ glass home → −2.93% | 1.0×
-Waiting for history → 50,250 | 3,127.4 | 151.30 | $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loading chart → 50,250 | 3,127.4 | 151.30 | $10.64 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 What happened, newest first @ column room → $0.00
 What you do shows up here. → $0
 With this order @ desk whole → −$0.25 | −5%
@@ -7011,11 +7012,11 @@ Trading @ glass money → $1.20
 Tuesday ~, #, checking… → $0.00
 Up to # @ phone pro → 40× | 50,250 | +2.53%
 Valid for → 17 | 16 | 12
-Waiting for history → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
+Loading chart → 50,250 | 3,127.4 | 151.30 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Wednesday ~, #, checking… → $0.00
 What # could do @ glass trade → $900
-What could be read → $13,793.91 | $13,793 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91
-What could be read: # → $13,793.91
+What could be read → $13,793.91 | $13,793 | $14,168.73 | $14,168 | 73 | $945.00 | 6.25 | $100.39 | 0.0321 | −$28.75 | −2.95% | +$1.97 | +2.00% | 91
+What could be read: # → $13,793.91 | $14,168.73
 What it changed in all you have → −$1.89 | −$49.87 | −$2.82 | −$0.22 | −$0.23
 Spot PnL after fees → +$5.71
 With this order @ desk whole → −$293.58

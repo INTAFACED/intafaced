@@ -320,6 +320,8 @@ export interface MoveStep {
   words: string; // "Left your trading account"
   state: 'done' | 'now' | 'next' | 'failed';
   at: Time | null;
+  /** "5 Jan": the day a step waits for. Only a `next` one has it, as `now.words` writes it. */
+  due?: string;
 }
 /**
  * One move of money, from the first second to the last. It survives a reload and shows in every tab. It leaves the list of
@@ -335,7 +337,7 @@ export interface Move {
   amount: Dec;
   fee: Dec | null;
   arrives: Dec | null;
-  /** Bank transfers can arrive in a different currency from the one that left Spending. */
+  /** Whoever is paid by bank or at a shop's till can get another currency than the dollars that left. */
   bankDelivery?: { currency: string; minor: string };
   /** What it cost beside `amount`: in another coin than its own, or what the wallet's network took, as its receipt says. */
   also?: { asset: string; amount: Dec };
@@ -347,6 +349,8 @@ export interface Move {
   paid?: 'bill' | 'card' | 'name';
   /** Out of the wallet, and we pay its network. */
   weSend?: true;
+  /** Out of the own wallet for good, to a partner who pays somebody with it, and that one doesn't have it: `state` says how far that is, and not the wallet's transaction. */
+  partner?: true;
   /** Into the wallet: the coin that INTAFACED put there for its network's fees. */
   forFees?: true;
   from: End;
@@ -366,7 +370,7 @@ export interface Move {
   landed?: true;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
-  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop ended without one, and the shop gave nothing back. */
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop or of a bill ended without one, and they gave nothing back. */
   returned?: true | 'undone';
   /** So much of `amount` is held or set aside where it comes from, and still counts there. */
   waits?: string;
@@ -730,6 +734,8 @@ export interface Money {
   /** What this person calls somebody, for themselves alone. An empty name takes it away. The review still says the whole address. */
   name?(address: string, name: string): Promise<{ ok: true } | Refused>;
 
+  /** Why nothing can go to that address, as soon as it is read and before anybody says how much. Null: nothing speaks against it. */
+  refusesTo?: Live<(to: string) => string | null>;
   preview(draft: MoneyDraft): MoneyPreview;
   /** Reads everything again, checks every rule and the address, and fixes the result for the person to see. */
   review(draft: MoneyDraft): Promise<MoneyReviewed | Refused>;

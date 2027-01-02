@@ -59,14 +59,15 @@ pub fn rail(c: &mut Client) -> Result<Json, Refusal> {
     ]))
 }
 /// `ends`: `settle` while somebody here has to say that it is over, `open` where they have said so and can take it back, `none` where it ends by itself
-/// or has ended. The others stay out of reach: `silence`, ended by hand, would let people pay through a partner that doesn't answer.
+/// or has ended. `answer` where they have to say what became of a refund (`answer`). The others stay out of reach: `silence`, ended by hand, would let people pay through a partner that doesn't answer.
 /// `w` is the payment it is about, if it is about one: its `ref` names the order or its plan.
 const ALARMS: &str = "SELECT a.id::text,a.kind,a.says,a.at_ms,a.ended_ms,a.settled_by,a.settled_why,a.again_by,a.again_why,CASE
+    WHEN a.kind='refund_open' AND a.ended_ms IS NULL AND NOT w.straight THEN 'answer'
     WHEN a.kind NOT IN ('paid_twice','partner_unpaid') THEN 'none' WHEN a.ended_ms IS NULL THEN 'settle'
     WHEN a.settled_by IS NOT NULL AND NOT EXISTS(SELECT 1 FROM bank.shop_alarms n WHERE n.kind=a.kind AND n.ref=a.ref AND n.id>a.id) THEN 'open'
     ELSE 'none' END,w.id,w.plan,w.name,w.minor,w.debit,w.at
     FROM bank.shop_alarms a LEFT JOIN LATERAL (
-      SELECT o.id::text AS id,o.plan::text AS plan,t.name,p.minor,p.debit,
+      SELECT o.id::text AS id,o.plan::text AS plan,s.straight,t.name,p.minor,p.debit,
         to_char(to_timestamp(o.due_ms/1000) AT TIME ZONE 'UTC','FMDD Mon YYYY, HH24:MI')||' UTC' AS at
       FROM (SELECT substring(a.ref FROM '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')::uuid AS n) x
       JOIN bank.bank_orders o ON o.id=x.n OR o.plan=x.n JOIN bank.bank_plans p ON p.id=o.plan
@@ -78,6 +79,9 @@ pub fn to_do(kind: &str) -> Option<&'static str> {
             "Ask the shop to refund the rupiah at its till. If it is sorted out another way, press Settled here."
         }
         "partner_unpaid" => "Sort it out with the partner, then press Settled here.",
+        "refund_open" => {
+            "Look in the partner’s own statement, then say here whether the shop gave it back. The customer gets these dollars once at most."
+        }
         "dollars_late" => {
             "Look whether the partner answers and whether svc-personal-pay can send. It goes on by itself, so send nobody these dollars another way."
         }
@@ -175,6 +179,8 @@ pub struct Said<'a> {
     pub why: &'a str,
     /// False: it isn't sorted out after all.
     pub settled: bool,
+    /// Of a refund without an answer: whether the partner's own statement has it.
+    pub gave: Option<bool>,
     pub now: i64,
 }
 /// It moves no money and changes no day beside the partner's statement: only whether phones ring. Not sorted out after all is an alarm of its own, so
@@ -187,6 +193,11 @@ pub fn settle(c: &mut Client, id: &str, said: &Said<'_>) -> Result<postgres::Row
     };
     let found = of(c, "a.id=$1")?
         .ok_or_else(|| refuse("bank.shop_alarm_not_found", "No alarm has that number."))?;
+    if found.get::<_, &str>(1) == "refund_open" {
+        return answer(c, number, said)
+            .map(|()| of(c, "a.id=$1"))?
+            .map(|now_is| now_is.unwrap_or(found));
+    }
     if !matches!(found.get::<_, &str>(1), "paid_twice" | "partner_unpaid") {
         return Err(refuse(
             "bank.shop_alarm_ends_itself",
@@ -207,6 +218,60 @@ pub fn settle(c: &mut Client, id: &str, said: &Said<'_>) -> Result<postgres::Row
         "a.id=(SELECT max(n.id) FROM bank.shop_alarms n JOIN bank.shop_alarms o ON o.kind=n.kind AND o.ref=n.ref WHERE o.id=$1)",
     )?;
     Ok(now_is.unwrap_or(found))
+}
+/// What became of a refund that the partner says nothing about, said once. It is written down where the partner's own answer would stand, and whichever comes
+/// first counts: then nobody asks any more, and what follows is the same as after that answer. So the customer gets these dollars once at most, and none
+/// where all of their payment came back already. Nothing of this hides a mistake: the partner's statement is still compared with it, and a no
+/// that it contradicts later is taken back by itself (`found_late` in `days.rs`).
+fn answer(c: &mut Client, number: i64, said: &Said<'_>) -> Result<(), Refusal> {
+    let unclear = |why: &str| Err(refuse("bank.shop_refund_unclear", why));
+    let mut tx = c.transaction().map_err(|e| pg(&e))?;
+    let row = tx
+        .query_one(
+            "SELECT ended_ms IS NOT NULL,split_part(ref,'/',2) FROM bank.shop_alarms WHERE id=$1 FOR UPDATE",
+            &[&number],
+        )
+        .map_err(|e| pg(&e))?;
+    // Said twice, the first one counts.
+    if row.get(0) {
+        return Ok(());
+    }
+    let refund: String = row.get(1);
+    let (Some(gave), true) = (said.gave, said.settled) else {
+        return unclear("Say whether the partner gave it back. Nothing was changed.");
+    };
+    let stands: Option<i64> = tx
+        .query_opt(
+            "SELECT at_ms FROM bank.shop_lines WHERE kind='refund' AND ref=$1 ORDER BY at_ms LIMIT 1",
+            &[&refund],
+        )
+        .map_err(|e| pg(&e))?
+        .map(|r| r.get(0));
+    if stands.is_some() && !gave {
+        return unclear(
+            "The partner’s statement has this refund, so it was given back. Nothing was changed.",
+        );
+    }
+    let written = tx
+        .execute(
+            "UPDATE bank.shop_refunds f SET gave_ms=CASE WHEN $2 THEN $3::int8 END,refused_ms=CASE WHEN $2 THEN NULL ELSE $3::int8 END,retry_ms=0
+             WHERE f.ref=$1::text::uuid AND f.gave_ms IS NULL AND f.refused_ms IS NULL AND NOT EXISTS(
+               SELECT 1 FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan WHERE o.id=f.paid AND s.straight)",
+            &[&refund, &gave, &stands.unwrap_or(said.now)],
+        )
+        .map_err(|e| pg(&e))?;
+    if written != 1 {
+        return Err(refuse(
+            "bank.shop_alarm_ends_itself",
+            "The partner has answered meanwhile, or only it can say. This alarm ends by itself. Nothing was changed.",
+        ));
+    }
+    tx.execute(
+        "UPDATE bank.shop_alarms SET ended_ms=GREATEST($2,at_ms),settled_by=$3,settled_why=$4 WHERE id=$1",
+        &[&number, &said.now, &said.who, &format!("{} {}", if gave { "Given back." } else { "Not given back." }, said.why)],
+    )
+    .map_err(|e| pg(&e))?;
+    tx.commit().map_err(|e| pg(&e))
 }
 /// The partner's days, the newest first: what moved, and how much of it nobody can explain yet.
 pub fn days(c: &mut Client) -> Result<Json, Refusal> {

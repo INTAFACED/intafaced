@@ -67,6 +67,7 @@ import {
   short,
   undone,
   type Known,
+  type Nobodys,
   type Purse,
   type ToSomebody,
 } from './person';
@@ -176,7 +177,9 @@ export interface SendingDeps {
     readonly load: () => Promise<HandsIn | null>;
   };
   /** Has the wallet sign something for a network. Money over Circle needs that before it can go. */
-  readonly sign?: (request: SignRequest, chainId: number, owner: string) => Promise<SignResult>;
+  readonly sign?: (request: SignRequest, chainId: number, owner: string, left?: AbortSignal) => Promise<SignResult>;
+  /** Hands the work of one press what ends it once they go back. Left out: nothing does. */
+  readonly press?: <T>(work: (left: AbortSignal | undefined) => Promise<T>) => Promise<T>;
   readonly next: Next;
   readonly became: Became;
   readonly landed: Landed;
@@ -189,6 +192,8 @@ export interface SendingDeps {
   readonly known: () => Promise<Known>;
   /** Whether a contract stands at an address. Null: nobody here can say. */
   readonly contract: (chainId: number, address: string) => Promise<boolean | null>;
+  /** The addresses nobody has a key for. Null: that list couldn't be loaded, and our service still refuses what it hands in. */
+  readonly nobodys?: () => Promise<Nobodys | null>;
   /** Whether this person is verified as far as sending out of trading asks. Null: that couldn't be read. */
   readonly verified: () => Promise<boolean | null>;
   /** Whether they froze their account, asked anew. Null: nobody can say, and the wallet we made asks once more before it signs. */
@@ -219,6 +224,8 @@ export interface SendingDeps {
     readonly others: () => readonly { readonly asset: string; readonly amount: Dec }[];
     readonly verified: () => boolean | null;
     readonly frozen: () => boolean | null;
+    /** The same list, once it is here. */
+    readonly nobodys?: () => Nobodys | null;
     /** Whether our service would hand in this coin of that wallet. Left out: it hands in nothing. */
     readonly byUs?: (owner: string, coin: Coin) => boolean;
     /** What the network takes now for its own coin out of that wallet. Undefined: still being read. Null: it doesn't say. */
@@ -259,6 +266,7 @@ const unread = (words: string): Refusal => ({ refused: 'next.unread', words, pas
 const refusal = ({ refused: code, words }: Refusal): MoneyOutcome => ({ result: 'refused', code, words });
 /** This road has a book of its own. An order never takes it. */
 const NOT_AN_ORDER = noOrders('Orders can’t be sent from here. Nothing was sent.');
+const LEFT = no('next.left', 'You went back before your wallet answered. Nothing was sent.');
 const NO_WALLET = no('next.no_wallet', 'Open your wallet first to sign. Nothing was sent.');
 const NO_MEMORY = no('next.no_memory', 'This browser can’t save a record of transfers, so one could go out twice. Nothing was sent.');
 const BUSY = no('next.busy', 'Already being sent in another tab. Check there first.');
@@ -432,6 +440,10 @@ export function createSending(deps: SendingDeps) {
   const { api, acting, status, account, glance, moved, book, node, now = Date.now, page = PAGE, pause = later } = deps;
   const locks = deps.locks ?? navigator.locks;
   const made = new WeakMap<MoneyReviewed, Made>();
+  /** Of what was pressed, in its review or on its own page, and may still be gone back from. One that is halfway goes on by itself, and only its own cancel ends it. */
+  const lefts = new Map<string, AbortSignal>();
+  const press: NonNullable<SendingDeps['press']> = deps.press ?? ((work) => work(undefined));
+  const leftOf = (one: Entry): AbortSignal | undefined => (one.passed === null ? lefts.get(one.id) : undefined);
   const lastSeen = new Map<string, MoneyPreview>();
   /** What this page handed to the exchange or the wallet. From then on nobody may say that nothing left, also when it can't be written down. */
   const handed = new Set<string>();
@@ -507,7 +519,7 @@ export function createSending(deps: SendingDeps) {
 
   /** What is wrong with the address stands beside what is wrong with the amount: neither hides the other. */
   function previewTo(draft: ToSomebody): MoneyPreview {
-    const to = readTo(draft.to, acting().owner);
+    const to = readTo(draft.to, acting().owner, glance.nobodys?.());
     const view = draft.from === 'trading' ? outTo(draft) : payTo(draft, 'address' in to ? to.address : acting().owner);
     return 'words' in to ? { ...view, problems: [{ field: 'to', words: to.words, weight: 'stops' }, ...view.problems] } : view;
   }
@@ -636,7 +648,7 @@ export function createSending(deps: SendingDeps) {
     if (draft.from !== 'trading' && (await deps.frozen()) === true) return frozenIn(draft);
     const rows = walletRows(owner);
     if (isRefusal(rows)) return rows;
-    const to = draft.do === 'send' ? readTo(draft.to, owner) : null;
+    const to = draft.do === 'send' ? readTo(draft.to, owner, await deps.nobodys?.()) : null;
     if (to && 'words' in to) return no('next.stopped', to.words);
     const till = draft.from === 'spending' || draft.to === 'spending' ? await deps.till(rows) : null;
     if (till && isRefusal(till)) return till;
@@ -1086,7 +1098,7 @@ export function createSending(deps: SendingDeps) {
     if (mine.sending) return mine.sending;
     const left = undone(reviewed.must, given, mine.entry.to);
     if (left) return Promise.resolve(refusal(left));
-    const run = leave(reviewed, mine).catch((error: unknown): MoneyOutcome => {
+    const run = press((gone) => leave(reviewed, mine, gone)).catch((error: unknown): MoneyOutcome => {
       if (handed.has(reviewed.id)) return { result: 'unanswered', move: reviewed.id, words: UNANSWERED };
       if (memoryFails(error)) return refusal(NO_MEMORY);
       throw error;
@@ -1100,7 +1112,7 @@ export function createSending(deps: SendingDeps) {
     return run;
   }
 
-  async function leave(reviewed: MoneyReviewed, { entry, before, terms }: Made): Promise<MoneyOutcome> {
+  async function leave(reviewed: MoneyReviewed, { entry, before, terms }: Made, gone: AbortSignal | undefined): Promise<MoneyOutcome> {
     const { owner } = entry;
     const answer = await alone(
       owner,
@@ -1113,7 +1125,8 @@ export function createSending(deps: SendingDeps) {
           return refusal(no('next.review_old', 'These figures are over a minute old. Nothing was sent. Review it again.'));
         if (kept.list().some((one) => stage(one) !== 'nothing' && stage(one) !== before.get(one.id)))
           return refusal(no('next.turn_passed', 'You moved money after this review. Nothing was sent. Review it again.'));
-        const refused = await gateOf(entry, terms);
+        const refused = await gateOf(entry, terms, gone);
+        if (gone?.aborted) return refusal(LEFT);
         if (refused) return refusal(refused);
         // one that still waited for the person never left, and this one takes its place
         for (const one of kept.list())
@@ -1121,7 +1134,7 @@ export function createSending(deps: SendingDeps) {
         kept.put(entry);
         // read back: what can't be found again may not leave
         if (!kept.of(entry.id)) return refusal(NO_MEMORY);
-        const why = await carried(kept, entry.id, { passkey: true });
+        const why = await carried(kept, entry.id, { passkey: true }, gone);
         const current = kept.of(entry.id)!;
         return current.is === 'over' && why ? refusal(why) : outcomeOf(current);
       },
@@ -1131,23 +1144,24 @@ export function createSending(deps: SendingDeps) {
     return answer?.done ?? refusal(BUSY);
   }
   /** What our service asks before this move. Spending asks by itself before it pays anything out. */
-  const gateOf = async (one: Entry, terms: Terms | null): Promise<Refusal | null> => {
-    if (one.kind === 'send' || one.kind === 'fill') return agreed(one.owner, terms);
-    if (one.kind === 'payout') return one.onward ? admitted(one.owner, 'deposit') : null;
-    return admitted(one.owner, one.kind);
+  const gateOf = async (one: Entry, terms: Terms | null, gone?: AbortSignal): Promise<Refusal | null> => {
+    if (one.kind === 'send' || one.kind === 'fill') return agreed(one.owner, terms, gone);
+    if (one.kind === 'payout') return one.onward ? admitted(one.owner, 'deposit', gone) : null;
+    return admitted(one.owner, one.kind, gone);
   };
   /**
    * Before a person sends to somebody they agree once to a text, by signing it with this wallet. `terms`: what they just agreed to in the
    * review. Our service keeps it, and says who may send at all.
    */
-  async function agreed(owner: string, terms: Terms | null): Promise<Refusal | null> {
+  async function agreed(owner: string, terms: Terms | null, gone: AbortSignal | undefined): Promise<Refusal | null> {
     const protocol = createProtocolApi(api());
     const gate = await signingGate(protocol, owner);
     if (gate.kind === 'ok') return null;
     if (gate.kind === 'refused') return GATES[gate.key];
     if (terms?.version !== gate.status.version || terms.message !== gate.status.message)
       return no('next.terms', 'There are terms to accept first. Nothing was sent. Review it again.');
-    const signed = await acting().sign({ kind: 'message', message: terms.message });
+    const signed = await acting().sign({ kind: 'message', message: terms.message }, gone);
+    if (gone?.aborted) return LEFT;
     if (signed.status !== 'signed')
       return no(
         'next.not_agreed',
@@ -1157,10 +1171,10 @@ export function createSending(deps: SendingDeps) {
     return kept.ok ? null : said(kept);
   }
   /** Asked before the person proves who they are. A wallet that isn't connected any more connects once, and is asked about again. */
-  async function admitted(owner: string, kind: 'withdraw' | 'deposit'): Promise<Refusal | null> {
+  async function admitted(owner: string, kind: 'withdraw' | 'deposit', gone: AbortSignal | undefined): Promise<Refusal | null> {
     let answer = await deps.allowed(owner, kind);
     if (!answer.ok && /^protocol\.venue_connection_(none|expired)$/.test(answer.code ?? '')) {
-      const joined = await acting().connect(owner);
+      const joined = await acting().connect(owner, gone);
       if (!joined.ok)
         return no('next.not_connected', `${sentence(joined.detail || 'Your wallet didn’t confirm that it is yours')} Nothing was sent.`);
       answer = await deps.allowed(owner, kind);
@@ -1172,11 +1186,13 @@ export function createSending(deps: SendingDeps) {
 
   type Proof = { passkey: true } | { totpCode: string };
   /** While a press is at work, no row says that it waits for the person. */
-  async function carried(kept: Book, id: string, proof: Proof): Promise<Refusal | null> {
+  async function carried(kept: Book, id: string, proof: Proof, gone: AbortSignal | undefined): Promise<Refusal | null> {
     deps.works?.(id);
+    if (gone) lefts.set(id, gone);
     try {
       return await carry(kept, id, proof);
     } finally {
+      lefts.delete(id);
       deps.works?.(null);
     }
   }
@@ -1299,6 +1315,11 @@ export function createSending(deps: SendingDeps) {
       return {
         ...me,
         owner: me.owner === one.owner ? me.owner : null,
+        connect: (at) => me.connect(at, leftOf(one)),
+        sign: async (request) => {
+          const said = await me.sign(request, leftOf(one));
+          return leftOf(one)?.aborted ? { status: 'rejected' } : said;
+        },
         venue: {
           ...me.venue,
           // its number at the exchange is known before anybody signs, so it can be found again whatever happens next
@@ -1371,8 +1392,8 @@ export function createSending(deps: SendingDeps) {
       return null;
     }
     if (result.kind === 'rejected') {
-      const turned = no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
       const one = kept.of(id);
+      const turned = one && leftOf(one)?.aborted ? LEFT : no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
       end(kept, id, turned.words);
       // our service forgets it too, so it can't be signed later from anywhere
       if (one && one.nonce !== null) await api().call(VENUE_ACTION_SETTLE, { actionKey: one.key });
@@ -1450,7 +1471,8 @@ export function createSending(deps: SendingDeps) {
     if (!circle) return waits(kept, one.id, no('next.pay_away', 'This page couldn’t load what sends it. Nothing was sent. Try again.'));
     const its = { route, units, one, now: now() };
     try {
-      const signed = await circle.permitted(its, (request, chainId) => sign(request, chainId, one.owner));
+      const signed = await circle.permitted(its, (request, chainId) => sign(request, chainId, one.owner, leftOf(one)));
+      if (leftOf(one)?.aborted) return ends(kept, one.id, LEFT);
       if ('status' in signed)
         return signed.status === 'rejected'
           ? ends(kept, one.id, no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.'))
@@ -1493,7 +1515,8 @@ export function createSending(deps: SendingDeps) {
       if ((dec(one.amount) ?? ZERO) > till.may) return ends(kept, one.id, NOT_ALL);
       const text = await api().call(BANK_OWN_MOVES_MESSAGE, outOf(one));
       if (!text.ok) return waits(kept, one.id, said(text));
-      const signed = await acting().sign({ kind: 'message', message: text.data.message });
+      const signed = await acting().sign({ kind: 'message', message: text.data.message }, leftOf(one));
+      if (leftOf(one)?.aborted) return ends(kept, one.id, LEFT);
       if (signed.status !== 'signed') {
         if (signed.status === 'failed')
           return waits(kept, one.id, no('next.wallet_failed', `${sentence(signed.message)} Nothing was sent.`));
@@ -1614,7 +1637,7 @@ export function createSending(deps: SendingDeps) {
   /** Signed by the wallet and sent by our service. */
   async function handIn(kept: Book, one: Entry): Promise<Refusal | null> {
     const by = await deps.byUs?.load();
-    if (by) return by(road).pays(kept, one);
+    if (by) return by(road).pays(kept, one, leftOf(one));
     return waits(kept, one.id, no('next.pay_away', 'This page couldn’t load what sends it. Nothing was sent. Try again.'));
   }
   /** The last look and the payment itself, under the number that the network expects next. */
@@ -1639,6 +1662,7 @@ export function createSending(deps: SendingDeps) {
         one.id,
         no('next.changed', `The network’s fee went up to about ${roughly(fee.amount)} ${gas!.coin}. ${LOOK_AGAIN}`),
       );
+    if (leftOf(one)?.aborted) return ends(kept, one.id, LEFT);
     // a wallet signs and sends in one go: from here on it may be out
     kept.change(one.id, { is: 'going', count, sentAt: now(), why: null, call });
     handed.add(one.id);
@@ -1671,7 +1695,8 @@ export function createSending(deps: SendingDeps) {
 
   // ---------------------------------------------------------------- what a move still needs from the person
 
-  async function reply(id: string, answer: Reply): Promise<{ ok: true } | Refused> {
+  const reply = (id: string, answer: Reply): Promise<{ ok: true } | Refused> => press((gone) => replied(id, answer, gone));
+  async function replied(id: string, answer: Reply, left: AbortSignal | undefined): Promise<{ ok: true } | Refused> {
     const { owner } = acting();
     if (!owner) return NO_WALLET;
     try {
@@ -1693,8 +1718,11 @@ export function createSending(deps: SendingDeps) {
           }
           const code = typeof answer === 'object' && 'code' in answer ? answer.code.replace(/\s/g, '') : null;
           if (one.is === 'confirm' && one.code && code === null) return no('next.code_first', 'Type the code from your authenticator app.');
-          const refused = await gateOf(one, null);
-          return refused ?? carried(kept, id, code === null ? { passkey: true } : { totpCode: code });
+          const gone = one.passed === null ? left : undefined,
+            refused = await gateOf(one, null, gone);
+          // Nothing of it was signed by this press, so it stands where it stood.
+          if (gone?.aborted) return LEFT;
+          return refused ?? carried(kept, id, code === null ? { passkey: true } : { totpCode: code }, gone);
         },
         true,
       );

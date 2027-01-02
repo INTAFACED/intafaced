@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 /** The same hundred requests on Home and on the phone: what each of the two would show first. */
 import { expect, it, vi } from 'vitest';
+import { bringManual } from '../base/manual.ts';
 import { closedPart, selectionAt } from '../base/closed-summary.ts';
 import { selectionOf } from '../base/period.ts';
 import { notYet } from '../base/command/not-yet.ts';
 import { onDesk } from '../base/command/desk-things.ts';
 import { Command, type Row } from '../base/command/index.ts';
 import type { Known, Live, Plug, Preview, Trade } from '../plug.ts';
+import type { Held } from '../plug/more.ts';
 import type { Noted, Notes, TradeNote } from '../plug/notes.ts';
 import { deps, partial, plug } from './desk/hundred-person.testkit.ts';
 import { HUNDRED } from './desk/hundred.testkit.ts';
@@ -447,6 +449,36 @@ it.each([false, true])('leads to sharing a card, above any market (phone: %s)', 
   }
   c.close();
 });
+// Catches: "pay me" opening a shop's till for somebody who has no shop, only because "payment" begins with it (#23593).
+it.each([
+  ['Home', false],
+  ['the phone', true],
+] as const)('leads “pay me” to their own money, and to a till only where they have a shop, on %s', (_, phone) => {
+  const ids = (typed: string, held: readonly Held[]): string[] => {
+    const who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(ROOMS), holds: live(held) }) },
+      { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
+    c.open();
+    c.type(typed);
+    const all = c.read().rows.map((r) => r.id);
+    c.close();
+    return all;
+  };
+  const till: Held = {
+      id: 'own-till',
+      title: 'Your shop’s till',
+      called: ['my till'],
+      tells: 'Take a payment at your shop.',
+      part: 'till',
+    },
+    nobody = ['place:money', 'place:my-pay-ask', 'place:my-get-paid'];
+  for (const typed of ['pay me', 'Pay me', 'please pay me']) {
+    expect(ids(typed, []), typed).toEqual(nobody);
+    expect(ids(typed, [till]), typed).toEqual(['place:my-own-till', ...nobody]);
+  }
+  // The till keeps its own words for everybody.
+  expect(ids('take a payment', [])[0]).toBe('place:my-till');
+  expect(ids('payment', [])).toContain('place:my-till');
+});
 // Catches: "Your AI" twice in the list, and the second one opened the account (seen on the beta, 31 Dec 2026).
 it.each([
   ['Home', false],
@@ -573,4 +605,14 @@ it('keeps calendar boundaries and never ranks old, incomplete or public history'
     expect(ask({ ...mine, money: { ...mine.money, trades: old } })).toMatch(/^Answer: Closed trades out of date/);
     expect(ask({ ...mine, mode: 'watching' })).not.toMatch(/Net PnL|148\.08/);
   }
+});
+
+// Catches: the very words of a first order's form answered with "I don't understand that question", above or instead of the page that explains them.
+it.each([false, true])('leads from the words of a first order to its page (phone: %s)', async (phone) => {
+  await bringManual();
+  const page = first(phone, 'first order');
+  expect(page).toContain(': Your first trade · ');
+  for (const words of ['How much to buy', 'how much to short?', 'Which amount do you mean?', '1.000 or 1,000'])
+    expect(first(phone, words), words).toBe(page);
+  expect(first(phone, 'how much to buy of this')).not.toBe(page);
 });

@@ -39,6 +39,17 @@ it('asks again for the same wallet even after an empty answer', async () => {
   expect(await reader.ownersOf(address)).toEqual(owners);
 });
 
+it('says whether the app made it only where svc-protocol says so', async () => {
+  for (const made of [true, false]) {
+    body = { wallet, owners, made };
+    expect(await reader.whose(address)).toEqual({ owners, made });
+  }
+  expect(path).toBe(`/internal/wallet-owners/${wallet}?made=1`);
+  expect(caller).toBe('svc-get-paid');
+  body = { wallet, owners };
+  await expect(reader.whose(address)).rejects.toBeInstanceOf(WalletOwnersUnanswered);
+});
+
 it('does not treat an unclear or different answer as a wallet with no owners', async () => {
   for (const value of [null, { wallet }, { wallet, owners: ['unknown'] }, { wallet: `0x${'bb'.repeat(20)}`, owners: [] }]) {
     body = value;

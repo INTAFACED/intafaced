@@ -3,6 +3,7 @@ import Fastify, { LogController } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { endsPlainly, logged } from '@intafaced/feature-kit';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
 import { RealMoneyLock } from '@intafaced/real-money-lock';
@@ -58,7 +59,7 @@ import { protectedAccountUse } from './keeper/use.js';
 import { registerWalletOwners } from './keeper/wallet-owners.js';
 import { registerWalletStands } from './keeper/wallet-stands.js';
 import { freezeFromSetting, stopFromSetting, whileFrozen } from './keeper/while-frozen.js';
-import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
+import { postgresIsMade, postgresPeopleOf } from './keeper/while-frozen.pg.js';
 import { isUrgent, postgresSendNotes } from './keeper/sends.js';
 import { whichWallet } from './keeper/which-wallet.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
@@ -66,6 +67,7 @@ import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } 
 import { assertContractsOnTestNetwork } from './networks/test-only-contracts.js';
 import { closeWhenAnswered, loggedRequest, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
+endsPlainly();
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -364,7 +366,7 @@ const interceptHotDoors = createProtocolHotDoorsHttpInterceptor({
 });
 
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest, err: logged.err } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
   serverFactory: (handler) =>
@@ -427,6 +429,7 @@ registerWalletOwners(app, {
   readSecret: env.PROTOCOL_WALLET_OWNER_READ_SECRET,
   s2s: doorS2s,
   peopleOf: postgresPeopleOf(db.sql),
+  isMade: postgresIsMade(db.sql),
 });
 registerWalletStands(app, {
   secret: env.INTERNAL_SERVICE_SECRET,

@@ -6,7 +6,7 @@ import { dayOf } from '../day.ts';
 import { readAt } from '../old.ts';
 import type { AccountPicture } from './account-picture.ts';
 import { unavailableKept } from '../kept-of.ts';
-import { accountQuestion } from './account-question.ts';
+import { accountQuestion, ENDS_ONE } from './account-question.ts';
 import { dealAsked } from './deal-asked.ts';
 import { questionsOn } from './suggestion.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
@@ -32,7 +32,7 @@ import type {
   Time,
   Trade,
 } from '../../plug.ts';
-import type { MoneyDraft } from '../../plug/money.ts';
+import type { MoneyDraft, Where } from '../../plug/money.ts';
 import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
@@ -65,9 +65,10 @@ import { asksHow, asksToDo, inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
-import { billRow } from './bill-said.ts';
+import { billRow, potRow } from './bill-said.ts';
 import { dateRows, isDate } from './date-said.ts';
 import { closeBy } from './close-by.ts';
+import { OWN_TILLS, PAYS_ME, placesNamed } from './room-names.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
@@ -111,6 +112,10 @@ export interface Place {
   /** Why it can't be opened right now. It is still found by its name, and says this. */
   off?: string;
 }
+export interface First {
+  words: string | null;
+  press?: { title: string; move: MoneyDraft } | { title: string; bring(): Promise<string | null> };
+}
 export interface Host {
   /** The market in front of the person. It is read once, when the box opens. */
   here(): MarketId | null;
@@ -129,6 +134,15 @@ export interface Host {
   visit?(to: Visit): void;
   /** The product's own review for a move of money. Without it the box shows what `plug.money.review` says as a sheet. */
   money?(draft: MoneyDraft): void;
+  /** What has to happen before that move can go, where its review offers it in one press. Null: there is nothing that helps, or nothing is missing. */
+  before?(draft: MoneyDraft): string | null;
+  /**
+   * The same as a press, for the box's own sheet: a move that gets a review of its own, or `bring`, which answers why it couldn't. Without either only the
+   * words help. Null: nothing comes first.
+   */
+  first?(draft: MoneyDraft): First | null;
+  /** The place a payment to somebody leaves from where the sentence names none, as the forms choose it: the wallet where it can pay. */
+  pays?(asset: string): Where;
   /** The product's own review for selling a coin of the wallet. Without it those words stay an order for the market. */
   sale?(ask: SaleAsk): void;
   /** The product's own form for a change to the account. Without it the box asks in a sheet, and leads to the room for a password. */
@@ -878,7 +892,7 @@ function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
       tokens = said.parts.map((p) => ({ p, k: plain(p.text).replaceAll(' ', '') }));
     if (!tokens.some((t) => calls.has(t.k))) {
       const slip = tokens.find((t) => t.p.means !== null && (t.p.means === m.name || t.p.means === m.base));
-      from = slip ? 'slip' : id === s.here ? 'here' : 'only';
+      from = slip ? 'slip' : id === s.here ? 'here' : list(s.plug.positions).length > 1 ? 'typed' : 'only';
       if (slip) fixed = line.replace(slip.p.text, m.base.toLowerCase());
     }
   }
@@ -1192,7 +1206,7 @@ function findAll(s: Seen, words: string): readonly Group[] {
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
   // A bill to keep in mind is no payment, and no question about what was paid.
-  const bill = billRow(s, words);
+  const bill = billRow(s, words) ?? potRow(s, words);
   if (bill) return [{ title: TITLES.go, rows: [bill] }];
   const text = words.trim(),
     asked = text.replace(SCAN, ''),
@@ -1249,7 +1263,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     return [];
   const question = accountQuestion(s, names, raw);
   // Said aloud there is one answer, and nothing beside it to press.
-  const any = questionOf(raw)?.intent === 'sleep' && !s.spoken?.() ? [anyAccount(s)] : [];
+  const any =
+    questionOf(raw)?.intent === 'sleep' && !s.spoken?.() && (soundsLikeQuestion(raw) || !ENDS_ONE.test(raw)) ? [anyAccount(s)] : [];
   if (question) return [{ title: 'Answer', rows: [question, ...any] }];
   // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
   if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))
@@ -1547,7 +1562,13 @@ function searchAll(s: Seen, words: string): readonly Group[] {
       if (f !== null && !(line?.thing as Line | undefined)?.word)
         hits.push({ part: 'word', row: wordRow(s, w), tier: w.word.startsWith(typed) ? -2 : f, weight: 0 });
     }
+  const payMe = PAYS_ME.test(wholly(words)) ? placesNamed(wholly(words)) : null;
   for (const p of s.places()) {
+    if (payMe) {
+      const at = payMe.indexOf(`place:${p.id}`);
+      if (at >= 0) hit('go', placeRow(s, p), at ? WORDS : EXACT, -at);
+      continue;
+    }
     // Its own words as somebody typed them, before ours take their place: "spread" is asked of the fees, and not of the order book alone.
     const own = p.kind === 'manual' && manualNamed(p.id, words);
     if (
@@ -1711,6 +1732,8 @@ const wholly = (text: string): string => {
 };
 /** The place these words are the whole name of, where it may stand above everything else. */
 const wholePlace = (s: Seen, said: string): Place | undefined => {
+  const till = PAYS_ME.test(said) && s.places().find((p) => OWN_TILLS.includes(p.id));
+  if (till) return till;
   return said
     ? s
         .places()
@@ -2126,6 +2149,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
   }
   if (r.id === 'said') return saidRow(s, text);
   if (r.id === 'bill') return billRow(s, typed);
+  if (r.id === 'pot') return potRow(s, typed);
   if (isDate(r)) return dateRows(s, typed)?.find(({ id }) => id === r.id) ?? null;
   if (r.typed) {
     const names = marketsOf(s.plug),

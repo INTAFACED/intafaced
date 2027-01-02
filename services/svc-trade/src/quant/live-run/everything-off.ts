@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { Principal } from '@intafaced/auth';
 import type { ByItself, Switch } from '../../venue/by-itself.js';
 import type { LiveRuns, RunNow } from './live-runs.js';
@@ -43,7 +44,7 @@ export interface EverythingNow {
 
 const warn = (kind: OtherKind | StillKind | OfRuns | 'orders', error: unknown) =>
   process.stderr.write(
-    `${JSON.stringify({ level: 'warn', msg: 'trade.everything_off.failed', kind, message: error instanceof Error ? error.message : String(error) })}\n`,
+    logLine({ level: 'warn', msg: 'trade.everything_off.failed', kind, message: error instanceof Error ? error.message : String(error) }),
   );
 
 /**

@@ -18,6 +18,7 @@ import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
 import { categoryFromKind } from './preferences/categories.js';
 import { MemoryNotifyStore } from './store.js';
+import { toldOnTelegram } from './telegram/told.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const AT = '2026-12-31T14:00:00.000Z';
@@ -224,9 +225,9 @@ it('tells only the owner that a cashier asks for a refund, once, and opens that 
   for (const _ of [1, 2]) await bus.publish('shopRefundAsked', ask, { idempotencyKey: crypto.randomUUID() });
   const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
   expect(items.map((one) => [renderInboxCopy(one, 'en').body, one.href, one.severity])).toEqual([
-    ['Ketut asks to give Rp 405,000 of a sale back. Only you can do it. Nothing has gone back yet.', `/my/shop/${saleId}`, 'action'],
+    ['Ketut asks to give Rp 405,000 of a sale back. Nothing has gone back yet.', `/my/shop/${saleId}`, 'action'],
   ]);
-  expect(renderQuiet(items[0]!, 'en')?.body).toBe('Ketut asks to give •••• of a sale back. Only you can do it. Nothing has gone back yet.');
+  expect(renderQuiet(items[0]!, 'en')?.body).toBe('Ketut asks to give •••• of a sale back. Nothing has gone back yet.');
   expect(isPushAlwaysKind(items[0]!.kind)).toBe(true);
   await bus.publish('shopRefundAsked', { ...ask, askId: crypto.randomUUID(), dollars: true }, { idempotencyKey: crypto.randomUUID() });
   expect((await store.list({ userId: ALICE, limit: 50, unreadOnly: false })).items.map(({ href }) => href)).toContain(`/my/till/${saleId}`);
@@ -251,5 +252,66 @@ it('tells only the owner of a shop that its name stands over another number, onc
     ),
   );
   expect(items.every(({ kind }) => isPushAlwaysKind(kind))).toBe(true);
+  expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
+});
+
+// Catches: a bill of thousands to somebody new that its owner never hears of, hears of without a way to stop it, or that whoever holds their phone can silence.
+it('tells only the owner of a bill to somebody new, whatever was muted or switched off, and opens where one press stops it', async () => {
+  const sent: OutboundMessage[] = [];
+  const out = OUT_OF_APP_CHANNELS.map((channel): NotificationChannel => ({
+    channel,
+    unavailableReason: null,
+    deliver: async (message) => (sent.push(message), { reference: null }),
+  }));
+  const [targets, deliveries] = [new MemoryTargetStore(), new MemoryDeliveryStore()];
+  for (const [userId, name] of [
+    [ALICE, 'phone'],
+    [ALICE, 'laptop'],
+    [BOB, 'theirs'],
+  ] as const) {
+    const [verifyTokenHash, now] = [crypto.randomUUID(), new Date()];
+    const address = JSON.stringify({ endpoint: `https://fcm.googleapis.com/fcm/send/${name}`, keys: { p256dh: 'p', auth: 'a' } });
+    const verifyExpiresAt = new Date(now.getTime() + 60_000);
+    await targets.upsert({ userId, channel: 'push', address, locale: 'en', verifyTokenHash, verifyExpiresAt, signIn: name });
+    await targets.markVerified(userId, 'push', verifyTokenHash, now);
+  }
+  const channels = new ChannelRegistry([new InAppChannel(), ...out]);
+  const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
+    maxAttempts: 1,
+    outOfAppEnabled: true,
+    liveSignIns: async () => new Set(['phone', 'laptop', 'theirs']),
+    takenBackAt: async () => null,
+    mutePrefsOf: () => ({ muted: new Set(['push', 'email', 'sms'] as const) }),
+    planOutOfApp: async () => 'muted',
+    recipientHealth: { quarantineOf: async () => ({ reason: 'held' }), record: async () => undefined },
+  });
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-bank')];
+  await subscribeNotificationEvents(bus, new NotifyService(store, { fanoutEnabled: true }, { targets, deliveries, channels, dispatcher }));
+  const billId = '55555555-5555-4555-8555-555555555555';
+  const bill = { billId, userId: ALICE, name: 'Made-up landlord', amount: '5000', assetId: 'USDC', setUpAt: AT };
+  for (const _ of [1, 2])
+    await bus.publish('billToNewPayee', { ...bill, leavesAt: '2027-01-03T14:05:00.000Z' }, { idempotencyKey: crypto.randomUUID() });
+  // One more for a device carries the key of the first, and the gateway sends it once.
+  expect(new Set(sent.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(2);
+  expect(sent.every(({ userId, href }) => userId === ALICE && href === `/my/pay/stop/${billId}`)).toBe(true);
+  const [one] = sent;
+  expect(one).toMatchObject({
+    title: 'New bill of 5,000.00 USDC',
+    moment: { text: '2027-01-03 14:05 (UTC)', at: Date.parse('2027-01-03T14:05:00Z') },
+  });
+  expect(one?.body).toContain(one?.moment?.text);
+  // A locked screen shows no name, and no amount to whoever hides them.
+  expect(one?.body).not.toContain('landlord');
+  expect(one?.quiet?.title).toBe('New bill of •••• USDC');
+  const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
+  expect(items).toHaveLength(1);
+  const chat = toldOnTelegram(items[0]!)?.text;
+  expect(chat).toContain('New recipient or larger amount. It leaves on 2027-01-03 14:05 (UTC) at the earliest.');
+  expect(chat).not.toContain('landlord');
+  // The chat gets the page that stops it, and the address of no page where nobody said where the app is.
+  expect(toldOnTelegram(items[0]!, 'https://app.example')?.text.endsWith(`\nhttps://app.example/my/pay/stop/${billId}`)).toBe(true);
+  expect(toldOnTelegram(items[0]!)?.text).not.toContain('/my/pay');
+  // No setting of a category takes it out of the inbox, from which the chat reads too.
+  expect(categoryFromKind('bank.bill.new_payee')).toBe('security');
   expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
 });

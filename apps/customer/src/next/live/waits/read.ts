@@ -331,7 +331,8 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
   }
   if (r.not) return stop('Only one plain “if”. Leave out “not” and “or”.');
   if (lead && !r.market && !r.strange.length && r.price === null) {
-    const id = here && look.mark(here) !== null ? here : mine[0],
+    // The price of an open trade can still be on its way, as on a page just opened.
+    const id = [here, ...mine].find((one) => one && look.mark(one) !== null),
       m = id ? look.market(id) : null,
       other = ['ETH-PERP', 'BTC-PERP', 'SOL-PERP']
         .filter((x) => x !== id)

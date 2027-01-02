@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { clockTime } from '../../../shared/time.ts';
 import { still } from '../../base/known.ts';
+import { day, hour } from '../../base/locale.ts';
 import type { Account, Danger, Known, Order, Plug, Position } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { isStanding, known, pressOf, type Need } from '../columns/trail.ts';
@@ -168,5 +169,54 @@ it('a refund that waits stands on Home with the time it ends, and opens its sale
     expect(rows).toEqual([]);
   } finally {
     act(() => root.unmount());
+  }
+});
+
+// Catches: a seller whose sales somebody else turned to their own wallet, and who reads it nowhere but in a list; and one device that hides it on another.
+it('another wallet for what they sell stands on Home until it was seen on this device, and opens where it is stopped', () => {
+  const next = {
+      id: 'ask-1',
+      wallet: `0x${'b'.repeat(40)}`,
+      own: true,
+      askedAt: '2027-01-02T10:05:00.000Z',
+      counts: '2027-01-03T10:05:00.000Z',
+    },
+    intoWaits = cell(fresh([next])),
+    leave = vi.fn(),
+    plug = partial<Plug>({
+      ...{ positions: still(fresh([])), account: still(fresh(partial<Account>({}))), orders: still(fresh([])), dangers: still(fresh([])) },
+      noticeScope: still(fresh('a-seller')),
+      intoWaits,
+    });
+  let rows: Need[] = [];
+  function Probe() {
+    rows = useTradeNeeds([], []).need;
+    return null;
+  }
+  const at = Date.parse(next.counts),
+    root = createRoot(document.createElement('div'));
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, leave })}>
+        <Probe />
+      </HouseIs.Provider>,
+    ),
+  );
+  try {
+    expect(rows).toMatchObject([
+      { words: 'Your sales go to another wallet', says: `0xbbbb…bbbb from ${day(at)}, ${hour(at)}`, act: 'Stop or go on' },
+    ]);
+    expect(isStanding(rows[0]!)).toBe(true);
+    act(() => rows[0]!.press!());
+    expect(leave).toHaveBeenCalledWith({ room: 'more', part: 'get-paid/into' });
+    expect(rows).toEqual([]);
+    // Another change is news again, until it is stopped or counts.
+    act(() => intoWaits.set(fresh([{ ...next, id: 'ask-2' }])));
+    expect(rows).toHaveLength(1);
+    act(() => intoWaits.set(fresh([])));
+    expect(rows).toEqual([]);
+  } finally {
+    act(() => root.unmount());
+    localStorage.clear();
   }
 });
