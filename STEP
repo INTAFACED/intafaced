@@ -1,0 +1,29 @@
+const { open } = kit.here;
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  for (const [room, name] of [
+    ['/money', 'money'],
+    ['/pay', 'pay'],
+    ['/my/payouts', 'payouts'],
+    ['/manual/help', 'help'],
+    ['/manual/sign-in', 'sign-in'],
+    ['/manual/share-a-card', 'share-a-card'],
+    ['/manual', 'manual'],
+    ['/follow', 'follow'],
+  ]) {
+    await one.go(room);
+    await one.page.waitForTimeout(1500);
+    const text = (await one.page.locator('body').innerText()).replace(/\s+/g, ' ');
+    print(`${size} ${room}: ${text.slice(0, 1800)}`);
+    await one.snap(name);
+  }
+  await one.page.waitForTimeout(8000);
+  const sample = one.page.getByText(/A los precios de los traders|At the traders’ own prices/).first();
+  const there = await sample.isVisible().catch(() => false);
+  print(`${size} sample: ${there ? await sample.innerText() : 'not on the page'}`);
+  if (there) {
+    await sample.scrollIntoViewIfNeeded();
+    await one.snap('follow-sample');
+  }
+}
