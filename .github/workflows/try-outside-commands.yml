@@ -13,11 +13,13 @@ jobs:
         with: { node-version: 24 }
       - env: { FOUNDRY_DIR: /home/runner/.foundry }
         run: npm install -g pnpm@10 && curl -L https://foundry.paradigm.xyz | bash && ls -R /home/runner/.foundry && /home/runner/.foundry/bin/foundryup && echo /home/runner/.foundry/bin >> "$GITHUB_PATH"
-      - run: git clone --depth 1 https://github.com/INTAFACED/intafaced
+      - run: git clone --depth 1 -b fix/outsider-can-run-the-attacks https://github.com/INTAFACED/intafaced
       - working-directory: intafaced
         run: pnpm install
       - working-directory: intafaced
         run: pnpm --filter "@intafaced/svc-get-paid..." --filter "@intafaced/svc-money..." build
+      - working-directory: intafaced
+        run: SEED=427207748 RUNS=1 pnpm --filter @intafaced/svc-get-paid test test/storm.test.ts
       - working-directory: intafaced
         run: pnpm --filter @intafaced/svc-get-paid test
       - if: always()
