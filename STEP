@@ -1,1 +1,1 @@
-page.setDefaultTimeout(5000); await t.ask('pay an invoice'); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print(page.url(), await page.locator('.py').count()); await t.snap('asked');
+page.setDefaultTimeout(5000); await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(1500); print((await kit.pressable(page)).toString().slice(0,2500)); for (const a of ['/more/pay','/all/pay','/do/pay','/money?room=pay']) 0; await t.snap('money');
