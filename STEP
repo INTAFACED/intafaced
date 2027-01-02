@@ -1,5 +1,7 @@
 const pg = page;
-await pg.getByRole('button', { name: /^One hour with me 120/ }).click(); await pg.waitForTimeout(3000);
-await t.snap('sale-form');
+await pg.getByRole('button', { name: 'Create link' }).click(); await pg.waitForTimeout(6000);
+await t.snap('sale-link');
 const b = await pg.locator('body').innerText();
-return { body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity') + 900).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(250, 1200) };
+const links = await pg.locator('a[href*="/pay/"], input[value*="/pay/"]').evaluateAll(e => e.map(x => x.getAttribute('href') || x.value));
+const m = b.match(/https?:\/\/\S*\/pay\/[A-Za-z0-9_-]+\S*|\/pay\/[A-Za-z0-9_-]{16}\S*/g);
+return { body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity') + 900).replace(/\n+/g,' | '), links, m, press: (await kit.pressable(pg)).slice(250, 900) };
