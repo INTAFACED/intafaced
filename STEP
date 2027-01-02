@@ -1,6 +1,9 @@
-const q = S.mm.t.page, mm = S.mm; const text = async (x, n = 700) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(0, n);
-await q.getByRole('button', { name: 'MetaMask' }).click(); await kit.wait(2500);
-for (let i = 0; i < 5; i++) { const a = await mm.asks(); print('asks', a?.slice(0, 220)); if (!a) { if (i) break; await kit.wait(2000); continue; } await mm.yes(); await kit.wait(2200); }
-await mm.t.snap('04-connected'); print((await text(q, 1400)).slice(150));
-print((await q.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,40)).join(' | '))));
-for (const c of S.calls) print(JSON.stringify(c).slice(0, 1400));
+const text = async (x, n = 1500) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(150, n);
+const mk = async () => { const c = await t.browser.newContext({ viewport: { width: 1280, height: 860 }, ignoreHTTPSErrors: true }); return c.newPage(); };
+S.a = await mk(); S.calls = [];
+S.a.on('request', (r) => { if (r.method() === 'POST') S.calls.push([r.url().slice(0, 160), r.postData()?.slice(0, 700), JSON.stringify(Object.fromEntries(Object.entries(r.headers()).filter(([k]) => !/sec-|user-agent/.test(k)))).slice(0, 400)]); });
+await S.a.route(/\/send(\?|$)/, (r) => r.abort());
+await S.a.goto('https://' + S.pay); await kit.wait(2000);
+await S.a.getByRole('button', { name: /new wallet with/ }).click(); await kit.wait(3500);
+print(await text(S.a)); print((await S.a.getByRole('button').evaluateAll(b => b.map(x => (x.getAttribute('aria-label') || x.textContent).slice(0,40)).join(' | '))));
+for (const c of S.calls) print(JSON.stringify(c).slice(0, 1300));
