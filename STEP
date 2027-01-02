@@ -1,5 +1,16 @@
+const out = {};
 t = await home('phone');
 const pg = t.page;
-await pg.waitForTimeout(3000);
-await t.snap('p-home-pos');
-return await pg.evaluate(() => { const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Half'); let e=b, chain=[]; while(e){ for (const a of ['aria-hidden','inert','data-shut','hidden']) if (e.hasAttribute(a)) chain.push(a+'@'+(e.className?.toString?.()||e.tagName).slice(0,40)); e=e.parentElement; } return JSON.stringify({chain, w:innerWidth, shut:document.querySelectorAll('[data-shut]').length, url:location.pathname+location.search}); });
+const posts=[]; pg.on('request', r => { if (r.method()==='POST' && /venue\/(prepare|submit)/.test(r.url())) posts.push(new URL(r.url()).pathname.split('/').pop()); });
+const shut = () => pg.locator('[data-shut]').count();
+await pg.getByRole('button',{name:/^BTC1× Long/}).click(); await pg.waitForTimeout(1500);
+await pg.locator('button:visible').filter({hasText:/^Close half/}).last().click(); await pg.waitForTimeout(2000);
+await t.snap('p-half-review');
+out.shut = await shut();
+out.buttons = await pg.locator('button:visible').evaluateAll(a=>a.filter(b=>!b.closest('[data-shut],[inert],[aria-hidden=true]')).map(b=>b.textContent.trim().slice(0,40)));
+// behind the review: nothing of the page behind may answer
+await pg.mouse.click(40,12); await pg.waitForTimeout(1200);
+out.afterBehind = await pg.locator('button:visible').evaluateAll(a=>a.filter(b=>!b.closest('[data-shut],[inert],[aria-hidden=true]')).map(b=>b.textContent.trim().slice(0,30)).slice(0,6));
+out.posts = posts;
+await t.snap('p-half-after-behind');
+return JSON.stringify(out);
