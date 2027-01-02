@@ -1,3 +1,2 @@
-const out=[];
-for (const [p,n] of [['/lab','es-07-lab'],['/uc/safe','es-08-safe'],['/help','es-09-help'],['/money/move','es-10-move'],['/my','es-11-my'],['/my/fees','es-12-fees']]) out.push(await see(page,t,p,n));
-return out;
+globalThis.rows = async (pg, snapper, names, tag) => { const out=[]; for (const [i,n] of names.entries()) { try { await pg.goto(new URL('/my', pg.url()).href); await pg.waitForTimeout(5000); await pg.getByText(n, { exact: true }).first().click(); await pg.waitForTimeout(5000); await snapper.snap(tag+'-'+i); const txt = await pg.locator('body').innerText(); const en=[...new Set(txt.split(/\n|\t/).map(s=>s.trim()).filter(s=>s&&EN.test(s)&&s.length<400))]; out.push([i, n, pg.url().replace(/^https:\/\/[^/]+/,''), en.slice(0,10)]); } catch(e) { out.push([i,n,'ERR '+e.message.slice(0,80)]); } } return out; };
+return await rows(page, t, ['Comprar una moneda','Grupo de trading','Orden desde tu propia billetera','Tus diez minutos más caros','Tomar el control de una operación grabada','Detener el trading automático'], 'es-r');
