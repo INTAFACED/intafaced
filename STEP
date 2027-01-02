@@ -1,2 +1,10 @@
-const b = buyer; await b.page.getByRole('button',{name:/Late Opening/}).first().click(); await b.page.waitForTimeout(5000); await b.snap('22-buyer-phone-receipt-all');
-print((await b.page.locator('body').innerText()).split('\n').filter(l=>/came back|left your|Refunded|Paid|\$40|\$12|\$27/i.test(l)).slice(-10));
+const b = buyer; await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(6000);
+await b.page.getByRole('button',{name:'Your account', exact:true}).first().click(); await b.page.waitForTimeout(3000);
+const l = b.page.getByRole('button',{name:/^Language/}).first(); await l.scrollIntoViewIfNeeded(); await l.click(); await b.page.waitForTimeout(3000);
+await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(6000);
+await b.page.getByRole('button',{name:'Pagar', exact:true}).first().click(); await b.page.waitForTimeout(7000); await b.snap('23-es-pay');
+print((await b.page.locator('body').innerText()).split('\n').filter(x=>/Opening|Abriendo|Tarde|Reembols|Pagos/i.test(x)).slice(0,8));
+await b.page.getByRole('button',{name:/Opening|Abriendo/}).first().click(); await b.page.waitForTimeout(5000); await b.snap('24-es-receipt');
+print((await b.page.locator('body').innerText()).split('\n').filter(x=>/Opening|Abriendo|Tarde|Reembols|billetera/i.test(x)).slice(0,8));
+await b.page.setViewportSize(vpb); await b.page.waitForTimeout(3000); await b.snap('25-es-receipt-laptop');
+print('LAPTOP', (await b.page.locator('body').innerText()).split('\n').filter(x=>/Opening|Abriendo|Tarde/i.test(x)).slice(0,8));
