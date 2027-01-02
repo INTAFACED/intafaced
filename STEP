@@ -1,9 +1,1 @@
-await t.long('BTC', 2000, { stop: false });
-await kit.price('BTC', 66000);
-await t.draws?.(5);
-console.log(await t.close('BTC'));
-await t.go('/money');
-await page.waitForTimeout(4000);
-await t.snap('win-money-laptop');
-console.log((await page.locator('body').innerText()).split('\n').filter(l=>/Pay myself|pay yourself|win|Spending|TEST/i.test(l)).slice(0,30).join('\n'));
-console.log(await kit.pressable(page));
+console.log((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
