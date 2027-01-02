@@ -1,5 +1,7 @@
-const o = owner; await o.page.getByRole('textbox',{name:'Who pays with it'}).fill(holderName); await o.page.waitForTimeout(800);
-await o.page.getByRole('textbox',{name:'Card name'}).fill('Till card'); await o.page.getByRole('textbox',{name:'Per day'}).last().fill('10'); await o.page.waitForTimeout(800);
-await o.page.getByRole('button',{name:'Continue'}).click(); await o.page.waitForTimeout(7000); await o.snap('38-card-confirm');
-print((await o.page.locator('body').innerText()).replace(/\n+/g,' | ').split('More cards').pop().slice(0,700));
-print((await o.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-6));
+const o = owner; await o.page.getByRole('button',{name:'Share card'}).click(); await o.page.waitForTimeout(12000); await o.snap('39-card-shared');
+print((await o.page.locator('body').innerText()).replace(/\n+/g,' | ').split('More cards').pop().slice(0,600));
+const h = holder; await h.page.goto('https://app.local-test.invalid/'); await h.page.waitForTimeout(6000);
+await h.page.getByRole('combobox').first().click(); await h.page.keyboard.type('card',{delay:30}); await h.page.waitForTimeout(2000);
+await h.page.getByRole('option',{name:/^(Your card|Card)/}).or(h.page.getByRole('button',{name:/^(Your card|Card )/})).first().click().catch(()=>print('no card result')); await h.page.waitForTimeout(6000); await h.snap('40-holder-card');
+print('HOLDER', (await h.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500));
+print((await h.page.locator('button:visible, [role=option]:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/card|pay|scan|confirm|accept/i.test(x)).slice(0,8));
