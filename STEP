@@ -2,8 +2,19 @@ globalThis.say = async (name, n=1600) => { await kit.wait(700); await me.settle(
 globalThis.b = (name, exact=false) => me.page.getByRole('button',{name,exact}).filter({visible:true}).last();
 globalThis.tap = async (l) => me.size==='phone' ? l.tap() : l.click();
 me.page.setDefaultTimeout(8000); const ph=me.size==='phone';
-await B.go('/home'); await B.go('/money'); await kit.wait(2000); await B.snap('05-received'); const t=await kit.squash(B.page.locator('body')); print('B HAS', t.match(/You can spend.{0,140}/)?.[0]); print('B IN', t.match(/.{0,60}5\.00.{0,80}/g)?.slice(0,4));
-await me.page.keyboard.press('Escape'); await kit.wait(500); await me.go('/home'); await me.snap('40-home2');
-const fb = me.page.getByRole('button',{name:/feedback/i}); print('FEEDBACK count', await fb.count(), await fb.evaluateAll(a=>a.map(e=>[e.ariaLabel||e.innerText, e.checkVisibility(), JSON.stringify(e.getBoundingClientRect())])));
-print('has text', /feedback/i.test(await me.page.content()));
-await tap(b(/^Your account/).or(b(/trader_/)).last()); await say('41-account', 1500);
+const { tellDoor, TELL_PATH, TELL_SCRIPT } = await import(process.cwd()+'/tooling/beta/beta-tell.mjs');
+const http = await import('node:http'); const fs = await import('node:fs'); const os = await import('node:os');
+globalThis.INBOX = fs.mkdtempSync(os.tmpdir()+'/inbox-'); globalThis.LOGT=[];
+const door = tellDoor({ root: INBOX });
+const srv = http.createServer((q,s)=>{ s.on('finish',()=>LOGT.push(q.method+' '+q.url.slice(0,60)+' '+s.statusCode)); door.handle(q,s,{viewer:'walker',email:'walker@local-test.invalid',version:'walk',tried:null,origins:[kit.PUBLIC]}); });
+await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const port=srv.address().port;
+await me.page.route('**'+TELL_PATH+'**', async route=>{ const r=route.request(); const u=new URL(r.url()); const h={...r.headers(), origin: kit.PUBLIC}; delete h.host; delete h['content-length'];
+  const a=await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`,{method:r.method(),headers:h,body:['GET','HEAD'].includes(r.method())?undefined:r.postDataBuffer()}); await route.fulfill({status:a.status,headers:Object.fromEntries(a.headers),body:Buffer.from(await a.arrayBuffer())}); });
+await me.page.addInitScript({content:`(()=>{const mark=()=>{if(document.documentElement)document.documentElement.dataset.feedback=''};mark();new MutationObserver((_,o)=>{if(document.documentElement){mark();o.disconnect()}}).observe(document,{childList:true});
+const tone=()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain(),d=c.createMediaStreamDestination();g.gain.value=.2;o.connect(g).connect(d);o.start();return d.stream};
+const M=navigator.mediaDevices; if(M){M.getUserMedia=async()=>tone(); M.getDisplayMedia=async()=>{const c=document.createElement('canvas');c.width=640;c.height=400;const x=c.getContext('2d');let i=0;setInterval(()=>{x.fillStyle=i++%2?'#123':'#321';x.fillRect(0,0,640,400)},100);return c.captureStream(10)};}
+document.addEventListener('DOMContentLoaded',()=>{${TELL_SCRIPT}\n});})()`});
+await me.page.goto(kit.PUBLIC+'/home'); await me.settle(); await me.snap('50-feedback-home');
+const fb = me.page.getByRole('button',{name:/^Feedback/}).filter({visible:true}); print('FEEDBACK', await fb.count(), await fb.evaluateAll(a=>a.map(e=>JSON.stringify(e.getBoundingClientRect()))));
+await tap(fb.first()); await kit.wait(1500); await me.snap('51-bubble');
+print('BUBBLE', await me.page.evaluate(()=>{const h=document.getElementById('beta-tell'); const r=h?.shadowRoot??h; return r? [r.textContent.replace(/\s+/g,' ').slice(-1200), [...r.querySelectorAll('button,textarea,input')].filter(e=>e.checkVisibility()).map(e=>e.tagName+':'+(e.ariaLabel||e.title||e.innerText||e.placeholder))]:'none'}));
