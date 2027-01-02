@@ -1,3 +1,6 @@
-await p.page.getByRole('button',{name:/Alerts on this device/}).click(); await kit.wait(4000);
-await p.snap('s32-phone-alerts-on');
 print((await p.page.locator('body').innerText()).match(/On this device[\s\S]{0,200}/)?.[0]);
+await t.go('/home'); await kit.wait(1000); await t.go('/money'); await kit.wait(2000);
+const m = await page.locator('body').innerText();
+print('OWNER', m.match(/Everything you have\n[^\n]*/)?.[0], m.match(/Dollars\n\$9[^\n]*/)?.[0]);
+print('SHOP', (await s.page.locator('body').innerText()).slice(-300));
+print('FRIEND', (await f.page.locator('body').innerText()).match(/You need ETH[^\n]*/)?.[0] ?? 'no ETH message');
