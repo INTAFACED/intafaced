@@ -28,15 +28,15 @@ export const cameOrWent = (all: readonly Told[]): readonly Crossed[] =>
  * Read from the list that knows each of the person's places: the exchange alone calls a move into Spending a withdrawal, and nothing was taken
  * out by one.
  */
-function useTold(): readonly Told[] {
+function useTold(): { all: readonly Told[]; coming: string | null } {
   const plug = usePlug(),
-    all = useKnown(plug.money?.activity({ what: 'money' }))?.lines,
+    money = useKnown(plug.money?.activity({ what: 'money' })),
     // whoever has no list of money has the exchange's
     only = useKnown(plug.money ? undefined : plug.events);
-  return all ?? only ?? [];
+  return { all: money?.lines ?? only ?? [], coming: money?.coming?.[0] ?? null };
 }
 export function useOutside(): readonly Crossed[] {
-  const done = cameOrWent(useTold());
+  const done = cameOrWent(useTold().all);
   return useKept([done.map((e) => `${e.id} ${e.amount}`).join(' ')], () => done);
 }
 
@@ -52,12 +52,12 @@ export function addedSaid(all: readonly Told[], now: number): string | null {
 }
 /**
  * The same under the total, where a new account's first money makes it jump and no gain says why. Null where the line of the past is drawn: that one
- * writes it at its own moment. `line`: the span of that line and how many points it is drawn from. Left out: no line stands there.
+ * writes it at its own moment. Money can lie there some seconds before a list tells of it, and then this says that the list is still coming. `line`: the span of that line and how many points it is drawn from. Left out: no line stands there.
  */
 export function useAdded(line?: { range: Range; least: number }): string | null {
   const plug = usePlug(),
-    told = useTold(),
+    { all, coming } = useTold(),
     past = useKnown(line && plug.worth(line.range, 'everything'));
   if (line && (!past || past.filter((p) => p.v > 0).length >= line.least)) return null;
-  return addedSaid(told, Date.now());
+  return addedSaid(all, Date.now()) ?? coming;
 }

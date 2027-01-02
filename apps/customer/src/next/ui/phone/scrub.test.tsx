@@ -8,7 +8,7 @@ import type { Account, Change, Dec, Plug } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { useHead, type Times } from '../columns/times.tsx';
 import { Line, type Moment } from '../sheet/moment.ts';
-import { Scrub } from './scrub.tsx';
+import { Scrub, TotalAlone } from './scrub.tsx';
 
 vi.mock('./add.tsx', () => ({ AddMoney: () => null }));
 vi.mock('./lens.tsx', () => ({ Lens: () => null }));
@@ -119,4 +119,47 @@ it('with several wallets, shows what the open one makes and never a sum of all o
   const at = { is: 'if', move: -0.1 } as const;
   expect(home({ day: '0', longer: '0', at, here: '5000' })).toMatchObject({ figure: '$0.00', phone: 'before fees · open wallet only' });
   expect(home({ day: '0', longer: '0', at, here: '9997.44' }).figure).toBe('$9,997');
+});
+
+// Catches: on the phone a new account went from $10,000 to $11,001 beside "$0.00 in 24h", and nothing there said that money had come (#23523).
+it('says what came where somebody new has no line yet', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const now = { at: Date.now() - 60_000, what: 'deposit', words: 'USDC received', fee: '0', state: 'done', where: 'wallet' };
+  const plug = partial<Plug>({
+    who: live({ as: 'person', name: null, blocked: null }),
+    account: live(partial<Account>({ everything: '11001.53' })),
+    holdings: live([]),
+    positions: live([]),
+    orders: live([]),
+    quotes: live({}),
+    markets: live([]),
+    worth: () => live([]),
+    change: () => live(made('0')),
+    money: {
+      places: live([]),
+      activity: () =>
+        live({
+          lines: [
+            { ...now, id: 'usdc', amount: '1000', effect: '1000' },
+            { ...now, id: 'eth', amount: null, effect: '1.53' },
+          ],
+        }),
+    } as never,
+  });
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    times = partial<Times>({ line: new Line(), at: { is: 'now' }, watch: () => () => undefined, whole: () => null, since: () => null });
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times })}>
+          <TotalAlone />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(box.querySelector('.t-more')!.textContent).toContain('+$1,001.53 added to your wallet');
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
 });

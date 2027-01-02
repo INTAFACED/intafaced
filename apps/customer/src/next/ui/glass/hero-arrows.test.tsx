@@ -99,6 +99,7 @@ test.each([
   [1, true],
   [200, false],
 ])('with %i points of a past the total itself says what came: %s', (points, says) => {
+  let list: Live<unknown> = fixed({ lines: [], coming: ['Your latest transfers are still loading'] });
   const worth = fixed<readonly Point[]>(Array.from({ length: points }, (_, i) => ({ t: NOW - (points - 1 - i) * 400_000, v: 11_000 }))),
     came = {
       id: 'first',
@@ -124,7 +125,7 @@ test.each([
       events: fixed([]),
       fills: fixed([]),
       trades: fixed([]),
-      money: { activity: () => fixed({ lines: [{ ...came, where: 'wallet' }] }) } as never,
+      money: { activity: () => list, places: fixed([]) } as never,
     }),
     times = new Times(plug),
     box = document.createElement('div'),
@@ -141,6 +142,9 @@ test.each([
       return box.querySelector('.hero-sum p')!.textContent;
     };
   times.line.reach('day');
+  // The money lies there before its list tells of it.
+  expect(under()!.includes('Your latest transfers are still loading')).toBe(says);
+  list = fixed({ lines: [{ ...came, where: 'wallet' }] });
   const words = '+$1,000 added to your wallet';
   expect(under()!.includes(words)).toBe(says);
   // Where somebody new has the two doors instead of a line, only the total can say it.
