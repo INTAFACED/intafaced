@@ -1,6 +1,6 @@
-await o.page.setViewportSize({ width: 1440, height: 900 });
+await o.page.getByRole('button',{name:'Back'}).first().click().catch(()=>{});
 await o.go('/money'); await o.page.waitForTimeout(3000);
-await o.page.getByRole('button',{name:/^Protected money/}).first().click({force:true,timeout:8000});
-await o.page.waitForTimeout(8000);
-await o.snap('protect-chart2-laptop');
-return (await o.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/If this happens.{0,500}/)?.[0];
+await o.page.getByRole('button',{name:'Pay somebody'}).click({force:true,timeout:8000});
+await o.page.waitForTimeout(5000);
+await o.snap('pay-laptop');
+return [(await kit.pressable(o.page)).slice(0,1200)];
