@@ -1,5 +1,5 @@
-const { g } = globalThis; const p = g.page;
-const say = async (n, k = 1400) => print(n, (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-k));
-await p.getByRole('button', { name: 'Long', exact: true }).tap(); await g.settle(); await kit.wait(1500);
-await say('long sheet'); await g.snap('04-long');
-print(JSON.stringify(await kit.pressable(p)).slice(0, 1500));
+const { g } = globalThis; const p = g.page; const t0 = Date.now();
+const say = async (n, k = 1200) => print(n, (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-k));
+await p.getByRole('button', { name: 'Create an account', exact: true }).tap(); await g.settle(); await kit.wait(3000);
+await say('after create'); await g.snap('05-account'); print(p.url(), !!g.madeWallet(), Date.now() - t0);
+print(JSON.stringify(await kit.pressable(p)).slice(0, 1300));
