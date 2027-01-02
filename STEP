@@ -1,0 +1,19 @@
+// The lab on the phone: from a test to the page that automates it. And a stop entry on the desk's form.
+const phone = await open('phone');
+const p = phone.page;
+await p.goto(kit.PUBLIC + '/lab');
+await phone.settle();
+try {
+  await p.getByRole('button', { name: /Follow the trend/ }).first().tap();
+  await kit.wait(4000);
+  await phone.snap('lab-read');
+  print(await kit.squash(p.locator('body')).then((x) => x.slice(0, 900)));
+  await p.getByRole('button', { name: /^(Test|Backtest|Run)/ }).filter({ visible: true }).first().tap();
+  const auto = p.getByRole('button', { name: /^Automate/ }).first();
+  await auto.waitFor({ timeout: 120000 });
+  await phone.snap('lab-result');
+  await auto.tap();
+  await kit.wait(2000);
+  await phone.snap('lab-automate');
+  print(await kit.squash(p.locator('body')).then((x) => x.slice(0, 500)));
+} catch (e) { print('lab: ' + e.message); await phone.snap('lab-stuck'); }
