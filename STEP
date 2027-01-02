@@ -1,11 +1,1 @@
-const p = t.page ?? page;
-await p.getByRole('button',{name:'Buy Bitcoin'}).click({timeout:8000}).catch(e=>console.log('1',e.message.slice(0,200)));
-await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'$500',exact:true}).click({timeout:6000}).catch(e=>console.log('2',e.message.slice(0,200)));
-await p.waitForTimeout(1200);
-await t.snap('r1');
-await p.getByRole('button',{name:/^Review/}).first().click({timeout:6000}).catch(e=>console.log('3',e.message.slice(0,200)));
-await p.waitForTimeout(2000);
-await t.snap('r2');
-console.log((await p.locator('.stage, [role=dialog]').first().innerText().catch(async()=> (await p.locator('body').innerText()))).slice(0,1500));
-console.log('BUTTONS', (await p.getByRole('button').allInnerTexts()).filter(x=>/old|ermi|llow|onfirm/i.test(x)).join(' | '));
+console.log("hi"); return "x"
