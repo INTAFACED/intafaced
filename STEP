@@ -1,5 +1,8 @@
 t = await open('phone'); page = t.page;
 const d=page.getByRole('dialog').last();
-print('unit', await d.getByRole('button',{name:/^Size in/}).or(d.getByRole('combobox',{name:'Size in'})).first().innerText());
-await d.getByRole('button',{name:/^Size in/}).first().click(); await page.waitForTimeout(1000);
-print((await kit.pressable(page)).slice(0,500));
+const size=d.getByLabel('Size',{exact:true}).first(), unit=d.getByLabel('Size in',{exact:true}), ro=d.getByLabel('Reduce only',{exact:true});
+const say=async(l)=>print(l,'| box=',await size.inputValue(),'unit=',await unit.inputValue(),'|',(await kit.squash(d)).replace(/Ask .*?Bid/,'').slice(0,60),'…',(await kit.squash(d)).match(/Reduce only.{0,200}/)?.[0]);
+if (await ro.isChecked()) await ro.uncheck();
+await size.fill('500'); await ro.check(); await page.waitForTimeout(1200); await say('$500 then reduce'); 
+await ro.uncheck(); await unit.selectOption({label:'BTC'}); await size.fill('0.004'); await ro.check(); await page.waitForTimeout(1200); await say('0.004 BTC then reduce'); await t.snap('m-pro-ro');
+await size.fill('0.05'); await size.blur(); await page.waitForTimeout(1200); await say('0.05 over'); print('review off', await d.getByRole('button',{name:/^Review/}).isDisabled(), 'says', await page.evaluate(()=>document.body.textContent.match(/Your position is only[^.]{0,30}/)?.[0]??null)); await t.snap('m-pro-over');
