@@ -4272,6 +4272,8 @@ it.each(SCREENS)(
     await show(draw(plugOf()));
     await act(async () => answer());
     await settle();
+    // An extra draws nothing until its file is here, so no "Opening…" tells of it. Read before that, the page is compared with a fuller one below.
+    await act(async () => vi.dynamicImportSettled());
     // Catches: a page that never came, compared with itself and called fine.
     expect(box.textContent).not.toMatch(/Opening…/);
     const late = shown();

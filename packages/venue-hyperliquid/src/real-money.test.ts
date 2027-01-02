@@ -13,6 +13,7 @@ import {
   type VenueSigner,
 } from '@intafaced/venue-contracts';
 import { RealMoneyLock, releaseText, TallyFile } from '@intafaced/real-money-lock';
+import { answerUserVenue } from './http-server.js';
 import { HL_TESTNET, type HlMainnet } from './network.js';
 import { HL_MAINNET_SIGNING, typedDataDigest, type HlTypedData, type L1TypedData } from './signing.js';
 import { HyperliquidUserVenue, InMemoryNonceSource, PERP_COLLATERAL_ASSET, type FetchLike } from './venue.js';
@@ -203,6 +204,23 @@ describe('the real exchange, behind the lock', () => {
     await go(order('order:real:1'));
     await go(order('order:real:2'));
     expect(await locked(go(order('order:real:3')))).toMatch(/120\S* of 150/);
+  });
+
+  // Catches: a program that asks the lock about its order and hears "never", so that it sends it again.
+  it('says over the wire whether an order went out, also when its answer got lost or the release is gone', async () => {
+    const { venue, lock, world, go } = await real();
+    const ask = async (key: string) => {
+      const path = `/real-money/${venueClientOrderId(REAL.venueId, key)}`;
+      const info = { chainId: 1, deposit: null, lock };
+      return (await answerUserVenue(venue, info, { method: 'GET', path, rawBody: '' }))[1];
+    };
+    expect(await ask('order:a')).toMatchObject({ refused: null, counted: false });
+    world.answers.push('lost');
+    await go(order('order:a'));
+    expect(await ask('order:a')).toMatchObject({ refused: null, counted: true });
+    expect(await ask('order:b')).toMatchObject({ refused: null, counted: false });
+    world.file = null;
+    expect(await ask('order:a')).toEqual({ real: true, refused: 'refused: there is no release', counted: true });
   });
 
   it('never says "refused" about an order that may be on its way', async () => {

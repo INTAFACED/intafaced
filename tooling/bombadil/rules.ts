@@ -80,7 +80,13 @@ const look = extract((state) => {
   const listed = orders ?? (tally('Open orders') === '0' ? [] : null);
   // Home and Money, where each place a person keeps money in says what lies there. Their own wallet, and what all of it comes to.
   const figure = (s, from = document) => number(text([...from.querySelectorAll(s)].filter((e) => e.checkVisibility())[0]));
-  const place = (name) => shown(`[data-goes="place ${name}"]`).map((e) => figure('.n, .lb b', e))[0] ?? null;
+  // Search lists the same places, with an address where a sum could be: "0x…" is no $0.
+  const place = (name) =>
+    number(
+      shown(`[data-goes="place ${name}"]`)
+        .flatMap((e) => [...e.querySelectorAll('.n, .lb b')].filter((one) => one.checkVisibility()).map(text))
+        .find((words) => /^[−-]?\$/.test(words)),
+    );
   const vessel = (name) => shown('.vessel').find((e) => e.ariaLabel === name) ?? null;
   const walletDollars = small
     ? window.location.pathname === '/home'

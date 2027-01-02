@@ -30,8 +30,8 @@ const AS_HYPERLIQUID = {
   trailsStopsUnnamed: true,
 };
 
-/** `open` calls hyperliquidForThisFile with the file's own name, which the daily run reads in the file itself. */
-export function nextOnHyperliquid(name, open) {
+/** `open` calls hyperliquidForThisFile with the file's own name, which the daily run reads in the file itself. `buysCoins`: its walk pays for a coin. */
+export function nextOnHyperliquid(name, open, { buysCoins = false } = {}) {
   const run = journeyState(`next-${name}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
   test.describe.configure({ mode: 'default' });
@@ -86,18 +86,22 @@ export function nextOnHyperliquid(name, open) {
     }
   });
 
-  /** Live: what lies idle with the coins goes back to trading, and a wallet that can't pay for the day says so before any walk needs it. */
+  /** Live: what lies idle with the coins goes back to trading, what a walk needs there to buy one comes from it, and a wallet that can't pay for the day says so before any walk needs it. */
   async function purse(key) {
     const owner = key.address.toLowerCase();
-    const spare = toUnits((await exchange.coins(owner, 'PURR')).dollars) - COINS_KEEP;
-    if (spare >= WORTH_A_MOVE)
-      await signedOnVenue(await venueNow(), key, {
+    const { dollars } = await exchange.coins(owner, 'PURR');
+    const move = async (direction, amount) =>
+      signedOnVenue(await venueNow(), key, {
         kind: 'spot_perps_transfer',
-        direction: 'spot_to_perps',
+        direction,
         asset: 'USDC',
-        amount: fromUnits(spare - (spare % (SCALE / 100n))),
+        amount: fromUnits(amount),
         moveKey: `test-purse:${Date.now()}`,
       });
+    const spare = toUnits(dollars) - COINS_KEEP;
+    const lacks = buysCoins ? NEEDS.missingForCoins({ balances: [{ coin: 'USDC', total: dollars, hold: '0' }] }) : 0n;
+    if (spare >= WORTH_A_MOVE) await move('spot_to_perps', spare - (spare % (SCALE / 100n)));
+    else if (lacks > 0n) await move('perps_to_spot', lacks);
     const trading = async () => toUnits((await exchange.account(owner)).equity);
     await expect
       .poll(async () => (await trading()) >= TRADING_NEEDS, {

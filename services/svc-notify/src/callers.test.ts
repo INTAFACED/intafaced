@@ -321,6 +321,7 @@ describe('category choices', () => {
       maxAttempts: 3,
       outOfAppEnabled: true,
       liveSignIns: async () => 'unknown',
+      takenBackAt: async () => null,
       mutePrefsOf: (userId) => new MemoryMuteStore().get(userId),
       planOutOfApp: planOutOfApp(categories),
     });
