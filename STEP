@@ -1,3 +1,3 @@
-await page.getByRole('textbox',{name:/margin|USDC/i}).last().fill('25.37').catch(async()=>{ await page.locator('input:visible').last().fill('25.37'); });
-await page.getByRole('button',{name:/Review margin/}).click(); await page.waitForTimeout(1500); await t.snap('mreview');
-return (await page.locator('body').innerText()).slice(-700);
+await page.getByRole('button',{name:/Confirm change margin/}).click(); await page.waitForTimeout(3000); await t.snap('madded');
+const book = await page.locator('body').innerText();
+return book.split('Positions').slice(1).join('').slice(0,600) + '\n---\n' + book.slice(-600) + '\nVENUE ' + JSON.stringify(await kit.venueMoney(t.user ?? undefined).catch(e=>e.message), (k,v)=>typeof v==='bigint'?String(v):v).slice(0,600);
