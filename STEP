@@ -1,1 +1,0 @@
-const t0 = Date.now(); let could = 0; for (let n = 0; n < 2; n++) { for (let i = 0; i < 9; i++) { await page.waitForTimeout(5000); if (/Claim account/.test(await flat(page, -700))) could++; } print('paid', await payFive(), 'heir', await date()); } print('seconds', Math.round((Date.now()-t0)/1000), 'heir could claim', could); await t.snap('heir-waits'); await L.snap('owner-paid');
