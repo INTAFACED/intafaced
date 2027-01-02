@@ -698,7 +698,15 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const bare = !pos && t.sizeText === '' && t.p.replayUntil === undefined;
   return (
     <section className="panel ticket" data-market={m.id}>
-      <Head name={m.open ? 'Order' : 'Market closed'}>
+      <Head
+        name={
+          !m.open
+            ? 'Market closed'
+            : t.p.longAgo === undefined && t.p.replayAt !== undefined && t.p.replayUntil === undefined
+              ? 'Replay order'
+              : 'Order'
+        }
+      >
         <i className="grow" />
         <State of={t.q} />
         {m.kind === 'perp' ? (
