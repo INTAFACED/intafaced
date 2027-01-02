@@ -7,7 +7,6 @@ export default {
     'The original stays on this device. Only the owner can confirm a transfer.',
     'A changed account needs another check. One verified name and invoice reference gets one transfer per payer.',
     'From the wallet: one signature for this name, account, reference and sum. "Arrived" only once the bank said so; otherwise the dollars go back.',
-    'While the bank is silent, a bill under way stays listed.',
   ],
   reads: ['spendable'],
   changes: ['spendable'],
