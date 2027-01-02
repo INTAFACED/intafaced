@@ -41,7 +41,7 @@ ownerFile(ROOT, 'test', ({ env, own }) => {
   own['svc-trade'] = { REAL_MONEY_FOUNDERS: `${at.nino},${at.phantom}` };
   own['svc-get-paid'] = {
     GET_PAID_CHAIN_ID: '8453',
-    GET_PAID_RPC_URL: 'http://base:8545',
+    GET_PAID_RPC_URL: 'http://door:8545',
     GET_PAID_TOKEN: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
     GET_PAID_EXPLORER: 'https://basescan.org',
     GET_PAID_TRADING_PAYS_FROM: 'none',

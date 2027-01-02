@@ -3,7 +3,7 @@
 name: Payment link, rehearsed
 on:
   push:
-    branches: ['rehearsal/link-steps']
+    branches: ['rehearsal/ways-back']
 permissions:
   contents: read
 concurrency:
@@ -11,8 +11,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
+    name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { part: [day, doors, restart, closed, lost, file, end] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: r, persist-credentials: false }
@@ -24,7 +28,7 @@ jobs:
           hash -r; docker -v || echo "no docker"; nproc; free -g | head -2; df -h / | tail -1
           echo '127.0.0.1 intafaced.test mail.intafaced.test store.intafaced.test phone.intafaced.test' | sudo tee -a /etc/hosts
       - name: Walk
-        run: sudo env -i CI=true HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin COMMIT=${{ github.sha }} R="$GITHUB_WORKSPACE/r/rehearsal" bash r/rehearsal/walk.sh
+        run: sudo env -i CI=true PART=${{ matrix.part }} HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin COMMIT=${{ github.sha }} R="$GITHUB_WORKSPACE/r/rehearsal" bash r/rehearsal/walk.sh
       - name: Pictures can be read
         if: always()
         run: sudo chmod -R a+rX /root/pictures 2>/dev/null; sudo cp -r /root/pictures "$RUNNER_TEMP/pictures" && sudo chown -R "$(id -u)" "$RUNNER_TEMP/pictures" || true
@@ -32,7 +36,7 @@ jobs:
         if: always()
         with:
           {
-            name: pictures,
+            name: 'pictures-${{ matrix.part }}',
             path: '${{ runner.temp }}/pictures',
             retention-days: 7,
             if-no-files-found: ignore,

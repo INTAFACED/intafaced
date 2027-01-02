@@ -25,5 +25,12 @@ services:
         interval: 3s,
         retries: 40,
       }
-  svc-get-paid:
+  # Our service's way to the network. What stands in /door/mode says whether an answer comes back.
+  door:
+    image: node:24-alpine
+    restart: unless-stopped
+    command: ['node', '/door.mjs']
+    volumes: ['./tooling/launch/node-door.mjs:/door.mjs:ro', '/root/door:/door:ro']
     depends_on: { base: { condition: service_healthy } }
+  svc-get-paid:
+    depends_on: { base: { condition: service_healthy }, door: { condition: service_started } }

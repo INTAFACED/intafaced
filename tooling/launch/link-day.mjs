@@ -6,6 +6,9 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { OUTSIDE, SITE } from './settings.mjs';
 import { ROOT, containers, onHost, pause, run, said } from './stack.mjs';
 import { post } from './person.mjs';
+import { openDoor } from './node-door.mjs';
+import { PARTS } from './ways-back.mjs';
+import { doors } from './doors.mjs';
 
 const need = createRequire(new URL('../../apps/customer/package.json', import.meta.url));
 const { privateKeyToAccount } = need('viem/accounts');
@@ -14,6 +17,8 @@ const { createPublicClient, createTestClient, http, encodeAbiParameters, keccak2
 const { chromium } = createRequire(import.meta.url)('@playwright/test');
 const { installTestWallet } = await import(new URL('../../apps/customer/tests/real-app/test-wallet.mjs', import.meta.url).href);
 const NODE = 'http://127.0.0.1:8545';
+/** Which part of the rehearsal this machine plays. They run side by side, each on a machine of its own. */
+const PART = process.env.PART || 'day';
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const keys = JSON.parse(readFileSync('/root/keys.json', 'utf8'));
 const at = Object.fromEntries(Object.entries(keys).map(([n, k]) => [n, privateKeyToAccount(k).address]));
@@ -59,6 +64,9 @@ await give(at.payer, 510_000_000n);
 for (const who of ['payer', 'paid']) await anvil.setBalance({ address: at[who], value: parseEther('0.001') });
 ok((await has(at.payer)) === 510_000_000n && (await has(at.paid)) === 0n, 'the payer holds 510 USDC, the seller none, and both some ETH');
 
+// ---- the wallet's own way to the network, which can lose an answer
+const walletDoor = await openDoor({ to: NODE, port: 8546 });
+
 // ---- browsers
 const home = `${OUTSIDE}/browser`;
 mkdirSync(`${home}/.pki/nssdb`, { recursive: true });
@@ -73,16 +81,21 @@ let shots = 0;
 const shot = (page, name) =>
   page.screenshot({ path: `${PICTURES}/${String((shots += 1)).padStart(2, '0')}-${name}.png`, fullPage: true }).catch(() => {});
 async function someone(name, wallet) {
-  const ctx = await browser.newContext({ baseURL: SITE, viewport: { width: 1280, height: 900 } });
+  return inBrowser(await browser.newContext({ baseURL: SITE, viewport: { width: 1280, height: 900 } }), name, wallet);
+}
+/** A new tab in a browser that is there already: what the page kept in it is still there. The wallet is the same one. */
+async function inBrowser(ctx, name, wallet) {
   const page = await ctx.newPage();
-  const w = wallet ? await installTestWallet(page, { chainId: 8453, privateKey: keys[wallet], rpcUrl: NODE, name: 'MetaMask' }) : null;
+  const w = wallet
+    ? await installTestWallet(page, { chainId: 8453, privateKey: keys[wallet], rpcUrl: walletDoor.url, name: 'MetaMask' })
+    : null;
   const bad = [];
   page.on('response', async (res) => {
     if (res.status() >= 400 && res.url().includes('/api/'))
       bad.push(`${res.status()} ${new URL(res.url()).pathname} ${(await res.text().catch(() => '')).slice(0, 160)}`);
   });
   page.on('pageerror', (err) => bad.push(`page error: ${err.message.slice(0, 200)}`));
-  return { name, page, wallet: w, bad };
+  return { name, page, wallet: w, bad, ctx, as: wallet };
 }
 const words = (page) =>
   page
@@ -128,16 +141,9 @@ async function until(who, done, { press = [], seconds = 60, what = String(done) 
 
 // ---- the boxes that ask, with somebody at the keyboard
 const typed = (script, answers) => run('bash', ['-c', script], { input: `${answers.join('\n')}\n`, allow: true });
-/** A box that prints an address and waits until a wallet has signed there. */
-async function signed(name, founder) {
-  const child = spawn('bash', ['-c', box(name).replace('--rm -it', '--rm -i')], { cwd: '/root' });
-  let text = '';
-  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (text += d));
-  const over = new Promise((done) => child.on('exit', done));
-  for (let i = 0; i < 120 && !/http:\/\/127\.0\.0\.1:4611\/\S+/.test(text); i += 1) await pause(250);
-  const url = /http:\/\/127\.0\.0\.1:4611\/\S+/.exec(text)?.[0];
-  if (!url) throw new Error(`${name} gave no address: ${text}`);
-  const ctx = await browser.newContext();
+/** A browser with a founder's signing wallet in it. */
+async function signer(where, founder) {
+  const ctx = await where.newContext();
   const page = await ctx.newPage();
   const account = privateKeyToAccount(keys[founder]);
   let shown = '';
@@ -159,6 +165,18 @@ async function signed(name, founder) {
               : null,
     };
   }, account.address);
+  return { ctx, page, read: () => shown };
+}
+/** A box that prints an address and waits until a wallet has signed there. */
+async function signed(name, founder, lasts = '12 hours') {
+  const child = spawn('bash', ['-c', box(name).replace('--rm -it', '--rm -i').replace('12 hours', lasts)], { cwd: '/root' });
+  let text = '';
+  for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (text += d));
+  const over = new Promise((done) => child.on('exit', done));
+  for (let i = 0; i < 120 && !/http:\/\/127\.0\.0\.1:4611\/\S+/.test(text); i += 1) await pause(250);
+  const url = /http:\/\/127\.0\.0\.1:4611\/\S+/.exec(text)?.[0];
+  if (!url) throw new Error(`${name} gave no address: ${text}`);
+  const { ctx, page, read: wasShown } = await signer(browser, founder);
   await page.goto(url);
   let ended = false;
   void over.then(() => (ended = true));
@@ -171,7 +189,7 @@ async function signed(name, founder) {
   }
   await shot(page, name);
   await ctx.close();
-  return { text, shown };
+  return { text, shown: wasShown() };
 }
 
 try {
@@ -204,7 +222,7 @@ try {
   ok(/"confirmed":true.* 200/.test(answered), `the seller's e-mail is confirmed: ${answered.replace(/\s+/g, ' ').slice(0, 300)}`);
 
   // 2. sign in, in a browser
-  const { page } = seller;
+  let { page } = seller;
   await page.goto('/login');
   await page.getByRole('button', { name: 'Password', exact: true }).click({ timeout: 30_000 });
   await page.getByLabel('Email, phone or handle').fill(email);
@@ -257,7 +275,46 @@ try {
     await until(payer, /Payment method|Pay \$/, { seconds: 40 });
     return payer;
   };
-  const ten = await link('Lunch $10');
+  const ten = await link(PART === 'day' ? 'Lunch $10' : 'First $10');
+
+  if (PART !== 'day') {
+    const c = {
+      ...{
+        PAY,
+        at,
+        keys,
+        seller,
+        link,
+        open,
+        until,
+        words,
+        shot,
+        say,
+        ok,
+        has,
+        give,
+        moves,
+        anvil,
+        read,
+        signed,
+        signer,
+        box,
+        browser,
+        chromium,
+      },
+      ...{ walletDoor, NODE, USDC, BOXES: process.env.BOXES, home },
+      /** The same browser in a new tab. */
+      again: async (who) => {
+        const next = await inBrowser(who.ctx, who.name, who.as);
+        if (who === seller) ((page = next.page), Object.assign(seller, next));
+        return next;
+      },
+    };
+    await (PART === 'doors' ? doors(c, ten) : PARTS[PART](c, ten));
+    console.log(`\n${held} of ${held} held (${PART})`);
+    await browser.close();
+    process.exit();
+  }
 
   // 4. without the signed text nothing opens
   {

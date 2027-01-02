@@ -2,7 +2,7 @@
 # What the page says, box by box, as root on the rented machine. What is added for the rehearsal stands apart and says so.
 set -eu
 say(){ printf '\n■ %s s  %s\n' "$SECONDS" "$*"; }
-cd /root; mkdir -p pictures
+cd /root; mkdir -p pictures door; echo ok > door/mode; chmod 755 /root door; chmod 644 door/mode
 curl -fsSLO https://raw.githubusercontent.com/INTAFACED/intafaced/$COMMIT/tooling/host/begin.sh
 # Rehearsal: who stands outside needs docker before the one command, so the tools come first.
 COMMIT=$COMMIT sh begin.sh begin.sh tools > begin.log 2>&1 || { tail -40 begin.log; exit 1; }
@@ -27,4 +27,4 @@ pnpm install --frozen-lockfile --ignore-scripts --filter . --filter '@intafaced/
 apt-get install -yq --no-install-recommends libnss3-tools > /dev/null 2>&1
 command -v google-chrome || { echo 'no chrome'; exit 1; }
 say 'the day begins'
-NODE_EXTRA_CA_CERTS=$O/ca.pem BOXES="$R/boxes" node tooling/launch/link-day.mjs
+NODE_EXTRA_CA_CERTS=$O/ca.pem PART="${PART:-day}" BOXES="$R/boxes" node tooling/launch/link-day.mjs
