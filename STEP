@@ -1,5 +1,9 @@
-t = await open('phone'); const p = t.page;
-await p.getByRole('button',{name:'Not now'}).click(); await p.waitForTimeout(2000);
-await p.reload(); await p.waitForTimeout(8000);
-await t.snap('65-till-phone-reload');
-return { asks: (await kit.pressable(p)).includes('Not now'), press: (await kit.pressable(p)).slice(0,900) };
+const s = await kit.another('laptop','seller');
+await s.page.goto(new URL('/my/till', s.page.url()).href); await s.page.waitForTimeout(8000);
+await s.page.getByRole('button',{name:'Not now'}).click().catch(()=>{});
+await s.page.waitForTimeout(1500);
+await s.page.getByRole('textbox',{name:'Amount in dollars'}).fill('104.50');
+await s.page.getByRole('textbox',{name:'What for?'}).fill('Two lunches');
+await s.page.getByRole('button',{name:'Show code'}).click(); await s.page.waitForTimeout(6000);
+await s.snap('70-seller-code');
+return { url: s.page.url().replace(/#.*/,'#…'), press: (await kit.pressable(s.page)).split('Open the desk"')[1]?.slice(0,900) };
