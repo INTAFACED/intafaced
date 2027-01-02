@@ -1,0 +1,33 @@
+page.setDefaultTimeout(8000);
+const partner = await kit.straight();
+globalThis.w = {
+  partner,
+  till: (p = page) => p.locator('.py-till'),
+  async read(p = page) { return (await kit.squash(p.locator('.py-till'))).replace('Simulated money. Not a real payment. ', ''); },
+  // Opens the code as a person does: pastes it, or takes the first one that is offered.
+  async scan(code, amount, p = page) {
+    await p.goto(`${kit.PUBLIC}/my/pay/shop`);
+    const first = p.locator('.py-tries .py-hit');
+    await first.first().waitFor();
+    if (code) await p.getByPlaceholder('000201…').fill(code); else await first.nth(amount ? 1 : 0).click();
+    if (amount) await p.getByLabel('Amount in rupiah').fill(String(amount));
+    await p.getByRole('button', { name: /^Hold to pay/ }).waitFor();
+  },
+  async ready(p = page) { const b = p.getByRole('button', { name: /^Hold to pay \$/ }); for (let i = 0; i < 60 && !((await kit.vis(b)) && (await b.getAttribute('aria-disabled')) !== 'true' && !(await b.isDisabled())); i++) await kit.wait(250); return b; },
+  async hold(p = page) { await (await w.ready(p)).click({ delay: 1800 }); },
+  // Every sentence that stands there until one fits, with the second it came.
+  async until(what, most = 60, p = page) {
+    const began = Date.now(), seen = [];
+    while (Date.now() - began < most * 1000) { const now = await w.read(p).catch(() => ''); if (now && now !== seen.at(-1)) seen.push(now); if (what.test(now)) return { s: Math.round((Date.now() - began) / 1000), seen: seen.slice(-4) }; await kit.wait(200); }
+    return { never: String(what), seen };
+  },
+  async last() { return (await partner.orders()).at(-1); },
+};
+print('book', await w.partner.days(), 'has', String(await w.partner.has(user)));
+await w.scan(); await kit.wait(1500); await t.snap('1-guest-not-known'); print('1 unknown:', await w.read());
+await w.partner.knows(); await w.scan(); await w.ready(); await t.snap('2-before-the-hold'); print('2 before:', await w.read());
+const had = await w.partner.has(user);
+await w.hold();
+print('3', await w.until(/Paying \$|Paying\b.*with the partner/, 20)); await t.snap('3-with-the-partner');
+print('4', await w.until(/\bPaid\b/, 40)); await t.snap('4-paid');
+print('left', String(had - (await w.partner.has(user))), await w.last());
