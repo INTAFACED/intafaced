@@ -1,6 +1,5 @@
-await page.keyboard.press('Escape');
-await t.close('BTC');
-await t.go('/markets'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Close' }).first().click();
+await t.go('/trade'); await page.waitForTimeout(1500);
 for (const n of ['Sei','Chainlink','Cosmos','Ondo','Dogecoin','Celestia','Worldcoin','Optimism','Solana','Sui','XRP','Avalanche','Curve','Aptos']) {
   await page.getByText(n, { exact: true }).first().click(); await page.waitForTimeout(1200);
   const s = await page.locator('body').innerText();
