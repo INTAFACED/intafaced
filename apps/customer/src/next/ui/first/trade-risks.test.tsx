@@ -128,7 +128,7 @@ it('only an open account with a current missed bill gets a standing link to Acco
   }
 });
 
-// Catches: an owner who signed a refund, opens the app again at Home and reads nowhere that it still waits and when its time is over (project-state#6140).
+// Catches: an owner who signed a refund, opens the app again at Home and reads nowhere that it still waits and when its time is over.
 it('a refund that waits stands on Home with the time it ends, and opens its sale', async () => {
   const until = '2027-01-02T10:40:00.000Z',
     one = { back: 'b', payment: 'PAY', code: 'ABC123123123', amount: '12.5', until, final: false, from: '0x1', byItself: true },

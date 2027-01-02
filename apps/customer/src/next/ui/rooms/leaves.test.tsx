@@ -8,18 +8,19 @@ import type { BackWaiting } from '../../plug/rooms/get-paid.ts';
 import LeavesAnywhere from './leaves-anywhere.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const partial = <T,>(fields: Partial<T>): T => fields as T;
 const known = (value: readonly BackWaiting[], at: number): Known<readonly BackWaiting[]> => ({ is: 'known', value, at });
 const one = (code: string, final = false): BackWaiting => ({
   ...{ back: code, payment: 'p', code, amount: '12.5', until: '2027-01-02T18:40:00.000Z', final, from: `0x${'1'.repeat(40)}` },
   byItself: true,
 });
 
-// Catches: a refund that both were told leaves by itself, and that waits until somebody opens the till or Get paid again (project-state#6140).
+// Catches: a refund that both were told leaves by itself, and that waits until somebody opens the till or Get paid again.
 it('sends what waits from whatever page is open, and brings Get paid only when something does', async () => {
   const now = cell(known([], 1)),
     follow = vi.fn<(code: string) => void>(),
     part = vi.fn(async (): Promise<unknown> => ({ follow })),
-    plug = { backsWait: now, more: { part } } as unknown as Plug,
+    plug = partial<Plug>({ backsWait: now, more: partial<NonNullable<Plug['more']>>({ part }) }),
     root = createRoot(document.createElement('div')),
     says = (...of: Parameters<typeof known>) => act(async () => now.set(known(...of)));
   await act(async () => root.render(<LeavesAnywhere plug={plug} />));
