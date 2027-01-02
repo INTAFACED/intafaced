@@ -1,0 +1,4 @@
+print(String(await t.long('BTC', 500, { stop: 40000, target: 60000 })).slice(-200));
+t = await home('laptop');
+const rows = async (q) => { const pg = t.page ?? page; for (let i = 0; i < 3; i++) { await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); } await t.ask(q); await pg.waitForTimeout(1200); return pg.evaluate(() => [...document.querySelectorAll('[role=option] .name')].map((x) => x.textContent)); };
+for (const q of ['btc', 'target', 'stop loss', 'take profit']) { print(q, await rows(q)); await t.snap('home-' + q.replace(' ', '-')); }
