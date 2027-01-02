@@ -71,7 +71,12 @@ test('the way back of one chart leaves the others and the layout, and the desk g
   d.store.undo();
   expect(boxes()).toBe(before);
   expect(d.chosen('chart2').studies).toEqual([]);
-  expect(d.store.read().said?.words).toBe('Undo · Order book closed');
+  expect(d.store.read().said?.words).toBe('Undone: Order book closed');
+  // The desk and the chart say the same of the same step.
+  d.store.undo();
+  expect(d.store.read().said?.words).toBe('Undo · RSI removed');
+  d.store.redo();
+  expect(d.store.read().said?.words).toBe('Redo · RSI added');
   expect(d.turn('chart2', 'ahead')).toBe('MACD added');
   expect([d.chosen('chart2').studies, d.chosen('chart3').studies]).toEqual([[MACD], [RSI]]);
 });

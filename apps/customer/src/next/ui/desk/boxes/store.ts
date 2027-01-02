@@ -57,6 +57,7 @@ import {
 import { ofMarket, sends } from './kinds.ts';
 import { choices, ChartSteps, turned, type Chose } from './chart-steps.ts';
 import { nth, type Way } from '../doing.ts';
+import { changed } from '../chart/names.ts';
 
 export interface Now {
   desks: Desks;
@@ -648,9 +649,12 @@ export class Store {
   redo = (): void => this.steps('ahead');
   private steps(way: Way): void {
     const back = way === 'back',
-      why = back ? this.now.undo : this.now.redo;
+      why = back ? this.now.undo : this.now.redo,
+      // On a chart it says what came or went, in the words of the chart's own Undo.
+      one = (back ? this.past : this.later).at(-1)?.chose?.all[0],
+      chose = one && (back ? changed(one.is, one.was) : changed(one.was, one.is));
     this.step1(back ? this.past : this.later, back ? this.later : this.past);
-    if (why) this.tell(`${back ? 'Undo' : 'Redo'} · ${why}`);
+    if (why) this.tell(chose ? `${back ? 'Undo' : 'Redo'} · ${chose}` : `${back ? 'Undone' : 'Redone'}: ${why}`);
   }
   /** The newest step that way which only chose something on this chart, on the desk that stands here. */
   chose(id: Id, way: Way): { i: number; n: number } | undefined {
