@@ -1212,7 +1212,7 @@ export abstract class HyperliquidCore {
     const isState = MONEY_READS.has(type) || type === 'orderStatus' || type === 'frontendOpenOrders';
     const ahead = MARKET_LISTS.has(type) ? 'markets' : isState ? this.aheadOf(key, type) : MODE_READS.has(type) ? 'first' : 'rest';
     const isLater = ahead === 'rest' && (RARE_READS.has(type) || type === 'referral' || isLongList(type));
-    return { key, sinceMs: sinceMs - AHEAD_MS[ahead], isLater };
+    return { key, sinceMs: sinceMs - AHEAD_MS[ahead], isLater, isShown: ahead === 'shown' };
   }
 
   /** A whole list goes before what newcomers wait for only where money can't be told to be true without it. */

@@ -67,7 +67,7 @@ const statusOf = ({ orders, gone }: { readonly orders: readonly Json[]; readonly
     : { status: 'order', order: { order, status: orders.includes(order) ? 'open' : 'canceled', statusTimestamp: START } };
 };
 
-function setup({ held = false } = {}) {
+function setup({ held = false, budget = BOX_WEIGHT_BUDGET } = {}) {
   let now = START;
   const calls: string[] = [];
   const sockets: FakeSocket[] = [];
@@ -96,7 +96,7 @@ function setup({ held = false } = {}) {
     fetch,
     clock: () => new Date(now),
     shareReads: true,
-    budget: BOX_WEIGHT_BUDGET,
+    budget,
     lane: () => caller.lane,
     warn: () => {},
     marketStream: {
@@ -228,6 +228,34 @@ describe('an account that nothing happens to', () => {
     await go(160_000);
     expect(wholeAt.length).toBeGreaterThan(0);
     expect(await s.venue.read(ORDERS)).toEqual([ORDER]);
+  });
+
+  // Catches: the balance of somebody who trades getting minutes old because newcomers have waited longer for what they never had.
+  it('has its money read before what newcomers wait for, however long they have waited', async () => {
+    const s = setup({ budget: { ...BOX_WEIGHT_BUDGET, waitMs: 0 } });
+    await s.settle();
+    const ask = (body: Record<string, Json>) =>
+      s.venue.read(body).then(
+        () => true,
+        () => false,
+      );
+    const waiting = new Set(Array.from({ length: 200 }, (_, i) => `0xnew${i}`));
+    const newcomers = async () => {
+      for (const user of waiting) if (await ask({ type: 'frontendOpenOrders', user })) waiting.delete(user);
+    };
+    for (const from = s.now(); s.now() - from < 120_000; await s.pass(2_000)) {
+      await newcomers();
+      await ask(STATE);
+    }
+    expect(waiting.size).toBeGreaterThan(50);
+    s.trade(ME, OTHER);
+    const from = s.now();
+    do {
+      await newcomers();
+      await s.pass(2_000);
+    } while (!(await ask(STATE)));
+    const waitedMs = s.now() - from;
+    expect(waitedMs).toBeLessThan(5_000);
   });
 
   // Catches: a stop that went off, and a page that still shows it waiting, or a position that is gone.
