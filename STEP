@@ -1,8 +1,9 @@
+await me.snap('06c');
 const s = Date.now();
-await me.page.mouse.click(120, 617);
-await me.page.waitForTimeout(700);
+await me.page.getByRole('button', { name: 'Long', exact: true }).click({ timeout: 4000 });
 const c = Date.now()-s;
-await me.snap('06');
+await me.page.waitForTimeout(700);
+await me.snap('07');
 await me.page.waitForTimeout(2000);
-await me.snap('06b');
+await me.snap('07b');
 return c;
