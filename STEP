@@ -1,8 +1,25 @@
 const out = [];
-for (const m of [L, P]) {
-  await m.page.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 8000 }).catch((e) => out.push('skip ' + String(e).slice(0, 80)));
-  await m.page.waitForTimeout(800);
-  out.push((await m.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0, 30).join(' | '));
-  await m.snap('02');
-}
+await P.page.getByText('Skip', { exact: true }).last().click({ timeout: 5000, force: true }).catch((e) => out.push(String(e).slice(0, 100)));
+await P.page.waitForTimeout(700);
+await P.snap('02b');
+globalThis.reg = async (m, open) => {
+  const p = m.page;
+  await open(p);
+  await p.getByRole('button', { name: 'Create an account' }).or(p.getByRole('link', { name: 'Create an account' })).first().click({ timeout: 10000 });
+  const f = (n) => p.getByLabel(n, { exact: true }).first();
+  await f('Email').fill(m.who.email);
+  await p.getByRole('button', { name: 'Send code', exact: true }).click();
+  await f('6-digit code').fill(await m.mailedCode(m.who.email, 'signup-code'));
+  await f('Full legal name').fill('TEST Walk Person');
+  await f('Birth date · DDMMYYYY').fill('01051990');
+  for (const l of ['Nationality', 'Country of residence']) await f(l).selectOption('DE');
+  await p.getByRole('radio', { name: 'No', exact: true }).check();
+  await f('Choose a password').fill(m.who.password);
+  await p.getByRole('button', { name: 'Create account', exact: true }).click();
+  kit.getFunded(m).catch(() => {});
+  await p.waitForTimeout(3500);
+};
+await reg(L, (p) => p.getByRole('button', { name: 'Sign in', exact: true }).first().click()).catch((e) => out.push(String(e).slice(0, 300)));
+await L.snap('03');
+out.push(L.page.url(), (await P.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(0, 20).join(' | '));
 return out.join('\n');
