@@ -1,7 +1,10 @@
 const pg = page;
-await pg.getByRole('button', { name: 'Create link' }).click(); await pg.waitForTimeout(6000);
-await t.snap('sale-link');
-const b = await pg.locator('body').innerText();
-const links = await pg.locator('a[href*="/pay/"], input[value*="/pay/"]').evaluateAll(e => e.map(x => x.getAttribute('href') || x.value));
-const m = b.match(/https?:\/\/\S*\/pay\/[A-Za-z0-9_-]+\S*|\/pay\/[A-Za-z0-9_-]{16}\S*/g);
-return { body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity') + 900).replace(/\n+/g,' | '), links, m, press: (await kit.pressable(pg)).slice(250, 900) };
+const href = await pg.locator('a[href*="/pay/"]').first().getAttribute('href');
+const buyer = await pg.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
+let b2 = await buyer.newPage();
+try { await b2.goto(href); } catch (e) { await buyer.close(); b2 = await pg.context().newPage(); await b2.goto(href); }
+await b2.waitForTimeout(6000);
+const txt = await b2.locator('body').innerText();
+const btns = await b2.locator('button, a[role=button]').allInnerTexts();
+await b2.screenshot({ path: '/tmp/home/.t3/scratch/look22/gh/buyer-page.png' }).catch(()=>{});
+return { txt: txt.slice(0,900).replace(/\n+/g,' | '), btns };
