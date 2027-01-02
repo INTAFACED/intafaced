@@ -1,0 +1,16 @@
+globalThis.say = print;
+globalThis.hold = async (pg, name) => { const b = pg.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await pg.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await pg.mouse.down(); await kit.wait(2500); await pg.mouse.up(); };
+const rpc = async (method, params = []) => (await (await fetch('http://127.0.0.1:17531/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+const usdc = async (a) => Number(BigInt(await rpc('eth_call', [{ to: '0x000000000000000000000000000000000000d011', data: '0x70a08231' + a.slice(2).padStart(64, '0') }, 'latest']))) / 1e6;
+const g = t.page;
+for (const [name, a, code] of [['activated', '0x7f3a5c1e9b2d4f6081a3c5e7f9b1d3f506182a3c', '0xef010063c0c19a282a1b52b07dd5a65b58948a07dae32b'], ['lent elsewhere', '0x5e2b4d6f80a1c3e5071929b3d5f7a9c1e3052749', '0xef0100' + 'ab'.repeat(20)]]) {
+  await rpc('anvil_setCode', [a, code]);
+  await g.goto(kit.PUBLIC + '/home'); await kit.wait(3500);
+  await g.getByRole('button', { name: 'Pay', exact: true }).first().click(); await kit.wait(2000);
+  await g.getByPlaceholder(/@handle/).last().fill(a); await g.getByPlaceholder('0', { exact: true }).last().fill('12'); await kit.wait(2500);
+  await g.getByRole('button', { name: /^(Review|Send)/ }).last().click(); await kit.wait(3500);
+  const d = await kit.squash(g.getByRole('dialog').last()); say(name, 'contract warning:', /is a contract/.test(d), d.slice(300, 700)); await t.snap(name.replace(' ', '-'));
+  if (name !== 'activated') continue;
+  await g.getByRole('textbox').last().fill(a.slice(-4)); await g.getByRole('checkbox').last().check({ force: true }); await kit.wait(800);
+  await hold(g, /Hold to send/); await kit.wait(14000); say('arrived', await usdc(a));
+}
