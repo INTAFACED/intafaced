@@ -1,4 +1,2 @@
-await me.page.mouse.click(1330, 100);
-await me.page.waitForTimeout(1500);
-await me.snap('10');
-return String(await Promise.race([paid, new Promise((r) => setTimeout(() => r('pending'), 3000))])).slice(0, 200);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","mood":"two devices"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA0hnatyMQUZcnf2N2DjdL\n9ponTNuvM5CQRhGX9Pf1eFY+Yp61woTcrojLeA6XyMBcRAy2bQbjdXhkem0Y3V30\nQI5yCtjwIh2pio823EFaR+tnoPg1fBmWzHTCZ1DWRxL7ClV2EKY+ErdTcyNqk/fC\nvy8ldFs0lyZImNLehtlZuw6/NCcBTHVlpm1ba+/wmpFWIiW/a7Juos54os8Go9uU\nI8SJjnlAa05wxbvHyu3ZQcLhGC6E45iYUhGKrgg5yGpqYgY4W6uw0aXtoslqgGFT\neL+VFMQUTnusDo95Pg8S6kCpbxScaIu0NBpA3eCgvYUWUJfdw28nIk0ylpe9o8/e\nzIMCwjndeRUkmPiCjZoUVyOGSlVsq66/OFBrTZVPxCidiZ4KC4uPvRHGvbXUoO+d\nM4HcLzjY6nGGX6/rSO1D3QZ1OoKUVXxly6jewZdBI6H4P8I2llYsBMZ+LUmmTmY3\nKyPcxkku8lPET10w/pbwHHIHitsi9sV05Up1PVETp+H68MHjF1RK/XHkhO8HBFn0\nZ02FvWKmMWzHl8miGka5s0II8zOxURXvQ17fpOrDpA8YG08dCLUIaNasYT9wcBg1\nszKpSDJPt9P/MvgN6gbqfm6vY0XpYhSYti/VvzURSFz1Pc9Q19TnQGsaFDj9ynRY\nreYrARAoT9NsrtOiVCKZA10CAwEAAQ==\n-----END PUBLIC KEY-----\n" });
