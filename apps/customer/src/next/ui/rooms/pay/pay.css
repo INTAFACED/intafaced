@@ -16,7 +16,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 22px 22px;
+  padding: 18px;
   overflow: hidden auto;
 }
 .py-left {
@@ -433,6 +433,11 @@
   width: 100%;
   padding: 14px 14px 13px;
   text-align: left;
+  @media (hover: hover) {
+    &:hover {
+      background: rgba(var(--t3), 0.04);
+    }
+  }
   & > .cm {
     grid-column: 1 / -1;
   }
@@ -584,8 +589,8 @@
   text-wrap: balance;
 }
 .glass .py.fresh {
-  grid-template-columns: minmax(0, 660px) minmax(320px, 400px);
-  place-content: center;
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+  align-content: start;
   & .py-side > :last-child {
     flex: none;
   }
@@ -601,8 +606,8 @@
   border-radius: 7px;
 }
 .glass .py.outside {
-  grid-template-columns: minmax(0, 560px);
-  place-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
 }
 @media (max-width: 1240px) {
   .glass main.rm[data-room='pay'] {

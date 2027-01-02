@@ -30,7 +30,7 @@ function Mine({ engine, at, to }: ScreenProps<PayoutsPart>): JSX.Element {
     { room, unread, old } = useRoom(engine);
   if (!room || kind === 'join')
     return (
-      <div className="po one">
+      <div className="po">
         <Pane className="po-main" label="Payout desk">
           {kind === 'join' ? (
             <Join key={code} engine={engine} code={code} to={to} />

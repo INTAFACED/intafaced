@@ -9,6 +9,16 @@ export const TillHead = (p: { pays: boolean; back: (() => void) | undefined }): 
     <Line {...p} />
   </Speaks>
 );
+/** The same name over the till on a laptop. */
+export const TillTitle = (p: { pays: boolean }): JSX.Element => (
+  <Speaks>
+    <Name {...p} />
+  </Speaks>
+);
+function Name({ pays }: { pays: boolean }): JSX.Element {
+  const { say } = useSpeech();
+  return <h1>{say(pays ? 'Pay' : 'Take a payment')}</h1>;
+}
 function Line({ pays, back }: { pays: boolean; back: (() => void) | undefined }): JSX.Element {
   const { say } = useSpeech();
   return (

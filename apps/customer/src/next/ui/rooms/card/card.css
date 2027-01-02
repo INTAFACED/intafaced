@@ -32,7 +32,7 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 22px;
+  padding: 18px;
   overflow: hidden auto;
 }
 .cd-under {
@@ -643,8 +643,8 @@
 
 /* The first days: as at the welcome, the card lies in the middle of the room. */
 .glass .cd.fresh {
-  grid-template-columns: minmax(0, 660px) minmax(320px, 400px);
-  place-content: center;
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+  align-content: start;
   & .cd-side > :last-child {
     flex: none;
   }
@@ -670,8 +670,8 @@
 
 /* Nobody's yet. */
 .glass .cd.first {
-  grid-template-columns: minmax(0, 660px) minmax(320px, 400px);
-  place-content: center;
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+  align-content: start;
 }
 .glass .cd-tells {
   display: flex;
@@ -683,10 +683,9 @@
 .cd-tells {
   & h2 {
     margin-bottom: 4px;
-    font-size: 21px;
-    line-height: 27px;
-    font-weight: 580;
-    letter-spacing: -0.015em;
+    font-size: var(--rk-head);
+    line-height: 1.35;
+    font-weight: 600;
     color: var(--w1);
     text-wrap: balance;
   }
@@ -714,7 +713,7 @@
 /* The everyday wallet card, its limits, and the cards beside it. */
 .glass .cd.three {
   grid-template-columns: minmax(0, 620px) minmax(280px, 340px) minmax(300px, 380px);
-  place-content: center;
+  align-content: start;
 }
 .cd-more {
   display: flex;

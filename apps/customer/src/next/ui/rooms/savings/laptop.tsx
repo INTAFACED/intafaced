@@ -23,7 +23,7 @@ export function Savings({ engine, door }: ScreenProps<SavingsPart>): JSX.Element
     );
   if (!now)
     return (
-      <div className="sv one">
+      <div className="sv">
         <Pane className="sv-main" label="Savings">
           <p className="rk-note">{is.unread ?? 'Loading savings'}</p>
         </Pane>
