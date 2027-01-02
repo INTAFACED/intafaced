@@ -1,3 +1,7 @@
 const f = await kit.another('laptop', 'friend');
-await f.snap('r-friend');
-return (await f.page.locator('body').innerText()).match(/(Between you|Others|find me|@)[\s\S]{0,200}/)?.[0] || 'none';
+await f.page.goto(new URL('/money', f.page.url()).href); await f.page.waitForTimeout(6000);
+await f.page.getByRole('tab', { name: 'People' }).click().catch(()=>{}); await f.page.waitForTimeout(2000);
+const t1 = await f.page.locator('body').innerText(); const m = t1.match(/Others can.t find @(\w+)/);
+const b = f.page.getByText('Let others find me'); if (await b.count()) await b.first().click();
+await f.page.waitForTimeout(3000); await f.snap('r-friend2');
+return JSON.stringify({ handle: m?.[1], after: (await f.page.locator('body').innerText()).match(/Between you and others[\s\S]{0,300}/)?.[0] });
