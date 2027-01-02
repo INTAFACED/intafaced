@@ -1,3 +1,8 @@
-globalThis.W = () => me.page.viewportSize().width / 1170;
-globalThis.tap = async (x, y, n, ms = 700) => { const s = Date.now(); await me.page.mouse.click(x * W(), y * W()); await me.page.waitForTimeout(ms); await me.snap(n); return Date.now() - s; };
-return await tap(165, 1870, '02');
+globalThis.watch = async (act, n, max = 10000) => {
+  const txt = () => me.page.evaluate(() => document.body.innerText.replace(/[\d.,:%+−$-]+/g, '#').replace(/\s+/g, ' ')).catch(() => '');
+  let last = await txt(); const s = Date.now(); await act(); const pressed = Date.now() - s; const ch = []; let t0 = Date.now();
+  while (Date.now() - s < max) { const t = await txt(); if (t !== last) { ch.push(Date.now() - s); last = t; t0 = Date.now(); } if (Date.now() - t0 > 1800) break; await me.page.waitForTimeout(100); }
+  await me.snap(n); return 'pressed ' + pressed + ' changes at ' + ch.join(',');
+};
+globalThis.at = (x, y) => () => me.page.mouse.click(x * W(), y * W());
+return await watch(at(260, 1060), '03');
