@@ -1,13 +1,3 @@
-globalThis.read = async (t, name) => {
-  const p = t.page;
-  await t.go('/activity'); await p.waitForTimeout(4000);
-  const d = p.locator('details.cash-day').filter({visible:true}).first();
-  await d.scrollIntoViewIfNeeded();
-  if (!(await d.getAttribute('open') !== null)) await d.locator('summary').first().click();
-  for (let i=0;i<15;i++){ await p.waitForTimeout(2000); if (/Free cash now|unknown/.test(await d.innerText())) break; }
-  print(name, (await d.innerText()).replace(/\s+/g,' '));
-  await d.scrollIntoViewIfNeeded(); await t.snap(name);
-};
-await read(old,'statement-laptop');
-globalThis.oldPhone = await kit.sameAt('phone', old, old.who, { shotName: (x) => `older-phone-${x}.webp` });
-await read(oldPhone,'statement-phone');
+const p = old.page;
+print(p.url(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500), await p.locator('details').count());
+await old.snap('now');
