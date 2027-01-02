@@ -1,5 +1,8 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
-await page.getByRole('button',{name:'Cancel order'}).click();
-await page.waitForTimeout(8000);
-await t.snap('from-wallet-cancelled');
-return clean((await page.locator('body').innerText()).split('Moves like it').pop().slice(0,1500))+'\n---\n'+(await kit.pressable(page)).toString().match(/button "[^"]*"/g).slice(-8).join(', ');
+await page.keyboard.press('Escape'); await page.getByRole('button',{name:'Close',exact:true}).first().click({timeout:2000}).catch(()=>{});
+const rooms = page.getByRole('tablist',{name:'Rooms'});
+await rooms.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Follow a trader/}).click();
+await page.waitForTimeout(3000);
+await t.snap('follow');
+return clean((await page.locator('body').innerText()).slice(-2500))+'\n---\n'+(await kit.pressable(page)).toString().match(/(button|tab|radio|textbox) "[^"]*"/g).slice(-20).join(', ');
