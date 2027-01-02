@@ -1,4 +1,5 @@
-t = await home("phone"); page = t.page; page.setDefaultTimeout(20000);
+t = await home('phone'); page = t.page; page.setDefaultTimeout(20000);
+if (!(await page.locator('.c-bar').count()) && !(await page.locator('.ps-room').count())) { await page.getByRole('button', { name: /^Bitcoin [\d]/ }).first().evaluate((e) => e.click()); await page.locator('.c-bar').first().waitFor(); await page.waitForTimeout(3000); }
 await page.locator('.c-bar').last().locator('button').last().click(); await page.waitForTimeout(700);
 print(await t.snap('ph-1-more'));
 await page.getByRole('button', { name: 'Replay', exact: true }).last().click(); await page.waitForTimeout(2500);
