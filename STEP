@@ -1,8 +1,8 @@
 const url = await page.locator('a[href*="/pay/"]').first().evaluate(x=>x.href).catch(()=>null) ?? globalThis.X?.url;
 print('have url', !!url);
 const br = page.context().browser();
-const c = await br.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true }); const b = await c.newPage();
-await b.goto(url); await b.waitForTimeout(6000);
+const c = await br.newContext({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' }); const b = await c.newPage();
+await b.bringToFront(); await b.goto(url); await b.waitForTimeout(6000);
 const words = async()=>(await b.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{6,}/g,'0x…').replace(/\n+/g,' | ').slice(0,1100);
 await b.getByRole('button', { name: /^Use a new wallet/ }).click(); await b.getByRole('button', { name: /^Pay \$/ }).waitFor();
 let sends = 0, mode = 'no';
