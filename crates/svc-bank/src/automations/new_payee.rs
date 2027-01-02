@@ -57,9 +57,7 @@ struct Bill {
 struct Kept {
     bill: Bill,
     set_up: i64,
-    /// From when its day runs, and whether its owner could hear of it. `dated::start` reads the two.
-    from: i64,
-    unsure: bool,
+    stops: dated::StopDay,
 }
 
 fn read(c: &mut impl GenericClient, id: &str) -> Result<Option<Kept>, Refusal> {
@@ -86,8 +84,10 @@ fn read(c: &mut impl GenericClient, id: &str) -> Result<Option<Kept>, Refusal> {
                 routed: r.get(5),
             },
             set_up: r.get(3),
-            from,
-            unsure: r.get(7),
+            stops: dated::StopDay {
+                from,
+                unsure: r.get(7),
+            },
         })
     })
     .transpose()
@@ -207,7 +207,7 @@ pub(super) fn ready(
     reviewed: Option<i64>,
 ) -> Result<Option<Allowance>, Refusal> {
     let kept = read(tx, id)?.ok_or_else(crate::partner::partner_down)?;
-    let start = dated::start(kept.from, kept.unsure, now.0);
+    let start = kept.stops.start(now.0);
     if dated::decide(Some(pauses), start, due, reviewed, now.0) != dated::Decision::Ready {
         return Ok(None);
     }
@@ -338,20 +338,20 @@ pub(crate) fn tell(d: &Deps<'_>, only: Option<&str>) -> Result<(), Refusal> {
             let rings = now.get(1) || beyond_free(c, &id, known_by(kept.set_up, &history))?;
             let mut notice = None;
             if rings {
-                let late = d.now().0.saturating_sub(kept.from) > LATE_MS;
+                let late = d.now().0.saturating_sub(kept.stops.from) > LATE_MS;
                 if late && !now.get::<_, bool>(2) {
-                    kept.from = d.now().0;
+                    kept.stops.from = d.now().0;
                     c.execute(
                         &format!("UPDATE bank.dated_bills SET wait_from={} WHERE id=$1::text::uuid AND NOT told", at("$2")),
-                        &[&id, &kept.from],
+                        &[&id, &kept.stops.from],
                     )
                     .map_err(|e| pg(&e))?;
                 }
                 let bill = &mut kept.bill;
-                bill.free_at = dated::first_day(kept.from, &history);
-                let day = Instant(due.max(kept.from));
+                bill.free_at = dated::first_day(kept.stops.from, &history);
+                let day = Instant(due.max(kept.stops.from));
                 let leaves = verdict(c, &id, bill, day, &history)?.0.unwrap_or(day);
-                let from = Instant(kept.from).iso();
+                let from = Instant(kept.stops.from).iso();
                 d.t.notices()
                     .bill_to_new_payee(&BillToNewPayee {
                         bill_id: id.clone(),

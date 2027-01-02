@@ -126,8 +126,7 @@ struct Order {
     straight: bool,
     /// Until when the partner says that they are back.
     back_by: Option<i64>,
-    from: i64,
-    unsure: bool,
+    stops: dated::StopDay,
 }
 /// What a shop gives them for their first bill there.
 #[derive(PartialEq, Eq)]
@@ -217,13 +216,11 @@ impl Order {
             straight: r.get(44),
             back_by: r.get(45),
             on_way: r.get::<_, Option<i64>>(46).zip(r.get::<_, Option<i64>>(47)),
-            from: r.get(49),
-            unsure: r.get(50),
+            stops: dated::StopDay {
+                from: r.get(49),
+                unsure: r.get(50),
+            },
         }
-    }
-    /// From when the day runs in which its owner can stop it.
-    fn start(&self, now: i64) -> i64 {
-        dated::start(self.from, self.unsure, now)
     }
     fn too_late(&self, now: i64) -> bool {
         self.code.is_some() && (self.elsewhere || now >= self.due.saturating_add(SHOP_MS))
@@ -374,7 +371,7 @@ impl Order {
             user: &self.user,
             stage: &self.stage,
             amount: self.amount(),
-            setup: self.start(d.now().0),
+            setup: self.stops.start(d.now().0),
             due: self.due,
             reviewed: self.reviewed,
             sent: self.sent,
@@ -520,7 +517,12 @@ impl Order {
         } else if self.too_late(d.now().0) {
             Decision::Expired
         } else {
-            checks.status(self.start(d.now().0), self.due, self.reviewed, d.now().0)
+            checks.status(
+                self.stops.start(d.now().0),
+                self.due,
+                self.reviewed,
+                d.now().0,
+            )
         };
         if exists(&cancel)? || self.stage == "cancelling" || decision == Decision::Expired {
             if self.ran_out(decision) && !exists(&cancel)? {
@@ -705,7 +707,13 @@ impl Order {
         let history = history.ok_or_else(unavailable)?;
         // The dates come from another clock, which can be a little ahead of ours.
         let now = d.now().0.max(history.observed);
-        let decision = dated::decide(Some(history), self.start(now), self.due, self.reviewed, now);
+        let decision = dated::decide(
+            Some(history),
+            self.stops.start(now),
+            self.due,
+            self.reviewed,
+            now,
+        );
         let has_ended = history.periods.iter().all(|(_, end)| end.is_some());
         if decision == Decision::Unknown || decision == Decision::Wait && has_ended {
             return Err(unavailable());

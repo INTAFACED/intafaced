@@ -32,14 +32,29 @@ pub(crate) const START: &str =
     "floor(extract(epoch from coalesce(b.wait_from,b.set_up_at))*1000)::int8";
 pub(crate) const UNSURE: &str = "(NOT b.sure AND (b.rang OR NOT b.told))";
 
-/// While nobody has said that its owner could hear of it, a bill always has an hour left: it neither leaves nor runs out.
-pub(super) fn start(from: i64, unsure: bool, now: i64) -> i64 {
-    if unsure {
-        from.max(now.saturating_sub(NEW_PAYEE_WAIT_MS - 3_600_000))
-    } else {
-        from
+/// The day in which its owner can stop a bill, as `START` and `UNSURE` read it.
+pub(crate) struct StopDay {
+    pub(crate) from: i64,
+    pub(crate) unsure: bool,
+}
+impl StopDay {
+    /// While nobody has said that its owner could hear of it, a bill always has an hour left: it neither leaves nor runs out.
+    pub(crate) fn start(&self, now: i64) -> i64 {
+        if self.unsure {
+            self.from
+                .max(now.saturating_sub(NEW_PAYEE_WAIT_MS - 3_600_000))
+        } else {
+            self.from
+        }
     }
 }
+/// That its owner is told meanwhile makes no other bill of it: whoever locked the row goes on with the day it says now.
+impl PartialEq for StopDay {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for StopDay {}
 
 /// Elapsed time excludes all pauses. A later pause cannot extend an already finished wait.
 pub(super) fn first_day(setup: i64, pauses: &Pauses) -> i64 {

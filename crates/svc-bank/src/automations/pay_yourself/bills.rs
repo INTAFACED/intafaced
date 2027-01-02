@@ -40,16 +40,11 @@ struct Bill {
     stage: String,
     receipt: Option<String>,
     routed: bool,
-    from: i64,
-    unsure: bool,
+    stops: dated::StopDay,
     sent: bool,
     reviewed: Option<i64>,
 }
 impl Bill {
-    /// From when the day runs in which its owner can stop it.
-    fn start(&self, now: Instant) -> i64 {
-        dated::start(self.from, self.unsure, now.0)
-    }
     fn row(r: &postgres::Row) -> Result<Self, Refusal> {
         Ok(Self {
             id: r.try_get(0).map_err(|e| pg(&e))?,
@@ -60,8 +55,10 @@ impl Bill {
             stage: r.try_get(5).map_err(|e| pg(&e))?,
             receipt: r.try_get(6).map_err(|e| pg(&e))?,
             routed: r.try_get(7).map_err(|e| pg(&e))?,
-            from: r.try_get(8).map_err(|e| pg(&e))?,
-            unsure: r.try_get(11).map_err(|e| pg(&e))?,
+            stops: dated::StopDay {
+                from: r.try_get(8).map_err(|e| pg(&e))?,
+                unsure: r.try_get(11).map_err(|e| pg(&e))?,
+            },
             sent: r.try_get(9).map_err(|e| pg(&e))?,
             reviewed: r.try_get(10).map_err(|e| pg(&e))?,
         })
@@ -133,7 +130,7 @@ impl Bill {
             user: &self.user,
             stage: status,
             amount: self.amount,
-            setup: self.start(d.now()),
+            setup: self.stops.start(d.now().0),
             due: self.due.0,
             reviewed: self.reviewed,
             sent: self.sent,
@@ -203,7 +200,7 @@ impl Bill {
         )?
         else {
             let history = checks.history.as_ref().map_err(Clone::clone)?;
-            let ready = Instant(dated::first_day(self.start(now), history));
+            let ready = Instant(dated::first_day(self.stops.start(now.0), history));
             return Err(crate::partner::refuse(
                 crate::partner::door::OVER_THE_DAY,
                 format!(
@@ -288,7 +285,7 @@ impl Bill {
         let decision = if cancel || self.stage == "cancelling" {
             Decision::Ready
         } else {
-            checks.status(self.start(now), self.due.0, self.reviewed, now.0)
+            checks.status(self.stops.start(now.0), self.due.0, self.reviewed, now.0)
         };
         if cancel || self.stage == "cancelling" || decision == Decision::Expired {
             // A stop survives a freeze or a missing partner answer. It says
@@ -449,7 +446,8 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
             } else {
                 let retry = now.0.saturating_add(30_000);
                 // When its day is over, also while nobody has said that it was heard of: then they have said it.
-                let eligible = bill.from.saturating_add(crate::partner::NEW_PAYEE_WAIT_MS);
+                let eligible = bill.stops.from
+                    .saturating_add(crate::partner::NEW_PAYEE_WAIT_MS);
                 if eligible > now.0 {
                     retry.min(eligible)
                 } else {
@@ -507,7 +505,8 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                 }
                 assert_security_lock_open(&checks.observed, user, "reviewing a payment")?;
                 let now = d.now();
-                let Decision::Missed(end) = checks.status(b.start(now), due.0, b.reviewed, now.0)
+                let Decision::Missed(end) =
+                    checks.status(b.stops.start(now.0), due.0, b.reviewed, now.0)
                 else {
                     return Err(changed());
                 };
