@@ -1,0 +1,9 @@
+const g = await kit.openTester({ size: 'laptop', invited: kit.freshTester() });
+globalThis.g = g; globalThis.t0 = Date.now();
+globalThis.at = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
+const p = g.page;
+await p.goto('https://app.local-test.invalid/'); await g.settle();
+print(at(), 'first page', p.url());
+await g.snap('01-first');
+print(await kit.squash(p.locator('body')));
+print('PRESS', await kit.pressable(p));
