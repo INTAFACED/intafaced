@@ -56,14 +56,19 @@ export function keptCandles(key: string): Chart | null {
   return one && Date.now() - one.at <= goodFor(key.slice(key.lastIndexOf(' ') + 1)) ? one : null;
 }
 
+const packed = new WeakMap<readonly Candle[], readonly Row[]>();
+function packRows(rows: readonly Candle[]): readonly Row[] {
+  let out = packed.get(rows);
+  if (!out) {
+    out = rows.slice(-MOST_BARS).map(({ t, o, h, l, c, v }): Row => [t, o, h, l, c, v]);
+    packed.set(rows, out);
+  }
+  return out;
+}
 function write(): void {
   if (!changed) return;
   changed = false;
-  const now: Kept = [...all()].map(([key, { at, rows }]) => [
-    key,
-    at,
-    rows.slice(-MOST_BARS).map(({ t, o, h, l, c, v }): Row => [t, o, h, l, c, v]),
-  ]);
+  const now: Kept = [...all()].map(([key, { at, rows }]) => [key, at, packRows(rows)]);
   keptHere.set(NAME, JSON.stringify(now));
 }
 /** Which markets somebody looked at is theirs too: whoever signs out takes it away. */
@@ -76,11 +81,28 @@ export function startCandlesKept(): () => void {
     changed = false;
     keptHere.drop(NAME);
   });
-  const timer = setInterval(write, EVERY_MS);
+  let idle: number | undefined;
+  const writeSoon = () => {
+    if (!changed) return;
+    if (typeof requestIdleCallback === 'function') {
+      if (idle !== undefined) return;
+      idle = requestIdleCallback(
+        () => {
+          idle = undefined;
+          write();
+        },
+        { timeout: 2_000 },
+      );
+    } else {
+      write();
+    }
+  };
+  const timer = setInterval(writeSoon, EVERY_MS);
   window.addEventListener('pagehide', write);
   document.addEventListener('visibilitychange', hidden);
   return () => {
     clearInterval(timer);
+    if (idle !== undefined && typeof cancelIdleCallback === 'function') cancelIdleCallback(idle);
     forget();
     window.removeEventListener('pagehide', write);
     document.removeEventListener('visibilitychange', hidden);
