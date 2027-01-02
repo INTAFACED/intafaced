@@ -1,11 +1,11 @@
 t = await open('laptop');
 const h = await t.holdBack('balances');
-await page.getByRole('tab',{name:'Money'}).click();
 await page.reload();
+await page.getByRole('tab',{name:'Money'}).click();
 await page.waitForTimeout(14000);
-await t.snap('36-money-held');
+await t.snap('38-money-held');
 const held = (await page.locator('body').innerText()).slice(0,700);
 await h.letGo();
 await page.waitForTimeout(5000);
-await t.snap('37-money-letgo');
+await t.snap('39-money-letgo');
 return { held, after: (await page.locator('body').innerText()).slice(0,500) };
