@@ -17,7 +17,7 @@ export default {
     'alert sound',
     'alert volume',
   ],
-  for: 'Tells a person when a price, an indicator, a formula they wrote, a drawn line, funding or open interest gets there, also while closed.',
+  for: 'Tells a person when a price, indicator, own formula, drawn line, funding or open interest gets there, also while closed.',
   never: [
     'It protects nothing and never sends an order.',
     'Only our service’s own answer makes it one that watches.',

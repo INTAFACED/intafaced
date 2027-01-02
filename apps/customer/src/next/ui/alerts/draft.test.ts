@@ -94,6 +94,19 @@ it('follows a formula, and asks for a number only where it says one', () => {
   expect(wrongIn(written(holds, 'ema(close').what)).toMatch(/missing/);
 });
 
+// Catches: a form that says "A price" while the alert follows a formula, and a formula held against something on another scale, which never rings.
+it('names the formula it is held against, and lets go of what a new formula can’t be held against', () => {
+  const band = onStudy({ id: ownId('Band', 'ema(close, 20) * 1.02'), p: [] }, '1h');
+  expect(against(band)).toContainEqual(['own', 'Band']);
+  const over = compareWith(written(follow(band, 'own'), 'ema(close, 20)'), 'price');
+  expect(watchOf(over)).toMatchObject({ than: { is: 'price' } });
+  const half = written(over, 'rsi(close, 1');
+  expect([half.than.is, watchOf(half)]).toEqual(['price', null]);
+  expect(written(over, 'ema(close, 50)').than).toEqual({ is: 'price' });
+  const lane = written(half, 'rsi(close, 14)');
+  expect([lane.than.is, lane.value, watchOf(lane)]).toEqual(['level', '', null]);
+});
+
 // Catches: an alert that opens for a change with another number, or as another alert, than the one that was set.
 it('opens an alert as it was set', () => {
   const watch = watchOf({ ...begin(FUNDING), value: '0.02' })!;

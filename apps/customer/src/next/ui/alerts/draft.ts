@@ -85,7 +85,9 @@ export function against({ what, than }: Draft): readonly Choice[] {
       ? [['line', 'Your line']]
       : than.is === 'study' && than.id === 'avwap'
         ? [['avwap', sideName({ ...than, line: 0 })]]
-        : [];
+        : than.is === 'own'
+          ? [['own', sideName(than)]]
+          : [];
   if (isCondition(what)) return [];
   if (what.is === 'fact') return [['level', 'A number']];
   if (onPrice(what))
@@ -120,10 +122,12 @@ export function begin(what: WatchSide, from?: Partial<Draft>): Draft {
 /** The timeframe of a chart, when an alert can follow it. */
 const frameOf = (step: string): WatchFrame => WATCH_FRAMES.find((x) => x === step) ?? '1h';
 export const formula = (text: string, name?: string): WatchSide => ({ is: 'own', text, ...(name ? { name } : {}) });
-/** Another formula. One that holds or doesn't has no number beside it, and one that says a number needs one again. */
+/** Another formula. One that holds or doesn't has no number beside it, and one that says a number needs one again. What it can't be held against goes. */
 export function written(d: Draft, text: string): Draft {
-  const what = formula(text);
-  return isCondition(what) || isCondition(d.what) ? follow(d, 'own', what) : { ...d, what };
+  const what = formula(text),
+    next = { ...d, what },
+    fits = wrongWith(what) !== null || against(next).some(([key]) => key === keyOf(d.than));
+  return isCondition(what) || isCondition(d.what) || !fits ? follow(d, 'own', what) : next;
 }
 /** Why the formula can't be followed, in words. Null: it can, or nothing stands there yet. */
 export const wrongIn = (side: WatchSide): string | null => (side.is !== 'own' || !side.text.trim() ? null : wrongWith(side));
