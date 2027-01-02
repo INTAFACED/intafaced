@@ -1,7 +1,6 @@
-await globalThis.np?.context().close().catch(()=>{});
-const lt = await home('laptop');
-await lt.go('/money');
-await lt.page.waitForTimeout(2500);
-await lt.snap('money-laptop');
-const c = await lt.page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.innerText||e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').trim().replace(/\n/g,' ')).filter(Boolean));
-return c.slice(0,60);
+const p = page;
+await p.getByRole('button', { name: /Pay somebody/ }).first().click();
+await p.waitForTimeout(2000);
+await t.snap('pay-open');
+const c = await p.locator('button:visible, [role=tab]:visible, input:visible, textarea:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
+return c.slice(-30);
