@@ -139,8 +139,12 @@ export class WeightBudget {
   async admit(
     lane: VenueLane,
     user: string | null,
-    /** `wanted` is asked each time just before room is taken: a read nobody waits for any more takes none. */
-    { weight, wanted = () => true, turn }: { readonly weight: number; readonly wanted?: () => boolean; readonly turn?: Turn | undefined },
+    /** Both are asked each time just before room is taken: a read nobody waits for any more takes none, and one that waited long goes first. */
+    {
+      weight,
+      wanted = () => true,
+      turnNow,
+    }: { readonly weight: number; readonly wanted?: () => boolean; readonly turnNow?: () => Turn | undefined },
   ): Promise<{ ok: true; entry: Spent } | { ok: false; refusal: BudgetRefusal }> {
     const who = user === null ? null : user.toLowerCase();
     const startMs = this.clock().getTime();
@@ -150,6 +154,7 @@ export class WeightBudget {
       let lastRefusal: BudgetRefusal | null = null;
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (!wanted()) return { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } };
+        const turn = turnNow?.();
         const refusal = this.check(lane, who, weight, turn);
         if (turn === 'first' && lane === 'person') this.owedUntilMs = refusal === null ? 0 : this.clock().getTime() + OWED.forMs;
         if (refusal === null) {
@@ -185,11 +190,16 @@ export class WeightBudget {
   async admitList(
     lane: VenueLane,
     user: string | null,
-    { weight, most, wanted = () => true }: { readonly weight: number; readonly most: number; readonly wanted?: () => boolean },
+    {
+      weight,
+      most,
+      wanted = () => true,
+      turnNow = () => 'later',
+    }: { readonly weight: number; readonly most: number; readonly wanted?: () => boolean; readonly turnNow?: () => Turn | undefined },
   ): Promise<{ readonly admitted: Awaited<ReturnType<WeightBudget['admit']>>; readonly done: () => void }> {
     const startMs = this.clock().getTime();
     const nothing = () => {};
-    while (!carriesAnOrder(lane) && this.listsFill(lane, most)) {
+    while (!carriesAnOrder(lane) && this.listsFill(lane, most, turnNow())) {
       if (!wanted()) return { admitted: { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } }, done: nothing };
       if (this.clock().getTime() - startMs >= this.budget.waitMs) {
         const reason = ownJob(lane) ? 'background_share_spent' : 'box_limit';
@@ -201,7 +211,7 @@ export class WeightBudget {
     const list = { lane, mayAdd: Math.max(0, most - weight) };
     this.lists.add(list);
     const done = () => void this.lists.delete(list);
-    const admitted = await this.admit(lane, user, { weight, wanted, turn: 'later' });
+    const admitted = await this.admit(lane, user, { weight, wanted, turnNow });
     if (!admitted.ok) done();
     return { admitted, done };
   }
@@ -210,12 +220,12 @@ export class WeightBudget {
    * With the others that are being read, this one could cost more than the minute has left. Our own jobs also wait for one another, and the
    * last of theirs may go over their share by its length: most are short, and the minute itself still has room for it.
    */
-  private listsFill(lane: VenueLane, most: number): boolean {
+  private listsFill(lane: VenueLane, most: number, turn: Turn | undefined): boolean {
     const mayAdd = (of: readonly VenueLane[]) => [...this.lists].reduce((sum, one) => sum + (of.includes(one.lane) ? one.mayAdd : 0), 0);
     const own = lane === 'background' ? mayAdd(['background']) : 0;
     if (own > 0 && this.used({ lane }) + own + most > this.budget.background) return true;
     const all = mayAdd(['exit', 'order', 'person', 'watch', 'background']);
-    return this.used() + all + most > this.roomFor(lane) - this.keptBefore(lane, 'later');
+    return this.used() + all + most > this.roomFor(lane) - this.keptBefore(lane, turn);
   }
 
   share(user: string, lane: 'exit' | 'order' | 'person' = 'person'): number {

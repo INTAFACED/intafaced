@@ -15,7 +15,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { AccountFeed, PUSH_FRESH_MS, type AccountMove } from './account-feed.js';
 import { AccountSeats } from './account-seats.js';
-import { carriesAnOrder, WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+import { carriesAnOrder, WeightBudget, type Turn, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { GrownLists } from './grown-lists.js';
@@ -76,8 +76,12 @@ const MODE_READS = new Set(['userAbstraction']);
 const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction']);
 /** Changed by an action we send ourselves, which drops them, or on the exchange's own page, where an order then says so. */
 const SETTLED_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents']);
-/** How an account counts its money, what it has waiting, and which markets there are: without them nothing of it can be shown. */
-const FIRST_READS = new Set([...MODE_READS, 'frontendOpenOrders', 'meta', 'spotMeta']);
+const MARKET_LISTS = new Set(['meta', 'spotMeta']);
+/** An account's money and what it has waiting: until they were there once, nothing of it can be shown. */
+const SHOWN_FIRST = new Set(['clearinghouseState', 'spotClearinghouseState', 'frontendOpenOrders']);
+/** So long something lets others go before it, once somebody asks for it. */
+const OVERTAKEN_MS = { soon: 4_000, later: 45_000 } as const;
+const LACKED_MS = 60_000;
 const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   approveAgent: ['extraAgents'],
   approveBuilderFee: ['maxBuilderFee'],
@@ -356,6 +360,7 @@ export abstract class HyperliquidCore {
   private readonly ownRead: () => boolean;
   protected readonly marketStream: HyperliquidMarketStream | null;
   private readonly grown = new GrownLists();
+  private readonly lackingSince = new Map<string, { readonly sinceMs: number; readonly askedMs: number }>();
   private readonly seats: AccountSeats | null;
   /** Which kept answers about an account are still true. Null where no live connection tells of every trade. */
   private readonly standing: StandingAnswers | null;
@@ -928,6 +933,23 @@ export abstract class HyperliquidCore {
     return current;
   }
 
+  /** Something is asked for and not there yet: from when on. Somebody asks again every few seconds, so what nobody asked for lately is forgotten. */
+  private lacks(key: string): void {
+    const now = this.clock().getTime();
+    for (const [one, { askedMs }] of this.lackingSince) if (now - askedMs >= LACKED_MS) this.lackingSince.delete(one);
+    this.lackingSince.set(key, { sinceMs: this.lackingSince.get(key)?.sinceMs ?? now, askedMs: now });
+  }
+
+  /** What was never there goes first, and so does whatever somebody has lacked too long: nothing is overtaken for ever. */
+  private turnOf(key: string, type: string): Turn | undefined {
+    const isLater = RARE_READS.has(type) || isLongList(type);
+    const lacked = this.clock().getTime() - (this.lackingSince.get(key)?.sinceMs ?? Number.POSITIVE_INFINITY);
+    if (lacked >= (isLater ? OVERTAKEN_MS.later : OVERTAKEN_MS.soon)) return 'first';
+    if (MODE_READS.has(type) || MARKET_LISTS.has(type)) return 'first';
+    if (SHOWN_FIRST.has(type) && !this.kept.has(key)) return 'first';
+    return isLater ? 'later' : undefined;
+  }
+
   private async readOnce(
     body: Record<string, Json>,
     {
@@ -945,11 +967,11 @@ export abstract class HyperliquidCore {
     let listDone = () => {};
     if (this.weightBudget !== null) {
       const who = user?.toLowerCase() === NO_ACCOUNT ? null : user;
-      const ask = {
-        weight: askedWeight(body),
-        wanted,
-        turn: FIRST_READS.has(type) ? ('first' as const) : RARE_READS.has(type) ? ('later' as const) : undefined,
-      };
+      // A list is asked from another moment each time, and is still the same list.
+      const { startTime: _from, endTime: _until, ...what } = body;
+      const key = JSON.stringify(what);
+      const ask = { weight: askedWeight(body), wanted, turnNow: () => this.turnOf(key, type) };
+      this.lacks(key);
       if (most === null) counted = await this.weightBudget.admit(lane, who, ask);
       else ({ admitted: counted, done: listDone } = await this.weightBudget.admitList(lane, who, { ...ask, most }));
       if (!counted.ok) {
@@ -970,6 +992,7 @@ export abstract class HyperliquidCore {
         const detail = `info ${type} not sent: ${words} for ${retryAfterSeconds} s more`;
         throw new VenueRefusalError({ venueId: this.venue.id, code: 'venue_down', detail, retryAfterSeconds });
       }
+      this.lackingSince.delete(key);
     }
     onRoom?.();
     const controller = new AbortController();
