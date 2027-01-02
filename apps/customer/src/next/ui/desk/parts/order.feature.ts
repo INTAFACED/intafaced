@@ -16,6 +16,8 @@ export default {
     'market order',
     'limit order',
     'place an order',
+    'order without an answer',
+    'unanswered order',
   ],
   for: 'Writes one order for a futures market with its size, price, leverage, stop and target, and leads to the review.',
   never: [

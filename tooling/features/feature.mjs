@@ -4,7 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-import { join, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { picks } from '../bombadil/before.mjs';
 import { RULES } from '../bombadil/tested.mjs';
@@ -428,7 +428,7 @@ const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
 
 /** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
 export function find({ features }, asked, onlyNames = false) {
-  const size = / on (the|my) (phone|mobile|desk|desktop|computer)\W*$/i;
+  const size = / (?:on|from) (the|my) (phone|mobile|desk|desktop|computer)\W*$/i;
   // Every record says where it is on both, so the question is the feature.
   if (size.test(asked)) return find({ features }, asked.replace(size, ''), onlyNames);
   const q = stems(asked).join(' '),
@@ -659,6 +659,62 @@ export function ofFile(world, path) {
   };
 }
 
+/**
+ * Half of all screens stand in no record, because nobody lists the pieces of a screen. The code says whose they are: the nearest file that draws it and
+ * does stand in one. Empty when that is nobody, or more than three: then it is a shared part.
+ */
+export function drawnFor(world, path) {
+  if (!path.startsWith(`${NEXT}/`)) return [];
+  world.drawers ??= (() => {
+    const by = new Map(),
+      code = new Set(
+        world.files.filter((f) => f.startsWith(`${NEXT}/`) && /\.tsx?$/.test(f) && !TESTS.test(f) && !f.endsWith('.feature.ts')),
+      );
+    for (const f of code)
+      for (const [, to] of world.read(f).matchAll(/(?:from|import\()\s*'(\.[^']+)'/g)) {
+        const at = posix.join(posix.dirname(f), to),
+          its = [at, `${at}.tsx`, `${at}.ts`, `${at}/index.tsx`, `${at}/index.ts`].find((p) => code.has(p));
+        if (its) by.set(its, (by.get(its) ?? new Set()).add(f));
+      }
+    return by;
+  })();
+  const owners = (p) =>
+    world.features.filter((f) =>
+      [...(f.code ?? []), ...Object.values(f.on ?? {})].some((ref) => {
+        const at = ref.replace(/#.*$/, '');
+        return at === p || p.startsWith(`${at}/`);
+      }),
+    );
+  const seen = new Set([path]);
+  let now = [path];
+  while (now.length) {
+    now = [...new Set(now.flatMap((p) => [...(world.drawers.get(p) ?? [])]))].filter((p) => !seen.has(p));
+    for (const p of now) seen.add(p);
+    const found = [...new Set(now.flatMap(owners))];
+    if (found.length) return found.length > 3 ? [] : found;
+  }
+  return [];
+}
+
+/**
+ * A feature that is new brings its page along. One that grows left it behind (2 January: five friends in the app, four on the page), because nobody was
+ * told. So whoever adds words to a screen and no line to its page hears which page that is. It stops nobody. Null: no page, or a file too many share.
+ */
+export function pageHint(world, files, addsWords) {
+  if (!addsWords || files.some((f) => f.startsWith(`${NEXT}/manual/pages/`))) return null;
+  const pages = new Set();
+  for (const f of files.filter(
+    (x) => x.startsWith(`${NEXT}/`) && /\.tsx?$/.test(x) && !TESTS.test(x) && !/\/(speech|manual)\/|\.feature\.ts$/.test(x),
+  )) {
+    const { starts, words } = ofFile(world, f),
+      its = [starts, words, drawnFor(world, f)].find((some) => some.length) ?? [],
+      about = world.pages.filter((one) => one.about.some((name) => its.some((x) => x.name === name)));
+    if (about.length < 3) for (const one of about) pages.add(one.path);
+  }
+  if (!pages.size || pages.size > 3) return null;
+  return `(you added words to a screen that people read about in ${[...pages].map(short).join(', ')}: is a line there untrue now, or does it miss what you added? Then correct it here too)`;
+}
+
 /** The promises of a record as they are listed everywhere, and how many of them the robot tries to break (`keeps` in tooling/bombadil/tested.mjs). */
 function triedOf({ rules }, f) {
   const tried = new Set(
@@ -681,6 +737,7 @@ async function playsFor(world, path, promised) {
 
 async function fileWords(world, path) {
   const { starts, proof, words, states } = ofFile(world, path),
+    drawn = starts.length || words.length ? [] : drawnFor(world, path),
     out = [path],
     list = (title, items) => items.length && out.push(title, ...items.map((x) => `  ${x}`)),
     full = (f) =>
@@ -691,6 +748,7 @@ async function fileWords(world, path) {
       ].join('\n  ');
   list('PART OF', starts.map(full));
   list('ALSO HOLDS WORDS OF', words.map(full));
+  list('NO RECORD NAMES IT. It is drawn for', drawn.map(full));
   list(
     'PROOF FOR (suggested tests, not run by this command)',
     proof.map((f) => f.name),
@@ -706,7 +764,7 @@ async function fileWords(world, path) {
     );
   }
   if (out.length === 1) out.push('No record names it. Ask for the feature it serves: pnpm feature "<name>"');
-  out.splice(1, 0, await playsFor(world, path, starts.length + words.length > 0));
+  out.splice(1, 0, await playsFor(world, path, starts.length + words.length + drawn.length > 0));
   return out.join('\n');
 }
 
@@ -770,10 +828,18 @@ export function answer(world, f, sha) {
     if (does === 'CHANGES') out.push('  every place that has to agree:', ...states[s].places.map((x) => `    ${short(x)}`));
     else out.push(`  worked out in: ${states[s].places.map(short).join(', ')}`);
   }
-  const after = others(f.changes ?? [], 'reads'),
-    before = others(f.reads ?? [], 'changes').filter((o) => !after.includes(o));
-  if (after.length) out.push(`A CHANGE HERE REACHES: ${after.map((o) => o.name).join(', ')}`);
-  if (before.length) out.push(`IT FOLLOWS: ${before.map((o) => o.name).join(', ')}`);
+  // Most features read the same few states, so all of them is a list that nobody reads. The closest share the most; the command names the rest.
+  const shared = (o) => (f.changes ?? []).filter((s) => o.reads?.includes(s)).length,
+    after = others(f.changes ?? [], 'reads').sort((a, b) => shared(b) - shared(a));
+  if (after.length)
+    out.push(
+      `A CHANGE HERE REACHES, closest first: ${after
+        .slice(0, 6)
+        .map((o) => o.name)
+        .join(
+          ', ',
+        )}${after.length > 6 ? ` and ${after.length - 6} more: ${f.changes.map((s) => `pnpm feature --state ${s}`).join(', ')}` : ''}`,
+    );
   for (const way of Object.values(world.waysIn))
     if (way.with?.some((s) => f.changes?.includes(s)))
       out.push(`${way.is.toUpperCase()} has to agree with these too`, ...places(world, way));
@@ -944,6 +1010,8 @@ async function main(args) {
       console.log(
         `${world.features.length} features have a record, ${left ? `${left} listed things still wait for one` : 'and every panel, desk, room, key, action and service stands in one'}`,
       );
+      const hint = pageHint(world, args.slice(1), true);
+      if (hint) console.log(hint);
     }
     return;
   }

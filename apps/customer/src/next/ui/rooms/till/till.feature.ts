@@ -16,6 +16,7 @@ export default {
     'cash register',
     'close the day',
     'refund',
+    'refund a sale',
   ],
   for: 'Take dollars or cash, alone or with cashiers, and close the day.',
   rooms: ['my/till'],

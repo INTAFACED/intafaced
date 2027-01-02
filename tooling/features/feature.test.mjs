@@ -2,7 +2,23 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { answer, check, find, ofFile, listsOf, guide, load, manualOf, nearest, NEXT, none, screensOf, wordsOf } from './feature.mjs';
+import {
+  answer,
+  check,
+  drawnFor,
+  find,
+  ofFile,
+  listsOf,
+  guide,
+  load,
+  manualOf,
+  nearest,
+  NEXT,
+  none,
+  pageHint,
+  screensOf,
+  wordsOf,
+} from './feature.mjs';
 
 const world = await load();
 /** The repository with one file changed, or gone. Nothing is written. */
@@ -381,7 +397,7 @@ test('the command keeps file and name lookup separate from missing paths and unc
   const sum = ask('available', 'money');
   assert.match(sum, /No record is called/);
   assert.match(sum, /DECISIONS IN THIS RECORD[^]*spend-now.ts#goesNow[^]*pockets.ts#spendable/);
-  assert.match(sum, /A CHANGE HERE REACHES: .*Money/);
+  assert.match(sum, /A CHANGE HERE REACHES, closest first: .*Money.* and \d+ more: pnpm feature --state spendable/);
   assert.match(sum, /not run by this command[^]*one-figure.test.tsx/);
   assert.match(ask('base/spend-now.ts#goesNow'), /DECISION for You can spend: .*#goesNow/);
   assert.match(ask('services/svc-trade/src/nothing-here.ts'), /^File not found: .*No feature inferred\.\n$/);
@@ -703,4 +719,24 @@ test('a long file with every word gives way to a short one that is about two of 
   const said = none({ files: Object.keys(source), read: (path) => source[path], features: [], grep: () => [] }, 'harbour tide lantern');
   assert.match(said, /pier\/src\/two\.ts \(harbour, tide\)/);
   assert.doesNotMatch(said, /all\.ts/);
+});
+
+// Catches: a feature that grows while its page in the app goes on telling people what was true before, and nobody hears of it.
+test('whoever adds words to a screen hears which page people read about it, unless the page came along', () => {
+  const page = `${NEXT}/manual/pages/protected.ts`,
+    screen = `${NEXT}/ui/you/kept/protect.tsx`;
+  assert.match(pageHint(world, [screen], true), /manual\/pages\/protected\.ts: is a line there untrue now/);
+  assert.match(pageHint(world, [`${NEXT}/ui/you/telling.tsx`], true), /manual\/pages\/walk-away\.ts/);
+  assert.equal(pageHint(world, [screen, page], true), null);
+  assert.equal(pageHint(world, [screen], false), null);
+  assert.equal(pageHint(world, [`${NEXT}/ui/you/kept/kept.test.tsx`, 'docs/x.md'], true), null);
+});
+
+// Catches: "No record names it" for the piece of a screen that somebody is about to change. Half of all screens stood in no record (2 January).
+test('a piece of a screen that no record lists belongs to the feature that draws it, and a part that many share to none', () => {
+  const names = (path) => drawnFor(world, `${NEXT}/${path}`).map((f) => f.name);
+  assert.deepEqual(names('ui/you/kept/protect.tsx'), ['Protected money']);
+  assert.deepEqual(names('ui/rooms/group/edit.tsx'), ['A leader’s trading group']);
+  assert.deepEqual(names('ui/columns/kit.tsx'), []);
+  assert.deepEqual(drawnFor(world, 'services/svc-trade/src/index.ts'), []);
 });
