@@ -1,7 +1,12 @@
 await open('laptop');
-await page.reload();
-await page.waitForTimeout(10000);
-await t.snap('39-returned-money');
+await t.ask('pay');
+await page.waitForTimeout(800);
+await page.getByRole('option', { name: 'Pay Pay people, wallets and' }).click();
+await page.waitForTimeout(20000);
+await t.snap('40-pay-after-days');
+const pay = (await page.locator('body').innerText()).slice(0, 900);
+await page.getByRole('tab', { name: 'Money', exact: true }).click(); await page.waitForTimeout(8000);
+await t.snap('41-money-after-days');
 const s = await page.locator('body').innerText();
 const i = s.indexOf('Recent transfers');
-return s.slice(0, 600) + '\n--- LIST\n' + (i < 0 ? '(no list)' : s.slice(i, i + 700));
+return pay + '\n--- LIST\n' + s.slice(i, i + 400);
