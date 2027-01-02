@@ -1,17 +1,22 @@
 const p = await open('phone');
-const out = [];
-const grab = async () => { const d = await p.page.waitForEvent('download', { timeout: 30000 }); const s = await d.createReadStream(); let text=''; for await (const c of s) text += c; return { name: d.suggestedFilename(), text }; };
-await p.snap('p8-tax');
-let w = grab();
-await p.page.getByRole('button', { name: 'Download tax report', exact: true }).click();
-const tax = await w;
-out.push(tax.name, (tax.text.match(/^(Total|Fees|Net result).*$/gm)||[]));
-await p.page.getByRole('button', { name: 'Close this page' }).click(); await p.page.waitForTimeout(2000);
-await p.page.getByRole('button', { name: 'Your account', exact: true }).first().click(); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button', { name: 'Download my data', exact: true }).first().click(); await p.page.waitForTimeout(5000); await p.snap('p9-mydata');
-for (const re of [/^Your account\s*sign-in methods/, /^Trades and money/]) {
-  w = grab(); await p.page.getByRole('button', { name: re }).first().click(); const f = await w;
-  out.push(f.name, f.text.length); await p.page.waitForTimeout(1500);
-}
-await p.snap('p10-mydata-saved');
-return out;
+const q = p.page;
+await q.getByRole('button', { name: '×' }).last().click({ timeout: 3000 }).catch(async ()=>{ await q.keyboard.press('Escape'); });
+await q.waitForTimeout(1500);
+const w = q.getByRole('button', { name: /^Write to us/ });
+if (!(await w.count())) { await q.getByRole('button', { name: 'Your account', exact: true }).first().click(); await q.waitForTimeout(3000); }
+await w.first().click(); await q.waitForTimeout(2500);
+await q.getByRole('radio', { name: 'My account', exact: true }).last().click();
+await q.locator('textarea:visible').first().fill('A second short question, sent from the phone.');
+await q.getByRole('button', { name: 'Send it', exact: true }).click(); await q.waitForTimeout(6000);
+await q.getByRole('button', { name: 'Mark as resolved', exact: true }).click(); await q.waitForTimeout(4000); await p.snap('p11-resolved');
+await q.getByRole('button', { name: 'No', exact: true }).last().click(); await q.waitForTimeout(4000); await p.snap('p12-rated');
+const b = await q.locator('body').innerText();
+const phone = b.slice(b.lastIndexOf('Closed')).slice(0,200);
+// laptop
+await page.bringToFront(); await page.reload(); await page.waitForTimeout(9000);
+const btn = page.getByRole('button', { name: /^Write to us/ });
+if (!(await btn.count())) { await page.getByRole('button', { name: /^(Your account|Account)$/ }).first().click(); await page.waitForTimeout(3000); }
+await btn.first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /A second short question/ }).first().click(); await page.waitForTimeout(3000); await t.snap('a23-same');
+const d = await page.locator('body').innerText();
+return [phone, d.slice(d.lastIndexOf('Your letter'))];
