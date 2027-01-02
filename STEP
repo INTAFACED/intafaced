@@ -1,9 +1,8 @@
-await s.page.setViewportSize({width:1440,height:900});
-await t.go('/home'); await kit.wait(1500);
-await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(3000);
-await page.getByRole('textbox',{name:'To'}).fill('trader_b3d282452c16');
-await page.getByRole('textbox',{name:'They get'}).fill('1050');
-await kit.wait(5000);
-await t.snap('s51-pay-short');
-print((await page.locator('body').innerText()).match(/To an address[\s\S]{0,600}/)?.[0]);
-print(JSON.stringify(await kit.pressable(page)).match(/"?[^,]*(Bring|Hold|Review|Send|Continue|Pay )[^,]*/g));
+await page.keyboard.press('Escape'); await t.go('/home'); await kit.wait(1500);
+await page.getByRole('combobox',{name:'Search or say what to do'}).click(); await page.keyboard.type('pay a bill'); await kit.wait(1500);
+print(JSON.stringify(await kit.pressable(page)).match(/option \\"[^\\]*/g));
+await page.getByRole('option').first().click(); await kit.wait(3500);
+print(page.url());
+await t.snap('s52-bill-room');
+print((await page.locator('body').innerText()).slice(100,900));
+print(JSON.stringify(await kit.pressable(page)).slice(200,900));
