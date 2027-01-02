@@ -33,7 +33,8 @@ export default {
   'Sells {size} {coin}. If {coin2} rises to {a} it buys back for a loss of about {replace}, before fees.':
     'Vende {size} {coin}. Si {coin2} sube a {a} recompra con una pérdida de unos {replace}, antes de comisiones.',
   'One account to trade, hold and spend': 'Una cuenta para operar, guardar y gastar',
-  'You earn or lose with the price. You don’t own the coin itself.': 'Ganas o pierdes con el precio. No eres dueño de la moneda en sí.',
+  'A futures trade on the price of {name}. You don’t get the coin itself.':
+    'Una operación de futuros sobre el precio de {name}. No recibes la moneda en sí.',
   'Est. fee, ours and the exchange’s': 'Comisión est., la nuestra y la del exchange',
   'I’m new': 'Soy nuevo aquí',
   'All figures': 'Todas las cifras',
@@ -2592,7 +2593,8 @@ export default {
   'No response. You aren’t signed in. Try again.': 'Sin respuesta. No has iniciado sesión. Inténtalo de nuevo.',
   'This account needs a second step that this sign-in method doesn’t support. Use an email code.':
     'Esta cuenta pide un segundo paso que este método no admite. Usa un código por correo.',
-  'No wallet found in this browser.': 'No se encontró ninguna billetera en este navegador.',
+  'No wallet found in this browser. Go on with your email: we make you a wallet, and you can connect your own later.':
+    'No se encontró ninguna billetera en este navegador. Sigue con tu correo: te creamos una billetera y luego puedes conectar la tuya.',
   'Rejected in your wallet. You aren’t signed in.': 'Rechazado en tu billetera. No has iniciado sesión.',
   'Your wallet couldn’t sign. You aren’t signed in.': 'Tu billetera no pudo firmar. No has iniciado sesión.',
   'Enter the code first.': 'Escribe primero el código.',

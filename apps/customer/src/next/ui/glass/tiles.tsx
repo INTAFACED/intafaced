@@ -282,7 +282,7 @@ function One({
           {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
         </span>
         <Small path={path} m={m} kind="tile" tone={ink} waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
-        <span className="chart-wait">{unavailable ? 'Chart unavailable' : 'Waiting for history'}</span>
+        <span className="chart-wait">{unavailable ? 'Chart unavailable' : 'Loading chart'}</span>
         <span className="t-foot">
           {then ? (
             <>

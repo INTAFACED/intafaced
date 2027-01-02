@@ -549,6 +549,7 @@ export function TradeForm({
             : set
         }
       />
+      {simple ? <NotOwned side={side} name={a?.name ?? a?.symbol ?? m?.base ?? ''} /> : null}
       {begins ? (
         <>
           <p ref={firstSaid} className="say-so first-line" role="status">
@@ -673,7 +674,6 @@ export function TradeForm({
             : `This ${unread} can’t be read as a price.`}
         </Say>
       ) : null}
-      {simple ? <NotOwned side={side} /> : null}
       {signsUp ? <StartsWith /> : trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
       {hasContext && !less && !blocked && !unread && trouble?.weight !== 'stops' ? (
         <div className="impact-slot">

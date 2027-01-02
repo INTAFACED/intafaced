@@ -275,6 +275,9 @@ export default {
   'nobody knows': 'nadie lo sabe',
   'At most {shown} can leave in 24 hours, so {held} has to wait.':
     'Pueden salir como máximo {shown} en 24 horas, así que {held} tienen que esperar.',
+  'INTAFACED starts everybody with a limit of {shown} in 24 hours, so {held} has to wait.':
+    'INTAFACED empieza para todos con un límite de {shown} en 24 horas, así que {held} tienen que esperar.',
+  'You can raise it under “What can leave”.': 'Puedes subirlo en «Lo que puede salir».',
   'Your limit for 24 hours holds back {held} for now.': 'Tu límite de 24 horas retiene {held} por ahora.',
   'Your limit for 24 hours holds back {held}.': 'Tu límite de 24 horas retiene {held}.',
   '{shown} of it can go {fromWhen}.': 'De ahí pueden salir {shown} {fromWhen}.',

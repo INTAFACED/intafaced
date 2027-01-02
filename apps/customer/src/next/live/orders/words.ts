@@ -122,11 +122,7 @@ export function feeAgreedTo(up: Pick<VenueUp, 'builder'> | null): string | null 
   return share === null || share === usual ? usual : `up to ${share}`;
 }
 /** What somebody agrees to, before they do: the number stands in it. The exchange holds us to it, so more needs another yes of their wallet. */
-export const feeWords = (up: Pick<VenueUp, 'builder'> | null, /** The order they are about to send. */ of?: OurWay): string => {
-  const [own, most] = of ? [feeShare(up, of), dec(mostOfOurs(up))] : [null, null];
-  // Two shares side by side left everybody asking which of them is theirs, so the one on the button says what it is.
-  if (own !== null && most !== null && most > (dec(oursOn(up, of!)) ?? most))
-    return `INTAFACED takes ${own} of this order. The ${shown(str(most / 100n))}% you allow is the limit for every order.`;
+export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
   const [share, waits, sale] = [feeShare(up), feeShare(up, 'waits'), feeShare(up, 'sale')];
   if (share === null) return 'What INTAFACED takes of an order can’t be read right now.';
   // Somebody new reads this before their first order: the most it can be is what they agree to, and a smaller share of some orders is no news to them.
@@ -143,14 +139,20 @@ export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
   words: `Agree to our fee first, only this once. ${feeWords(up)}`,
   allow: 'fee',
 });
+const orderFirst = (fee: string | null): string =>
+  fee === null
+    ? 'Asked once: this browser may send your orders, and can never withdraw.'
+    : `Asked once: this browser may send your orders for a fee of ${fee}, and can never withdraw.`;
 /**
  * Both at once, for whoever allowed nothing yet: one press, and the exchange wants each signed by itself. `asks`: a wallet they brought asks them about
  * each. The one made with their account signs both on that press, so somebody who only ever gave an address isn't told of signatures they never see.
+ * `order`: it stands under an order they are about to review. There one sentence says what it allows and what it can't do, with the most the
+ * fee can be. The review after it says this order's own. Two percentages in one text stopped seven of ten new people.
  */
-export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean, of?: OurWay): Refusal => ({
+export const bothFirst = (up: Pick<VenueUp, 'builder'> | null, asks: boolean, order = false): Refusal => ({
   refused: TRADING_FIRST.refused,
-  words: of
-    ? `Asked once: this browser may send your orders. It can never withdraw. ${feeWords(up, of)}${asks ? ' Your wallet asks you about each.' : ''} Nothing is sent yet.`
+  words: order
+    ? `${orderFirst(feeAgreedTo(up))}${feeAgreedTo(up) === null ? ` ${feeWords(up)}` : ''}${asks ? ' Your wallet asks you twice.' : ''}`
     : `Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: ${feeWords(up)}${asks ? ' Your wallet asks you about each.' : ''}`,
   allow: 'trading and fee',
 });

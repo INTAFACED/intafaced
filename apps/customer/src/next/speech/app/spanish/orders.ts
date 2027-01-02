@@ -943,12 +943,13 @@ export default {
   'INTAFACED takes {join} or {at}. The exchange’s own fee comes on top. We can’t take more unless you agree again.':
     'INTAFACED cobra {join} o {at}. La comisión propia del exchange se suma aparte. No podemos cobrar más a menos que lo aceptes de nuevo.',
   'Agree to our fee first, only this once. {feeWords}': 'Acepta primero nuestra comisión, solo esta vez. {feeWords}',
-  'INTAFACED takes {own} of this order. The {most}% you allow is the limit for every order.':
-    'INTAFACED cobra {own} de esta orden. El {most}% que permites es el límite para cada orden.',
-  'Asked once: this browser may send your orders. It can never withdraw. {feeWords} Your wallet asks you about each. Nothing is sent yet.':
-    'Se pregunta una vez: este navegador puede enviar tus órdenes. Nunca puede retirar. {feeWords} Tu billetera te pregunta por cada una. Todavía no se envía nada.',
-  'Asked once: this browser may send your orders. It can never withdraw. {feeWords} Nothing is sent yet.':
-    'Se pregunta una vez: este navegador puede enviar tus órdenes. Nunca puede retirar. {feeWords} Todavía no se envía nada.',
+  'Asked once: this browser may send your orders, and can never withdraw.':
+    'Se pregunta una vez: este navegador puede enviar tus órdenes y nunca puede retirar.',
+  'Asked once: this browser may send your orders for a fee of {fee}, and can never withdraw.':
+    'Se pregunta una vez: este navegador puede enviar tus órdenes por una comisión de {fee} y nunca puede retirar.',
+  'Asked once: this browser may send your orders for a fee of up to {fee}, and can never withdraw.':
+    'Se pregunta una vez: este navegador puede enviar tus órdenes por una comisión de hasta {fee} y nunca puede retirar.',
+  'Your wallet asks you twice.': 'Tu billetera te pregunta dos veces.',
   'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords} Your wallet asks you about each.':
     'Dos cosas que permitir, solo esta vez. Primero, este navegador puede enviar tus órdenes. Nunca puede retirar. Luego nuestra comisión: {feeWords} Tu billetera te pregunta por cada una.',
   'Two things to allow, only this once. First, this browser may send your orders. It can never withdraw. Then our fee: {feeWords}':

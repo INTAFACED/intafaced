@@ -27,6 +27,6 @@ export function WithStop({ a, go }: { a: Asset | null | undefined; go: (to: Page
 export const StartsWith = (): JSX.Element | null =>
   usePlug().mode === 'practice' ? <p className="first-stop">A new account starts with simulated funds.</p> : null;
 
-/** In the short form of a first order: it is a trade on the price, and a purchase is what they believe it is. */
-export const NotOwned = ({ side }: { side: Side }): JSX.Element | null =>
-  side === 'long' ? <p className="first-stop">You earn or lose with the price. You don’t own the coin itself.</p> : null;
+/** Under the question of a first order, where the amount is typed: what they buy is a trade on the price, and a purchase is what they believe it is. */
+export const NotOwned = ({ side, name }: { side: Side; name: string }): JSX.Element | null =>
+  side === 'long' ? <p className="first-stop">A futures trade on the price of {name}. You don’t get the coin itself.</p> : null;

@@ -1046,6 +1046,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
           </div>
         )}
         {asksWorth && <div className="lossQuestion">{firstQuestion(side)}</div>}
+        {asksWorth && simple ? <NotOwned side={side} name={a?.name ?? id} /> : null}
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : coins ? 'Size' : 'Worth'}
           unit={coins ? (m?.base ?? '') : '$'}
@@ -1320,7 +1321,6 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
           </Fact>
         </div>
-        {asksWorth && simple ? <NotOwned side={side} /> : null}
         {signsUp ? <StartsWith /> : <Say of={stuck || (less && !limit) ? undefined : trouble} />}
         {breaks && !trouble ? <p className="f-say">{goesItself(up)}</p> : null}
         {limit && !trouble ? <Waiting side={side} limit={limit} quote={known(quote)} /> : null}
