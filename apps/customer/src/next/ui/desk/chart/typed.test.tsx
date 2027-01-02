@@ -184,6 +184,25 @@ test('what is typed on a selected chart is its interval or its market, and no ke
   expect(prepare).toHaveBeenCalledExactlyOnceWith({ action: 'Sell at market', market: 'SOL-PERP' });
 });
 
+// Catches: a chart that was selected by a button of its bar and never gives the keys back, though the key guide says Esc does.
+test('Escape gives the keys back to the order from every part of the chart', async () => {
+  const button = [...document.querySelectorAll<HTMLButtonElement>('.intervals button')].find((b) => b.textContent === '4h')!;
+  for (const one of [button, document.querySelector<HTMLElement>('.tools')!]) {
+    await act(async () => one.focus());
+    expect(orderHasKeys()).toBe(false);
+    await key('s');
+    expect(field()).not.toBeNull();
+    await key('Escape');
+    await act(async () => one.focus());
+    await key('Escape');
+    expect(document.activeElement).toBe(document.body);
+    expect(orderHasKeys()).toBe(true);
+  }
+  untouched();
+  await key('s');
+  expect(prepare).toHaveBeenCalledExactlyOnceWith({ action: 'Sell at market', market: 'BTC-PERP' });
+});
+
 // Catches: a chart that is only selected and changes the order's price, and a scale that no longer gives one.
 test('a press among the candles picks the chart, and one on the price scale goes to the order', async () => {
   await at(300, 200);

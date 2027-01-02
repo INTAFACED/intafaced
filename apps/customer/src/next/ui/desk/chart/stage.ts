@@ -3292,7 +3292,8 @@ export class Stage implements Drawn {
       return !!again;
     }
     const n = this.shown.length;
-    if (command || !n) return false;
+    // A chart still without candles is left like any other.
+    if (command || (!n && e.key !== 'Escape')) return false;
     const many = e.shiftKey ? 10 : 1,
       now = this.reading.read(),
       at = this.keys || now.chosen ? now.place : n - 1;

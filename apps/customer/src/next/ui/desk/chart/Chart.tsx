@@ -417,11 +417,15 @@ function View({
       data-market={m.id}
       onKeyDown={(e) => {
         // A selected chart owns what is typed, wherever in it the keyboard stands. Its menus and fields read their own.
-        if (!show || !begins(e) || e.defaultPrevented || composing(e.nativeEvent)) return;
-        if ((e.target as Element).closest('input,textarea,select,[contenteditable=true],[popover],[role=menu],[role=dialog]')) return;
+        const leaves = e.key === 'Escape';
+        if (!show || !(leaves || begins(e)) || e.defaultPrevented || composing(e.nativeEvent)) return;
+        const at = e.target as HTMLElement;
+        if (at.closest('input,textarea,select,[contenteditable=true],[popover],[role=menu],[role=dialog]')) return;
         e.preventDefault();
         e.stopPropagation();
-        if (!e.repeat) type(e.key);
+        // From a button of its bar too, and like on the canvas: a tool in hand goes first, then the order has the keys again.
+        if (!leaves) return void (e.repeat || type(e.key));
+        if (!stage?.cancel()) at.blur();
       }}
     >
       {/* A press between controls picks this chart for Search without adding a Tab stop. */}
@@ -1068,7 +1072,7 @@ function Keys({ stage, plug, market }: { stage: Stage; plug: ReturnType<typeof u
               }
               if (e.key === 'Escape') {
                 e.stopPropagation();
-                stage.cancel();
+                if (!stage.cancel()) e.currentTarget.blur();
               }
               if (e.key === 'Enter') {
                 e.preventDefault();
