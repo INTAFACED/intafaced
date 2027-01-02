@@ -1,12 +1,3 @@
-const S = globalThis.S = {};
-S.txt = async (p) => (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-S.tap = async (l) => { await l.waitFor({ timeout: 12000 }); await l.evaluate((b) => b.click()); };
-S.btn = (p, name) => p.getByRole('button', { name }).last();
-S.until = async (p, re, s = 20) => { for (let i = 0; i < s * 2; i++) { const b = await S.txt(p); if (re.test(b)) return b; await p.waitForTimeout(500); } return 'NOT SEEN ' + re + ' :: ' + (await S.txt(p)).slice(0, 700); };
-S.hold = async (p, b, ms = 1700) => { await b.waitFor({ timeout: 15000 }); await b.evaluate((x) => x.scrollIntoView({ block: 'center' })); await p.waitForTimeout(500); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
-S.s = await home('laptop'); const p = S.s.page; await p.setViewportSize({ width: 1710, height: 980 });
-[S.b] = await Promise.all([kit.another('laptop', 'buyer'), (async () => { await p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => 0); await p.goto(new URL('/my/till', p.url()).href).catch(() => 0); await S.until(p, /What is your shop called|Show code|Take a payment/, 40); await p.waitForTimeout(2500); })()]);
-print('TILL ' + (await S.txt(p)).slice(40, 500)); if (await S.btn(p, 'Not now').count()) await S.tap(S.btn(p, 'Not now'));
-await p.getByLabel(/^Amount/).last().fill('2.40'); const w = p.getByLabel('What for?'); if (await w.count()) await w.last().fill('Flat white'); await S.tap(S.btn(p, /^Show code/)); print('CODE ' + (await S.until(p, /Copy link/, 20)).slice(40, 400));
-await S.tap(S.btn(p, 'Copy link')); await p.waitForTimeout(400); S.link = await p.evaluate(() => navigator.clipboard.readText());
-const b = S.b.page; await b.goto(S.link).catch(() => 0); print('BUYER ' + (await S.until(b, /Hold to pay|Pay with|Pay \$|sign in/i, 30)).slice(0, 600)); print(JSON.stringify((await b.getByRole('button').allInnerTexts()).slice(0, 25))); print(JSON.stringify((await b.getByRole('link').allInnerTexts()).slice(0, 12)));
+const p = S.s.page, b = S.b.page; await S.tap(S.btn(b, 'Use a new wallet with $500')); print('PAYING ' + (await S.until(b, /Hold to pay|Approve|Pay \$2|Sign/, 30)).slice(60, 700)); print(JSON.stringify((await b.getByRole('button').allInnerTexts()).slice(0, 12)));
+const go = b.getByRole('button', { name: /Hold to pay|^Pay \$|Approve|^Pay/ }).last(); if (await go.count()) { print('press ' + (await go.innerText())); await S.hold(b, go); }
+await b.waitForTimeout(5000); print('BUYER ' + (await S.txt(b)).slice(60, 500)); print('SELLER ' + (await S.txt(p)).slice(40, 400));
