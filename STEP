@@ -1,10 +1,5 @@
 const pg = m2.t.page;
-const s = pg.getByRole('combobox', { name: 'Search or say what to do' }); await s.click(); await s.fill('my wallet'); await pg.waitForTimeout(2000);
-await pg.getByRole('option', { name: /My wallet/ }).first().click().catch(async()=>pg.keyboard.press('Enter')); await pg.waitForTimeout(4000);
-await pg.getByRole('button', { name: /MetaMask/ }).first().click({timeout:8000}); await pg.waitForTimeout(3000);
-const out=[];
-for (let i=0;i<4;i++){ const a = String(await m2.asks().catch(e=>'')); out.push(a.slice(0,100)); if(!a || a==='null') break; await m2.yes(); await pg.waitForTimeout(3000); }
-await pg.waitForTimeout(6000);
-await m2.t.snap('mm2-03-unconnected');
+await pg.setViewportSize({ width: 1440, height: 900 }); await pg.reload(); await pg.waitForTimeout(12000);
+await m2.t.snap('mm2-04-laptop-unconnected');
 const txt = await pg.locator('body').innerText();
-return { out, lines: txt.match(/[^\n]*(not connected|isn.t connected|last 24 hours|\$0\.00)[^\n]*/gi), head: txt.slice(0,600), press: (await kit.pressable(pg)).slice(0,500) };
+return { k: txt.match(/In the last 24 hours[\s\S]{0,200}/)?.[0], press: (await kit.pressable(pg)).slice(0,400) };
