@@ -1,6 +1,4 @@
 globalThis.say = print;
-globalThis.wd = async () => { await p.goto(kit.PUBLIC+'/money'); await kit.wait(6000); await p.mouse.click(1384,172); await kit.wait(1500);
-await p.getByRole('button',{name:'$500',exact:true}).first().click(); await kit.wait(2500);
-await p.getByRole('button',{name:/^(Review|Move|Withdraw)/}).last().click(); await kit.wait(3500);
-await hold(p, /Hold to/); await kit.wait(6000); };
-await bal(); await wd(); say('ASK', ((await mm.asks())||'none').slice(130,300)); await btns(); say(p.url()); await mm.t.snap('code');
+out.length=0; await p.getByRole('button',{name:'Back'}).last().click(); await kit.wait(1500); await yesAll('LATE',20); await kit.wait(8000); await bal(); say(sent());
+// an order from the own wallet
+await p.goto(kit.PUBLIC+'/home'); await kit.wait(5000); await p.getByRole('button',{name:/Order from your own wallet|Wallet orders/}).first().click(); await kit.wait(4000); say(p.url()); await mm.t.snap('fw');
