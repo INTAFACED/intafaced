@@ -1,0 +1,46 @@
+const out = {};
+const look = async (name) => {
+  const kinds = await page.locator('.addGrid button').count();
+  const bad = [];
+  for (let k = 0; k < kinds; k++) {
+    if (k) await page.locator('.addGrid button').nth(k).focus();
+    await page.waitForTimeout(150);
+    const r = await page.evaluate(() => {
+      const all = [...document.querySelectorAll('.addPlaces > i')];
+      const offered = /1–(\d)/.exec(document.querySelector('.addWhere').textContent)?.[1] ?? '1';
+      const hidden = all.filter((el) => {
+        const b = el.getBoundingClientRect();
+        const pts = [[b.x + 2, b.y + 2], [b.right - 2, b.y + 2], [b.x + 2, b.bottom - 2], [b.right - 2, b.bottom - 2], [b.x + b.width / 2, b.y + b.height / 2]];
+        return pts.some(([x, y]) => document.elementFromPoint(x, y) !== el);
+      }).map((el) => el.textContent);
+      return { kind: document.querySelector('.addWhere b').textContent, offered, drawn: all.length, hidden };
+    });
+    if (r.hidden.length || (r.offered !== '1' && Number(r.offered) !== r.drawn)) bad.push(r);
+    if (k === 0) { out[name + ' first'] = r; await page.screenshot({ path: `${here.out}/${name}.png` }); }
+  }
+  out[name] = { kinds, bad };
+};
+const plus = () => page.getByRole('button', { name: 'Add a box', exact: true });
+const { here } = await import(process.cwd() + '/tooling/walk/kit.mjs');
+await page.goto(home + '/trade/futures');
+for (const [size, width, height] of [['1440', 1440, 900], ['5120', 5120, 1440]]) {
+  await page.setViewportSize({ width, height });
+  for (const desk of ['new', 'Execution']) {
+    await page.waitForTimeout(1500);
+    if (desk !== 'new') {
+      await page.getByRole('button', { name: 'Desks', exact: true }).click();
+      await page.getByRole('dialog', { name: 'Desks' }).getByRole('button', { name: /^Execution/ }).first().click();
+      await page.waitForTimeout(1500);
+    }
+    await plus().click();
+    await page.locator('.addGrid').waitFor();
+    await page.waitForTimeout(500);
+    await look(`${desk}-${size}`);
+    await page.keyboard.press('Escape');
+    await plus().click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${here.out}/${desk}-${size}-again.png` });
+    await page.keyboard.press('Escape');
+  }
+}
+print(JSON.stringify(out, null, 1));
