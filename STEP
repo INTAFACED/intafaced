@@ -1,5 +1,5 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: '$100', exact: true }).click({ timeout: 4000 });
+await me.page.getByRole('button', { name: '$100, worth' }).click({ timeout: 4000 });
 const c = Date.now()-s;
 await me.page.waitForTimeout(700);
 await me.snap('15');
