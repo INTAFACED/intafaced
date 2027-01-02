@@ -1,4 +1,4 @@
 const out={};
-await page.getByRole('button',{name:/Pay it now or leave it/}).click(); await t.draws(10); await t.snap('l-decision-open');
-let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay|leave|hold|stop/i.test(x)&&x.length<60).slice(-8); out.tail=s.slice(s.search(/Not paid/)-100, s.search(/Not paid/)+400);
+await page.getByText('Not paid: your account was frozen · weekly test').first().click(); await t.draws(10); await t.snap('l-decision-sheet');
+let s=await page.locator('body').innerText(); const i=s.indexOf('Pending payments'); out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay|leave|hold|stop|back/i.test(x)&&x.length<60).slice(-8); out.s=s.slice(s.lastIndexOf('Back'), s.lastIndexOf('Back')+500);
 return out;
