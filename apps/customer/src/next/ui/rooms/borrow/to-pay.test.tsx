@@ -182,6 +182,40 @@ it('is off until they say how much, and off again with one press', async () => {
   act(() => root.unmount());
 });
 
+// Catches: "22,50" with the comma of half the world, taken for $2,250: a debt a hundred times the one that was meant.
+it('reads a comma before the cents as one, and a comma between thousands as that', async () => {
+  const host = document.body.appendChild(document.createElement('div')),
+    root = createRoot(host),
+    rich = { ...now, coins: [{ ...now.coins[0]!, free: '10', room: '120000' }] },
+    type = (typed: string) =>
+      act(async () => {
+        const input = host.querySelector('input')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, typed);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+  await act(async () => root.render(<Lend is={partial<Borrow>({ busy: null })} engine={partial<BorrowPart>({})} now={rich} />));
+  for (const [typed, button] of [
+    ['22,50', 'Hold to borrow $22.50'],
+    ['1,200', 'Hold to borrow $1,200'],
+    ['1.200,50', 'Hold to borrow $1,200.50'],
+    ['1000', 'Hold to borrow $1,000'],
+    ['1.200', 'Hold to borrow'],
+    ['12,34,5', 'Hold to borrow'],
+  ]) {
+    await type(typed!);
+    // The words stand in the button twice, once for its light.
+    expect([...host.querySelectorAll('button')].at(-1)!.textContent, typed).toBe(button! + button!);
+  }
+  const set = vi.fn(() => true);
+  await act(async () =>
+    root.render(<ToPay engine={partial<BorrowPart>({ toPay: { most: still({ is: 'known', at: 0, value: null }), set } })} />),
+  );
+  await type('12,50');
+  await act(async () => host.querySelector('button')!.click());
+  expect(set).toHaveBeenCalledWith('12.50');
+  act(() => root.unmount());
+});
+
 // Catches: a loan taken by one click, or by Enter in the field where the sum is typed.
 it('takes a hold in the Borrow room too, and Enter in the field borrows nothing', async () => {
   const host = document.body.appendChild(document.createElement('div')),
