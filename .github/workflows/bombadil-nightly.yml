@@ -1,7 +1,7 @@
 # Each night Bombadil uses the whole app on the newest main as no tester would: hundreds of presses a minute on the desk, prices that jump, answers that get
 # lost, the same person on another device, all with TEST funds. What the desk says is held against the exchange the whole time (tooling/bombadil/rules.ts).
-# A fault is made as short as it goes. One that anybody may see becomes one issue, and the same fault never a second one. Of one near money it says only that it is there: its
-# steps lie in the run sealed to the Linux box (tooling/ci/sealed.sh). A rule that nothing came up for says so, and a night that tested nothing is red.
+# A fault is made as short as it goes. One that anybody may see becomes one issue, and the same fault never a second one. Of one near money it says only that it is there, and
+# how to play the same again in private (tell.mjs). A rule that nothing came up for says so, and a night that tested nothing is red.
 # By hand on a branch: `node tooling/bombadil/bombadil.mjs --branch <branch>`.
 name: Bombadil nightly
 on:

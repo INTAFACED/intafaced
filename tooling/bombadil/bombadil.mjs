@@ -6,6 +6,7 @@
  *
  *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on five machines at once, one a phone and one in the money rooms, about 9 minutes in all
  *        [--minutes 4] [--mood fair|storm|"two devices"|all|money] [--phone] [--room /trade/futures] [--start day|clean]
+ *        [--machines 6]   the same hunt on so many at once: how to meet something again that the night found near money
  *   node tooling/bombadil/bombadil.mjs plants ["a wait, a wallet"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
  *
  * Ends with 2 when something is broken. "NOT TESTED" means that nothing the rule judges came up: then it says nothing, and never "fine".
@@ -46,6 +47,8 @@ if (!(minutes > 0 && minutes <= 5))
 const how = { minutes, start: option('start', 'day'), ...(option('room') && { room: option('room') }) };
 const phone = args.includes('--phone');
 const mood = option('mood');
+const machines = Number(option('machines', 1));
+if (!(machines >= 1 && machines <= 8)) throw new Error('--machines is 8 at most: others walk here too');
 // `plants "a wait, a wallet"` plays only what begins like one of them.
 const only = plants && args[1] && !args[1].startsWith('--') ? args[1] : '';
 const names = Object.keys(PLANTS).filter((name) => only.split(/, */).some((begins) => name.startsWith(begins)));
@@ -53,7 +56,7 @@ if (!names.length) throw new Error(`no planted fault begins with "${only}": ${Ob
 const jobs = plants
   ? Array.from({ length: Math.min(6, names.length) }, (_, i) => ({ plants: names.filter((_name, n) => n % 6 === i) }))
   : mood || phone
-    ? [{ ...how, mood: mood ?? 'all', phone }]
+    ? Array.from({ length: machines }, () => ({ ...how, ...(mood === 'money' && { room: '/money' }), mood: mood ?? 'all', phone }))
     : [
         ...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })),
         { ...how, mood: 'two devices', phone: true },
@@ -77,9 +80,10 @@ ran.stdout.on('data', (d) => (said += d));
 await new Promise((end) => ran.on('close', end));
 
 const boxes = globSync('**/*.sealed', { cwd: dir }).sort();
+const several = machines > 1;
 let broken = 0;
 for (const box of boxes) {
-  const into = path.join(dir, path.basename(box, '.sealed'));
+  const into = path.join(dir, `${several ? `${path.dirname(box)}-` : ''}${path.basename(box, '.sealed')}`);
   execFileSync('bash', [path.join(import.meta.dirname, '../ci/sealed.sh'), 'open', path.join(dir, box), into], {
     env: { ...process.env, SEAL_KEY: path.join(dir, 'key.pem') },
   });

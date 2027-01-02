@@ -227,11 +227,11 @@ export const availableIsReal = within(15, 'free');
 export const worthIsReal = within(15, 'worth');
 
 /** The dollars in their own wallet are those on the chain. The app reads them every ten seconds. */
-export const walletIsReal = within(25, 'wallet');
+export const walletIsReal = within(16, 'wallet');
 /** "Everything you have" is what the exchange and the chain hold together, each dollar once. */
-export const everythingIsReal = within(25, 'everything');
+export const everythingIsReal = within(16, 'everything');
 /** "You can spend" is never more than is there. */
-export const spendIsThere = within(25, 'spend');
+export const spendIsThere = within(16, 'spend');
 /** What can't be read is never shown as nothing. */
 export const unknownIsNoZero = always(() => look.current.falseZero === null);
 

@@ -43,7 +43,9 @@ export const PLANTS = {
   'dollars in the wallet that are not there': { ...answer('walletIsReal', WALLET(3)), money: true, or: 'everythingIsReal' },
   'a wallet that reads as empty': { ...answer('everythingIsReal', WALLET(0)), money: true, or: 'unknownIsNoZero' },
   'an account that reads as empty': {
-    ...answer('unknownIsNoZero', (o) => ('free' in o && 'total' in o ? { ...o, free: '0', total: '0' } : o)),
+    ...answer('unknownIsNoZero', (o) =>
+      'equity' in o && 'free' in o ? { ...o, equity: '0', ...(o.whole && { whole: { known: true, value: '0' } }) } : o,
+    ),
     money: true,
   },
   'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
