@@ -1,4 +1,8 @@
-await me.page.getByRole('button', { name: 'Create an account' }).click({ timeout: 8000 });
-await me.page.waitForTimeout(900);
-await me.snap('08');
-return 1;
+await me.page.getByLabel('Nationality').selectOption({ label: 'Netherlands' });
+await me.page.waitForTimeout(400);
+const pre = await me.page.getByLabel('Country of residence').inputValue();
+const pos = await me.page.getByLabel('Nationality').evaluate((e) => [e.selectedIndex, e.options.length]);
+if (!pre) await me.page.getByLabel('Country of residence').selectOption({ label: 'Netherlands' });
+await me.page.waitForTimeout(500);
+await me.snap('09');
+return [pre, pos];
