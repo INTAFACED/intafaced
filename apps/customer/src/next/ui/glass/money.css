@@ -690,6 +690,12 @@
     line-height: 13px;
   }
 }
+/* In the narrowest box its sign gives them the room, so that the coins below keep theirs. */
+@container vessel (max-width: 300px) {
+  .money .vessel.wallet .v-head .face {
+    display: none;
+  }
+}
 /* No room for the words beside the sum: they go on in a second line. */
 @container vessel (max-width: 270px) {
   .money .v-head small {
