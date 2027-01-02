@@ -1,10 +1,2 @@
-await o.page.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
-await o.page.setViewportSize({ width: 1440, height: 900 });
-await o.page.reload(); await o.page.waitForTimeout(8000);
-await o.go('/money'); await o.page.waitForTimeout(4000);
-await o.snap('invoice-money-laptop');
-await o.page.getByRole('button',{name:/Test Cottage/}).first().click({force:true,timeout:6000}).catch(()=>{});
-await o.page.waitForTimeout(5000);
-await o.snap('invoice-detail-laptop');
-const a = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ');
-return a.match(/Test Cottage.{0,200}/g)?.slice(0,6);
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","mood":"fair","phone":false}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAmJ+vm+tnNJcd6sUefh3c\nF30G1FfCGGqEFAgw/oPPFT22j1QCwAQtVkTiBCvyHMSPdvH7C6DA7O1xgyotv5k+\ni7XGtdqC+Cxss9ejPB6MXFuAvOHVwu1BSrxT+HvGt2UncJlQj+kTOjl6W69aTpCO\nVP0NB2YVFg2ME52md5kV05a1Z+g6SJgAyvMNZnje+ceqjzHfaCd0UBX0kc/Px1zC\nIVLZRt+G1mx03KeH+kZRL12UuTgysd1au6eHbl3zwD/Qyydxf5phyRDbEJJKAGV2\ne0EgEW8KNfsu1wAwQJFPaGKEKmHSpQKTkG4GcEV57DS2nQx2NRD0G+72ieX+lC4v\ny024DNDJ4puFJSop9it5Bv3IzNzO8BidrXUPFdhtfm3v2ViBPuzYkmjNdoxvNgbP\nvHVV38OQSaCn+OIecvGqjZrCErs4zVWiR91Wuw1ruXCpX70Bo6M0m/+rI1t12O37\nneecSADIKmMm3F5kznpExMfYKXAO5YgjdioUrFK+qRtaN55HQ0CgCzLh6dZEGkwv\nqwpX0jRHihJaIFdH/3gD9ACNdtYf+d1RJLdUL7JnLFWpcWpE94GCgOrrnsII4Uoh\nhxebKhMlTvZRjX/qt90wUIRIpiMftW5wCcmz3+ZPT/+2qSJkJwGJeLko4uwKrFki\nFTAnrXLSJbPxrAIzzJi7yuMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
