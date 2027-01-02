@@ -1,0 +1,25 @@
+// Issue 23074: when Home's own line is read, and what was asked for before it.
+await t.long('ETH', 500).then(print);
+const fs = await import('node:fs');
+const at = await open('laptop'); const p = at.page;
+const out = [];
+for (let n = 0; n < 5; n++) {
+  await kit.wait(4000);
+  const began = Date.now(), rows = [];
+  const req = (r) => { const u = r.url(); if (/\.(js|css|woff2|svg|png|webp)/.test(u)) return; rows.push({ r, t: Date.now() - began, u: u.replace(/^https?:\/\/[^/]+/, '').slice(0, 160), b: (r.postData() ?? '').slice(0, 160), e: null }); };
+  const fin = (r) => { const x = rows.find((y) => y.r === r); if (x) x.e = Date.now() - began; };
+  p.on('request', req); p.on('requestfinished', fin); p.on('requestfailed', fin);
+  await p.goto(`${kit.PUBLIC}/home`, { waitUntil: 'commit' });
+  let settled = null;
+  while (Date.now() - began < 22000) {
+    const s = await p.evaluate(() => document.body.innerText).catch(() => '');
+    if (s.includes('Everything you have') && !/eading what it was worth/.test(s) && !settled) settled = Date.now() - began;
+    if (/eading what it was worth/.test(s)) settled = null;
+    if (settled && Date.now() - began > settled + 1500 && Date.now() - began > 8000) break;
+    await kit.wait(120);
+  }
+  p.off('request', req); p.off('requestfinished', fin); p.off('requestfailed', fin);
+  print('load', n, 'line settled at', settled, 'requests', rows.length);
+  out.push({ n, settled, rows: rows.map(({ r, ...x }) => x) });
+}
+fs.writeFileSync(`${kit.here.out}/reqs.json`, JSON.stringify(out));
