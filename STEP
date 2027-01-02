@@ -1,0 +1,21 @@
+const seen = [];
+const note = (who) => (r) => {
+  const u = new URL(r.url());
+  const asks = [u.pathname + u.search, ...u.searchParams.getAll('ask')].filter((a) => /venue\/(markets|market-rules|market-figures)/.test(a) && !a.startsWith('/api/v1/together'));
+  if (asks.length) r.text().then((t) => {
+    const j = JSON.parse(t);
+    const all = u.searchParams.getAll('ask');
+    const parts = j.answers ? all.map((a, i) => [a, j.answers[i]]).filter(([a]) => /venue\/(markets|market-rules|market-figures)/.test(a)) : [[u.pathname, { status: r.status(), body: j }]];
+    seen.push({ who, at: Math.round(performance.now() / 1000), parts: parts.map(([a, x]) => [a.replace('/api/v1/venue/', '').replace(/since=.*/, 'since'), x?.status ?? null, JSON.stringify(x ?? null).length]) });
+  }).catch((e) => seen.push({ who, error: String(e).slice(0, 80) }));
+};
+page.on('response', note('laptop'));
+await page.reload();
+await page.waitForTimeout(8000);
+await t.both('/');
+await t.long('BTC', 1000);
+await t.both('/money');
+await page.waitForTimeout(66000);
+await t.both('/');
+await t.close('BTC');
+print(JSON.stringify(seen));
