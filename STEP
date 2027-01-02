@@ -1,11 +1,1 @@
-globalThis.say = print;
-const path = await import('node:path'), url = await import('node:url');
-const ports = (await import(url.pathToFileURL(path.join(process.cwd(), 'tooling/scripts/local-test-facts.mjs')).href)).CHAIN_PORTS;
-const rpcUrl = `http://localhost:${ports.anvil}`;
-const add = p.evaluate((rpcUrl) => ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: '0x14a34', chainName: 'Base Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: [rpcUrl], blockExplorerUrls: ['https://sepolia.basescan.org'] }] }).then((x) => 'added ' + x, (e) => 'no ' + e.message), rpcUrl);
-await kit.wait(4000); await yesAll('network', 200); say(await Promise.race([add, kit.wait(5000).then(() => 'late')]));
-await hold(p, /Hold to send/); await kit.wait(6000);
-say('ASKS', (await mm.asks())?.slice(0, 700)); say('line', await line()); await text(p, 700); await mm.t.snap('7-own-wallet-asks');
-await p.getByRole('button', { name: 'Get paid' }).last().click(); await kit.wait(2000); say('home', await line());
-await p.getByRole('button', { name: /Lunch/ }).first().click(); await kit.wait(3000); say('back at the sale', await line()); await mm.t.snap('8-own-wallet-back');
-say('NO', !!(await mm.no())); await kit.wait(4000); say('after no', await line()); await text(p, 700); await mm.t.snap('9-own-wallet-no'); say('shop', await usdc(addr));
+say(await p.evaluate(async () => { const q = async (m, a) => ethereum.request({ method: m, params: a }).then((x) => String(x).slice(0, 60), (e) => 'no ' + e.message); return [await q('eth_chainId'), await q('eth_blockNumber'), await q('eth_getCode', ['0x000000000000000000000000000000000000d011', 'latest'])]; }), await rpc('eth_blockNumber'));
