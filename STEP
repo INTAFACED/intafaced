@@ -1,7 +1,4 @@
-await page.getByRole('button',{name:'Your account'}).click(); await kit.wait(3000);
-await page.getByText('What happened').scrollIntoViewIfNeeded().catch(()=>{});
-await page.getByRole('button',{name:'Money',exact:true}).or(page.getByRole('tab',{name:'Money',exact:true})).last().click().catch(e=>print('nofilter',e.message.slice(0,100))); await kit.wait(2500);
-await t.snap('s22-notice');
-print((await page.locator('body').innerText()).match(/What happened[\s\S]{0,500}/)?.[0]);
-print(JSON.stringify(await kit.pressable(page)).slice(-600));
-print('PHONE', JSON.stringify(kit.phone()).slice(-600));
+await page.getByRole('button',{name:/waits for your yes/}).click(); await kit.wait(3500);
+print(page.url());
+await t.snap('s23-cardroom-ask');
+print((await page.locator('body').innerText()).slice(0,900));
