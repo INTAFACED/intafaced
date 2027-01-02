@@ -5292,6 +5292,7 @@ live/risk/own.ts
   =owedThere → owed | value
   =ownKeys → data.elsewhere
   =shares → value ×2
+  =value → data.value
   =valueOf → value
   =worth → value
   reading() untold#1 → value
@@ -16880,7 +16881,7 @@ live/risk/draft-impact.ts → 24 | 60
 live/risk/impact-adapter.ts → 16 | 9
 live/risk/index.ts → 21 | 4
 live/risk/margin.ts → 2 | 2
-live/risk/own.ts → 32 | 3
+live/risk/own.ts → 33 | 3
 live/risk/ready.ts → 1 | 0
 live/risk/walk-away.feature.ts → 0 | 3
 live/risk/walk-away.ts → 2 | 0
