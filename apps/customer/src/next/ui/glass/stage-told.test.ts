@@ -32,6 +32,7 @@ import type {
   Quote,
   Said,
   Trade,
+  Who,
 } from '../../plug.ts';
 import { Moves } from '../columns/coin.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -137,7 +138,9 @@ it('answers with the same last tenth as Home and never offers a remembered balan
   const one = plugWith('1', {});
   const holdings = ['BTC', 'ETH', 'SOL'].map((asset) => partial<Holding>({ where: 'wallet', asset, amount: '1', value: '1' }));
   const account = partial<Account>({ everything: '3', free: '100' });
-  const plug = { ...one, holdings: live(holdings), account: live(account) };
+  // A visitor: somebody signed in hears what they can spend, and never what lies in trading.
+  const who = live(partial<Who>({ as: 'visitor' }));
+  const plug = { ...one, who, holdings: live(holdings), account: live(account) };
   const part = (p: Plug) => asked(p, 'how much btc do i have', false)?.lines.find((l) => l.words === 'Of everything you have')?.text;
   expect(part(plug)).toBe('33.4%');
   expect(part({ ...plug, account: staleRows(account) })).toBeUndefined();
