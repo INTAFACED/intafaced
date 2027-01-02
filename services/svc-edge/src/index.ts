@@ -28,6 +28,7 @@ import { EXITS_ONLY_HEADER, KillSwitchState, resolvedPathname } from './kill-swi
 import { TradeStopTeller } from './trade-stop.js';
 import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
+import { RegionRefusals } from './region-refusals.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
 import { PlatformWatch, registerPlatformStatus } from './platform-status.js';
 import { registerRateLimitsDoor } from './rate-limits-door.js';
@@ -187,7 +188,11 @@ if (tradeUrl && edgeS2s) {
   teller.start();
   app.addHook('onClose', async () => teller.end());
 }
-registerGeoBlockGuard(app);
+const regionRefusals = new RegionRefusals(env.EDGE_REGION_REFUSALS_DIR, (err) =>
+  app.log.error({ err: err instanceof Error ? err.message : 'unknown' }, 'edge: refused countries could not be written down'),
+);
+setInterval(() => void regionRefusals.flush(), 60_000).unref();
+registerGeoBlockGuard(app, regionRefusals);
 registerNetworkAccessGuard(app);
 registerAdminRoutes(app, admin);
 
