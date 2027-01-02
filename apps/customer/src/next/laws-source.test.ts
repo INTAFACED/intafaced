@@ -5055,6 +5055,7 @@ live/rooms/card/index.ts
 live/rooms/card/more.ts
   .amount → amount
   .body → changed
+  .confirm → left
   .left → left
   .sawChange → changed
   .to → to
@@ -13861,11 +13862,11 @@ ui/rooms/card/metal.tsx
   =tx → min·1 | min#1:max·0
   =ty → min·1 | min#1:max·0
 ui/rooms/card/more.tsx
-  Left today Left today without asking → left
-  Limit Per day → limit
+  Left without asking more from ## → left
+  Limit Per day any 24 hours → limit
   One purchase, up to # → limit
   Paying · Approved by youApproved by @## → amount
-  of # left today → limit
+  of # left → limit
   onBlur=Maximum → left
   onChange=Card name → target.value | target
   value=Maximum → value
@@ -13909,7 +13910,7 @@ ui/rooms/card/refill.tsx
   useRefill() useKnown#0 → trading
 ui/rooms/card/share.tsx
   @# has this name now. → changed
-  Per day → limit
+  Per day any 24 hours → limit
   onBlur=Per day → left
   onChange=Card name → target.value | target
   onChange=Who pays with it → target.value | target
@@ -13935,9 +13936,9 @@ ui/rooms/card/trouble.tsx
   Included: merchant, → amount
   onChange=<textarea → target.value | target
 ui/rooms/card/wallet.tsx
+  # spent in the last 24 hou → spent
   onBlur=<input → left
   value=<input → value
-  …spent today · resets at midnight UTC → spent
 ui/rooms/family.tsx
   .after → sub#0:has | sub#1:takes
   .missing → sub#0:takes | sub#1:has

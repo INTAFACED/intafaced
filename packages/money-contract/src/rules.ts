@@ -168,8 +168,8 @@ export const canGo = ({ validFrom, diesAt }: Pick<Terms, 'validFrom' | 'diesAt'>
 });
 
 /**
- * A card that its owner shared. Whoever holds it can take `limit` a day out of the owner's wallet without anybody here, and its contract begins a new day at
- * midnight in UTC. So for as long as it lives, what it can still take today counts as if it went now, and what it took counts as what it is.
+ * A card that its owner shared. Whoever holds it can take `limit` in any 24 hours out of the owner's wallet without anybody here, and its contract counts them as
+ * everything here does, to the second. So for as long as it lives, what it can still take counts as if it went now, and what it took counts as what it is.
  */
 export interface SharedCard {
   readonly name: string;
@@ -178,15 +178,14 @@ export interface SharedCard {
   readonly took: readonly { readonly units: bigint; readonly at: number }[];
 }
 /**
- * How much of each card's limit counts by itself already today: what it took, and what is promised and on its way. `going`: all of that from all their cards
+ * How much of each card's limit counts by itself already: what it took, and what is promised and on its way. `going`: all of that from all their cards
  * together, because a promise doesn't say with which one it goes. It is taken off once, so the sum is right whichever it is.
  */
-export function usedToday(cards: readonly SharedCard[], going: bigint, now: number): ReadonlyMap<string, bigint> {
-  const today = Math.floor(now / DAY_MS);
+export function usedWithCards(cards: readonly SharedCard[], going: bigint, now: number): ReadonlyMap<string, bigint> {
   let rest = going;
   return new Map(
     cards.map(({ name, limit, took }) => {
-      const used = sum(took.filter(({ at }) => Math.floor(at / DAY_MS) === today).map(({ units }) => units));
+      const used = sum(took.filter(({ at }) => at + DAY_MS > now).map(({ units }) => units));
       const left = limit > used ? limit - used : 0n;
       const cut = rest < left ? rest : left;
       rest -= cut;

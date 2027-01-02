@@ -102,8 +102,10 @@ export type Offered = z.infer<typeof offeredSchema>;
 const CARD = { 'personal_pay.card_over': 'CONFLICT', 'personal_pay.not_found': 'NOT_FOUND' } as const;
 /** Of a card that somebody shared with them. */
 const LENT = {
-  /** More than it pays today without its owner's yes. */
+  /** More than it pays now without its owner's yes. */
   'personal_pay.card_asks': 'CONFLICT',
+  /** So much was paid without it that its holder has to confirm this one once more. */
+  'personal_pay.card_confirm': 'CONFLICT',
   /** Something at its owner's stands against it. What, is theirs alone. */
   'personal_pay.card_cant': 'CONFLICT',
 } as const;

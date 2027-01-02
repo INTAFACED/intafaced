@@ -15,7 +15,7 @@ import type { PendingQuery, Row } from 'postgres';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import type { App } from './app.js';
 import { cardChanges } from './card.js';
-import { heldCardChanges } from './held-cards.js';
+import { dueBack, heldCardChanges } from './held-cards.js';
 import type { Db } from './db.js';
 import { FROZEN, isOverdue, pauseNow, paysSomebody, STOPPED, UNASKED, WALLET, WALLET_UNASKED } from './freeze.js';
 import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
@@ -184,9 +184,10 @@ export class Watch {
     // Whoever has made a contract, everyone sees it.
     if (!app.links && (await app.network.isThere(app.network.vault))) [app.links, this.stuck] = [true, false];
     app.spends ||= await app.network.spendsThere();
-    app.cards ||= await app.network.isThere(app.network.card);
+    const practises = app.settings.PERSONAL_PAY_PRACTICE === 'on';
+    app.cards ||= practises && (await app.network.hasCards('card'));
     app.together ||= app.savings !== null && (await app.network.isThere(app.network.together));
-    app.moreCards ||= await app.network.isThere(app.network.moreCards);
+    app.moreCards ||= practises && (await app.network.hasCards('moreCards'));
     // Only once everything was read: until then nobody is told anything newer.
     app.head = head;
     app.sawAt = asked;
@@ -272,9 +273,10 @@ export class Watch {
     await sideBySide(open.filter(isFixed), async (s) => {
       if (!this.app.spends && !isStraight(s) && s.put_in_before > head.finalTime) return;
       try {
-        const now = isStraight(s) ? await this.straightAt(s, head) : await network.spendAt({ payer: s.from_wallet, id: s.spend_id }, head);
+        const { payer } = spendTermsOf(s);
+        const now = isStraight(s) ? await this.straightAt(s, head) : await network.spendAt({ payer, id: s.spend_id }, head);
         if (now === null) {
-          const outcome = (await this.isOver({ from: s.from_wallet, nonce: s.spend_id }, s.put_in_before, head)) ? 'missed' : null;
+          const outcome = (await this.isOver({ from: payer, nonce: s.spend_id }, s.put_in_before, head)) ? 'missed' : null;
           if (s.seen !== null || outcome !== null)
             await sql`
               UPDATE spends SET seen = NULL, seen_tx = NULL, left_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
@@ -373,9 +375,9 @@ export class Watch {
         for (const { id, back, before, trace } of made) {
           const number = refundId({ id, before, back });
           await tx`
-            INSERT INTO spend_refunds (id, spend, before, units, refund_id, valid_before, seen, seen_tx, seen_block, seen_block_hash, outcome)
+            INSERT INTO spend_refunds (id, spend, before, units, refund_id, valid_before, seen, seen_tx, seen_block, seen_block_hash, outcome, due_back)
             SELECT gen_random_uuid(), s.id, ${before.toString()}, ${back.toString()}, ${number}, 0,
-              'arrived', ${trace.tx}, ${trace.block}, ${trace.blockHash}, 'arrived'
+              'arrived', ${trace.tx}, ${trace.block}, ${trace.blockHash}, 'arrived', s.card_owner IS NOT NULL
             FROM spends s WHERE s.spend_id = ${id} AND NOT EXISTS (
               SELECT 1 FROM spend_refunds r WHERE r.spend = s.id AND r.refund_id = ${number} AND r.outcome IS DISTINCT FROM 'missed')`;
         }
@@ -451,6 +453,7 @@ export class Watch {
       UNION ALL SELECT sent_tx, before_tx FROM card_changes WHERE sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM held_cards WHERE NOT settled AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM card_leaves WHERE NOT settled AND sent_tx IS NOT NULL
+      UNION ALL SELECT sent_tx, before_tx FROM spend_refunds WHERE due_back AND sent_tx IS NOT NULL
       UNION ALL SELECT sent_tx, before_tx FROM links WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsCall(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spends WHERE outcome IS NULL AND sent_tx IS NOT NULL AND ${needsStep(sql, head)}
       UNION ALL SELECT sent_tx, before_tx FROM spend_refunds WHERE outcome IS NULL AND seen IS NULL AND sent_tx IS NOT NULL LIMIT 500`;
@@ -642,7 +645,7 @@ export class Watch {
     }
     // Control calls are owner-signed and versioned. They share this relayer's nonce queue.
     // A missed card read leaves its instruction in the outbox. It must not delay a refund.
-    for (const read of [cardChanges, ...(app.moreCards ? [heldCardChanges] : [])]) {
+    for (const read of [cardChanges, ...(app.moreCards ? [heldCardChanges, dueBack] : [])]) {
       const changes = await read(app, head).catch((err: unknown) => {
         app.log.warn({ err: messageOf(err) }, 'Card changes could not be read. Trying again next round.');
         return null;
@@ -801,7 +804,7 @@ export class Watch {
     const { network, spends, savings } = this.app;
     this.stuck = false;
     // The one that brings a part out of savings asks the one for payments as it is made, so that has to be there.
-    const all = network.contracts(this.app.settings.PERSONAL_PAY_PRACTICE === 'on', spends && savings !== null);
+    const all = network.contracts(spends && savings !== null);
     for (const { at, making } of all)
       if (!(await network.isThere(at)))
         await this.submit(relayer, making, {
@@ -816,6 +819,12 @@ export class Watch {
           sent: async () => undefined,
           fail: async (why) => void (this.stuck ||= why === 'network'),
         });
+    // No other service of ours sends meanwhile, so nothing is paid with a card while its contract changes.
+    if (spends && this.app.settings.PERSONAL_PAY_PRACTICE === 'on')
+      for (const which of ['card', 'moreCards'] as const) {
+        await still();
+        if (!(await network.hasCards(which))) await network.putCards(which);
+      }
   }
 }
 
@@ -853,7 +862,7 @@ export function spendStep(network: Network, s: Fixed, { time }: Head): LinkCall 
     const signed = { validBefore: s.put_in_before, signature: s.signature, proof: s.proof };
     return s.card_owner === null
       ? pay(spendCall(spendTermsOf(s), signed), true)
-      : { to: network.moreCards, data: sharedPayCall(spendTermsOf(s), signed), leaves: true };
+      : { to: network.moreCards, data: sharedPayCall(spendTermsOf(s), s.proof), leaves: true };
   }
   if (s.seen !== 'held') return null;
   if (time >= s.until) return pay(notPaidCall(s.spend_id));
