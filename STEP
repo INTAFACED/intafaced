@@ -1,11 +1,2 @@
-t = await home('phone'); page = t.page; page.setDefaultTimeout(20000);
-if (!(await page.locator('.c-bar').count()) && !(await page.locator('.ps-room').count())) { await page.getByRole('button', { name: /^Bitcoin [\d]/ }).first().evaluate((e) => e.click()); await page.locator('.c-bar').first().waitFor(); await page.waitForTimeout(3000); }
-const nums = () => page.evaluate(() => document.querySelector('.ps-room')?.innerText.replace(/\n+/g, ' | '));
-await page.locator('.c-bar').last().locator('button').last().click(); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Replay', exact: true }).last().click(); await page.waitForTimeout(1500);
-const b = await page.locator('.finger.study').last().boundingBox();
-await page.touchscreen.tap(b.x + b.width * 0.45, b.y + b.height * 0.4);
-await page.locator('.ps-room .finger').waitFor(); await page.waitForTimeout(1500);
-await page.locator('.ps-room .c-bar').getByRole('button', { name: 'Short' }).click(); await page.waitForTimeout(1500);
-await page.locator('.sh').last().getByRole('button', { name: 'Review' }).click(); await page.waitForTimeout(1500); print(await t.snap('ph-6-review')); print((await page.locator('.sh').last().innerText()).slice(0, 700));
-print(JSON.stringify(await page.locator('.sh').last().locator('button').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') || e.textContent))));
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":5,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAjJ4CSJLDAQxDNVRYbIaU\n9MhVWHXU8Vuy3GtlUYc1FfLIQ83tFcq9gRHexyOIB+GWgQq7eJWzHp3Twl6mZE/9\nRBXF/LvCT/SHnPoJVRNj6UJKZMvaFmRFBk6BTxzwxMtqcRx3CvmTLOamYLiMe6B6\nPEv0bSDecL/8oxJM8BcIJroU1BUGDrh7VRdGN7Ypf1oFPu/eOJTmzTz//QIKnJEx\n1GzON545GFHtEDtu34Mndcychqt8HCtbgjgjHvhfpZ1ue7dhGBh0Bzg2SoC0bK4i\njiwuAM/7B0RinpMzylQUBfNtl/gNPWQZgIg1sCcw4Ue6pWxjrq0H/vHK6ZnSWYSU\nqtKw9Zx538NQwImYcUXave98CJV0tKljJvaA/kKcF5ujWiNGQJENtavVlld8Ejqn\nwFRTiRxYcyOOOSrcL0nSikgxQ4yddU9uuxa51vax1UBP9d8TheLEIhNlcgIxPA8i\npLyCNUo62vGgZnScFa9heMjU78FOqyZNYOjbEt+3AmnQ7E9ODLf4STYxx208///G\nBBinlR7hphPOlQ+EKqoUkOSr53ShYhQqXbUt+GZ9sNK8JGrQbaL7Ibl+lEGg1hPG\n2Ouudj2wvOGguQXPexfir4ceiawXNVYD0uOor1TCPFpHoHN9FT4dXTJa2xB8OfqS\nYsINZ9nNkQjKG5ELMrQ3+McCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
