@@ -1,11 +1,6 @@
-const p = await open('phone'); const pg = p.page;
-const out = {};
-const base = new URL(pg.url()).origin;
-for (const id of ['money', 'pay', 'shop-pass']) {
-  await pg.goto(base + '/manual/' + id); await pg.waitForTimeout(3000);
-  const b = await pg.locator('body').innerText();
-  await p.snap('help-' + id);
-  out[id] = { n: b.length, spending: (b.match(/Spending|\bbank\b/gi) || []), over: await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth) };
-}
-await pg.goto(base + '/money'); await pg.waitForTimeout(3000);
-return out;
+const pg = page;
+await t.go('/money'); await pg.waitForTimeout(2000);
+await pg.getByRole('button', { name: 'Get paid', exact: true }).first().click(); await pg.waitForTimeout(5000);
+await t.snap('getpaid');
+const b = await pg.locator('body').innerText();
+return { url: pg.url().replace(/^https?:\/\/[^/]+/, ''), body: b.slice(b.indexOf('Activity')+15, b.indexOf('Activity') + 900).replace(/\n+/g,' | '), press: (await kit.pressable(pg)).slice(250, 1500) };
