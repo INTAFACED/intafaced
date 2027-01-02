@@ -1,5 +1,7 @@
-await page.getByRole('button',{name:'Open the desk'}).click();
-await page.waitForTimeout(3000);
-print(page.url());
-await t.snap('02-desk');
-print(String(await kit.pressable(page)).slice(0,2500));
+await page.getByRole('button',{name:'Add a box'}).click();
+await page.waitForTimeout(1500);
+await t.snap('03-plus');
+print(String(await kit.pressable(page)).slice(0,1500));
+print(await page.locator('.addGrid').innerText());
+print(await page.locator('.addGrid button').count());
+print(await page.locator('.addPlaces').innerText().catch(e=>'none'));
