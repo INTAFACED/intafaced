@@ -1,13 +1,4 @@
 const T = globalThis.f; const p = T.page;
-await p.getByRole("button",{name:/^0x5fc0/}).first().click();
-for (let i=0;i<70;i++){ await p.waitForTimeout(3000); if (await p.getByRole('button',{name:'Copy the answer'}).count() && /0x5fc0…4137/.test(await p.locator('body').innerText()) && !/Loading|Reading/.test((await p.locator('body').innerText()).slice(0,1500))) break; }
-await p.waitForTimeout(3000);
-await T.snap('31-phone-answer');
-const copy = p.getByRole('button',{name:'Copy the answer'});
-if (!(await copy.count())) return (await p.locator('body').innerText()).split('\n').join(' | ').slice(0,2000);
-await copy.click(); await p.waitForTimeout(700);
-const clip = await p.evaluate(()=>navigator.clipboard.readText());
-const s = await p.locator('body').innerText();
-const amt = x => [...x.matchAll(/\$\d[\d,]*(?:\.\d\d)?/g)].map(m=>m[0]);
-const on = new Set(amt(s));
-return clip + '\nNOT ON SCREEN: ' + amt(clip).filter(a=>!on.has(a)&&!on.has(a+'.00')).join(' ') + '\n---SCREEN\n' + s.split('\n').join(' | ').slice(0,2600) + '\n' + JSON.stringify(await kit.pressable(p)).match(/button \\"[^"]*[Cc]opy[^"]*\\"/g);
+await p.getByRole('button',{name:'Copy trader'}).first().click(); await p.waitForTimeout(4000);
+await T.snap('32-phone-copyform');
+return { text: (await p.locator('body').innerText()).split('\n').join(' | ').match(/Copy trader.{0,50}|.{0,600}practice.{0,600}/i)?.[0] || (await p.locator('body').innerText()).split('\n').join(' | ').slice(-1500), press: JSON.stringify(await kit.pressable(p)).slice(0,700) };
