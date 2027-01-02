@@ -1,11 +1,10 @@
-await page.getByText('Home', { exact: true }).first().click();
-await page.waitForTimeout(7000);
-await t.snap('home-3');
-const h = await page.locator('body').innerText();
-const out = { upc: h.slice(h.indexOf('In the last 24'), h.indexOf('Moving most')), open: h.slice(h.indexOf('Open positions'), h.indexOf('Open positions')+200) };
-for (const [k,q] of [['last','my last trade'],['win','win rate'],['btc','what did I make on BTC today'],['btcm','how much did I make on BTC this month'],['d7','how much did I make in the last 7 days'],['d30','how much did I make in the last 30 days'],['lose','how much can I lose']]) {
-  await t.ask(q); await page.waitForTimeout(3000);
-  await t.snap('a2-' + k);
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-}
-return out;
+const h = await t.holdBack('account-history', { fail: 503 });
+await page.reload(); await page.waitForTimeout(6000);
+await t.snap('h-home');
+const out = {};
+const ans = async (k,q) => { await t.ask(q); await page.waitForTimeout(2500); await t.snap('h-' + k); const tx = await page.locator('body').innerText(); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500); return tx; };
+for (const [k,q] of [['last','my last trade'],['d7','how much did I make in the last 7 days'],['d30','how much did I make in the last 30 days'],['week','how was my week'],['since','what changed since yesterday']]) await ans(k,q);
+await page.waitForTimeout(20000);
+await ans('d7b','how much did I make in the last 7 days');
+h.letGo && await h.letGo();
+return 'ok';
