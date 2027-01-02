@@ -1,0 +1,5 @@
+const r = await t.long('BTC', 70000, { leverage: 10, stop: false });
+print(r);
+await t.go('/'); await page.waitForTimeout(6000);
+print(await page.locator('body').innerText());
+await t.snap('01-home-first');
