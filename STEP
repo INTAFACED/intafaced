@@ -1,14 +1,2 @@
-const fs = await import('node:fs');
-const age = (pg) => pg.evaluate(() => {
-  Object.defineProperty(performance, 'timeOrigin', { value: Date.now() - 31 * 60_000, configurable: true });
-  const was = window.fetch; window.fetch = async (a, b) => { const r = await was(a, b); return a === '/' ? new Response((await r.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js')) : r; };
-  window.__old = true;
-});
-const hide = (pg, is) => pg.evaluate((is) => { Object.defineProperty(document, 'hidden', { value: is, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, is);
-const old = (pg) => pg.evaluate(() => !!window.__old).catch(() => 'on its way');
-
-await page.goto('https://app.local-test.invalid/coin/BTC'); await page.waitForTimeout(8000); await age(page); await t.snap('rooms-before');
-const press = (name) => page.getByRole('button', { name }).filter({ visible: true }).last();
-await hide(page, true); const t0 = Date.now(); while (await old(page) === true && Date.now() - t0 < 125000) await page.waitForTimeout(1000);
-print('rooms: renewed after ' + Math.round((Date.now() - t0) / 1000) + ' s: ' + (await old(page) !== true));
-await page.waitForTimeout(8000); await t.snap('rooms-after'); print(page.url()); print('close half still there: ' + await press(/^Close half/).count());
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"minutes":4,"start":"day","mood":"all","phone":true}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqoA5np0vi+5ltfbb0X7u\nxFfqKVoOCgC6SOuwefGlQ/IylDn0rPdOuCKQtpnEA00DUyIzXv1wqVcBWptQ6YO5\nz7bFedOREwV89/FxETiKKJd5MePoonZ6nRZjfjEMe84i0/XrGiTfnLVytqTgEdrV\n6f20ZdgtfRK2RHpc/tg+GZh6JyyEVCL7hN+uLecvoB6iLdGNANnh9w07dQUkhLcc\nDtbYTq9jufNN6/z6JRNd1dHFgCYC0DCq50AB2ezH37niDnfL0mEbvKBLS3KEwoNl\nub1k/mjuRywG2DKquDQnZWWDkQouf0SOHepK1Ayc6lbjiwufZ1PEiLRlea9bgsmd\ndtUhCGIY2qt/APdDIhhX8xVrtDhhDN/iE5Pr27k+qHEVOYItIWFemb9i3qaQ2IbB\nO8nTus9mKl0an78vjaTBC1FritD0y2i6KZIOvnLEdS2twU3P2kQaikf4CTxbCma0\ndRyf73WF1k0jBlh285oaadhBx7AEWUQn99LOh1wAvgqPtQ30isVjYRFe/jPVUhvv\nlK3WwQuJWA7g+0lt6hUoV5WvYAlzuj0N2rwW+PNpeJ2TIuWgFA7J+ttUddoLfGql\nqknyRp/cgzI+RZo3JbXqmzR+I+XjytqPXBW6/Ch8PASAs/z+IN2aLgIPlNcwyROL\n2+pW05RDozfvIG2bl4QagsMCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
