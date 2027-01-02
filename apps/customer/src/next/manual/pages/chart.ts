@@ -1,4 +1,3 @@
-import { MOD_WORDS } from '../../base/keys.ts';
 import type { Page } from '../kinds.ts';
 
 export default {
