@@ -1,8 +1,56 @@
 const fs = await import('node:fs');
-const D = 'apps/customer/dist/assets/';
-const all = fs.readdirSync(D).filter((f) => f.endsWith('.js'));
-print('index: ' + fs.readFileSync('apps/customer/dist/index.html', 'utf8').match(/\/assets\/index-[^"]+/g));
-print('doc: ' + await page.evaluate(() => [...document.scripts].map((s) => s.src).join(' ')));
-print('sign files: ' + all.filter((f) => /account|sign|secp/i.test(f)).join(' '));
-print('with key maths: ' + all.filter((f) => /privateKeyToAccount|signTypedData/.test(fs.readFileSync(D + f, 'utf8')) ).join(' '));
-print('opens: ' + (await t.short('BTC', 1000, { stop: 90000 })).slice(-110));
+const D = 'apps/customer/dist';
+const gone = { take() { fs.renameSync(D + '/assets', D + '/assets-gone'); fs.mkdirSync(D + '/assets'); },
+  back() { if (!fs.existsSync(D + '/assets-gone')) return; fs.rmSync(D + '/assets', { recursive: true }); fs.renameSync(D + '/assets-gone', D + '/assets'); } };
+gone.back();
+const recorded = (f) => import(process.cwd() + '/apps/customer/tests/real-app/' + f);
+const front = await recorded('next-front.mjs');
+const lateOn = (pg) => { const late = []; pg.on('response', (r) => { if (/\/assets\/.*\.js/.test(r.url()) && r.status() === 404) late.push(r.url().split('/assets/')[1]); }); return late; };
+async function runs(name, late, does, shot, book) {
+  for (const [what, go] of does) {
+    const n = late.length, said = await go().catch((e) => 'NO ' + String(e.message).replace(/\s+/g, ' ').slice(0, 500));
+    await new Promise((r) => setTimeout(r, 1500));
+    print(`${name} ${what}: ${String(said ?? '').replace(/\s+/g, ' ').slice(0, 200)} || ${await book().catch((e) => e.message)} || missing: ${late.slice(n).join(', ') || 'nothing'}`);
+    await shot(name + '-' + what.replace(/ /g, '-')).catch(() => {});
+  }
+}
+const sent = async (act) => { const r = await front.review(act); if (!r.sends) throw new Error('no review: ' + r.words); await front.send(act); const a = await front.answer(act); await front.windowsAway(act.page); return a.result + ': ' + a.words; };
+const deskDoes = (pg) => [
+  ['half', () => sent(front.closeHalf(pg, 'BTC-PERP'))],
+  ['cancel', () => sent(front.cancel(pg, '200000'))],
+  ['move stop', async () => sent(await front.anotherStop(pg, 'BTC-PERP', '85000'))],
+  ['close', () => sent(front.closeAll(pg, 'BTC-PERP'))],
+];
+
+const A = D + '/assets/', H = D + '/held/';
+const free = () => { if (fs.existsSync(H)) for (const f of fs.readdirSync(H)) fs.renameSync(H + f, A + f); };
+free(); fs.mkdirSync(H, { recursive: true });
+const c = globalThis.cdp ??= await page.context().newCDPSession(page); await c.send('Network.clearBrowserCache');
+for (const f of fs.readdirSync(A).filter((f) => /^accounts-.*\.js$/.test(f))) fs.renameSync(A + f, H + f);
+// A newer version, as far as the page can tell: the first page names another first file.
+await page.route((u) => u.pathname === '/', async (r) => { if (r.request().resourceType() !== 'fetch') return r.continue(); const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-NEWER123.js') }); });
+const late = lateOn(page);
+try {
+  await page.reload(); await page.waitForTimeout(9000);
+  const act = front.closeHalf(page, 'BTC-PERP');
+  const r = await front.review(act); print('review: ' + JSON.stringify(r).slice(0, 200));
+  await front.send(act); await page.waitForTimeout(5000);
+  print('says: ' + (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' '));
+  print('asked for: ' + [...new Set(late)].join(' ')); print('book: ' + await t.book());
+  await t.snap('missing-says');
+  free();
+  const url = page.url();
+  await page.getByRole('button', { name: /go on/ }).click();
+  await page.waitForTimeout(9000);
+  print('same address: ' + (page.url() === url) + ' ' + page.url());
+  print('back: ' + (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ')); print('book: ' + await t.book());
+  await t.snap('missing-back');
+  await page.getByRole('button', { name: 'Review again' }).click(); await page.waitForTimeout(3000);
+  print('review again: ' + (await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 300)); print('book: ' + await t.book());
+  await t.snap('missing-review');
+  await page.getByRole('button', { name: /^(Confirm|Close|Sell|Buy)/ }).last().click(); await page.waitForTimeout(4000);
+  print('sent: ' + (await page.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 300)); print('book: ' + await t.book());
+  await t.snap('missing-sent');
+  await page.reload(); await page.waitForTimeout(6000);
+  print('after another reload, dialogs: ' + await page.getByRole('dialog').count());
+} finally { free(); await page.unrouteAll(); }
