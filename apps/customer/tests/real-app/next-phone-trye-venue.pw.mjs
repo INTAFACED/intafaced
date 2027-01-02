@@ -29,13 +29,43 @@ test('try e types an amount many times', async ({ page }) => {
     const all = (window.__log = []);
     const put = (w) => all.push(`${Math.round(performance.now())} ${w}`) > 500 && all.shift();
     const name = (e) => `${e?.tagName ?? e}:${e?.getAttribute?.('aria-label') ?? ''}:${e?.dataset?.id ?? ''}`;
-    const from = () => (new Error().stack ?? '').split('\n').slice(2, 9).map((l) => l.replace(/https?:\/\/[^/]+\//, '').slice(-70)).join(' < ');
+    const from = () =>
+      (new Error().stack ?? '')
+        .split('\n')
+        .slice(2, 9)
+        .map((l) => l.replace(/https?:\/\/[^/]+\//, '').slice(-70))
+        .join(' < ');
     const { set, get } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-    Object.defineProperty(HTMLInputElement.prototype, 'value', { configurable: true, enumerable: true, get, set(v) { put(`SET ${name(this)} "${get.call(this)}" -> "${v}" ${from()}`); set.call(this, v); } });
-    for (const k of ['focus', 'blur']) { const was = HTMLElement.prototype[k]; HTMLElement.prototype[k] = function (...a) { put(`${k}() ${name(this)} while on ${name(document.activeElement)} ${from()}`); return was.apply(this, a); }; }
-    for (const k of ['focusin', 'focusout', 'beforeinput', 'input', 'change', 'click', 'touchstart', 'pointerdown']) addEventListener(k, (e) => put(`${k} ${name(e.target)} "${e.target?.value ?? ''}"`), true);
-    const walk = (nodes, w) => { for (const n of nodes) if (n.nodeType === 1) for (const x of [n, ...n.querySelectorAll('input,[role=dialog],.f-tabs,.broken')]) if (x.matches('input,[role=dialog],.f-tabs,.broken')) put(`${w} ${name(x)} ${x.className}`); };
-    new MutationObserver((cs) => { for (const c of cs) { walk(c.removedNodes, 'gone'); walk(c.addedNodes, 'came'); } }).observe(document, { childList: true, subtree: true });
+    Object.defineProperty(HTMLInputElement.prototype, 'value', {
+      configurable: true,
+      enumerable: true,
+      get,
+      set(v) {
+        put(`SET ${name(this)} "${get.call(this)}" -> "${v}" ${from()}`);
+        set.call(this, v);
+      },
+    });
+    for (const k of ['focus', 'blur']) {
+      const was = HTMLElement.prototype[k];
+      HTMLElement.prototype[k] = function (...a) {
+        put(`${k}() ${name(this)} while on ${name(document.activeElement)} ${from()}`);
+        return was.apply(this, a);
+      };
+    }
+    for (const k of ['focusin', 'focusout', 'beforeinput', 'input', 'change', 'click', 'touchstart', 'pointerdown'])
+      addEventListener(k, (e) => put(`${k} ${name(e.target)} "${e.target?.value ?? ''}"`), true);
+    const walk = (nodes, w) => {
+      for (const n of nodes)
+        if (n.nodeType === 1)
+          for (const x of [n, ...n.querySelectorAll('input,[role=dialog],.f-tabs,.broken')])
+            if (x.matches('input,[role=dialog],.f-tabs,.broken')) put(`${w} ${name(x)} ${x.className}`);
+    };
+    new MutationObserver((cs) => {
+      for (const c of cs) {
+        walk(c.removedNodes, 'gone');
+        walk(c.addedNodes, 'came');
+      }
+    }).observe(document, { childList: true, subtree: true });
   });
   // The first visit, in a browser that was never here. Keep what it remembers and expire just the session.
   await page.goto('/login?redirect=/home');
@@ -65,10 +95,18 @@ test('try e types an amount many times', async ({ page }) => {
             const one = await at.inputValue();
             await at.blur();
             const two = await at.inputValue();
-            await page.waitForTimeout(1500);
+            const review = button(page.getByRole('dialog', { name: 'Sell Bitcoin', exact: true }), 'Review');
+            const slept = await expect(review)
+              .toBeEnabled({ timeout: 8_000 })
+              .then(
+                () => '',
+                () => 'asleep',
+              );
             const three = await at.inputValue();
-            if (one !== '0.001' || two !== '0.001' || three !== '0.001')
-              bad.push(`### ${i} load ${load.length}: "${one}" "${two}" "${three}"\n${[...broke, ...(await page.evaluate(() => window.__log.slice(-70)))].join('\n')}`);
+            if (one !== '0.001' || two !== '0.001' || three !== '0.001' || slept)
+              bad.push(
+                `### ${i} load ${load.length}: "${one}" "${two}" "${three}" ${slept}\n${[...broke, ...(await page.evaluate(() => window.__log.slice(-70)))].join('\n')}`,
+              );
           } catch (e) {
             bad.push(`### ${i} stopped: ${e.message.slice(0, 300)}`);
           } finally {
