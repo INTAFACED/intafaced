@@ -1,10 +1,6 @@
-const b = o.page.getByRole('button',{name:'Hold to end the heir’s claim'});
-await b.hover(); await o.page.mouse.down(); await o.page.waitForTimeout(3200); await o.page.mouse.up();
-await o.page.waitForTimeout(25000);
-await o.snap('owner-ended-laptop');
-const a = (await o.page.locator('body').innerText()).replace(/\n+/g,' | ');
-await h.page.bringToFront(); await h.page.reload(); await h.page.waitForTimeout(12000);
-await h.snap('heir-after-end-laptop');
+await h.page.getByRole('button',{name:/Sam/}).first().click({force:true}).catch(()=>{});
+await h.page.waitForTimeout(8000);
+await h.snap('heir-after-end2-laptop');
 const c = (await h.page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = c.indexOf('People you help');
-return [a.slice(a.indexOf('Protected money'), a.indexOf('Protected money')+700), c.slice(i, i+700)];
+const i = c.indexOf('you are the heir');
+return c.slice(Math.max(0,i-100), i+600);
