@@ -1,1 +1,1 @@
-await GO(X,'/money',/Your wallet|Sign in|Tu billetera/,8); await X.waitForTimeout(2500); const s=await S(X,9000); print(X.url().slice(-30)+' '+s.slice(0,260)); print((s.match(/Your wallet Only.{0,90}|Tu billetera Solo.{0,80}/)||[])[0]); print((s.match(/(Recent transfers|Transferencias|Transfers).{0,260}/)||[])[0]);
+globalThis.MMA=await M.evaluate(async()=>(await window.ethereum.request({method:'eth_accounts'}))[0]); print('has '+/^0x\w{40}$/.test(MMA)); print('M lang '+await LANG(M,'es')); 
