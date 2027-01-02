@@ -1,3 +1,7 @@
-const h = holder; await h.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await h.page.waitForTimeout(8000); await h.snap('43-holder-pay');
-print((await h.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-400));
-print((await h.page.locator('button:visible, [role=radio]:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-6));
+const h = holder; await h.page.getByRole('radio',{name:/^Till card/}).or(h.page.getByRole('button',{name:/^Till card/})).first().click(); await h.page.waitForTimeout(2000);
+const y = h.page.getByRole('button',{name:/^(Hold to|Ask)/}).first(); print('button', await y.innerText()); await y.scrollIntoViewIfNeeded(); const bx = await y.boundingBox(); await h.page.mouse.move(bx.x+bx.width/2,bx.y+bx.height/2); await h.page.mouse.down(); await h.page.waitForTimeout(2800); await h.page.mouse.up(); await h.page.waitForTimeout(9000); await h.snap('44-holder-asked');
+print('HOLDER', (await h.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-400));
+await page.waitForTimeout(2000); await t.snap('45-till-asked'); print('TILL', (await page.locator('body').innerText()).split('\n').filter(l=>/wait|refused|ask|pay|code/i.test(l)).slice(0,8));
+const o = owner; await o.page.goto('https://app.local-test.invalid/'); await o.page.waitForTimeout(7000); await o.snap('46-owner-asked');
+print('OWNER', (await o.page.locator('body').innerText()).split('\n').filter(l=>/ask|yes|no\b|card|\$20/i.test(l)).slice(0,10));
+print((await o.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/yes|no|refuse|allow|pay|card|\$20/i.test(x)).slice(0,10));
