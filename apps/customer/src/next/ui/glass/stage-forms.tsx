@@ -40,7 +40,7 @@ import { buysWith } from '../../base/free-in.ts';
 import { sells } from '../columns/can.ts';
 import { youCanUse } from '../columns/can-pay.ts';
 import { LossLine } from '../columns/LossLine.tsx';
-import { NotOwned, StartsWith, WithStop } from '../first/with-stop.tsx';
+import { NotOwned, Opened, StartsWith, WithStop } from '../first/with-stop.tsx';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
@@ -549,7 +549,7 @@ export function TradeForm({
             : set
         }
       />
-      {simple ? <NotOwned side={side} name={a?.name ?? a?.symbol ?? m?.base ?? ''} /> : null}
+      {begins ? <NotOwned side={side} of={a} name={m?.base ?? ''} /> : null}
       {begins ? (
         <>
           <p ref={firstSaid} className="say-so first-line" role="status">
@@ -674,6 +674,7 @@ export function TradeForm({
             : `This ${unread} can’t be read as a price.`}
         </Say>
       ) : null}
+      {begins && (signsUp || !trouble) ? <Opened signsUp={signsUp} free={free} /> : null}
       {signsUp ? <StartsWith /> : trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
       {hasContext && !less && !blocked && !unread && trouble?.weight !== 'stops' ? (
         <div className="impact-slot">
