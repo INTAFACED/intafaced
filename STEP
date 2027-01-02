@@ -1,22 +1,10 @@
-const tabs = ['All','Coins','Shares','Indexes','Metals','Raw materials','Currencies'];
-const out = {};
-const sizes = page.viewportSize(); print(JSON.stringify(sizes));
-for (const tab of tabs) {
-  await page.getByRole('tab', { name: tab, exact: true }).or(page.getByRole('button', { name: tab, exact: true })).first().click(); await page.waitForTimeout(800);
-  out[tab] = await page.evaluate(async () => {
-    const all = [...document.querySelectorAll('.m-row')];
-    const sc = (() => { let e = document.querySelector('.m-row'); while (e && !(e.scrollHeight > e.clientHeight + 5 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; })();
-    const got = new Map();
-    const read = () => { for (const r of document.querySelectorAll('.m-row')) { const n = r.querySelector('.m-name')?.innerText.replace(/\n/g,' | '); const img = r.querySelector('.face img'); got.set(n, img ? (img.complete ? (img.naturalWidth ? img.getAttribute('src').replace('/coins/','') : 'BROKEN ' + img.getAttribute('src')) : 'loading ' + img.getAttribute('src')) : 'LETTERS ' + r.querySelector('.face')?.textContent); } };
-    if (sc) { for (let y = 0; y <= sc.scrollHeight; y += Math.floor(sc.clientHeight*0.7)) { sc.scrollTop = y; await new Promise(f => setTimeout(f, 450)); read(); } sc.scrollTop = 0; } else read();
-    return [...got];
-  });
-  await page.waitForTimeout(300);
-  await t.snap('tab-' + tab.replace(/\W+/g,'-').toLowerCase() + '-laptop');
+await page.getByRole('tab', { name: 'All', exact: true }).or(page.getByRole('button', { name: 'All', exact: true })).first().click().catch(()=>{});
+const words = ['Strategy','STRC','UMC','Perplexity','PERP','Cognition','Crusoe','Revolut','Samsung','yen','euro','CXMT','MiniMax'];
+for (const w of words) {
+  await page.getByRole('combobox', { name: /Search/ }).first().click(); await page.waitForTimeout(300);
+  await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w, { delay: 30 }); await page.waitForTimeout(1500);
+  const opts = await page.evaluate(() => [...document.querySelectorAll('[role=option]')].filter(e => !e.closest('.m-body') && e.offsetParent).slice(0,6).map(r => { const img = r.querySelector('img'); return r.innerText.replace(/\n+/g,' | ').slice(0,90) + ' {' + (img ? (img.getAttribute('src').replace('/coins/','') + (img.complete && img.naturalWidth ? '' : ' NOT LOADED')) : 'no img') + '}'; }));
+  print('## ' + w + '\n' + opts.join('\n'));
+  if (['Perplexity','UMC','PERP','STRC','yen'].includes(w)) await t.snap('search-' + w.toLowerCase() + '-laptop');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
 }
-for (const tab of tabs) {
-  const rows = out[tab];
-  print('== ' + tab + ' ' + rows.length + ' rows; without a loaded logo: ' + rows.filter(([,f]) => !/^[\w-]+\.(svg|webp|png)$/.test(f)).map(([n,f]) => n + ' [' + f + ']').join('; '));
-  if (tab !== 'All') print(rows.map(([n]) => n).join(', '));
-}
-print(out.All.filter(([n]) => /MSTR|STRC|UMC|PERP|Cognition|Crusoe|Revolut|Samsung|Euro|Yen|Stacks|Seagate|Strategy/i.test(n)).map(([n,f]) => n + ' = ' + f).join('\n'));
