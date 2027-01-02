@@ -1,30 +1,11 @@
-// The shop signs an early refund, the app is shut, the sale becomes final, and then only Home is opened.
-const g = (globalThis.guest ??= await kit.another('phone', 'guest')), gp = g.page;
-const text = (p) => kit.squash(p.locator('body'));
-globalThis.some = async (p) => (await text(p)).replace(/^.*?Not a real payment\./, '').slice(0, 420);
-await page.goto(`${kit.PUBLIC}/my/till`); await t.settle();
-const not = page.getByRole('button', { name: 'Not now' });
-if (await kit.vis(not)) await not.click();
-await page.getByLabel('Amount in dollars').fill('20');
-await page.getByRole('button', { name: /^Show code for/ }).click();
-await page.getByText('Waiting for payment').waitFor();
-const code = page.url().split('/').pop(), six = /ends in ([0-9A-Fa-f]{6})/.exec(await text(page))?.[1];
-await gp.goto(`${kit.PUBLIC}/my/till/pay/${code}`); await g.settle();
-const ask = gp.getByRole('textbox').first(); if (await kit.vis(ask)) await ask.fill(six);
-await gp.locator('button.hold').last().click({ delay: 2500 });
-await page.getByRole('button', { name: /^Hold to refund/ }).waitFor({ timeout: 40000 });
-await page.getByRole('button', { name: 'Refund a part' }).click();
-await page.getByLabel('Amount to refund in dollars').fill('12.50');
-await page.getByRole('button', { name: /^Hold to refund/ }).click({ delay: 2000 });
-await page.getByText(/leaves by itself/).first().waitFor({ timeout: 15000 });
-const t0 = Date.now(); globalThis.since = () => `${((Date.now() - t0) / 1000).toFixed(0)} s `;
-// Home while it waits.
-await t.go('/home'); await t.settle();
-await page.getByText(/Refund of \$12\.50 not sent yet/).first().waitFor({ timeout: 20000 }).catch(() => print('HOME SAYS NOTHING WHILE IT WAITS'));
-print(since() + 'HOME: ' + JSON.stringify((await text(page)).match(/.{60}Refund of \$12\.50.{160}/)?.[0]));
-await t.snap('1-home-waits');
-await page.goto('about:blank');
-print(since() + 'shut');
-await gp.getByText(/still has to send it/).waitFor({ timeout: 150000 });
-await kit.wait(15000);
-print(since() + 'FINAL, app shut, guest: ' + (await some(gp))); await g.snap('2-guest-app-shut');
+await page.goto(`${kit.PUBLIC}/home`); await t.settle();
+print(since() + 'only Home opened: ' + page.url());
+let last = '';
+for (const end = Date.now() + 90000; Date.now() < end; await kit.wait(500)) {
+  const h = (await kit.squash(page.locator('body'))).match(/Refund of \$12\.50.{0,90}/)?.[0] ?? 'nothing of it', u = (await some(gp())).slice(0, 260);
+  const now = h + ' || ' + u;
+  if (now !== last) { print(since() + now); if (/not sent/.test(h) && !/not sent/.test(last)) await t.snap('3-home-again'); last = now; }
+  if (/back in your wallet/.test(u)) break;
+}
+function gp() { return globalThis.guest.page; }
+print(since() + page.url()); await t.snap('4-home-after'); await globalThis.guest.snap('5-guest-back');
