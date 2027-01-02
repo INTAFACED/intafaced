@@ -1,6 +1,4 @@
-globalThis.n = kit.phone().length;
-await kit.clock('2027-01-03T09:16:30.000Z'); await page.waitForTimeout(9000);
-await page.goto('/my/limits'); await page.waitForTimeout(6000);
-print('24 h: ' + page.url() + ' ' + (await page.locator('.lm-now').innerText().catch(async () => (await page.locator('body').innerText()).slice(0, 300))).replace(/\n/g, ' · '));
-print('more notices: ' + JSON.stringify(kit.phone().slice(globalThis.n).map((p) => [p.kind, p.quiet?.body ?? p.body])));
-await t.snap('raised');
+const old = await kit.another('laptop', 'older', { older: true }); globalThis.old = old;
+const p = old.page ?? old; globalThis.op = p;
+await p.goto('/money'); await p.waitForTimeout(6000);
+print(p.url() + ' ' + (await p.locator('button').allInnerTexts()).join(' | ').replace(/\n/g, ' ').slice(0, 1800));
