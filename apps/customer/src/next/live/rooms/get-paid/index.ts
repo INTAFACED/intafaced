@@ -57,6 +57,7 @@ import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
 import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToSend, wrongToStop, type Read } from '../../../get-paid/may-sign';
 import { add } from '../../../base/dec';
+import { someRead } from '../../../base/known';
 import { asksSix, isLarge, isSwapped, isTheirs, linkWith, scannedWith } from '../../../get-paid/whose';
 import { shortOf } from '../../../get-paid/trading-says';
 import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
@@ -99,9 +100,8 @@ const went = (back: string): void => {
 /** The refunds that leave from this page by themselves, and the sales that it looks at for them. The till and Get paid share these too. */
 const leaving = cell<readonly string[]>({ is: 'known', value: [], at: 0 });
 const leaves = (back: string, is: boolean): void => {
-  const was = leaving.read(),
-    now = 'value' in was ? was.value : [];
-  if (now.includes(back) !== is) leaving.set({ is: 'known', value: is ? [...now, back] : now.filter((one) => one !== back), at: 0 });
+  const others = [...someRead(leaving.read())].filter((one) => one !== back);
+  leaving.set({ is: 'known', value: is ? [...others, back] : others, at: 0 });
 };
 const followed = new Set<string>();
 /** One that went out is on its way, also while our service still waits for the wallet to send it. */

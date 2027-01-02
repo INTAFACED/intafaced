@@ -10,6 +10,8 @@ export function sum(amount: string): string {
   const cents = rest.replace(/0+$/, '');
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${cents === '' ? '' : `.${cents.padEnd(2, '0')}`}`;
 }
+/** The same with its cents always written, as a till does: "$50.00". */
+export const sumInCents = (amount: string): string => (sum(amount).includes('.') ? sum(amount) : `${sum(amount)}.00`);
 /** So many payments of this much, to the last unit. */
 export const times = (amount: string, count: number): string => formatAmount(mul(parseAmount(amount), parseAmount(String(count))));
 /** All of these together. */
@@ -69,7 +71,7 @@ export const waitsSays = (
   { amount, finalAt, byItself }: { readonly amount: string; readonly finalAt?: string | undefined; readonly byItself: boolean },
   { say, money }: Speech = ENGLISH,
 ): string => {
-  const of = { amount: money(sum(amount)) };
+  const of = { amount: money(sumInCents(amount)) };
   if (finalAt === undefined)
     return byItself
       ? say('Your refund of {amount} leaves by itself in a few minutes, once the payment is confirmed. Keep the app open.', of)
@@ -85,7 +87,7 @@ export const agreedSays = (
   { say, money }: Speech = ENGLISH,
 ): string | null => {
   if (backAgreed === undefined) return null;
-  const of = { amount: money(sum(backAgreed)) };
+  const of = { amount: money(sumInCents(backAgreed)) };
   if (final) return say('You get {amount} back. The seller still has to send it.', of);
   return finalAt === undefined
     ? say(

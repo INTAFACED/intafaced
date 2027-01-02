@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import { cmp } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
-import { MAY_BE_UNDONE, sum, waitsSays } from '../../../get-paid/words.ts';
+import { MAY_BE_UNDONE, sum, sumInCents, waitsSays } from '../../../get-paid/words.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
 import { useKnown } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
@@ -139,7 +139,7 @@ function Waiting({ came }: { came: Came }): JSX.Element | null {
           <div key={back}>
             <p className="rk-note">{waitsSays({ amount, finalAt: came.finalAt, byItself: engine.leavesByItself?.(came) === true })}</p>
             <button type="button" className="press quiet" disabled={busy} onClick={() => void run(() => engine.cancelBack(came, back))}>
-              {busy ? 'One moment' : `Cancel the refund of ${sum(amount)}`}
+              {busy ? 'One moment' : `Cancel the refund of ${sumInCents(amount)}`}
             </button>
           </div>
         ))}
@@ -162,7 +162,7 @@ function Refund({ came }: { came: Came }): JSX.Element {
       return (
         <Box title="Refund">
           <div className="gr-in">
-            <p className="rk-note">Sending your refund of {sum(amount)}…</p>
+            <p className="rk-note">Sending your refund of {sumInCents(amount)}…</p>
           </div>
         </Box>
       );

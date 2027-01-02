@@ -6,8 +6,8 @@ import type { GetPaidPart } from '../../plug/rooms/get-paid.ts';
 export function Leaves({ sales }: { sales: Pick<GetPaidPart, 'morning' | 'follow'> }): null {
   const morning = useLive(sales.morning),
     { follow } = sales,
-    codes = ('value' in morning ? (morning.value.came ?? []) : [])
-      .filter((one) => one.waiting?.length || (one.ownBack && one.toSend && !one.toSend.over))
+    codes = ('value' in morning ? morning.value.came : undefined)
+      ?.filter((one) => one.waiting?.length || (one.ownBack && one.toSend && !one.toSend.over))
       .map((one) => one.code)
       .join(' ');
   useEffect(() => {

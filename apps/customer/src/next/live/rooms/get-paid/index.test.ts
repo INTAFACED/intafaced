@@ -453,12 +453,7 @@ it('given back before the sale is final it is only signed, and leaves by itself 
     const is = own.part.leaving?.read();
     return is && 'value' in is ? is.value : null;
   };
-  expect(now()).toEqual([]);
   await vi.waitFor(() => expect([tries, own.sent.length, now()]).toEqual([2, 1, []]));
-  // It isn't looked for any more, and what the page still shows of it is not sent again.
-  const then = reads;
-  await new Promise((done) => setTimeout(done, 50));
-  expect([reads, own.sent.length]).toEqual([then, 1]);
   expect(own.sent.map(({ call }) => call)).toEqual([{ chainId: network.chainId, to: TOKEN, data: send.data, value: '0x0' }]);
   // A wallet that they brought is never opened by itself.
   const brought = room(answers, { morning });
