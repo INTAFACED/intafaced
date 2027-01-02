@@ -5609,6 +5609,23 @@ live/say/ladder-line.ts
   =stop → raw
   is far from the price of #. Check it. → mark
   ladderLine() dollarsOrCoins#3 → mul#1:mark
+live/say/meant-else.ts
+  =CASH → raw
+  =LOSS_AFTER → raw
+  =LOSS_BEFORE → raw
+  =MOST → raw
+  =N → raw
+  =OWN_AFTER → raw
+  =OWN_BEFORE → raw
+  =OWN_FROM → raw
+  =OWN_WORDS → raw
+  =WON → raw
+  =size → size.amount | size
+  =times → leverage
+  at # → price
+  at ## → leverage
+  stop # → stop
+  target # → target
 live/say/numbers-spoken.ts
   .value → value
   =p → max#0:length | max#1:length
@@ -16852,13 +16869,14 @@ live/rooms/your-ai/your-ai.feature.ts → 0 | 1
 live/say/coming.ts → 6 | 6
 live/say/index.ts → 0 | 1
 live/say/ladder-line.ts → 0 | 3
+live/say/meant-else.ts → 7 | 0
 live/say/numbers-spoken.ts → 2 | 0
 live/say/own-sale.ts → 9 | 4
 live/say/portfolio.ts → 13 | 8
 live/say/reader.ts → 23 | 7
 live/say/seen-now.ts → 12 | 3
 live/say/seen.ts → 1 | 0
-live/say/spoken.ts → 47 | 4
+live/say/spoken.ts → 50 | 4
 live/say/whole.ts → 0 | 1
 live/scan-alerts-later.ts → 0 | 4
 live/services.ts → 21 | 8

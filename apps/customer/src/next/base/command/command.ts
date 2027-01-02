@@ -40,7 +40,7 @@ import {
 } from './rows.ts';
 import { answered } from './words.ts';
 import { openReview } from '../warm-review.ts';
-import { closeBy } from './close-by.ts';
+import { closeBy, maySelect } from './close-by.ts';
 import { lacking } from './over-time.ts';
 import { asksHeld } from './which.ts';
 import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
@@ -408,7 +408,7 @@ export class Command {
     // The same rows as a moment ago stay as they stood: where somebody is among them, and what they have seen.
     const was = this.stoodBy?.text === text ? this.stoodBy : null,
       same = !!was && was.rows.map((r) => r.id).join() === rows.map((r) => r.id).join();
-    this.show({ groups, rows, at: same ? was.at : 0 });
+    this.show({ groups, rows, at: same ? was.at : maySelect(groups, text) ? 0 : -1 });
     if (!same) for (const r of rows) this.changed.set(r.id, this.now());
     this.nearTo = text;
     this.lacks(text);
@@ -484,7 +484,8 @@ export class Command {
       hint = 'This line can’t be read here.';
       reportError(e);
     }
-    const rows = groups.flatMap((g) => g.rows);
+    const rows = groups.flatMap((g) => g.rows),
+      isMissing = !!lacking({ plug: this.plug }, text);
     const at = choose ? rows.findIndex((r) => r.id === choose) : -1;
     this.changed.clear();
     this.show({
@@ -493,11 +494,11 @@ export class Command {
       groups,
       rows,
       // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
-      at: at >= 0 ? at : requireChoice || isSpokenAsk(rows) ? -1 : rows.length ? 0 : -1,
+      at: at >= 0 ? at : requireChoice || isSpokenAsk(rows) || (isMissing && !maySelect(groups, text)) ? -1 : rows.length ? 0 : -1,
       menu: null,
       hint,
     });
-    if (lacking({ plug: this.plug }, text)) this.lacks(text);
+    if (isMissing) this.lacks(text);
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
