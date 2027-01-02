@@ -1,9 +1,0 @@
-for (const size of ['laptop','phone']) {
-  const x = await home(size);
-  const all = async (name) => { await kit.wait(2500);
-    print('#', size, name); print((await x.page.evaluate(() => document.body.innerText)).replace(/\n+/g,'\n'));
-    print('# buttons', size, name); print(String(await kit.pressable(x.page)).replace(/, (button|textbox|combobox|link|tab)/g,'\n$1')); await x.snap('cmp-' + name); };
-  await x.go('/money'); await kit.wait(1500); await all('money');
-  await x.page.getByText('Pay yourself', { exact: true }).first().click({ timeout: 8000 });
-  await all('pay');
-}
