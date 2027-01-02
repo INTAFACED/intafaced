@@ -106,6 +106,8 @@ export interface Total {
   readonly everything: Dec | null;
   /** A place of one of them doesn't answer: it is the last whole sum then, of this time. */
   readonly since?: Time;
+  /** A place is missing in that sum, so it is less than they have, or had then. */
+  readonly part?: true;
   /** What is missing of it, beside what is missing of the open one (`gaps` in `index.ts`). */
   readonly gaps: readonly Gap[];
   readonly others: readonly Elsewhere[];
@@ -116,11 +118,18 @@ export interface Total {
 const NONE = still<null>({ is: 'known', value: null, at: 0 });
 export const total: Live<Total | null> = overAll(NONE, (all) => all.total);
 
+const partOf = (all: Total): Pick<Account, 'part'> => (all.part && all.everything !== null ? { part: true } : {});
 const withAll = (now: Known<Account>, all: Total, drawn: boolean): Known<Account> => {
   if (!('value' in now)) return now;
   const { everything: here, ...rest } = now.value;
   const isWhole = all.everything !== null && (drawn || all.since === undefined);
-  const value = { ...rest, ...(here === undefined ? {} : { here }), ...(isWhole ? { everything: all.everything! } : {}) };
+  // trading's own answer can grow old by itself, and the sum with it
+  const value = {
+    ...rest,
+    ...(drawn ? partOf(all) : {}),
+    ...(here === undefined ? {} : { here }),
+    ...(isWhole ? { everything: all.everything! } : {}),
+  };
   return drawn && all.since !== undefined ? { is: 'old', value, at: all.since } : { ...now, value };
 };
 const withTotal = (own: Live<Account>, drawn: boolean): Live<Account> =>
@@ -134,7 +143,29 @@ const withTotal = (own: Live<Account>, drawn: boolean): Live<Account> =>
 /** The open wallet's account, with `everything` over all of theirs. What it alone holds is in `here`. */
 export const ownAccount = withTotal(open.ownAccount, false);
 /** The same, only to be drawn (`plug.seen`): while a place doesn't answer it has the last whole total, and says from when that is. */
-const drawnTogether = withTotal(open.ownAccount, true);
+const drawnWhole = withTotal(open.ownAccount, true);
+const NO_TRADING = {
+  equity: null,
+  free: null,
+  inTrading: null,
+  openProfit: null,
+  withdrawable: '0',
+  marginUsed: '0',
+  unread: ['withdrawable'],
+} as const;
+/**
+ * The open one was never connected for trading, so the exchange tells nothing of it and nobody trades with it. What all of them hold is known all the same,
+ * and stands there beside the gap that says so. Whoever trades asks `ownAccount`, which goes on knowing nothing.
+ */
+const drawnTogether = derive((get): Known<Account> => {
+  const now = get(drawnWhole);
+  if ('value' in now || !get(unconnected)) return now;
+  const [all, here] = [asAnswer(get(total)), theirs(get)?.find((one) => one.open)];
+  const own = here && asAnswer(get(seenBy(here, open.have)));
+  if (!has(all) || !all.value || all.value.everything === null || !own || !has(own) || own.value.everything === null) return now;
+  const value: Account = { ...NO_TRADING, ...partOf(all.value), everything: all.value.everything, here: own.value.everything };
+  return all.value.since === undefined ? { is: 'known', value, at: all.at } : { is: 'old', value, at: all.value.since };
+});
 export const drawnAccount: Live<Account> = derive((get) => get(isAlone(get) === true ? open.drawnAccount : drawnTogether));
 const NO_GAPS: readonly Gap[] = [];
 const UNREAD: readonly Gap[] = [
@@ -145,8 +176,11 @@ export const missing: Live<readonly Gap[]> = derive((get): Known<readonly Gap[]>
   const [own, all] = [get(open.gaps), asAnswer(get(total))];
   // without what adds them up nobody can say what they hold
   const more = has(all) ? (all.value?.gaps ?? NO_GAPS) : all.missing === 'unread' ? UNREAD : NO_GAPS;
-  if (more.length === 0 || !('value' in own)) return own;
-  return { ...own, value: [...own.value, ...more] };
+  if (!('value' in own)) return own;
+  // nothing can be on its way in a trading account that there never was
+  const isKnown = has(all) && all.value !== null && all.value.everything !== null && get(unconnected);
+  const mine = isKnown ? own.value.filter((one) => one.id !== 'between') : own.value;
+  return more.length === 0 && mine.length === own.value.length ? own : { ...own, value: [...mine, ...more] };
 });
 const NO_OTHERS: readonly Elsewhere[] = [];
 /** Their wallets beside the open one. They are in the total, and in nothing that the open one trades or pays with. */

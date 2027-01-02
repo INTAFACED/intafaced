@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Someone } from '../../plug/protected';
-import { long } from '../../base/protected-said';
+import type { Account, Someone } from '../../plug/protected';
+import { limitOf, long } from '../../base/protected-said';
 import { endsOf } from '../../ui/you/kept/ends';
 import { problemOf } from './check';
 import { meaning, refusalOf, resting, toldTo } from './words';
 
 const friends = (many: number): Someone[] =>
   Array.from({ length: many }, (_, i) => ({ address: `0x${String(i + 1).padStart(40, '0')}`, name: null }));
+const partial = <T>(one: Partial<T>): T => one as T;
 const hands = { key: `0x${'a'.repeat(40)}`, wallet: `0x${'b'.repeat(40)}`, silence: 0 };
 
 // Catches: "until 13 Jan 2027 at the latest" beside waits of one minute (30 Dec 2026): the day a forgotten claim lapses, told as the wait that counts.
@@ -68,6 +69,38 @@ describe('what a choice of guardians means', () => {
     expect(meaning({ guardians: friends(3), need: 2, overrule: 0 }, { slow: 86_400 })).toContain(
       'Main key copied: neither of you can withdraw.',
     );
+  });
+  // Catches: a second coin with a limit of its own, which comes on top of the one somebody chose for a day.
+  it('gives one coin a daily limit, and always lets somebody lower one', () => {
+    const coin = (asset: string, aDay: string) => ({ asset, holds: '5', worth: '5', left: aDay, aDay, perPayee: aDay, caps: [] });
+    const account = (usdc: string, eth: string, asked?: string) => ({
+      address: `0x${'9'.repeat(40)}`,
+      everyday: null,
+      coins: [coin('USDC', usdc), coin('ETH', eth)],
+      waiting: asked ? [{ id: '1', from: 0, until: 9, deed: { what: 'limit', asset: asked, aDay: '5', perPayee: '5' } as const }] : [],
+    });
+    const says = (of: ReturnType<typeof account>, asset: string, aDay: string, perPayee = aDay) =>
+      problemOf({ do: 'limit', account: of.address, asset, aDay, perPayee }, partial<Account>(of), hands)?.refused ?? null;
+    const one = 'protected.one_limit';
+    expect(says(account('200', '0'), 'ETH', '1')).toBe(one);
+    expect(says(account('200', '0'), 'ETH', '0', '1')).toBe(one);
+    expect(says(account('200', '0'), 'USDC', '300')).toBeNull();
+    expect(says(account('0', '0'), 'ETH', '1')).toBeNull();
+    // One that was asked for and waits counts already.
+    expect(says(account('0', '0', 'USDC'), 'ETH', '1')).toBe(one);
+    expect(says(account('0', '0', 'USDC'), 'USDC', '6')).toBeNull();
+    // What somebody types to lower it never raises what one address can get, and so is never refused for the other coin.
+    const now = { aDay: '1000', perPayee: '400' };
+    expect(['500', '300', '0', '1000', '1200'].map((to) => limitOf(now, to).perPayee)).toEqual(['400', '300', '0', '1000', '1200']);
+    expect(limitOf(undefined, '5')).toEqual({ aDay: '5', perPayee: '5' });
+    // An older account with two: each of them only goes down.
+    expect(says(account('200', '2'), 'ETH', '3')).toBe(one);
+    expect(says(account('200', '2'), 'USDC', '201')).toBe(one);
+    expect(says(account('200', '2'), 'ETH', '1')).toBeNull();
+    expect(says(account('200', '2'), 'USDC', '0')).toBeNull();
+    const limits = ['USDC', 'ETH'].map((asset) => ({ asset, aDay: '1', perPayee: '1' }));
+    const settings = { everyday: hands.wallet, limits, guardians: friends(5), need: 3, overrule: 4, heir: null, silence: 0 };
+    expect(problemOf({ do: 'protect', ...settings }, null, hands)).toMatchObject({ refused: one });
   });
   it('takes only a number that two groups can’t both reach, as the contract does', () => {
     for (let many = 3; many <= 10; many += 1)

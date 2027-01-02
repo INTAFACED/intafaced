@@ -356,11 +356,8 @@ export const statementSchema = z.strictObject({
 });
 
 export const healthSchema = z.object({ ok: z.boolean(), service: z.string() });
-export const readySchema = z.object({
-  ok: z.boolean(),
-  network: z.string(),
-  checks: z.array(z.object({ name: z.string(), ok: z.boolean(), detail: z.string() })),
-});
+/** Anybody can ask it, so it says yes or no and nothing else. Why not stands in the log of the service. */
+export const readySchema = z.strictObject({ ok: z.boolean() });
 
 export type Recipient = z.infer<typeof recipientSchema>;
 export type VersionedTerms = z.infer<typeof versionedTermsSchema>;
@@ -377,4 +374,3 @@ export type OrderView = z.infer<typeof orderSchema>;
 export type PreparedOrderView = z.infer<typeof preparedOrderSchema>;
 export type StatementResult = z.infer<typeof statementResultSchema>;
 export type StatementView = z.infer<typeof statementSchema>;
-export type ReadyView = z.infer<typeof readySchema>;

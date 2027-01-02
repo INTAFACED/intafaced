@@ -1434,11 +1434,9 @@ services:
       # The control plane this console reaches (§14.6). Container port 4000, not
       # the host's — the console calls the edge across the compose network.
       EDGE_URL: ${EDGE_URL:-http://svc-edge:4000}
-      # `admin:write` + MFA — reaches the module kill-switches.
-      ADMIN_OPERATOR_TOKEN:
       # `admin:treasury` — reaches the ledger freeze. A SEPARATE authority on
-      # purpose: a console holding only the operator token cannot stop the money
-      # plane, and svc-edge enforces that split independently.
+      # purpose: the founder's own sign-in, which presses the module switches,
+      # cannot stop the money plane, and svc-edge enforces that split independently.
       ADMIN_TREASURY_TOKEN:
       # The console has no single sign-on: this is the optional shared-secret gate on the BFF
       # routes (`x-intafaced-admin-bff`), injected by a reverse proxy. Unset

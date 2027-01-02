@@ -111,6 +111,7 @@ import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconci
 import * as m_notify_scan_procedures from './notify-scan-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
+import * as m_notify_ways_procedures from './notify-ways-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
 import * as m_ops_console_mode_procedures from './ops-console-mode-procedures.js';
 import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-procedures.js';
@@ -935,6 +936,8 @@ const part_notify_telegram_procedures: readonly ProcedureRecord[] = [
   m_notify_telegram_procedures.NOTIFY_TELEGRAM_SET_PROFIT_TARGET,
 ];
 
+const part_notify_ways_procedures: readonly ProcedureRecord[] = [m_notify_ways_procedures.NOTIFY_WAY_GONE];
+
 const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_LIST,
   m_ops_alerts_procedures.OPS_ALERTS_PERIODS,
@@ -1427,6 +1430,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_scan_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
+  ...part_notify_ways_procedures,
   ...part_ops_alerts_procedures,
   ...part_ops_console_mode_procedures,
   ...part_ops_ledger_reversals_procedures,

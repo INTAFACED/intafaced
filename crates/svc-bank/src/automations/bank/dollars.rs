@@ -142,13 +142,16 @@ impl Counter<'_> {
             .call("/s2s/v1/counter/sell", &body)
             .ok_or_else(unavailable)?;
         if status != 200 {
-            return Err(if text_of(&said, "code") == "get_paid.no_wallet" {
-                refuse(
+            return Err(match text_of(&said, "code") {
+                "get_paid.no_wallet" => refuse(
                     "bank.till_wallet",
                     "The shop needs its wallet first. Its owner opens Take a payment once.",
-                )
-            } else {
-                unavailable()
+                ),
+                "get_paid.name_ours" => refuse(
+                    "bank.till_name_ours",
+                    "The shop needs its own name. This one reads as ours.",
+                ),
+                _ => unavailable(),
             });
         }
         let sale = stands(&said)?;

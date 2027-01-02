@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { hunt, sealed } from './hunt.mjs';
 import { PLANTS } from './plants.mjs';
-import { MONEY, PHONE, play } from './play.mjs';
+import { MONEY, PHONE, play, TWO } from './play.mjs';
 
 export async function step({ kit, print, job, pub }) {
   const name = job.plants
@@ -35,6 +35,7 @@ export async function step({ kit, print, job, pub }) {
           plant: row.plant,
           ...(PLANTS[row.plant].phone && PHONE),
           ...(PLANTS[row.plant].money && MONEY),
+          ...(PLANTS[row.plant].two && TWO),
         });
         row.caught = !!(run.broken[row.rule] ?? run.broken[PLANTS[row.plant].or]);
         row.games++;

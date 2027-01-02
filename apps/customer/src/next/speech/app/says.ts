@@ -220,6 +220,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         !speaks(text, false)
         ? text
         : null;
+    // "Checking your orders…": what is waited for, and it has to be on the list itself.
+    if (name === 'awaited') return whole(text);
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
     // A line that Search offers holds a name as somebody types it: "close half of btc", "send 20 to mara".
     if (name === 'typedAs')
@@ -278,6 +280,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         weight < SENTENCE &&
         !gaps.includes('line') &&
         !gaps.includes('typedAs') &&
+        !gaps.includes('awaited') &&
         !by.some((it) => !LETTERS.test(it) || /\d/.test(it) || names.has(it) || !speaks(it, false))
       )
         continue;

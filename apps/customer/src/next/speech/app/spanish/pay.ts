@@ -713,6 +713,7 @@ export default {
     'Hasta {brief} en cualquier periodo de 24 horas. Todavía no salió nada. Pueden salir {cash} más {said}.',
   'Up to {brief} in any 24 hours. Nothing has gone yet.': 'Hasta {brief} en cualquier periodo de 24 horas. Todavía no salió nada.',
   '{words}, from tomorrow': '{words}, desde mañana',
+  '{words}, from {day}': '{words}, desde el {day}',
   'Keep none': 'No conservar ninguno',
   'Another limit in dollars': 'Otro límite en dólares',
   '{brief} a day is the most for everybody.': '{brief} al día es lo máximo para todos.',
@@ -723,10 +724,15 @@ export default {
   'Your {brief} a day counts from tomorrow {clock}.': 'Tu límite de {brief} al día vale desde mañana a las {clock}.',
   'Your {brief} a day counts from {day}, {clock}.': 'Tu límite de {brief} al día vale desde el {day}, {clock}.',
   'Raise your daily limit': 'Subir tu límite diario',
+  '{brief} a day from {clock}.': '{brief} al día desde las {clock}.',
+  '{brief} a day from tomorrow at {clock}.': '{brief} al día desde mañana a las {clock}.',
+  '{brief} a day from {day} at {clock}.': '{brief} al día desde el {day} a las {clock}.',
   'Raise to {brief} a day': 'Subir a {brief} al día',
   'If you ask now, it counts from tomorrow at {clock}.': 'Si lo pides ahora, vale desde mañana a las {clock}.',
   'We tell you at once on every device and address you switched on, and one press stops it.':
     'Te avisamos al instante en cada dispositivo y dirección que activaste, y lo detienes con un toque.',
+  'If a device or an address of yours was removed shortly before or after, it counts a day later.':
+    'Si poco antes o después se quitó un dispositivo o una dirección tuya, vale un día más tarde.',
   'Your account is frozen, so your limit can’t go up.': 'Tu cuenta está congelada, así que tu límite no puede subir.',
   'Less holds at once.': 'Uno más bajo vale al instante.',
   'Not seen on the network yet': 'Aún no se ve en la red',
