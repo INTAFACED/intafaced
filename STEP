@@ -1,6 +1,5 @@
-t = await open('phone'); const ph = t.page || page;
-await ph.keyboard.press('Escape'); await ph.reload(); await t.draws(20); await new Promise(r=>setTimeout(r,5000));
-await t.go('/money'); await t.draws(30);
-await ph.getByRole('button', { name: 'Ask', exact: true }).first().click(); await t.draws(40); await t.snap('p-ask');
-const c = async () => ph.$$eval('button, input, textarea, [role=tab]', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-20));
-return JSON.stringify(await c());
+const other = await kit.another('laptop', 'older', { older: true });
+const op = other.page || page;
+await other.go('/money'); await other.draws(40); await other.snap('o-money');
+const s = (await op.locator('body').innerText()).replace(/\s+/g,' ');
+return JSON.stringify([s.match(/@trader_\w+.{0,60}/)?.[0], s.slice(0,500), await op.$$eval('button', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).filter(x=>/find|pay|ask|spend/i.test(x)))]);
