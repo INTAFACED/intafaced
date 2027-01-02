@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { RULES } from '../bombadil/tested.mjs';
 
 const HERE = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 export const NEXT = 'apps/customer/src/next';
@@ -186,6 +187,7 @@ export async function load(root = HERE) {
         .map((s) => `${d}/${s}`),
     ),
     waiting: JSON.parse(read(WAITING) || '{}'),
+    rules: RULES,
   };
 }
 
@@ -320,6 +322,17 @@ export function check(world) {
       if (held[l].has(it) || !has.includes(it))
         say(WAITING, `the ${one} "${it}" ${held[l].has(it) ? 'has a record now' : 'is gone'}, so take it off`);
   }
+
+  // A promise in new words has to be held against its rule anew, or it would silently stand there as one that nobody tries.
+  for (const [rule, { keeps = [] }] of Object.entries(world.rules))
+    for (const [path, words] of keeps) {
+      const f = features.find((one) => one.path === path);
+      if (!f?.never?.includes(words))
+        say(
+          'tooling/bombadil/tested.mjs',
+          `${rule} keeps "${words}", and ${f ? `${path} promises that no more` : `there is no record ${path}`}. Name the promise the rule judges whole now, or take the pair out`,
+        );
+    }
 
   for (const service of world.services)
     if (!features.some((f) => f.code?.some((ref) => ref.startsWith(`${service}/`))))
@@ -654,13 +667,29 @@ function fileWords(world, path) {
   return out.join('\n');
 }
 
+/** What changes one of these can lose somebody an order, a stop or money. */
+const NEAR_MONEY = ['order', 'protection', 'balance', 'spendable', 'transfer'];
+/** What it must never lose, and which of that the robot tries to break (`keeps` in tooling/bombadil/tested.mjs). */
+function promises({ rules }, f) {
+  const tried = new Set(
+    Object.values(rules).flatMap(({ keeps = [] }) => keeps.filter(([path]) => path === f.path).map(([, words]) => words)),
+  );
+  const lines = f.never.map((words) => `  ${words}${tried.has(words) ? ' (Bombadil tries to break this each night)' : ''}`);
+  if (!f.changes?.some((state) => NEAR_MONEY.includes(state))) return lines;
+  const rest = tried.size < f.never.length ? ' What it doesn’t try, try yourself.' : '';
+  return [
+    ...lines,
+    `Bombadil tries ${tried.size} of ${f.never.length}.${rest} It plays your branch with: node tooling/bombadil/bombadil.mjs --branch <branch>`,
+  ];
+}
+
 export function answer(world, f, sha) {
   const { features, states } = world,
     out = [],
     list = (title, items) => items?.length && out.push(title, ...items.map((x) => `  ${x}`)),
     others = (of, key) => features.filter((o) => o !== f && of.some((s) => o[key]?.includes(s)));
   out.push(`${f.name.toUpperCase()}: ${f.for}`, `  record: ${f.path}`);
-  list('MUST NEVER CHANGE', f.never);
+  out.push('MUST NEVER CHANGE', ...promises(world, f));
   if (f.note) list('KNOW', [f.note]);
   out.push(`ON THE DESKTOP ${short(f.on.desktop)}`, `ON THE PHONE ${short(f.on.phone)}`);
   const named = decisions(world, f);

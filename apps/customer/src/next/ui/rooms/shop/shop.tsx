@@ -32,6 +32,7 @@ import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { CashReceipt, cashTill, EndShift, TakeCash, withKept, type CashTill } from './cash.tsx';
 import { hasReceipt, ShareReceipt } from './receipt.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
+import { Who } from './who.tsx';
 import { TestMoney } from '../test-money.tsx';
 import '../till/till.css';
 
@@ -397,7 +398,7 @@ function Form({ sell, shop, sales, me, to, leave, cash, waiting }: Till): JSX.El
       <header>
         <h2>{shop.name}</h2>
         <p>
-          {me ?? shop.city}
+          {me ? <Who name={me} /> : shop.city}
           {me || shop.city ? ' · ' : null}
           {me ? (
             <button
@@ -617,7 +618,11 @@ function Sale({
             {arrivedMs ? null : <p>{say(MAY_BE_UNDONE)}</p>}
             {handBack}
             {what ? <bdi>{what}</bdi> : null}
-            <p>{[arrivedMs ? clockTime(Number(arrivedMs)) : null, by].filter(Boolean).join(' · ')}</p>
+            <p>
+              {arrivedMs ? clockTime(Number(arrivedMs)) : null}
+              {arrivedMs && by ? ' · ' : null}
+              {by ? <Who name={by} /> : null}
+            </p>
             {receipt ? (
               <p>
                 <ReceiptNo of={receipt} />
@@ -805,10 +810,15 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
                   {[
                     stateOf(one, m),
                     day.asks?.some((ask) => ask.sale === one.id && !ask.no && !ask.agreed) ? say('refund asked for') : null,
-                    day.me ? null : one.by,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
+                  {one.by && !day.me ? (
+                    <>
+                      {' · '}
+                      <Who name={one.by} />
+                    </>
+                  ) : null}
                 </small>
               </span>
               <strong className={one.arrivedMs ? undefined : one.closed ? 'dim' : 'open'}>{show(one.minor)}</strong>

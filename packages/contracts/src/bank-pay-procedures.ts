@@ -48,6 +48,8 @@ const order = price.extend({
   expired: z.literal(true).optional(),
   leftMs: z.string().optional(),
   arrivedMs: z.string().optional(),
+  // When the bank last said how this payment stands. Missing: it hasn't yet, or nobody wrote it down then.
+  heardMs: z.string().optional(),
   reference: z.string().optional(),
   number: z.string(),
   stage: z.enum([

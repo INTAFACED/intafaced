@@ -1908,6 +1908,7 @@ export default {
   '{cash} missing.': 'Faltan {cash}.',
   'Since {clock}: {name} took {cash}, you gave back {cash2}.': 'Desde las {clock}: {name} cobró {cash}, tú devolviste {cash2}.',
   'Since {clock}: {name} took {cash}.': 'Desde las {clock}: {name} cobró {cash}.',
+  'Since {clock}: {hands}': 'Desde las {clock}: {hands}',
   'Since {clock}: you gave back {cash}.': 'Desde las {clock}: devolviste {cash}.',
   'Amount with currency{a}': 'Importe con moneda{a}',
   'Amount, in dollars': 'Importe, en dólares',
