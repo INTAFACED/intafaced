@@ -1,10 +1,13 @@
-const spend = async () => (await page.locator('body').innerText()).split('\n').map(s=>s.trim()).join('|').match(/You (can|could) spend.{0,160}/)?.[0] ?? (await page.locator('body').innerText()).slice(0,200);
+t = await home('phone'); 
+await t.go('/money'); await t.page?.waitForTimeout?.(100);
+const p = t.page ?? page;
+await p.waitForTimeout(4000);
+await t.snap('30-phone-money');
 const fail = r => ['fetch','xhr'].includes(r.request().resourceType()) ? r.fulfill({status:503, body:'{}', contentType:'application/json'}) : r.fallback();
-await page.context().route('**/*', fail);
-const seen = [];
-for (const s of [5,10,15,20,20]) { await page.waitForTimeout(s*1000); seen.push(await spend()); }
-await t.snap('24-laptop-503');
-await page.context().unroute('**/*', fail);
-await page.waitForTimeout(15000); seen.push('back: ' + await spend());
-await t.snap('25-laptop-back');
-return seen;
+const spend = async () => (await p.locator('body').innerText()).split('\n').map(s=>s.trim()).join('|').slice(0,260);
+await p.context().route('**/*', fail);
+const seen=[];
+for (const s of [5,10,20,20,20]) { await p.waitForTimeout(s*1000); seen.push(await spend()); }
+await t.snap('31-phone-503');
+await p.context().unroute('**/*', fail);
+return { hasPage: !!t.page, keys: Object.keys(t), url: p.url(), seen };
