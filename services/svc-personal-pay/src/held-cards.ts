@@ -363,14 +363,17 @@ export async function endCard(app: App, who: Who, id: string, given: string | un
   await end(app, app.sql`id = ${row.id}`);
   return listCards(app, who);
 }
-/** From here on it pays nothing any more, whatever the network still says. A question that waits for its owner has its no. */
+/**
+ * From here on it pays nothing any more, whatever the network still says. What nobody signed for good by now never goes, asked for or not, so it has its no:
+ * whoever holds the card isn't left waiting for it. What is signed goes on.
+ */
 async function end(app: App, which: ReturnType<Db>): Promise<number> {
   const ended = await app.sql<{ id: Hex }[]>`
     UPDATE held_cards SET end_asked_at = now(), end_call = end_ready, settled = false, sent_at = NULL, sent_tx = NULL, before_tx = NULL
     WHERE ${which} AND end_asked_at IS NULL AND end_ready IS NOT NULL RETURNING id`;
   const cards = ended.map(({ id }) => id);
   if (cards.length > 0)
-    await app.sql`UPDATE spends SET held_at = now() WHERE card IN ${app.sql(cards)} AND ask_at IS NOT NULL AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_at IS NULL`;
+    await app.sql`UPDATE spends SET held_at = now() WHERE card IN ${app.sql(cards)} AND NOT is_signed AND seen IS NULL AND outcome IS NULL AND held_at IS NULL`;
   app.wake();
   return ended.length;
 }

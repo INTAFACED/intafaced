@@ -617,6 +617,33 @@ it('waits for the owner of a shared card by their name, and says a no', async ()
   act(() => root.unmount());
   vi.useRealTimers();
 });
+// Catches: a shared card whose owner froze, and its holder reads "Don't pay again" until the code runs out. And a no that is said before it is one.
+it('says that a card was refused once the service has said so, and never before', async () => {
+  const sent = partial<Payment>({ id: 'p1', amount, state: 'sending', final: false, payBefore: '2027-01-02T10:05:00Z' }),
+    shown = async (payment: Payment, dueAt: string): Promise<string> => {
+      const host = document.createElement('div'),
+        root = createRoot(host),
+        sales = partial<TillPart['sales']>({
+          morning: live(partial<Morning>({ buys: [partial<Morning['buys'][number]>({ code, payments: [payment] })] })),
+          page: () => live({ ...page, dueAt }),
+          urlOf: ({ code: c }) => c,
+        });
+      await act(async () => root.render(<Buyer code={code} plug={partial<Plug>({})} sales={sales} />));
+      const text = host.textContent ?? '';
+      act(() => root.unmount());
+      return text;
+    },
+    later = '2027-01-02T10:10:00Z';
+  expect(await shown(sent, later)).toContain('Don’t pay again');
+  const refused = await shown({ ...sent, refused: true }, later);
+  expect(refused).toContain('This card can’t be used right now. Nothing was paid.');
+  expect(refused).toContain('You can pay another way from');
+  expect(refused).not.toContain('Don’t pay again');
+  // The code runs out with the payment, so no time is promised.
+  const last = await shown({ ...sent, refused: true }, sent.payBefore);
+  expect(last).toContain('ask the shop for a new code');
+  expect(last).not.toContain('You can pay another way from');
+});
 it('adds up only what is there for good today, less what goes back, and never calls a part of the day all of it', () => {
   const now = Date.now(),
     one = (more: Partial<Came>): Came =>
