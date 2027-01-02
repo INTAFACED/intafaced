@@ -1,5 +1,2 @@
 const p = t.page;
-await p.setViewportSize({ width: 5120, height: 1440 }); await p.waitForTimeout(2500);
-await t.snap('w1-wide');
-print(p.url(), JSON.stringify(p.viewportSize()));
-print(JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()).filter((s) => /draw|tool|range|line|level/i.test(s)).slice(0, 30))));
+print(await p.evaluate(() => JSON.stringify([...document.querySelectorAll('a[href], nav button')].slice(0, 30).map((b) => (b.getAttribute('aria-label') ?? b.textContent.trim()).slice(0, 30) + '|' + (b.getAttribute('href') ?? '')))));
