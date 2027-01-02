@@ -1,3 +1,2 @@
-await page.getByRole('button', { name: 'Transfer from Trading' }).click(); await page.waitForTimeout(2500);
-const box = page.getByRole('textbox', { name: /Amount/ }); await box.fill('1.000001'); await page.waitForTimeout(2000); await t.snap('h-move');
-return JSON.stringify(await kit.pressable(page)).slice(0,600) + (await page.locator('body').innerText()).match(/From[\s\S]{0,600}Review/)?.[0];
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000); await t.snap('h-review');
+return JSON.stringify(await kit.pressable(page)).slice(0,900);
