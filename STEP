@@ -1,8 +1,7 @@
-const { g } = globalThis; const p = g.page; const u = g.user; const sheet = () => p.getByRole('dialog').last(); const T = Date.now();
-const has = async () => JSON.stringify(await kit.venueBook(u));
-await p.getByRole('button', { name: /^Allow trading/ }).tap(); await kit.wait(3500);
-print('now', (await kit.squash(sheet())).slice(0, 700)); await g.snap('09-hold');
-const hold = p.getByRole('button', { name: /^Hold to/ }).last(); print('hold', await hold.innerText());
-const a = await has(); await hold.click({ delay: 1300 }); for (let i = 0; i < 40 && (await has()) === a; i++) await kit.wait(250);
-await kit.wait(1200); print('filled', Date.now() - T, (await has()).slice(0, 1500)); print('says', (await kit.squash(sheet())).slice(0, 900)); await g.snap('10-filled');
-print(JSON.stringify(await kit.pressable(p)).slice(0, 700));
+const { g } = globalThis; const p = g.page; const u = g.user; const T = Date.now();
+await p.getByRole('button', { name: 'Close this page', exact: true }).last().tap(); await kit.wait(900);
+print('coin page', (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-1100)); await g.snap('11-open');
+print('half:', await g.close('SOL', { half: true }), Date.now() - T); print('says', (await kit.squash(p.getByRole('dialog').last())).slice(0, 800)); await g.snap('12-half');
+const b = await kit.venueBook(u); print('after half', JSON.stringify(b.positions.map((x) => [x.symbol, x.size])), JSON.stringify(b.orders.map((o) => [o.side, o.remaining, o.trigger?.price, o.trigger?.role])));
+print('rest:', await g.close('SOL'), Date.now() - T); print('says', (await kit.squash(p.getByRole('dialog').last())).slice(0, 900)); await g.snap('13-closed');
+const e = await kit.venueBook(u); print('after all', JSON.stringify([e.positions.length, e.orders.length]), 'money', String(await kit.venueMoney(u)));
