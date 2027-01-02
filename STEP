@@ -1,10 +1,7 @@
-await page.context().grantPermissions(['notifications'], { origin: 'https://app.local-test.invalid' });
-await page.reload(); await kit.wait(5000);
-await page.getByRole('button',{name:'Your account'}).click().catch(()=>{}); await kit.wait(2000);
-const b = page.getByRole('button',{name:/Notifications in the app/}); await b.scrollIntoViewIfNeeded().catch(()=>{}); await b.click().catch(e=>print('n',e.message.slice(0,80))); await kit.wait(2500);
-print((await page.locator('body').innerText()).match(/On this device[\s\S]{0,250}/)?.[0]);
-const sw = page.getByRole('switch',{name:/Alerts on this device/}).or(page.getByRole('checkbox',{name:/Alerts on this device/})).or(page.getByRole('button',{name:/Alerts on this device|Turn on/}));
-print(await sw.count());
-await sw.first().click({timeout:5000}).catch(e=>print('sw',e.message.slice(0,120))); await kit.wait(4000);
-await t.snap('s29-alerts-on');
-print((await page.locator('body').innerText()).match(/On this device[\s\S]{0,300}/)?.[0]);
+const p = globalThis.p = await home('phone');
+await kit.wait(2000);
+await p.page.getByRole('button',{name:'Your account'}).click().catch(e=>print('acc',e.message.slice(0,100))); await kit.wait(2000);
+const b = p.page.getByRole('button',{name:/Notifications/}).first(); await b.scrollIntoViewIfNeeded().catch(()=>{}); await b.click().catch(e=>print('n',e.message.slice(0,80))); await kit.wait(2500);
+print((await p.page.locator('body').innerText()).match(/On this device[\s\S]{0,250}/)?.[0]);
+print(await p.page.evaluate(()=>Notification?.permission));
+await p.snap('s30-phone-alerts');
