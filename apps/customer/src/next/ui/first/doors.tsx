@@ -1,9 +1,11 @@
 /** Home for whoever never ordered: one door for somebody new and one for somebody who trades already. Each leads on, and neither closes the other. */
 import { useContext, useMemo, useState, type JSX } from 'react';
-import { cmp } from '../../base/dec.ts';
+import { cmp, isZero } from '../../base/dec.ts';
+import { LEAST } from '../../base/first-order.ts';
 import { useNeverOrdered } from '../../base/never-ordered.ts';
+import { STOP_DISTANCE } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
-import { Face, HouseIs, priced, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { Face, HouseIs, pct, priced, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import type { First } from './entry.ts';
 import './doors.css';
@@ -31,6 +33,9 @@ export function TwoDoors({ first, go }: { first: First; go: (to: Page) => void }
     { leave, desk } = useContext(HouseIs),
     m = useMarket(FIRST_TRADE.market),
     quote = useLive(useMemo(() => plug.quote(FIRST_TRADE.market), [plug])),
+    /** With nothing in the account the buy has to wait, and the first door leads to what it waits for. */
+    broke = isZero(useKnown(plug.account)?.everything ?? '1'),
+    falls = pct(STOP_DISTANCE, 0, false),
     mark = 'value' in quote && cmp(quote.value.mark, '0') > 0 ? quote.value.mark : null,
     toDesk = desk ? () => desk() : leave ? () => leave({ room: 'desk' }) : null;
   return (
@@ -43,10 +48,10 @@ export function TwoDoors({ first, go }: { first: First; go: (to: Page) => void }
       </div>
       <section aria-labelledby="door-new">
         <h3 id="door-new">I’m new</h3>
-        <p>Buy Bitcoin from $100. If the price falls 2%, it sells by itself. You see what that costs before you buy.</p>
+        <p>{`Buy Bitcoin from ${LEAST}. If the price falls ${falls}, it sells by itself. You see what that costs before you buy.`}</p>
         <div className="ft-door-do">
-          <button type="button" className="press" onClick={() => go(FIRST_TRADE)}>
-            Buy Bitcoin
+          <button type="button" className="press" onClick={() => go(broke ? { k: 'add' } : FIRST_TRADE)}>
+            {broke ? 'Add money' : 'Buy Bitcoin'}
           </button>
           {mark ? (
             <small>
@@ -58,7 +63,7 @@ export function TwoDoors({ first, go }: { first: First; go: (to: Page) => void }
       <section aria-labelledby="door-trader">
         <h3 id="door-trader">I trade already</h3>
         <p>
-          {first.copy
+          {first.copies
             ? 'Charts, order book and your own layout on the desk. Or copy your positions from Hyperliquid.'
             : 'Charts, order book and your own layout on the desk.'}
         </p>
@@ -68,7 +73,7 @@ export function TwoDoors({ first, go }: { first: First; go: (to: Page) => void }
               Open the desk
             </button>
           ) : null}
-          {first.copy ? (
+          {first.copies ? (
             <button type="button" className="press quiet" onClick={first.back}>
               Import from Hyperliquid
             </button>
