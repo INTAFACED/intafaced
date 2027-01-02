@@ -132,6 +132,22 @@ it('is taken when nobody looks, and in a quiet moment for a page that is only cl
   expect(files()).not.toEqual([file]);
 });
 
+// Catches: half of one market's chart and half of another's, because somebody pressed on while the picture was being taken step by step.
+it('is thrown away when a hand comes back in the middle of it', async () => {
+  const first = Promise.withResolvers<Awaited<ReturnType<typeof picture>>>();
+  const draw = vi.fn(picture).mockReturnValueOnce(first.promise);
+  await visit('ann').keep(draw);
+  await vi.advanceTimersByTimeAsync(QUIET_MS + 5_000);
+  expect(draw).toHaveBeenCalledTimes(1);
+  dispatchEvent(new Event('pointerdown'));
+  first.resolve(await picture());
+  await vi.advanceTimersByTimeAsync(5);
+  expect(kept()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(QUIET_MS + 5_000);
+  expect(draw).toHaveBeenCalledTimes(2);
+  expect(kept()).toEqual([ANN]);
+});
+
 // Catches: no picture for whoever only looks in for a moment and changes the tab before the file that takes it is here, or before all prices are.
 it('is taken of a page that went out of sight before it was ready', async () => {
   see('hidden');
