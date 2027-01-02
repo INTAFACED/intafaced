@@ -1,5 +1,18 @@
 const pg = p.page;
-await pg.getByRole('textbox',{name:'They get'}).fill('200'); await kit.wait(4000);
-await p.snap('a10-phone-short');
-print((await pg.locator('body').innerText()).slice(-700));
-print(JSON.stringify(await kit.pressable(pg)).match(/button \\"[^\\]*(Bring|Hold|Review)[^\\]*/g));
+await pg.getByRole('button',{name:/Bring \$51/}).click(); await kit.wait(2000);
+await pg.getByRole('button',{name:/^Review/}).click(); await kit.wait(2000);
+await p.snap('a11-phone-review');
+await press2(pg, pg.getByRole('button',{name:/Hold to|Confirm/}).last());
+const log=[]; const start=Date.now(); let snapped=false;
+for (let i=0;i<70;i++) {
+  const back = pg.getByRole('button',{name:'Back to the payment'});
+  if (await back.isVisible().catch(()=>false)) await back.click().catch(()=>{});
+  const x = await pg.locator('body').innerText();
+  const s = [x.match(/[^\n]*on its way[^\n]*/)?.[0], x.match(/Should arrive[^\n]*/)?.[0], x.match(/Your wallet has \$[\d.,]+\.|Your wallet is \$[\d.,]+ short/)?.[0], x.match(/Bring \$[\d.,]+ from[^\n]*/)?.[0], x.match(/\$[\d.,]+ in your wallet/)?.[0]].filter(Boolean).join(' | ');
+  if (log.at(-1)?.s !== s) { log.push({t:((Date.now()-start)/1000).toFixed(1), s}); if (/on its way/.test(s) && !snapped) { snapped=true; await p.snap('a12-phone-onway'); } }
+  if (/\$200\.00 in your wallet/.test(s)) break;
+  await kit.wait(600);
+}
+print(JSON.stringify(log));
+await p.snap('a13-phone-there');
+print((await pg.locator('body').innerText()).slice(-250));
