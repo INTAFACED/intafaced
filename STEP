@@ -1,6 +1,3 @@
-await t.snap('l42-withdraw');
-const amt=page.getByRole('textbox').last(); 
-await page.getByPlaceholder('0').last().fill('120').catch(e=>console.log(e.message.slice(0,100)));
-await page.getByRole('button',{name:'An address'}).or(page.getByRole('tab',{name:'An address'})).or(page.getByRole('radio',{name:'An address'})).first().click(); await page.waitForTimeout(3500);
-await t.snap('l43-address');
-return {text:((await page.locator('body').innerText()).match(/Withdraw\nPeople[\s\S]{0,900}$/)||[(await page.locator('body').innerText()).slice(-900)])[0], inputs: await page.locator('input:visible').evaluateAll(e=>e.map(i=>[i.getAttribute('aria-label'),i.labels?.[0]?.innerText,i.placeholder,i.value]))};
+await page.getByPlaceholder('0x…').fill('0x52908400098527886E0F7030069857D2E4169EE7'); await page.waitForTimeout(3500);
+await t.snap('l44-address-filled');
+return {text:(await page.locator('body').innerText()).match(/Withdraw\nPeople[\s\S]*/)[0].slice(0,900), buttons:(await page.getByRole('button').allInnerTexts()).filter(x=>/Review|Hold|Choose|Say|Change/i.test(x))};
