@@ -1,7 +1,7 @@
 const p = mm.t.page;
-await p.getByLabel('Firm').fill('North Studio');
-await p.getByRole('button', { name: 'Open payout desk' }).click(); await kit.wait(6000);
+await p.goto('/my/payouts'); await kit.wait(5000);
 print((await p.locator('.po').innerText()));
 await mm.t.snap('desk-ours');
-print('wallet', await p.goto('/wallet').then(()=>kit.wait(5000)).then(()=>p.locator('main, body').first().innerText()).then(s=>s.slice(0,900)));
-await mm.t.snap('wallet');
+await p.keyboard.press('Meta+k'); await kit.wait(800); await p.keyboard.type('another wallet'); await kit.wait(2000);
+print((await p.locator('body').innerText()).slice(0,1500));
+await mm.t.snap('search');
