@@ -319,8 +319,9 @@ it('says what friends can do whole, however the sentences are joined', () => {
     `Key lost: 2 of 4 must sign. Key stolen: 3 of 4, so one can be unavailable. ${two}`,
     `Key lost: 2 of 3 must sign. Key stolen: all 3. ${two}`,
     'At least three, five recommended. Key lost: 3 of 5 must sign. Key stolen: 4 of 5, so one can be unavailable.',
+    'Withdrawals with your everyday wallet show that you are active for 6 hours 5 minutes after you last used your main key. Then only the main key does.',
   ])
-    expect(said(words), words).not.toMatch(/\b(the|them|Key|With|friends|must|stolen)\b/);
+    expect(said(words), words).not.toMatch(/\b(the|them|hours|Key|With|friends|must|stolen)\b/);
 });
 it('a part of everything keeps the space before the next word', () => {
   expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
