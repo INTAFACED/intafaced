@@ -61,7 +61,7 @@ pub(crate) fn bank_configured(env: &std::collections::BTreeMap<String, String>) 
 }
 /// Nobody set a partner for shops. One that is set and can't be reached, or whose key is missing, is a fault and not this.
 pub(crate) fn shops_off(env: &std::collections::BTreeMap<String, String>) -> bool {
-    ["RAIL_BANK", "RAIL_BANK_STATUS"]
+    ["RAIL_BANK"]
         .iter()
         .all(|k| env.get(*k).is_none_or(String::is_empty))
 }

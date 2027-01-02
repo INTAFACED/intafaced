@@ -38,7 +38,7 @@ pub(super) fn alarm(
         match says {
             Some(says) => c.execute(
                 "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms) SELECT $1::text,$2::text,$3::text,$4::int8
-                 WHERE NOT COALESCE((SELECT a.settled_by IS NOT NULL AND a.says=$3 FROM bank.shop_alarms a
+                 WHERE NOT COALESCE((SELECT false AND a.says=$3 FROM bank.shop_alarms a
                    WHERE a.kind=$1 AND a.ref=$2 ORDER BY a.id DESC LIMIT 1),false) ON CONFLICT DO NOTHING",
                 &[&kind, &about, &says, &now],
             ),
