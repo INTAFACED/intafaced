@@ -1,6 +1,11 @@
-const b = buyer;
-await b.page.getByRole('button',{name:/Late Opening/}).first().click(); await b.page.waitForTimeout(5000); await b.snap('17-buyer-receipt');
-const s = await b.page.locator('body').innerText(); print('RECEIPT', s.split('\n').filter(l=>/refund|Late Opening|\$12|\$40|Paid/i.test(l)).slice(0,14));
-globalThis.vpb = b.page.viewportSize();
-await b.page.setViewportSize({width:390,height:844}); await b.page.reload(); await b.page.waitForTimeout(8000); await b.snap('18-buyer-phone');
-const t2 = await b.page.locator('body').innerText(); print('PHONE', t2.split('\n').filter(l=>/refund|Late Opening|\$12|\$40|Paid|Payments/i.test(l)).slice(0,14));
+await page.getByRole('button',{name:'← Get paid'}).click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/\+\$40/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Refund', exact:true}).click(); await page.waitForTimeout(1000);
+await hold(page, /^Hold to refund/); await page.waitForTimeout(15000);
+print('SELLER', (await page.locator('body').innerText()).split('\n').filter(l=>/refund|kept|given back/i.test(l)).slice(0,6));
+await page.waitForTimeout(60000);
+const b = buyer; await b.page.keyboard.press('Escape');
+await b.page.getByRole('button',{name:/Back/}).first().click().catch(()=>{}); await b.page.waitForTimeout(5000); await b.snap('19-buyer-phone-list');
+print('PHONE LIST', (await b.page.locator('body').innerText()).split('\n').filter(l=>/refund|Late Opening|\$40|Payments/i.test(l)).slice(0,10));
+await b.page.getByRole('button',{name:/Late Opening/}).first().click().catch(e=>print('no row')); await b.page.waitForTimeout(5000); await b.snap('20-buyer-phone-receipt-all');
+print('PHONE RECEIPT', (await b.page.locator('body').innerText()).split('\n').filter(l=>/came back|left your|Refunded|Paid$/i.test(l)).slice(0,10));
