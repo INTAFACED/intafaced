@@ -1,5 +1,11 @@
-const combos = me.page.locator('select');
-await combos.nth(0).selectOption({ label: 'Netherlands' });
+await me.page.locator('select').nth(1).selectOption({ label: 'Netherlands' });
+await me.page.getByText('No', { exact: true }).last().click({ timeout: 8000 });
+await me.page.mouse.click(160, 661);
+await me.page.keyboard.type(me.who.password);
+await me.snap('12');
+const s = Date.now();
+await me.page.getByRole('button', { name: 'Create account', exact: true }).click({ timeout: 8000 });
+globalThis.paid = kit.getFunded(me).catch((e) => String(e));
 await me.page.waitForTimeout(700);
-await me.snap('11');
-return [await combos.nth(0).inputValue(), await combos.nth(1).inputValue()];
+await me.snap('13');
+return Date.now() - s;
