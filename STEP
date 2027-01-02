@@ -1,6 +1,8 @@
 const out={};
-await t.go('/home'); await t.go('/money'); await page.getByRole('button',{name:/^Savings/}).first().click(); await t.draws(6); await t.snap('l-savings');
-const a=await page.locator('body').innerText(); out.s=a.slice(-1100);
-out.btns=(await page.getByRole('button').allInnerTexts()).filter(x=>/put|take|review|all|auto|\$/i.test(x)).slice(-14);
-out.n=await page.locator('input:visible').count();
+const boxes=page.locator('input:visible'); await boxes.nth(1).fill('964'); await t.draws(4);
+let a=await page.locator('body').innerText(); out.s=a.slice(a.indexOf('Keep in wallet'), a.indexOf('Keep in wallet')+300);
+await page.getByRole('button',{name:'Turn on savings'}).click(); await t.draws(8); await t.snap('l-savings-review');
+if(await page.getByRole('button',{name:/Hold/}).count()) await globalThis.hold(page,/Hold/);
+await t.draws(40); await new Promise(r=>setTimeout(r,8000)); await t.draws(10); await t.snap('l-savings-on');
+a=await page.locator('body').innerText(); out.after=a.slice(-900);
 return out;
