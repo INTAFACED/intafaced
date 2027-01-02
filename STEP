@@ -1,18 +1,15 @@
 const out={}
-const around=(s,re,n=200)=>{const i=s.search(re); return i<0?null:s.slice(Math.max(0,i-80),i+n)}
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('money')
-out.money = around(await page.locator('body').innerText(), /to spend|can spend/i, 160)
-await t.ask('how much can I spend'); await page.waitForTimeout(2500)
-let y = await page.locator('body').innerText(); out.search = y.slice(y.indexOf('Esc\n')+4, y.indexOf('Esc\n')+120)
+await t.go('/').catch(()=>{}); 
+await page.goto(page.url().replace(/\/trade\/.*$/,'/'), {waitUntil:'load'})
+await page.setViewportSize({width:5120,height:1440}); await page.waitForTimeout(5000)
+await t.ask('how much can I lose'); await page.waitForTimeout(3000); await t.snap('wide-lose')
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-await page.getByRole('button',{name:'Pay',exact:true}).first().click().catch(async()=>{ await t.go('/'); await page.getByRole('button',{name:'Pay',exact:true}).first().click() })
-await page.waitForTimeout(3500); await t.snap('pay')
-out.pay = around(await page.locator('body').innerText(), /to spend|can spend/i, 160)
-await page.keyboard.press('Escape')
-// a freshly loaded desk
-await t.go('/'); await page.getByRole('button',{name:'Open the desk'}).click(); await page.waitForTimeout(3000)
-await page.goto(page.url(), {waitUntil:'load'}); await page.waitForTimeout(5000)
-await t.ask('how did I do in the last 30 days'); await page.waitForTimeout(3000); await t.snap('desk30-fresh')
-y = await page.locator('body').innerText(); const i=y.search(/Your trades|can't answer|can’t answer|still being read|can’t be read/); out.desk30 = i<0?'none':y.slice(i,i+260)
-await page.keyboard.press('Escape')
-return {url: page.url().replace(/^https?:\/\/[^/]+/,''), ...out}
+await t.ask('how did I do in the last 30 days'); await page.waitForTimeout(3000); await t.snap('wide-30')
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+await page.setViewportSize({width:1440,height:900})
+const p = await home('phone')
+await p.page.goto(p.page.url(), {waitUntil:'load'}); await p.page.waitForTimeout(4000)
+await p.ask('how did I do in the last 30 days'); await p.page.waitForTimeout(3000); await p.snap('p30')
+let y = await p.page.locator('body').innerText(); out.phone30 = y.slice(y.indexOf('Your trades'), y.indexOf('Your trades')+250)
+await p.page.keyboard.press('Escape')
+return out
