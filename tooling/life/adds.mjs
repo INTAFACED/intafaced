@@ -15,6 +15,11 @@ export const said = (n) => {
   return `${minus}${a / 1_000_000n}.${String(a % 1_000_000n).padStart(6, '0')}`.replace(/0{1,4}$/, '');
 };
 const all = (list, one) => list.reduce((n, x) => n + one(x), 0n);
+/** What a payday offers: their share of what was won, with the dollar that the way out costs, in whole cents and never more than that. */
+export const paydayOf = (won, percent) => {
+  const exact = (cents(won) * BigInt(percent)) / 100n + 1_000_000n;
+  return exact - (exact % 10_000n);
+};
 const some = (list, is, one = (x) => x.amount) => all(list, (x) => (is(x) ? one(x) : 0n));
 const money = (m) => cents(m.amount);
 /** What another bank sent never was on the network. */

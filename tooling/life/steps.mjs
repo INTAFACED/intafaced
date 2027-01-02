@@ -85,23 +85,26 @@ export async function payFriend(p, handle, amount, note) {
   return words;
 }
 
-/** The Card room: one press makes the first card theirs, one more freezes it. */
-async function cardRoom(p) {
-  await p.t.page.goto('/my/card');
+/** The Card room at one of their cards. */
+async function cardRoom(p, id) {
+  await p.t.page.goto(`/my/card/${id}`);
   await p.t.settle();
 }
-export async function takeCard(p) {
-  await cardRoom(p);
-  const { page } = p.t;
-  const mine = page.getByRole('button', { name: 'Freeze', exact: true });
-  const get = page.getByRole('button', { name: 'Get card', exact: true });
-  await mine.or(get).first().waitFor({ timeout: 15_000 });
-  if (await get.isVisible()) await get.click();
-  await mine.waitFor({ timeout: 20_000 });
-  return (await p.read('cards.list', { limit: 50 }))[0];
+/** The room's first card pays from the wallet. One that pays from Spending is only had from before, so the bank makes it, and the room has to show it. */
+export async function takeCard(p, cardId) {
+  const one = await p.write('cards.issue', {
+    cardId,
+    assetId: 'USDC',
+    cardType: 'virtual',
+    perAuthorizationLimit: '100',
+    designId: 'tiger',
+  });
+  await cardRoom(p, one.id);
+  await p.t.page.getByRole('button', { name: 'Freeze', exact: true }).waitFor({ timeout: 20_000 });
+  return one;
 }
-export async function freezeCard(p) {
-  await cardRoom(p);
+export async function freezeCard(p, id) {
+  await cardRoom(p, id);
   const { page } = p.t;
   const thaw = page.getByRole('button', { name: 'Unfreeze', exact: true });
   const freeze = page.getByRole('button', { name: 'Freeze', exact: true });

@@ -1,7 +1,7 @@
 // Would the sum notice? A life that adds up, and one mistake at a time put into it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adds, cents, line, said, unexplained, unpromised } from './adds.mjs';
+import { adds, cents, line, paydayOf, said, unexplained, unpromised } from './adds.mjs';
 
 const [me, route, exchange, payer, friend, buyer] = ['0xme', '0xroute', '0xexchange', '0xpayer', '0xfriend', '0xbuyer'];
 const life = { me, id: 'u1', route, exchange, payer, begun: cents('10000'), cards: ['c1'], banked: cents('75') };
@@ -158,4 +158,11 @@ test('an amount is exact or refused', () => {
   assert.throws(() => cents('0.0000001'), /finer/);
   assert.throws(() => cents('1e3'), /no amount/);
   assert.equal(said(-1n), '-0.000001');
+});
+
+test('a payday is the share of what was won and the fee, in whole cents and never rounded up', () => {
+  // The bank offered this on a walk of 2 January 2027.
+  assert.equal(said(paydayOf('190.303702', 25)), '48.57');
+  assert.equal(said(paydayOf('200', 25)), '51.00');
+  assert.equal(said(paydayOf('190.359999', 25)), '48.58');
 });

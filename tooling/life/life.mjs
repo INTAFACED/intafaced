@@ -16,7 +16,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
   const lost = new Set();
   let broke = 0;
   if (goes === 'lost') {
-    const line = await t.page.context().newCDPSession(t.page);
+    const line = await w.me.t.page.context().newCDPSession(w.me.t.page);
     line.on('Fetch.requestPaused', ({ requestId, request, responseStatusCode }) => {
       const at = new URL(request.url).pathname;
       const breaks = day.is === 'lost' && request.method === 'POST' && responseStatusCode && !lost.has(at);

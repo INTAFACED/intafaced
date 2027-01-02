@@ -1,5 +1,5 @@
-// One machine on which a whole life with money is lived: the app and its services as they run, beside them the card issuer and the bank that our
-// tests pretend, and a sum over everything after each step. Only for a walk's machine (tooling/walk), with TEST money.
+// One machine on which a whole life with money is lived: the app and its services as they run with the stack's own pretend card firm, beside
+// them a bank that our tests pretend, and a sum over everything after each step. Only for a walk's machine (tooling/walk), with TEST money.
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
@@ -48,15 +48,21 @@ const asked = async (url, options) => {
 };
 const json = (body) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-/* ---- the two pretend firms beside the bank, and the bank with them ---- */
-// The firms and the bank outlive the step that started them.
+/* ---- the pretend firms beside the bank, and the bank with them ---- */
+// The firm we start and the bank outlive the step that started them.
 const runs = (globalThis.lifeRuns ??= { bank: null });
 const rails = (runs.rails ??= {});
-const answers = (runs.answers ??= { issuer: [], bank: [] });
+const answers = (runs.answers ??= { bank: [] });
 const keyFile = (name) => {
   const file = path.join(STATE, 'data', `life-${name}.key`);
   if (!existsSync(file)) writeFileSync(file, randomBytes(32), { mode: 0o600 });
   return file;
+};
+/** The card firm runs with the stack already. Whoever speaks to it signs with the key that the bank was given for it. */
+const firmKey = () => {
+  const file = runs.bank?.env.RAIL_ISSUER_SECRET_FILE;
+  if (!file) throw new Error('this stack’s bank has no card firm');
+  return readFileSync(file);
 };
 async function rail(name, file, port, env) {
   const log = openSync(path.join(STATE, 'logs', `life-${name}.log`), 'a');
@@ -70,10 +76,6 @@ async function rail(name, file, port, env) {
   await until(`the pretend ${name}`, async () => (await answered(`${at(port)}/health`)).status === 200, { seconds: 15 });
 }
 export const railEnv = () => ({
-  RAIL_ISSUER: 'stand-in',
-  RAIL_MAKER: 'stand-in',
-  RAIL_ISSUER_URL: at(RAILS.issuer),
-  RAIL_ISSUER_SECRET_FILE: keyFile('issuer'),
   RAIL_BANK: 'stand-in',
   RAIL_BANK_URL: at(RAILS.bank),
   RAIL_BANK_SECRET_FILE: keyFile('bank'),
@@ -81,22 +83,9 @@ export const railEnv = () => ({
   BANK_SHOP_RATE_OLD_SECONDS: '60',
   BANK_SHOP_RATE_APART_BP: '50',
   BANK_SHOP_RATE_JUMP_BP: '200',
-  // The weekly payday and the bills with a date. Nothing in the stack turns it on yet.
-  BANK_WEEKLY_PAYDAY: 'on',
 });
 export async function startRails() {
-  const env = railEnv();
-  await Promise.all([
-    rail('issuer', 'issuer.mjs', RAILS.issuer, {
-      ...Object.fromEntries(Object.entries(env).filter(([k]) => /ISSUER|MAKER/.test(k))),
-      TEST_CARD_BANK_URL: at(PORTS.bank),
-      TEST_ISSUER_FILE: path.join(STATE, 'data', 'life-issuer.sqlite'),
-    }),
-    rail('bank', 'bank.mjs', RAILS.bank, {
-      ...Object.fromEntries(Object.entries(env).filter(([k]) => /BANK/.test(k))),
-      TEST_BANK_FILE: path.join(STATE, 'data', 'life-bank.sqlite'),
-    }),
-  ]);
+  await rail('bank', 'bank.mjs', RAILS.bank, { ...railEnv(), TEST_BANK_FILE: path.join(STATE, 'data', 'life-bank.sqlite') });
 }
 /** What only the one that started a firm may do: move its clock, lose an answer, let a stranger pay in. */
 export const tell = (name, words) =>
@@ -212,9 +201,7 @@ export async function cardFirm() {
   const day = new Date().toISOString().slice(0, 10);
   const url = `/statement?day=${day}`;
   const stamp = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', readFileSync(keyFile('issuer')))
-    .update(`${stamp}.${url}`)
-    .digest('hex');
+  const v1 = createHmac('sha256', firmKey()).update(`${stamp}.${url}`).digest('hex');
   const { events } = await asked(at(RAILS.issuer) + url, { headers: { 'issuer-signature': `t=${stamp},v1=${v1}` } });
   return events.map((e) => ({ ...JSON.parse(e.payload), result: e.result && JSON.parse(e.result), delivered: e.delivered }));
 }
@@ -256,9 +243,7 @@ export const terminal = (event) => pressed(() => toFirm(event));
 async function toFirm(event) {
   const raw = JSON.stringify(event);
   const stamp = Math.floor(Date.now() / 1000);
-  const v1 = createHmac('sha256', readFileSync(keyFile('issuer')))
-    .update(`${stamp}.${raw}`)
-    .digest('hex');
+  const v1 = createHmac('sha256', firmKey()).update(`${stamp}.${raw}`).digest('hex');
   return answered(`${at(RAILS.issuer)}/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'issuer-signature': `t=${stamp},v1=${v1}` },
