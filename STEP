@@ -1,5 +1,5 @@
 const s = Date.now(); let out="";
-await me.page.mouse.click(150,437); await me.page.keyboard.type('TEST Walk Person');
-await me.page.mouse.click(100,493); await me.page.keyboard.type('01051990');
-await me.page.mouse.click(280,493);
-const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('13'); return c+' '+out;
+await me.page.keyboard.press('Escape');
+const n = await me.page.locator('select:visible').count(); out='selects '+n;
+if(n>0){ for(let i=0;i<Math.min(n,2);i++) await me.page.locator('select:visible').nth(i).selectOption({label:'Netherlands'}).catch(async e=>{out+=' ERR '+(await me.page.locator('select:visible').nth(i).locator('option').allInnerTexts()).filter(x=>/ether/i.test(x));}); }
+const c = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('14'); return c+' '+out;
