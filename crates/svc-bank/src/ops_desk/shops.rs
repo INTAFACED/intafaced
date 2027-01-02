@@ -88,7 +88,7 @@ pub fn settle(c: &mut Client, id: &str, said: &Said<'_>) -> Result<Json, Refusal
         ));
     }
     let says = if said.settled {
-        "UPDATE bank.shop_alarms SET ended_ms=GREATEST($2,at_ms),settled_by=$3,settled_why=$4 WHERE id=$1 AND ended_ms IS NULL"
+        "UPDATE bank.shop_alarms SET ended_ms=GREATEST($2,at_ms),settled_by=$3,settled_why=$4 WHERE kind=(SELECT o.kind FROM bank.shop_alarms o WHERE o.id=$1) AND ended_ms IS NULL"
     } else {
         "INSERT INTO bank.shop_alarms(kind,ref,says,at_ms,again_by,again_why) SELECT kind,ref,says,GREATEST($2,ended_ms),$3,$4
          FROM bank.shop_alarms a WHERE id=$1 AND settled_by IS NOT NULL

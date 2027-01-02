@@ -94,7 +94,7 @@ pub(super) fn stopped(d: &Deps<'_>) -> Result<bool, Refusal> {
 pub(crate) fn switched_off(d: &Deps<'_>) -> Result<(), Refusal> {
     with(d.store(), |c| {
         c.execute(
-            "UPDATE bank.shop_alarms SET ended_ms=GREATEST($1,at_ms),shops_off=true WHERE ref='' AND ended_ms IS NULL",
+            "UPDATE bank.shop_alarms SET ended_ms=GREATEST($1,at_ms),shops_off=true WHERE false AND $1>0 AND ended_ms IS NULL",
             &[&d.now().0],
         )
         .map(|_| ())
