@@ -93,8 +93,8 @@ it('a shop is paid: held first, then the partner’s word, then each has what is
   await Promise.all([1, 2, 3].map(() => w.ok(ada, call.SPEND_SIGN, one.press)));
   const now = await is(one.id, 'held');
   const payment = hexOf(now.payment ?? '');
-  // The partner is asked only in the first twenty of its thirty minutes.
-  expect(Date.parse(now.spend.until ?? '') - Date.parse(now.askBefore ?? '')).toBe(600_000);
+  // The partner may begin for twenty minutes, and its word counts for a day.
+  expect(Date.parse(now.spend.until ?? '') - Date.parse(now.askBefore ?? '')).toBe((86_400 - 1_200) * 1_000);
   expect([await w.balance(ada), await at(w.app.network.pay)]).toEqual([usd(47.53), usd(2.47)]);
   // Not the partner, and not for this payment.
   await expect(bank.said({ id: one.id, said: 'made', signature: await word(payment, 'made', ada.wallet) })).rejects.toThrow(

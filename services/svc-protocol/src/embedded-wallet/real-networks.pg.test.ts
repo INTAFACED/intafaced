@@ -279,4 +279,8 @@ it('the tally takes back only what it is told to, and one name stands for one am
   await tally.giveBack({ purpose: 'send', key: 'l' });
   await tally.take(old, most);
   expect(await tally.take(entry('new', '120'), most)).toBe(true);
+  await expect(tally.take({ ...old, atMs: Date.now() }, most)).rejects.toMatchObject({ reason: 'day_total_reached' });
+  await tally.giveBack({ purpose: 'send', key: 'new' });
+  expect(await tally.take({ ...old, atMs: Date.now() }, most)).toBe(false);
+  await expect(tally.take(entry('next', '1'), most)).rejects.toMatchObject({ reason: 'day_total_reached' });
 });

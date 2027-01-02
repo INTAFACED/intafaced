@@ -163,6 +163,9 @@ export const SENTENCES = {
     Card: 'Tarjeta',
     'Card •• {tail}': 'Tarjeta •• {tail}',
     'Your wallet': 'Tu billetera',
+    'Your INTAFACED wallet': 'Tu billetera de INTAFACED',
+    '{wallet} is open. This is paid from your INTAFACED wallet.': '{wallet} está abierta. Esto se paga desde tu billetera de INTAFACED.',
+    'Open your INTAFACED wallet': 'Abrí tu billetera de INTAFACED',
     'Reading your card': 'Leyendo tu tarjeta',
     'This card can’t pay this right now': 'Esta tarjeta no puede pagar esto ahora',
     'Loading balance': 'Cargando el saldo',
@@ -1488,6 +1491,10 @@ export const REFUSED = {
   'next.pay_short': [
     'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.',
     'Ahora tenés menos para pagar que hace un momento. No se envió nada. Revisá el importe.',
+  ],
+  'next.ours_pays': [
+    'This is paid from your INTAFACED wallet. Open that one, then pay. Nothing was signed.',
+    'Esto se paga desde tu billetera de INTAFACED. Abrí esa y después pagá. No se firmó nada.',
   ],
   'next.price_changed': [
     'The price just changed. Review it again. Nothing was signed.',
