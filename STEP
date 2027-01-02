@@ -1,6 +1,6 @@
 const w = async(p)=>(await p.locator('body').innerText()).replace(/0x[0-9a-fA-F…]{6,}/g,'0x…').replace(/\n+/g,' | ').slice(0,900);
 const btn = async(p)=>JSON.stringify((await p.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ')));
-const s = await kit.another('laptop', 'shop');
+const s = await kit.another('laptop', 'shop'); await s.page.waitForTimeout(150000);
 await s.page.goto(new URL('/my/get-paid', page.url()).href); await s.page.waitForTimeout(5000);
 const tp = s.page.getByRole('button', { name: /^Take a payment/ }); if (await tp.count()) await tp.click(); await s.page.waitForTimeout(3000);
 const nn = s.page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.first().click(); await s.page.waitForTimeout(2000);
