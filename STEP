@@ -1,22 +1,12 @@
-await page.getByRole('button', { name: /^Stop loss/ }).filter({ visible: true }).last().click();
-await page.waitForTimeout(1500);
-const box = page.getByRole('textbox').filter({ visible: true }).last();
-await box.fill('147');
-await page.waitForTimeout(1500);
-print('form:', await kit.pressable(page));
-await page.getByRole('button', { name: /^Review\b/ }).filter({ visible: true }).last().click();
-await page.waitForTimeout(3000);
-print('review:', await kit.pressable(page));
-for (let i = 0; i < 3; i++) {
-  const ask = page.getByRole('button', { name: /^(Allow|Agree)/ }).filter({ visible: true }).last();
-  if (!(await kit.vis(ask))) break;
-  print('asks: ' + (await ask.innerText()));
-  await ask.click();
+const last = (name) => page.getByRole('button', { name }).filter({ visible: true }).last();
+for (let i = 0; i < 5; i++) {
+  if (await kit.vis(last(/^Hold to/i))) break;
+  const b = (await kit.vis(last(/^(Allow|Agree)/))) ? last(/^(Allow|Agree)/) : last(/^Review\b/);
+  print('press: ' + (await b.innerText()));
+  await b.click({ timeout: 8000 });
   await page.waitForTimeout(4000);
 }
-print('then:', await kit.pressable(page));
-const hold = page.getByRole('button', { name: /^Hold to/i }).filter({ visible: true }).last();
-await hold.click({ delay: 1200, timeout: 8000 }).catch((e) => print('hold: ' + e.message.slice(0, 200)));
+await last(/^Hold to/i).click({ delay: 1200, timeout: 8000 }).catch((e) => print('hold: ' + e.message.slice(0, 200)));
 await page.waitForTimeout(7000);
 await t.snap('main-placed');
 await kit.price('SOL', 146.9);
