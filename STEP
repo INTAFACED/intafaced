@@ -1,27 +1,12 @@
-const lt=t, ph=await home('phone');
-const text=async x=>(await x.page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ');
-const go=async(x,r)=>{await x.page.goto(kit.PUBLIC+r);await kit.settlePage(x.page)};
-const hold=async x=>{const h=x.page.getByRole('button',{name:/^Hold to /}).last(); await h.waitFor(); await h.click({delay:1300})};
-const f=await kit.another('phone','friend');
-await go(f,'/money'); await f.page.getByRole('button',{name:'Let others find me',exact:true}).tap(); await kit.wait(2000);
-const name=/You are @(\w+)/.exec(await f.page.evaluate(()=>document.body.innerText))[1];
-await go(ph,'/money'); await ph.page.getByRole('button',{name:'Pay',exact:true}).first().tap();
-await ph.page.getByRole('textbox',{name:'Pay to'}).fill(name);
-await ph.page.getByRole('status').getByRole('button',{name:new RegExp(name)}).first().tap();
-const sh=ph.page.getByRole('dialog').last(); await sh.locator('input').first().fill('10.25');
-await sh.getByRole('button',{name:/^(Review|Pay )/}).last().tap(); await kit.wait(1000);
-print('PAYREVIEW',(await ph.page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,700));
-await hold(ph); await kit.wait(1500);
+const path=(await import('node:path')).default, {pathToFileURL}=await import('node:url');
+const F=await import(pathToFileURL(path.resolve('tooling/scripts/local-test-facts.mjs')).href);
+const rpc=async(method,params)=>(await (await fetch(F.GATE_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).text());
+const me='0x'+user.slice(2).padStart(64,'0'), T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const token='0x000000000000000000000000000000000000d011';
+print(await rpc('eth_call',[{to:token,data:'0x70a08231'+me.slice(2)},'latest']));
+for(const topics of [[T,me],[T,null,me]]) { const r=JSON.parse(await rpc('eth_getLogs',[{address:token,fromBlock:'0x0',toBlock:'latest',topics}])); print(r.error??r.result.map(l=>[l.topics[1].slice(-8),l.topics[2].slice(-8),BigInt(l.data).toString(),l.blockNumber,l.transactionHash.slice(0,8)]));}
+const {venue}=await (await fetch(kit.here.exchange+'/venue')).json();
+for (const [r,m] of [['/withdrawals',{}],['/withdrawals',{since:new Date(0).toISOString()}],['/positions',{}],['/open-orders',{}],['/account-summary',{}]]) { const q=await fetch(kit.here.exchange+r,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account:{venueId:venue.id,owner:user,subAccount:null},...m})}); print(r,q.status,(await q.text()).slice(0,1200)); }
 const seen={};
-const listen=x=>x.page.on('response', async r=>{ const u=new URL(r.url()); if(!u.pathname.includes('/api/'))return; const b=await r.json().catch(()=>null); if(!b)return;
- const asks=u.pathname.endsWith('/together')?u.searchParams.getAll('ask'):[u.pathname+u.search];
- asks.forEach((a,i)=>{seen[a.split('?')[0]]=JSON.stringify(u.pathname.endsWith('/together')?b.answers?.[i]?.body:b)})});
-listen(lt);
-const dump=w=>{for(const k of Object.keys(seen)) if(/people-pay.*overview|savings|money\/v1/.test(k)) print(w,k, seen[k]?.slice(0,1700))};
-await go(lt,'/my/savings'); await kit.wait(1500); dump('AFTERPAY');
-const inp=lt.page.getByRole('textbox',{name:/Keep in wallet/}); await inp.fill('900'); await kit.wait(500);
-print('SAVE', (await text(lt)).slice(0,700));
-await lt.page.getByRole('button',{name:'Turn on savings'}).click();
-for(let i=0;i<4;i++){await kit.wait(4000); print(i,(await text(lt)).slice(0,420))}
-await go(lt,'/my/savings'); await kit.wait(1500); dump('AFTERSAVE');
-await go(lt,'/money'); await kit.wait(2500); print('MONEY',(await text(lt)).slice(0,1600)); dump('M');
+t.page.on('response', async r=>{ const u=new URL(r.url()); const b=await r.json().catch(()=>null); if(!/money\/v1/.test(u.href))return; print(u.pathname+u.search, JSON.stringify(b).slice(0,2500));});
+for(const r of ['/my/limits','/my/safety','/my/rules']){await t.page.goto(kit.PUBLIC+r);await kit.settlePage(t.page);await kit.wait(1000);print(r,t.page.url())}
