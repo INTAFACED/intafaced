@@ -1,5 +1,3 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/money');
-await t.ask('pay a shop'); await page.waitForTimeout(1500);
-await t.snap('05-ask-payshop');
-return (await page.getByRole('option').allInnerTexts());
+await page.getByRole('option').filter({hasText:'Shop passes'}).first().click(); await page.waitForTimeout(3000);
+await t.snap('06-passes');
+return { url: page.url(), press: (await kit.pressable(page)).slice(0,1500) };
