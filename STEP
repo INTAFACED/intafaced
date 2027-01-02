@@ -1,6 +1,6 @@
 const key = globalThis.__key;
-await key.getByRole('button', { name: 'Deposit', exact: true }).click();
+const dlg = key.getByRole('dialog', { name: 'Protected money' });
+await dlg.getByRole('button', { name: 'Deposit', exact: true }).click();
 await kit.wait(2500);
-const d = key.locator('[role=dialog]').last();
-print((await kit.squash(d)).slice(0, 1500));
+print((await kit.squash(dlg)).slice(0, 900));
 print(JSON.stringify(await kit.pressable(key)).slice(0, 900));
