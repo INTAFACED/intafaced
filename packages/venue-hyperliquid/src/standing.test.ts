@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { WaitingOrders } from './waiting-orders.js';
 import { BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import { isObj } from './account-feed.js';
@@ -141,7 +141,7 @@ function setup({ held = false, budget = BOX_WEIGHT_BUDGET } = {}) {
     await look(STATE, ORDERS, FILLS);
     await pass(3_000);
   };
-  return { venue, account, caller, sockets, pass, look, trade, settle, now: () => now };
+  return { venue, account, calls, caller, sockets, pass, look, trade, settle, now: () => now };
 }
 
 describe('an account that nothing happens to', () => {
@@ -276,6 +276,32 @@ describe('an account that nothing happens to', () => {
       expect(await s.look(ORDERS, FILLS)).toEqual([]);
     },
   );
+
+  // Catches: every balance and every list read twice after each press, and the first time for nothing, so that the minute is full at half as many people.
+  it('in a full minute has its positions read at once after a press, and the rest once, as soon as the answer lasts', async () => {
+    const SPOT = { type: 'spotClearinghouseState', user: ME };
+    const s = setup({ budget: { ...BOX_WEIGHT_BUDGET, backgroundFloor: 0, exitFloor: 0 } });
+    await s.settle();
+    for (let i = 0; i < 35; i += 1) await s.venue.read({ type: 'meta', i });
+    s.venue.sends('order');
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      s.calls.length = 0;
+      const all = Promise.all([STATE, SPOT, ORDERS].map((body) => s.venue.read(body)));
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(s.calls).toEqual(['clearinghouseState']);
+      await s.pass(3_000);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await all;
+      await s.venue.read(STATE);
+      expect(s.calls.toSorted()).toEqual(['clearinghouseState', 'clearinghouseState', 'frontendOpenOrders', 'spotClearinghouseState']);
+      await s.pass(9_000);
+      await Promise.all([STATE, SPOT, ORDERS].map((body) => s.venue.read(body)));
+      expect(s.calls).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('is left alone when others trade', async () => {
     const s = setup();
