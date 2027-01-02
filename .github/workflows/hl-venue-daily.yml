@@ -16,6 +16,7 @@
 # The walks run on three machines at once, each with a wallet of its own (tooling/ci/hl-venue-daily.mjs says why). The second and third key follow from
 # that one secret (tests/real-app/hl-file-run.mjs), and the first wallet fills the other two after the run (tests/real-app/hl-daily-wallets.mjs).
 name: Hyperliquid venue daily
+run-name: Hyperliquid venue daily${{ inputs.row && ', counted row' || '' }}
 
 on:
   schedule:
@@ -47,6 +48,11 @@ on:
         required: false
         default: false
         type: boolean
+      row:
+        description: 'This run belongs to a row of runs that is being counted. Until 45 minutes after its last one, no other run by hand starts.'
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -59,8 +65,31 @@ env:
   ISSUE_TITLE: Hyperliquid daily venue run is red
 
 jobs:
+  # A row of runs fills the wallets for exactly its next one, so another run by hand in between ends here, before it asks or spends anything.
+  turn:
+    name: No counted row is going
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - if: github.event_name == 'workflow_dispatch' && !inputs.row
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          row=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/hl-venue-daily.yml/runs?per_page=20" --jq '[.workflow_runs[]
+            | select(.display_title | endswith(", counted row"))
+            | select(.status != "completed" or (.updated_at | fromdate) > now - 2700)][0].html_url // empty')
+          if [ -n "$row" ]; then
+            echo "::error::Nothing was started: a row of runs is being counted with these wallets, last $row. Start this one 45 minutes after the row's last run."
+            exit 1
+          fi
+
   live:
     name: Venue files on the live test network, wallet ${{ matrix.wallet }}
+    needs: turn
     strategy:
       fail-fast: false
       matrix:
@@ -206,8 +235,8 @@ jobs:
   # sign with one wallet. A deposit over Circle costs the wallet 3 TEST USDC, which go to the account that refills it, so only a run by hand makes one.
   first-trade:
     name: The first trade, rehearsed
-    needs: live
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_return && !inputs.only_gather }}
+    needs: [turn, live]
+    if: ${{ !cancelled() && needs.turn.result == 'success' && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_return && !inputs.only_gather }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -247,6 +276,7 @@ jobs:
   # Sepolia is what fills it. Same wallet, same destination, and one at a time with every other run of this file. Its green says nothing about the app.
   way-back:
     name: Only the way back of the test dollars
+    needs: turn
     if: github.ref == 'refs/heads/main' && inputs.only_return
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -269,6 +299,7 @@ jobs:
   # By hand as well: test ETH beyond what fees need, and what the second wallet won't use. It stays within the three wallets of this file.
   gather:
     name: Only the idle test money gathered
+    needs: turn
     if: github.ref == 'refs/heads/main' && inputs.only_gather
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -294,8 +325,8 @@ jobs:
   # only some files says nothing about the others, so it leaves the issue alone.
   issue:
     name: Keep the red-run issue
-    needs: [live, first-trade]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return && !inputs.only_gather }}
+    needs: [turn, live, first-trade]
+    if: ${{ !cancelled() && needs.turn.result == 'success' && github.ref == 'refs/heads/main' && !inputs.files && !inputs.only_first_trade && !inputs.only_wallets && !inputs.only_return && !inputs.only_gather }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
