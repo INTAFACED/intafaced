@@ -56,7 +56,7 @@ export interface Goes {
 }
 /** `then`: it is an earlier reading, and its words say what was. */
 export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then = false): Goes {
-  const { parts } = of;
+  const parts = of.split ?? of.parts;
   if (frozen) return { sum: '0', held: 'frozen', says: () => FROZEN, parts };
   const some = of.today ?? of.now,
     stopped = of.stopped ?? pay?.stopped ?? false,
