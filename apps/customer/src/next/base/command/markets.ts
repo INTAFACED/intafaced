@@ -1,5 +1,6 @@
 /** Markets by the names people say, on top of the name the plug gives. The key is the market's `base`. */
 import type { Market, MarketId } from '../../plug';
+import { NAMED, NAMES } from '../market-names';
 import { type Names, namesOf } from './match';
 import { plain } from './plain';
 
@@ -16,7 +17,19 @@ const GROUP = {
   commodity: 'commodity energy',
   currency: 'currency fx forex',
 } as const;
-const saidOf = (m: Market): string[] => SAID[m.base]?.split(',') ?? [];
+/** Companies and coins whose whole name is a word of every day: "my strategy" is no order in MSTR. They are found by their short name, and by their other names. */
+const A_WORD = new Set(
+  'strategy circle volatility perplexity cognition coherent compound curve dash gas immutable injective lighter maker mantle optimism plasma sky sonic stacks stellar story zoom'.split(
+    ' ',
+  ),
+);
+/** What the screen calls it where its own list has no name: whoever reads "Tesla" there types "tesla". */
+function shownAs(m: Market): string[] {
+  const coin = m.id.replace(/-(PERP|USDC)$/, ''),
+    name = NAMED[coin] ?? (m.name ? undefined : (NAMED[m.base] ?? NAMES[m.base]));
+  return name && !A_WORD.has(name.toLowerCase()) && plain(name) !== plain(m.base) ? [name] : [];
+}
+const saidOf = (m: Market): string[] => [...new Set([...(SAID[m.base]?.split(',') ?? []), ...shownAs(m)].map((n) => plain(n)))];
 
 export interface Shelf {
   list: readonly { market: Market; names: Names }[];

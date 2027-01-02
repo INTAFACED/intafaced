@@ -268,7 +268,11 @@ function read(raw0: string, book: Names): Token[] {
     }
     const many = [3, 2]
       .map((k) => new RegExp(`^[a-z][\\w'-]*(?:\\s+[\\w'-]+){${k - 1}}(?![\\w'-])`, 'i').exec(rest)?.[0])
-      .find((x) => x && book.exact.has(x.toLowerCase().replace(/\s+/g, ' ')));
+      // "Rocket Lab" stands on the screen, and "palo alto networks": a name of several words is one name here too.
+      .find(
+        (x) =>
+          x && (book.exact.has(x.toLowerCase().replace(/\s+/g, ' ')) || (!/\d/.test(x) && book.said.has(plain(x).replaceAll(' ', '')))),
+      );
     if (many) {
       add(many, null, '', many.toLowerCase().replace(/\s+/g, ' '));
       continue;

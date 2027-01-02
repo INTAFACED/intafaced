@@ -1,7 +1,8 @@
 /** What a sentence says and the trade would not: then nothing is ready. TEST figures, own sentences. */
 import { expect, it } from 'vitest';
-import type { Said } from '../../plug';
-import { plug } from '../../ui/desk/hundred-person.testkit.ts';
+import type { Market, Said } from '../../plug';
+import { deps, plug } from '../../ui/desk/hundred-person.testkit.ts';
+import { createSay } from './index.ts';
 
 const say = (line: string): Said => plug.say(line, 'BTC-PERP'),
   words = (line: string): string => say(line).problems[0]?.words ?? '';
@@ -13,12 +14,40 @@ it('never puts the market on screen in the place of one nobody knows', () => {
     ['get me into porsche, 300 bucks, long', 'porsche'],
     ['short boeing with 200 bucks, three times', 'boeing'],
     ['please close my palladium position', 'palladium'],
+    // Two or three words: "$200, or 200 BTC?" was asked about a market nobody named.
+    ['sell porsche', 'porsche'],
+    ['porsche long 200', 'porsche'],
+    ['long porsche', 'porsche'],
   ] as const) {
     expect(say(line).draft, line).toBeNull();
     expect(words(line), line).toContain(`“${name}”`);
   }
   // Nothing else is named: the market on screen is meant.
+  for (const line of ['long 200', 'buy now', 'sell half', 'close it', 'short here 300', 'kauf jetzt 200', 'long again', 'close position'])
+    expect(words(line), line).not.toContain('No market here');
   expect(say('long 200 bucks no stop here please').draft).toMatchObject({ do: 'open', market: 'BTC-PERP', side: 'long' });
+});
+
+// Catches: "tesla long 200" asked "$200, or 200 DOT?". Home showed Tesla, its market carried no name, and the market on the chart took its place.
+it('knows every market by the name the screen gives it', () => {
+  const now = <T>(value: T) => ({ read: () => ({ is: 'known' as const, value, at: 0 }), watch: () => () => {} }),
+    [one] = (deps.markets.read() as { value: readonly Market[] }).value,
+    stock = (base: string): Market => ({ ...one!, id: `xyz:${base}-PERP`, base, name: null, group: 'stock' }),
+    all = [...(deps.markets.read() as { value: readonly Market[] }).value, stock('TSLA'), stock('RKLB'), stock('MSTR')],
+    read = createSay({
+      ...deps,
+      markets: now(all),
+      quotes: now(Object.fromEntries(all.map((m) => [m.id, { mark: '100', bid: '100', ask: '100' }]))),
+    });
+  for (const [line, market] of [
+    ['tesla long $200 no stop', 'xyz:TSLA-PERP'],
+    ['short Tesla with 200 dollars, no stop', 'xyz:TSLA-PERP'],
+    ['long rocket lab $200 no stop', 'xyz:RKLB-PERP'],
+    ['long microstrategy $200 no stop', 'xyz:MSTR-PERP'],
+  ] as const)
+    expect(read(line, 'BTC-PERP').draft, line).toMatchObject({ do: 'open', market });
+  // A word of every day stays one, though a company carries it.
+  expect(read('long $200 no stop, same strategy', 'BTC-PERP').draft ?? null).not.toMatchObject({ market: 'xyz:MSTR-PERP' });
 });
 
 // Catches: $120 of somebody's own money became a trade of $120, or of 120 whole ether.
