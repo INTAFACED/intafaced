@@ -1,0 +1,20 @@
+globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `me-${x}.webp` });
+me.who = kit.freshTester();
+const c = await me.ctx.newCDPSession(me.page); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 90000, uploadThroughput: 45000 });
+globalThis.cdp = c;
+const s = Date.now();
+const log = [];
+const g = me.page.goto('/', { timeout: 120000 }).then(() => log.push('load ' + (Date.now() - s)), (e) => log.push(String(e)));
+await me.page.waitForTimeout(3000);
+await me.snap('00-3s').catch((e) => log.push('snap ' + e));
+let last = '';
+while (Date.now() - s < 90000) {
+  const t = await me.page.evaluate(() => document.body ? document.body.innerText.replace(/\s+/g, ' ').slice(0, 160) : '').catch(() => 'n/a');
+  if (t !== last) { log.push((Date.now() - s) + ': ' + t); last = t; }
+  if (log.some((x) => x.startsWith('load')) && Date.now() - s > 8000 && last.length > 30) break;
+  await me.page.waitForTimeout(250);
+}
+await g;
+await me.page.waitForTimeout(1500);
+await me.snap('01');
+return log.join('\n') + '\n' + me.who.email + ' ' + me.who.password;
