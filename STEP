@@ -1,0 +1,14 @@
+for (const size of ['laptop', 'phone']) {
+  const one = await open(size);
+  const p = one.page;
+  for (const [n, place] of [['berlin', 'Berlin'], ['london', 'London']]) {
+    await p.goto(new URL('/lab', p.url()).href);
+    const say = p.locator('textarea').filter({ visible: true }).first();
+    await say.waitFor({ timeout: 30000 });
+    await say.fill(`Buy BTC every day at 9 ${place} time, sell after 3 hours, stop 4%`);
+    await p.getByRole('button', { name: 'Review strategy', exact: true }).filter({ visible: true }).last().click();
+    await p.getByText(`09:00 in ${place}`).first().waitFor({ timeout: 30000 }).catch(() => print(`${size}: no 09:00 in ${place}`));
+    print(size, place, (await p.locator('.lab-back').allInnerTexts()).join(' | ').slice(0, 700));
+    await one.snap(`lab-${size}-${n}`);
+  }
+}
