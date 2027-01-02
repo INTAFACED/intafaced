@@ -1,8 +1,7 @@
 const p = globalThis.np;
-if (!p) return 'no page kept';
-await p.getByRole('button', { name: 'Skip' }).click().catch(()=>{});
-await p.getByRole('button', { name: /Sign in/ }).or(p.getByRole('link', { name: /Sign in/ })).first().click();
+const hits = await p.getByText('Sign in', { exact: true }).evaluateAll(es => es.map(e => e.tagName + ' ' + e.getAttribute('role') + ' ' + e.parentElement.tagName + ' ' + e.parentElement.getAttribute('role') + ' ' + (e.offsetParent!==null)));
+await p.getByText('Sign in', { exact: true }).first().click({ timeout: 8000 }).catch(()=>{});
 await p.waitForTimeout(2500);
-const b = await p.getByRole('button').allInnerTexts();
+await p.screenshot({ path: '/tmp/gh22/door-2.png' }).catch(()=>{});
 const txt = await p.locator('body').innerText();
-return { b: b.filter(Boolean).slice(0,25), t: txt.slice(-900) };
+return { hits, n: txt.length, t: txt.split('\n').filter(l=>/wallet|account|email|mail|sign|name|new/i.test(l)).slice(0,30), ctrls: (await p.locator('button:visible, [role=tab]:visible, a:visible, input:visible').evaluateAll(es=>es.map(e=>(e.innerText||e.getAttribute('aria-label')||e.getAttribute('type')||'').trim()).filter(Boolean))).slice(0,30) };
