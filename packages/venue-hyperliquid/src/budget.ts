@@ -73,6 +73,8 @@ const AHEAD = 0.25;
 type Learned = keyof typeof LEARNED;
 /** How soon a list that waits for others looks again. */
 const LIST_GAP_MS = 50;
+/** How soon any other read of a page does: an order looks every 50 ms. */
+const PAGE_GAP_MS = 150;
 
 export interface Spent {
   atMs: number;
@@ -101,10 +103,13 @@ export interface BudgetRefusal {
   readonly retryInMs: number;
 }
 
+const LANES: readonly VenueLane[] = ['exit', 'order', 'person', 'watch', 'background'];
 const ownJob = (lane: VenueLane): lane is 'background' | 'watch' => lane === 'background' || lane === 'watch';
 
 export class WeightBudget {
   private readonly spent: Spent[] = [];
+  /** What `spent` adds up to in each lane, and what of the pages' is for later: asked many times a second while a hundred people wait. */
+  private readonly sums = new Map<VenueLane | 'later', number>();
   private readonly waiting = new Map<string, number>();
   private readonly queue = new Map<string, Place & { readonly weight: number; readonly askedMs: number }>();
   /** When an order last found no room, if none has got any since. */
@@ -140,10 +145,22 @@ export class WeightBudget {
 
   used(of: { readonly lane?: VenueLane; readonly user?: string } = {}): number {
     this.prune();
-    let total = 0;
-    for (const s of this.spent)
-      if ((of.lane === undefined || s.lane === of.lane) && (of.user === undefined || s.user === of.user)) total += s.weight;
-    return total;
+    const { lane, user } = of;
+    if (user !== undefined)
+      return this.spent.reduce((sum, s) => sum + (s.user === user && (lane === undefined || s.lane === lane) ? s.weight : 0), 0);
+    return lane === undefined ? LANES.reduce((sum, one) => sum + this.sumOf(one), 0) : this.sumOf(lane);
+  }
+
+  private sumOf(what: VenueLane | 'later'): number {
+    return this.sums.get(what) ?? 0;
+  }
+  private adds({ lane, isLater }: Spent, weight: number): void {
+    this.sums.set(lane, this.sumOf(lane) + weight);
+    if (lane === 'person' && isLater === true) this.sums.set('later', this.sumOf('later') + weight);
+  }
+  private push(entry: Spent): void {
+    this.spent.push(entry);
+    this.adds(entry, entry.weight);
   }
 
   async admit(
@@ -175,7 +192,7 @@ export class WeightBudget {
             lane,
             ...(place?.isLater === true ? { isLater: true } : {}),
           };
-          this.spent.push(entry);
+          this.push(entry);
           if (place?.isLater !== true) this.learn(lane);
           return { ok: true, entry };
         }
@@ -186,7 +203,7 @@ export class WeightBudget {
           waits = true;
           this.waiting.set(who, (this.waiting.get(who) ?? 0) + 1);
         }
-        await this.sleep(Math.max(refusal.retryInMs, 50));
+        await this.sleep(Math.max(refusal.retryInMs, carriesAnOrder(lane) ? 50 : PAGE_GAP_MS));
       }
       return { ok: false, refusal: lastRefusal ?? { reason: 'box_limit', retryInMs: 50 } };
     } finally {
@@ -240,7 +257,7 @@ export class WeightBudget {
     const mayAdd = (of: readonly VenueLane[]) => [...this.lists].reduce((sum, one) => sum + (of.includes(one.lane) ? one.mayAdd : 0), 0);
     const own = lane === 'background' ? mayAdd(['background']) : 0;
     if (own > 0 && this.used({ lane }) + own + most > this.budget.background) return true;
-    const all = mayAdd(['exit', 'order', 'person', 'watch', 'background']);
+    const all = mayAdd(LANES);
     return this.used() + all + most > this.roomFor(lane) - this.keptBefore(lane, place);
   }
 
@@ -257,7 +274,7 @@ export class WeightBudget {
    * the next read finds the room that is really there. It is never refused and never waits.
    */
   sent(lane: VenueLane, user: string | null, weight: number): void {
-    this.spent.push({ atMs: this.clock().getTime(), weight, user: user === null ? null : user.toLowerCase(), lane });
+    this.push({ atMs: this.clock().getTime(), weight, user: user === null ? null : user.toLowerCase(), lane });
     this.learn(lane);
   }
 
@@ -267,8 +284,7 @@ export class WeightBudget {
   }
 
   private needed(of: Learned): number {
-    if (of !== 'page') return this.used({ lane: of });
-    return this.spent.reduce((sum, { lane, isLater, weight }) => sum + (lane === 'person' && isLater !== true ? weight : 0), 0);
+    return of === 'page' ? this.used({ lane: 'person' }) - this.sumOf('later') : this.used({ lane: of });
   }
 
   private learn(lane: VenueLane): void {
@@ -310,11 +326,12 @@ export class WeightBudget {
 
   /** It is answered. The exchange counted it somewhere between the question and now, so its minute ends no sooner than a minute from now. */
   settle(entry: Spent, weight: number): void {
-    if (weight > entry.weight) entry.weight = weight;
     const at = this.spent.indexOf(entry);
+    if (at >= 0) this.adds(entry, -entry.weight);
     if (at >= 0) this.spent.splice(at, 1);
+    entry.weight = Math.max(entry.weight, weight);
     entry.atMs = this.clock().getTime();
-    this.spent.push(entry);
+    this.push(entry);
   }
 
   private queued(place: Place, weight: number, refusal: BudgetRefusal | null): void {
@@ -391,6 +408,6 @@ export class WeightBudget {
   private prune(): void {
     const fromMs = this.clock().getTime() - WINDOW_MS;
     const keep = this.spent.findIndex((s) => s.atMs > fromMs);
-    this.spent.splice(0, keep < 0 ? this.spent.length : keep);
+    for (const old of this.spent.splice(0, keep < 0 ? this.spent.length : keep)) this.adds(old, -old.weight);
   }
 }
