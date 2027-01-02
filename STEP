@@ -1,8 +1,11 @@
 const out={};
-const f=globalThis.friend; await f.go('/home'); await f.go('/money'); await f.draws(10); let fs=await f.page.locator('body').innerText(); out.friendBefore=(fs.match(/Your wallet\n\$[\d,.]+/g)||[]);
-await page.getByRole('button',{name:'Good'}).click({timeout:8000}).catch(()=>{}); for(let k=0;k<4;k++){await t.draws(5);}
-await t.snap('p-decision-row');
-await page.getByRole('button',{name:/Pay it now or leave it/}).click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
-await t.snap('p-decision-open');
-let s=await page.locator('body').innerText(); out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay|leave|hold/i.test(x)&&x.length<60).slice(-8);
+await page.getByText('Not paid: your account was frozen · weekly test').first().click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
+await t.snap('p-decision-sheet');
+out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>/pay \$|leave|hold/i.test(x)&&x.length<60).slice(-8);
+await page.getByRole('button',{name:/^Pay \$7 now/}).click({timeout:10000}); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,600));}
+const h=page.getByRole('button',{name:/Hold to pay/}).first(); out.h=await h.count(); await t.snap('p-pay-review');
+if(out.h){const bb=await h.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); for(let k=0;k<8;k++){await t.draws(5); await new Promise(r=>setTimeout(r,500));} await page.mouse.up();}
+for(let k=0;k<15;k++){await t.draws(5); await new Promise(r=>setTimeout(r,2000));}
+await t.snap('p-paid');
+const f=globalThis.friend; await f.go('/home'); await f.go('/money'); await f.draws(10); const fs=await f.page.locator('body').innerText(); out.friendAfter=(fs.match(/Your wallet\n\$[\d,.]+/g)||[]);
 return out;
