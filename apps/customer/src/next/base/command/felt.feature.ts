@@ -11,7 +11,7 @@ export default {
     'No password, card or key is written down, and nothing of it in public.',
     'Whoever is recorded is told.',
   ],
-  note: 'Outside the beta there is no button, and the sentence goes to Support. The record, the payout desk and the partner desk have the same button.',
+  note: 'Outside the beta there is no button, and the sentence goes to Support.',
   reads: ['account'],
   changes: ['message'],
   on: { desktop: 'apps/customer/src/next/ui/desk/Commands.tsx', phone: 'apps/customer/src/next/ui/phone/finds.tsx' },
