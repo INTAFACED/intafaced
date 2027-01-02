@@ -1,8 +1,4 @@
 const o = globalThis.php, p = o.page;
-const sheet = p.getByRole('dialog').first();
-await sheet.getByText('Your account is frozen').first().scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); await o.snap('frozen-top');
-const text = (await sheet.innerText()).slice(0,900);
-const row = p.getByRole('button', { name: /stop loss on SOL/i }).first();
-const n = await row.count();
-if (n) { await row.click(); await p.waitForTimeout(4000); await o.snap('stop-row'); }
-return text + '\nROW ' + n + '\n' + (await p.locator('[role=dialog]').last().innerText()).slice(0,700) + '\nBTN ' + (await p.locator('[role=dialog]').last().getByRole('button').allInnerTexts()).filter(x=>x&&x.length<50).slice(0,8).join(' | ');
+await p.getByRole('button', { name: 'Frozen' }).first().click(); await p.waitForTimeout(5000); await o.snap('frozen-top');
+const dl = p.locator('[role=dialog]'); 
+return new URL(p.url()).pathname + ' dialogs ' + await dl.count() + '\n' + (await dl.first().innerText()).slice(0,1000) + '\nBTN ' + (await dl.first().getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(0,6).join(' | ');
