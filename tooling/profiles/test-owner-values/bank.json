@@ -103,8 +103,8 @@
     },
     "BANK_SHOP_RATE_SOURCE": {
       "service": "bank",
-      "value": "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=USDCIDR",
-      "note": "TEST second source for what a dollar is worth in rupiah: the best offers of a public market, free and open at weekends; a proposal, not an owner decision."
+      "value": "fixed:18522",
+      "note": "TEST second source for what a dollar is worth in rupiah: one rate for good. A server with real partners names a public market here, by its https address; which one is not an owner decision yet."
     },
     "BANK_SHOP_RATE_OLD_SECONDS": {
       "service": "bank",
