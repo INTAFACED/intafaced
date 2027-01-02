@@ -1,0 +1,26 @@
+const t = await open('laptop');
+await t.long('BTC', 8000);
+await t.ask('Open Pro desk');
+await t.page.keyboard.press('Enter');
+await kit.price('BTC', 61302.25);
+await t.page.waitForTimeout(5000);
+const seen = await t.page.evaluate(async () => {
+  const head = [...document.querySelectorAll('.ledger .head')].find((h) => h.querySelector('.dangerAction'));
+  const pnl = head.querySelector(':scope > b'), out = [];
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  for (let more = 0; more <= 200; more += 0.5) {
+    pnl.style.paddingInlineStart = more + 'px';
+    await frame(); await frame();
+    const span = head.querySelector('[data-tab].active > span'), words = document.createRange();
+    words.selectNodeContents(span);
+    const row = head.querySelector('.boxTabs');
+    out.push({ more, cut: +(span.scrollWidth - span.getBoundingClientRect().width).toFixed(2), row: +row.getBoundingClientRect().width.toFixed(2),
+      hidden: row.querySelectorAll('[data-tab][hidden]').length, grow: +head.querySelector('.grow').getBoundingClientRect().width.toFixed(2) });
+  }
+  const worst = out.filter((o) => o.cut > 0.6)[0];
+  pnl.style.paddingInlineStart = (worst?.more ?? 0) + 'px';
+  await frame(); await frame();
+  return { widths: [...head.querySelectorAll('[data-tab], [data-rest]')].map((b) => [b.textContent, b.getBoundingClientRect().width]), cuts: out.filter((o) => o.cut > 0.5), steps: out.filter((o, i) => i && o.hidden !== out[i - 1].hidden) };
+});
+print(JSON.stringify(seen));
+await t.snap('sweep');
