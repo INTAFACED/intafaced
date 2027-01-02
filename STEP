@@ -1,0 +1,7 @@
+print('LONG', await t.long('BTC', 9000, { stop: 58800, target: 62000 }).catch(e=>'ERR '+e.message.slice(0,300)));
+await t.snap('w1-open');
+await kit.price('BTC', 62100); await page.waitForTimeout(5000);
+print('BOOK', await t.book()); await t.snap('w2-target-hit');
+await page.goto(kit.PUBLIC + '/home'); await page.waitForTimeout(4000); await t.snap('w3-home-after-win');
+print('HOME', (await page.locator('main').last().innerText()).replace(/\s+/g,' ').slice(0,1300));
+print('ASK', (await t.ask('pay me')).slice(0,600)); await t.snap('w4-pay-me-after-win');
