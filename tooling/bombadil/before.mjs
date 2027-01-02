@@ -28,7 +28,7 @@ export async function picks(files, world = null) {
     }),
   );
   return [
-    ...(TRADES.some((one) => changed.has(one)) ? ['Two devices', 'Phone'] : robot ? ['Phone'] : []),
+    ...(TRADES.some((one) => changed.has(one)) ? ['Desk', 'Phone'] : robot ? ['Phone'] : []),
     ...(robot || DOLLARS.some((one) => changed.has(one)) ? ['Money rooms'] : []),
   ];
 }

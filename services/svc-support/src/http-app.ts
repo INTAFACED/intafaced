@@ -1,3 +1,4 @@
+import { logged } from '@intafaced/feature-kit';
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import { loggedRequest, quietFastifyLogController } from '@intafaced/telemetry';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -21,7 +22,7 @@ export type SupportHttpAppDeps = {
 
 export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: deps.logLevel ? { level: deps.logLevel, serializers: { req: loggedRequest } } : false,
+    logger: deps.logLevel ? { level: deps.logLevel, serializers: { req: loggedRequest, err: logged.err } } : false,
     logController: quietFastifyLogController(LogController),
     maxParamLength: 5_000,
   });

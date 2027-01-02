@@ -252,8 +252,7 @@ export function AddPanel({ close }: { close: () => void }) {
                   onClick={() => put(kind, i, false)}
                   ref={(el) => {
                     if (!el) return;
-                    // The one that is shown says its number in its corner.
-                    const at0 = i === at ? { x: p.rect.x + 16, y: p.rect.y + under(p.rect, 30) + 16 } : inSight(p);
+                    const at0 = numbers()[i]!;
                     el.style.left = at0.x + 'px';
                     el.style.top = at0.y + 'px';
                   }}
@@ -266,10 +265,20 @@ export function AddPanel({ close }: { close: () => void }) {
         )}
     </div>
   );
-  /** Its number, and further down where this window would cover it. */
-  function inSight({ mark, rect }: Place): { x: number; y: number } {
+  /** Where each number stands, the one that is shown in its own corner. Two that this window sends to the same seam stand under each other. */
+  function numbers(): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    for (const [i, p] of all.entries()) {
+      let { x, y } = i === at ? { x: p.rect.x + 16, y: p.rect.y + under(p.rect, 30) + 16 } : inSight(p);
+      while (out.some((o) => Math.abs(o.x - x) < 26 && Math.abs(o.y - y) < 26)) y += 28;
+      out.push({ x, y });
+    }
+    return out;
+  }
+  /** Its number. Where this window would cover it, it stands further down on the seam beside its place. */
+  function inSight({ mark, beside, rect }: Place): { x: number; y: number } {
     const down = rect.y + under(rect, 30);
-    return { x: mark.x, y: mark.y < down + 14 && down > rect.y ? (down + rect.y + rect.h) / 2 : mark.y };
+    return down > rect.y && mark.y < down + 14 ? { x: beside, y: (down + rect.y + rect.h) / 2 } : mark;
   }
   /** How much of a place lies behind this window, from its top. Nothing when less than `least` would be left of it. */
   function under(r: Rect, least: number): number {

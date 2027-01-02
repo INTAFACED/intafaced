@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import { compare, formatAmount, mul, type Amount } from '@intafaced/ledger-client/money';
 import type { EventBus } from '@intafaced/events';
 import type { UpcomingMaintenance } from '@intafaced/contracts/market-maintenance';
@@ -310,7 +311,7 @@ export const NO_VENUE_DELISTING_NOTICES: VenueDelistingNotices = {
 };
 
 type Warn = (message: string, fields: Record<string, string>) => void;
-const defaultWarn: Warn = (message, fields) => console.warn(JSON.stringify({ level: 'warn', msg: message, ...fields }));
+const defaultWarn: Warn = (message, fields) => process.stderr.write(logLine({ level: 'warn', msg: message, ...fields }));
 
 export async function publishPendingDelistingNotices(
   store: VenueListingStore,

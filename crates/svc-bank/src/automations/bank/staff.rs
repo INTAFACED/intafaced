@@ -130,6 +130,18 @@ pub(super) fn at(d: &Deps<'_>, p: &Principal, path: &str, dollars: bool) -> Resu
         },
     })
 }
+/// The shops that this person manages on this phone now, with who they are there.
+pub(super) fn manages(d: &Deps<'_>, p: &Principal) -> Result<Vec<(String, String)>, Refusal> {
+    with(d.store(), |c| {
+        c.query(
+            "SELECT s.user_id,s.id::text FROM bank.till_shifts x JOIN bank.till_staff s ON s.id=x.staff
+             WHERE x.user_id=$1 AND x.session=$2 AND x.ends_ms>$3 AND s.active AND s.role='manager'",
+            &[&p.user_id, &phone(p), &d.now().0],
+        )
+        .map(|rows| rows.iter().map(|r| (r.get(0), r.get(1))).collect())
+        .map_err(|e| pg(&e))
+    })
+}
 /// Everybody who works at this till now and whom this person can let go.
 pub(super) fn all(d: &Deps<'_>, shop: &str, role: Role) -> Result<Json, Refusal> {
     let most = may(role, "bankPay.tillFire");

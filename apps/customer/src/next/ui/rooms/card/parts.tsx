@@ -5,7 +5,7 @@ import { clockTime, dayHeading, dayIn, weekdayShort } from '../../../../shared/t
 import type { CardPart, PocketCard } from '../../../plug/rooms/card.ts';
 import { HouseIs, Sign } from '../../columns/kit.tsx';
 import { cash } from '../../columns/figure.ts';
-import { useNumber } from '../../columns/number.ts';
+import { useAmount } from '../../columns/which-number.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
 import { Collect, useCollection } from './collect.tsx';
@@ -326,7 +326,7 @@ export function NoneYet({ now, engine }: { now: CardsNow; engine: CardPart }): J
 const STEPS = ['20', '50', '100', '250', '500'] as const;
 /** The most in one purchase: a few round amounts, or their own. */
 export function Most({ value, set }: { value: string; set(next: string): void }): JSX.Element {
-  const typed = useNumber(STEPS.includes(value as never) ? '' : value, set, { group: true });
+  const typed = useAmount(STEPS.includes(value as never) ? '' : value, set, { group: true });
   return (
     <div className="cd-most">
       <Chips
@@ -337,16 +337,9 @@ export function Most({ value, set }: { value: string; set(next: string): void })
       />
       <label className="rk-field">
         <span>$</span>
-        <input
-          inputMode="decimal"
-          autoComplete="off"
-          aria-label="Custom amount"
-          placeholder="Other"
-          value={typed.value}
-          onChange={typed.onChange}
-          onBlur={typed.left}
-        />
+        <input {...typed.field} aria-label="Custom amount" placeholder="Other" />
       </label>
+      {typed.which}
     </div>
   );
 }

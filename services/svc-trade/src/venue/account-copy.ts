@@ -1,3 +1,4 @@
+import { logLine } from '@intafaced/feature-kit';
 import type { z } from 'zod';
 import type { Payload } from '@intafaced/events';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
@@ -245,7 +246,7 @@ export class CopiesSeen {
         });
       } catch (err) {
         // The account did change, so the person's press worked. The next look says it again.
-        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_copy.closed_unsent', message: String(err) })}\n`);
+        process.stderr.write(logLine({ level: 'warn', msg: 'trade.venue_copy.closed_unsent', message: String(err) }));
         return;
       }
     }

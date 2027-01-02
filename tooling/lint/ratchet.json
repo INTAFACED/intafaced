@@ -8,7 +8,8 @@
     "garden/no-own-market-read",
     "garden/no-read-only-use-owner",
     "garden/no-duplicate-wallet-bar",
-    "garden/prefer-redacted-config"
+    "garden/prefer-redacted-config",
+    "garden/log-names-hosts-only"
   ],
   "fixes": {
     "eslint/no-undef": "nothing defines this name, so the line throws when it runs: import it, or delete the code that still uses it.",

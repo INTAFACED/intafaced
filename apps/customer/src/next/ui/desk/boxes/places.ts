@@ -12,6 +12,8 @@ export interface Place {
   rects: readonly Rect[];
   /** Where its number stands: on the seam it would open, or on the edge it would take, because nothing is written there. */
   mark: { x: number; y: number };
+  /** The seam beside it, for when something covers that one. */
+  beside: number;
 }
 /** What moves on this desk when the panel takes its place, each with where it stands now. */
 export interface Room {
@@ -29,6 +31,19 @@ function edge(r: Rect, side: Side): { x: number; y: number } {
     x: row ? (side === 'left' ? r.x - GAP / 2 : r.x + r.w + GAP / 2) : r.x + r.w / 2,
     y: row ? r.y + r.h / 2 : side === 'above' ? r.y - GAP / 2 : r.y + r.h + GAP / 2,
   };
+}
+/** Along a side of the whole desk: where two panels meet there, nearest to its middle. One panel alone has only its middle. */
+function rim(r: Rect, side: Side, all: Iterable<Rect>): { x: number; y: number } {
+  const row = side === 'left' || side === 'right',
+    at = edge(r, side),
+    mid = row ? at.y : at.x;
+  const meets = [...all].flatMap((g) => {
+    const on = { left: g.x <= r.x, right: g.x + g.w >= r.x + r.w - 1, above: g.y <= r.y, below: g.y + g.h >= r.y + r.h - 1 }[side],
+      end = row ? g.y + g.h : g.x + g.w;
+    return on && end < (row ? r.h : r.w) - 1 ? [end + GAP / 2] : [];
+  });
+  const to = meets.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0] ?? mid;
+  return row ? { x: at.x, y: to } : { x: to, y: at.y };
 }
 const same = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -61,12 +76,14 @@ export function places(d: Desk, kind: string, r: Rect, kinds: Kinds, away: reado
       on = seam
         ? { x: seam.x + seam.w / 2, y: seam.y + seam.h / 2 }
         : 'desk' in spot
-          ? edge(r, spot.desk)
+          ? rim(r, spot.desk, now.groups.values())
           : 'by' in spot
             ? edge(now.groups.get(spot.by)!, spot.side)
             : { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 },
+      by = 'by' in spot ? now.groups.get(spot.by)! : null,
+      beside = by ? (by.x > r.x ? by.x - GAP / 2 : by.x + by.w + GAP / 2) : on.x,
       mark = { x: Math.max(HALF, Math.min(r.w - HALF, on.x)), y: Math.max(HALF, Math.min(r.h - HALF, on.y)) };
-    return [{ spot, tree, rect, at, mark }];
+    return [{ spot, tree, rect, at, mark, beside: Math.max(HALF, Math.min(r.w - HALF, beside)) }];
   });
   const first = all.find((p) => JSON.stringify(p.tree) === key);
   if (!first) return [];

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useBench } from '../boxes/Boxes';
 import { settingsHere } from './scan-charts';
 import { Pop } from '../boxes/Pop';
+import { plainly } from '../../../base/command/number-read.ts';
 import { Icon, usePlug, useShell } from '../core';
 import { useWatchedScans, watchOf } from './scan-watch';
 import {
@@ -80,7 +81,7 @@ export function ScanMenu(props: Props) {
 }
 
 const parse = (typed: string): number | null => {
-  const v = typed.trim().replace('−', '-').replace(',', '.');
+  const v = plainly(typed.trim().replace('−', '-'));
   if (!/^-?(\d+\.?\d*|\.\d+)$/.test(v)) return null;
   const n = Number(v);
   return Math.abs(n) <= MOST ? n : null;

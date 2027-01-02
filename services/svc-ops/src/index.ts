@@ -1,3 +1,4 @@
+import { endsPlainly, logged } from '@intafaced/feature-kit';
 import { createArchiveClient } from './outreach/archive-publication.js';
 import Fastify, { LogController } from 'fastify';
 import { createHash } from 'node:crypto';
@@ -38,6 +39,7 @@ import { JetStreamEventBus } from '@intafaced/events';
 
 if (process.env.OPS_OUTREACH_RESTORE_QUARANTINED === '1') throw new Error('ops.crm.restore_quarantined');
 
+endsPlainly();
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -162,7 +164,7 @@ const edgeContext = buildEdgeContext(env);
 assertIntakeProxyTrusted(process.env.OPS_OUTREACH_CONFIG, process.env.OPS_TRUSTED_PROXY_CIDRS);
 const resolveClientIp = createClientIpResolver(process.env.OPS_TRUSTED_PROXY_CIDRS);
 const app = Fastify({
-  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest } },
+  logger: { level: env.LOG_LEVEL, serializers: { req: loggedRequest, err: logged.err } },
   logController: quietFastifyLogController(LogController),
   maxParamLength: 5_000,
   trustProxy: false,

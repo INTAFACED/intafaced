@@ -13,6 +13,7 @@ import {
   BANK_PAY_TILL_GUESTS,
   BANK_PAY_TILL_HIRE,
   BANK_PAY_TILL_LEAVE,
+  BANK_PAY_TILL_LIMITS,
   BANK_PAY_TILL_OFFER,
   BANK_PAY_TILL_REFUND,
   BANK_PAY_TILL_ROLE,
@@ -224,6 +225,11 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       if (set.ok) return;
       throw new Error(isFrozen(set.code) ? 'Your account is frozen, so the shop stays as it is.' : 'Not saved yet. Press again.');
     },
+    async limits(most) {
+      const set = await asMe(() => api().call(BANK_PAY_TILL_LIMITS, { one: most?.one ?? '0', day: most?.day ?? '0', ...which }));
+      if (set.ok) return;
+      throw new Error(isFrozen(set.code) ? 'Your account is frozen, so the shop stays as it is.' : 'Not saved yet. Press again.');
+    },
     async dismiss(id) {
       const gone = await asMe(() => api().call(BANK_PAY_TILL_FIRE, { id, ...hand() }));
       if (!gone.ok) throw new Error(isOver(gone.code) ? SHIFT_OVER : 'Not removed yet, so they can still sell. Press again.');
@@ -244,11 +250,13 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
       void goOut().catch(() => undefined);
       const read = await asMe(() => api().call(BANK_PAY_TILL_SALES, which));
       if (read.ok) {
-        const { cash, ...day } = read.data;
+        const { cash, gives, ...day } = read.data,
+          most = new Map(gives?.map((one) => [one.sale, one.upTo])),
+          all = [...day.sales, ...(cash ?? []).map(inCash)].map((one) => ({ ...one, upTo: most.get(one.id) }));
         here = { user: userId.read(), ...(day.me && day.link ? { staff: day.link } : {}) };
         // What the shop had written down before this was asked stands in its own list from now on.
         if (now().some((one) => one.doneMs && one.doneMs < from)) kept.set(now().filter((one) => !one.doneMs || one.doneMs >= from));
-        return { ...day, sales: [...day.sales, ...(cash ?? []).map(inCash)].sort((a, b) => Number(b.madeMs) - Number(a.madeMs)) };
+        return { ...day, sales: all.sort((a, b) => Number(b.madeMs) - Number(a.madeMs)) };
       }
       if (read.code === 'NOT_IMPLEMENTED') return null;
       throw new Error('The shop can’t be read right now.');

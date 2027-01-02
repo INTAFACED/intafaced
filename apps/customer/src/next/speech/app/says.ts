@@ -12,6 +12,8 @@ const TYPED = 0xf000,
   TYPED_MANY = 0x800,
   IS_TYPED = /[\uf000-\uf7ff]/g;
 const LETTERS = /\p{L}{2}/u;
+/** A sentence that has ended, and the elements behind it. */
+const ENDED = /^([^]*[.?!])(\s*[\ue000-\uefff]+)$/;
 /** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
 const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
 /** Everything a gap for a stop or a target can hold. */
@@ -171,7 +173,9 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
                 .map((part, i) => {
                   if (i === gaps.length) return escaped(part);
                   const many = words > 1 && written[i + 1] === ' ' && i + 1 < gaps.length;
-                  return `${escaped(part)}${/\p{L}$/u.test(part) ? '(?!\\p{L})' : ''}(${many ? `\\S+(?: \\S+){${words - 1}}` : '[^]+?'})`;
+                  // Two gaps side by side never cut a word in two: "left Spending" isn't "left S" and "pending".
+                  const apart = i > 0 && part === '' ? '(?<!\\p{L}(?=\\p{L}))' : '';
+                  return `${escaped(part)}${apart}${/\p{L}$/u.test(part) ? '(?!\\p{L})' : ''}(${many ? `\\S+(?: \\S+){${words - 1}}` : '[^]+?'})`;
                 })
                 .join('')}$`,
               'u',
@@ -208,6 +212,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     if (typed.has(text)) return text;
     // A market keeps the name its own row has: "US Oil" is "Petróleo de EE. UU." in a sentence too.
     if (/^(?:name|nameOf|coin|base|baseOf|market|symbol)$/.test(name) && names.has(text)) return exact.get(text) ?? text;
+    // "…f2fa50" is the end of a receipt's number, whatever letter it begins with.
+    if (/^(?:id|receipt)$/.test(name) && IS_ID.test(text.replace(/^…/, ''))) return text;
     // An address and somebody's @name hold no word of a sentence.
     if (/^(?:@\w+|0x\w+…?\w*)$/.test(text)) return text;
     // Somebody's own name, or "the leader" where there is none.
@@ -342,6 +348,10 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const sentence = whole(text.slice(0, -1));
       if (sentence) return /[.?!]$/.test(sentence) ? sentence : `${sentence}.`;
     }
+    // "Puts your BTC long in danger. [Cut to $400]": a button behind a sentence that has ended is none of its words.
+    const [, said, behind] = ENDED.exec(text) ?? [],
+      ahead = said && whole(said);
+    if (ahead) return ahead + behind!;
     return null;
   };
   /** "Opening" is a word of ours and Late Opening is a shop: its name is taken out of the sentence first, and put back as it was typed. */

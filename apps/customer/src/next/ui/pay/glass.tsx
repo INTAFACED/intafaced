@@ -480,7 +480,7 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
   return (
     <div className="m-form review pay-mac">
       <h3>{s.title}</h3>
-      {s.no && !s.cut ? (
+      {s.no && (!s.cut || s.unsure) ? (
         <p className="m-warn">{s.no}</p>
       ) : s.before.length ? (
         <Before of={s.before} />
