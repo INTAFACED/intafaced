@@ -1,0 +1,25 @@
+globalThis.me = await kit.openTester({ size: 'phone', shotName: (x) => `me-${x}.webp` });
+me.who = kit.freshTester();
+const c = await me.ctx.newCDPSession(me.page);
+await c.send('Network.enable');
+await c.send('Network.emulateNetworkConditions', { offline: false, latency: 300, downloadThroughput: 90000, uploadThroughput: 45000 });
+const s = Date.now();
+const log = [];
+const go = me.page.goto('/', { timeout: 120000 }).then(() => log.push('load ' + (Date.now() - s))).catch((e) => log.push(String(e).slice(0, 200)));
+let last = null;
+const poll = (async () => {
+  while (Date.now() - s < 60000) {
+    const t = await me.page.evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 300)).catch(() => null);
+    if (t !== null && t !== last) { log.push((Date.now() - s) + ': ' + t); last = t; }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+})();
+await new Promise((r) => setTimeout(r, 3000));
+await me.snap('00-3s').catch((e) => log.push('snap ' + String(e).slice(0, 100)));
+log.push('snap3 done ' + (Date.now() - s));
+await new Promise((r) => setTimeout(r, 7000));
+await me.snap('00-10s').catch((e) => log.push('snap ' + String(e).slice(0, 100)));
+log.push('snap10 done ' + (Date.now() - s));
+await go; await poll;
+await me.snap('01');
+return me.who.email + ' ' + me.who.password + '\n' + log.join('\n');
