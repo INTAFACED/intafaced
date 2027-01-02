@@ -19,6 +19,8 @@ export interface Outcome {
   under: string;
   /** The whole of it in one line, for a list. */
   line: string;
+  /** What stands under that line, where one of them would be cut on a phone. */
+  from?: string;
 }
 
 export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
@@ -148,7 +150,11 @@ export function outcomeOf(m: Move): Outcome {
     paid = (m.to.where === 'somebody' || (m.to.where === 'outside' && m.to.name !== undefined)) && !link,
     /** Somebody they know by name, or a link: whom it came from says more than where it lies. */
     whose = m.kind === 'receive' && m.from.where === 'outside' && m.from.name !== undefined,
-    gone = m.kind === 'receive' ? `From ${from}` : `${paid ? `You paid ${upTo}` : `${big(upTo)} left ${from}`}${feeWords(m)}`,
+    gone = m.forFees
+      ? `For network fees, from ${from}`
+      : m.kind === 'receive'
+        ? `From ${from}`
+        : `${paid ? `You paid ${upTo}` : `${big(upTo)} left ${from}`}${feeWords(m)}`,
     should =
       got === null
         ? 'Received amount not known yet'
@@ -167,7 +173,13 @@ export function outcomeOf(m: Move): Outcome {
         return { lead: sentFrom, figure: left, under: `Arrived. Received amount unknown`, line: `${listLeft} to ${to}, arrived` };
       return paid
         ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${listGot}` }
-        : { lead: `Arrived ${there}`, figure: got, under: gone, line: whose ? `${listGot} from ${from}` : `${listGot} arrived ${there}` };
+        : {
+            lead: `Arrived ${there}`,
+            figure: got,
+            under: gone,
+            ...(m.forFees ? { from: `From ${from}` } : {}),
+            line: m.forFees ? `${listGot} for network fees` : whose ? `${listGot} from ${from}` : `${listGot} arrived ${there}`,
+          };
     case 'moving':
       if (got === null)
         return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${listLeft} to ${to}` };
