@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MONEY_LAWS } from './laws.js';
 import { MemoryMoney } from './memory.js';
-import { usedWithCards } from './rules.js';
+import { canTake, DAY_MS, usedBy, usedWithCards } from './rules.js';
 import { takeSchema } from './schemas.js';
 import { toAmount, toUnits } from './units.js';
 
@@ -63,4 +63,25 @@ it('what a shared card took counts for 24 hours to the second, also across midni
   const last = midnight - 60_000 + 86_400_000 - 1;
   expect([midnight - 1, midnight, last, last + 1].map((now) => used(now))).toEqual([60n, 60n, 60n, 0n]);
   expect(used(midnight, 15n)).toBe(75n);
+});
+
+// Catches: a card that took something today and counts for less than its limit tomorrow, when its contract gives all of it again.
+it('what a shared card took and what it can take are its whole limit together, at every moment from now on', () => {
+  const now = Date.UTC(2027, 0, 3);
+  const hour = DAY_MS / 24;
+  const took = [
+    { units: 10n, at: now - 30 * hour },
+    { units: 25n, at: now - 5 * hour },
+    { units: 30n, at: now - 60_000, sure: false },
+  ];
+  const sums = (limit: bigint): bigint[] => {
+    const card = { name: 'card', limit, took };
+    const can = canTake(card, usedWithCards([card], 0n, now).get('card') ?? 0n, now);
+    // What may still be taken back counts as if it went now.
+    const went = took.map(({ units, at, sure }) => ({ units, at: sure === false ? now : at, last: sure === false ? now : at }));
+    return [0, 1, 18, 19, 20, 23.99, 24, 48, 1_000].map((hours) => usedBy([...went, ...can], now + hours * hour));
+  };
+  expect(sums(80n)).toEqual(Array(9).fill(80n));
+  // A limit that is lower than what it took already: nothing more until enough of that is a day old.
+  expect(sums(40n)).toEqual([55n, 55n, 55n, 40n, 40n, 40n, 40n, 40n, 40n]);
 });

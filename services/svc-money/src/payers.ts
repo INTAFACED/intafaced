@@ -21,6 +21,7 @@ import {
 import {
   billsOf,
   canGo,
+  canTake,
   countedOf,
   countOf,
   DAY_MS,
@@ -210,7 +211,9 @@ async function read(
     return {
       name: cardNumber(wallet, slot),
       limit: [units ?? '0', ...signed.map((row) => row.units)].map(BigInt).reduce((a, b) => (a > b ? a : b)),
-      took: cardPaid.filter((row) => row.card === id && !row.asked).map((row) => ({ units: BigInt(row.units), at: Number(row.at) * 1000 })),
+      took: cardPaid
+        .filter((row) => row.card === id && !row.asked)
+        .map((row) => ({ units: BigInt(row.units), at: Number(row.at) * 1000, sure: row.sure })),
     };
   });
   const isPaid = (nonce: string): boolean => cardPaid.some((row) => row.nonce === nonce);
@@ -223,10 +226,10 @@ async function read(
     [...onTheWay].filter(([nonce]) => !isPaid(nonce)).reduce((all, [, units]) => all + units, 0n),
     newest,
   );
-  for (const { name, limit } of shared) {
-    const left = limit - (used.get(name) ?? 0n);
-    if (left > 0n) add(name, { ways: [{ at: now, last: now, hangs: true, to: cardsAt, units: left }] });
-  }
+  // The first one goes under the card's own name, so that a new limit for it stands in its place.
+  for (const card of shared)
+    for (const way of canTake(card, used.get(card.name) ?? 0n, now))
+      add(way.at === now ? card.name : `${card.name}:${way.at}`, { ways: [{ ...way, to: cardsAt }] });
   for (const { wallet, nonce, pay_to: to, units, at, sure } of cardPaid)
     add(
       heldNumber(wallet, nonce),
@@ -593,7 +596,7 @@ function oneMore(it: Day, name: string, way: Way, own: GoesBack | null = null) {
     // It only gives back or stays theirs, so no limit stands in its way.
     happened: count === null,
     now: it.now,
-    ...(count !== null && !count.hangs && { goes: count }),
+    ...(count !== null && (!count.hangs || count.last === Infinity) && { goes: count }),
   });
 }
 async function sendsItself(tx: Db, it: Day, one: { userId: string; wallet: string; nonce: number; to: string; amount: string }) {
@@ -641,7 +644,8 @@ async function signedFor(tx: Db, app: App, it: Day, asked: SignedPayment & { use
   const more = isCard ? units - (it.used.get(name) ?? 0n) : units;
   const own = staysTheirs ? ownOf(one.to, units, toSeconds(one.diesAt)) : null;
   const way: Way = {
-    ...(isCard ? { at: it.now, last: it.now, hangs: true } : canGo(one, it.now)),
+    // A card takes that much on any day from now on.
+    ...(isCard ? { at: it.now, last: Infinity, hangs: true } : canGo(one, it.now)),
     to: one.to,
     units: more > 0n ? more : 0n,
   };

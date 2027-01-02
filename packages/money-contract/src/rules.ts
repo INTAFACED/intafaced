@@ -200,7 +200,11 @@ export interface SharedCard {
   readonly name: string;
   readonly limit: bigint;
   /** What it took by itself. What its owner said yes to isn't in here: the contract counts that for no limit. In milliseconds. */
-  readonly took: readonly { readonly units: bigint; readonly at: number }[];
+  readonly took: readonly {
+    readonly units: bigint;
+    readonly at: number;
+    /** Left out: nothing can take it back. */ readonly sure?: boolean;
+  }[];
 }
 /**
  * How much of each card's limit counts by itself already: what it took, and what is promised and on its way. `going`: all of that from all their cards
@@ -217,6 +221,25 @@ export function usedWithCards(cards: readonly SharedCard[], going: bigint, now: 
       return [name, used + cut] as const;
     }),
   );
+}
+
+/**
+ * What it can take in the 24 hours from `now` on and on every day after that, for as long as it lives: what is left of its limit now, and what it took again as
+ * soon as that is a day old. What is on its way comes back into it only once it has gone. `used`: from `usedWithCards`.
+ */
+export function canTake({ limit, took }: SharedCard, used: bigint, now: number): Omit<Way, 'to'>[] {
+  const from = (at: number, units: bigint) => ({ at, last: Infinity, hangs: true, units });
+  const inDay = took.filter(({ at }) => at + DAY_MS > now).sort((a, b) => a.at - b.at);
+  let [rest, had] = [used, limit > used ? limit - used : 0n];
+  const all = [from(now, had)];
+  for (const { units, at, sure = true } of inDay) {
+    rest -= units;
+    const then = limit > rest ? limit - rest : 0n;
+    // Until it is there for good it counts as if it went now.
+    all.push(from((sure ? at : now) + DAY_MS, then - had));
+    had = then;
+  }
+  return all.filter(({ units }) => units > 0n);
 }
 
 /** Something that was signed under a number of a wallet, and that whoever has it can still hand in. */
@@ -317,9 +340,9 @@ const oversOf = (counted: readonly Counted[]): number[] =>
     .sort((a, b) => a - b);
 /** From when on so much more fits, if nothing else leaves until then. Null: nobody can say, or never, because it is more than a whole day. */
 function fitsFrom(limit: bigint, asking: Asking): string | null {
-  const { counted, units, now } = asking;
+  const { counted, units, now, goes } = asking;
   if (units > limit) return null;
-  const from = [now, ...oversOf(counted)].find((at) => usedAround(counted, at) + units <= limit);
+  const from = [now, ...oversOf(counted)].find((at) => usedAround(counted, at, goes?.last === Infinity ? Infinity : at) + units <= limit);
   return from === undefined ? null : new Date(from).toISOString();
 }
 

@@ -505,6 +505,24 @@ it('a shared card and a payment with it count beside a number of the wallet that
   expect(await held.used()).toBe('1000');
 });
 
+// Catches: a card shared after the rent was agreed to, that can take its limit on the very day the rent goes.
+it('a shared card counts on every later day too, whichever of the two was agreed to first', async () => {
+  const CARDS = moreCardsAddress(payOnceAddress(USD)).toLowerCase();
+  const rent = (amount: string) => payment(amount, { validFrom: later(30 * 86_400), diesAt: later(31 * 86_400) });
+  const [first, second] = [rich(), rich()];
+  expect((await first.signs(payment('600', { to: CARDS }))).no).toBeNull();
+  expect(await first.pay(rent('400.01'))).toEqual({ ok: false, code: 'money.over_day' });
+  expect(await first.pay(rent('400'))).toMatchObject({ ok: true });
+  // Today has as much room as before.
+  expect(await first.pay(payment('400'))).toMatchObject({ ok: true });
+  expect(await second.pay(rent('400'))).toMatchObject({ ok: true });
+  const no = await second.signs(payment('600.01', { to: CARDS }));
+  expect(no).toMatchObject({ no: 'over_day', left: '600' });
+  // It fits once the rent is a day old.
+  expect(Date.parse(no.again ?? '')).toBeGreaterThan(Date.parse(later(31 * 86_400)));
+  expect((await second.signs(payment('600', { to: CARDS }))).no).toBeNull();
+});
+
 // Catches: an ordinary payment that takes a card, or a yes to a payment with one, out of the count when it goes, because its number has the same 32 bytes.
 it('what goes under a number of the wallet says nothing about a card or a yes that was signed under the same one', async () => {
   const [pay, CARDS] = [payOnceAddress(USD).toLowerCase(), moreCardsAddress(payOnceAddress(USD)).toLowerCase()];
