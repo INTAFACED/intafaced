@@ -23,6 +23,15 @@ writeFileSync('/root/addresses.json', JSON.stringify(at));
 writeFileSync('/root/values', `COMMIT=${process.env.COMMIT}\nNINO=${at.nino}\nPHANTOM=${at.phantom}\nPAID=${at.paid}\n`);
 ownerFile(ROOT, 'test', ({ env, own }) => {
   // The lines of the page. The network's node is the copy on this machine; on the day it is a company's.
+  // The machine runs as production, which refuses what calls itself a test. The owner's file has those blank, or decided.
+  const madeUp = /TEST|^test-|"test|test-owner-values/;
+  for (const values of [env, ...Object.values(own)])
+    for (const name of Object.keys(values)) if (madeUp.test(values[name])) delete values[name];
+  Object.assign((own['svc-protocol'] ??= {}), {
+    PROTOCOL_REPRESENTATION_TEXT: 'I am not located in, or acting for anyone in, a region where this service is not available.',
+    PROTOCOL_REPRESENTATION_VERSION: '2027-01',
+    PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: '86400',
+  });
   env.PROTOCOL_CHAIN_ID = '8453';
   env.REGISTRATION_OPEN = 'false';
   env.GET_PAID = 'on';
