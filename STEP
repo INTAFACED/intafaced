@@ -1,4 +1,4 @@
 const l = await open('laptop');
-await kit.signIn(l, l.who).catch(e=>print('signin: '+e.message.slice(0,200))); await l.page.waitForTimeout(8000);
-await l.snap('frozen-in');
-print(l.page.url()); print((await l.page.locator('body').innerText()).replace(/[^\s@]+@local-test\.invalid/g,'tester').replace(/\n+/g,' · ').slice(0,900));
+await l.page.goto(new URL('/home', l.page.url()).href); await l.page.waitForTimeout(8000);
+print(await l.close('BTC', {send:false}).catch(e=>'close failed: '+e.message.slice(0,400)));
+await l.snap('frozen-close');
