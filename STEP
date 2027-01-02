@@ -1,10 +1,8 @@
 const ph = await home('phone'); const q = ph.page;
 const needs = async () => { const s = await q.locator('body').innerText(); const m = s.match(/Needs you\s*\n([\s\S]{0,260}?)\n(?:Open positions|In the last|Where to begin|Upcoming)/); return m ? m[1].replace(/\n/g,' | ') : '(no "Needs you" card)'; };
-await kit.price('CRV', 0.9); await q.waitForTimeout(8000);
-print(await ph.close('CRV', { hold: true }));
-print(await ph.long('CRV', 55000, { leverage: 10, stop: 0.80 }));
-print(await ph.out(1500));
-await ph.go('/'); await q.waitForTimeout(9000);
+const x = q.getByRole('button', { name: 'Close this page' }); if (await x.count()) await x.first().click();
+print(await ph.long('SOL', 35000, { leverage: 10, stop: false }));
+await ph.go('/'); await q.waitForTimeout(12000);
 print('late, above 10%:', await needs());
 await ph.snap('20-late-first');
-print((await q.locator('body').innerText()).match(/Open positions[\s\S]{0,200}/)[0].replace(/\n/g,' | '));
+print((await q.locator('body').innerText()).match(/Open positions[\s\S]{0,300}/)[0].replace(/\n/g,' | '));
