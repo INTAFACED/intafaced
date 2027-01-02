@@ -1,8 +1,8 @@
-const { g } = globalThis; const p = g.page; const u = g.madeWallet().address.toLowerCase(); g.user = u; const T = Date.now();
-await p.getByRole('button', { name: 'Close this page', exact: true }).last().tap().catch(() => {});
-print('long:', await g.long('SOL', 2000, { stop: 56 })); await g.snap('06-filled');
-print('exchange', JSON.stringify(await kit.venueBook(u)).slice(0, 1500), Date.now() - T);
-print('half:', await g.close('SOL', { half: true })); await g.snap('07-half');
-print('rest:', await g.close('SOL')); await g.snap('08-closed');
-print('exchange', JSON.stringify(await kit.venueBook(u)).slice(0, 600), 'money', String(await kit.venueMoney(u)), Date.now() - T);
-print('says', (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-900));
+const { g } = globalThis; const p = g.page; const u = g.madeWallet().address.toLowerCase(); g.user = u;
+const sheet = () => p.getByRole('dialog').last();
+const say = async (n) => print(n, (await kit.squash(sheet())).slice(0, 1500));
+await p.getByRole('button', { name: /^\$1,000, worth/ }).tap(); await kit.wait(800); await say('1000'); await g.snap('06-thousand');
+await p.getByRole('button', { name: /Details$/ }).last().tap(); await kit.wait(800); await say('details'); await g.snap('07-details');
+print(JSON.stringify(await kit.pressable(p)).slice(0, 1800));
+await p.getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2500); await say('review'); await g.snap('08-review');
+print(JSON.stringify(await kit.pressable(p)).slice(0, 900));
