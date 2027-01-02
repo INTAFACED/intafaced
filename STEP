@@ -1,5 +1,5 @@
-await page.getByRole('option',{name:/^Pay a shop, an invoice or a link/}).click(); await kit.wait(3500);
+await page.getByRole('button',{name:'Open Pay'}).click(); await kit.wait(3500);
 print(page.url());
-await t.snap('s53-pay-shop');
-print((await page.locator('body').innerText()).slice(100,900));
-print(JSON.stringify(await kit.pressable(page)).slice(150,900));
+await t.snap('s54-pay-room');
+print((await page.locator('body').innerText()).slice(100,700));
+print(JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('input,textarea')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.placeholder))));
