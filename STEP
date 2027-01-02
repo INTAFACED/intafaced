@@ -1,5 +1,4 @@
 const g=globalThis.g, p=g.page;
-await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:'Pay',exact:true}).click(); await p.waitForTimeout(4000);
-await g.snap('guest-pay2');
+await p.getByRole('button',{name:/Scan a shop/}).click(); await p.waitForTimeout(3000);
+await g.snap('guest-scan');
 return [p.url().replace(/^https?:\/\/[^/]+/,''), (await p.locator('main:visible').last().innerText()).slice(0,900), await p.locator('button:visible, input:visible, textarea:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText||e.placeholder||e.type).slice(0,50)))];
