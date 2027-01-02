@@ -1,0 +1,6 @@
+globalThis.S = {};
+await t.go('/my/get-paid');
+await t.snap('01-get-paid');
+print((await kit.squash(page.locator('main, body').first())).slice(0, 1500));
+const box = page.getByRole('textbox').first();
+print(await box.getAttribute('aria-label'), await box.getAttribute('placeholder'));
