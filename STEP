@@ -1,4 +1,15 @@
 t = await open('phone'); const ph = t.page || page;
-await ph.getByRole('button', { name: 'Margin', exact: true }).click(); await t.draws(30); await t.snap('p-margin');
-const btns = () => ph.$$eval('button, input, [role=tab]', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||e.placeholder||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-16));
-return JSON.stringify(await btns());
+await ph.getByRole('button', { name: 'Take out', exact: true }).click().catch(async()=>{ await ph.getByRole('tab', { name: 'Take out' }).click(); });
+await t.draws(30); await t.snap('p-takeout');
+const out = [];
+out.push(await ph.$$eval('button, input', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||e.placeholder||'').trim().replace(/\s+/g,' ').slice(0,40)).slice(-10)));
+await ph.getByRole('button', { name: /most|max|100%|^all/i }).last().click(); await t.draws(20);
+await ph.getByRole('button', { name: 'Review', exact: true }).click(); await new Promise(r=>setTimeout(r,10000)); await t.draws(30);
+await t.snap('p-takeout-review');
+const read = async () => (await ph.locator('body').innerText()).replace(/\s+/g,' ');
+out.push((await read()).match(/Take the most margin out.{0,250}/)?.[0] || (await read()).slice(-500));
+const hold = ph.getByRole('button', { name: /^Hold to|Confirm change margin/ }).last();
+const box = await hold.boundingBox(); await ph.mouse.move(box.x+box.width/2, box.y+box.height/2); await ph.mouse.down(); await new Promise(r=>setTimeout(r,2500)); await ph.mouse.up();
+await new Promise(r=>setTimeout(r,5000)); await t.draws(40); await t.snap('p-takeout-done');
+out.push((await read()).match(/.{0,120}(taken out|Margin (was|not)|didn’t|couldn’t).{0,160}/g)?.slice(0,4));
+return JSON.stringify(out);
