@@ -56,6 +56,14 @@ export const isBefore = (change: Known<Change> | undefined, total: Dec | null | 
   (change?.is === 'old' || change?.is === 'known') && madeSince(change, total) === null && !isBlank(change);
 /** Nobody will know what they made in that time, because a trade came before anything that is known. Its figures may not be shown. */
 const isBlank = (change: Known<Change>): boolean => 'value' in change && missedIn(change.value)?.from === null;
+/**
+ * The open wallet was never connected for trading: what its trading account made is in no sum, in one sentence. Null: it is connected. Finding nothing in
+ * the rest is no zero then (`unreadOf`), so a sum of nothing isn't known. What the rest did make stays, and this sentence stands with it.
+ */
+const unconnectedIn = (plug: Plug): string | null => {
+  const gap = someRead(plug.money?.gaps.read()).find((one) => one.unconnected);
+  return gap ? `${gap.words}.` : null;
+};
 const LIES: Partial<Record<Holding['where'], string>> = {
   wallet: 'your wallet',
   orders: 'your wallet for orders',
@@ -79,7 +87,7 @@ export function sinceUnknown(all: Change | null | undefined, holdings: Plug['hol
 export function countedSince(plug: Plug, span: Range, from: number | null): { since: string | null; without: string | null } {
   const all = isChecked(plug, span, from) ? null : known(changeOver(plug, span, from)?.read()),
     missed = missedIn(all);
-  return { since: sinceWords(all), without: missed ? missedWords(missed) : sinceUnknown(all, plug.holdings) };
+  return { since: sinceWords(all), without: missed ? missedWords(missed) : (unconnectedIn(plug) ?? sinceUnknown(all, plug.holdings)) };
 }
 /** `from`: since that moment, or null for the whole span. */
 export const changeOver = (plug: Plug, span: Range, from: number | null): Live<Change> | undefined =>
@@ -93,9 +101,9 @@ export function isChecked(plug: Plug, span: Range, from: number | null): boolean
 /** Null: not known, or of another moment than the sum of now. */
 export function became(plug: Plug, span: Range, from: number | null): Became | null {
   const now = changeOver(plug, span, from)?.read();
-  return !now || isBlank(now) || isChecked(plug, span, from)
-    ? null
-    : becameOf(plug, known(now), plug.holdings, span === '1D' && from === null);
+  if (!now || isBlank(now) || isChecked(plug, span, from)) return null;
+  const is = becameOf(plug, known(now), plug.holdings, span === '1D' && from === null);
+  return is && zero(is.made) && unconnectedIn(plug) ? null : is;
 }
 /** `day`: it is of the last 24 hours. */
 function becameOf(plug: Plug, all: Change | null | undefined, holdings: Plug['holdings'], day: boolean): Became | null {
@@ -201,6 +209,7 @@ export function useSince(): {
     of = (away ? plug.changeSince?.(from) : null) ?? plug.change(span, 'everything'),
     change = useLive(of);
   useKnown(plug.holdings);
+  useLive(plug.money?.gaps ?? NOT_YET);
   const checking = isBefore(change, useKnown(seenOf(plug).account)?.everything),
     missed = checking ? null : missedIn(known(change)),
     since = checking ? null : sinceWords(known(change));
@@ -209,6 +218,8 @@ export function useSince(): {
     // a day that was known a moment ago doesn't go while the newest is read. What happened since they left was never seen
     kept = !away && !now && change.is !== 'known' && 'value' in seen ? seen : null,
     is = now ?? becameOf(plug, kept?.value, plug.seen?.holdings ?? plug.holdings, true),
+    unconnected = checking ? null : unconnectedIn(plug),
+    /** Nothing was found, and not everything could be read. */ unsure = !!is && zero(is.made) && unconnected !== null,
     at = kept && (sinceWhen(kept) ?? (change.is === 'unknown' ? hour(kept.at) : null));
   return {
     from,
@@ -216,9 +227,9 @@ export function useSince(): {
     came: away ? came : Infinity,
     is,
     checking,
-    blank: checking || isBlank(change),
-    without: missed ? missedWords(missed) : checking ? null : sinceUnknown(known(change), plug.holdings),
-    last: checking ? 'Checking…' : since ? `S${since.slice(1)}` : kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
+    blank: checking || isBlank(change) || unsure,
+    without: missed ? missedWords(missed) : checking ? null : (unconnected ?? sinceUnknown(known(change), plug.holdings)),
+    last: checking ? 'Checking…' : unsure ? null : since ? `S${since.slice(1)}` : kept && is ? (at ? `As of ${at}` : 'Reading the newest…') : null,
     still:
       checking || (events.is !== 'known' && events.is !== 'unknown')
         ? 'Checking what changed…'
