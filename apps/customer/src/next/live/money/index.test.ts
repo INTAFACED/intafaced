@@ -3770,6 +3770,28 @@ describe('whose money it is', () => {
     reading('next-passage:')[1].set(ok({ ...passage, rows: [{ ...row, failed: false, link: null }] }));
     expect(all.read()).toMatchObject({ value: { sums: { in: '1249', out: '0' } } });
   });
+  // Catches: "No transfers yet" for somebody who just paid five people, while the service behind the wallet's list still reads the network.
+  it('says that newer transfers are missing until the wallet’s list has caught up', async () => {
+    account('0xann', 'ann', '1020.5');
+    traded();
+    w.answers.set('wallet', ok({ rows: [], unread: [] }));
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null }, at: 2 });
+    const passage = { network: 'Base Sepolia', chainId: 84532, from: 1, coins: null, costs: [], rows: [] };
+    w.answers.set('passage', ok({ ...passage, from: null, behindSince: null }));
+    const money = (await load('./rooms')).moneyWith();
+    const all = money.activity({ what: 'money' });
+    const coming = ['Your wallet transfers on Base Sepolia are still loading'];
+    expect(all.read()).toMatchObject({ value: { lines: [{ amount: '1000' }], sums: null, coming, gaps: [] } });
+    // funding is on the exchange's list, and that one is whole
+    expect(money.activity({ what: 'funding' }).read()).not.toHaveProperty('value.coming');
+    expect(money.activity({ what: 'funding' }).read()).toMatchObject({ value: { sums: { funding: expect.any(String) } } });
+    const reading = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+    reading.set({ data: null, failure: { message: 'Closed.' }, at: 3 });
+    expect(all.read()).toMatchObject({ value: { coming: ['Your wallet transfers on Base Sepolia couldn’t be read'] } });
+    reading.set(ok(passage));
+    expect(all.read()).toMatchObject({ value: { sums: { in: '1000' } } });
+    expect(all.read()).not.toHaveProperty('value.coming');
+  });
   // Catches: half a minute of "still being read" for everybody who just got their play money: it is there from the start, and no list ever tells of it.
   it('doesn’t wait for a list of the play money that an account begins with, and does for what came after it', async () => {
     account('0xann', 'ann', '10000');

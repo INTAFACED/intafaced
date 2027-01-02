@@ -16522,7 +16522,7 @@ live/money/have.ts → 32 | 40
 live/money/ideas-moves.ts → 1 | 0
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 90 | 16
-live/money/lists.ts → 49 | 15
+live/money/lists.ts → 50 | 15
 live/money/loan-sold.ts → 1 | 0
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2

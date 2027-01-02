@@ -6,12 +6,13 @@ import type { ServiceBodyBindMode } from '@intafaced/contracts';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
 const UserRow = z.object({ id: z.string() });
+const TakenBackRow = z.object({ at: z.date().nullable() });
 const SignInRow = z.object({ family_id: z.string(), used_at: z.date() });
 
 async function readLiveSignIns(
   sql: Sql,
   userId: string,
-): Promise<{ userId: string; signIns: string[]; usedAt: Record<string, string> } | null> {
+): Promise<{ userId: string; signIns: string[]; usedAt: Record<string, string>; takenBackAt: string | null } | null> {
   const asked = IDENTITY_LIVE_SIGN_INS.params.safeParse({ userId });
   if (!asked.success) return null;
   const [user] = UserRow.array().parse(await sql`SELECT id FROM users WHERE id = ${asked.data.userId}`);
@@ -24,10 +25,20 @@ async function readLiveSignIns(
       ORDER BY family_id
     `,
   );
+  const [taken] = TakenBackRow.array().parse(
+    await sql`
+      SELECT greatest(
+        (SELECT now() FROM users WHERE id = ${user.id} AND status <> 'active'),
+        (SELECT max(changed_at) FROM security_factor_events WHERE user_id = ${user.id} AND change = 'password_changed'),
+        (SELECT max(since) FROM account_self_freezes WHERE user_id = ${user.id} AND reason = 'compromise'),
+        (SELECT max(used_at) FROM support_recovery_cases WHERE user_id = ${user.id})
+      ) AS at`,
+  );
   return {
     userId: user.id,
     signIns: rows.map((row) => row.family_id),
     usedAt: Object.fromEntries(rows.map((row) => [row.family_id, row.used_at.toISOString()])),
+    takenBackAt: taken?.at?.toISOString() ?? null,
   };
 }
 
