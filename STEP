@@ -1,4 +1,5 @@
 const p = mm.t.page;
-await p.goto('/home'); 
-for (const s of [3,8,15]) { await kit.wait(s*1000-0); print(s, (await p.locator('section,div').filter({hasText:/^Everything you have/}).first().innerText().catch(()=>'?')).replace(/\n+/g,' ').slice(0,160), '||', (await p.locator('.while').first().innerText().catch(()=>'no card')).replace(/\n+/g,' ')); }
-print(await mm.t.snap('home1'));
+print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
+print((await p.locator('body').innerText()).replace(/\n+/g,' | ').match(/What you own.{0,500}/)?.[0]);
+await p.getByRole('button',{name:/^In the last 24 hours/}).first().click().catch(e=>print(String(e).slice(0,200))); await kit.wait(2500);
+print(p.url(), (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900)); print(await mm.t.snap('act'));
