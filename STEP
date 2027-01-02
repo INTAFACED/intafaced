@@ -1,1 +1,0 @@
-globalThis.silent = true; await q.goto(kit.PUBLIC + '/money'); await q.waitForTimeout(14000); const b = await txt(q); print((await sum()).slice(0, 50)); for (const w of ['Recent transfers', 'Month by month']) { const i = b.indexOf(w); print(b.slice(i, i + 420)); } await mm.t.snap('month-silent-2');
