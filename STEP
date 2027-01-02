@@ -1,5 +1,6 @@
 const P = page;
-await t.snap('over2');
-print((await P.locator('.po-main').innerText()).slice(0,60), (await P.locator('.po-main .rk-warn').allInnerTexts()));
-await P.waitForTimeout(20000);
-print((await P.locator('.po-main').innerText()).slice(0,60), (await P.locator('.po-main .rk-warn').allInnerTexts()));
+const got = [];
+P.on('response', async (r) => { const u = r.url(); if (/firm-payouts|ward|limit|open|purse|pay/.test(u) && !/\.js/.test(u)) { let b=''; try { b = (await r.text()).slice(0, 500) } catch {} got.push(r.status() + ' ' + u.replace(/^https:\/\/[^/]+/, '').slice(0,110) + ' ' + (/firm-payouts.*payouts\//.test(u) ? (b.match(/"overDay":\w+/)||[''])[0] : b.slice(0,300))); } });
+await P.waitForTimeout(25000);
+print([...new Set(got)].join('\n'));
+print((await P.locator('.po-main').innerText()).slice(0,60));
