@@ -188,3 +188,35 @@ fn a_bill_stopped_on_its_second_day_stays_stopped_and_its_money_is_back() {
     assert_eq!(stage_at(&b, "2026-11-22T12:00:00Z"), "cancelled");
     assert_eq!(partner_usdc(&b, ADA), Some(amt("5000")));
 }
+
+// Catches: a rent that runs out unpaid because svc-notify was away when its day ended, although its owner had heard of it at once.
+#[test]
+fn a_bill_its_owner_heard_of_at_once_is_paid_when_the_answer_comes_late() {
+    let Some(db) = db() else { return };
+    let (b, notify) = larger(&db);
+    notify.says(Err("svc-notify did not answer"));
+    for iso in ["2026-11-20T12:00:00Z", "2026-11-21T09:00:00Z"] {
+        set_now(iso);
+        let _ = b.door.automations_deps(clock(), pay_yourself::bills::run);
+        assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"), "{iso}");
+    }
+    notify.says(Ok(Some("2026-11-19T12:00:02Z")));
+    assert_eq!(stage_at(&b, "2026-11-21T09:01:00Z"), "paid");
+    assert_eq!(partner_usdc(&b, ADA), Some(amt("3800")));
+}
+
+// Catches: a bill told of while two versions ran side by side, which nobody would ever ask about.
+#[test]
+fn a_bill_told_of_by_the_version_before_goes_as_it_was_told() {
+    let Some(db) = db() else { return };
+    let (b, notify) = larger(&db);
+    db.client()
+        .execute(
+            "UPDATE bank.dated_bills SET notice=NULL,wait_from=NULL,heard_at=NULL,second=false,sure=false",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(stage_at(&b, "2026-11-20T11:59:59Z"), "reserved");
+    assert_eq!(stage_at(&b, "2026-11-20T12:00:00Z"), "paid");
+    assert!(notify.asked().is_empty());
+}
