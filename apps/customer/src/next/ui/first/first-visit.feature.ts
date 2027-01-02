@@ -13,12 +13,14 @@ export default {
   changes: ['ticket', 'setup'],
   on: { desktop: 'apps/customer/src/next/ui/first/welcome.tsx', phone: 'apps/customer/src/next/ui/first/welcome.tsx' },
   code: [
-    'apps/customer/src/next/ui/first/doors.tsx',
+    'apps/customer/src/next/ui/first/doors.tsx#useDoorsOn',
+    'apps/customer/src/next/ui/first/with-stop.tsx',
     'apps/customer/src/next/ui/first/welcome.tsx',
     'apps/customer/src/next/ui/first/risk.tsx',
     'apps/customer/src/next/ui/first/own.ts',
     'apps/customer/src/next/ui/you/begin.tsx',
   ],
+  decides: ['useDoorsOn'],
   proof: [
     'apps/customer/src/next/ui/first/stays.test.tsx',
     'apps/customer/src/next/ui/first/risk.test.tsx',

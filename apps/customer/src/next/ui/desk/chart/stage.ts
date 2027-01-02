@@ -192,6 +192,18 @@ const JUST = 15_000;
 /** What draws a shape, kept for every chart once one of them has it. */
 let pens: typeof import('./shapes.ts').drawShape | undefined;
 const PENS_AGAIN_MS = 5000;
+/** What of a chart somebody looked at, so that the page that comes next can show it again. */
+export interface Look {
+  readonly iv: Interval;
+  /** How wide a candle is. */
+  readonly bar: number;
+  /** The moment at the right edge. Null: it follows the newest candle. */
+  readonly until: Time | null;
+  /** The prices from top to bottom, where a hand chose them. */
+  readonly prices: Range | null;
+}
+/** A chart that is loaded anew has at least so many candles. */
+const LOADED = 200;
 export class Stage implements Drawn {
   readonly reading = new Slot<Reading>({ place: 0, candle: null, chosen: false });
   readonly card = new Slot<Card | null>(null);
@@ -870,6 +882,33 @@ export class Stage implements Drawn {
     this.bounds();
     this.redraw();
   }
+  /** Undefined: it stands as it always opens. Null: it can't be shown again. */
+  looks(): Look | null | undefined {
+    const n = this.feed.list.length,
+      { iv } = this.setup;
+    if (this.drag || this.making || this.pencil || this.tool) return null;
+    if (this.follow && !this.manual && this.barTo === this.firstBar) return undefined;
+    if (!n || (!this.follow && this.right < n - LOADED)) return null;
+    return { iv, bar: this.barTo, until: this.follow ? null : timeAt(this.feed.list, this.right, iv), prices: this.manual };
+  }
+  private lookedAt: Look | null = null;
+  /** Shows that again as soon as its candles are here, unless a hand was on it first. */
+  looksAgain(at: Look): void {
+    if (at.iv === this.setup.iv) this.lookedAt = at;
+    this.redraw();
+  }
+  private takeLook(): void {
+    const at = this.lookedAt;
+    if (!at || !this.feed.list.length || this.X <= PAD) return;
+    this.lookedAt = null;
+    if (at.iv !== this.setup.iv || !this.follow || this.manual) return;
+    this.bar = this.barTo = Math.max(THIN, Math.min(WIDE, at.bar));
+    this.follow = at.until === null;
+    this.right = at.until === null ? this.homeRight(this.bar) : placeOf(this.feed.list, at.until, at.iv);
+    this.manual = at.prices;
+    this.bounds();
+    this.back = this.live = this.over = true;
+  }
   protected bounds(): void {
     const n = this.feed.list.length,
       most = n - 1 + ((this.X - PAD) * 0.75) / this.bar;
@@ -901,6 +940,7 @@ export class Stage implements Drawn {
     let more = this.needMeasure;
     if (!this.w || !this.h) return more;
     this.fill();
+    if (this.lookedAt) this.takeLook();
     if (this.throwing) {
       this.right -= (this.throwing * passed) / this.bar;
       this.throwing *= Math.exp(-passed / 260);

@@ -10,6 +10,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useInsertionEffect,
   useMemo,
   useRef,
@@ -25,6 +26,7 @@ import { changedHands, pageSession, signOut } from '../features/session/page-ses
 import { layDesk } from './base/around-desk';
 import { tellAtTheDoor } from './base/ended-by-freeze';
 import { around } from './base/around';
+import { begunOrder } from './base/begun-order';
 import { phoneAround } from './base/phone-around';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
@@ -47,7 +49,8 @@ import { outcomeWaits } from './base/handed';
 import { FIRST, openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { drawUnseen, useLive, usePart } from './base/use-live';
-import { onceSeen } from './base/windows';
+import { beside, onceSeen } from './base/windows';
+import { renewsItself } from './base/renews';
 import { layOutHidden, leaving, seen } from './base/rest';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
@@ -65,7 +68,7 @@ import { opensAhead } from '../data/page-away.ts';
 import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
-import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, joinIn, otherDoor, signInAt, visitAt, whereIs } from './places';
+import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, joinIn, opensHome, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
 import type { PayCame } from './plug/pay';
 import type { AtDoor, DoorPart, In } from './ui/door';
@@ -614,8 +617,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     }, [go, room]);
   /** Signed in: to the room they pressed, or back to where they were. `new` in what they come with says that the account was just made: whatever stands between that and a first room, stands here. */
   const goOn = useCallback(
-    ({ back }: In) => {
-      const to = back ?? hrefOf({ room: 'home' }),
+    ({ back, new: isNew }: In) => {
+      const asked = back ?? hrefOf({ room: 'home' }),
+        to = isNew && opensHome(visitAt(new URL(asked, location.origin)), begunOrder.any()) ? hrefOf({ room: 'home' }) : asked,
         at = visitAt(new URL(to, location.origin));
       // Somebody else was in here before: nothing of theirs may stand on a page that is this person's.
       if (changedHands()) return location.replace(to);
@@ -655,6 +659,22 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       window.removeEventListener('resize', resized);
     };
   }, [go]);
+  // Nothing that only this page holds: the door, a way around, an account they look at, a window of a chart, an order or a payment without its answer.
+  const quiet = useEffectEvent((): boolean => {
+    if (atDoor || shown || guided || borrowed || beside.size || manual.read() || plug.mode === 'watching') return false;
+    const who = plug.who.read();
+    if (!('value' in who)) return false;
+    if (who.value.as === 'visitor') return true;
+    const holds = plug.holds.read(),
+      moves = plug.money?.moves.read();
+    return (
+      holds.is === 'known' &&
+      !holds.value.length &&
+      // Where no page has asked for them, none was sent from here.
+      !(moves && 'value' in moves && moves.value.some((move) => move.state === 'asking'))
+    );
+  });
+  useEffect(() => renewsItself(() => quiet()), []);
   const out = useCallback(() => leaveAccount(plug), [plug]);
   // A freeze signed this device out. An open sheet would still name whom they were paying, so the page starts again at the door, which says why. Of where
   // they were only the room goes along.

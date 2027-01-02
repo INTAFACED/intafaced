@@ -1,10 +1,23 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { Activity, memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import {
+  Activity,
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type JSX,
+} from 'react';
 import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { AGAIN, useWentOn } from '../../base/go-on.ts';
+import { staysFor } from '../../base/renews.ts';
 import { bringWayOut } from '../../base/way-out.ts';
 import { onceItRests } from '../../base/press.ts';
 import { followLook } from '../../base/follow-of.ts';
@@ -16,6 +29,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { EndedIdeas } from '../columns/ended-way.ts';
+import { ToEntry } from '../columns/to-entry-way.ts';
 import { Mark } from '../columns/mark.tsx';
 import { askChart } from '../columns/ask-chart.ts';
 import { What } from '../first/what.tsx';
@@ -27,7 +41,7 @@ import { useOn } from '../columns/kept.ts';
 import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { Times } from '../columns/times.tsx';
-import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { known, houseRoom, opensAgain, pageAt, type Page } from '../columns/trail.ts';
 import '../columns/columns.css';
 import { EndsReplay } from '../replay/ends.ts';
 import { GlassHome } from './home.tsx';
@@ -92,7 +106,7 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 /** The sheet holds every form, review and receipt of a trade here (`base/way-out.ts`). */
-const WAY_OUT = [Stage.prefetch, EndedIdeas.prefetch];
+const WAY_OUT = [Stage.prefetch, EndedIdeas.prefetch, ToEntry.prefetch];
 const LATER = {
   markets: MarketsRoom,
   money: MoneyRoom,
@@ -350,6 +364,8 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   useIntent(Stage, OPENS);
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
+  const holdsOn = useEffectEvent(() => tuner || asks || ALONE.has(room) || !trail.every(opensAgain));
+  useEffect(() => staysFor(() => holdsOn()), []);
   const [replayDeskOpen, setReplayDeskOpen] = useState(false);
   const covered = !!under || (room === 'replay' && replayDeskOpen);
   useStageKeys(!covered && (tuner || trail.length > 0), () => (tuner ? tune(false) : back(trail.length - 1)));

@@ -7,6 +7,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -20,6 +21,7 @@ import { askMoney } from '../../base/ask-ahead.ts';
 import { phoneAround } from '../../base/phone-around.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { AGAIN, useWentOn } from '../../base/go-on.ts';
+import { staysFor } from '../../base/renews.ts';
 import { bringWayOut } from '../../base/way-out.ts';
 import { timedHere } from '../columns/spread.tsx';
 import { ProForm } from './pro-way.ts';
@@ -31,9 +33,10 @@ import { askChart } from '../columns/ask-chart.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { EndedIdeas } from '../columns/ended-way.ts';
+import { ToEntry } from '../columns/to-entry-way.ts';
 import { later, useIntent, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
-import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { idOf, known, houseRoom, opensAgain, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { useOnLayout } from '../columns/kept.ts';
@@ -85,7 +88,7 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 /** The sheet holds every form, review and receipt of a trade here. Two more lead to one: the denser form and the large chart (`base/way-out.ts`). */
-const WAY_OUT = [Sheets.prefetch, ProForm.prefetch, Study.prefetch, timedHere, EndedIdeas.prefetch];
+const WAY_OUT = [Sheets.prefetch, ProForm.prefetch, Study.prefetch, timedHere, EndedIdeas.prefetch, ToEntry.prefetch];
 /** `ten`: the recorded trade somebody took over. */
 type PhoneRoom = Room | 'replay' | 'ten' | 'lab' | 'follow' | 'more';
 const LATER = {
@@ -513,6 +516,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     else delete b.dataset['pin'];
   }, []);
   const [tuner, tune] = useTuner();
+  const holdsOn = useEffectEvent(() => tuner || asks || bare(room) || !live.every((x) => opensAgain(x.page)));
+  useEffect(() => staysFor(() => holdsOn()), []);
   useIntent(Sheets, OPENS);
   const way = Sheets.useWay(live.length > 0),
     SheetIs = way.is;

@@ -15,6 +15,7 @@ import { TARGETS } from './parts/Targets';
 import { waitsHere } from './waits';
 import { timedHere } from '../columns/spread';
 import { useWentOn } from '../../base/go-on';
+import { staysFor } from '../../base/renews';
 import { bringWayOut } from '../../base/way-out';
 import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
@@ -27,6 +28,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -1229,6 +1231,11 @@ function WorkspaceApp({
       stop();
     };
   }, [reads]);
+  // What a reload would lose: a window that stands open, a half-written order, words that nobody has read yet (those of one click: `one-click-go.tsx`).
+  const holdsOn = useEffectEvent(() => !!modal || !!(notice.words && !notice.good) || p.replayAt !== undefined || p.mode === 'watching');
+  useEffect(() => staysFor(() => holdsOn()), []);
+  // Also while the desk rests behind Home, where an effect of the other kind would have ended.
+  useInsertionEffect(() => staysFor(() => drafts.any()), [drafts]);
   const shutModal = useCallback(() => show(null), []);
   useShutBehind(!!modal || under);
   return (

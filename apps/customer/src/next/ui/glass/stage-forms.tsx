@@ -40,6 +40,7 @@ import { buysWith } from '../../base/free-in.ts';
 import { sells } from '../columns/can.ts';
 import { youCanUse } from '../columns/can-pay.ts';
 import { LossLine } from '../columns/LossLine.tsx';
+import { WithStop } from '../first/with-stop.tsx';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
@@ -65,7 +66,7 @@ import { baseOf, known } from '../columns/trail.ts';
 import { Condition, KINDS, TellInside } from '../alerts/later.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
-import { Could, TradeCard, Usual } from './stage-own.tsx';
+import { Could, TradeCard, Usual, useGo } from './stage-own.tsx';
 import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, entered, onItsWay, useBack, useTyped } from './stage-parts.tsx';
 import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
 import { useRecord } from '../columns/made.ts';
@@ -818,6 +819,7 @@ function Exchange({
     safeOrBillsUnread =
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
     { free: here, words: balance } = useSaleBalance(plug, a?.symbol),
+    goTo = useGo(),
     all = useMarks(a),
     quote = known(useLive(a?.own ? plug.quote(a.own) : NO_QUOTE));
   useKnown(plug.previewChanges);
@@ -1040,6 +1042,7 @@ function Exchange({
             : `Type how much ${a?.symbol ?? ''} you want to sell.`}
         </Say>
       ) : null}
+      {buys ? <WithStop a={a} go={goTo} /> : null}
       {a && buys && s?.gives?.asset === 'USDC' ? <Could a={a} worth={n && !inCoins ? n : s.gives.amount} /> : null}
       {a ? <Usual a={a} /> : null}
     </>
@@ -1616,7 +1619,7 @@ function Behind({
           <Tell name="Free to use" was={gets(own.before.free)}>
             {gets((own.after ?? own.before).free)}
           </Tell>
-          {adds ? null : <Tell name="Minimum margin">{cash(own.keeps)}</Tell>}
+          {adds ? null : <Tell name="Minimum margin">{costs(own.keeps)}</Tell>}
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}

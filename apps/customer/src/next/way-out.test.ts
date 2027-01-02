@@ -102,6 +102,10 @@ const AHEAD: Readonly<Record<string, readonly [list: string, name: string][]>> =
     [GLASS, 'EndedIdeas.prefetch'],
     [PHONE, 'EndedIdeas.prefetch'],
   ],
+  'next/ui/columns/to-entry.tsx': [
+    [GLASS, 'ToEntry.prefetch'],
+    [PHONE, 'ToEntry.prefetch'],
+  ],
   'next/ui/phone/pro.tsx': [[PHONE, 'ProForm.prefetch']],
   'next/ui/phone/study.tsx': [[PHONE, 'Study.prefetch']],
 };
@@ -142,6 +146,7 @@ const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {
     'next/ui/desk/past/Past.tsx',
   ],
   'how the page is set up': [
+    'next/base/renewing.ts',
     'next/ui/desk/Settings.tsx',
     'next/ui/desk/slippage.tsx',
     'next/ui/desk/parts/Lists.tsx',
@@ -149,6 +154,7 @@ const NOT_NEEDED: Readonly<Record<string, readonly string[]>> = {
     'next/ui/desk/chart/OwnLine.tsx',
     'next/ui/desk/chart/own-studies.ts',
     'next/ui/desk/chart/Drawn.tsx',
+    'next/ui/desk/chart/Band.tsx',
     'next/ui/desk/chart/Traded.tsx',
     'next/ui/desk/chart/shapes.ts',
     'next/ui/desk/boxes/WindowKeys.tsx',

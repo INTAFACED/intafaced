@@ -16,6 +16,7 @@ import { standingFields, useTargets } from '../../base/use-targets.ts';
 import { BecauseOf } from '../columns/because.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { LossLine } from '../columns/LossLine.tsx';
+import { WithStop } from '../first/with-stop.tsx';
 import { OrderNote } from '../columns/note.tsx';
 import { SmallerLine } from '../columns/SmallerLine.tsx';
 import { leastOf } from '../../base/smaller-next.ts';
@@ -1537,6 +1538,7 @@ export function SwapForm({
         </div>
         <Say of={trouble} />
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
+        {buys ? <WithStop a={a} go={(to) => open(to, at)} /> : null}
         <div className="sh-end" />
       </div>
       <GoBar
@@ -2123,7 +2125,7 @@ export function MarginForm({
                 {gets(own.before.free)}
                 {own.after ? ` → ${gets(own.after.free)}` : ''}
               </Fact>
-              {adds ? null : <Fact name="Minimum margin">{cash(own.keeps)}</Fact>}
+              {adds ? null : <Fact name="Minimum margin">{costs(own.keeps)}</Fact>}
             </>
           ) : null}
         </div>

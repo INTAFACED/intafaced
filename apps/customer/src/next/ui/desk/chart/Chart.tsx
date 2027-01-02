@@ -18,7 +18,6 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import { toPixel } from '../../../base/dec';
 import { veil } from '../../../base/veil';
 import { still } from '../../../base/known';
 import { usePart } from '../../../base/use-live';
@@ -42,6 +41,7 @@ import {
   val,
   units,
 } from '../core';
+import { cameAlong, staysFor, takesAlong } from '../../../base/renews';
 import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
@@ -56,9 +56,8 @@ import { FIRST } from './first.ts';
 import { goOn, pastAsked, replayFrom } from '../past/now.ts';
 import { Slot } from './loop';
 import { type Mark } from './marks';
-import { normal, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
-import { Stage, type Setup, type Style } from './stage';
+import { Stage, type Look, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
@@ -303,6 +302,7 @@ function View({
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)
   // so tab/focus switches (and Home <-> Desk when paired with `<Activity>`) never rebuild canvases or reset pan/zoom.
   const kept = useRef<{ plug: typeof plug; marketId: MarketId; hands: typeof hands; host: HTMLDivElement; stage: Stage } | null>(null);
+  const name = `chart:${box ?? ''}:${m.id}`;
   const build = useEffectEvent(() => {
     const hostEl = host.current!;
     const win = hostEl.ownerDocument.defaultView ?? window;
@@ -348,8 +348,12 @@ function View({
       );
       kept.current = { plug, marketId: m.id, hands, host: hostEl, stage: s };
       ready(s);
+      const look = cameAlong(name) as Look | undefined;
+      if (look) s.looksAgain(look);
     }
+    const ends = [staysFor(() => s.looks() === null), takesAlong(name, () => s.looks() ?? undefined)];
     return () => {
+      for (const end of ends) end();
       if (resumeRaf) win.cancelAnimationFrame(resumeRaf);
       s.pause();
       queueMicrotask(() => {
@@ -1058,11 +1062,6 @@ function ToNow({ stage }: { stage: Stage }) {
 
 // ---------------------------------------------------------------- beside the pointer
 
-export const useHorizon = () => useStored<Within>('chart-within', '1d');
-export function useDaily(m: Market, within: Within) {
-  const plug = usePlug();
-  return val(useFeed(useMemo(() => plug.candles(m.id, WITHIN[within].step), [plug, m.id, within])));
-}
 const Cards = later<{ stage: Stage; m: Market }>(() => import('./Menus').then((it) => it.Beside));
 /** Until its files are here nothing stands beside the pointer, and the chart goes on. */
 function Beside({ stage, m }: { stage: Stage; m: Market }) {
@@ -1071,28 +1070,13 @@ function Beside({ stage, m }: { stage: Stage; m: Market }) {
   return wanted && is ? createElement(is, { stage, m }) : null;
 }
 export const signed = (v: Dec) => cash(v, true);
+const Band = extra<{ stage: Stage; m: Market }>(() => import('./Band').then((it) => it.Band));
 /** The band this market normally stays in, while a stop is drafted or dragged. */
 function Normal({ stage, m }: { stage: Stage; m: Market }) {
   const card = useSlot(stage.card),
     on = card?.is === 'drag' && card.as === 'stop';
   return on ? <Band stage={stage} m={m} /> : null;
 }
-function Band({ stage, m }: { stage: Stage; m: Market }) {
-  const [within] = useHorizon(),
-    daily = useDaily(m, within),
-    plug = usePlug(),
-    mark = val(plug.quote(m.id).read())?.mark;
-  useEffect(() => {
-    const n = daily && normal(daily, within, Date.now()),
-      p = mark == null ? NaN : toPixel(mark);
-    stage.band = n && p ? { hi: p * (1 + n.up), lo: p * (1 - n.down) } : null;
-    return () => {
-      stage.band = null;
-    };
-  }, [stage, daily, within, mark]);
-  return null;
-}
-
 // ---------------------------------------------------------------- on a drawing
 
 function Note({ stage, d, done }: { stage: Stage; d: Drawing; done: () => void }) {

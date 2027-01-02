@@ -72,7 +72,7 @@ vi.mock('./ui/door', () => ({
     back,
     turn,
   }: {
-    goOn(at: { at: 'in'; back?: string }): void;
+    goOn(at: { at: 'in'; new: boolean; back?: string }): void;
     leave(): void;
     back: string | null;
     turn(part: string): void;
@@ -81,7 +81,7 @@ vi.mock('./ui/door', () => ({
       <button type="button" onClick={() => turn('new')}>
         Create an account
       </button>
-      <button type="button" onClick={() => goOn({ at: 'in', ...(back ? { back } : {}) })}>
+      <button type="button" onClick={() => goOn({ at: 'in', new: location.pathname === '/register', ...(back ? { back } : {}) })}>
         Go on
       </button>
       <button type="button" onClick={leave}>
@@ -144,6 +144,21 @@ it.each(['Go on', 'Close'])('signing in from the desk keeps that desk behind the
   await press(way);
   expect(location.pathname + location.search).toBe(DESK);
   expect(stands()?.dataset).toMatchObject({ desk: '1', market: 'ETH-PERP', under: 'false' });
+});
+
+// Catches: a new account that lands on the full desk and finds no place to begin (2 of 5 newcomers), and an order begun as a visitor that is left behind.
+it.each([
+  [false, '/home'],
+  [true, '/trade/futures'],
+])('a new account from the desk, with an order begun there: %s, goes on at %s', async (begun, there) => {
+  const { begunOrder } = await import('./base/begun-order');
+  await open('/trade/futures?symbol=BTC-PERP');
+  begunOrder.set('desk/1/BTC-PERP', begun);
+  await press('Sign in');
+  await press('Create an account');
+  await press('Go on');
+  begunOrder.set('desk/1/BTC-PERP', false);
+  expect(location.pathname).toBe(there);
 });
 
 // Catches: a reload at the form that puts Home behind it, and Home's own form that suddenly stands over the desk.

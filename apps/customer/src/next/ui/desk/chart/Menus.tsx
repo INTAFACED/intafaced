@@ -2,11 +2,13 @@
 import { createElement, useLayoutEffect, useRef, useState } from 'react';
 import { cmp } from '../../../base/dec';
 import { roomOf } from '../../../base/size';
+import { atTradingView, TRADINGVIEW } from '../../../base/tradingview';
 import type { Dec, Market } from '../../../plug';
 import { later } from '../../columns/later';
 import { Icon, pct, price, Tool, useFeed, usePlug, useShell, val } from '../core';
 import { useHands } from '../parts';
-import { type ChartChoice, Glyph, label, PROFILES, useHorizon } from './Chart';
+import { useHorizon } from './Band';
+import { type ChartChoice, Glyph, label, PROFILES } from './Chart';
 import { type Drawing, kindOf, SHAPES } from './drawings';
 import type { Mark } from './marks';
 import { isFormula, OwnLines, TYPED, useOwnLines } from './OwnLine';
@@ -217,6 +219,7 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
     /** Asked by its place: the pointer has left the chart for this menu by now. */
     [candle] = useState(() => stage.under(x)),
     alerts = plug.daily?.alerts,
+    there = atTradingView(m.id, stage.interval),
     [within, choose] = useHorizon();
   const closed = stage.menuAt,
     look = alerts?.look({ market: m.id, price: p }),
@@ -352,6 +355,12 @@ export function AtPrice({ x, y, price: p, mark, drawing, m, stage, close }: AtPr
         <Icon name="list" size={13} />
         Copy price
       </button>
+      {there && (
+        <a role="menuitem" href={there} target="_blank" rel="noopener noreferrer" onClick={close}>
+          <Glyph d="M8 16L18 6M9 6h9v9" size={13} />
+          {TRADINGVIEW}
+        </a>
+      )}
       {mark && mark.kind !== 'last' && (
         <>
           <hr />

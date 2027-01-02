@@ -48,6 +48,7 @@ import { toOwnTrades } from '../replay/own-trades.ts';
 import { createRoomCommand } from '../room-command.ts';
 import { Aged } from './aged.tsx';
 import { chartSaid } from './study-said.ts';
+import { readChoice } from './study-way.ts';
 import type { Again } from './compared.ts';
 import { Answer, Ideas } from './dock-first.tsx';
 import type { Line, Search } from './dock-line.ts';
@@ -117,6 +118,7 @@ export function Finds({
       },
       phone: true,
       chart: (text) => chartSaid(plug, hereRef.current, text),
+      candle: () => readChoice(plug).step,
       own: () => {
         field.current?.blur();
         clear();

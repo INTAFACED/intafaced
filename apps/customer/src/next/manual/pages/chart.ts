@@ -18,6 +18,8 @@ export default {
     'drawing tools',
     'fibonacci',
     'trend line',
+    'tradingview',
+    'open in tradingview',
   ],
   about: ['Chart', 'Big dates', 'Drawing on the chart', 'An indicator of your own'],
   opens:
@@ -26,6 +28,12 @@ export default {
     {
       title: 'Chart on the phone',
       has: ['Turn the phone. The pencil draws as on the Desk. Drag a stop loss, take profit or order by its price. Release to review.'],
+    },
+    {
+      title: 'Open in TradingView',
+      has: [
+        'Right-click the chart, or open **Indicators** on the phone’s chart. It opens the same market in a new tab, where your own drawings and scripts are. A market TradingView doesn’t show has no such link.',
+      ],
     },
     {
       title: 'Big dates on the time axis',

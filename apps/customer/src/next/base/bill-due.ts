@@ -24,6 +24,8 @@ export function billGoes(b: BillLike, now = Date.now(), frozen = false): BillGoe
     case 'arrived':
     case 'stopped':
     case 'returned':
+    case 'returning':
+    case 'kept':
       return { is: 'over' };
     case 'accepted':
     case 'on_way':

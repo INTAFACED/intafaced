@@ -5,6 +5,7 @@ import { answersTo } from '../../base/answer-to';
 import { agreedAs, agreedIn, AT_ONCE_MOST } from '../../base/at-once';
 import { cmp } from '../../base/dec';
 import { dollars } from '../../base/dollars';
+import { staysFor } from '../../base/renews';
 import type { AtOnce, Dec, Draft, Market, Plug } from '../../plug';
 import { Card } from './card';
 import { useAccountScope, useFeed, usePlug, useShell, val } from './core';
@@ -274,6 +275,8 @@ function Said() {
     scope = useAccountScope(),
     said = useSyncExternalStore(desk.watch, desk.said),
     told = val(useFeed(toldOf(p)));
+  // Words that nobody has read yet keep the page from renewing itself.
+  useEffect(() => staysFor(() => !!desk.said()), [desk]);
   // The answer came after all. The desk says what became of it in a line of its own, so this one no longer asks for it.
   const answered = said?.scope === scope && !!answersTo(said.waits, told);
   useEffect(() => {

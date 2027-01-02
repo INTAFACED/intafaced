@@ -7,6 +7,7 @@ import { STOP_DISTANCE } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
 import { pct, priced } from '../columns/figure.ts';
 import { Face, HouseIs, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { Simulated } from '../columns/simulated.tsx';
 import type { Page } from '../columns/trail.ts';
 import type { First } from './entry.ts';
 import './doors.css';
@@ -45,6 +46,7 @@ export function TwoDoors({ first, go, phone = false }: { first: First; go: (to: 
     <div className="ft-doors">
       <div className="ft-doors-head">
         <h2>One account to trade, hold and spend</h2>
+        <Simulated plug={plug} as="small" />
         <button type="button" className="ft-later" onClick={first.skip}>
           Skip
         </button>

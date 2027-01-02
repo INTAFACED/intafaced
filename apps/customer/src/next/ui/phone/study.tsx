@@ -5,8 +5,9 @@ import { cmp, div, fromPixel, sub, toPixel } from '../../base/dec.ts';
 import { keptOnce } from '../../base/kept.ts';
 import { still } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
+import { atTradingView, TRADINGVIEW } from '../../base/tradingview.ts';
 import { losesAt, winsAt } from '../../base/exits.ts';
-import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
+import type { Dec, Known, Live, Market, MarketId, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { DateMarks } from '../columns/dates-way.tsx';
 import { plain, usePlug } from '../columns/kit.tsx';
@@ -29,6 +30,7 @@ import { takes } from './finger.tsx';
 import type { Any } from './opens.ts';
 import { BehindSheet } from './pool.tsx';
 import { PhoneStage, phoneInks } from './study-stage.ts';
+import { staysFor } from '../../base/renews.ts';
 import { thumb } from './study-thumb.ts';
 import type { Choice, Pen, StudyStep } from './study-way.ts';
 import type { Spot } from './there.tsx';
@@ -88,6 +90,8 @@ export function Study({ id, m, name, step, studies, volume, sessions, own, spot,
     vs: ALONE,
     profile: sessions ? 'sessions' : undefined,
   };
+  // How far somebody moved it stands nowhere else.
+  useEffect(() => staysFor(() => stage?.looks() !== undefined && stage !== null), [stage]);
   const was = setup.current;
   if (!was || was.iv !== next.iv || was.volume !== next.volume || was.profile !== next.profile || was.studies !== next.studies)
     setup.current = next;
@@ -423,11 +427,13 @@ export function added(all: readonly Used[], id: string, p: readonly number[]): r
 export const withStudies = (studies: readonly Used[]): Pick<Choice, 'studies' | 'strips'> => ({ studies, strips: stripsOf(studies) });
 
 export interface MenuProps {
+  /** The one whose chart this is. */ market: MarketId;
   choice: Choice;
   set(next: Partial<Choice>): void;
 }
-export function StudyMenu({ choice, set }: MenuProps): JSX.Element {
+export function StudyMenu({ market, choice, set }: MenuProps): JSX.Element {
   const plug: Plug = usePlug(),
+    there = atTradingView(market, choice.step),
     now = useUsed(choice.studies),
     raw = useKeptSets(plug),
     sets = setsOf(known(raw)),
@@ -503,6 +509,11 @@ export function StudyMenu({ choice, set }: MenuProps): JSX.Element {
         >
           Volume by session
         </button>
+        {there ? (
+          <a className="st-wide" href={there} target="_blank" rel="noopener noreferrer">
+            {TRADINGVIEW}
+          </a>
+        ) : null}
       </div>
       {choice.sessions ? <Hours now={plug.replayAt ?? Date.now()} /> : null}
     </div>

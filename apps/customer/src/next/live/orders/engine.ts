@@ -2083,7 +2083,12 @@ export function createOrders(deps: OrdersDeps) {
           signed = true;
           note(proof());
         };
-        const result = await actions.run(step.intent, { actionKey: key, ...(step.removesStop ? { removesStop: true } : {}), onSigned });
+        const result = await actions.run(step.intent, {
+          actionKey: key,
+          ...(step.removesStop ? { removesStop: true } : {}),
+          givenUp: note.over,
+          onSigned,
+        });
         if (!signed && result.kind === 'refused' && result.code === 'idempotency.in_progress') note(proof());
         return eachOrder(step, result, facts.market.symbol);
       }

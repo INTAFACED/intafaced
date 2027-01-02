@@ -57,7 +57,7 @@ import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AGAIN, useAgainSince } from '../columns/again.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { ToEntry } from '../columns/to-entry.tsx';
+import { ToEntry } from '../columns/to-entry-way.ts';
 import {
   aheadOf,
   aloneBut,

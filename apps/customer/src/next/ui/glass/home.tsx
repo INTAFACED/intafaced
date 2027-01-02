@@ -58,7 +58,7 @@ import {
 } from '../columns/kit.tsx';
 import { cash, many, pct, priced, tone, whole } from '../columns/figure.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
-import { ToEntry } from '../columns/to-entry.tsx';
+import { ToEntry } from '../columns/to-entry-way.ts';
 import {
   aheadOf,
   aloneBut,
