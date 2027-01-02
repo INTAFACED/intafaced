@@ -1,0 +1,21 @@
+const facts = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
+const rpc = async (method, params) => (await (await fetch(`http://127.0.0.1:${facts.CHAIN_PORTS.anvil}/`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+const has = async (w) => BigInt(await rpc('eth_call', [{ to: '0x000000000000000000000000000000000000d011', data: '0x70a08231' + w.slice(2).toLowerCase().padStart(64, '0') }, 'latest']));
+const till = async (p) => (await kit.squash(p.locator('.py-till'))).slice(0, 700);
+const until = async (p, what, s = 75) => { let now = ''; for (const end = Date.now() + s * 1000; Date.now() < end; await kit.wait(200)) { now = await till(p).catch(() => ''); if (what.test(now)) return now; } return kit.fail(`never ${what}: ${now}`); };
+const ready = async (p) => { const b = p.getByRole('button', { name: /^Hold to pay/ }); await b.waitFor(); for (const end = Date.now() + 20000; (await b.isDisabled()) || (await b.getAttribute('aria-disabled')) === 'true'; await kit.wait(200)) if (Date.now() > end) kit.fail('the hold stays off: ' + (await till(p))); return b; };
+const pays = async (p, name) => { await p.goto(`${kit.PUBLIC}/my/pay/shop`); await p.locator('.py-tries .py-hit').first().waitFor(); await p.locator('.py-tries .py-hit', { hasText: name }).first().click(); return ready(p); };
+const one = (async () => {
+  const b = await pays(page, 'Warung Delapan'); print('LAPTOP review', await till(page)); await t.snap('review');
+  const had = await has(user); await b.click({ delay: 1800 });
+  print('LAPTOP', await until(page, /\bPaid\b/), 'units', String(had - (await has(user)))); await t.snap('paid');
+  const c = await pays(page, 'Kopi Satu'); print('US review', await till(page)); await t.snap('usual-review');
+  const was = await has(user); await c.click({ delay: 1800 });
+  print('US', await until(page, /\bPaid\b/), 'units', String(was - (await has(user)))); await t.snap('usual-paid');
+})();
+const two = (async () => {
+  const phone = await kit.another('phone', 'guest'); const a = await pays(phone.page, 'Toko Sembilan');
+  print('PHONE review', await till(phone.page)); await phone.snap('review-phone'); await a.click({ delay: 1800 });
+  print('PHONE', await until(phone.page, /is back in your wallet/, 150)); await phone.snap('back-phone');
+})();
+await Promise.all([one, two]);
