@@ -932,36 +932,40 @@ export const SENTENCES = {
     'Keep it': 'Mejor no',
     'This wasn’t given back. Nothing has moved.': 'Esto no se devolvió. No se movió nada.',
     'Given back': 'Devuelto',
-    'Ask the owner for a refund': 'Pedirle el reembolso al dueño',
+    'Ask for a refund': 'Pedir un reembolso',
     'Ask for {amount} back': 'Pedir que se devuelvan {amount}',
     'Asking…': 'Pidiendo…',
-    'The owner was asked to give {amount} back. Nothing has gone back yet.':
-      'Le pedimos al dueño que devuelva {amount}. Todavía no se devolvió nada.',
+    'Refund of {amount} asked for. Nothing has gone back yet.': 'Reembolso de {amount} pedido. Todavía no se devolvió nada.',
     'If the owner says yes, the refund leaves in a few minutes, once the payment is confirmed.':
       'Si el dueño dice que sí, el reembolso sale en unos minutos, cuando el pago esté confirmado.',
-    '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
-      '{amount} ya están en la billetera de tu cliente. Por unos minutos más, la red todavía podría deshacerlo.',
-    '{amount} in the guest’s wallet': '{amount} en la billetera de tu cliente',
     '{amount} goes back to the guest. It leaves in a few minutes, once the payment is confirmed. Until then the owner can still cancel it.':
       '{amount} vuelven a tu cliente. Salen en unos minutos, cuando el pago esté confirmado. Hasta entonces el dueño todavía puede cancelarlo.',
     '{amount} goes back to the guest. It’s sent from the owner’s app, which has to be open. The guest has it seconds later.':
       '{amount} vuelven a tu cliente. Salen de la app del dueño, que tiene que estar abierta. Tu cliente los recibe segundos después.',
-    'The owner said no to giving {amount} back.': 'El dueño dijo que no a devolver {amount}.',
-    'The owner wasn’t asked. Nothing has moved.': 'No se le pidió al dueño. No se movió nada.',
-    'Not asked yet. Press again: the owner is asked once.': 'Todavía no se pidió. Apretá de nuevo: al dueño se le pide una sola vez.',
+    '{amount} is in the guest’s wallet. For a few more minutes the network could still undo it.':
+      '{amount} ya están en la billetera de tu cliente. Por unos minutos más, la red todavía podría deshacerlo.',
+    '{amount} in the guest’s wallet': '{amount} en la billetera de tu cliente',
+    'Refund of {amount} declined.': 'Reembolso de {amount} rechazado.',
+    'The refund wasn’t asked for. Nothing has moved.': 'El reembolso no se pidió. No se movió nada.',
+    'Not asked yet. Press again: it is asked only once.': 'Todavía no se pidió. Apretá de nuevo: se pide una sola vez.',
+    'Only the owner can give it back.': 'Solo el dueño puede devolverlo.',
     'The owner is giving money of this sale back already.': 'El dueño ya está devolviendo dinero de esta venta.',
     'The owner has been asked already.': 'Al dueño ya se le pidió.',
     '{who} asks to give {amount} back.': '{who} pide devolver {amount}.',
     'Don’t give it back': 'No devolverlo',
     'Your no isn’t saved yet. Press again.': 'Tu no todavía no se guardó. Apretá de nuevo.',
     'refund asked for': 'reembolso pedido',
-    '{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}':
-      '{amount} que anotamos como pagados ya no están en tu billetera. Comprobante …{end}',
+    'asked by {who}': 'lo pidió {who}',
+    'Given back, last 7 days': 'Devuelto en los últimos 7 días',
+    'closed by {who}': 'lo cerró {who}',
+    Owner: 'Dueño',
+    '{amount} that we wrote down as paid isn’t in the shop’s wallet any more. Receipt …{end}':
+      '{amount} que anotamos como pagados ya no están en la billetera del negocio. Comprobante …{end}',
     'Day {n}, closed': 'Día {n}, cerrado',
     'Since you last closed': 'Desde tu último cierre',
     'Not closed yet': 'Todavía sin cerrar',
-    'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
-      'Ahora no podemos ver qué llegó a tu billetera, así que esto no se puede revisar. Dejá los registros abiertos y lo intentamos de nuevo solos.',
+    'The incoming payments of the shop’s wallet can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.':
+      'Ahora no podemos ver qué llegó a la billetera del negocio, así que esto no se puede revisar. Dejá los registros abiertos y lo intentamos de nuevo solos.',
     'The day stays open. This page checks again automatically.': 'El día sigue abierto. Esta página vuelve a revisar sola.',
     'A refund of {amount} isn’t finished yet. You can close the day once it is.':
       'Un reembolso de {amount} todavía no terminó. Vas a poder cerrar el día cuando termine.',
@@ -970,7 +974,7 @@ export const SENTENCES = {
     '{amount} received. It counts once it’s confirmed.': 'Recibiste {amount}. Cuenta cuando se confirme.',
     '{amount} received and not confirmed yet. If you close before it is, it goes into the next day.':
       'Recibiste {amount} y todavía no se confirmó. Si cerrás antes, va al día siguiente.',
-    'Every cent matches what came to your wallet.': 'Cada centavo coincide con lo que llegó a tu billetera.',
+    'Every cent matches what came to the shop’s wallet.': 'Cada centavo coincide con lo que llegó a la billetera del negocio.',
     'Closing…': 'Cerrando…',
     'Close the day': 'Cerrar el día',
     'Opening your book…': 'Abriendo tus registros…',
@@ -1048,6 +1052,15 @@ export const SENTENCES = {
     'All cashiers': 'Todos los cajeros',
     'They take payments and see their own sales. Nothing else in your account opens for them.':
       'Cobran y ven sus propias ventas. No pueden abrir nada más de tu cuenta.',
+    Manager: 'Encargado',
+    'A manager also reads every sale, closes the day and removes cashiers.':
+      'Un encargado además ve todas las ventas, cierra el día y quita cajeros.',
+    'Make {name} a manager': 'Hacer encargado a {name}',
+    'Make {name} a cashier': 'Hacer cajero a {name}',
+    'Removed, they are out at once. Only the owner can add them again.':
+      'Si quitás a alguien, queda afuera al instante. Solo el dueño puede volver a agregarlo.',
+    'Press a name to remove somebody.': 'Tocá un nombre para quitar a alguien.',
+    'No cashiers.': 'No hay cajeros.',
     'Adding…': 'Agregando…',
     'Add cashier': 'Agregar cajero',
     'Open the till': 'Abrir la caja',

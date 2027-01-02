@@ -342,6 +342,13 @@
   justify-content: center;
   column-gap: 24px;
 }
+/* What stands over a list, as over the day's sales. */
+.rm .till h3 {
+  text-align: start;
+  font-size: var(--rk-small);
+  font-weight: 500;
+  color: var(--w2);
+}
 /* Each new guest: the bill at the start, what it costs at the end. */
 .rm .till .till-new {
   display: grid;

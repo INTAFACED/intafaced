@@ -15539,12 +15539,15 @@ ui/rooms/shop/ask.tsx
   Asked() named#1 → by
 ui/rooms/shop/back.tsx
   =leftOf → sub#0:minor
+  WentBack() map#0 → by
 ui/rooms/shop/book.tsx
   .amount → ours
+  .who → by
   =diff → ours | theirs
   =empty → cash
   =refund → ours | theirs
   BookPage() signed#0 → net
+  GaveBack() map#0 → by
   Lines() show#0 → gross | fee
   Open() signed#0 → net ×2 | sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
   disabled=<button → cash
@@ -15582,6 +15585,7 @@ ui/rooms/shop/rupiah-in.tsx
   =next → value
 ui/rooms/shop/shop.tsx
   .amount → sub#0:minor | sub#1:paid
+  =answers → agreed
   =asked → closed ×2 | sale | paying
   =backOf → add#1:cash
   =came → sub#1:back | sub#1:going

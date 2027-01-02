@@ -1,13 +1,15 @@
 /** The shop's book: what came and went since the last close, whether every rupiah of it is explained, and the days that are closed. */
-import { useCallback, useEffect, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import type { Book, BookDay, Gap, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
+import type { Book, BookDay, DrawerDay, Gap, Gave, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { keep } from '../../columns/paper.tsx';
 import { Sum, useAsked, useOne } from '../family.tsx';
 import { CashOf, CountToClose, countOf, DrawerLines } from './cash.tsx';
+import { GaveIt } from './back.tsx';
 import { NewGuests } from './guests.tsx';
 import { useShopMoney, type ShopMoney } from './money.tsx';
+import { named, WHO } from './who.tsx';
 
 const sales = (n: string, { say }: ShopMoney): string => (n === '1' ? say('1 sale') : say('{n} sales', { n }));
 /** Where the shop's rupiah lie. Nothing pays them out, so nothing here says when that would be. Dollars lie in the owner's own wallet, which says so itself. */
@@ -55,7 +57,7 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
       <li>{say('Something went back that isn’t whole cents. Receipt …{end}', { end: gap.receipt.slice(-6) })}</li>
     ) : (
       <li>
-        {say('{amount} that we wrote down as paid isn’t in your wallet any more. Receipt …{end}', {
+        {say('{amount} that we wrote down as paid isn’t in the shop’s wallet any more. Receipt …{end}', {
           amount: show(gap.ours),
           end: gap.receipt.slice(-6),
         })}
@@ -93,6 +95,34 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
       {why}
     </li>
   );
+}
+/** Who gave back what, and who had asked for it: what the owner reads in the evening. */
+function GaveBack({ gave }: { gave: readonly Gave[] }): JSX.Element | null {
+  const { say, show, date } = useShopMoney();
+  return gave.length ? (
+    <section aria-label={say('Given back, last 7 days')}>
+      <h3>{say('Given back, last 7 days')}</h3>
+      <ul className="till-new">
+        {gave.map((one) => (
+          <li key={one.id}>
+            <span>
+              <b>{one.what || say('Sale')}</b>
+              <small>
+                {date(dayDate(Number(one.atMs)), Number(one.atMs))}, {clockTime(Number(one.atMs))}
+                {one.cash ? ` · ${say('cash')}` : null}
+              </small>
+            </span>
+            <span>
+              <b>{show(one.minor)}</b>
+              <small>
+                <GaveIt by={one.by} asked={one.asked} />
+              </small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ) : null;
 }
 /** Paid a moment ago and not confirmed yet, so it is in no day: cents, or null. */
 function justPaid(all: readonly ShopSale[]): string | null {
@@ -164,7 +194,7 @@ function Open({
         <p role="status">
           {usd
             ? say(
-                'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.',
+                'The incoming payments of the shop’s wallet can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.',
               )
             : say('The payment partner isn’t responding, so this can’t be checked. Keep the book open to retry automatically.')}
         </p>
@@ -180,7 +210,9 @@ function Open({
       ) : going ? (
         <p role="status">{say('A refund of {amount} isn’t finished yet. You can close the day once it is.', { amount: show(going) })}</p>
       ) : !empty ? (
-        <p role="status">{say(usd ? 'Every cent matches what came to your wallet.' : 'Every rupiah matches the partner’s statement.')}</p>
+        <p role="status">
+          {say(usd ? 'Every cent matches what came to the shop’s wallet.' : 'Every rupiah matches the partner’s statement.')}
+        </p>
       ) : coming ? null : (
         <p role="status">{say('Nothing has come in since.')}</p>
       )}
@@ -215,14 +247,30 @@ function Open({
     </>
   );
 }
+/** What the drawer says of nobody is the owner's, which only the owner reads as "you". */
+function readByManager(book: Book, owner: string): Book {
+  const hands = (all: DrawerDay['since']): DrawerDay['since'] => all.map((one) => ({ ...one, by: one.by ?? owner })),
+    day = (one: BookDay): BookDay => ({
+      ...one,
+      cash: one.cash && {
+        ...one.cash,
+        openedBy: one.cash.openedBy ?? owner,
+        since: hands(one.cash.since),
+        counts: one.cash.counts.map((count) => ({ ...count, by: count.by ?? owner, hands: hands(count.hands) })),
+      },
+    });
+  return { ...book, open: day(book.open), days: book.days.map(day) };
+}
 const WEEK_MS = 7 * 86_400_000;
 export function BookPage({
   engine,
   shop,
   sales: sold,
+  owns,
   back,
 }: {
   engine: ShopPart;
+  /** A manager reads nothing of the offers. */ owns: boolean;
   shop: string;
   sales: readonly ShopSale[];
   back(): void;
@@ -235,13 +283,13 @@ export function BookPage({
       waits ? 3_000 : 10_000,
     ),
     came = useAsked(
-      useCallback(() => engine.guests(), [engine]),
+      useCallback(async () => (owns ? engine.guests() : null), [engine, owns]),
       10_000,
     ),
     // What is older is on the page of its own.
     lately = (came.is?.guests ?? []).filter((one) => Number(one.atMs) > Date.now() - WEEK_MS),
     [said, tell] = useState(''),
-    book = asked.is,
+    book = useMemo(() => (owns || !asked.is ? asked.is : readByManager(asked.is, say('Owner'))), [owns, asked.is, say]),
     save = (of: Parameters<ShopPart['file']>[0]): void => void keep(engine.file(of, shop), tell);
   // Somebody stands there and wants to close, so a refund on its way is looked at more often.
   useEffect(() => wait(!!book?.going && book.going !== '0'), [book]);
@@ -259,6 +307,7 @@ export function BookPage({
       <Open engine={engine} book={book} coming={justPaid(sold)} again={asked.again} />
       {book.gaps?.length === 0 && asked.lost === null ? <Held all={book.held} checked /> : null}
       <NewGuests guests={lately} />
+      <GaveBack gave={book.gave ?? []} />
       {book.days.length ? (
         <section aria-label={say('Closed days')}>
           <ul className="till-staff">
@@ -275,6 +324,7 @@ export function BookPage({
                   </b>
                   <span>
                     {signed(day.net)} · {sales(day.sales, m)}
+                    {day.by ? <span> · {named(say('closed by {who}', { who: WHO }), [day.by])}</span> : null}
                     {day.cash ? <CashOf drawer={day.cash} /> : null}
                   </span>
                 </button>

@@ -6,12 +6,28 @@ import type { ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { isLateBack, useOne } from '../family.tsx';
 import { MoneyIn, Typed, useShopMoney } from './money.tsx';
+import { named, Who, WHO } from './who.tsx';
 
 /** What can still go back. What nobody has answered for yet counts as gone. */
 export const leftOf = ({ minor, refunds }: Pick<ShopSale, 'minor' | 'refunds'>): string =>
   sub(minor, add('0', ...refunds.filter((one) => one.state !== 'refused').map((one) => one.minor)));
 
-/** What has gone back of a sale, and what is on its way. In dollars the guest reads the same of each, on the page where they paid. */
+/** Who gave it back, and who had asked for it. */
+export function GaveIt({ by, asked }: { by: string | null; asked: string | null }): JSX.Element {
+  const { say } = useShopMoney();
+  return (
+    <>
+      <span>{by === null ? say('Owner') : <Who name={by} />}</span>
+      {asked === null ? null : (
+        <>
+          {' · '}
+          <span>{named(say('asked by {who}', { who: WHO }), [asked])}</span>
+        </>
+      )}
+    </>
+  );
+}
+/** What has gone back of a sale, by whom, and what is on its way. In dollars the guest reads the same of each, on the page where they paid. */
 export function WentBack({ sale }: { sale: ShopSale }): JSX.Element | null {
   const some = sale.refunds.filter((one) => one.state !== 'refused'),
     { say, show, usd } = useShopMoney(),
@@ -43,6 +59,12 @@ export function WentBack({ sale }: { sale: ShopSale }): JSX.Element | null {
                       : '{amount} is on its way to the guest. Usually there within a minute.',
                 { amount: show(one.minor) },
               )}
+          {one.state === 'done' && (one.by || one.asked) ? (
+            <>
+              {' · '}
+              <GaveIt by={one.by ?? null} asked={one.asked ?? null} />
+            </>
+          ) : null}
         </p>
       ))}
     </>

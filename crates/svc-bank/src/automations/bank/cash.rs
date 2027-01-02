@@ -27,18 +27,6 @@ fn moved() -> Refusal {
 fn counted(text: &str) -> Result<i64, Refusal> {
     if text == "0" { Ok(0) } else { positive(text) }
 }
-/// Whoever wrote it down has to be who stands here now. What waited on a phone is never written into another shop, or under another name.
-fn same_hand(at: &At, ctx: &Ctx<'_>) -> Result<(), Refusal> {
-    let said = text(&ctx.input, "staff");
-    if said == at.staff.as_deref().unwrap_or("") {
-        Ok(())
-    } else {
-        Err(refuse(
-            "bank.till_shift_over",
-            "This shift is over. Open your link again and type your PIN.",
-        ))
-    }
-}
 
 /// The drawer that is open now, with everything else at this till waiting. `last`: its newest line. `has`: what should lie in it.
 struct Open {
@@ -123,10 +111,12 @@ fn again(
         return Ok(None);
     };
     let (kind, delta): (String, i64) = (r.get(0), r.get(1));
+    // Two people can say yes to one ask. Whoever was first gave it back, and the other one reads that.
+    let same_hand = kind == "back" || r.get::<_, Option<String>>(4).as_deref() == staff;
     let same = kind == line.kind
         && r.get::<_, Option<i64>>(2) == line.counted
         && r.get::<_, Option<String>>(3).as_deref() == line.sale
-        && r.get::<_, Option<String>>(4).as_deref() == staff
+        && same_hand
         && (kind == "count" || delta == line.delta);
     if same {
         Ok(Some(delta))
@@ -138,12 +128,13 @@ fn again(
 /// Writes the last count of a drawer and closes it with the day.
 pub(super) fn close(
     tx: &mut postgres::Transaction<'_>,
-    shop: &str,
+    at: &At,
     id: &str,
     ctx: &Ctx<'_>,
     day: i32,
     now: i64,
 ) -> Result<(), Refusal> {
+    let (shop, staff) = (&at.shop, at.staff.as_deref());
     let Some(drawer) = open(tx, shop)? else {
         return Ok(());
     };
@@ -165,7 +156,7 @@ pub(super) fn close(
         counted: Some(counted),
         sale: None,
     };
-    write(tx, shop, None, (drawer.no, drawer.seq + 1), &line, now)?;
+    write(tx, shop, staff, (drawer.no, drawer.seq + 1), &line, now)?;
     tx.execute(
         "UPDATE bank.till_drawers SET closed_ms=$3,day=$4 WHERE user_id=$1 AND no=$2",
         &[&shop, &drawer.no, &now, &day],
@@ -294,10 +285,12 @@ fn back(r: &postgres::Row) -> Json {
         ("minor", number(-r.get::<_, i64>(2))),
         ("state", Json::str("done")),
         ("atMs", number(r.get::<_, i64>(3))),
+        ("by", or_null(r.get::<_, Option<String>>(4))),
+        ("asked", or_null(r.get::<_, Option<String>>(5))),
     ])
 }
-const BACK: &str =
-    "SELECT id::text,sale::text,delta,at_ms FROM bank.till_cash WHERE user_id=$1 AND kind='back'";
+const BACK: &str = "SELECT id::text,sale::text,delta,at_ms,(SELECT name FROM bank.till_staff WHERE id=c.staff),
+    bank.refund_asked_by(user_id,sale,id,at_ms) FROM bank.till_cash c WHERE user_id=$1 AND kind='back'";
 fn sale(r: &postgres::Row, gone: &[postgres::Row]) -> Json {
     let id: String = r.get(0);
     let of_it: Vec<_> = gone
@@ -326,17 +319,21 @@ fn sale(r: &postgres::Row, gone: &[postgres::Row]) -> Json {
         ),
     ])
 }
-/// What whoever stands here may read of the cash: a cashier their own sales and that the drawer is open, and the owner all of it.
+/// What whoever stands here may read of the cash: a cashier their own sales and that the drawer is open, and the others all of it.
 pub(super) fn at_till(d: &Deps<'_>, at: &At) -> Result<(Json, Json), Refusal> {
     let (rows, gone, now) = with(d.store(), |c| {
         let rows = c
             .query(
                 &format!("{SALES} ORDER BY t.made_ms DESC,t.id LIMIT 100"),
-                &[&at.shop, &at.staff],
+                &[&at.shop, &at.only()],
             )
             .map_err(|e| pg(&e))?;
+        let shown: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
         let gone = c
-            .query(&format!("{BACK} ORDER BY at_ms DESC,id"), &[&at.shop])
+            .query(
+                &format!("{BACK} AND sale=ANY($2::text[]::uuid[]) ORDER BY at_ms DESC,id"),
+                &[&at.shop, &shown],
+            )
             .map_err(|e| pg(&e))?;
         let now = c
             .query_opt(
@@ -366,7 +363,7 @@ pub(super) fn at_till(d: &Deps<'_>, at: &At) -> Result<(Json, Json), Refusal> {
 impl Bank {
     /// Opens the drawer with what lies in it. Anybody at the till may, because whoever is first in the morning counts it.
     pub(super) fn till_drawer(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
-        same_hand(at, ctx)?;
+        at.same_hand(ctx)?;
         let counted = counted(text(&ctx.input, "counted"))?;
         let line = Line {
             id: text(&ctx.input, "id"),
@@ -398,7 +395,7 @@ impl Bank {
 
     /// One sale in cash. Asked for again, it is the same one and lies in the drawer once.
     pub(super) fn till_cash(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
-        same_hand(at, ctx)?;
+        at.same_hand(ctx)?;
         let v = |k| text(&ctx.input, k);
         let (id, what) = (&*v("id").to_ascii_lowercase(), v("what").trim());
         let (minor, given) = (positive(v("minor"))?, positive(v("given"))?);
@@ -461,11 +458,9 @@ impl Bank {
     }
 
     /// Cash of a cash sale goes back out of the drawer that is open now. None: that sale wasn't paid in cash.
-    pub(super) fn cash_back(
-        d: &Deps<'_>,
-        owner: &str,
-        ctx: &Ctx<'_>,
-    ) -> Result<Option<Json>, Refusal> {
+    pub(super) fn cash_back(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Option<Json>, Refusal> {
+        at.same_hand(ctx)?;
+        let (owner, staff) = (at.shop.as_str(), at.staff.as_deref());
         let [id, of] = ["id", "sale"].map(|k| text(&ctx.input, k).to_ascii_lowercase());
         let (id, of) = (id.as_str(), of.as_str());
         let minor = positive(text(&ctx.input, "minor"))?;
@@ -490,7 +485,8 @@ impl Bank {
                 return Ok(None);
             };
             lock(tx, owner)?;
-            if again(tx, owner, None, &line)?.is_none() {
+            if again(tx, owner, staff, &line)?.is_none() {
+                at.still(tx)?;
                 let drawer = open(tx, owner)?.ok_or_else(|| {
                     no("Open the drawer first. Cash goes back out of it.".to_owned())
                 })?;
@@ -513,7 +509,7 @@ impl Bank {
                         super::dollars::says(owner, drawer.has.max(0))
                     )));
                 }
-                write(tx, owner, None, (drawer.no, drawer.seq + 1), &line, now)?;
+                write(tx, owner, staff, (drawer.no, drawer.seq + 1), &line, now)?;
             }
             tx.query_one(&format!("{BACK} AND id=$2::text::uuid"), &[&owner, &id])
                 .map(|r| Some(back(&r)))
@@ -524,7 +520,7 @@ impl Bank {
     /// Somebody counts while the till stays open, mostly at the end of their shift. They hear whether it fits, and what doesn't is
     /// written down once they are sure. By how much is the owner's to read.
     pub(super) fn till_count(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
-        same_hand(at, ctx)?;
+        at.same_hand(ctx)?;
         let counted = counted(text(&ctx.input, "counted"))?;
         let now = d.now().0;
         let mut line = Line {

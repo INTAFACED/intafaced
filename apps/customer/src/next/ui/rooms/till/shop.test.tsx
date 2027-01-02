@@ -339,11 +339,11 @@ it('lets a cashier ask before the sale is final, and says when the refund leaves
     at = (asks: RefundAsk[], more = {}) => ({ day: async () => ({ ...day, me: 'Made', staff: [], sales: [{ ...sold, ...more }], asks }) }),
     leaves = 'the refund leaves in a few minutes, once the payment is confirmed.',
     first = await draw(id(2), at([]));
-  await first.press('Ask the owner for a refund');
+  await first.press('Ask for a refund');
   expect(first.text()).toContain(`If the owner says yes, ${leaves}`);
   await first.close();
   const waits = await draw(id(2), at([asked]));
-  expect(waits.text()).toContain('The owner was asked to give $40.50 back. Nothing has gone back yet.');
+  expect(waits.text()).toContain('Refund of $40.50 asked for. Nothing has gone back yet.');
   expect(waits.text()).toContain(`If the owner says yes, ${leaves}`);
   await waits.close();
   const final = await draw(id(2), at([asked], paid));
@@ -378,9 +378,9 @@ it('tells the cashier of every refund where its dollars are, and lets nobody ask
       page = await draw(id(2), { day: async () => ({ ...day, me: 'Made', staff: [], sales: [sold], asks: [...asks] }) });
     expect(page.text()).toContain(says);
     expect(page.text(), says).not.toMatch(/No response yet|hasn’t left yet/);
-    expect(!!page.button('Ask the owner for a refund'), says).toBe(mayAsk);
+    expect(!!page.button('Ask for a refund'), says).toBe(mayAsk);
     if (mayAsk) {
-      await page.press('Ask the owner for a refund');
+      await page.press('Ask for a refund');
       expect(page.text(), says).toContain('Ask for $14.75 back');
     }
     await page.close();
@@ -510,7 +510,13 @@ it('leaves nothing of the shop in English', async () => {
   choose('es');
   const sums = { no: null, closedMs: null, sales: '1', gross: '1999', fee: '0', back: '0', net: '1999', cash: drawer },
     none = { ...sums, sales: '0', gross: '0', net: '0', cash: null },
-    book: Book = { open: sums, gaps: [], days: [{ ...sums, no: '1', closedMs: now }] },
+    gave = { id: id(61), atMs: now, minor: '40', cash: true, what: '', by: 'Ayu', asked: 'Made' },
+    book: Book = {
+      open: sums,
+      gaps: [],
+      days: [{ ...sums, no: '1', closedMs: now, by: 'Ayu' }],
+      gave: [gave, { ...gave, id: id(62), by: null, asked: null }],
+    },
     bill = { id: id(30), minor: '3000' },
     sales = [
       sale(2, '450'),
@@ -526,6 +532,8 @@ it('leaves nothing of the shop in English', async () => {
       sale(12, '890', { ...paid, refunds: [{ id: id(62), sale: id(12), minor: '890', state: 'checking', atMs: null }] }),
     ],
     full = { ...day, sales },
+    ask = { id: id(50), sale: id(3), minor: '200', by: 'Made', atMs: now, no: false },
+    manager: ShopDay = { ...full, me: 'Ayu', manages: true, staff: [{ id: id(21), name: 'Made' }] },
     pages: [string, ShopDay | null, string?][] = [
       ['', full],
       ['', { ...full, me: 'Made' }],
@@ -534,6 +542,12 @@ it('leaves nothing of the shop in English', async () => {
       ['name', { ...day, shop: null }],
       ['name', day],
       ['cashiers', day],
+      ['cashiers', manager],
+      ['cashiers', { ...manager, staff: [] }],
+      [id(3), { ...manager, asks: [ask, { ...ask, sale: id(5), no: true }] }],
+      [id(5), { ...manager, asks: [{ ...ask, sale: id(5), no: true }] }],
+      ['', manager],
+      ['book', manager],
       ['book', day],
       ['book', day, 'going'],
       ['book', full],
@@ -545,7 +559,7 @@ it('leaves nothing of the shop in English', async () => {
   for (const [at, is, knows] of pages) {
     const reads = knows === 'going' ? { ...book, going: '890' } : knows === 'none' ? { ...book, open: none } : book,
       page = await draw(at, { day: async () => is, book: async () => reads }, knows),
-      left = () => leftInEnglish(page.host, ['Corner', 'Made', 'Flat white', 'ABC123123123', 'PIN', 'Link']);
+      left = () => leftInEnglish(page.host, ['Corner', 'Made', 'Ayu', 'Flat white', 'ABC123123123', 'PIN', 'Link']);
     expect(left(), `${at} ${knows ?? ''}`).toEqual([]);
     expect(bareDollars(page.host), at).toEqual([]);
     if (at === '' && is?.shop) {

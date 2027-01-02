@@ -1,7 +1,7 @@
 //! A shop gives rupiah back, and whoever paid gets their own dollars back. First it is written down, then the partner is asked under a number that
 //! never changes, and only its yes moves dollars. Refunds under way count, so all of them together are never more than the sale.
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, orders, pg, positive, refuse, text};
-use super::{unavailable, with};
+use super::{staff::At, unavailable, with};
 use crate::{
     door::Ctx,
     locks::with_lock,
@@ -12,7 +12,8 @@ use service_kit::money::Amount;
 
 /// So long the person gets exactly the dollars they paid, whatever the rate does.
 pub(super) const DAYS: i64 = 7;
-pub(super) const REFUNDS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,ref::text,paid::text,cents,back_ms FROM bank.shop_refunds";
+pub(super) const REFUNDS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,ref::text,paid::text,cents,back_ms,
+    (SELECT name FROM bank.till_staff WHERE id=f.staff) AS by,bank.refund_asked_by(user_id,sale,id,made_ms) AS asked FROM bank.shop_refunds f";
 /// The guest still stands there, so for two minutes it is asked sooner. Once they have it, only the network's last word is waited for.
 const SOON: &str = "CASE WHEN back_ms IS NOT NULL THEN 60000 WHEN made_ms>$1::int8-120000 THEN 5000 ELSE 15000 END";
 /// Also one that came and could still be lost with its block: then it is made anew.
@@ -21,6 +22,7 @@ const OPEN: &str = "refused_ms IS NULL AND sure_ms IS NULL";
 fn no(message: impl Into<String>) -> Refusal {
     refuse("bank.shop_refund_refused", message)
 }
+/// `by`: the manager who gave it back, and none for the owner. `asked`: who asked for it.
 /// `done` only once whoever paid has their dollars. Before that `onWayMs` says since when the partner has its rupiah, so they are sure to come.
 pub(super) fn view(r: &postgres::Row) -> Json {
     let back = r.get::<_, Option<i64>>("back_ms");
@@ -29,7 +31,10 @@ pub(super) fn view(r: &postgres::Row) -> Json {
         (_, Some(_)) => "done",
         _ => "checking",
     };
+    let name = |of: &str| r.get::<_, Option<String>>(of).map_or(Json::Null, Json::str);
     let mut view = Json::obj([
+        ("by", name("by")),
+        ("asked", name("asked")),
         ("id", Json::str(r.get::<_, String>(1))),
         ("sale", Json::str(r.get::<_, String>(2))),
         ("minor", Json::str(r.get::<_, i64>(3).to_string())),
@@ -55,7 +60,9 @@ fn share(debit: i64, whole: i64, before: i64, part: i64, returned: i64) -> Resul
 }
 
 impl Bank {
-    pub(super) fn refund(&self, d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    pub(super) fn refund(&self, d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        at.same_hand(ctx)?;
+        let (user, staff) = (at.shop.as_str(), &at.staff);
         let v = |k| text(&ctx.input, k);
         let (id, sale) = (v("id").to_ascii_lowercase(), v("sale").to_ascii_lowercase());
         let minor = positive(v("minor"))?;
@@ -80,6 +87,7 @@ impl Bank {
                 let same = was.get::<_, String>(0) == sale && was.get::<_, i64>(1) == minor;
                 return if same { Ok(()) } else { Err(invalid()) };
             }
+            at.still(tx)?;
             let whole: i64 = sold.get(0);
             let (Some(arrived), Some(paid)) = (
                 sold.get::<_, Option<i64>>(1),
@@ -156,10 +164,10 @@ impl Bank {
                 return Err(no("This is less than a cent. Give it back in cash."));
             }
             tx.execute(
-                "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms,ours)
-                 VALUES($1,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5::text::uuid,$6,$7::int8,$8,$9,
+                "INSERT INTO bank.shop_refunds(user_id,id,sale,ref,paid,minor,cents,made_ms,retry_ms,staff,ours)
+                 VALUES($1,$2::text::uuid,$3::text::uuid,$4::text::uuid,$5::text::uuid,$6,$7::int8,$8,$9,$14::text::uuid,
                    CASE WHEN $10::int8=0 THEN 0 ELSE GREATEST(0,LEAST($7::int8,bank.ours_back($11,$10::int8,$12::int8+$7::int8)-$13::int8)) END)",
-                &[&user, &id, &sale, &number, &paid, &minor, &cents, &now, &(now + orders::SHOP_RETRY_MS), &debit, &ours, &returned, &ours_gone],
+                &[&user, &id, &sale, &number, &paid, &minor, &cents, &now, &(now + orders::SHOP_RETRY_MS), &debit, &ours, &returned, &ours_gone, staff],
             )
             .map(|_| ())
             .map_err(|e| pg(&e))

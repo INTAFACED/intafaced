@@ -1,7 +1,9 @@
 //! The till of somebody who sells here. A bill is in whole rupiah and has a shop code of its own, which can be paid once. The partner that
 //! gives the shop its rupiah says when they came. What the customer paid with is never read here.
 use super::{
-    Bank, Deps, Json, Refusal, field, invalid, pg, positive, refund, refuse,
+    Bank, Deps, Json, Refusal, field, invalid,
+    may::Role,
+    pg, positive, refund, refuse,
     staff::{self, At},
     text, with,
 };
@@ -15,7 +17,8 @@ const SALES: &str =
     AND ($2::text IS NULL OR t.staff=$2::text::uuid)";
 
 /// What went back, in rupiah or in dollars, as `refund::view` reads it.
-const BACKS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,back_ms FROM bank.till_refunds";
+const BACKS: &str = "SELECT user_id,id::text,sale::text,minor,refused_ms IS NOT NULL,gave_ms,back_ms,
+    (SELECT name FROM bank.till_staff WHERE id=f.staff) AS by,bank.refund_asked_by(user_id,sale,id,made_ms) AS asked FROM bank.till_refunds f";
 
 /// What the network says of a sale in dollars at this moment.
 #[derive(Clone, Copy, Default)]
@@ -151,7 +154,7 @@ pub(super) fn one(d: &Deps<'_>, at: &At, id: &str, now: Now<'_>) -> Result<Optio
     with(d.store(), |c| {
         c.query_opt(
             &format!("{SALES} AND t.id=$3::text::uuid"),
-            &[&at.shop, &at.staff, &id],
+            &[&at.shop, &at.only(), &id],
         )
         .map_err(|e| pg(&e))
     })
@@ -252,7 +255,7 @@ pub(super) fn sell(
     .ok_or_else(super::unavailable)
 }
 /// What whoever stands here reads. `checked` false: nobody could say what came, so a bill that looks open may have been paid. A cashier reads what they
-/// sold, and the owner all of it.
+/// sold, and the others all of it.
 pub(super) fn listed<'n>(
     d: &Deps<'_>,
     at: &At,
@@ -263,22 +266,22 @@ pub(super) fn listed<'n>(
     let rows = with(d.store(), |c| {
         c.query(
             &format!("{SALES} ORDER BY t.made_ms DESC,t.id LIMIT 100"),
-            &[&user, &at.staff],
+            &[&user, &at.only()],
         )
         .map_err(|e| pg(&e))
     })?;
-    // What a cashier needs at the till, and nothing of what the owner has.
-    let (staff, held) = match at.staff {
-        None => (staff::all(d, user)?, super::book::held(d, user)?),
-        Some(_) => (Json::Array(Vec::new()), Json::Null),
+    let shown: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    // What lies with the partner is the owner's alone to read.
+    let held = match at.role {
+        Role::Owner => super::book::held(d, user)?,
+        Role::Manager | Role::Cashier => Json::Null,
     };
     let refunds = with(d.store(), |c| {
         c.query(
             &format!(
-                "{} WHERE user_id=$1 AND NOT new_guest ORDER BY made_ms DESC,id",
-                BACKS
+                "{BACKS} WHERE user_id=$1 AND NOT new_guest AND sale=ANY($2::text[]::uuid[]) ORDER BY made_ms DESC,id"
             ),
-            &[&user],
+            &[&user, &shown],
         )
         .map_err(|e| pg(&e))
     })?;
@@ -292,7 +295,8 @@ pub(super) fn listed<'n>(
         ("nowMs", Json::str(d.now().0.to_string())),
         ("me", at.name.as_ref().map_or(Json::Null, Json::str)),
         ("link", at.staff.as_ref().map_or(Json::Null, Json::str)),
-        ("staff", staff),
+        ("manages", Json::Bool(at.role == Role::Manager)),
+        ("staff", staff::all(d, user, at.role)?),
         ("held", held),
         ("shop", shop(d, user)?.unwrap_or(Json::Null)),
         ("sales", Json::Array(sales)),
@@ -405,7 +409,7 @@ impl Bank {
             c.query_opt(
                 "SELECT s.owner::text,t.bill FROM bank.till_sales t JOIN bank.till_shops s USING(user_id)
                  WHERE t.user_id=$1 AND t.id=$2::text::uuid AND t.code IS NOT NULL AND ($3::text IS NULL OR t.staff=$3::text::uuid)",
-                &[&user, &id, &at.staff],
+                &[&user, &id, &at.only()],
             )
             .map_err(|e| pg(&e))
         })?
