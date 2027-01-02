@@ -1,6 +1,8 @@
-await page.setViewportSize({ width: 5120, height: 1440 });
-await t.go('/trade');
-await page.getByRole('button', { name: 'Open the desk' }).first().click();
-await page.waitForTimeout(3500);
-print(page.url());
-await t.snap('w01-desk-wide');
+// every typed sentence a trader would try for a whole-book action, answer read only
+for (const q of ['all stops to breakeven', 'move all stops to breakeven', 'close all losers', 'close half of everything', 'stop on every position', 'flatten btc']) {
+  await t.ask(q).catch((e) => print('ask failed', String(e).slice(0, 120)));
+  await page.waitForTimeout(700);
+  const box = page.locator('[role=dialog]:visible, [role=listbox]:visible').first();
+  print(q, '=>', (await box.innerText().catch(() => 'nothing')).replace(/\s+/g, ' ').slice(0, 260));
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
