@@ -1,6 +1,10 @@
 const r=[];
-for (let i=0;i<5;i++) { await page.waitForTimeout(12000); await globalThis.tg.reload().catch(()=>{}); await globalThis.tg.waitForTimeout(1500); const s = await globalThis.tg.locator('body').innerText(); if (/SOL|BTC|fill|sold|bought/i.test(s)) break; }
-r.push('CHAT: '+(await globalThis.tg.locator('body').innerText()));
-await globalThis.tg.bringToFront(); await globalThis.tg.screenshot({path:'/tmp/tg.png'}).catch(()=>{});
+await globalThis.tg.bringToFront(); await globalThis.tg.getByRole('button',{name:/block/i}).first().click(); await globalThis.tg.waitForTimeout(1500);
 await page.bringToFront();
-return r.join('\n').slice(-1800);
+try { r.push(String(await t.close('BTC')).slice(0,300)); } catch(e) { r.push(e.message.slice(0,400)); }
+await page.waitForTimeout(30000);
+await t.ask('connect telegram'); await page.waitForTimeout(1000); await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+const row = page.locator('button:visible',{hasText:/Telegram/}).last(); await row.scrollIntoViewIfNeeded().catch(()=>{}); await row.click().catch(()=>{}); await page.waitForTimeout(3000);
+const s = await page.locator('body').innerText(); r.push('APP: '+s.slice(Math.max(0,s.indexOf('On Telegram')-200), s.indexOf('On Telegram')+600));
+await t.snap('26-telegram-blocked');
+return r.join('\n');
