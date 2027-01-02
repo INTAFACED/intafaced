@@ -66,7 +66,7 @@ import { cameIn, isDollar, type Moment } from './past';
 import { depositRoute, intoSpending, spending, staysHome, wallet, summary as paydaySummary } from './reads';
 import { isHere, settled } from './settled';
 import { answer, beganBy, holdsOn, paidInTime, pastFor } from './then';
-import { elsewhere, missing as missingAnywhere, pastOver, seenBy, theirs, toldOnce } from './together';
+import { elsewhere, missing as missingAnywhere, pastOver, seenBy, theirs, toldOnce, unreadOf } from './together';
 import { unlisted, unlistedInWallet } from './unlisted';
 import { waysOf } from './ways';
 
@@ -257,7 +257,7 @@ const toldElsewhere = perObject((now: Told) =>
 );
 /** The moves between two of their own wallets stand in both lists, and are one line. */
 const allTold = kept(({ key, ...all }: { key: string } & { [at: number]: Told }): Told => {
-  const names = JSON.parse(key) as readonly (string | null)[];
+  const { names, lacks } = JSON.parse(key) as { readonly names: readonly (string | null)[]; readonly lacks: readonly string[] };
   const lists = Object.values<Told>(all);
   const crossed = toldOnce(lists.map(({ moved }) => moved));
   const each = lists.map((one, i) => {
@@ -274,8 +274,8 @@ const allTold = kept(({ key, ...all }: { key: string } & { [at: number]: Told })
     untold: flat((one) => one.untold),
     unshared: flat((one) => one.unshared),
     gaps: [...new Set(flat((one) => one.gaps))],
-    coming: [...new Set(flat((one) => one.coming))],
-    silent: flat((one) => one.silent),
+    coming: [...new Set([...flat((one) => one.coming), ...lacks])],
+    silent: [...flat((one) => one.silent), ...lacks.map((words) => ({ of: 'trading' as const, words }))],
     late: each.some((one) => one.late),
     likely: each.some((one) => one.likely),
     fills: Math.max(...each.map((one) => one.fills)),
@@ -298,7 +298,9 @@ const toldAll = derive((get): Answer<Told> => {
     read.push(now.value);
     [at, late] = [Math.min(at, now.at), late || now.late === true];
   }
-  return { value: allTold({ key: JSON.stringify(names), ...read }), at, ...(late ? { late } : {}) };
+  // one that is blocked is named beside the total, and stays away for good: what the others did is told without it
+  const lacks = unreadOf(get).flatMap(({ id, words }) => (id === 'wallet-others' ? [words] : []));
+  return { value: allTold({ key: JSON.stringify({ names, lacks }), ...read }), at, ...(late ? { late } : {}) };
 });
 const heldAll = (get: Get): Answer<readonly VenuePosition[]> => {
   const all_ = theirs(get);
