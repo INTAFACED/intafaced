@@ -13,11 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { of: get-paid, part: 3 }
-          - { of: get-paid, part: 4 }
-          - { of: people-pay, part: 1 }
-          - { of: wallet-promises, part: 1 }
+        of: [people-pay, wallet-promises]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,4 +26,11 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts
           node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay
-      - run: cd packages/money-judge && node dist/plants.js --of ${{ matrix.of }} --part ${{ matrix.part }}/6
+      - run: |
+          cd packages/money-judge
+          only=$(node -e 'const s=require("fs").readFileSync("dist/plants.js","utf8");const a=s.slice(s.indexOf(process.argv[1]==="people-pay"?"const PEOPLE_PAY":"const WALLET_PROMISES"));const n=[...a.matchAll(/\bname: .([^\n]*)/g)].findIndex((m)=>m[1].startsWith(process.argv[2]));console.log(n+1)' "$OF" "$NAME")
+          echo "$only"
+          node dist/plants.js --of "$OF" --only "$only" --from ${{ matrix.part }}000 --days 700 --at-once 4
+        env:
+          OF: ${{ matrix.of }}
+          NAME: ${{ matrix.of == 'people-pay' && 'stopping is said to be stopped' || 'not enough is said after one look' }}
