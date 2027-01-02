@@ -275,7 +275,7 @@ try {
     await until(payer, /Payment method|Pay \$/, { seconds: 40 });
     return payer;
   };
-  const ten = await link(PART === 'day' ? 'Lunch $10' : 'First $10');
+  const ten = await link(PART === 'day' ? 'Lunch $10' : 'Coffee $10');
 
   if (PART !== 'day') {
     const c = {

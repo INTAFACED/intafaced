@@ -176,7 +176,7 @@ export const PARTS = {
     await t.tell('refund after a new start', c.seller);
 
     // The harder moment: signed, and the service is gone before the last look.
-    const second = await c.link('Second $10');
+    const second = await c.link('Soup $10');
     const other = await t.open(second);
     await t.holdAnswer(other, SEND_PAY, async (route) => {
       await t.restart(true);
@@ -226,7 +226,7 @@ export const PARTS = {
     await t.signs();
     await t.begin();
     const leftAt = Date.now();
-    const left = await t.open(await c.link('Left alone $10'));
+    const left = await t.open(await c.link('Salad $10'));
     await t.approves(left);
     const leftUrl = left.page.url();
     await t.close(left);
@@ -245,7 +245,7 @@ export const PARTS = {
     w.yes();
     await t.stays('a late yes in the old window sends nothing more', 1, t.there);
 
-    const second = await c.link('Second $10');
+    const second = await c.link('Soup $10');
     let other = await t.open(second);
     await c.until(other, async () => (await t.there()) === 2, { press: c.PAY, seconds: 90, what: 'the second on the network' });
     await t.close(other);
@@ -309,7 +309,7 @@ export const PARTS = {
     await t.money(-10, 10, 'the wallet heard no answer, and the page says Received by itself');
 
     // 2. The network is silent for our service, from before the sending on.
-    const second = await c.link('Second $10');
+    const second = await c.link('Soup $10');
     const other = await t.open(second);
     const w = await t.approves(other);
     door('lost');
@@ -353,7 +353,7 @@ export const PARTS = {
     await t.money(0, 0, 'both are back');
 
     // 4. Our own answer to the page is lost, right after the signature was handed in.
-    const third = await c.link('Third $10');
+    const third = await c.link('Bread $10');
     const last = await t.open(third);
     await t.holdAnswer(last, SIGN_PAY, async (route) => {
       await route.fetch().catch(() => null);
@@ -384,7 +384,7 @@ export const PARTS = {
 
     // 2. The window stands open when the file goes.
     t.putBack();
-    const second = await c.link('Second $10');
+    const second = await c.link('Soup $10');
     const other = await t.open(second);
     const w = await t.approves(other);
     t.takeAway();
@@ -428,10 +428,10 @@ export const PARTS = {
     c.say(`with a signed file the app ${twice ? 'DOES' : 'does NOT'} send a second $10 after a refund by hand`);
 
     // 5. A refund is under way when the file goes: signed and not sent, and with its window open.
-    const third = await c.link('Third $10');
+    const third = await c.link('Bread $10');
     const last = await t.pays(third);
     await t.begin();
-    const fourth = await c.link('Fourth $10');
+    const fourth = await c.link('Cake $10');
     const more = await t.pays(fourth);
     const fourthId = await t.paid(more);
     await t.sellerSees(third, await t.paid(last));
@@ -472,10 +472,10 @@ export const PARTS = {
     const rest = () => Math.max(0, ends - Date.now());
     await t.begin();
     const a = await t.pays(ten);
-    const second = await c.link('Second $10');
+    const second = await c.link('Soup $10');
     const b = await t.pays(second);
-    const third = await c.link('Third $10');
-    const fourth = await c.link('Fourth $10');
+    const third = await c.link('Bread $10');
+    const fourth = await c.link('Cake $10');
     await t.money(-20, 20, 'two are paid in time');
     const idB = await t.paid(b);
     const idA = await t.paid(a);
