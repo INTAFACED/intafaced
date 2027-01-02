@@ -1489,6 +1489,7 @@ const rooms = later(async () => {
     api: () => api.read(),
     userId,
     address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    made: derive((get) => get(madeNow)?.wallet?.address.toLowerCase() ?? null),
     brought: derive(broughtName),
     shut: derive(shutNow),
     connect: (address) => access.acting().connect(address),
