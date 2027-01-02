@@ -1,0 +1,25 @@
+const { play, PHONE } = await import(process.cwd() + '/tooling/bombadil/play.mjs');
+const { step } = await import(process.cwd() + '/tooling/bombadil/tested.mjs');
+const fs = await import('node:fs');
+const c = (text_content, kind = 'Click') => ({ [kind]: { fingerprint: { tag: 'button', text_content, input_type: 'button' }, point: { x: 1, y: 1 } } });
+const draft = (...a) => ({ Custom: { name: 'write an order', arguments: a } });
+const hold = { MouseDrag: { from: { x: 1, y: 1 }, to: { x: 1, y: 1 }, steps: 10, delay_millis: 120 } };
+const PHONED = true;
+const runs = PHONED
+  ? [1, 2, 3].map(() => ['an order that goes out twice, on the phone', 'sentOnlyAfterYes', [c('BTC20×Long $1,20057,600No take profit−$0.020.0%'), c('Close half'), hold]])
+  : [
+      ...[1, 2, 3].map(() => ['a stop that is gone after the fill', 'sentWithStopHasStop', [draft('long', 'market', '250', 2), c('Review · add to long Enter'), c('Confirm buy BTC futures Enter')]]),
+      ...[1, 2, 3].map(() => ['an order that goes out twice', 'sentOnlyAfterYes', [draft('long', 'market', '250', 2), c('Review · add to long Enter'), c('Confirm buy BTC futures Enter')]]),
+    ];
+const { execFileSync } = await import('node:child_process');
+let n = 0;
+for (const [plant, rule, list] of runs.slice(0, 2)) {
+  const r = await play({ kit, mood: 'fair', minutes: 1, plant, ...(PHONED && PHONE), again: { list, rule, as: null, quiet: 3000 } });
+  const st = fs.readFileSync(r.out + '.jsonl', 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.metadata);
+  const b = st[0].metadata.timestamp;
+  print(rule, !!r.broken[rule], JSON.stringify(r.orders), st.map((s) => Math.round((s.metadata.timestamp - b) / 1000) + ' ' + step(s.metadata.action).slice(0, 40)).join(' | ').slice(0, 1100), JSON.stringify(r.log.sent.map((x) => [x.name.slice(-22), x.intent?.kind, x.at])), JSON.stringify(r.log.yes.map((y) => [y.at, y.words])).slice(0, 300));
+  const shots = process.env.RUNNER_TEMP + '/shots' + ++n;
+  execFileSync(r.bin, ['trace', r.out, '--screenshots', shots, '--json'], { stdio: 'ignore', maxBuffer: 1 << 28 });
+  for (const i of [1, 4, st.length - 2]) fs.copyFileSync(shots + '/' + i + '.jpeg', kit.here.out + '/' + n + '-' + i + '.jpeg');
+  const look = st.at(-2).metadata.snapshots.find((o) => o.value?.found)?.value; print(JSON.stringify(look.found.map((f) => f.is + ':' + (f.at.fingerprint.accessibleName ?? f.at.fingerprint.textContent))).slice(0, 900));
+}
