@@ -17311,7 +17311,7 @@ ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/fill.tsx → 0 | 2
-ui/rooms/till/sale.tsx → 25 | 16
+ui/rooms/till/sale.tsx → 25 | 17
 ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2
 ui/rooms/till/today.tsx → 2 | 1

@@ -21,7 +21,7 @@ import {
   putNewest,
   walletCardId,
 } from '@intafaced/personal-pay-vault';
-import type { SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
+import { SpendNo, type SpendDoor } from '@intafaced/personal-pay-contract/spend-door';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { getAddress, parseUnits, type Hex } from 'viem';
 import { USD } from './support/chain.js';
@@ -38,6 +38,8 @@ type Offered = Parameters<SpendDoor['offer']>[0];
 const asked = new Map<string, Offered>();
 /** What the payments service says of each. */
 const states = new Map<string, 'to_sign' | 'missed'>();
+/** Cards that the payments service has ended, and the network doesn't show it yet. */
+const endedThere = new Set<string>();
 /** Of cards that somebody else holds: their contract pays. */
 const lentOut = new Set<string>();
 const termsOf = (r: Offered) => ({
@@ -62,6 +64,7 @@ beforeAll(async () => {
   Object.assign(w.app, {
     spends: {
       offer: async (r: Offered) => {
+        if (endedThere.has(r.card ?? '')) throw new SpendNo('personal_pay.card_over');
         asked.set(r.id, r);
         return {
           payer: r.payer,
@@ -286,10 +289,15 @@ it('the till says that somebody is paying until the owner says no, and nobody el
   expect(await read()).toBe('busy');
   expect(await keptUntil()).toEqual([null, null]);
   expect((await w.ok(other, call.PAGE_READ, { params: { code } })).freeAt).toBeNull();
+  const holders = async () =>
+    (await w.ok(holder, call.MORNING_READ)).buys.find((one) => one.code === code)?.payments.map((one) => one.refused);
+  expect(await holders()).toEqual([undefined]);
   states.set(held.id, 'missed');
   await until('the till to hear the no', read, { good: (state) => state === 'open' });
   const over = new Date(asked.get(held.id)?.signBefore ?? '').toISOString();
   expect(await keptUntil()).toEqual([over, over]);
+  // Whoever held the card out reads it too, and isn't left with "don't pay again".
+  expect(await holders()).toEqual([true]);
   // Its number can still be used, so the code is kept for it. The shop can call it off.
   const theirs = await shared(other, other, 40_000_000n);
   expect(await w.no(...buy(other, { card: theirs }))).toBe('409 get_paid.shut');
@@ -300,4 +308,28 @@ it('the till says that somebody is paying until the owner says no, and nobody el
   const late = await w.ok(other, call.PAGE_READ, { params: { code } });
   expect([late.shut, late.freeAt]).toEqual(['overdue', null]);
   expect(await says(call.COUNTER_END, mine)).toMatchObject({ state: 'over', refusedUntil: null });
+});
+
+// Catches: a holder who is left waiting because the card ended between two looks, so that nobody was ever offered the payment that keeps the sale.
+it('a shared card that ended a moment ago is a no at once, and no answer is none', async () => {
+  const [seller, owner, holder] = [await w.person('hats', 5), await w.person('froze', 100), await w.person('holds', 10)];
+  const card = await shared(owner, holder, 20_000_000n);
+  const { code } = await w.offer(seller, { kind: 'sale', title: 'Hat', amount: '9' });
+  const buy = [
+    holder,
+    call.WALLET_CARD_BUY,
+    { params: { code }, body: { amount: '9', partner: seller.wallet.address, version: '1', card } },
+  ] as const;
+  const refused = async () =>
+    (await w.ok(holder, call.MORNING_READ)).buys.find((one) => one.code === code)?.payments.map((one) => one.refused);
+  const { spends } = w.app;
+  if (!spends) throw new Error('no payments service');
+  const { offer } = spends;
+  Object.assign(spends, { offer: () => Promise.reject(new Error('nobody answers')) });
+  expect(await w.no(...buy)).toBe('503 get_paid.network_unseen');
+  Object.assign(spends, { offer });
+  expect(await refused()).toEqual([undefined]);
+  endedThere.add(card);
+  expect(await w.no(...buy)).toBe('409 get_paid.shut');
+  expect(await refused()).toEqual([true]);
 });
