@@ -28,10 +28,11 @@ export default {
     'La Mesa y el teléfono guardan **Pérdida** para tu próxima orden: mira la unidad antes de escribir.',
   'Press **Review** and check the size and the loss once more.': 'Pulsa **Revisar** y comprueba otra vez el tamaño y la pérdida.',
   'Example: you can lose $20': 'Ejemplo: puedes perder $20',
-  'Your stop is away by': 'Tu stop está a',
-  'Loss at the stop': 'Pérdida en el stop',
-  'A stop further away means a smaller trade, for the same loss. Fees and a worse fill make it a little smaller.':
-    'Un stop más lejano significa una operación más pequeña, para la misma pérdida. Las comisiones y un precio peor la hacen un poco más pequeña.',
+  'Stop away by': 'Distancia del stop',
+  'Size before fees': 'Tamaño antes de comisiones',
+  'Size at the market': 'Tamaño a mercado',
+  'A stop further away means a smaller trade. The last column allows for two fees of 0.07% and a fill 0.5% worse.':
+    'Un stop más lejano significa una operación más pequeña. La última columna cuenta con dos comisiones de 0.07% y una ejecución 0.5% peor.',
   'Where it stands:': 'Dónde está:',
   'in **Positions** on the Desk, and on Home and the phone under your money.':
     'en **Posiciones** en la Mesa, y en Inicio y el teléfono debajo de tu dinero.',
@@ -807,8 +808,8 @@ export default {
     'Comprueba el nombre y el importe. La app te avisa si ese nombre es de una persona nueva.',
   'Read the review: what leaves, what arrives and the fee.': 'Lee la revisión: lo que sale, lo que llega y la comisión.',
   'Hold the button. The money leaves your wallet.': 'Mantén pulsado el botón. El dinero sale de tu billetera.',
-  'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first.':
-    'El dinero viene de lo que [puedes gastar](money), nunca de Trading. Si no alcanza, transfiere algo primero.',
+  'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first. You can also [pay from MetaMask](pay-from-your-own).':
+    'El dinero viene de lo que [puedes gastar](money), nunca de Trading. Si no alcanza, transfiere algo primero. También puedes [pagar desde MetaMask](pay-from-your-own).',
   'Somebody who isn’t here yet': 'Alguien que aún no está aquí',
   'Choose **Send by link** and send them the link. Whoever opens it can collect the money, so send it only to that person. You can take it back until somebody has collected it, and after a week it comes back.':
     'Elige **Enviar por enlace** y envíale el enlace. Quien lo abra puede cobrar el dinero, así que envíalo solo a esa persona. Puedes recuperarlo hasta que alguien lo haya cobrado, y después de una semana vuelve.',

@@ -4,7 +4,17 @@ export default {
   id: 'volume',
   title: 'Volume on the chart',
   part: 'Find a trade',
-  asked: ['volume profile', 'session volume', 'london session', 'asia session', 'point of control', 'value area', 'anchored vwap', 'vwap'],
+  asked: [
+    'volume profile',
+    'session volume',
+    'volume by session',
+    'london session',
+    'asia session',
+    'point of control',
+    'value area',
+    'anchored vwap',
+    'vwap',
+  ],
   about: ['VWAP from a candle'],
   opens: 'Two tools show where the trading was done: how much at each price, and the average price paid since a candle you pick.',
   parts: [
