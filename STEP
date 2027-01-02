@@ -1,6 +1,11 @@
 const log = []; const s = async (name, fn) => { const a = Date.now(); try { const r = await fn(); log.push(`${name} ${((Date.now()-a)/1000).toFixed(1)}s ${String(JSON.stringify(r)).slice(0,900)}`); } catch (e) { log.push(`${name} FAILED ${((Date.now()-a)/1000).toFixed(1)}s ${e.message.slice(0,1200)}`); } };
-t = await open('phone');
-await s('hold', async () => { const b = t.page.getByRole('button', { name: /Hold to cancel the order/ }); const box = await b.boundingBox(); await t.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await t.page.mouse.down(); await t.page.waitForTimeout(1800); await t.page.mouse.up(); await b.waitFor({ state: 'detached', timeout: 10000 }); await t.page.waitForTimeout(1000); });
-await t.snap('p-9-cancelled');
-await s('book', () => t.book());
+t = await open('laptop');
+const footer = () => t.page.evaluate(() => [...new Set([...document.querySelectorAll('body *')].filter((e) => !e.children.length && /^Placed:|with it|on fill/.test(e.textContent.trim())).map((e) => e.parentElement.textContent.trim().slice(0, 160)))]);
+await s('done', async () => { const d = t.page.getByRole('button', { name: /^Done/ }); if (await d.count()) await d.first().click(); });
+await s('buy', () => t.long('BTC', 1000));
+await s('limit', () => t.long('BTC', 300, { limit: 39000, stop: false }));
+await s('footer', footer);
+await t.snap('l-8-with-it-again');
+await s('clean', async () => { const d = t.page.getByRole('button', { name: /^Done/ }); if (await d.count()) await d.first().click(); await t.page.getByRole('tab', { name: /Open orders/ }).first().click(); await t.page.getByRole('button', { name: 'Cancel BTC limit' }).click(); await t.page.getByRole('button', { name: 'Confirm cancel order' }).click(); await t.page.getByRole('button', { name: 'Cancel BTC limit' }).waitFor({ state: 'detached', timeout: 15000 }); });
+await s('close', () => t.close('BTC'));
 return log;
