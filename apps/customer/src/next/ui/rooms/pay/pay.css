@@ -670,7 +670,7 @@
     font-weight: 560;
     background: rgba(var(--t3), 0.1);
     /* As narrow as this only with enlarged letters (ui/phone/narrow.css): the sign is enough, and the hint keeps its words. */
-    @media (max-width: 330px) {
+    @media (max-width: 344px) {
       width: 44px;
       padding: 0;
       & span {
