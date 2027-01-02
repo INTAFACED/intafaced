@@ -1,14 +1,3 @@
 const pg=t.page; 
-const cv=pg.locator('.workArea .chart canvas').first(); const b=await cv.boundingBox();
-const draw=pg.locator('.workArea').getByRole('button',{name:'Draw',exact:true}).first();
-const shapes=()=>pg.evaluate(()=>{const o=[];for(let i=0;i<localStorage.length;i++){const v=localStorage.getItem(localStorage.key(i))||'';for(const m of v.match(/"shape":"\w+"(,"as":"\w+")?/g)||[])o.push(m)}return o});
-const out=[]; const W=b.width-90,H=b.height-90; let i=0;
-for(const n of ['Trend line','Level','Horizontal ray','Vertical line','Fibonacci','Volume profile','VWAP from a candle','Text']){
-  try{ await draw.click({timeout:3000}); await pg.locator('button').filter({hasText:new RegExp('^'+n)}).last().click({timeout:3000});
-  const x=b.x+40+i*W/10,y=b.y+80+i*H/12;i++;
-  await pg.mouse.move(x,y); await pg.mouse.down(); await pg.mouse.move(x+30,y+20,{steps:3}); await pg.mouse.move(x+70,y+60,{steps:3}); await pg.mouse.up(); await pg.waitForTimeout(300);
-  if(n==='Text'){await pg.keyboard.type('breakout');await pg.keyboard.press('Enter')}
-  await pg.keyboard.press('Escape');await pg.keyboard.press('Escape'); out.push([n,(await shapes()).length]);
-  }catch(e){out.push([n,'FAIL '+String(e).slice(0,160)]);await pg.keyboard.press('Escape')}
-}
-print(JSON.stringify(out),JSON.stringify(await shapes())); await pg.mouse.move(5,5); await pg.waitForTimeout(500); print(await t.snap('tools-4'));
+print(await pg.evaluate(()=>{const o=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),v=localStorage.getItem(k)||'';if(/"shape"/.test(v))o.push(k.slice(0,40)+' '+v.slice(-420))}return o.join('\n')}));
+const p=await t.kit?.another?.('phone','ph').catch(e=>String(e)); print(typeof p);
