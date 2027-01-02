@@ -150,8 +150,10 @@ export const paymentSchema = z.object({
   setAside: z.literal(true).optional(),
   /** For whoever pays, of one time of a repeat: it was held back and they paid it with a new yes. So it stands by itself too, and its repeat goes on. */
   paidLate: z.literal(true).optional(),
-  /** For whoever pays, of one time of a repeat: it can be taken from then on. */
+  /** Of one time of a repeat: it can be taken from then on. For whoever pays, and once it arrived for whoever was paid. */
   startsAt: instantSchema.optional(),
+  /** Once it arrived: when its block was made, as the network and every list of transfers say it. Left out: nobody wrote it down. */
+  arrivedAt: instantSchema.optional(),
   /** For an ask or a share, seen by the one who asked: how often they were reminded, and when they can be again. Null: not again. */
   reminders: z.object({ count: z.number().int(), nextAt: instantSchema.nullable() }).nullable(),
   bill: z.object({ id: idSchema, title: z.string() }).nullable(),

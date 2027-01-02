@@ -764,7 +764,13 @@ function Paid({ id, at }: { id: string; at: number }): JSX.Element {
         {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
-            <button key={k} type="button" className="press" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
+            <button
+              key={k}
+              type="button"
+              className="press"
+              disabled={!!a.busy}
+              onClick={() => void a.act(x.id, k).then((ok) => ok && k === 'drop' && open(null, at - 1))}
+            >
               {say(a.busy === `${x.id} ${k}` ? 'One moment' : doesOf(x, k))}
             </button>
           ))}

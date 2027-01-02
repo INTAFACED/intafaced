@@ -19,6 +19,7 @@ import { Anew } from '../columns/sure.tsx';
 import { broughtFor } from '../columns/trail.ts';
 import { ENTER } from '../../base/keys.ts';
 import { Hold } from '../glass/hold.tsx';
+import { forgetPaid } from '../glass/way-back.ts';
 import { ASKED, useAsking, WalletAsking, WalletCut } from './wallet-asks.tsx';
 import { useGoing } from '../glass/stage-parts.tsx';
 import { Bar, Face } from './between.tsx';
@@ -585,21 +586,29 @@ function Collect(): JSX.Element {
 }
 
 // ---------------------------------------------------------------- one thing between people
-export function GlassPaid({ id }: { id: string }): JSX.Element {
-  const x = usePayItem(id);
+interface PaidAsks {
+  id: string;
+  /** Puts this page away: once they left a payment there is nothing more to read here. */ leave(): void;
+}
+export function GlassPaid(p: PaidAsks): JSX.Element {
+  const x = usePayItem(p.id);
   return (
     <InShop is={spokenThere(x)}>
-      <Paid id={id} />
+      <Paid {...p} />
     </InShop>
   );
 }
-function Paid({ id }: { id: string }): JSX.Element {
+function Paid({ id, leave }: PaidAsks): JSX.Element {
   const x = usePayItem(id),
     open = useOpen(),
     a = useAct(),
     speech = useSpeech(),
     { say, money } = speech,
-    [no, sayNo] = useState(false);
+    [no, sayNo] = useState(false),
+    isGone = x === null;
+  useEffect(() => {
+    if (isGone) forgetPaid(id);
+  }, [isGone, id]);
   if (!x) return <p className="m-note">{say(x === null ? 'This isn’t here any more.' : 'Reading it.')}</p>;
   const says = saysOf(x, speech),
     [state, tone] = x.way === 'out' && x.kind === 'ask' ? answerOf(x) : stateOf(x, speech),
@@ -710,7 +719,13 @@ function Paid({ id }: { id: string }): JSX.Element {
         {(['remind', 'hurry', 'take back', 'stop', 'drop'] as const)
           .filter((k) => x.may.includes(k) && (k !== 'remind' || (x.reminded?.next ?? 0) <= Date.now()))
           .map((k) => (
-            <button key={k} type="button" className="m-copy" disabled={!!a.busy} onClick={() => void a.act(x.id, k)}>
+            <button
+              key={k}
+              type="button"
+              className="m-copy"
+              disabled={!!a.busy}
+              onClick={() => void a.act(x.id, k).then((ok) => ok && k === 'drop' && leave())}
+            >
               {a.busy === `${x.id} ${k}` ? say('One moment') : say(doesOf(x, k))}
             </button>
           ))}

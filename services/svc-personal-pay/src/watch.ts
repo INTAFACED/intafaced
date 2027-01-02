@@ -227,16 +227,20 @@ export class Watch {
           const outcome = isOver ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
           if (p.seen !== null || outcome !== null)
             await sql`
-              UPDATE payments SET seen = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL, outcome = ${outcome}
+              UPDATE payments SET seen = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, arrived_at = NULL, sent_at = NULL, outcome = ${outcome}
               WHERE id = ${p.id} AND outcome IS NULL`;
           return;
         }
         const { is, trace } = now;
         const outcome = (await this.forGood(p, trace, { head, same: p.seen === is })) ? is : null;
-        if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
+        const same = p.seen === is && p.seen_block_hash === trace.blockHash;
+        // Its day is good to know. That it arrived is said without it too, and the next round asks again.
+        const arrived =
+          is !== 'paid' ? null : same && p.arrived_at !== null ? p.arrived_at : await network.madeAt(trace.blockHash).catch(() => null);
+        if (!same || outcome !== null || arrived?.getTime() !== p.arrived_at?.getTime())
           await sql`
             UPDATE payments SET seen = ${is}, seen_tx = ${trace.tx}, seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash},
-              problem = NULL, outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
+              arrived_at = ${arrived}, problem = NULL, outcome = ${outcome} WHERE id = ${p.id} AND outcome IS NULL`;
       } catch (err) {
         // The others go on. This one stays as it was, and nothing about it is said to be over.
         log.warn({ err: messageOf(err), payment: p.id }, 'a payment could not be read');

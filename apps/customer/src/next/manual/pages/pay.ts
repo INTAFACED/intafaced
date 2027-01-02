@@ -33,7 +33,7 @@ export default {
             'Hold the button. The money leaves your wallet.',
           ],
         },
-        'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first.',
+        'The money comes from what [you can spend](money), never from Trading. If that isn’t enough, transfer some first. You can also [pay from MetaMask](pay-from-your-own).',
       ],
     },
     {

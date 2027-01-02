@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { slotPorts } from '../scripts/local-test-facts.mjs';
+import { slotPorts, TEST_VENUE_DEPOSIT_ADDRESS } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 
 /** A part of the beta's own stack, on this machine. */
@@ -418,6 +418,8 @@ const EVERY_ROOM = [
         // The same dollars as between people, on the beta's own chain, which also gives the coins for the fees. So no key is kept.
         GET_PAID_RPC_URL: here(chain.gate),
         GET_PAID_TOKEN: '0x000000000000000000000000000000000000d011',
+        // What somebody takes out of trading comes from there, and is no buyer's.
+        GET_PAID_TRADING_PAYS_FROM: TEST_VENUE_DEPOSIT_ADDRESS,
         GET_PAID_TOWN_URL: here(6264),
         GET_PAID_TELEGRAM_API: `${here(6264)}/telegram`,
         GET_PAID_TELEGRAM_LINK: `${here(6264)}/telegram`,

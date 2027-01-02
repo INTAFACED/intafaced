@@ -74,6 +74,7 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
   const state = stateOf(app, p);
   const [pays, asked] = [p.from_user === me, p.kind === 'ask' || p.kind === 'share'];
   const nextAt = nextReminder(p);
+  const hasArrived = state === 'arrived' || state === 'paid';
   // One time of a repeat goes with all the others, until it was kept back: from then on it is a payment of its own.
   const alone = p.repeat_id === null || p.held_at !== null;
   /** It lies on the network, and nothing else is the matter with it. */
@@ -118,7 +119,9 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
         }
       : {}),
     ...(pays && p.repeat_id !== null && p.held_at !== null && !isHeld(p) ? { paidLate: true as const } : {}),
-    ...(pays && p.repeat_id !== null ? { startsAt: iso(p.valid_after + 1n) } : {}),
+    // Whoever was paid learns the day of this one, and nothing of the others.
+    ...((pays || hasArrived) && p.repeat_id !== null ? { startsAt: iso(p.valid_after + 1n) } : {}),
+    ...(hasArrived && p.arrived_at !== null ? { arrivedAt: p.arrived_at.toISOString() } : {}),
     reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
     bill: p.bill_given !== null && p.bill_title !== null ? { id: p.bill_given, title: p.bill_title } : null,
     // Whoever is paid sees the payment, and not how often more of them were promised.

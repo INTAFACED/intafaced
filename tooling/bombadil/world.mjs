@@ -215,6 +215,8 @@ export async function world({
     runs: now.runs + 1,
     ready: false,
     marks: [],
+    /** The orders that wait when a game begins, as they were sent. */
+    begun: [],
     /** Dollars that this world itself put into their wallet or took out of it, and when. */
     gave: [],
     /** The questions that were told to come back later, by how often, and the longest they were told to wait. */
@@ -363,6 +365,7 @@ export async function world({
     }
     for (const [coin, dollars] of Object.entries(depth))
       await exchange('/test/set-depth', { symbol: `${coin}-PERP`, dollars: String(dollars) });
+    const begun = [];
     for (const wait of waits) {
       const { coin, side, amount, by, stop, targets = [] } = wait;
       const entry = key(`${coin}:waits`);
@@ -371,8 +374,11 @@ export async function world({
         ...(stop ? [exit(wait, entry, 'stop_loss', amount, stop)] : []),
         ...targets.map((target) => exit(wait, entry, 'take_profit', ...target)),
       ].map((o) => ({ ...o, parentClientOrderKey: entry }));
-      await direct(exits.length ? { kind: 'place_orders', orders: [first, ...exits], actionKey: entry } : first, one);
+      const intent = exits.length ? { kind: 'place_orders', orders: [first, ...exits], actionKey: entry } : first;
+      await direct(intent, one);
+      begun.push({ intent, went: 'accepted', who: persons.indexOf(one) });
     }
+    return begun;
   }
   /**
    * Their yes to one-click trading, in the browser before the desk first asks for it. The desk keeps it under a name of its own for each account, so it is put
@@ -443,19 +449,19 @@ export async function world({
     const theirs = chain.filter((x) => x.tx !== first && !worlds.has(x.tx) && x.from !== x.to);
     return {
       left: theirs.filter((x) => x.from === me).map(({ to, amount }) => ({ way: to === DOOR ? 'in' : 'pay', to, amount })),
-      out: departures.map((x) => ({ way: 'out', to: x.destination.toLowerCase(), amount: micro(x.amount) + micro(x.accountFee ?? '0') })),
-      // What the exchange keeps of a withdrawal never comes.
-      fees: departures.map((x) => micro(x.accountFee ?? '0')),
+      out: departures.map(({ destination, amount, accountFee }) => {
+        const fee = micro(accountFee ?? '0');
+        return { way: 'out', to: destination.toLowerCase(), amount: micro(amount) + fee, fee };
+      }),
       arrived: theirs.filter((x) => x.to === me).reduce((n, x) => n + x.amount, 0n),
       credited: deposits.filter((x) => x.status === 'credited').reduce((n, x) => n + micro(x.amount), 0n),
     };
   }
   async function since() {
     const [now, { base }] = [await departed(), book];
-    const fees = now.fees.slice(base.out).reduce((n, x) => n + x, 0n);
     return {
       left: [...now.left.slice(base.left), ...now.out.slice(base.out)],
-      arrived: now.arrived - base.arrived + fees,
+      arrived: now.arrived - base.arrived,
       credited: now.credited - base.credited,
     };
   }
@@ -474,7 +480,7 @@ export async function world({
   async function lands(were = []) {
     await node('evm_setIntervalMining', [BLOCKS]);
     await mined('dollars of the last run', async () => {
-      const { out, in: into } = underway(await since());
+      const { out, in: into } = underway(await since(), owner.toLowerCase());
       return (!out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
     });
     const has = await onChain(owner);
@@ -490,7 +496,7 @@ export async function world({
     // The chain and the exchange are asked one beside the other: one that leaves in between would stand in the one and not in the other, for good.
     let now = null;
     await mined('a quiet moment', async () => {
-      const [before, { out, in: into }] = [now, underway(await since())];
+      const [before, { out, in: into }] = [now, underway(await since(), owner.toLowerCase())];
       now = await departed();
       const same = before && ['left', 'out'].every((way) => before[way].length === now[way].length) && before.arrived === now.arrived;
       return (same && !out && into === -book.put) || `still out ${out}, still in ${into + book.put}`;
@@ -503,7 +509,7 @@ export async function world({
   /** What of the person's dollars is between two places, and which of the sent ones nobody has seen leave. */
   async function onTheWay() {
     const all = await since();
-    const { out, in: into } = underway(all);
+    const { out, in: into } = underway(all, owner.toLowerCase());
     const sent = now.sent.filter((one) => one.way);
     return {
       moves: { sent, left: all.left },
@@ -575,6 +581,12 @@ export async function world({
       .reverse()
       .map(({ by }) => (sum += by));
   };
+  /** How many dollars this world put into their wallet in that time, and how many it took out. */
+  const others = () => {
+    const all = now.gave.filter((one) => Date.now() - one.at < 24_000).map(({ by }) => by);
+    const sum = (way) => all.filter((by) => by * way > 0).reduce((n, by) => n + by * way, 0);
+    return { came: sum(1), went: sum(-1) };
+  };
   async function truth() {
     const [run, who] = [now, now.in];
     if (who === null) return nobody();
@@ -587,7 +599,22 @@ export async function world({
       money ? wallet() : null,
       money ? onTheWay() : undefined,
     ]);
-    await reads(run.sent.filter((one) => !one.way && mine(one)));
+    // The orders a game begins with can fill against a trade of theirs too.
+    const entries = [...run.sent, ...run.begun];
+    await reads(
+      entries.filter((one) => !one.way && mine(one)),
+      positions,
+    );
+    const against = entries
+      .filter((one) => one.against)
+      .map((one) => ({ id: named(venueId, main(one).clientOrderKey), stop: one.intent.orders.find(protects) }));
+    /** Of such an order the exchange sets the stop under its parent, and our own service one for each part that filled, by the same price. */
+    const isAgainst = (o) =>
+      against.some(({ id, stop }) =>
+        o.parentClientOrderId
+          ? o.parentClientOrderId === id
+          : o.symbol === stop.symbol && o.side === stop.side && Number(o.trigger?.price) === Number(stop.trigger.price),
+      );
     // Somebody left or came while the exchange was asked: what it said is about neither.
     if (run !== now || who !== now.in) return null;
     const dollars = balances.find((b) => b.asset === 'USDC');
@@ -620,6 +647,7 @@ export async function world({
         reduceOnly: o.reduceOnly,
         waits: o.waitsForEntry === true,
         parent: o.parentClientOrderId ?? null,
+        against: isAgainst(o),
         whole: o.amount,
         trails: !!o.trigger?.trail,
       })),
@@ -628,7 +656,7 @@ export async function world({
       leaves: summary.withdrawable ?? null,
       total: dollars?.total ?? null,
       coins: (await coinsOf(balances)).reduce((sum, c) => sum + Number(c.total) * c.at, 0),
-      wallet: own && { ...own, ...way, lately: lately() },
+      wallet: own && { ...own, ...way, lately: lately(), others: others() },
       prices: now.prices,
       guarded: turn(orders),
       /** Nobody sent an order yet that waits with its stop, or not one for each turn: the robot writes one first. */
@@ -883,7 +911,7 @@ export async function world({
     },
   };
   /** How much of each order that was sent with a stop has filled, by the exchange's own word, and since when. Until it has ended. */
-  async function reads(sent) {
+  async function reads(sent, positions) {
     const open = sent.filter(
       (one) =>
         !one.ended &&
@@ -899,7 +927,13 @@ export async function world({
         const { value } = await exchange('/order-by-client-id', { account, venueClientOrderId: named(venueId, main(one).clientOrderKey) });
         if (!value) return;
         one.nr = nr(value);
-        if (value.filled !== one.filled) Object.assign(one, { filled: value.filled, filledAt: Date.now() });
+        if (value.filled !== one.filled) {
+          const { symbol, side } = main(one);
+          // It filled while a trade the other way was open, and only made that one smaller.
+          one.against ||=
+            Number(value.filled) > 0 && positions.some((p) => p.symbol === symbol && (p.side === 'long') !== (side === 'buy'));
+          Object.assign(one, { filled: value.filled, filledAt: Date.now() });
+        }
         one.ended = !/^(open|partially_filled)$/.test(value.status);
       }),
     );
@@ -1016,8 +1050,9 @@ export async function world({
       over();
       throw new Error(`${EMPTY}: ${equity}`);
     }
-    for (const one of persons) await day(one, STARTS[start]);
-    now = { ...fresh(), runs: now.runs, ready: true };
+    const begun = [];
+    for (const one of persons) begun.push(...(await day(one, STARTS[start])));
+    now = { ...fresh(), runs: now.runs, ready: true, begun };
     return {
       cookies: [...jar.values()],
       page: `<!doctype html><title>begin</title><script>
@@ -1245,7 +1280,14 @@ export async function world({
       runs: now.runs,
       held: now.held,
       failed,
+      ready: now.ready,
     }),
-    close: () => server.close(),
+    close: () => {
+      // Each game has a world of its own. What was paid in the last seconds of this one leaves in the next, which has to know that somebody said yes to it.
+      // An older one that never left excuses nothing any more.
+      const all = [...moved, ...now.sent.filter((one) => one.way)];
+      moved.splice(0, moved.length, ...all.filter((one) => one.at > Date.now() - 120_000));
+      server.close();
+    },
   };
 }

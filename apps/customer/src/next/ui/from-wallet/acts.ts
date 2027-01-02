@@ -1,5 +1,5 @@
 /** The review of an order from somebody's own wallet, and what can be done about one that is under way: once, for the phone and for the Mac. */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Permit, Put, WalletAct, WalletAsk, WalletOrder, WalletOutcome, WalletReviewed } from '../../plug/from-wallet.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
@@ -42,8 +42,10 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
       .then((o) => {
         // Also without an answer it goes on there: its page says that nobody is certain, and nothing here can be pressed a second time.
         if (o.item && o.result !== 'refused') put('sent');
-        if (o.item) done(o.item);
-        if (o.item || o.result === 'accepted') return;
+        // Whoever went back stays where they are. What is left of it is on the list of their orders.
+        const goes = o.item && !(o.result === 'refused' && o.code === 'next.left') ? o.item : null;
+        if (goes) done(goes);
+        if (goes || o.result === 'accepted') return;
         once.current = false;
         put('read');
         tell(null);
@@ -68,20 +70,24 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
 }
 /** One press, sent once; what came back stands under it. */
 export function useWalletAct() {
-  const it = usePlug().fromWallet,
+  const { fromWallet: it, pay } = usePlug(),
     [busy, wait] = useState<string | null>(null),
     /** `away`: these words say that it was put away. */ [bad, fail] = useState<{ words: string; away: boolean } | null>(null),
     [ended, end] = useState<{ id: string; state: string; what: WalletAct } | null>(null),
-    once = useRef(false);
+    once = useRef(false),
+    /** They pressed to go on with one, and their wallet may still ask. Nothing else on that page stops when they leave it. */
+    goesOn = useRef(false);
+  useEffect(() => () => void (goesOn.current && pay?.leaveAsked?.()), [pay]);
   const run = (what: string, work: () => Promise<{ ok: true; words?: string } | Refused>, then?: (words?: string) => void): void => {
     if (once.current) return;
     once.current = true;
+    goesOn.current = what === 'go on';
     wait(what);
     fail(null);
     void work()
       .catch((): Refused => ({ refused: 'next.no_answer', words: 'No response yet. Check again in a moment.' }))
       .then((o) => {
-        once.current = false;
+        once.current = goesOn.current = false;
         wait(null);
         if (o.words) fail({ words: o.words, away: what === 'drop' && !('refused' in o) });
         if (!('refused' in o)) then?.(o.words);

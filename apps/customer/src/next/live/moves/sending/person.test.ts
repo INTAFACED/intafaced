@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { leaveAsked } from '../../pay/asked';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import { APP_CHAIN_ID } from '../../../../features/protocol/plain';
 import { clockTime } from '../../../../shared/time';
@@ -325,6 +326,15 @@ describe('sending to somebody out of the wallet', () => {
     expect(w.chain.sent).toHaveLength(1);
   });
 
+  // Catches: terms agreed to, and money sent, by a yes in MetaMask to a question that somebody had gone back from.
+  it('agrees to nothing and sends nothing when they went back before the wallet they brought signed the text', async () => {
+    const w = world({ wallet: '80' });
+    w.state.terms = 'needed';
+    const tab = w.broughtTab();
+    w.state.onWallet = leaveAsked;
+    expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ code: 'next.left' });
+    expect([w.state.terms, w.state.prompts, w.chain.sent.length, w.kept().length]).toEqual(['needed', 1, 0, 0]);
+  });
   it('asks for the text once, signs exactly that text, and sends nothing when it changed or was turned down', async () => {
     const w = world({ wallet: '80' });
     w.state.terms = 'needed';

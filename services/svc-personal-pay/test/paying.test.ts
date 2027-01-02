@@ -330,7 +330,18 @@ it('repeats: each payment goes out in its time while nobody is there, and one wi
   // What is still to come is nobody else's business yet.
   expect((await w.ok(ida, call.OVERVIEW_READ)).received).toHaveLength(1);
   await w.wait(7n * 86_400n);
-  await arrivals(2);
+  const both = (await arrivals(2)).payments;
+  // Each on its own day, for the one who pays and the one who was paid, and never on the day when all of them were agreed to.
+  const got = (await w.ok(ida, call.OVERVIEW_READ)).received;
+  const [first, second] = ['1', '2'].map((_, i) => got.find((p) => p.arrivedAt === both[i]?.payment.arrivedAt));
+  expect([first?.startsAt, second?.startsAt]).toEqual([both[0]?.startsAt, both[1]?.startsAt]);
+  const days = [first, second].map((p) => Date.parse(p?.arrivedAt ?? '') / 86_400_000);
+  expect((days[1] ?? 0) - (days[0] ?? 0)).toBeGreaterThanOrEqual(7);
+  // That there are more of them is still not hers to know.
+  expect(got.map((p) => [p.repeatId, p.createdAt === got[0]?.createdAt])).toEqual([
+    [null, true],
+    [null, true],
+  ]);
   await w.wait(7n * 86_400n);
   expect(
     (await until('it to wait for money', () => w.repeat(hal, id), { good: (r) => r.payments[2]?.payment.waitsFor === 'money' })).payments[2]

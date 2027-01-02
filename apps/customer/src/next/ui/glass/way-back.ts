@@ -57,6 +57,12 @@ export function standAt(at: Visit | undefined): Stand {
     trail: page && (page.k !== 'account' || page.act) ? [page] : [],
   };
 }
+/** The page of a payment that isn't there any more stays until it is closed, and doesn't open again where they come back to. */
+export function forgetPaid(id: string): void {
+  const kept = history.state as { glass?: unknown; s?: Stand } | null;
+  if (typeof kept?.glass !== 'number' || !kept.s?.trail.some((p) => p.k === 'paid' && p.id === id)) return;
+  history.replaceState({ ...kept, s: { ...kept.s, trail: kept.s.trail.filter((p) => p.k !== 'paid' || p.id !== id) } }, '');
+}
 /** Only `more` has parts that are steps of their own. */
 const stoodIn = (room: Room, part?: string): Omit<Stand, 'trail'> => (room === 'more' && part ? { room, part } : { room });
 interface Steps {

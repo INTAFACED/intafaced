@@ -61,6 +61,7 @@ import type {
 } from '../../plug/from-wallet';
 import type { Became, Next, Node, Paid, Waits } from '../moves/sending/send';
 import type { Reading } from '../services';
+import { press } from '../pay/asked';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { getsFree } from '../orders/words';
 import { wayHomeFile } from './home';
@@ -175,7 +176,9 @@ export interface FromWalletDeps {
   readonly userId: Store<string | null>;
   /** The wallet that is open in this tab, in lower case. */
   readonly address: Store<string | null>;
-  readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
+  /** Its name, where it is one they brought. */
+  readonly brought?: Store<string | null>;
+  readonly sign: (request: SignRequest, chainId: number, by?: string, left?: AbortSignal) => Promise<SignResult>;
   /** Who answers for a network, for the wallet that is open here. Null: nobody can. */
   readonly node: (address: string, chainId: number) => Node | null;
   /** The same, once the wallet was asked to go to that network. */
@@ -323,6 +326,7 @@ const nothingMore = (why: Refused): Refused =>
     ),
   );
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
+const LEFT = no('next.left', 'You went back before your wallet answered. Nothing was ordered.');
 const refuse = (x: Refused, item?: string): WalletOutcome => ({
   result: 'refused',
   code: x.refused,
@@ -1195,8 +1199,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
 
   // ---- signing and sending
   const typedOf = (typed: TypedData) => walletTypedData(typed as Parameters<typeof walletTypedData>[0]);
-  async function signed(typed: TypedData, chainId: number): Promise<string | Refused> {
-    const a = await deps.sign({ kind: 'typedData', typedData: typedOf(typed) }, chainId);
+  /** `left`: aborted once they went back. Left out where a late yes is as good as an early one, as for what ends an order. */
+  async function signed(typed: TypedData, chainId: number, left?: AbortSignal): Promise<string | Refused> {
+    const a = left?.aborted
+      ? ({ status: 'rejected' } as const)
+      : await deps.sign({ kind: 'typedData', typedData: typedOf(typed) }, chainId, undefined, left);
+    if (left?.aborted) return LEFT;
     return a.status === 'signed'
       ? a.signature
       : a.status === 'rejected'
@@ -1556,7 +1564,9 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return out ? beforeIt(deps.quiet(wallet)) : out === null || there.includes(null) ? CANT_TELL : null;
   }
   /** Carries a confirmed order on from wherever it stands, and never makes another one. */
-  async function carry(by: Who, first: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
+  async function carry(by: Who, first: Going, d: DeskView, { say, back }: Carried = {}): Promise<WalletOutcome> {
+    /** They went back while their wallet still asked for a transaction. What it then sent can't be taken back, but nothing follows it. */
+    let quit = false;
     let g = keep(first);
     const { wallet } = g,
       left = () => changed({ ...by, wallet }),
@@ -1566,7 +1576,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       isUnderWay = ({ nonce, done, placed }: GoingStep) => nonce !== null && (!done || placed !== undefined),
       underWay = g.steps.map(isUnderWay),
       other = () => (isPosted || underWay.includes(true) ? OTHER_LATER : OTHER),
-      gone = () => (left() ? other() : putAway() ? PUT_AWAY : halted());
+      gone = () => (left() ? other() : putAway() ? PUT_AWAY : quit ? LEFT : halted());
     let isPosted = g.sentAt !== null && !g.never;
     works(g.id, true);
     try {
@@ -1600,18 +1610,23 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             ? 'Confirm the order in your wallet. It costs a network fee.'
             : 'Confirm the permission in your wallet. It costs a network fee.',
         );
+        let isAsked = one.hash === null;
         const sent = await sendStep(
           d,
           wallet,
           one,
           (next) => {
+            if (isAsked && next.hash !== null) {
+              isAsked = false;
+              quit ||= back?.aborted === true;
+            }
             underWay[i] = isUnderWay(next);
             const now = { ...g, steps: g.steps.map((x, n) => (n === i ? next : x)) };
             // Once somebody signed out, what is kept is of whoever signs in after that, they themselves too. This one was kept before it went out. A permission
             // doesn't bring back what was put away.
             if (turn === by.turn) g = !last && putAway() ? now : keep(now);
           },
-          gone,
+          () => gone() ?? (back?.aborted ? LEFT : null),
           async (number) =>
             (last && number !== null && g.before ? await stillComes(wallet, d.chainId, g.before, number) : null) ??
             (await begins(g, d, last && number !== null ? { number } : undefined)),
@@ -1695,10 +1710,19 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   async function send(r: WalletReviewed, agreed: readonly string[], say?: (words: string) => void): Promise<WalletOutcome> {
     const s = sealed.get(r);
     if (!s) return refuse(no('next.review_unknown', 'Review it again. Nothing was sent.'));
-    s.going ??= alone<WalletOutcome>(() => go(r, s, { agreed, say }), refuse).finally(() => (s.going = null));
+    s.going ??= press(deps, ({ left }) => alone<WalletOutcome>(() => go(r, s, { agreed, say, left }), refuse)).finally(
+      () => (s.going = null),
+    );
     return s.going;
   }
+  interface Carried {
+    readonly say?: ((words: string) => void) | undefined;
+    /** Aborted once they went back from it. */
+    readonly back?: AbortSignal | undefined;
+  }
   interface Pressed {
+    /** Aborted once they went back. A stop only protects, so a late yes to one still counts. */
+    readonly left?: AbortSignal | undefined;
     readonly agreed: readonly string[];
     readonly say?: ((words: string) => void) | undefined;
     /** The one from before that this goes on with. */
@@ -1706,10 +1730,11 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     /** Those that one had gone on with, one after the other. */
     readonly earlier?: readonly string[];
   }
-  async function go(r: WalletReviewed, s: Sealed, { agreed, say, instead, earlier = [] }: Pressed): Promise<WalletOutcome> {
+  async function go(r: WalletReviewed, s: Sealed, { agreed, say, left, instead, earlier = [] }: Pressed): Promise<WalletOutcome> {
+    const back = r.ask.do === 'stop' ? undefined : left;
     if (changed(s)) return refuse(OTHER);
     const was = goingOf(s.id);
-    if (was) return onward(s, was, s.desk, say);
+    if (was) return onward(s, was, s.desk, { say, back });
     if (done.has(s.id)) return { result: 'accepted', item: s.id };
     if (Date.now() >= r.until) return refuse(no('next.review_old', 'Review expired. Nothing was sent. Review it again.'));
     if (r.stop) return refuse(no('next.no_fuel', r.stop));
@@ -1723,7 +1748,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (s.order) {
       // Signed first: whoever turns it down here hasn't paid the network for a permission yet.
       say?.('Sign the order in your wallet. It is free.');
-      const signature = await signed(s.order.typed, s.desk.chainId);
+      const signature = await signed(s.order.typed, s.desk.chainId, back);
       if (typeof signature !== 'string')
         // Whether the one from before is there isn't asked yet, so only this try is spoken of.
         return refuse(instead === undefined ? signature : nothingMore(signature));
@@ -1759,7 +1784,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             }),
       },
       s.desk,
-      say,
+      { say, back },
     );
     if (o.result === 'accepted') done.add(s.id);
     return o;
@@ -1771,7 +1796,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   /** What went out from this page. A second press on the same review is the same order. */
   const done = new Set<string>();
   /** The same order again: first it is asked for by its number, and only what isn't there goes out, with the signature it has. */
-  async function onward(by: Who, g: Going, d: DeskView, say?: (words: string) => void): Promise<WalletOutcome> {
+  async function onward(by: Who, g: Going, d: DeskView, how: Carried): Promise<WalletOutcome> {
     if (g.refused !== undefined) return refuse(no('next.refused', g.refused), g.id);
     if (g.order && g.sentAt !== null) {
       const its = await orderAt(g.id);
@@ -1786,7 +1811,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     }
     if (Date.now() >= g.ends)
       return refuse(no('next.over', 'It expired and can no longer fill. Place it again if you still want it.'), g.id);
-    return carry(by, g, d, say);
+    return carry(by, g, d, how);
   }
 
   // ---- what can be done about it later
@@ -1894,11 +1919,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   };
   const act = (id: string, what: WalletAct): Promise<{ ok: true; words?: string } | Refused> => {
     // Putting a card away sends nothing, so it waits for nobody. Should another tab be at that order after all, it orders nothing any more.
-    if (what !== 'drop') return alone<{ ok: true; words?: string } | Refused>(() => acts(id, what), asIs, what !== 'go on');
+    if (what === 'go on') return press(deps, ({ left }) => alone<{ ok: true; words?: string } | Refused>(() => acts(id, what, left), asIs));
+    if (what !== 'drop') return alone<{ ok: true; words?: string } | Refused>(() => acts(id, what), asIs, true);
     deps.goings.look();
     return acts(id, what);
   };
-  async function acts(id: string, what: WalletAct): Promise<{ ok: true; words?: string } | Refused> {
+  async function acts(id: string, what: WalletAct, left?: AbortSignal): Promise<{ ok: true; words?: string } | Refused> {
     const user = userId.read(),
       g = goingOf(id),
       x = (valueOf(items.read()) ?? []).find((one) => one.id === id);
@@ -1918,12 +1944,12 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const r = await ready();
     if ('refused' in r) return r;
     if (what === 'go on') {
-      if (!g) return goesOnWith(r, id);
+      if (!g) return goesOnWith(r, id, left);
       if (g.wallet !== r.wallet) return no('next.other_wallet', 'This order belongs to another wallet. Open that one first.');
       // While the page was still being read, the list may have come to name it, or said that it is gone.
       const now = goingOf(id);
       if (!now) return GONE;
-      const o = await onward(r, now, r.desk);
+      const o = await onward(r, now, r.desk, { back: now.ask.do === 'stop' ? undefined : left });
       return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
     }
     if (x.do === 'repeat' || x.do === 'stop') {
@@ -1960,7 +1986,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * Nothing of it is in this browser any more: they signed out in the middle, or it was another device. It is worked out and checked anew from what they
    * asked for, by the very way a new one goes, and the old one is put away before anything goes out. So there is never more than one of the two.
    */
-  async function goesOnWith(r: Ready, id: string): Promise<{ ok: true; words?: string } | Refused> {
+  async function goesOnWith(r: Ready, id: string, left: AbortSignal | undefined): Promise<{ ok: true; words?: string } | Refused> {
     const b = r.view.begun.find((one) => same(one.id, id)),
       ask = b && askOf(r.desk, b);
     if (!b || !ask) return GONE;
@@ -1968,7 +1994,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if ('refused' in x) return nothingMore(x);
     const s = sealed.get(x);
     if (!s || changed(r)) return OTHER;
-    const o = await go(x, s, { agreed: [], instead: b.id, earlier: b.before });
+    const o = await go(x, s, { agreed: [], left, instead: b.id, earlier: b.before });
     return o.result === 'refused'
       ? nothingMore(no(o.code, o.words))
       : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };

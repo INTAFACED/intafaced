@@ -3,6 +3,7 @@ import type { VenueLoan } from '@intafaced/contracts/trade-venue-door';
 import type { VenueIntent } from '../../../../features/trade/venue-api';
 import type { ApiClient } from '../../../../shared/api';
 import type { Known } from '../../../plug';
+import { leaveAsked } from '../../pay/asked';
 import type { Store } from '../../store';
 import { isAsked, openOf, type Asked } from './asked';
 import { createBorrow } from './index';
@@ -46,7 +47,7 @@ type State = 'accepted' | 'refused' | 'never_sent' | 'lapsed' | 'waiting' | 'els
 /** An exchange that keeps one book: a wish is done when it was submitted, whatever the answer looked like from here. */
 function world({ change = {}, box = new Map<string, string>() }: { change?: Parameters<typeof asks>[1]; box?: Map<string, string> } = {}) {
   const book = new Map<string, { intent: Asked; state: State }>(),
-    is = { loses: false, sees: true, signs: 'signed' as 'signed' | 'rejected', loan: OWED },
+    is = { loses: false, sees: true, signs: 'signed' as 'signed' | 'rejected', loan: OWED, onWallet: () => {}, onPrepare: () => {} },
     signed = vi.fn(),
     settled = vi.fn();
   const api = partial<ApiClient>({
@@ -74,11 +75,13 @@ function world({ change = {}, box = new Map<string, string>() }: { change?: Para
       say: (words: string) => words,
       sign: (request: unknown) => {
         signed(request);
+        is.onWallet();
         return Promise.resolve(is.signs === 'signed' ? { status: 'signed', signature: '0x1' } : { status: 'rejected' });
       },
       venue: {
         release: () => Promise.resolve({ ok: true, data: { state: 'free' } }),
         prepare: ({ intent }: { intent: Asked }) => {
+          is.onPrepare();
           book.set(intent.moveKey, { intent, state: 'waiting' });
           return Promise.resolve({
             ok: true,
@@ -108,11 +111,12 @@ function world({ change = {}, box = new Map<string, string>() }: { change?: Para
         },
       },
     }) as never;
-  const open = () =>
+  const open = (brought: string | null = null) =>
     createBorrow({
       api: () => api,
       userId: always<string | null>('one'),
       address: always<string | null>(ME),
+      brought: always(brought),
       mayLeave: always<string | null>('500'),
       apart: () => ({ value: [], at: 0 }),
       read: (() => always({ data: null, failure: null, at: 0 })) as never,
@@ -237,6 +241,25 @@ it('says that somebody turned it down, and lets them press again', async () => {
   w.is.signs = 'signed';
   expect(await page.borrow(WISH)).toBeNull();
   expect(w.done()).toHaveLength(1);
+});
+
+// Catches: a loan taken, or paid back, by a yes in MetaMask to a question that somebody had gone back from.
+it.each(['borrow', 'repay'] as const)('%s: changes nothing once they went back before the wallet they brought answered', async (what) => {
+  const w = world(),
+    page = w.open('MetaMask'),
+    press = () => (what === 'borrow' ? page.borrow(WISH) : page.repay({ amount: '50', changes: 1 }));
+  w.is.onWallet = leaveAsked;
+  expect(await press()).toEqual({ refused: 'next.left', words: 'You went back before it was signed. Nothing changed.' });
+  // Our service was asked as well, and that takes it back there for good.
+  expect([w.signed.mock.calls.length, w.settled.mock.calls.length, w.done(), w.box.size]).toEqual([1, 1, [], 0]);
+  expect(page.open.read()).toBeNull();
+  // Gone back while it was still being prepared: no window opens afterwards.
+  Object.assign(w.is, { onWallet: () => {}, onPrepare: leaveAsked });
+  expect(await press()).toMatchObject({ refused: 'next.left' });
+  expect(w.done()).toEqual([]);
+  w.is.onPrepare = () => {};
+  expect(await press()).toBeNull();
+  expect(w.done()).toMatchObject([{ kind: what }]);
 });
 
 // Catches: a crumb of interest that stays owed after "all of it", because an hour ended between reading and signing.

@@ -251,6 +251,9 @@ export const TEST_CHAIN_ID = 84532;
 export const GATE_URL = `http://${CHAIN_HOST}:${CHAIN_PORTS.gate}`;
 export const chainRecordPath = (state = localStackState()) => path.join(state, 'test-chain.json');
 
+/** Where the TEST exchange takes dollars in, and what it pays them out from. */
+export const TEST_VENUE_DEPOSIT_ADDRESS = '0x00000000000000000000000000000000de905170';
+
 export const HOME_PARTNER_ASSET = 'USDT';
 export const HOME_PARTNER_AMOUNT = '50';
 export const HOME_SENDER_AMOUNT = '20';
