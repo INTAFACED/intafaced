@@ -1,8 +1,8 @@
 /** What a notice says of a close, beside what its receipt and Activity say of the same one. TEST figures. */
 import { expect, it } from 'vitest';
-import type { OrderRecord, Position } from '../../plug.ts';
+import type { OrderRecord, Position, Trade } from '../../plug.ts';
 import type { Message } from '../../plug/markets.ts';
-import { noticeWords } from './made.ts';
+import { endedBy, noticeWords, whyOf } from './made.ts';
 
 const AT = 1_800_000_000_000;
 const notice = {
@@ -61,4 +61,27 @@ it('knows its order by the fills it names', () => {
     two = [order({ fills: ['f0'], whole: '7' }), order({ id: 'b', fills: ['f1'] })];
   expect(noticeWords(notice, two)).toContain('Realized PnL');
   expect(noticeWords(named, two)).toContain('Net PnL +$0.02');
+});
+
+// Catches: a first trade that stood in green "before fees" and closed at −$0.05 with no word of why (two new people, 2 January 2027).
+it('says what the price brought and what it cost, and the parts come to the result as written', () => {
+  const trade = (result: string, fees: string, funding = '0', more: Partial<Trade> = {}): Trade =>
+    ({ market: 'SOL-PERP', closingFillId: 'x', result, costs: { fees, funding }, ...more }) as Trade;
+  const says = (one: Trade | undefined) => whyOf(one).map((x) => `${x.name} ${x.says}`);
+  expect(says(trade('-0.0529', '-0.1393'))).toEqual(['Price move +$0.0864', 'Fees −$0.1393']);
+  expect(says(trade('-8.61', '-6.48'))).toEqual(['Price move −$2.13', 'Fees −$6.48']);
+  expect(says(trade('11.5', '-1', '0.5'))).toEqual(['Price move +$12.00', 'Fees −$1.00', 'Funding +$0.50']);
+  // Costs that nobody told are never said to be none.
+  const { costs: _, ...untold } = trade('1', '0');
+  expect(says(untold as Trade)).toEqual([]);
+  // Another trade in the same market, or one whose closing fill isn't known, explains nothing here.
+  const closing = order({ fills: ['x'] });
+  expect(endedBy(closing, 'SOL-PERP', [trade('1', '-1', '0', { closingFillId: 'y' }), trade('2', '-1')])?.result).toBe('2');
+  expect(
+    endedBy(closing, 'SOL-PERP', [
+      trade('1', '-1', '0', { market: 'BTC-PERP' }),
+      trade('1', '-1', '0', { closingFillId: undefined } as never),
+    ]),
+  ).toBe(undefined);
+  expect(endedBy(order({ did: 'made smaller', fills: ['x'] }), 'SOL-PERP', [trade('2', '-1')])).toBe(undefined);
 });

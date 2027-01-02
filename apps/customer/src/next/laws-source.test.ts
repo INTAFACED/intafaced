@@ -6891,9 +6891,11 @@ ui/columns/made.ts
   . Final close # after closing fees → alone
   .alone → brings
   .amount → brings
+  .says → value | least
   =closed → did ×2
   =closedSince → did ×3 | from
   =ended → did ×2
+  =least → value | result
   =left → many·8 | open
   =main → asked.trigger
   =near → size ×2
@@ -6903,7 +6905,9 @@ ui/columns/made.ts
   =whole → whole
   =worthOf → mul·half-up | mul#0:price | mul#1:size
   Net PnL # after fees and funding → amount
+  Price move .value → sub#0:result | add#0:fees | add#1:funding
   Realized PnL # after closing fees. → net | amount
+  whyOf() → costs
 ui/columns/margin.ts
   .after → liquidation.after | liquidation
   .drag → change | amount
@@ -7103,6 +7107,7 @@ ui/columns/record.tsx
   Close PnL after fee → alone
   Closing fee Fee → fee.amount ×2 | fee ×3
   Entry → entry
+  OrderRows() map#0 → says
   Remaining # → sub#0:all | sub#1:size
   Remaining → remaining
   Stop loss covers → stop
@@ -7115,7 +7120,7 @@ ui/columns/record.tsx
   all #, → size
   at # or better → price
   at # → trigger
-  className=<span → amount
+  className=<span → amount | value
   figureOf() arrived#0 → arrives
   figureOf() cash#0 → amount | worth
   figureOf() quantity#0 → size
@@ -16088,7 +16093,7 @@ ui/sent/line.ts
   .head → out
   : the price went past # → price
   =again → spread
-  =brought → amount ×2
+  =brought → amount ×2 | says
   =did → size | filled
   =left → left.size | left
   =open → sub#0:requested | sub#1:filled | out

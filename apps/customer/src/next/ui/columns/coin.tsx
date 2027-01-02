@@ -481,8 +481,10 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
         <>
           <Part name="Closed trades" b="brought" c="on" />
           {trades.slice(0, Math.max(0, rows - used - 1)).map((t) => (
-            <Fact
+            <Row
               key={t.id}
+              id={`closed:${t.id}`}
+              {...(plug.deal ? { to: { k: 'deal', market: t.market, id: t.id } as const } : {})}
               name={
                 <>
                   {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
