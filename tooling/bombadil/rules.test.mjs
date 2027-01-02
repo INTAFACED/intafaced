@@ -15,7 +15,7 @@ const STUBS = {
 registerHooks({
   resolve: (name, from, next) => (STUBS[name] ? { url: STUBS[name], shortCircuit: true } : next(name, from)),
 });
-const { positionsAreReal } = await import('./rules.ts');
+const { nothingOfAnother, positionsAreReal } = await import('./rules.ts');
 const cell = globalThis.__look;
 const { Window } = createRequire(path.join(import.meta.dirname, '../../apps/customer/package.json'))('happy-dom');
 
@@ -74,4 +74,53 @@ test('the folded line names its own trades and says what they make together', ()
   assert.ok(!holds(eight, fold('2 more trades', 'LINK, BTC', '−$7.50')));
   assert.ok(!holds(eight, fold('2 more trades', 'LINK, LTC', '+$7.50')));
   assert.ok(!holds(eight, fold('2 more trades', 'LINK, LTC', '–')));
+});
+
+/** Nobody is in, and the sheet for the code stands there for four seconds. `typed`: what was written at the door, and after how many changes of who is in. */
+function strangersAtTheDoor(words, { typed = null, who = null } = {}) {
+  const window = new Window({ url: 'https://app.test/register', width: 390, height: 844 });
+  window.document.body.innerHTML = `<div class="sh on"><h2>Enter verification code</h2><p>${words}</p></div>`;
+  window.Element.prototype.checkVisibility = () => true;
+  if (typed) window.sessionStorage.setItem('typed at the door', JSON.stringify(typed));
+  const name = (one) => ({ what: 'name', find: `${one}@local-test\\.invalid` });
+  const [now, was] = [Date.now, globalThis.document];
+  const began = now();
+  globalThis.document = window.document;
+  try {
+    for (let second = 0; second <= 4; second++) {
+      Date.now = () => began + second * 1000;
+      const [own, strangers] = who === null ? [[], [name('first'), name('second')]] : [[name('second')], [name('first')]];
+      window.__truth = {
+        at: Date.now(),
+        since: began - 9000,
+        calmFor: 60_000,
+        who,
+        changes: 1,
+        own,
+        strangers,
+        positions: [],
+        orders: [],
+        wrong: [],
+      };
+      cell.current = cell.look({ document: window.document, window });
+    }
+  } finally {
+    Date.now = now;
+    globalThis.document = was;
+  }
+  return !nothingOfAnother();
+}
+const sentTo = (name) => `We sent a code to <b>${name}@local-test.invalid</b>.`;
+const typed = (name, changes = 1) => ({ typed: { changes, names: [`${name}@local-test.invalid`] } });
+
+// Catches: the false alarm of project-state#6190, 2 January: whoever types their address at the door reads it back in the next sheet.
+test('the address somebody has just typed at the door is no stranger there', () => {
+  assert.ok(!strangersAtTheDoor(sentTo('second'), typed('second')));
+});
+test('the address of the one who left still is, and so is a typed one in any other words or once somebody is in', () => {
+  assert.ok(strangersAtTheDoor(sentTo('first')));
+  assert.ok(strangersAtTheDoor(sentTo('first'), typed('second')));
+  assert.ok(strangersAtTheDoor(sentTo('first'), typed('first', 0)), 'typed before they left');
+  assert.ok(strangersAtTheDoor('Welcome back, first@local-test.invalid', typed('first')));
+  assert.ok(strangersAtTheDoor(sentTo('first'), { ...typed('first'), who: 1 }));
 });

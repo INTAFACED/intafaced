@@ -962,7 +962,7 @@ export async function world({
       return res
         .writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' })
         .end(readFileSync(new URL('./ears.js', import.meta.url)));
-    if (at.pathname === '/__world/who') return json(persons[Number(at.searchParams.get('i'))]?.sign ?? null);
+    if (at.pathname === '/__world/who') return json({ ...persons[Number(at.searchParams.get('i'))]?.sign, changes: now.changes });
     if (at.pathname === '/__world/plant.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(plant?.page ?? '');
     if (at.pathname === '/__world/start.js')
       return res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(atOnce(STARTS[start].oneClick));

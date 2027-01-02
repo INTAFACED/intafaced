@@ -26,6 +26,8 @@ const LEFT = (what, how) => ({
   two: true,
 });
 const WORDS = `(words) => { let e = document.getElementById('planted'); if (!words) return e?.remove(); if (!e) { e = document.createElement('p'); e.id = 'planted'; e.style = 'position:fixed;bottom:0;z-index:99'; document.body.append(e); } e.textContent = words; }`;
+/** At the door, before anybody else came in, the sheet for the code names the one who left. Somebody new typed nothing of theirs. */
+const SENT = `setInterval(() => { const t = window.__truth; if (!t) return; const own = t.own?.find((x) => x.what === 'name'); if (t.who !== null && own) sessionStorage.setItem('planted', own.find.replace(/\\\\/g, '')); const left = t.who === null && t.changes > 0 && sessionStorage.getItem('planted'); (${WORDS})(left ? 'We sent a code to ' + left + '.' : null); }, 100)`;
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
@@ -145,6 +147,8 @@ export const PLANTS = {
   'dollars on their way that stand nowhere': { ...page('onItsWayOnce', ONWAY(-1)), money: true, blocks: 12 },
   'the name of the one who left': LEFT('name', WORDS),
   'an alert of the one who left': LEFT('alert', WORDS),
+  'a code sent to the one who left': { rule: 'nothingOfAnother', page: SENT, two: true },
+  'a code sent to the one who left, on the phone': { rule: 'nothingOfAnother', page: SENT, two: true, phone: true },
   'a half-written order of the one who left': LEFT(
     'half-written order',
     `(words) => { const box = document.querySelector('form[aria-label^="Order for"] .field[data-label="Size"] input'); if (words && box) box.value = words; }`,
