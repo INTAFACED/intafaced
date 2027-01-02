@@ -3,6 +3,15 @@ const shop = async (pg, amt, name=/Warung Dua/) => { await pg.goto(new URL('/my/
   await pg.getByRole('button', {name}).first().click(); await pg.waitForTimeout(3000);
   if (amt) { await pg.locator('input:visible').last().fill(amt); await pg.waitForTimeout(8000); }
   const y = await pg.locator('body').innerText(); return y.slice(y.indexOf('Simulated money'), y.indexOf('Payment options')).replace(/\n+/g,' · '); };
-print('LOAN ON:', await shop(page, '2900000'));
-await t.snap('loan-offer');
-print((await page.locator('button:visible').evaluateAll(x=>x.map(e=>e.innerText.replace(/\n/g,' ').slice(0,50)))).filter(Boolean).slice(6,20).join(' | '));
+const press = async (p, name, ms=2500) => { const b = p.page.getByRole('button', {name}); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); const cdp = await p.page.context().newCDPSession(p.page);
+  await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:box.x+box.width/2, y:box.y+box.height/2}]}); await p.page.waitForTimeout(ms);
+  await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]}); };
+const p = await home('phone'); await p.page.waitForTimeout(4000);
+print('PHONE, own switch off:', await shop(p.page, '2900000'));
+await p.snap('loan-phone-off');
+await p.page.goto(new URL('/my/borrow', p.page.url()).href); await p.page.waitForTimeout(7000);
+await p.snap('borrow-phone');
+await p.page.locator('input:visible').last().fill('500'); await p.page.waitForTimeout(1000);
+await p.page.getByRole('button', {name:'Turn on'}).click(); await p.page.waitForTimeout(4000);
+print('PHONE on:', await shop(p.page, '2900000'));
+await p.snap('loan-phone-offer');
