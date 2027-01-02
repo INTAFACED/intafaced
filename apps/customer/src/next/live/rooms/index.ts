@@ -17,6 +17,7 @@ import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { GroupPart } from '../../plug/rooms/group';
 import type { PassesPart } from '../../plug/rooms/passes';
 import type { PayPart } from '../../plug/rooms/pay';
+import type { PayoutsPart } from '../../plug/rooms/payouts';
 import type { SavingsPart } from '../../plug/rooms/savings';
 import type { ShopPart } from '../../plug/rooms/shop';
 import type { TillPart } from '../../plug/rooms/till';
@@ -166,6 +167,18 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['get-paid'],
     engine: (deps) => import('./get-paid').then((m) => m.createGetPaid(deps)),
+  }),
+  roomOf<PayoutsPart>({
+    name: 'payouts',
+    title: ROOM_NAMES.payouts,
+    called: ['payout desk', 'payouts', 'payout', 'payroll', 'pay my team', 'pay my people'],
+    also: 'salary wages staff team many people list bulk mass firm company approve csv',
+    tells: 'Pay a whole list of people at once, from your own wallet.',
+    sign: 'people',
+    under: 'pay',
+    needs: ['firm-payouts'],
+    engine: (deps) => import('./payouts').then((m) => m.createPayouts(deps)),
+    goes: (desk) => desk.waits,
   }),
   roomOf<CardPart>({
     name: 'card',

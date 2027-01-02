@@ -2317,7 +2317,6 @@ live/money/rooms.ts
   =told → value ×2
   =value → value
   =volume → volume.value | account.volume
-  =why → value
   =years → value
   file() → value
   nextTier() said#0 → perpetual.takerFeeBps | perpetual.makerFeeBps
@@ -2816,6 +2815,7 @@ live/moves/sending/index.ts
   .ownFee → value
   .places → value
   .price → mark
+  .staysTheirs → data.stays
   .value → value | data.value | by
   .verified → value
   .watch → add#0:onChange
@@ -5162,7 +5162,7 @@ live/rooms/passes/index.ts
   =of → value
 live/rooms/pay/abroad.ts
   .amount → amount ×2
-  .dollars → amount
+  .dollars → dollars | amount
   .ours → price.ours | price | ours
   =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
   =moved → data.moved
@@ -9609,7 +9609,7 @@ ui/follow/words.ts
   , a stop loss # away → stop
   , or # on your money. → onYourMoney ×2
   , since #, the price → from
-  .amount → noBetter#0:amount | amount
+  .amount → amount
   .known → gain | least
   .least → sub#0:least | sub#1:of
   .most → sub#0:most | sub#1:of
@@ -9618,7 +9618,6 @@ ui/follow/words.ts
   .tone → short
   =after → seconds
   =all → from | to | range.least | range.most
-  =amounts → amount
   =at → add#0:at | add#1:amount
   =begins → sub#0:began | sub#1:money
   =costs → noLess#0:of
@@ -9632,7 +9631,7 @@ ui/follow/words.ts
   =isOpen → least | most
   =late → seconds
   =least → mul·floor | mul#0:money
-  =made → sub#0:of | sub#1:money ×2 | sub#0:inBitcoin
+  =made → sub#0:inBitcoin | sub#1:money
   =partWords → div·floor | sub#0:end | sub#1:of | div#1:of
   =percent → money· | signed
   =pulls → abs#0:amount ×3
@@ -9646,7 +9645,6 @@ ui/follow/words.ts
   =took → most
   =usedUp → began | add#0:began | add#1:amount
   =way → worse
-  =whole → sub#0:left | sub#1:began
   Bitcoin return .says → made
   Closed trades .value → orders.closed
   Funding paid → funding
@@ -11323,6 +11321,7 @@ ui/glass/stage-told.ts
   =funded → paid.funding
   =gain → v
   =gone → from | to | booked | alone.settled | alone
+  =got → of | is
   =has → min·1 | min#0:n
   =held → change ×2
   =ideas → ideas | round·12·half-up | round#0:move | mark
@@ -11355,7 +11354,6 @@ ui/glass/stage-told.ts
   =past → from | to
   =price → mark ×2
   =rawMark → mark
-  =read → booked
   =reads → value
   =ready → ready
   =said → value | price
@@ -11365,6 +11363,7 @@ ui/glass/stage-told.ts
   =sold → sold
   =source → leaving
   =span → closed
+  =subtotal → v
   =sum → amount
   =target → mul·half-up
   =together → abs#0:v | add#1:ideasLose
@@ -11444,6 +11443,7 @@ ui/glass/stage-told.ts
   versus() both#2 → week | month | quarter
   versus() pct#0 → usual ×2
   versus() says#1 → pct·1 ×2
+  walkAway() read#1 → ahead
   whatNeeds() five#1 → short
   whatNeeds() five#2 → short ×2
   whatNext() broughtWords#1 → brings
@@ -15671,7 +15671,7 @@ live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
-live/pay/spend.ts → 1 | 1
+live/pay/spend.ts → 2 | 2
 live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 5
 live/protected/check.ts → 0 | 2
@@ -16033,7 +16033,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 5 | 29
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 78 | 114
+ui/glass/stage-told.ts → 79 | 120
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
@@ -16154,7 +16154,7 @@ ui/rooms/pay/parts.tsx → 34 | 19
 ui/rooms/pay/pay-from.tsx → 1 | 4
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
-ui/rooms/pay/shop-pay.tsx → 0 | 16
+ui/rooms/pay/shop-pay.tsx → 0 | 20
 ui/rooms/pay/shops-paid.ts → 1 | 0
 ui/rooms/pay/state.ts → 8 | 13
 ui/rooms/payday/bill-account.tsx → 2 | 3

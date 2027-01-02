@@ -228,6 +228,15 @@ describe('a result that looks impossible', () => {
       expect(made).toBe(Number(toAtoms(noBetter(sub(a.left!, a.money))) / CENT));
     }
   });
+  // Catches: "Copy the answer" with a fee a cent apart from its bar (#23177).
+  it('is copied with the amounts of the bars', () => {
+    for (const a of [holder, scalper]) {
+      const bars = wayOf(a, terms).map((one) => one.says.replace(/^[−+]/, ''));
+      const told = [...toldWords(a).matchAll(/^Largest .*?(\$[\d,.]+)\.$/gm)].map(([, amount]) => amount);
+      expect(told.length).toBeGreaterThan(0);
+      for (const amount of told) expect(bars).toContain(amount);
+    }
+  });
   // Catches: one fee as $36.11 in the sentence and −$36.12 on its bar (#22443).
   it('gives each amount the same cents as its bar, and no cost smaller than it was', () => {
     let seen = 0;

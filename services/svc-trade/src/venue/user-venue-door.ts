@@ -392,6 +392,8 @@ export interface DoorCaller {
   readonly requestDeadline?: string | null;
   readonly beforeFirstSend?: (prepared: PreparedVenueAction, actionKey?: string) => Promise<void>;
   readonly preloadedRow?: StoredVenueAction | null;
+  /** It came in through the door that the app itself sends to. Our engines, ideas and agents never say so. */
+  readonly pressed?: true;
   /** Whoever sends what our own key signed says so. What opens something and isn't named here is not sent. */
   readonly sentBy?: SentBy;
   /** For a stop that goes on in a frozen account: whether this very action is its sale. Asked at every step, and only where a freeze is in the way. */
@@ -402,6 +404,9 @@ export interface DoorCaller {
 
 const decisionOf = (caller: DoorCaller | undefined): Decision | null =>
   caller?.sentBy === undefined || caller.sentBy === 'hand' ? null : caller.sentBy;
+
+/** Somebody sits there and pressed it. A program's key comes the same way, and is nobody who came back. */
+export const isOwnPress = (principal: Principal, caller?: DoorCaller): boolean => caller?.pressed === true && isInteractive(principal);
 
 const LIVE_RUN_KEY_PREFIX = 'algo:';
 
@@ -945,6 +950,8 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
+  /** They sent something themselves, so they aren't away any more (`walk-away.ts`). */
+  readonly cameBack?: (who: UserVenueAccount & { readonly userId: string }, at: Date) => Promise<void>;
   readonly stopSpreads?:
     | ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date; whole: () => Promise<boolean> }) => Promise<void>)
     | undefined;
@@ -5045,6 +5052,13 @@ export class UserVenueDoor {
     }
   }
 
+  /** An order never waits for it. If it gets lost, they hear one message too many. */
+  private backAtTheDesk(userId: string, account: UserVenueAccount): void {
+    this.deps.cameBack?.({ ...account, userId }, this.deps.now()).catch((error: unknown) => {
+      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.walk_away.came_back_failed', message: String(error) })}\n`);
+    });
+  }
+
   async submit(principal: Principal, actionKey: string, signature: VenueSignature, caller?: DoorCaller): Promise<SubmitAnswer> {
     const deadlineAt = parseRequestDeadline(caller?.requestDeadline);
     const key = (actionKey ?? '').trim();
@@ -5059,6 +5073,7 @@ export class UserVenueDoor {
     assertInteractive(principal, row.prepared.intent.kind);
     const here = this.connectedVenueId;
     this.forgetOrderHistory(principal.userId, row.prepared.account);
+    if (isOwnPress(principal, caller)) this.backAtTheDesk(principal.userId, row.prepared.account);
     if (here !== null && row.prepared.venueId !== here) {
       throw new UserVenueDoorError(
         `${key} was prepared for ${row.prepared.venueId}, not ${here}; it is sent only to the venue it was prepared for`,

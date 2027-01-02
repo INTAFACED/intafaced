@@ -64,6 +64,9 @@ const sales = later(() => import('../rooms/get-paid/moved')),
 /** Whom they paid through a partner: a shop abroad, a bill. */
 const spends = later(() => import('./spends-moved')),
   spent = spends.live((now) => now.spent);
+/** What a payout desk paid, and what one paid them. */
+const payouts = later(() => import('./payouts-moved')),
+  paidOut = payouts.live((now) => now.paidOut);
 const sells = derive((get): boolean => {
   const rooms = get(nextDoor);
   return get(userId) !== null && 'value' in rooms && rooms.value.some((one) => one.name === 'get-paid');
@@ -72,15 +75,21 @@ const pays = derive((get): boolean => {
   const rooms = get(nextDoor);
   return get(userId) !== null && 'value' in rooms && rooms.value.some((one) => one.name === 'people-pay');
 });
+const desks = derive((get): boolean => {
+  const rooms = get(nextDoor);
+  return get(userId) !== null && 'value' in rooms && rooms.value.some((one) => one.name === 'firm-payouts');
+});
 export const between = derive((get): Between => {
   const now = get(read),
     links = get(linksAt),
     people = 'value' in now && now.value.user === get(userId) ? now.value.by : NONE,
     trade = get(sells) ? get(sold) : null,
     shops = get(pays) ? get(spent) : null,
+    firms = get(desks) ? get(paidOut) : null,
     by = {
       ...(trade && 'value' in trade ? trade.value : {}),
       ...(shops && 'value' in shops ? shops.value : {}),
+      ...(firms && 'value' in firms ? firms.value : {}),
       ...people,
     };
   return 'value' in links && links.value ? { ...by, [links.value]: YOUR_LINK } : by;

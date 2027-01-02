@@ -187,6 +187,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Urgent notice (push) that an account with an open trade or a loan can’t be read, once until it can again',
   },
   {
+    event: 'venueWalkAwayBroken',
+    durable: 'notify-venue-walk-away',
+    subject: 'intafaced.trade.venue_walk_away.triggered',
+    effect: 'Urgent notice (push) that trades somebody walked away from aren’t covered as they were then, once for each time they left',
+  },
+  {
     event: 'venueLoanSold',
     durable: 'notify-venue-loan-sold',
     subject: 'intafaced.trade.venue_loan_sold.triggered',

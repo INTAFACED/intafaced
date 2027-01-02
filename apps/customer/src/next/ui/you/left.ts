@@ -163,7 +163,15 @@ function leftSays(x: Pick<PayItem, 'state' | 'ends' | 'settles'>, frozen: boolea
 }
 
 /** What can still become of a payment that a partner of ours makes. One that was signed and hasn't left is dropped while the account is frozen. */
-function underWaySays({ state, until }: UnderWay, frozen: boolean): string {
+function underWaySays({ state, until, straight }: UnderWay, frozen: boolean): string {
+  if (straight)
+    return straight.dollars === 'kept'
+      ? 'Not paid. The shop’s money is with the partner in your name.'
+      : straight.dollars === 'there'
+        ? 'Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.'
+        : straight.backBy === null
+          ? 'Not paid. The partner is sending it back to your wallet.'
+          : `Not paid. The partner is sending it back to your wallet, by ${billTime(straight.backBy)} at the latest.`;
   if (state === 'unclear') return 'We can’t tell right now whether it was sent or paid.';
   if (state === 'held')
     return until === null

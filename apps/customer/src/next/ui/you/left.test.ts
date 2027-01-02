@@ -132,6 +132,13 @@ describe('what a freeze leaves', () => {
     expect(runs[2]!.more).toMatch(/can’t tell right now/);
     // Before the press nothing of it is promised: a freeze hasn't dropped anything yet.
     expect(leftOf({ underWay }, false).runs[0]!.more).toBe('You signed it. It may already be sent.');
+    // Nobody here holds dollars that went straight to a partner, so nobody says that they come back by themselves.
+    const straight = (dollars: 'there' | 'returning' | 'kept', backBy: number | null = null) =>
+      leftOf({ underWay: known([{ ...one('d1', 'held'), straight: { dollars, backBy } }]) }, false).runs[0]!.more;
+    expect(straight('there')).toBe('Sent straight to the partner that pays the shop. It hasn’t said yet whether the shop was paid.');
+    expect(straight('returning')).toBe('Not paid. The partner is sending it back to your wallet.');
+    expect(straight('returning', 1_800_000_000_000)).toMatch(/back to your wallet, by .* at the latest\.$/);
+    expect(straight('kept')).toBe('Not paid. The shop’s money is with the partner in your name.');
     expect(leftOf({ underWay: { is: 'unknown', why: '' } }, true).unread).toEqual(['your payments from your wallet']);
   });
   // Catches: somebody who freezes everything and believes that nothing costs them anything any more.

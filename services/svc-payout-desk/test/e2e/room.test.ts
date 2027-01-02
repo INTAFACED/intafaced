@@ -43,7 +43,7 @@ it('an account has one desk, however often and from wherever it is opened', asyn
 it('nobody gets in without being signed in, by a header of their own, or with a key of the other desk', async () => {
   const tries: Record<string, string>[] = [{}, { authorization: 'Bearer pd_anything' }, { 'x-intafaced-principal': 'eyJ1c2VySWQiOiJ4In0' }];
   for (const headers of tries)
-    for (const path of ['/v1/room', `/v1/room/payouts/${randomUUID()}`, '/v1/room/received']) {
+    for (const path of ['/v1/room', `/v1/room/payouts/${randomUUID()}`, '/v1/room/moved']) {
       const answer = await fetch(town.world.server.url + path, { headers });
       expect(answer.status, path).toBe(401);
     }
@@ -156,12 +156,17 @@ it('two people approve, ten are paid once, and each sees their own part and nobo
     takes: [{ amount: paid.total, what: { kind: 'payout', title: 'January' } }],
   });
 
-  const mine = await reads.does<{ received: ReceivedFromDesk[] }>('GET', '/received');
+  const mine = await reads.does<{ received: ReceivedFromDesk[] }>('GET', '/moved');
   expect(mine.received).toEqual([expect.objectContaining({ firm: 'North Studio', title: 'January', amount: ten[3]!.amount })]);
   expect(mine.received[0]!.id).toContain(paid.transaction!);
   expect(JSON.stringify(mine)).not.toContain(paid.total!);
   expect((await reads.call('GET', `/payouts/${payout.id}`)).status).toBe(404);
-  for (const one of [owner, second]) expect(await one.does('GET', '/received')).toEqual({ received: [] });
+  // Whoever paid finds it under their own payment, once. The second person paid nothing and got nothing.
+  expect(await owner.does('GET', '/moved')).toEqual({
+    received: [],
+    paid: [{ id: payout.id, transaction: paid.transaction, title: 'January', people: 10 }],
+  });
+  expect(await second.does('GET', '/moved')).toEqual({ received: [], paid: [] });
 });
 
 it('nobody signs for somebody else, and a signature that isn’t theirs asks for no dollars', async () => {

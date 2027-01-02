@@ -16,6 +16,8 @@ const SETTLES = 10_000;
 function allows({ words, label }) {
   const about = `${words} ${label ?? ''}`;
   if (/cancel/i.test(words)) return { in: 0, out: 0 };
+  // One-click trading: one press is one order, and the way it goes stands in it.
+  if (/^One (press|row): /.test(words)) return /: Close/.test(words) ? { in: 0, out: 1 } : { in: 1, out: 0 };
   if (/reverse/i.test(about)) return { in: 1, out: 1 };
   if (/close|half|reduce|sell/i.test(about)) return { in: /sell/i.test(about) ? 1 : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
   // A ladder is one yes for each of its rungs.
@@ -24,7 +26,9 @@ function allows({ words, label }) {
 /** The way a yes to a new order goes, where its words say so. */
 function wayOf({ words, review }) {
   const turns = /(?:→|into a) (long|short)/i.exec(review ?? '');
-  const way = (/reverse/i.test(words) ? turns : /^(?:Confirm|Hold to).*?\b(buy|sell|long|short)\b/i.exec(words))?.[1]?.toLowerCase();
+  const way = (
+    /reverse/i.test(words) ? turns : /^(?:Confirm|Hold to|One (?:press|row):).*?\b(buy|sell|long|short)\b/i.exec(words)
+  )?.[1]?.toLowerCase();
   return way ? (/buy|long/.test(way) ? 'buy' : 'sell') : null;
 }
 
@@ -60,7 +64,7 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
     const o = main(one);
     const words = one.said?.review ?? '';
     if (
-      !/^(Confirm|Hold to)\b/.test(one.said?.words ?? '') ||
+      !/^(Confirm|Hold to|One press)\b/.test(one.said?.words ?? '') ||
       !words ||
       /with \d+ orders/.test(one.said.label) ||
       (o.reduceOnly && /\ball\b/i.test(`${one.said.words} ${one.said.label}`))
@@ -105,7 +109,11 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0, marks =
       (m) => stop && m.at > last.at && m.market === trade.market && (long ? m.price <= stop.trigger.price : m.price >= stop.trigger.price),
     );
     const has = orders.some((o) => o.market === trade.market && o.role === 'stop_loss' && o.reduceOnly);
-    const since = sent.some((one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name));
+    // What they did in this market afterwards may have taken the stop away. In another market it can't.
+    const here = (intent) => !/"symbol"/.test(JSON.stringify(intent ?? '')) || JSON.stringify(intent).includes(`"${trade.market}"`);
+    const since = sent.some(
+      (one) => one.at > last?.at && /cancel|order|exit|protect|change/i.test(one.intent?.kind ?? one.name) && here(one.intent),
+    );
     if (withStop && !has && !since && !went && elsewhere < last.at && at - last.at > SETTLES)
       say('sentWithStopHasStop', `${trade.side} ${trade.size} ${trade.market} was sent with a stop, and none stands`);
   }

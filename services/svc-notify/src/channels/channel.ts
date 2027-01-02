@@ -84,6 +84,7 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.urgent.part_stop': 'always',
   'trade.urgent.late_stop': 'always',
   'trade.urgent.unwatched': 'always',
+  'trade.urgent.walk_away': 'always',
   'trade.urgent.loan': 'always',
   'trade.urgent.loan_sold': 'always',
   'trade.urgent.order_stays': 'always',
