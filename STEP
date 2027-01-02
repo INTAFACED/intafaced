@@ -1,8 +1,5 @@
 const mm = globalThis.mm, p=mm.t.page;
-const chain=()=>p.evaluate(()=>window.ethereum.request({method:'eth_chainId'}));
-const home=async()=>(await kit.squash(p.locator('body'))).match(/(What could be read|Everything you have).{0,300}/)?.[0];
+const home=async()=>(await kit.squash(p.locator('body'))).match(/(What could be read|Everything you have).{0,200}/)?.[0];
 await p.getByRole('button',{name:'Allow trading',exact:true}).click(); await p.waitForTimeout(4000);
-for (let i=0;i<5;i++){ const q=await mm.asks(); print('ask',i, q&&q.slice(0,120)); if(!q) break;
-  if (/Add Base Sepolia|^Switch/.test(q)) { await mm.no(); await p.bringToFront(); await p.waitForTimeout(5000); break; }
-  await mm.yes(); await p.bringToFront(); await p.waitForTimeout(4000); }
-print('chain', await chain()); await mm.t.snap('m-mm-net-no'); print('HOME', await home());
+for (let i=0;i<6;i++){ const q=await mm.asks(); print('ask',i, q&&q.slice(0,120)); if(!q) break; await mm.yes(); await p.bringToFront(); await p.waitForTimeout(5000); }
+await p.waitForTimeout(3000); await mm.t.snap('m-mm-yes'); print('HOME', await home()); print('wallet could not', (await kit.squash(p.locator('body'))).includes('could not complete'));
