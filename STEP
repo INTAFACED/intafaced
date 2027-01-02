@@ -1,6 +1,11 @@
 const l = await open('laptop');
-await l.page.waitForTimeout(15000);
-await l.snap('freeze-before2-laptop');
+await l.page.reload(); await l.page.waitForTimeout(9000);
+await l.go('/money'); await l.page.waitForTimeout(3000);
+await l.page.getByRole('button',{name:'Your account'}).click();
+await l.page.waitForTimeout(3000);
+await l.page.getByRole('button',{name:/^Freeze everything/}).click();
+await l.page.waitForTimeout(12000);
+await l.snap('freeze-before3-laptop');
 const txt = (await l.page.locator('body').innerText()).replace(/\n+/g,' | ');
 const i = txt.indexOf('What happened');
-return [txt.slice(i, i+900), await kit.pressable(l.page)];
+return [l.page.url(), txt.slice(i, i+1200), (await kit.pressable(l.page)).slice(-300)];
