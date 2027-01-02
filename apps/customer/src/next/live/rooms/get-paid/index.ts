@@ -131,7 +131,7 @@ type MayAsk = { readonly back: string; readonly name: string };
  * The refunds that a wallet they brought was asked to send by itself. One without an answer stays, also when the page is loaded anew: a yes may still come.
  * The till and Get paid are two rooms, and both ask here.
  */
-const mayAsk = new WeakMap<Live<string | null>, ReturnType<typeof keptAsks>>();
+const mayAsk = new WeakMap<Store<string | null>, ReturnType<typeof keptAsks>>();
 const keptAsks = (userId: Store<string | null>) => keeper(userId, { visitor: false })<readonly MayAsk[]>('refunds-asked', []);
 function asksOf(userId: Store<string | null>): ReturnType<typeof keptAsks> {
   const one = mayAsk.get(userId) ?? keptAsks(userId);
@@ -646,7 +646,7 @@ export function createGetPaid(
     // What a wallet they brought sends by itself nobody can take back from here, so the page goes on saying that it asks, also once they left.
     const name = deps.brought?.read(),
       // Another tab may have asked for another one meanwhile.
-      asked = (): readonly MayAsk[] => (inWallet.look(), someRead(inWallet.read())),
+      asked = (): readonly MayAsk[] => (inWallet.look(), [...someRead(inWallet.read())]),
       others = (): readonly MayAsk[] => asked().filter((one) => one.back !== back),
       // A question for the same refund that nobody answered. A no to this one leaves it standing.
       before = asked().find((one) => one.back === back);
