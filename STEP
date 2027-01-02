@@ -1,0 +1,20 @@
+await t.go('/my/get-paid');
+const line = page.getByRole('textbox', { name: 'Product and price' }).first();
+await line.fill('One hour with me 120');
+await page.getByRole('button', { name: 'Create link', exact: true }).first().click();
+await page.getByText('Manage link', { exact: true }).first().waitFor();
+const at = new URL(page.url()).pathname;
+await t.snap('english');
+await page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+const phone = await open('phone');
+await phone.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+for (const one of [t, phone]) {
+  await one.page.goto(at);
+  const box = one.page.getByText('Gestionar enlace', { exact: true }).first();
+  await box.waitFor();
+  await box.scrollIntoViewIfNeeded();
+  const said = await one.page.getByText(/^(Creado|Created) /).filter({ visible: true }).allInnerTexts();
+  print(one.size, JSON.stringify(said));
+  await one.snap('spanish');
+  if (!said.length || said.some((x) => !/^Creado a las \d\d?:\d\d/.test(x))) throw new Error('not in Spanish: ' + said);
+}
