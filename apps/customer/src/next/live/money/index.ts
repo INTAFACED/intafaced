@@ -599,7 +599,7 @@ function seenNow(get: Get): Answer<Seen> {
   else if (held.one?.whose !== whose) held.one = { whose, since: Date.now() };
   if (moving.apart && has(seen)) {
     // no other figure may be older than its own answer because of it
-    if (held.one && get(reached(held.one.since + HOLD_MS))) return { ...seen, value: { ...seen.value, apart: true } };
+    if (held.one && get(reached(held.one.since + HOLD_MS))) return { ...seen, value: { ...seen.value, undecided: true } };
     if (last.one?.whose === whose && has(last.one.seen)) return last.one.seen;
     // A page that has just been opened has no sum from before, and none that is wrong for a moment.
     return LOADING;

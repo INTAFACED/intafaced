@@ -81,7 +81,7 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     const said = now.value.exchange === null && last ? { ...now.value, exchange: last.seen.exchange, yours: last.seen.yours } : now.value;
     const seen = last ? filled(said, last.seen) : said;
     // A copy is everything by itself, whatever lies beside it.
-    const passed = !now.value.copied && (isOver(seen.savings) || now.value.apart === true);
+    const passed = !now.value.copied && (isOver(seen.savings) || now.value.undecided === true);
     const have = passed && last ? { ...haveOf(seen, now.at), everything: null } : haveOf(seen, now.at);
     // Without a whole sum from before there is none to keep, and the first one that comes isn't this one.
     if (passed && !last) return { ...now, value: have };

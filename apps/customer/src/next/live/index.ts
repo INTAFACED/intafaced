@@ -1150,9 +1150,9 @@ function whole<T>(now: T): T | null {
   return 'value' in all && (lacksPlace(all.value) || ('value' in missing && lacksPlace({ gaps: missing.value }))) ? null : now;
 }
 /** While nobody can tell where a transfer lies there is no sum of now, and the last whole one stands with its time. */
-const isApart = (get: Get): boolean => {
+const isUndecided = (get: Get): boolean => {
   const all = get(money.have);
-  return 'value' in all && all.value.apart === true;
+  return 'value' in all && all.value.undecided === true;
 };
 const seenAccount = remembered('account', together.drawnAccount, {
   stays: true,
@@ -1160,7 +1160,7 @@ const seenAccount = remembered('account', together.drawnAccount, {
   fill: (get, now, last) =>
     now.everything === undefined &&
     last.everything !== undefined &&
-    (get(money.have).is === 'loading' || get(together.total).is === 'loading' || isApart(get))
+    (get(money.have).is === 'loading' || get(together.total).is === 'loading' || isUndecided(get))
       ? { ...now, everything: last.everything }
       : null,
   keep: (now) => (now.everything === undefined || now.part ? null : whole(now)),
