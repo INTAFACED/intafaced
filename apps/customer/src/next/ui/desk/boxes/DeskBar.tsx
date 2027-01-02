@@ -6,6 +6,7 @@ import { useBench, useDesk } from './Boxes';
 import { charts, pinned, type Box } from './desks';
 import { useOrderAsk, useUnasked } from './order-ask';
 import { Pop } from './Pop';
+import { Held } from './lists';
 import { later } from '../../columns/later.tsx';
 import { keys } from '../../../base/keys';
 
@@ -22,10 +23,6 @@ export function useCharts() {
     [store],
   );
 }
-/** What the three lists hold. */
-const Held = later<{ is: 'desks' | 'charts' | 'add'; close: () => void }>(() => import('./DeskLists').then((m) => m.Held));
-/** The lists lie behind a press, so they come with what else a press can open (`WAY_OUT`). */
-export const deskLists = Held.prefetch;
 /** The small pictures and the words beside the names. They come once somebody is about to open that list, and until then their places are empty. */
 export const Glimpses = later<{ kind: string; words?: boolean }>(() => import('./Glimpse').then((m) => m.About));
 const BACK = {

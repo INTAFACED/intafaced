@@ -5186,6 +5186,8 @@ it('the desk: what stands beside a row under a resting hand goes with Escape', a
     row.dispatchEvent(Object.assign(new MouseEvent('pointerover', { bubbles: true }), { pointerType: 'mouse' }));
     vi.advanceTimersByTime(300);
   });
+  // Its files come with the first hand that rests on a row.
+  await act(async () => void (await import('./ui/desk/parts/PeekCard')));
   await settle();
   const seen = n();
   await key(document.body, 'Escape');

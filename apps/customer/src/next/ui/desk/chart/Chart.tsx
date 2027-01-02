@@ -61,7 +61,7 @@ import { Stage, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, ownReads, studyOf, type Used } from './studies';
+import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, studyReads, studyOf, type Used } from './studies';
 import { extra, later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
@@ -220,10 +220,11 @@ export const chartPart: Part<ChartChoice> = {
 };
 
 const ASKED_AGAIN_MS = 5_000;
-/** Those the chart can draw by now. What reads a line somebody wrote comes with the first one, and then it stands there; what is kept of it is never touched. */
+const NO_STUDIES: readonly Used[] = [];
+/** Those the chart can draw by now: none until their arithmetic is here, which comes with the first one. What is kept of them is never touched. */
 function useReadable(all: readonly Used[]): readonly Used[] {
-  const here = useSyncExternalStore(ownReads.watch, ownReads.here),
-    waits = !here && all.some((u) => ownOf(u.id));
+  const here = useSyncExternalStore(studyReads.watch, studyReads.here),
+    waits = !here && all.length > 0;
   useEffect(() => {
     if (!waits) return;
     const ask = (): void => void import('./own-studies').catch(() => undefined);
@@ -231,7 +232,7 @@ function useReadable(all: readonly Used[]): readonly Used[] {
     const again = setInterval(ask, ASKED_AGAIN_MS);
     return () => clearInterval(again);
   }, [waits]);
-  return useMemo(() => (waits ? all.filter((u) => !ownOf(u.id)) : all), [all, waits]);
+  return waits ? NO_STUDIES : all;
 }
 function View({
   m,

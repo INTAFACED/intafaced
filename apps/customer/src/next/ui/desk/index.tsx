@@ -74,7 +74,8 @@ import { Inside as BoxMenus } from './boxes/BoxMenu';
 import { Menus as ChartMenus } from './chart/Chart';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
-import { DeskBar, deskLists } from './boxes/DeskBar';
+import { DeskBar } from './boxes/DeskBar';
+import { Held } from './boxes/lists';
 import { bringsHand } from './boxes/hand';
 import type { KeysAsk } from './boxes/order-ask';
 import { Flow } from './parts/Book';
@@ -262,7 +263,7 @@ const WAY_OUT = [
   ChartMenus.prefetch,
   keepsHere,
   AccountModal.prefetch,
-  deskLists,
+  Held.prefetch,
   bringsHand,
   ...TARGETS,
   timedHere,

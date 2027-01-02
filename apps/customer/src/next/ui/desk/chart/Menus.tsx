@@ -13,7 +13,7 @@ import { isFormula, OwnLines, TYPED, useOwnLines } from './OwnLine';
 import { pressed } from './chart-sets';
 import type { SetsProps } from './Sets';
 import type { Stage } from './stage';
-import { INKS, STUDIES } from './studies';
+import { INKS, STUDIES } from './own-studies';
 
 export { Beside } from './Cards';
 

@@ -1,31 +1,31 @@
-/** The chart's studies. Their arithmetic is the one the alerts use too, so that an alert and the chart say the same number for a candle. */
+/** What a chart needs of its studies before it can work one out. Who set up none never loads their arithmetic (`own-studies.ts`). */
 import { money, short } from '../../../base/format.ts';
-import { nameOf as ourName, studyOf as ours, type Study, type Used } from '@intafaced/conditions/studies';
+import type { Study, Used } from '@intafaced/conditions/study-kinds';
 
-export * from '@intafaced/conditions/studies';
+export * from '@intafaced/conditions/study-kinds';
 export { type Own, ownId, ownOf } from '@intafaced/conditions/own-id';
 
-type Read = (id: string) => (Study & { readonly needs?: number }) | undefined;
-let own: Read | null = null;
+export interface Reads {
+  studyOf(id: string): (Study & { readonly needs?: number }) | undefined;
+  nameOf(u: Used): string;
+}
+let all: Reads | null = null;
 const heard = new Set<() => void>();
-/** Whether a line somebody wrote can be read already. What reads one comes with the first chart that has one (`own-studies.ts`). */
-export const ownReads = {
-  here: (): boolean => own !== null,
+/** Whether the studies can be worked out already. What does it comes with the first chart that has one. */
+export const studyReads = {
+  here: (): boolean => all !== null,
   watch(f: () => void): () => void {
     heard.add(f);
     return () => void heard.delete(f);
   },
-  by(read: Read): void {
-    own = read;
+  by(reads: Reads): void {
+    all = reads;
     for (const f of heard) f();
   },
 };
-/**
- * One of ours, or a line somebody wrote (`own-lines.feature.ts`). Only the charts know those: an alert and a scan ask the services, which don't. Whoever
- * keeps, checks or names studies takes this from `own-studies.ts`, where a written one is always known.
- */
-export const studyOf: Read = (id) => ours(id) ?? own?.(id);
-export const nameOf = (u: Used): string => own?.(u.id)?.name ?? ourName(u);
+/** Only for what draws a chart, which waits until they are here. Whoever keeps, checks or names studies takes these from `own-studies.ts`. */
+export const studyOf: Reads['studyOf'] = (id) => all?.studyOf(id);
+export const nameOf: Reads['nameOf'] = (u) => all?.nameOf(u) ?? '';
 
 /** Three or four figures that count. */
 export function loosely(v: number): string {

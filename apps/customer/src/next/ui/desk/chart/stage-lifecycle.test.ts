@@ -7,6 +7,7 @@ import { Engine, Shell } from '../core.tsx';
 import { HandsContext, type Hands } from '../parts.ts';
 import { Chart } from './Chart.tsx';
 import { Feed } from './feed.ts';
+import './own-studies.ts';
 import { Stage, type Ears, type Setup } from './stage.ts';
 
 const partial = <T>(fields: Partial<T>): T => fields as T;
@@ -91,7 +92,7 @@ function makeHost(): HTMLDivElement {
 
 // Catches: Remove all skipping the last drawing on Undo, and Undo in one chart also removing what was drawn in another of the same coin (#20552).
 // Stage alone cannot check how the menu saves drawings, nor how charts share them.
-it('goes one step at a time from the Draw menu and the keyboard, in whichever chart of the coin it is pressed', () => {
+it('goes one step at a time from the Draw menu and the keyboard, in whichever chart of the coin it is pressed', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('Path2D', StubPath2D);
   const save = vi.fn();
@@ -126,6 +127,8 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     act(() => root.render(h(Engine, { value: plug }, h(Shell, { value: shell }, chart))));
     const [stage, beside, apart] = [...new Set(ready.mock.contexts as Stage[])] as [Stage, Stage, Stage];
     act(() => stage.level('100'));
+    // The bar over a drawing comes with the first one.
+    await act(async () => void (await import('./Drawn')));
     const first = stage.drawings;
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Copy"]')!.click());
     const both = stage.drawings;
@@ -142,6 +145,9 @@ it('goes one step at a time from the Draw menu and the keyboard, in whichever ch
     const canvases = host.querySelectorAll('canvas[role="application"]');
     const key = (mod: KeyboardEventInit, chart = 0) =>
       act(() => void canvases[chart]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, ...mod })));
+    // The list of what is drawn takes its files in the first time the menu opens.
+    await act(async () => void toggle('open'));
+    act(() => void toggle('closed'));
     save.mockClear();
     choose('Remove all');
     expect(document.activeElement).toBe(canvases[0]);

@@ -3,7 +3,7 @@
  * undone. The sum is the one an alert uses (`anchored`). Where the chart's own candles don't reach back to the start, the finest coarser ones that do count
  * what was before, and the chart says which.
  */
-import { anchored, type Anchored, type Before, startOf } from '@intafaced/conditions/studies';
+import { anchored, type Anchored, type Before, startOf } from '@intafaced/conditions/anchored';
 import type { Candle, MarketId, Plug, Time } from '../../../plug.ts';
 import { thin } from '../look/chart.ts';
 import { type Drawing, kindOf, type Paper } from './drawings.ts';
