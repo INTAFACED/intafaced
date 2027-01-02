@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     permissions:
+      actions: read
       contents: read
     strategy:
       fail-fast: false
@@ -88,9 +89,18 @@ jobs:
         run: |
           node tooling/scripts/local-test-stack.mjs start --no-admin
           node tooling/scripts/local-test-gates.mjs apply
+      - name: What the last night reached least, so that this one begins there
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for id in $(gh run list -R "$GITHUB_REPOSITORY" --workflow bombadil-nightly.yml --branch main --status completed --limit 5 --json databaseId --jq '.[].databaseId'); do
+            gh run download "$id" -R "$GITHUB_REPOSITORY" --name reached --dir "$RUNNER_TEMP/last" && break
+          done || true
+          test -f "$RUNNER_TEMP/last/reached.json" || echo "Nothing to read, so the games go round every start."
       - name: Play
         env:
           BOMBADIL_MINUTES: '10'
+          BOMBADIL_LAST: ${{ runner.temp }}/last/reached.json
         uses: ./tooling/walk
       - name: Keep what the night showed
         if: always()
@@ -124,3 +134,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      - name: Keep what it reached for the next night
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reached
+          path: night/reached.json
+          retention-days: 30

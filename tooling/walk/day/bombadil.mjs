@@ -1,19 +1,22 @@
 // Each night Bombadil uses the desk in ways nobody would think of (tooling/bombadil/rules.ts says what must hold). One row for each weather, one part for
 // each rule, as in the rest of the day. Of what is wrong near money it says only that it is there: whoever repairs it plays the same again for themselves (tell.mjs).
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { hunt } from '../../bombadil/hunt.mjs';
+import { hunt, startsAfter } from '../../bombadil/hunt.mjs';
 import { MONEY, PHONE, TWO } from '../../bombadil/play.mjs';
 import { RULES } from '../../bombadil/tested.mjs';
 import * as kit from '../kit.mjs';
 
 const minutes = Number(process.env.BOMBADIL_MINUTES ?? 8);
+// What the last night reached (tell.mjs), when its workflow could read it.
+const last = process.env.BOMBADIL_LAST ?? '';
+const starts = startsAfter(existsSync(last) ? JSON.parse(readFileSync(last, 'utf8')) : null);
 const row =
   (mood, size = null) =>
   async ({ part, print }) => {
     const folder = `${size?.size ? 'phone-' : ''}${mood.replace(' ', '-')}`;
     const into = path.join(process.env.RUNNER_TEMP, 'hunt', folder);
-    const found = await hunt({ kit, into, minutes, within: minutes + 20, mood, print, ...size });
+    const found = await hunt({ kit, into, minutes, within: minutes + 20, mood, print, starts, ...size });
     mkdirSync(kit.here.out, { recursive: true });
     // What anybody may read, for tell.mjs: the whole of a fault on the screen, and of one near money only that it is there.
     // What the exchange held at that moment (`seen`) stays out of both kinds: it also says what the judge thought of the orders.
@@ -23,7 +26,14 @@ const row =
     const ours = found.faults.some((one) => one.private) ? [{ private: true }] : [];
     writeFileSync(
       path.join(kit.here.out, `found-${folder}.json`),
-      JSON.stringify({ mood, phone: size?.size !== undefined, states: found.states, tested: found.tested, faults: [...open, ...ours] }),
+      JSON.stringify({
+        mood,
+        phone: size?.size !== undefined,
+        states: found.states,
+        tested: found.tested,
+        situations: found.situations,
+        faults: [...open, ...ours],
+      }),
     );
     print(
       `${mood}: ${found.states} steps, orders ${JSON.stringify(found.orders)}, transfers ${JSON.stringify(found.transfers)}, tested ${JSON.stringify(found.tested)}`,

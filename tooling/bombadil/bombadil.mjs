@@ -5,7 +5,7 @@
  * with what the exchange holds the whole time (rules.ts). A fault comes back as the shortest list of presses that shows it, with a picture.
  *
  *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on seven machines at once: the desk, the phone, the money rooms, and two people who share one browser, about 9 minutes in all
- *        [--minutes 4] [--mood fair|storm|"two devices"|all|money|"two people"] [--phone] [--room /trade/futures] [--start day|clean]
+ *        [--minutes 4] [--mood fair|storm|"two devices"|all|money|"two people"] [--phone] [--room /trade/futures] [--start day]   every game at one of the STARTS in world.mjs
  *        [--machines 6]   the same hunt on so many at once: how to meet something again that the night found near money
  *   node tooling/bombadil/bombadil.mjs plants ["a wait, a wallet"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
  *
@@ -19,6 +19,8 @@ import { globSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PLANTS } from './plants.mjs';
+import { reached } from './tested.mjs';
+import { STARTS } from './world.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, otherwise) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : otherwise);
@@ -44,7 +46,8 @@ writeFileSync(path.join(dir, 'key.pem'), privateKey, { mode: 0o600 });
 const minutes = Number(option('minutes', 4));
 if (!(minutes > 0 && minutes <= 5))
   throw new Error('a step of a walk ends after 9 minutes, and half of them belong to making a fault short: --minutes is 5 at most');
-const how = { minutes, start: option('start', 'day'), ...(option('room') && { room: option('room') }) };
+if (option('start') && !STARTS[option('start')]) throw new Error(`--start is one of: ${Object.keys(STARTS).join(', ')}`);
+const how = { minutes, start: option('start'), ...(option('room') && { room: option('room') }) };
 const phone = args.includes('--phone');
 const mood = option('mood');
 const machines = Number(option('machines', 1));
@@ -65,6 +68,8 @@ const jobs = plants
         { ...how, mood: 'two people' },
         { ...how, mood: 'two people', phone: true },
       ];
+// Without --start the games go round the starts, and each machine begins where the one before it ends.
+for (const [i, job] of jobs.entries()) job.from = i * Math.ceil(minutes);
 const files = jobs.map((job, i) => {
   const file = path.join(dir, `hunt-${i + 1}.js`);
   writeFileSync(
@@ -85,15 +90,18 @@ await new Promise((end) => ran.on('close', end));
 const boxes = globSync('**/*.sealed', { cwd: dir }).sort();
 const several = machines > 1;
 let broken = 0;
+const hunts = [];
 for (const box of boxes) {
   const into = path.join(dir, `${several ? `${path.dirname(box)}-` : ''}${path.basename(box, '.sealed')}`);
   execFileSync('bash', [path.join(import.meta.dirname, '../ci/sealed.sh'), 'open', path.join(dir, box), into], {
     env: { ...process.env, SEAL_KEY: path.join(dir, 'key.pem') },
   });
-  const { faults } = JSON.parse(readFileSync(path.join(into, 'faults.json'), 'utf8'));
-  broken += faults.length;
+  const found = JSON.parse(readFileSync(path.join(into, 'faults.json'), 'utf8'));
+  broken += found.faults.length;
+  hunts.push(found);
   console.log(`\n# ${path.basename(into)}\n${readFileSync(path.join(into, 'report.md'), 'utf8')}\n(${into})`);
 }
+if (!plants && hunts.length) console.log(`\n${reached(hunts)}`);
 if (boxes.length < jobs.length) {
   console.log(said.slice(-4000));
   console.log(`\nOnly ${boxes.length} of ${jobs.length} hunts came back, so this says nothing about the others.`);
