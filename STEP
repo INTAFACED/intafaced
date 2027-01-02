@@ -1,9 +1,2 @@
-const out = {};
 const o = globalThis.o; const p = o.page; const txt = async () => (await p.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
-await o.ctx.grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
-await o.go('/money'); await p.getByRole('button', { name: /^Pay somebody/ }).first().click(); await p.waitForTimeout(2000);
-const byName = p.getByRole('button', { name: 'Pay by name' }); if (await byName.count()) await byName.click(); await p.waitForTimeout(1500);
-const to = p.getByRole('textbox', { name: 'To' }); await to.click(); await p.evaluate(x => navigator.clipboard.writeText(x), 'Pay to: Test Cottage Sort code: 00-00-00 Account number: 00000001 Total: £24.00 Reference: OLD-1'); await p.keyboard.press('Control+V'); await p.waitForTimeout(8000); await o.draws(20); await o.snap('l-old-line'); let a = await txt(); out.a = a.slice(a.indexOf('What we read'), a.indexOf('What we read')+300);
-if (await p.getByRole('textbox', { name: 'Total with currency' }).count()) { await p.getByRole('textbox', { name: 'Total with currency' }).fill('£24.00'); await p.waitForTimeout(1500); await p.getByRole('button', { name: 'Check account with bank' }).click(); await p.waitForTimeout(8000); await o.draws(20); await o.snap('l-choice'); a = await txt(); out.b = a.slice(a.indexOf('Check the transfer'), a.indexOf('Check the transfer')+700); out.radios = (await kit.pressable(p)).toString().match(/radio "[^"]*"/g); }
-else out.x = a.slice(0,800);
-return JSON.stringify(out);
+await p.getByRole('radio', { name: /^Your wallet/ }).click(); await p.waitForTimeout(3000); await o.draws(20); await o.snap('l-choice-wallet'); const a = await txt(); return a.slice(a.indexOf('Check the transfer'), a.indexOf('Check the transfer')+600);
