@@ -1,5 +1,11 @@
+await me.page.mouse.click(720, 461);
+await me.page.waitForTimeout(500);
 await me.page.keyboard.type('Pol', { delay: 100 });
 await me.page.waitForTimeout(200);
 await me.page.keyboard.press('Enter');
-await me.page.waitForTimeout(700);
-await me.snap('08');
+await me.page.waitForTimeout(300);
+await me.page.mouse.click(815, 509);
+await me.page.mouse.click(690, 557);
+await me.page.keyboard.type(me.who.password);
+await me.page.waitForTimeout(300);
+await me.snap('09');
