@@ -1,5 +1,6 @@
-const p = await home('phone'); const pg = p.page;
-await pg.getByRole('button', { name: /Test Apartment USD 30\.55/ }).click();
+const p = await open('phone'); const pg = p.page;
+await p.go('/my/pay'); await pg.waitForTimeout(3000);
+await pg.getByRole('button', { name: /Test Apartment/ }).first().click();
 await pg.waitForTimeout(3000);
 await p.snap('invoice-receipt');
 const a = await pg.locator('body').innerText();
