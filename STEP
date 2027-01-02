@@ -1,3 +1,5 @@
+await page.keyboard.press('Escape'); await page.waitForTimeout(800)
 await page.getByRole('button',{name:'Add a box'}).click()
 await page.waitForTimeout(1500)
-return String(await kit.pressable(page)).slice(0,700) + ' || ' + (await page.locator('[role=menu],[role=dialog],[role=listbox]').allInnerTexts()).join('|').slice(0,1500)
+await t.snap('addbox')
+return String(await kit.pressable(page)).slice(0,1200)
