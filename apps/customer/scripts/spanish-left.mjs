@@ -19,12 +19,31 @@ const MUTE =
 const TAKES_NO_TEXT =
   /^(querySelector(All)?|closest|matches|matchMedia|getItem|setItem|removeItem|addEventListener|removeEventListener|includes|startsWith|endsWith|indexOf|split|replace|replaceAll|test|exec|RegExp|Error|TypeError|URL|fetch|dispatchEvent|Event|CustomEvent|getAttribute|setAttribute|toggleAttribute|hasAttribute|getPropertyValue|setProperty|createElement|createElementNS|getContext|lazy|require|log|warn|error|has|load)$/;
 const TEXT = /\p{L}{2}/u;
+/** Lists of what people say, in files that hold no text of their own. */
+const HEARD =
+  /^base\/command\/(everyday|our-words|traders-words|terms|voice-assets|voice-support|over-time|own-money)\.ts$|^live\/say\/(spoken|on-every|ladder-line)\.ts$/;
 /** What Search looks for and nobody reads: the words that lead to a row, by the call and the place they have in it. */
 const LOOKED_FOR = {
-  'base/command/deeds.ts': { row: [0, 2], one: [0, 2], act: [0], namedOnce: [1] },
-  'base/command/rows.ts': { row: [1, 5], step: [1], add: [0, 1], namedOnce: [0, 1], namesOf: [1], extra: [1], hurts: [0], searchAll: [1] },
+  'base/command/deeds.ts': { row: [0, 2], one: [0, 2], act: [0], o: [0, 2], rule: [0, 2], flip: [0, 2], type: [0, 1, 3], inBoth: [1] },
+  'base/command/rows.ts': {
+    row: [1, 5],
+    step: [1],
+    add: [0, 1],
+    act: [0],
+    answer: [1],
+    open: [1, 2],
+    inBoth: [0, 1],
+    namedOnce: [0, 1],
+    namesOf: [1],
+    extra: [1],
+    hurts: [0],
+    searchAll: [1],
+  },
   'base/command/markets.ts': { namesOf: [0, 1] },
 };
+/** A line that Search offers or reads, as it is typed: how an order is read is the same in every language. */
+const COMMAND =
+  /^(?:\{\w+\} )?(?:\{\w+\} )?(?:long|short|buy|sell|close|alert|add|put|take|move|double|scale|convert|if|what if|what is|rsi|stop|target|stop on|all except|day limit|done|use the trades|limit|leverage|trailing stop|risk|winning|losing|half|size|no stop)\b[^.?!’“]*$/;
 const SEARCH = /^(base\/command\/|ui\/room-command|live\/say\/)/;
 /** An answer to a German question is German in every language of the app. */
 const GERMAN =
@@ -104,7 +123,11 @@ export function textsOf(code, file) {
   const take = (all, it, drawn = false) => {
     for (const one of new Set(all)) {
       const text = one.replace(/\s+/g, ' ').trim();
-      if (SEARCH.test(file) && (GERMAN.test(text) || /\(\?[:!<=]|\w\|\w/.test(text))) continue;
+      if (
+        SEARCH.test(file) &&
+        (HEARD.test(file) || (COMMAND.test(text) && /[{\d$]/.test(text)) || GERMAN.test(text) || /\(\?[:!<=]|\w\|\w/.test(text))
+      )
+        continue;
       if (TEXT.test(text.replace(/\{\w*\}/g, '')) && (drawn || looksLikeText(text))) found.push({ text, line: line(it), drawn });
     }
   };
@@ -156,7 +179,9 @@ export function textsOf(code, file) {
     if (it.type === 'BinaryExpression' && /^[=!<>]/.test(it.operator)) return;
     if (it.type === 'SwitchCase') return it.consequent.forEach((c) => walk(c));
     if (it.type === 'Property')
-      return SEARCH.test(file) && /^(also|words?Of|text|line|next|asked)$/.test(nameOf(it.key)) ? undefined : walk(it.value);
+      return SEARCH.test(file) && /^(also|words?Of|text|line|next|asked|do|why|is|id|about|called|whole|like)$/.test(nameOf(it.key))
+        ? undefined
+        : walk(it.value);
     for (const field in it) {
       if (
         field === 'type' ||
@@ -195,8 +220,28 @@ export function textsOf(code, file) {
   return found;
 }
 
+/** What the app fills in where a figure would be no example. Each of them has to be said. */
+const EXAMPLES = {
+  ...Object.fromEntries(['side', 'heldSide', 'held', 'whose', 'said', 'only'].map((one) => [one, ['long', 'short']])),
+  ...Object.fromEntries(['guard', 'stopNoun', 'metNoun'].map((one) => [one, ['stop loss']])),
+  ...Object.fromEntries(['exit', 'what'].map((one) => [one, ['stop', 'target']])),
+  ...Object.fromEntries(['back', 'since', 'where', 'whileOpen', 'own', 'from', 'sideLabel'].map((one) => [one, ['']])),
+  ...Object.fromEntries(['label', 'name', 'base', 'coin', 'shortName', 'market', 'toUpperCase'].map((one) => [one, ['BTC']])),
+  which: ['bids', 'asks', 'orders'],
+  kind: ['bids', 'asks', 'orders'],
+  way: ['above', 'below'],
+  crosses: ['next crosses', 'next goes above', 'next goes below'],
+};
 /** The same question the running app asks. */
 export function isSaid(text, said) {
+  if (ALL[text] !== undefined) return true;
+  const filled = [...new Set([...text.matchAll(/\{([a-zA-Z]\w*)\}/g)].map(([, name]) => name))].reduce(
+    (all, name) => (EXAMPLES[name] ? all.flatMap((one) => EXAMPLES[name].map((by) => one.replaceAll(`{${name}}`, by))) : all),
+    [text],
+  );
+  return filled.every((one) => saidAs(one.replace(/\s+/g, ' ').trim(), said)) || (filled.length > 1 && saidAs(text, said));
+}
+function saidAs(text, said) {
   let n = 0;
   const all = text
     .split(/(\{#\d+\})/)
@@ -205,8 +250,7 @@ export function isSaid(text, said) {
       /^\{#/.test(part) ? { element: n++ } : part.replace(/\{(\w*)\}/g, (_, name) => (/clock|hour|time/i.test(name) ? '14:05' : '7')),
     );
   const next = childrenSaid(all, said);
-  if (ALL[text] !== undefined) return true;
-  const left = next.filter((it, i) => typeof it === 'string' && it === all[i] && TEXT.test(it));
+  const left = next.filter((it, i) => typeof it === 'string' && it === all[i] && TEXT.test(it.replace(/\b(?:BTC|long|short)\b/g, '')));
   return left.length === 0;
 }
 

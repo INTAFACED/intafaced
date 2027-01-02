@@ -105,6 +105,9 @@ export interface Said {
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 /** "SOL order" is "Orden de SOL" by itself, and in the middle of a sentence "tu orden de SOL". */
 const LABEL = /^(?:Orden|Órdenes|Stop|Take|Objetivo|Objetivos)(?= )/;
+/** What becomes of one trade in "what if", and what isn't in that sum. */
+const EACH =
+  /^\S.* (?:is liquidated|ends at its [a-z ]+|isn’t counted|isn’t in this|be ruled out)$|^(?:what|a part of what) you own can’t be read now$/;
 const MOST = 6_000;
 /** As many signs stand written in a pattern that is a sentence by itself. */
 const SENTENCE = 14;
@@ -195,6 +198,15 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         ? text
         : null;
     if (name === 'booked' && !/[\d•]/.test(text)) return null;
+    // "That is $5 in BTC, $2 in savings and $1 in ETH": each of them by itself.
+    if (name === 'items') {
+      const apart = text.includes('; '),
+        parts = text.split(apart ? '; ' : /, | and /).map((part) => whole(part) ?? gap(part, 'coin'));
+      if (parts.some((part) => part === null)) return null;
+      return apart || parts.length < 2 ? parts.join('; ') : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)!}`;
+    }
+    // What somebody typed for later stands there as it will be read then: an order is read in English.
+    if (name === 'line') return text;
     if (!LETTERS.test(text)) return text;
     return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) || speaks(text, false) ? null : text);
   };
@@ -256,6 +268,12 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         LETTERS.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) || PRONOUN.test(part) ? null : part)) : part,
       );
       if (all.every((part) => part !== null) && all.some((part, i) => part !== parts[i])) return all.join(glue);
+    }
+    // "BTC is liquidated, ETH ends at its stop loss": what happens to each trade, one after the other. Each has to be on the list.
+    const each = text.split(', ');
+    if (each.length > 1 && each.every((part) => EACH.test(part))) {
+      const all = each.map(whole);
+      if (all.every((part) => part !== null)) return all.join(', ');
     }
     if (text.endsWith(':')) {
       const label = whole(text.slice(0, -1));
