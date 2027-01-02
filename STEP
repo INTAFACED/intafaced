@@ -1,6 +1,9 @@
 const { execSync } = await import('node:child_process');
+const { readFileSync, readdirSync } = await import('node:fs');
 const sh = (c) => { try { return execSync(c, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return 'ERR ' + String(e.stderr || e.message).slice(0, 400); } };
-print(sh(`B=$(pgrep -f dist/svc-bank | head -1); tr '\\0' '\\n' < /proc/$B/environ | grep -E '^(NATS_STREAM_PREFIX|DATABASE_URL)=' | sed -E 's#//([^:]+):[^@]*@#//\\1:x@#'`));
-print(sh(`U=$(tr '\\0' '\\n' < /proc/$(pgrep -f dist/svc-bank | head -1)/environ | grep '^DATABASE_URL=' | cut -d= -f2- | sed -E 's#//[^@]*@#//svc_notify@#'); for r in svc_notify postgres runner; do V=$(echo "$U" | sed "s#svc_notify@#$r@#"); psql "$V" -Atc "select kind, severity, created_at, user_id from notify.notifications order by created_at desc limit 5" 2>&1 | head -5; done`));
-print(sh(`cat ${kit.here.state}/logs/nats.log | tail -5 | cut -c1-300`));
-print(sh(`cat ${kit.here.state}/push-outbox.log 2>&1 | tail -3 | cut -c1-400; ls ${kit.here.state}`));
+const run = JSON.parse(readFileSync(`${kit.here.state}/run/processes.json`, 'utf8'));
+const env = Object.fromEntries(readFileSync(`/proc/${run.bank.pid}/environ`, 'utf8').split('\0').map((l) => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
+const url = new URL(env.DATABASE_URL); print(url.username, url.hostname, url.port, url.pathname, env.NATS_STREAM_PREFIX);
+for (const u of ['svc_notify', 'postgres', 'runner', 'notify_svc']) { url.username = u; print(u, sh(`psql "${url}" -Atc "select kind, severity, created_at, user_id from notify.notifications order by created_at desc limit 6"`).slice(0, 700)); }
+print(sh(`find ${kit.here.state}/data/nats -maxdepth 6 -type d | sed 's#.*jetstream##' | head -60`));
+print(sh(`grep -i "notif\\|new_payee\\|pending" ${kit.here.state}/logs/notify.log ${kit.here.state}/logs/bank.log | grep -v Telegram | grep -v '"url":' | cut -c1-500 | tail -8`));
