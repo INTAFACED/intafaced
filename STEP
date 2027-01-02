@@ -1,3 +1,9 @@
-const names = await page.$$eval('button, a[href], [role=button], input, textarea', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.placeholder||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,40)).filter(Boolean));
-console.log(names.join(' | '));
-return names.join(' | ');
+for (const size of ['laptop','phone']) {
+  if (size === 'phone') t = await home('phone');
+  await t.go('/money');
+  await page.getByRole('button', { name: /^Get paid/ }).first().click();
+  await t.draws(20);
+  await t.snap(size[0]+'-getpaid');
+  const boxes = await page.$$eval('input, textarea', els => els.filter(e=>e.offsetParent).map(e => e.getAttribute('aria-label')||e.placeholder));
+  console.log(size, 'fields', JSON.stringify(boxes));
+}
