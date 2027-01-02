@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { play } from './play.mjs';
-import { RULES, story } from './tested.mjs';
+import { belongs, RULES, story } from './tested.mjs';
 
 const statesOf = (run) =>
   readFileSync(`${run.out}.jsonl`, 'utf8')
@@ -116,11 +116,12 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     });
   }
   const tested = sum(games.map((one) => one.tested));
+  const where = how.mood === 'money' ? 'money' : how.size?.[0] < 700 ? 'phone' : 'desk';
   const facts = {
     states: games.reduce((n, one) => n + one.states, 0),
     games: games.length,
     tested,
-    untested: Object.keys(tested).filter((rule) => !tested[rule] && !(RULES[rule].desk && how.size?.[0] < 700)),
+    untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where)),
     orders: sum(games.map((one) => one.orders)),
     weather: sum(games.map((one) => one.weather)),
   };

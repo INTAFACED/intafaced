@@ -68,6 +68,10 @@ const steps = extract((state) => {
       'market',
       all('button').filter((e) => /^(Bitcoin|Ethereum|Solana)\b/.test(e.innerText)),
     );
+  add(
+    'room',
+    all('button').filter((e) => /^(Home|Money)$/.test(e.innerText.trim())),
+  );
   const box = document.activeElement;
   return {
     found,
@@ -186,6 +190,8 @@ const [lost, never, slow, down, half, cut, price, thin] = [
 ].map(sky);
 const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves', 'elsewhere adds', 'elsewhere cancels'].map(sky);
 
+const [arrive, leave] = ['dollars arrive', 'dollars leave'].map(sky);
+
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
 const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
 const writes = () => steps.current.form && !steps.current.review;
@@ -230,6 +236,17 @@ const others = offers(() =>
   !mood('two devices', 'all') ? [] : COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))),
 );
 
+/** In the money rooms dollars come and go with odd cents, and the person walks from one room that shows them to the next. */
+const moneys = offers(() => (!mood('money') ? [] : [0.37, 12.345678, 250.005].flatMap((by) => [arrive('USDC', by), leave('USDC', by)])));
+const moneyStorms = offers(() => (!mood('money') ? [] : [slow, down, half].map((storm) => storm('BTC', 1))));
+const rooms = offers(() =>
+  !mood('money') ? [] : steps.current.found.filter((one) => one.is === 'room').map((one) => ({ Click: one.at })),
+);
+/** Back to the desk, where trading is. Somebody who looks after their money stays away from it. */
+const toDesk = offers(() =>
+  mood('money') ? [] : steps.current.found.filter((one) => one.is === 'desk').map((one) => ({ Click: one.at })),
+);
+
 const safe = clicks.filter((one) => !(isAction(one, 'Click') && (ENDS.test(called(one.Click.fingerprint)) || steps.current.review)));
 /** In a review a person mostly reads on until its button is there. Everything else in it, Dismiss too, comes now and then. */
 const inReview = clicks.filter(() => steps.current.review);
@@ -258,7 +275,10 @@ export const actions = weighted([
   [14, press('order')],
   [20, press('list')],
   [5, press('market')],
-  [40, press('desk')],
+  [40, toDesk],
+  [40, rooms],
+  [14, moneys],
+  [8, moneyStorms],
   [50, safe],
   [5, inputs],
   [8, keys],

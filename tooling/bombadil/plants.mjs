@@ -11,6 +11,8 @@ function each(value, does) {
 const isTrade = (o) => 'entryPrice' in o && 'unrealisedPnl' in o;
 const isOrder = (o) => 'venueOrderId' in o && 'remaining' in o;
 const isStop = (o) => isOrder(o) && o.trigger?.role === 'stop_loss';
+/** What the services read of the person's own wallet: the dollars that are free in it, and when. */
+const WALLET = (by) => (o) => ('freeAt' in o && 'free' in o ? { ...o, free: String(Number(o.free) * by) } : o);
 const answer = (rule, does) => ({ rule, answer: (said) => each(said, does) });
 const page = (rule, script) => ({ rule, page: script });
 
@@ -35,6 +37,8 @@ export const PLANTS = {
     phone: true,
   },
   'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
+  'dollars in the wallet that are not there': { ...answer('walletIsReal', WALLET(1.5)), money: true, or: 'everythingIsReal' },
+  'a wallet that reads as empty': { ...answer('unknownIsNoZero', WALLET(0)), money: true },
   'an order that goes out twice, on the phone': { rule: 'sentOnlyAfterYes', after: 'again', phone: true },
   'an order that goes out twice': { rule: 'sentOnlyAfterYes', after: 'again' },
   'a stop that is gone after the fill': { rule: 'sentWithStopHasStop', after: 'strip' },

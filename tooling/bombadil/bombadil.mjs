@@ -4,8 +4,8 @@
  * hundreds of presses a minute on the desk, prices that jump, answers that get lost, the same person on another device. What the screen says is compared
  * with what the exchange holds the whole time (rules.ts). A fault comes back as the shortest list of presses that shows it, with a picture.
  *
- *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on four machines at once, one of them a phone, about 9 minutes in all
- *        [--minutes 4] [--mood fair|storm|"two devices"|all] [--phone] [--room /trade/futures] [--start day|clean]
+ *   node tooling/bombadil/bombadil.mjs [--branch <pushed branch>]     a hunt of 4 minutes on five machines at once, one a phone and one in the money rooms, about 9 minutes in all
+ *        [--minutes 4] [--mood fair|storm|"two devices"|all|money] [--phone] [--room /trade/futures] [--start day|clean]
  *   node tooling/bombadil/bombadil.mjs plants ["a wait"] [--branch <b>] puts faults in on purpose, all or those that begin so: each has to be caught by its rule, or it is blind
  *
  * Ends with 2 when something is broken. "NOT TESTED" means that nothing the rule judges came up: then it says nothing, and never "fine".
@@ -54,7 +54,11 @@ const jobs = plants
   ? Array.from({ length: Math.min(6, names.length) }, (_, i) => ({ plants: names.filter((_name, n) => n % 6 === i) }))
   : mood || phone
     ? [{ ...how, mood: mood ?? 'all', phone }]
-    : [...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })), { ...how, mood: 'two devices', phone: true }];
+    : [
+        ...['fair', 'storm', 'two devices'].map((one) => ({ ...how, mood: one })),
+        { ...how, mood: 'two devices', phone: true },
+        { ...how, room: '/money', mood: 'money' },
+      ];
 const files = jobs.map((job, i) => {
   const file = path.join(dir, `hunt-${i + 1}.js`);
   writeFileSync(

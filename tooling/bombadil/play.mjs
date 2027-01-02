@@ -40,6 +40,8 @@ async function got(dir) {
 
 /** One thumb instead of a desk. */
 export const PHONE = { room: '/home', size: [390, 844] };
+/** The rooms where money lives, in place of the desk. */
+export const MONEY = { room: '/money', mood: 'money' };
 
 export async function play({
   kit,

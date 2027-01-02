@@ -23,7 +23,7 @@ jobs:
     name: Night (${{ matrix.machine }})
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     permissions:
       contents: read
     strategy:
