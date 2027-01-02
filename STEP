@@ -1,5 +1,3 @@
 t = await open('phone'); const p = t.page;
-await p.goto(new URL('/', p.url()).href); await p.waitForTimeout(5000);
-await p.getByRole('button', {name:'Your account'}).click(); await p.waitForTimeout(3000);
-await p.getByRole('button', {name:/Add a passkey/}).first().click(); await p.waitForTimeout(6000);
+await p.getByRole('textbox', {name:'Call it'}).fill('test key'); await p.getByRole('button', {name:'Make my passkey'}).click(); await p.waitForTimeout(8000);
 print((await p.getByRole('dialog').last().innerText()).slice(0,600)); print((await kit.pressable(p)).slice(0,600));
