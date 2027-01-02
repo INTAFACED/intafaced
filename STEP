@@ -2,7 +2,7 @@ await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 let rewritten = 0;
 await page.route('**/venue/protections*', async (route) => {
   const r = route.request(); if (r.method() !== 'POST') return route.continue();
-  const body = JSON.parse(r.postData()); if (body.triggerSource === 'mark') { body.triggerSource = 'index'; rewritten++; }
+  const body = JSON.parse(r.postData()); if (body.kind === 'stop_loss') { body.kind = 'stop_market'; body.triggerSource = 'index'; rewritten++; }
   await route.continue({ postData: JSON.stringify(body) });
 });
 await t.go('/'); await page.waitForTimeout(1500);
