@@ -1,6 +1,14 @@
 const L = globalThis.L, p = page; p.setDefaultTimeout(8000); L.lap();
-await p.getByRole('button', { name: 'Pay these people again' }).click(); await kit.wait(1500); await t.snap('12-again');
-print('new room:', (await L.text(p, '.new')).slice(0, 400)); const n = (await p.getByLabel('The list').inputValue()).trim().split('\n'); print('lines', n.length, n[0], '|', n[1]);
-await p.getByRole('button', { name: 'Check the list' }).click(); await kit.wait(2500); await t.snap('13-again-checked');
-print('fig', await L.text(p, '.hero .h-head')); print('now', (await L.text(p, '.now')).slice(0, 700)); print('first', await p.locator('.the-list .row').evaluateAll((r) => r.slice(0, 5).map((x) => x.innerText.replace(/\s+/g, ' ')).join(' || ')));
-print('buttons', (await p.locator('.now').getByRole('button').allInnerTexts()).join(' | '));
+const g0 = new Map(); for (const x of await L.transfers()) g0.set(x.to, [...(g0.get(x.to) ?? []), x.value]);
+const both = async () => {
+  await p.getByRole('button', { name: 'Open the approval page' }).click(); const url = p.url();
+  await p.getByRole('button', { name: /as the firm.s owner/ }).click(); await p.getByText('1 of 2', { exact: true }).waitFor().catch(() => {});
+  const two = p.getByRole('button', { name: /as the second approver/ }); if (await two.count()) await two.click();
+  let s; await kit.within(25000, (async () => { for (;;) { s = (await L.api('GET', '/v1/payouts')).body.payouts[0]; if (s.state === 'paid') break; await kit.wait(200); } })(), 'not paid'); return (await L.api('GET', '/v1/payouts/' + s.id)).body; };
+await p.locator('.now label.tick').click(); await p.getByRole('button', { name: 'Ask for approval, as a new payment' }).click();
+const feb = await both(); print(feb.title, feb.state, JSON.stringify(feb.result), L.lap());
+const g1 = new Map(); for (const x of await L.transfers()) g1.set(x.to, [...(g1.get(x.to) ?? []), x.value]);
+const want = (a) => { const [w, d = ''] = a.split('.'); return BigInt(w) * 1000000n + BigInt(d.padEnd(6, '0')); }; const m = new Map(); for (const l of feb.lines) { const k = l.address.toLowerCase(); m.set(k, (m.get(k) ?? 0n) + want(l.amount)); }
+const sum = (x) => (x ?? []).reduce((a, b) => a + b, 0n); print('addresses', m.size, 'got something else than this list says:', [...m].filter(([k, v]) => sum(g1.get(k)) - sum(g0.get(k)) !== v).length);
+await p.goto(L.url + '/desk#/' + L.id); await p.reload(); await p.getByRole('button', { name: 'Pay the one that came back' }).click(); await kit.wait(1000); await t.snap('14-one-again');
+print((await L.text(p, '.now, .new')).slice(0, 500)); print('box', await p.getByLabel('The list').last().inputValue().catch(() => 'none')); print('buttons', (await p.getByRole('button').allInnerTexts()).slice(0, 22).map((x) => x.replace(/\s+/g, ' ')).join(' | '));
