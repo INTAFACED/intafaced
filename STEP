@@ -1,6 +1,4 @@
-await older.page.close().catch(()=>{});
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await t.go('/money'); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(4000); await t.snap('25-getpaid');
-print((await page.locator('body').innerText()).slice(0,1500));
-print((await kit.pressable(page)).slice(0,2000));
+await page.getByRole('textbox',{name:'Product and price'}).fill('Opening 120'); await page.waitForTimeout(1500);
+await t.snap('26-link-draft');
+print((await page.locator('body').innerText()).slice(-900));
+print((await kit.pressable(page)).slice(-900));
