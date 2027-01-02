@@ -862,7 +862,7 @@ live/from-wallet/index.ts
   =at → price ×3
   =came → ask ×2
   =changed → wallet
-  =cut → most | others.cut | decimals
+  =cut → most | others.cut | others
   =d → stop | wallet ×4
   =did → max#0:block
   =fits → decimals ×3 | give
