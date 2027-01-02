@@ -1,8 +1,2 @@
-await page.setViewportSize({ width: 5120, height: 1310 });
-await page.waitForTimeout(2500);
-const add = page.getByRole('button', { name: 'Add a box', exact: true }), d = page.getByRole('dialog', { name: 'Add a box' });
-await page.getByRole('button', { name: 'Pro', exact: true }).click().catch((e) => print('no pro'));
-await page.waitForTimeout(3000);
-await add.click(); await d.getByRole('button', { name: /^Trade flow/ }).hover(); await page.waitForTimeout(900);
-print(await page.evaluate(() => [innerWidth, innerHeight, document.querySelector('.desk.boxes').offsetWidth, document.querySelector('.addWhere').innerText]));
-await t.snap('wide');
+const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
+await step({ kit, print, job: {"plants":["a second part that its stop leaves out"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAs2OFSyLFLbpyr9lJWr9W\nVbpuYc5aNgJQn8gdJceAab9oskD8sIy6kJdtMyjhi3cBqCfrhNMD+O6C/Il2qT+U\nK4wmwFhPRoe1Uv6o80S2XEoCDLVULixBCjhmvWs+KxfIvy6splTKAyWEhRmdJkF0\nkFcaUGg7gVF7VS5z0oY2iXuLK9cGbnr7g4pLVh6nIR4XYh0YdXdUiEibZ/uUDX3F\nCgmgElArTYqes4q7/++SP/wRWEZfC7e++NpUm2wyZzN9f9Jb8+RzZUgjSiqNMh4E\n+1jhx26L51v9YIQbw3N/tCHf4g63OSQUsvXEP1XUvZBnCId6VwvkRaaGYKIeUQZq\nkWFZc/ue2ox0EBlbjac3lhrRJ6RJa74+nG+8GIJOESabHsz/yKBAHfeSA7RDY6a8\n5aKSCtyUzVMzkVBb6f/iturggNLMvb5YFBlA69V+hNuvAxaG+eUZAyl6g/BEFeLx\ngnNHN/wqADW9Js+/TqjBllO2IZ0FGrW8qfiHsSjeCQiNlB/+Upf+xRZCDLN663Ni\nztkTA2eDrDOLcliveJ+CXOAYQKOWZnJAZSYNihQiqmrtNRZRbG4UKU2QNrUCOG7Z\nochCFTiEd7YqPiydQ89DON932acy5nBTIxxx6LMolCpzWrs04mnv3sj3XE7o3V8T\naAOle+FgZ7aNC3oYVHnbKDECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
