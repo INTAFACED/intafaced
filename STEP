@@ -1,12 +1,6 @@
-ph = await home('phone'); const pg = ph.page; await pg.waitForTimeout(1000);
-await pg.reload(); await pg.waitForTimeout(8000);
-await pg.getByRole('button', { name: 'Money', exact: true }).last().click(); await pg.waitForTimeout(8000);
-const s = pg.locator('details.pd-win summary');
-if (!(await s.count())) { await ph.snap('receipt-missing'); return 'NOT THERE'; }
-await s.first().click(); await pg.waitForTimeout(2000);
-await ph.snap('receipt');
-const out = [(await pg.locator('details.pd-win').first().innerText()).replace(/\n+/g, ' | ')];
-await pg.getByRole('button', { name: 'Share as a picture' }).click(); await pg.waitForTimeout(3000);
-await ph.snap('receipt-share');
-out.push((await pg.locator('details.pd-win').first().innerText()).replace(/\n+/g, ' | '));
-return out.join('\n');
+await t.go('/money'); await page.waitForTimeout(2000);
+const o = await t.out('3620.026294'); await page.waitForTimeout(15000);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Protected money: daily limit/ }).first().click(); await page.waitForTimeout(3000);
+await t.snap('protected');
+return String(o).slice(0, 200) + '\n' + (await page.evaluate(() => document.body.innerText)).split('Desk')[1]?.slice(0, 900) + '\n' + JSON.stringify(await kit.pressable(page)).slice(-800);
