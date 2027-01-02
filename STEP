@@ -1,6 +1,7 @@
 const l = await open('laptop');
-await l.page.getByRole('textbox',{name:'Product and price'}).fill('Chart pack 3');
-await l.page.keyboard.press('Enter');
-await l.page.waitForTimeout(6000);
-await l.snap('getpaid-new-laptop');
+await l.page.getByRole('textbox',{name:'Product and price'}).fill('Chart pack $3');
+await l.page.waitForTimeout(1500);
+await l.page.getByRole('button',{name:'Create link'}).click();
+await l.page.waitForTimeout(8000);
+await l.snap('getpaid-link-laptop');
 return [(await l.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900), await kit.pressable(l.page)];
