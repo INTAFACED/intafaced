@@ -1,0 +1,67 @@
+const need = process.getBuiltinModule('node:module').createRequire(process.cwd() + '/services/svc-payout-desk/package.json');
+const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process'), cr = process.getBuiltinModule('node:crypto');
+const viem = await import(need.resolve('viem'));
+const L = (globalThis.L = {});
+L.need = need; L.fs = fs; L.cp = cp; L.viem = viem;
+L.client = viem.createPublicClient({ transport: viem.http('http://127.0.0.1:6242') });
+L.TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
+L.transfers = async () => {
+  const logs = await L.client.getLogs({ address: L.TOKEN, event: viem.parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)'), fromBlock: 0n, toBlock: 'latest' });
+  return logs.map((l) => ({ from: l.args.from.toLowerCase(), to: l.args.to.toLowerCase(), value: l.args.value, tx: l.transactionHash, block: l.blockNumber }));
+};
+L.usd = (units) => `${units / 1000000n}.${String(units % 1000000n).padStart(6, '0')}`;
+L.addr = () => viem.getAddress('0x' + cr.randomBytes(20).toString('hex'));
+const first = 'Ada Bram Citra Dewi Emil Farah Goran Hana Ines Jonas Katya Liam Mira Noah Olga Pablo Rosa Sven Tara Uma'.split(' ');
+const last = 'Alder Brandt Costa Dietz Eriksen Fontana Gupta Hartono Ivanov Jensen Keller Lindqvist Moreau Nilsson Okafor Putri Quint Rossi Santos Tanaka'.split(' ');
+L.people = (n, tag = cr.randomBytes(2).toString('hex')) => Array.from({ length: n }, (_, i) => ({
+  name: `${first[i % 20]} ${last[Math.floor(i / 20) % 20]}`, address: L.addr(), reference: `${tag}-${i + 1}`,
+  units: BigInt(100 + ((i * 37) % 900)) * 1000000n + BigInt((i * 7919) % 100) * 10000n }));
+L.t = Date.now(); L.lap = () => { const s = ((Date.now() - L.t) / 1000).toFixed(1); L.t = Date.now(); return s + ' s'; };
+L.url = 'https://payouts.local-test.invalid';
+L.text = (p, s) => p.locator(s).allInnerTexts().then((x) => x.join(' | ').replace(/\s+/g, ' '));
+const p = page; L.lap();
+await kit.within(150000, (async () => { for (;;) { try { await p.goto(L.url + '/desk'); if (await p.locator('.door').count()) break; } catch {} await kit.wait(1500); } })(), 'no desk');
+print('desk open after', L.lap());
+await p.locator('.door input').first().fill('Lantern Works');
+await t.snap('01-door');
+await p.getByRole('button', { name: 'Sign in with this wallet' }).click();
+await p.locator('.pane.new, .new').first().waitFor();
+await kit.wait(4000);
+print(await L.text(p, '.side .from')); print(await L.text(p, '.limits'));
+// 400 people, the way a spreadsheet with semicolons writes them
+const ppl = L.people(400); L.ppl = ppl;
+const plain = (u) => { const s = L.usd(u); return s.slice(0, -4); };
+const rows = ppl.map((x) => [x.name, x.address, x.reference, plain(x.units)]);
+const bad = (L.bad = {});
+const flip = (a) => { const i = [...a].findIndex((c, k) => k > 1 && /[a-f]/i.test(c)); const c = a[i]; return a.slice(0, i) + (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()) + a.slice(i + 1); };
+rows[36][1] = flip(rows[36][1]);             // one wrong character
+rows[90][1] = rows[90][1].slice(0, -1);      // a character lost
+rows[149] = [...rows[148]]; rows[149][2] = rows[148][2] + 'b'; // the same person twice
+rows[199][3] = '1,234.56'; rows[249][3] = '1.234,56';
+rows[299][3] = '';                            // a name without an amount
+rows[349][2] = rows[10][2];                   // one reference twice
+const lines = ['name;address;reference;amount', ...rows.map((r) => r.join(';'))];
+lines.splice(121, 0, '');                    // an empty line
+L.fs.writeFileSync('/tmp/list-dirty.csv', lines.join('\r\n'));
+L.rows = rows;
+L.lap();
+await p.locator('.new input[type=file]').setInputFiles('/tmp/list-dirty.csv');
+await p.getByLabel('Title').fill('December wages');
+print('box says', await L.text(p, '.box-head'));
+await p.getByRole('button', { name: 'Check the list' }).click();
+await p.locator('.the-list .row').first().waitFor();
+print('checked after', L.lap());
+await t.snap('02-dirty');
+await p.screenshot({ path: '/tmp/02-dirty-full.png', fullPage: true });
+print(await L.text(p, '.hero .h-head')); print((await L.text(p, '.now')).slice(0,500)); print('rows', await p.locator('.the-list .row').count(), 'first lines', await p.locator('.the-list .row').evaluateAll((r) => r.slice(0, 8).map((x) => x.dataset.line).join(',')));
+print(await L.text(p, '.the-list .r-do'));
+
+p.setDefaultTimeout(8000);
+// one press on the two amounts, then the rest by hand; the sum beside it
+for (const line of [202, 252]) await p.locator(`.the-list .row[data-line="${line}"] .why button`).filter({ hasText: '1234.56' }).click();
+print('after two presses:', await L.text(p, '.recheck'));
+const fix = async (what, line, v) => p.getByLabel(`${what}, line ${line}`, { exact: true }).fill(v);
+await fix('address', 38, L.ppl[36].address); await fix('address', 92, L.ppl[90].address); await fix('amount', 302, '310.10'); await fix('reference', 352, L.ppl[349].reference);
+print('after the rest:', await L.text(p, '.recheck')); await t.snap('03-fixed-unchecked');
+L.lap(); await p.getByRole('button', { name: 'Check again' }).click(); await p.getByText('It takes a second person').waitFor(); print('checked again after', L.lap());
+print(await L.text(p, '.hero .h-head')); print('first lines', await p.locator('.the-list .row').evaluateAll((r) => r.slice(0, 6).map((x) => x.dataset.line).join(',')));
