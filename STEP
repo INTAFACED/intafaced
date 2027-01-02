@@ -1,2 +1,3 @@
-print((await page.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,25)))).filter(Boolean).join(' | ').slice(-1500));
-await t.snap('desk-2');
+await page.getByRole('tab', {name:'Stop Entry'}).or(page.getByRole('button', {name:'Stop Entry'})).first().click(); await page.waitForTimeout(3000);
+print((await page.locator('input:visible').evaluateAll(x=>x.map(e=>(e.getAttribute('aria-label')||e.closest('label')?.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,30)+'='+e.value))).join(' | '));
+await t.snap('stop-entry');
