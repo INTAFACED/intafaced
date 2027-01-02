@@ -17,6 +17,8 @@ export const WEB_SHOP = 'http://127.0.0.1:8099';
 export const TELEGRAM = 'http://127.0.0.1:8098';
 export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
+/** Who passed the login in front of the beta, as this machine's own front door is told it (machine.mjs). It means nothing anywhere else. */
+export const PASSED_COOKIE = 'walk-passed';
 export const LONG = 60_000;
 export const SIZES = {
   laptop: { viewport: { width: 1440, height: 900 } },
@@ -203,6 +205,8 @@ export const teller = (wallets = new Set()) => {
 };
 /** The real MetaMask in a browser of its own (metamask.mjs). */
 export const metamask = async () => (await import('./metamask.mjs')).metamask();
+/** A partner behind the bank that takes a guest's dollars directly (straight.mjs). */
+export const straight = async () => (await import('./straight.mjs')).straight();
 /** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
 export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
 /** The same day with a lost answer, an assistant that is sent away and a fresh device (interrupted.mjs). */
@@ -245,7 +249,7 @@ export const pressable = (page) =>
   });
 /** Everything the page asked for has come and nothing has been asked for 300 ms, its letters are there, and what comes up on it stands. A loop that never ends doesn't count. */
 const asking = new WeakMap();
-function hearsAsking(page) {
+export function hearsAsking(page) {
   const open = new Set();
   const now = { open, since: performance.now() };
   asking.set(page, now);
@@ -261,6 +265,20 @@ export async function settlePage(page, most = 10_000) {
   for (const end = performance.now() + most; performance.now() < end; await wait(100))
     if (!now.open.size && performance.now() - now.since > 300 && !(await within(most, page.evaluate(comes), 'late').catch(() => true)))
       return;
+}
+/**
+ * The same for a page that stood still. While it did nothing was asked, which is no quiet: what got too old meanwhile is read again only now, and
+ * until it has come a button such as Review is off and swallows the press (#23410). A new timer comes after all that are overdue.
+ */
+export async function caughtUp(page, most) {
+  await within(
+    most,
+    page.evaluate(() => new Promise((done) => setTimeout(done))),
+    'late',
+  ).catch(noop);
+  const now = asking.get(page);
+  if (now) now.since = performance.now();
+  await settlePage(page, most);
 }
 
 let venue = null;
@@ -465,7 +483,7 @@ async function watch(page) {
   one.goesOn = async () => {
     one.asleep = false;
     signal([one.pid], 'SIGCONT');
-    await settlePage(page, 3000);
+    await caughtUp(page, 3000);
   };
   hearsAsking(page);
   pages.set(page, one);
@@ -550,13 +568,23 @@ export async function wake() {
   stopped = [];
   await Promise.all([now, ...others].filter((one) => one && !wait.includes(one.pid)).map((one) => one.goesOn()));
 }
-/** One person's browser at one size. `state` and `credentials` come from another one's keep(). */
-export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
+/**
+ * One person's browser at one size. `state` and `credentials` come from another one's keep(). `invited`: somebody who passed the login in front of the
+ * beta, as everybody does whom we send its address. Their account is made on one press; without it a person meets the whole form for signing up.
+ */
+export async function openTester({
+  size = 'laptop',
+  state = null,
+  credentials = [],
+  invited = null,
+  shotName = (x) => `${size}-${x}.webp`,
+} = {}) {
   if (!SIZES[size]) fail(`no screen size ${size}`);
   // One after the other: a window is known by the one id that is new.
   const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], baseURL: PUBLIC, ...(state && { storageState: state }) }));
   opening = made;
   const { ctx, page, cdp, draws } = await made;
+  if (invited) await ctx.addCookies([{ name: PASSED_COOKIE, value: invited.email, url: PUBLIC, secure: true, httpOnly: true }]);
   // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
   page.setDefaultTimeout(20_000);
   page.setDefaultNavigationTimeout(LONG);
