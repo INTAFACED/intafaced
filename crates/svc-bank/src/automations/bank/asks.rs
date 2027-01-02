@@ -42,7 +42,8 @@ pub(super) fn at_till(d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
 }
 /// For Home, over both shops of this person, also while they work at somebody else's till. `sells` false: nobody works for them, so nobody asks.
 pub(super) fn waiting(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
-    let shops = vec![user.to_owned(), dollars::shop_of(user)];
+    let usd = dollars::shop_of(user);
+    let shops = vec![user.to_owned(), usd.clone()];
     let since = d.now().0 - refund::DAYS * DAY;
     // In dollars the owner answers in their own wallet, which only the network's side knows of. When that can't be read, what was known last stands.
     let of_usd = with(d.store(), |c| {
@@ -51,13 +52,13 @@ pub(super) fn waiting(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
                 "SELECT DISTINCT a.sale::text FROM bank.till_refund_asks a JOIN bank.till_sales t ON t.user_id=a.user_id AND t.id=a.sale
                  WHERE a.user_id=$1 AND a.asked_ms>$2 AND a.no_ms IS NULL AND t.code IS NOT NULL AND {SINCE} LIMIT 20"
             ),
-            &[&shops[1], &since],
+            &[&usd, &since],
         )
         .map(|rows| rows.iter().map(|r| r.get(0)).collect::<Vec<String>>())
         .map_err(|e| pg(&e))
     })?;
     if !of_usd.is_empty() {
-        let _read = dollars::there(d, &shops[1], &of_usd);
+        let _read = dollars::there(d, &usd, &of_usd);
     }
     let (sells, rows) = with(d.store(), |c| {
         let sells = c

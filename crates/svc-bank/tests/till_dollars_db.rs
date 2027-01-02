@@ -256,6 +256,7 @@ fn a_day_in_dollars_has_its_own_cashiers_and_closes_to_the_cent() {
             amount: "9.005".into(),
             state: "paid",
             backs: vec![(uuid(), "1.255", true)],
+            back_at: AT,
             back_open: "3",
             refused_until: None,
         },
