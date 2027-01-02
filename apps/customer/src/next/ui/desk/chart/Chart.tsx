@@ -759,7 +759,7 @@ function Legends({
     const s = studyOf(u.id);
     if (!s) return null;
     const values = u.hidden ? [] : stage.values(u, r.place),
-      alert = ownOf(u.id) || DEPENDS_ON_START.has(u.id) ? undefined : asks;
+      alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop

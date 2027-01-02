@@ -31,8 +31,18 @@ export function alertStateLabel(alert: Pick<Alert, 'state' | 'why'>): string {
  * A condition as what has to happen: "RSI 14 goes below 30". It rings on the way there, never because it is so already, and "below 30" alone reads as if it
  * did. `next` says that too, where an alert is being set.
  */
-export const goesSays = ({ says, watch: { way } }: NonNullable<Alert['on']>, next = false): string =>
-  says.replace(` ${way} `, `${next ? ' next' : ''} ${way === 'through' ? 'crosses' : `goes ${way}`} `);
+export function goesSays({ says, watch: { what, way } }: NonNullable<Alert['on']>, next = false): string {
+  // What somebody called their formula may hold any word, also this one.
+  const called = what.is === 'own' ? (what.name?.length ?? 0) : 0,
+    rest = says.slice(called),
+    soon = next ? ' next' : '';
+  return (
+    says.slice(0, called) +
+    (what.is === 'own' && rest.endsWith(' is true')
+      ? rest.replace(/ is true$/, `${soon} comes true`)
+      : rest.replace(` ${way} `, `${soon} ${way === 'through' ? 'crosses' : `goes ${way}`} `))
+  );
+}
 /** What it waits for, at the beginning of a line: "Price goes above your line". */
 export const followsName = (on: NonNullable<Alert['on']>): string => {
   const says = goesSays(on);

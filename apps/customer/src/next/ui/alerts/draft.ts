@@ -3,6 +3,8 @@ import {
   columns,
   conditionWords,
   followedUntil,
+  isCondition,
+  ownFormula,
   frameWords,
   readings,
   ringsIn,
@@ -22,6 +24,7 @@ import {
   type WatchFrame,
   type WatchSide,
 } from '@intafaced/contracts/alert-watch';
+import { ownOf } from '@intafaced/conditions/own-id';
 import { levelOf, onPrice, shownLevel, unitOf } from '../../base/conditions.ts';
 import { cmp, toPixel } from '../../base/dec.ts';
 import { dayDate } from '../../base/shared.ts';
@@ -74,6 +77,7 @@ export const FOLLOWS: readonly { readonly name: string; readonly of: readonly Ch
   { name: 'Price', of: [['price', 'Price'], ...CAN.filter((s) => s.on === 'price').map((s): Choice => [s.id, s.name])] },
   { name: 'Indicators', of: CAN.filter((s) => s.on === 'lane').map((s): Choice => [s.id, s.name]) },
   { name: 'Market', of: Object.entries(FACTS) },
+  { name: 'Your own', of: [['own', 'Formula']] },
 ];
 /** What it can be held against: a number, or whatever is drawn in the same place. */
 export function against({ what, than }: Draft): readonly Choice[] {
@@ -83,6 +87,7 @@ export function against({ what, than }: Draft): readonly Choice[] {
       : than.is === 'study' && than.id === 'avwap'
         ? [['avwap', sideName({ ...than, line: 0 })]]
         : [];
+  if (isCondition(what)) return [];
   if (what.is === 'fact') return [['level', 'A number']];
   if (onPrice(what))
     return [
@@ -98,6 +103,7 @@ export function against({ what, than }: Draft): readonly Choice[] {
 export function begin(what: WatchSide, from?: Partial<Draft>): Draft {
   const plainly = { what, way: 'above', than: NUMBER, value: '', frame: '1h', on: 'close', again: false, note: '', ...from } as const;
   if (what.is === 'fact') return { ...plainly, value: what.fact === 'funding' ? '0.01' : what.fact === 'move' ? '10' : '' };
+  if (isCondition(what)) return { ...plainly, way: 'above', than: NUMBER, value: '1' };
   if (what.is === 'price' && plainly.than.is === 'level') return plainly;
   if (what.is === 'study' && what.id === 'macd') return { ...plainly, than: { ...what, line: what.line === 0 ? 1 : 0 } };
   if (what.is === 'study' && onPrice(what) && plainly.than.is === 'level')
@@ -114,9 +120,18 @@ export function begin(what: WatchSide, from?: Partial<Draft>): Draft {
 }
 /** The timeframe of a chart, when an alert can follow it. */
 const frameOf = (step: string): WatchFrame => WATCH_FRAMES.find((x) => x === step) ?? '1h';
+export const formula = (text: string, name?: string): WatchSide => ({ is: 'own', text, ...(name ? { name } : {}) });
+/** Another formula. One that holds or doesn't has no number beside it, and one that says a number needs one again. */
+export function written(d: Draft, text: string): Draft {
+  const what = formula(text);
+  return isCondition(what) || isCondition(d.what) ? follow(d, 'own', what) : { ...d, what };
+}
+/** Why the formula can't be followed, in words. Null: it can, or nothing stands there yet. */
+export const wrongIn = (side: WatchSide): string | null => (side.is !== 'own' || !side.text.trim() ? null : wrongWith(side));
 /** An alert on a study of the chart: on its own height, or where the price meets it when it lies over the price. */
 export function onStudy(u: { readonly id: string; readonly p: readonly number[] }, step: string): Draft {
-  const side = study(u.id, u.p, linesOf(study(u.id, u.p))[0]?.line),
+  const own = ownOf(u.id),
+    side = own ? formula(own.text, own.name) : study(u.id, u.p, linesOf(study(u.id, u.p))[0]?.line),
     frame = frameOf(step);
   if (!onPrice(side)) return begin(side, { frame });
   const on = (frame: WatchFrame): Draft => begin({ is: 'price' }, { frame, way: 'through', than: side }),
@@ -137,11 +152,13 @@ const sideOf = (key: string): WatchSide =>
       ? NUMBER
       : key === 'funding' || key === 'interest' || key === 'move'
         ? { is: 'fact', fact: key }
-        : study(key);
+        : key === 'own'
+          ? formula('')
+          : study(key);
 /** Another thing to follow. The timeframe, the note and how often it rings stay as they were chosen. */
-export function follow(d: Draft, key: string): Draft {
+export function follow(d: Draft, key: string, what = sideOf(key)): Draft {
   const { frame, on, again, note } = d;
-  return begin(sideOf(key), { frame, on, again, note });
+  return begin(what, { frame, on, again, note });
 }
 export function compareWith(d: Draft, key: string): Draft {
   const other = linesOf(d.what).find((x) => d.what.is === 'study' && x.line !== d.what.line);

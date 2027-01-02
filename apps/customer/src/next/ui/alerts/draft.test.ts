@@ -2,7 +2,26 @@ import { expect, it } from 'vitest';
 import type { Candle } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import { watchSchema } from '@intafaced/contracts/alert-watch';
-import { against, askOf, begin, compareWith, follow, levelOf, ofAlert, onLine, onStudy, study, watchOf, would, worth } from './draft.ts';
+import { ownId } from '@intafaced/conditions/own-id';
+import { goesSays } from '../../base/alerts.ts';
+import {
+  against,
+  askOf,
+  begin,
+  compareWith,
+  follow,
+  levelOf,
+  ofAlert,
+  onLine,
+  onStudy,
+  saysOf,
+  study,
+  watchOf,
+  would,
+  worth,
+  written,
+  wrongIn,
+} from './draft.ts';
 
 const FUNDING = { is: 'fact', fact: 'funding' } as const;
 const INTEREST = { is: 'fact', fact: 'interest' } as const;
@@ -52,6 +71,26 @@ it('offers only what can be held against each other', () => {
     than: { is: 'study', id: 'sma', set: [20] },
   });
   expect(against(follow(rsi, 'price')).map(([key]) => key)).not.toContain('obv');
+});
+
+// Catches: a formula on the chart whose alert loses it, a condition that is asked for a number, or one whose name is read as its way.
+it('follows a formula, and asks for a number only where it says one', () => {
+  const gap = onStudy({ id: ownId('EMA gap', 'ema(close, 20) - ema(close, 50)'), p: [] }, '4h');
+  expect(watchOf({ ...gap, value: '0' })).toMatchObject({ what: { is: 'own', name: 'EMA gap' }, than: { value: '0' }, frame: '4h' });
+  expect(onStudy({ id: ownId('Band', 'ema(close, 20) * 1.02'), p: [] }, '1h')).toMatchObject({
+    what: { is: 'price' },
+    than: { name: 'Band' },
+  });
+  const empty = follow(gap, 'own'),
+    holds = written(empty, 'close > highest(high, 20)[1]');
+  expect([watchOf(empty), wrongIn(empty.what), against(holds)]).toEqual([null, null, []]);
+  const ask = askOf(holds, 'ETH-PERP', '3000')!;
+  expect(ask.on).toMatchObject({ says: 'close > highest(high, 20)[1] is true', watch: { way: 'above', than: { value: '1' } } });
+  expect(goesSays(ask.on!, true)).toBe('close > highest(high, 20)[1] next comes true');
+  const named = { ...ask.on!.watch, what: { is: 'own', name: 'RSI above 50', text: 'rsi(close, 14) > 50' } } as const;
+  expect(goesSays({ watch: named, says: saysOf(named) })).toBe('RSI above 50 comes true');
+  expect(written(holds, 'close - open')).toMatchObject({ value: '', frame: '4h' });
+  expect(wrongIn(written(holds, 'ema(close').what)).toMatch(/missing/);
 });
 
 // Catches: an alert that opens for a change with another number, or as another alert, than the one that was set.
