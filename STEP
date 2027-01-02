@@ -1,0 +1,39 @@
+
+// The list is empty on a new machine, so the service's answer is filled in here: three kinds of sentence, with the one from the issue.
+const filled = async (route) => {
+  const real = await route.fetch();
+  const body = await real.json();
+  const lot = ['0x5fc0fda4df0a9bfb5ec378debeaf7cd5a69b4137', '0xb480e59f46af524aac521d36693140e0c781ddbc', '0x7ce2058fb4ba166fa5d6e3f0e54c1c627226d6e8', '0xf28a9c278685e0b6da09b1bf844bbfaafc0f79af'];
+  const row = (i, least, most, bears) => ({
+    id: `00000000-0000-4000-8000-00000000000${i}`, address: lot[i], readAt: new Date().toISOString(), verdict: 'unsure', cannot: null,
+    money: '1000', between: { least: '700', most: '1400' }, atTheirs: { least, most, bears }, made: null, few: false });
+  const looks = [row(0, '1001', '1009', { worse: '0.00001', more: false }), row(1, '793', '897', null),
+    row(2, '1094', '1101', { worse: '0.00001', more: true }), row(3, '12345678', '12456789', { worse: '0.00001', more: false })];
+  const inner = body.looks ? { ...body, looks } : { ...body, data: { ...body.data, looks } };
+  await route.fulfill({ response: real, json: inner });
+};
+const visit = async (one, name) => {
+  await one.page.route(/\/v1\/drawn(\?|$)/, filled);
+  await one.page.goto('/home');
+  await one.page.getByRole('button', { name: 'Follow a trader' }).filter({ visible: true }).first().click();
+  await one.page.getByText('less than 0.01%').filter({ visible: true }).first().waitFor({ timeout: 20000 });
+  await one.page.waitForTimeout(1500);
+  await one.page.locator('.fo-looks .fo-both').filter({ visible: true }).first().scrollIntoViewIfNeeded();
+  print(name, JSON.stringify(await one.page.evaluate(() => {
+    const out = [];
+    const all = [...document.querySelectorAll('.fo-looks .fo-both')].filter((b) => b.getClientRects().length);
+    for (const both of all) {
+      const row = both.closest('.item').getBoundingClientRect();
+      for (const half of both.children) {
+        const r = document.createRange(); r.selectNodeContents(half);
+        const b = r.getBoundingClientRect();
+        if (b.width && (b.right > row.right + 0.5 || b.left < row.left - 0.5 || b.bottom > row.bottom + 0.5))
+          out.push(`"${half.textContent}" ${Math.round(b.right - row.right)} px past the right edge`);
+      }
+    }
+    return { width: innerWidth, rows: all.length, cut: out };
+  })));
+  await one.snap(name);
+};
+await visit(t, 'sample-laptop');
+await visit(await home('phone'), 'sample-phone');
