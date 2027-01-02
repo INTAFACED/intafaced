@@ -1,5 +1,3 @@
 const s = Date.now();
-await me.page.getByText('Money', { exact: true }).first().click({ timeout: 8000 });
-await me.page.waitForTimeout(400);
-await me.page.getByText('Create an account').click({ timeout: 8000 });
+await me.page.getByRole('button', { name: 'Create an account' }).last().click({ timeout: 8000 });
 const e = Date.now()-s; await me.page.waitForTimeout(700); await me.snap('04'); return e;
