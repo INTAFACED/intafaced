@@ -27,4 +27,24 @@ it('draws the charts of a page that opens ahead before somebody sees it, and by 
   vi.advanceTimersToNextTimer();
   expect([chart.frame.mock.calls.length, other.frame.mock.calls.length, frames.length]).toEqual([1, 2, 1]);
   rest(other);
+  frames[0]!(16);
+});
+
+// Catches: charts continuing to schedule animation frames while their window is hidden instead of resuming on visibilitychange.
+it('skips drawing while hidden and resumes queued charts when the window becomes visible again', () => {
+  const doc = Object.assign(new EventTarget(), { prerendering: false, hidden: true });
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('window', globalThis);
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+  const chart = { frame: vi.fn(() => false) };
+  wake(chart, window);
+  expect(frames).toHaveLength(0);
+
+  doc.hidden = false;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  expect(frames).toHaveLength(1);
+  frames[0]!(16);
+  expect(chart.frame).toHaveBeenCalledTimes(1);
+  rest(chart);
 });
