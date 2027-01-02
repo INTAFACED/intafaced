@@ -248,6 +248,10 @@ const draft = ownStep('write an order', async (document, window, side, type, dol
   if (!stop) throw new Error('no box for a stop');
   if (stop.checked !== away > 0) stop.click();
   await frame();
+  // An unsent order may still have Trailing ticked from an earlier press. Then the stop is a distance, and its price has no field.
+  const trailing = [...form.querySelectorAll('label')].find((e) => e.textContent.trim() === 'Trailing')?.querySelector('input');
+  if (here() && trailing?.checked) trailing.click();
+  await frame();
   if (away > 0) await write('Stop loss price', at(-away * sign));
 });
 /**
