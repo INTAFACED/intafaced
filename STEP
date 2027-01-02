@@ -1,3 +1,2 @@
-const a = await open('phone'); const p = a.page; p.removeAllListeners('response'); let got = 0;
-p.on('response', async (r) => { const u = new URL(r.url()); if (/people-pay\/v1\/overview|savings\/v1\/overview/.test(u.pathname) && got++ < 2) print(u.pathname + ' ' + (await r.text().catch(() => 'gone')).slice(0, 1200)); });
-await p.reload(); await p.waitForTimeout(7000);
+const a = await open('phone'); const p = a.page;
+for (const way of [/savings\/v1\/overview/, /people-pay\/v1\/overview/]) { const r = await p.waitForResponse((x) => way.test(x.url()) && x.status() === 200, { timeout: 25000 }).catch(() => null); print(String(way) + ' ' + (r ? (await r.text().catch((e) => 'gone ' + e.message)).slice(0, 1200) : 'none')); }
