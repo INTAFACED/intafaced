@@ -561,7 +561,11 @@ export class VenueConverts {
         timeInForce: 'IOC',
         clientOrderKey: key,
       });
-      if (!(await this.cashWent(q))) await door.assertAdmitsNew(principal, { owner, intent }, { convert: true });
+      if (!(await this.cashWent(q))) {
+        // The cash arrives in this wallet's account, so it has to be theirs before any of it moves.
+        await door.assertOwnerConnected(principal, owner, intent);
+        await door.assertAdmitsNew(principal, { owner, intent }, { convert: true });
+      }
       const cashLeg = await this.carryCash(door, principal, { q, leg: q.cashLeg });
       const prepared = await door.prepare(principal, { owner, signer: orderSigner(agent, owner), intent }, { convert: true });
       return { ...prepared, cashLeg };

@@ -402,6 +402,9 @@ pub fn start(
             None,
             address,
         )?;
+        if crate::ramps::book::fraud::is_listed_in(d.store, None, address)? {
+            return Err(crate::ramps::book::fraud::refuse_listed());
+        }
     } else if asked.wallet_signature.is_some() {
         return Err(refuse(
             "bank.validation_failed",

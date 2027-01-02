@@ -5284,6 +5284,8 @@ live/rooms/get-paid/index.ts
   =until → value
   =withWallet → done
   sale:# → done
+live/rooms/get-paid/waits.ts
+  .byItself → from
 live/rooms/get-paid/web.ts
   .connect → done
   .file → done
@@ -9676,8 +9678,11 @@ ui/first/scenario.tsx
   forecast() hereOf#0 → value
   forecast() set#1 → add#1:trades | add#2:got | add#1:byIdeas
 ui/first/trade-risks.tsx
+  # asks for a refund → by
+  # asks to give → by
   %, you lose → abs#0:change
   .change → change ×2
+  .part → sale
   =above → there
   =calm → size | value
   =forecast → result
@@ -9685,6 +9690,7 @@ ui/first/trade-risks.tsx
   =unsure → size
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
+  Refund of # not sent yet → amount
   Unknown − + % → change
   asks for # → amount
   covers # → size
@@ -14395,6 +14401,9 @@ ui/rooms/group/parts.tsx
   style=<i → exchange | leader | ours
   title=<span → leader
   …each time you buy or sell for $ → all
+ui/rooms/leaves-anywhere.tsx
+  =fresh → value
+  LeavesAnywhere() then#0 → add#0:key
 ui/rooms/leaves.tsx
   =codes → value
 ui/rooms/limits/parts.tsx
@@ -14852,6 +14861,35 @@ ui/rooms/payday/win-row.tsx
   =spending → spend
   =trading → spend.trading | spend
   =way → from | to
+ui/rooms/payouts/parts.tsx
+  .room → value
+  =can → noBetter#0:left
+  =day → limit
+  =limit → total
+  =more → add#0:day
+  =off → total
+  =raises → raise
+  =today → today
+  @# asks you to approve this → by
+  Couldn’t be paid. The amount came back. → says
+  Hold to approve # to → total
+  List() cash#0 → total
+  New address → amount ×2
+  People() map#0 → says
+  Your wallet, → wallet
+  costs=<RaiseLimit → total
+  key=<p → says ×2
+  lost=<Stands → lost
+  onChange=<input → target ×3 | target.value
+  onChange=<textarea → target.value | target
+  onChange=Firm → target.value | target
+  onChange=For → target.value | target
+  onChange=What is this payment for? → target.value | target
+  onChange=Who approves with you → target.value ×2 | target ×2
+  rove this firm’s payouts together with @#. → by
+  …Couldn’t be paid. The amount came back. → address
+  …New address → address
+  …No answer right now. This is the last we heard. → total
 ui/rooms/pays-to.tsx
   onChange=<input → target.value | target
 ui/rooms/receipt-file.tsx
@@ -16020,6 +16058,7 @@ live/rooms/card/try.ts → 0 | 2
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 23 | 18
+live/rooms/get-paid/waits.ts → 2 | 0
 live/rooms/get-paid/web.ts → 0 | 1
 live/rooms/group/index.ts → 12 | 17
 live/rooms/group/page.ts → 0 | 6
@@ -16440,6 +16479,7 @@ ui/rooms/group/group.feature.ts → 0 | 1
 ui/rooms/group/inside.tsx → 3 | 4
 ui/rooms/group/page.tsx → 2 | 16
 ui/rooms/group/parts.tsx → 1 | 4
+ui/rooms/leaves-anywhere.tsx → 2 | 0
 ui/rooms/limits/parts.tsx → 3 | 4
 ui/rooms/loose.tsx → 0 | 1
 ui/rooms/passes/barcode.tsx → 0 | 1
@@ -16467,6 +16507,7 @@ ui/rooms/payday/ready.tsx → 3 | 2
 ui/rooms/payday/setup.tsx → 3 | 0
 ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 2 | 0
+ui/rooms/payouts/parts.tsx → 3 | 12
 ui/rooms/pays-to.tsx → 0 | 3
 ui/rooms/receipt-file.tsx → 0 | 2
 ui/rooms/referral.feature.ts → 0 | 2

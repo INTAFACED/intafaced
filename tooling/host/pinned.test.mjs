@@ -37,6 +37,13 @@ test('every image a real server starts or builds on is named by its exact conten
   }
   assert.ok(files.size >= 6, [...files].join(' '));
   assert.deepEqual(loose, []);
+  // The console's build holds keys of its own, and they stay with the console.
+  const [, services] = /^FROM base AS runtime$([^]*?)^FROM /m.exec(read('Dockerfile'));
+  assert.match(read('Dockerfile').split(services)[0], /^RUN mv apps\/admin\/\.next \/console$/m);
+  assert.doesNotMatch(services, /\/console/);
+  // Somebody else's package that runs a program while it is installed would run it in our build.
+  assert.match(read('Dockerfile'), /^RUN pnpm install --frozen-lockfile --ignore-scripts$/m);
+  assert.match(JSON.parse(read('package.json')).packageManager, /^pnpm@[\d.]+\+sha512\.[0-9a-f]{128}$/);
   // Node itself runs as root on the host, and comes out of the image that ours are built on.
   assert.match(read('tooling/host/begin.sh'), /docker create "\$\(sed -n 's\/\^FROM /);
 });
