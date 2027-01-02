@@ -1253,7 +1253,10 @@ export class Stage implements Drawn {
     });
     this.lanesOn(c, from, to);
     this.times(c, from);
+    this.view.set(this.view.read() + 1);
   }
+  /** Counts the pictures of the candles: what lies over the time axis moves with them (`xAt`), and nothing in here knows of it. */
+  readonly view = new Slot(0);
   /** How much was traded at each price, behind the candles. */
   private traded(c: CanvasRenderingContext2D, from: number, to: number): void {
     const how = this.setup.profile,

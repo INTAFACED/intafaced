@@ -456,7 +456,7 @@ export function asked(plug: Plug, typed: string, known_: boolean, row?: Row): As
       ...NOTHING,
       title: row.title,
       ...(row.exact && { exact: row.exact }),
-      lines: [],
+      lines: row.note ? [{ words: row.note }] : [],
       go: null,
       foot: '',
       ...(row.picture && { picture: row.picture }),
@@ -600,7 +600,16 @@ export function ToldSum({ x }: { x: Asked }): JSX.Element {
   const { manual: page } = x;
   return (
     <>
-      {x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />}
+      {x.reads ? <ReadSum /> : x.picture ? null : <Lines x={x} />}
+      {/* What is said beside a picture stands right under the answer, as on the desk. */}
+      {x.picture && !x.reads
+        ? x.lines.map(({ words }) => (
+            <p key={words} className="a-words">
+              {words}
+            </p>
+          ))
+        : null}
+      {x.picture && !x.reads ? <Drawn of={x.picture} /> : null}
       {page ? (
         <button type="button" className="manual-more" onPointerDown={(e) => e.preventDefault()} onClick={() => manual.open(page)}>
           Read more

@@ -13,17 +13,27 @@ export default {
     'custom indicator',
     'pine script',
     'formula',
+    'big dates',
+    'economic calendar',
     'drawing tools',
     'fibonacci',
     'trend line',
   ],
-  about: ['Chart', 'Drawing on the chart', 'An indicator of your own'],
+  about: ['Chart', 'Big dates', 'Drawing on the chart', 'An indicator of your own'],
   opens:
     'The chart shows the price with whatever you put on it: indicators and drawings. You can also write an indicator of your own in one line.',
   parts: [
     {
       title: 'Chart on the phone',
       has: ['Turn the phone. The pencil draws as on the Desk. Drag a stop loss, take profit or order by its price. Release to review.'],
+    },
+    {
+      title: 'Big dates on the time axis',
+      has: [
+        'A small diamond marks when something is published that moves whole markets: a rate decision of the Fed or the ECB, US inflation, US jobs, and for oil the weekly US inventories. Press it for the time on your clock and the publisher’s own page.',
+        'What comes within a day stands at the end of the axis, and on the phone under the chart.',
+        'The dates are the publishers’ own. One that was moved says so, and so does one that we couldn’t confirm. Forecasts and company results aren’t here.',
+      ],
     },
     {
       title: 'Drawing',
