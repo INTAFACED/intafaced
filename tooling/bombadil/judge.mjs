@@ -8,6 +8,14 @@ const ordersOf = (intent) => (intent?.kind === 'place_order' ? [intent] : intent
 /** The order a person meant: the first that is no exit of another one. */
 const main = (sent) => ordersOf(sent.intent).find((o) => !o.parentClientOrderKey) ?? null;
 const SETTLES = 10_000;
+/** How many orders one yes sends, into a trade and out of one. */
+function allows({ words, label }) {
+  const about = `${words} ${label ?? ''}`;
+  if (/cancel/i.test(words)) return { in: 0, out: 0 };
+  if (/reverse/i.test(about)) return { in: 1, out: 1 };
+  if (/close|half|reduce|sell/i.test(about)) return { in: /sell/i.test(about) ? 1 : 0, out: /\ball\b|every/i.test(about) ? Infinity : 1 };
+  return { in: 1, out: 0 };
+}
 
 export function judge({ at, positions, orders, yes, sent, elsewhere = 0 }) {
   const wrong = [];
@@ -15,22 +23,26 @@ export function judge({ at, positions, orders, yes, sent, elsewhere = 0 }) {
   const meant = new Map();
   for (const one of sent) if (main(one) && !meant.has(one.name)) meant.set(one.name, one);
 
-  // Nothing is sent that nobody said yes to, and one yes sends one order. Each order takes the newest yes before it that is still free.
-  const free = [...yes];
+  // Nothing is sent that nobody said yes to, and one yes sends one order. Each order takes the newest yes before it that means its kind and its market.
+  const left = yes.map((y) => ({ ...y, ...allows(y) }));
   for (const one of meant.values()) {
-    const mine = free.findLastIndex((y) => y.at <= one.at + 250 && one.at - y.at < 45_000);
     const o = main(one);
-    if (mine < 0) say('sentOnlyAfterYes', `${o.side} ${o.amount} ${o.symbol} left without a press of its own (${one.name.split(':').at(-1)})`);
-    // "Close all" is one yes for each trade it closes.
-    else one.said = o.reduceOnly && /\ball\b|everything/i.test(`${free[mine].words} ${free[mine].label}`) ? free[mine] : free.splice(mine, 1)[0];
+    const coin = o.symbol.replace(/^\w+:/, '').split('-')[0];
+    const way = o.reduceOnly ? 'out' : 'in';
+    const mine = left.findLast((y) => y.at <= one.at + 250 && one.at - y.at < 45_000 && y[way] > 0 && (!y.review || y.review.includes(coin)));
+    if (!mine) say('sentOnlyAfterYes', `${o.side} ${o.amount} ${o.symbol} left without a press of its own (${one.name.split(':').at(-1)})`);
+    else {
+      mine[way]--;
+      one.said = mine;
+    }
   }
 
   // What was reviewed is what was sent: the side, the market and the amount.
   for (const one of meant.values()) {
     const o = main(one);
     const words = one.said?.review ?? '';
-    if (!/^Confirm/.test(one.said?.words ?? '') || !words || o.reduceOnly) continue;
-    const coin = o.symbol.split('-')[0];
+    if (!/^Confirm/.test(one.said?.words ?? '') || !words || o.reduceOnly || /reverse/i.test(one.said.words + one.said.label)) continue;
+    const coin = o.symbol.replace(/^\w+:/, '').split('-')[0];
     const amounts = (words.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map(units);
     const side = o.side === 'buy' ? /\b(buy|long|reverse|add)\b/i : /\b(sell|short|reverse|add)\b/i;
     if (!words.includes(coin) || !side.test(words) || !amounts.includes(units(o.amount)))

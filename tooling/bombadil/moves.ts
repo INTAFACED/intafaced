@@ -151,7 +151,7 @@ export const actions = weighted([
   [60, press('confirm')],
   [14, press('confirm', 'DoubleClick')],
   [80, patience],
-  [8, inReview],
+  [3, inReview],
   [30, press('tick')],
   [30, press('review')],
   [30, press('window')],

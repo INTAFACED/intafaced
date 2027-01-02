@@ -125,6 +125,6 @@ export const staysSignedIn = always(() => !look.current.signedOut);
 /** "Checking…" ends: with an answer, or by saying that there is none. */
 export const waitingEnds = always(() => {
   const words = look.current.waiting;
-  return now(() => words !== null && calm(3000)).implies(soon(() => look.current.waiting !== words, 15));
+  return now(() => words !== null && calm(3000)).implies(soon(() => look.current.waiting !== words, 10));
 });
 export { noUncaughtExceptions, noUnhandledPromiseRejections } from '@antithesishq/bombadil/browser/defaults/properties';

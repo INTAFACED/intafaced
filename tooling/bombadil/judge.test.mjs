@@ -1,0 +1,56 @@
+// The judge is right about what it accuses and about what it lets pass. `node --test tooling/bombadil/judge.test.mjs`
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { judge, units } from './judge.mjs';
+
+const order = (more = {}) => ({ kind: 'place_order', symbol: 'BTC-PERP', side: 'buy', type: 'market', amount: '0.01', reduceOnly: false, ...more });
+const press = (words, review, at = 1000) => ({ how: 'press', words, review, label: review, at });
+const sent = (intent, at = 1500, name = 'order:a') => ({ at, name, intent, went: 'accepted' });
+const told = (more) => judge({ at: 30_000, positions: [], orders: [], yes: [], sent: [], ...more }).map((one) => one.rule);
+const buys = press('Confirm buy BTC futures', 'Review · Buy BTC futures Buy 0.01 BTC · Market');
+
+test('one yes sends one order, and a second one under another name has none', () => {
+  assert.deepEqual(told({ yes: [buys], sent: [sent(order())] }), []);
+  assert.deepEqual(told({ yes: [buys], sent: [sent(order()), sent(order(), 1600, 'order:b')] }), ['sentOnlyAfterYes']);
+  assert.deepEqual(told({ yes: [], sent: [sent(order())] }), ['sentOnlyAfterYes']);
+});
+test('the same order asked about again under its own name is no second one', () => {
+  assert.deepEqual(told({ yes: [buys], sent: [sent(order()), sent(order(), 9000)] }), []);
+});
+test('a reversal is one yes for the way out and the way in, and a cancel is a yes for neither', () => {
+  const turns = press('Confirm reverse position', 'Review · Reverse position Turn your BTC long of 0.01 into a short');
+  const both = [sent(order({ side: 'sell', reduceOnly: true }), 1500, 'close:a'), sent(order({ side: 'sell' }), 1700, 'open:a')];
+  assert.deepEqual(told({ yes: [turns], sent: both }), []);
+  assert.deepEqual(told({ yes: [turns], sent: [...both, sent(order({ side: 'sell' }), 1800, 'open:b')] }), ['sentOnlyAfterYes']);
+  assert.deepEqual(told({ yes: [press('Confirm cancel order', 'Cancel your order: buy 0.01 BTC')], sent: [sent(order())] }), ['sentOnlyAfterYes']);
+});
+test('a yes for one market is none for another', () => {
+  assert.deepEqual(told({ yes: [buys], sent: [sent(order({ symbol: 'ETH-PERP' }))] }), ['sentOnlyAfterYes']);
+});
+test('another amount or the other side than the review said is told', () => {
+  assert.deepEqual(told({ yes: [buys], sent: [sent(order({ amount: '0.011' }))] }), ['reviewedIsSent']);
+  assert.deepEqual(told({ yes: [buys], sent: [sent(order({ side: 'sell' }))] }), ['reviewedIsSent']);
+  assert.deepEqual(told({ yes: [buys], sent: [sent(order({ amount: '0.0100' }))] }), []);
+});
+const long = { market: 'BTC-PERP', side: 'long', size: '0.01' };
+const exit = (more = {}) => ({ ref: '1', id: 'x', market: 'BTC-PERP', side: 'sell', left: '0.01', price: '58000', role: 'stop_loss', reduceOnly: true, waits: false, parent: null, ...more });
+test('an exit without a trade, and one that would add to it', () => {
+  assert.deepEqual(told({ orders: [exit()] }), ['noExitWithoutTrade']);
+  assert.deepEqual(told({ orders: [exit({ waits: true })] }), []);
+  assert.deepEqual(told({ orders: [exit({ side: 'buy' })], positions: [long] }), ['exitsPointOut']);
+  assert.deepEqual(told({ orders: [exit()], positions: [long] }), []);
+});
+test('a trade sent with a stop has one, unless its person took it away', () => {
+  const withStop = { kind: 'place_orders', orders: [order(), order({ side: 'sell', reduceOnly: true, parentClientOrderKey: 'a', trigger: { role: 'stop_loss', price: '58000' } })] };
+  const filled = { yes: [buys], sent: [sent(withStop)], positions: [long] };
+  assert.deepEqual(told(filled), ['sentWithStopHasStop']);
+  assert.deepEqual(told({ ...filled, orders: [exit()] }), []);
+  assert.deepEqual(told({ ...filled, sent: [...filled.sent, sent({ kind: 'cancel_orders' }, 5000, 'cancel:a')] }), []);
+  assert.deepEqual(told({ ...filled, elsewhere: 6000 }), []);
+  assert.deepEqual(told({ ...filled, at: 2000 }), []);
+});
+test('amounts are compared exactly, however they are written', () => {
+  assert.equal(units('1,234.50'), units('1234.5'));
+  assert.notEqual(units('0.1'), units('0.10000000000000001'));
+  assert.equal(units('h'), null);
+});

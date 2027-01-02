@@ -28,11 +28,14 @@ export function told(states, { sent, yes, weather }) {
       const rule = one.name ?? one.property ?? 'a rule without a name';
       (broken[rule] ??= { times: 0, at: state.index, says: JSON.stringify(one.violation ?? one).slice(0, 900) }).times++;
     }
+  // What the judge said in words, each thing once: the rule's own answer holds only that it was broken.
+  const wrong = {};
+  for (const l of looks) for (const one of l.truth?.wrong ?? []) (wrong[one.rule] ??= new Set()).add(one.what);
   const fates = {};
   for (const one of sent) fates[one.went] = (fates[one.went] ?? 0) + 1;
   const skies = {};
   for (const one of weather) skies[one.kind] = (skies[one.kind] ?? 0) + 1;
-  return { states: states.length, tested, untested: Object.keys(tested).filter((rule) => !tested[rule]), broken, orders: fates, presses: yes.length, weather: skies };
+  return { states: states.length, tested, untested: Object.keys(tested).filter((rule) => !tested[rule]), broken, wrong: Object.fromEntries(Object.entries(wrong).map(([rule, all]) => [rule, [...all].slice(0, 5)])), orders: fates, presses: yes.length, weather: skies };
 }
 
 const name = (f) => f?.accessible_name || f?.text_content || f?.test_id || f?.tag || '';
