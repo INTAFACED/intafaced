@@ -353,6 +353,19 @@ async function end(app: App, which: ReturnType<Db>): Promise<number> {
 export const endShared = async (app: App, who: Who): Promise<{ ended: number }> => ({
   ended: await end(app, app.sql`owner = ${who.id} AND holder <> owner AND NOT missed`),
 });
+const canPay = ({ sql }: Pick<App, 'sql'>) => sql`holder <> owner AND end_asked_at IS NULL AND NOT missed`;
+/** Everybody who has shared a card that still pays. */
+export const whoShares = async (app: App): Promise<string[]> =>
+  (await app.sql<{ owner: string }[]>`SELECT DISTINCT owner FROM held_cards WHERE ${canPay(app)}`).map(({ owner }) => owner);
+/**
+ * Whoever holds a shared card can go to the network without us, and its contract knows no freeze. So every card that somebody shared before their account was
+ * frozen ends, however it was frozen and also when it is open again by now: whoever had got in may have shared it. Without an answer nothing ends.
+ */
+export async function endIfFrozen(app: App, owner: string): Promise<void> {
+  const pause = await pauseNow(app, owner);
+  if (pause === null || (!pause.now && pause.changedAt === null)) return;
+  await end(app, app.sql`owner = ${owner} AND ${canPay(app)} AND (${pause.now} OR created_at <= ${pause.changedAt})`);
+}
 export async function answerAsk(app: App, who: Who, id: string, input: z.output<(typeof CARD_ASK_ANSWER)['input']>): Promise<HeldCards> {
   const row = await spendById(app.sql, id);
   if (row.card_owner !== who.id || row.ask_at === null) throw new Refusal('personal_pay.not_found', 'There is nothing of yours here.');
@@ -377,13 +390,20 @@ export interface Spent {
   readonly card: OnChain;
   readonly block: bigint;
 }
-/** What a shared card has paid by itself in the last 24 hours, and since its holder confirmed. Read before anything is locked, because the network can be slow. */
+/**
+ * What a shared card has paid by itself in the last 24 hours, and since its holder confirmed. Read before anything is locked, because the network can be slow.
+ * A card that this block doesn't show isn't over by that: it can be on its way, or the node answers with a state from before it. Only our own row says it never came.
+ */
 export async function spentLately(app: App, card: Hex): Promise<Spent> {
   const { head } = here(app);
   const now = await cardAt(app, card, head.hash).catch(() => {
     throw unseen();
   });
-  if (now.over || now.version === 0n) throw cardOver();
+  if (now.over) throw cardOver();
+  if (now.version === 0n) {
+    const [gone] = await app.sql`SELECT 1 FROM held_cards WHERE id = ${card} AND (missed OR end_asked_at IS NOT NULL)`;
+    throw gone ? cardOver() : unseen();
+  }
   return { card: now, block: head.block };
 }
 /** Asked under its owner's lock. */

@@ -256,7 +256,7 @@ it('nobody reads or moves what is somebody else’s', async () => {
   const what = card(mine.me, '5');
   expect((await hold(what)).ok).toBe(true);
   await expect(s.spending().back({ ...what, userId: theirs.me })).rejects.toThrow('money.key_used');
-  const stranger = dayDoor({ url: s.url, secret: randomBytes(32).toString('hex') });
+  const stranger = dayDoor({ s2s: undefined, url: s.url, secret: randomBytes(32).toString('hex') });
   await expect(stranger.take({ ...card(mine.me, '5'), counts: 'day', happened: false })).rejects.toThrow('money.service_only');
   expect(toUnits((await mine.asks.open()).ward.used)).toBe(toUnits('8'));
 });

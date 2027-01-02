@@ -1,6 +1,6 @@
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { ActionApprovalError } from '../auth/action-approval-service.js';
 import { userCopy } from '../user-copy.js';
 import {
@@ -23,6 +23,7 @@ export type ClosureCode =
   | 'identity.close_account_not_active'
   | 'identity.close_founder_forbidden'
   | 'identity.close_restricted'
+  | 'identity.close_under_review'
   | 'identity.close_delegated'
   | 'identity.close_blocked'
   | 'identity.close_check_unavailable'
@@ -134,6 +135,19 @@ function viewOf(row: Row): ClosureView {
     clientRequestId: row.client_request_id,
     blockers: blockersOf(row.blockers),
   };
+}
+
+/** An account we restricted, or whose owner we are still checking, stays open until that is decided: asked when somebody asks to close it, and again on the day. */
+async function heldOpen(
+  sql: Sql | TransactionSql,
+  userId: string,
+): Promise<'identity.close_restricted' | 'identity.close_under_review' | null> {
+  const [row] = await sql<Array<{ restricted: boolean; reviewed: boolean }>>`
+    SELECT EXISTS (SELECT 1 FROM trading_restrictions WHERE user_id = ${userId} AND restricted = true) AS restricted,
+           (EXISTS (SELECT 1 FROM kyc_records WHERE user_id = ${userId} AND status = 'pending')
+            OR EXISTS (SELECT 1 FROM trading_checks WHERE user_id = ${userId} AND outcome = 'held')) AS reviewed`;
+  if (!row || row.restricted) return 'identity.close_restricted';
+  return row.reviewed ? 'identity.close_under_review' : null;
 }
 
 const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -278,6 +292,14 @@ export class AccountClosureService {
         `;
         return 'blocked' as const;
       }
+      const held = await heldOpen(tx, row.user_id);
+      if (held) {
+        await tx`
+          UPDATE account_closures SET status = 'blocked', blockers = ${tx.json([{ code: held, count: 1 }])}, finalized_at = ${now}
+          WHERE id = ${row.id}
+        `;
+        return 'blocked' as const;
+      }
       const subs = await tx<Array<{ id: string }>>`
         SELECT id::text AS id FROM sub_accounts WHERE parent_user_id = ${row.user_id}
       `;
@@ -294,6 +316,8 @@ export class AccountClosureService {
       await tx`UPDATE users SET status = 'closed' WHERE id = ${row.user_id} AND status = 'active'`;
       await tx`UPDATE sessions SET revoked = true WHERE user_id = ${row.user_id} AND revoked = false`;
       await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_closed' WHERE user_id = ${row.user_id} AND revoked = false`;
+      await tx`UPDATE sub_accounts SET revoked = true WHERE parent_user_id = ${row.user_id} AND revoked = false`;
+      await tx`UPDATE navigator_session_projections SET status = 'closed', published_at = now() WHERE user_id = ${row.user_id} AND status = 'open'`;
       await tx`
         UPDATE account_closures
         SET status = 'closed', blockers = ${tx.json([])}, finalized_at = ${now}
@@ -320,10 +344,8 @@ export class AccountClosureService {
     if (status !== 'active') throw new ClosureError('identity.close_account_not_active');
     const founders = new Set(this.deps.founderUserIds.map((id) => id.toLowerCase()));
     if (founders.has(userId.toLowerCase())) throw new ClosureError('identity.close_founder_forbidden');
-    const restricted = await this.deps.sql<Array<{ restricted: boolean }>>`
-      SELECT restricted FROM trading_restrictions WHERE user_id = ${userId} AND restricted = true
-    `;
-    if (restricted[0]?.restricted) throw new ClosureError('identity.close_restricted');
+    const held = await heldOpen(this.deps.sql, userId);
+    if (held) throw new ClosureError(held);
   }
 
   private async findReplay(userId: string, clientRequestId: string): Promise<Row | undefined> {

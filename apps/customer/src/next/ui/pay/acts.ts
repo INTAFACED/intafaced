@@ -7,11 +7,13 @@ import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayDraft, PayItem, PayNow, PayOutcome, PayReviewed } from '../../plug/pay.ts';
 import { ENGLISH, useSpeech, type Plain, type Speech } from '../../speech/speech.ts';
 import { useOn } from '../columns/kept.ts';
-import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { useKnown, usePlug, type Step } from '../columns/kit.tsx';
+import { useDoor, useStep } from '../columns/pieces.tsx';
 import { useReview } from '../columns/sure.tsx';
 import type { Page } from '../columns/trail.ts';
 import { limitWords, overLimit, useRaise } from './limit-words.ts';
-import { at as nameOf, capital, dayOf, EVERY, fullDay, ownLinkSays, saysOf, short, sum, withOf } from './words.ts';
+import { at as nameOf, capital, EVERY, fullDay, saysOf, short, sum, withOf } from './words.ts';
+import { dayOf, ownLinkSays } from './more-words.ts';
 
 const toOf = (r: PayReviewed, speech: Speech = ENGLISH): string => withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) }, speech);
 /** What the review is called before and after the service has answered. */

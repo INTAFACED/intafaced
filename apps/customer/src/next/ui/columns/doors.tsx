@@ -5,7 +5,7 @@
 import { useContext, useMemo } from 'react';
 import { NOT_YET } from '../../base/known.ts';
 import { FOLLOW_TITLE, followRuns } from '../../base/follow-of.ts';
-import { KEPT_DOOR, KEPT_TITLE } from '../../base/kept-of.ts';
+import { KEPT_DOOR, KEPT_TITLE } from '../../base/kept-title.ts';
 import { LAB_TITLE, labRuns, toIdeaPage } from '../../base/lab-of.ts';
 import { EVERYTHING_TITLE } from '../../base/more-of.ts';
 import { useLive } from '../../base/use-live.ts';

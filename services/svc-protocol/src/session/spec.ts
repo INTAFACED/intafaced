@@ -55,6 +55,11 @@ export const FORBIDDEN_SIGNATURES = [
   'permit(address,address,address,uint160,uint48,uint48,uint256,bytes)',
   'permitTransferFrom(address,uint256,uint256,uint256,address,address,uint256,bytes)',
   'transferFrom(address,address,uint160,address)',
+  'increaseApproval(address,uint256)',
+  'permit(address,address,uint256,uint256,bool,uint8,bytes32,bytes32)',
+  'burn(uint256)',
+  'transferAndCall(address,uint256)',
+  'approveAndCall(address,uint256)',
 ] as const;
 
 export const FORBIDDEN_SELECTORS: ReadonlyMap<Hex, string> = new Map(
@@ -77,6 +82,9 @@ export const RECIPIENT_SCOPED_CALLS = [
   { signature: 'removeLiquidity(address,uint256,uint256,uint256,address,uint256)', recipientArg: 4 },
   { signature: 'swapAndAdd(address,address,uint256,uint256,address,uint256)', recipientArg: 4 },
   { signature: 'skim(address)', recipientArg: 0 },
+  { signature: 'deposit(uint256,address)', recipientArg: 1 },
+  { signature: 'mint(uint256,address)', recipientArg: 1 },
+  { signature: 'swapExactTokensForTokens(uint256,uint256,address[],address,uint256)', recipientArg: 3 },
 ] as const;
 
 export const TARGET_ARG_CALLS = [

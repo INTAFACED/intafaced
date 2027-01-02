@@ -297,9 +297,23 @@ test.each<[readonly string[] | undefined, string]>([
   [undefined, 'No transfers yet.'],
   [['Your deposits at the exchange couldn’t be read'], 'Transfers can’t be read right now.'],
   [['Older trades are still being read'], 'Loading transfers…'],
+  [
+    ['Your wallet transfers on Base Sepolia since 04:23 are still loading'],
+    'Your wallet transfers on Base Sepolia since 04:23 are still loading.',
+  ],
 ])('says that nothing moved only once every list was read (%s)', (coming, words) => {
   const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [], undefined, coming);
   for (const page of [<Lately key="mac" />, <Moves key="below" />]) expect(draw(plug, page)).toContain(words);
+});
+
+// Catches: a list with older moves in it that looks whole while the newest are missing (the phone, on a walk, 2 Jan 2027).
+test('says beside the moves that are there that newer ones are missing', () => {
+  const words = (coming?: readonly string[]) =>
+    draw(plugOf({ is: 'known', value: [move('one', 'Sent')], at: 1 }, [], [], undefined, coming), <Moves />);
+  expect(words(['Your wallet transfers on Base Sepolia since 04:23 are still loading'])).toContain(
+    'Your wallet transfers on Base Sepolia since 04:23 are still loading.',
+  );
+  expect(words()).not.toContain('No transfers yet.');
 });
 
 // Catches: "No money has moved yet" under $500.00 that had just gone to an idea of theirs and stood in Activity (#20491).

@@ -7,24 +7,9 @@ import type { Also } from '../../plug/also.ts';
 import type { Where } from '../../plug/money.ts';
 import { Spark } from './chart.tsx';
 import { Stops } from './below.tsx';
-import {
-  NEVER,
-  Away,
-  Face,
-  Head,
-  Part,
-  Row,
-  Sign,
-  cash,
-  marketsBy,
-  pct,
-  priced,
-  tone,
-  useCol,
-  useKnown,
-  usePlug,
-  useSomeRead,
-} from './kit.tsx';
+import { NEVER, Away, Face, Sign, marketsBy, useKnown, usePlug, useSomeRead } from './kit.tsx';
+import { Head, Part, Row, useCol } from './pieces.tsx';
+import { cash, pct, priced, tone } from './figure.ts';
 import { baseOf, coinOf, idOf, known } from './trail.ts';
 import { useKept } from './kept.ts';
 import { Why } from './state.tsx';

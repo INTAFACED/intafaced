@@ -128,14 +128,20 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     tested,
     untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where)),
     orders: sum(games.map((one) => one.orders)),
+    transfers: sum(games.map((one) => one.transfers)),
     weather: sum(games.map((one) => one.weather)),
+    longest: games.reduce((most, one) => {
+      for (const [what, n] of Object.entries(one.longest)) most[what] = Math.max(most[what] ?? 0, n);
+      return most;
+    }, {}),
   };
   const report = [
     faults.length ? `${faults.length} broken` : 'Nothing broken',
-    `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, weather ${JSON.stringify(facts.weather)}`,
+    `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, transfers ${JSON.stringify(facts.transfers)}, weather ${JSON.stringify(facts.weather)}`,
     `Put to the test, by rule: ${Object.entries(facts.tested)
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,
+    `Behind the truth for so many seconds at most: ${JSON.stringify(facts.longest)}`,
     ...(facts.untested.length ? [`NOT TESTED, so nothing is known about them: ${facts.untested.join(', ')}`] : []),
     ...faults.map((f) =>
       [

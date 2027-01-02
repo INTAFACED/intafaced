@@ -177,10 +177,7 @@ export function exitOf({ to, value, data }: Call, { chainId, wallet, keeper }: E
   if (keeper && same(to, keeper)) return stopsAccount(data, wallet) ? CLEAR : null;
   if (chainId === NETWORK.chainId) {
     if (same(to, NETWORK.cow.accounts)) return endsOrders(chainId, data, wallet);
-    if (same(to, NETWORK.cow.settlement)) {
-      const call = read(SETTLEMENT_ABI, data);
-      return call?.functionName === 'invalidateOrder' && isOrderOf(call.args[0], wallet) ? CLEAR : null;
-    }
+    if (same(to, NETWORK.cow.settlement)) return endsOwnOrder({ chainId, to, value: '0x0', data }, wallet) ? CLEAR : null;
   }
   // At any other contract the same words can mean something else, and it would be the one to say what they do.
   const lowers = isKnownToken(chainId, to) ? lowering('wallet', { to, data }) : null;
@@ -189,6 +186,16 @@ export function exitOf({ to, value, data }: Call, { chainId, wallet, keeper }: E
 /** An order's number ends with the wallet that signed it and its last second. */
 const isOrderOf = (uid: string, wallet: Address): uid is Hex =>
   isHex(uid) && uid.length === 114 && uid.slice(66, 106).toLowerCase() === wallet.slice(2).toLowerCase();
+/** One order of this very wallet, ended at the contract that fills it. At another contract, or with anything beside it, it is something else. */
+export function endsOwnOrder(
+  { chainId, to, value, data }: { readonly chainId: number; readonly to: string; readonly value: string; readonly data: string },
+  wallet: string,
+): boolean {
+  if (chainId !== NETWORK.chainId || !same(to, NETWORK.cow.settlement) || !/^0x0*$/.test(value) || !isHex(data) || !isPlace(wallet))
+    return false;
+  const call = read(SETTLEMENT_ABI, data);
+  return call?.functionName === 'invalidateOrder' && isOrderOf(call.args[0], wallet);
+}
 
 const ACCOUNT = { name: 'account', type: 'address' };
 const CLAIM = [

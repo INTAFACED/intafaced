@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { TradeNote } from '../plug/notes.ts';
-import { notedOf, planKey, tradeKey, withSetups } from './trade-notes.ts';
+import { tradeKey } from './trade-key.ts';
+import { notedOf, planKey, withSetups } from './trade-notes.ts';
 import { closedIn, groupsOf } from './trade-results.ts';
 
 let n = 0;

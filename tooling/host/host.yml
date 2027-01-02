@@ -43,6 +43,9 @@ services:
       - ./.env.d/roles.sql:/docker-entrypoint-initdb.d/02-own-passwords.sql:ro
     # A stop has to hand over the last changes first.
     stop_grace_period: 90s
+    # After a loss it plays back what came since its last backup before it answers, and on a busy day that takes longer than any count of
+    # tries. Once it has answered, twenty missed ones count again.
+    healthcheck: { start_period: 24h }
 
   backup:
     image: intafaced-postgres:16

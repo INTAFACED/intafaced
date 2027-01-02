@@ -21,21 +21,8 @@ import type {
   GroupSession,
   HowTheyTrade,
 } from '../../../plug/rooms/group.ts';
-import {
-  cash,
-  day,
-  Face,
-  leftWords,
-  long,
-  marketsBy,
-  Moved,
-  NEVER,
-  Price,
-  tone,
-  useKnown,
-  useMarket,
-  usePlug,
-} from '../../columns/kit.tsx';
+import { cash, tone } from '../../columns/figure.ts';
+import { day, Face, leftWords, long, marketsBy, Moved, NEVER, Price, useKnown, useMarket, usePlug } from '../../columns/kit.tsx';
 import { useSimulated } from '../../columns/simulated.tsx';
 import { known } from '../../columns/trail.ts';
 import { kinds } from '../../desk/boxes/desks.ts';

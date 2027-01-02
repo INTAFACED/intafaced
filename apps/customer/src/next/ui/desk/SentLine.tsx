@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { dollars } from '../../base/dollars';
 import { AT_ONCE_MOST } from '../../base/at-once';
+import { staysFor } from '../../base/renews';
 import { nameTold, useHeard, useLeft } from '../columns/left.ts';
 import { useOffer } from '../sent/by-hand.ts';
 import { Judges, seen } from '../sent/judges.tsx';
@@ -39,6 +40,8 @@ export function SentLine(): JSX.Element {
     wide = useSyncExternalStore(resized, () => innerWidth),
     [still, rests] = useState(false),
     here = useRef<HTMLSpanElement>(null);
+  // A page that one click still sends from doesn't renew itself.
+  useEffect(() => staysFor(() => !!desk.said()), [desk]);
   // An answer that came late to an order of before this page was opened, where somebody may have to do something.
   const mine = new Set(all.flatMap((x) => (isSent(x) && x.out.result === 'unanswered' ? (x.out.presses ?? []) : []))),
     news = unheard(told ?? [], false).filter((x) => !x.review || !mine.has(x.review)),

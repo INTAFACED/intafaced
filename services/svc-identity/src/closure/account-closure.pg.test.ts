@@ -224,6 +224,11 @@ if (!available) {
       expect(restricted.code).toBe('identity.close_restricted');
       await db.sql`DELETE FROM trading_restrictions WHERE user_id = ${user.userId}`;
 
+      await db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status) VALUES (${user.userId}, 'basic', 'DE', 'pending')`;
+      const reviewed = await refusal(caller.accountClosure.request({ stepUpApprovalId: randomUUID(), clientRequestId }));
+      expect(reviewed.code).toBe('identity.close_under_review');
+      await db.sql`DELETE FROM kyc_records WHERE user_id = ${user.userId}`;
+
       const keyed = await callerOf(user, { kid: 'key-1' });
       const apiKey = await refusal(keyed.accountClosure.request({ stepUpApprovalId: randomUUID(), clientRequestId }));
       expect(apiKey.code).toBe('identity.close_delegated');
@@ -354,6 +359,28 @@ if (!available) {
       expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 1 });
       const alive = await db.sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${down.user.userId}`;
       expect(alive[0]?.status).toBe('active');
+    });
+
+    // Catches: somebody we restrict, or whose identity we start to check, in the days between asking and closing being closed all the same.
+    it('stays open when a restriction or a review began in the waiting days', async () => {
+      for (const [began, why] of [
+        [
+          (id: string) => db.sql`INSERT INTO trading_restrictions (user_id, restricted, version) VALUES (${id}, true, 1)`,
+          'identity.close_restricted',
+        ],
+        [
+          (id: string) => db.sql`INSERT INTO kyc_records (user_id, tier, jurisdiction, status) VALUES (${id}, 'basic', 'DE', 'pending')`,
+          'identity.close_under_review',
+        ],
+      ] as const) {
+        now = new Date('2026-10-18T00:00:00.000Z');
+        const { user } = await openClean();
+        await began(user.userId);
+        now = new Date('2026-10-25T00:00:00.000Z');
+        expect(await closure.finalize(10)).toEqual({ closed: 0, blocked: 1 });
+        expect(await closure.status(user.userId)).toMatchObject({ status: 'blocked', blockers: [{ code: why, count: 1 }] });
+        expect(await db.sql`SELECT status FROM users WHERE id = ${user.userId}`).toMatchObject([{ status: 'active' }]);
+      }
     });
 
     // Catches: a service that restarts in the minute an account is due ending the whole request, so that the person has to ask and wait again.

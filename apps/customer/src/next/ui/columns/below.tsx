@@ -8,11 +8,15 @@ import { still } from '../../base/known.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Danger, Dec, MarketId } from '../../plug.ts';
-import { listed, makes } from './cents.ts';
-import { SoonRow, useSoon } from './home.tsx';
-import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, Left } from './kit.tsx';
+import { makes } from './cents.ts';
+import { listed } from './cents-of.ts';
+import { useSoon } from './home.tsx';
+import { SoonRow } from './home-rows.tsx';
+import { Away, Face, Sign, day, marketsBy, useKnown, usePlug, Left } from './kit.tsx';
+import { Fact, Part, Row } from './pieces.tsx';
+import { cash, priced, tone } from './figure.ts';
 import { outcomeOf, whenEnded } from './outcome.ts';
-import { useNoMoves } from './state.tsx';
+import { saysBehind, useNoMoves } from './state-move.tsx';
 import { baseOf, idOf, otherNeeds } from './trail.ts';
 import { useKept } from './kept.ts';
 
@@ -170,7 +174,7 @@ export function Moves({ name = 'Transfers' }: { name?: string }): JSX.Element {
           c={m.endedAt ? whenEnded(m) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}
-      {!all.length ? <p className="empty">{none}</p> : null}
+      {!all.length || saysBehind(none) ? <p className="empty">{none}</p> : null}
     </>
   );
 }

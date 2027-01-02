@@ -7,7 +7,8 @@ import { billAsked, notesBills, type BillAsked } from '../bill-asked.ts';
 import { whichDollars } from './numbers.ts';
 import { PAYS_SELF } from './room-names.ts';
 import { marketsOf, type Row, type Seen } from './rows.ts';
-import { amountOf, cap, cash } from './words.ts';
+import { amountOf, cash } from './words.ts';
+import { cap } from './cap.ts';
 
 const ASK = String.raw`^(?:(?:please|can you|could you|i want to|i need to|help me)\s+)*`,
   THE = String.raw`(?:(?:an?|the|my|our|this|another|new|upcoming)\s+)*`,

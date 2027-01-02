@@ -6,7 +6,7 @@ import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { atRate } from '../../base/aside';
 import { percentOf } from '../../base/cents.ts';
-import { partsInCents } from '../../base/exits';
+import { partsInCents } from '../../base/exits-of';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once, partOf } from './aside';
 import { ofCoin } from './coin-kind';

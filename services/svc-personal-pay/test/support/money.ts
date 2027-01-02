@@ -63,10 +63,10 @@ export class Money {
   }
   /** What the other part of the app sees. */
   get shop(): MoneyDoor {
-    return moneyDoor({ url: this.url, service: 'svc-get-paid', secret: this.secret, timeoutMs: 20_000 });
+    return moneyDoor({ s2s: undefined, url: this.url, service: 'svc-get-paid', secret: this.secret, timeoutMs: 20_000 });
   }
   get people(): MoneyDoor {
-    return moneyDoor({ url: this.url, service: 'svc-personal-pay', secret: this.secret, timeoutMs: 20_000 });
+    return moneyDoor({ s2s: undefined, url: this.url, service: 'svc-personal-pay', secret: this.secret, timeoutMs: 20_000 });
   }
 
   async start(): Promise<void> {

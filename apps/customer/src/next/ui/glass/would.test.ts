@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Draft, Plug, Preview, Side } from '../../plug.ts';
 import { exchange } from '../../live/orders/exchange.testkit.ts';
-import { Would, wouldOf } from './would.ts';
+import { wouldOf } from './would.ts';
+import { Would } from './would-here.ts';
 
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of the contract as the rows read, and each field of it checked. */
