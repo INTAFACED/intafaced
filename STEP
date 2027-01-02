@@ -1,6 +1,5 @@
-await mm.page.getByRole('button', {name:/^Ask @trader/}).click(); await mm.page.waitForTimeout(6000);
-await mm.snap('ask-5');
 const f = o.page;
-await f.goto(new URL('/my/pay', f.url()).href); await f.waitForTimeout(8000);
-await o.snap('older-pay');
-print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(150,900));
+await f.getByRole('button', {name:'Pay $1,100'}).click(); await f.waitForTimeout(8000);
+await o.snap('older-bill');
+print((await f.locator('body').innerText()).replace(/\n+/g,' · ').slice(100,900));
+print((await f.locator('button:visible').allInnerTexts()).slice(6,16).join(' | ').replace(/\n/g,' '));
