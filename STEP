@@ -1,3 +1,2 @@
-await page.goto('https://app.local-test.invalid/'); await page.waitForTimeout(6000);
-await page.getByRole('combobox').first().click(); await page.keyboard.type('pay',{delay:40}); await page.waitForTimeout(2000);
-await page.getByRole('option',{name:/^Pay Pay people/}).or(page.getByRole('button',{name:/^Pay Pay people/})).first().click(); await page.waitForTimeout(7000); await t.snap('54-pay-laptop');
+const b = buyer; await b.page.setViewportSize(vpb); await b.page.goto('https://app.local-test.invalid/'); await b.page.waitForTimeout(6000);
+await b.page.getByRole('button',{name:'Pagar', exact:true}).first().click(); await b.page.waitForTimeout(8000); await b.snap('55-pay-three-columns');
