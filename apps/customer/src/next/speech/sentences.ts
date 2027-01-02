@@ -129,10 +129,9 @@ export const SENTENCES = {
     '1 sale': '1 venta',
     '{n} sales': '{n} ventas',
     '{taken} taken, {returned} given back': '{taken} cobrados, {returned} devueltos',
-    '{n} more just paid': 'recién pagadas: {n}',
+    '{n} more received': 'recibidas: {n}',
     'Couldn’t check just now. A new sale can be missing here.': 'No pudimos revisar recién. Puede faltar una venta nueva.',
     '{amount} more came that isn’t a sale. Give it back.': 'Llegaron {amount} que no son de una venta. Devolvelos.',
-    'just paid': 'recién pagado',
     'not confirmed yet': 'todavía sin confirmar',
     'going back': 'en camino de vuelta',
     'didn’t pay for a sale, give it back': 'no pagó una venta, devolvelo',
@@ -234,8 +233,15 @@ export const SENTENCES = {
     'Last 6 characters': 'Últimos 6 caracteres',
     'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
       'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
-    'Pay on this page. Dollars that you send to this address yourself don’t count for this sale.':
-      'Pagá en esta página. Los dólares que mandes por tu cuenta a esta dirección no cuentan para esta venta.',
+    'Pay on this page. If you sent dollars to this address yourself, show the seller: they can match it. Don’t pay twice.':
+      'Pagá en esta página. Si ya mandaste dólares a esta dirección por tu cuenta, mostráselo a quien vende: lo puede asociar. No pagues dos veces.',
+    'Sent without the link': 'Enviado sin el enlace',
+    'This came to your wallet by transfer. Check with your buyer before you count it.':
+      'Esto llegó a tu billetera por transferencia. Confirmalo con quien compra antes de contarlo.',
+    'It paid for this': 'Pagó esto',
+    'Refund it': 'Devolverlo',
+    'It goes back to the wallet it came from. If that was an exchange, it’s lost there: ask your buyer first.':
+      'Vuelve a la billetera desde la que llegó. Si era de un exchange, ahí se pierde: preguntale antes a quien compra.',
     'This link has lost the seller’s address. Open the whole link, or ask the seller to read you its last 6 characters.':
       'A este enlace le falta la dirección de quien vende. Abrí el enlace completo, o pedile que te lea los últimos 6 caracteres.',
     'Pays your wallet that ends in {six}.': 'Se paga a tu billetera que termina en {six}.',
@@ -890,9 +896,9 @@ export const SENTENCES = {
       'Una devolución de {amount} todavía no terminó. Vas a poder cerrar el día cuando termine.',
     'A refund isn’t finished yet, so this day stays open.': 'Una devolución todavía no terminó, así que este día sigue abierto.',
     'Nothing has come in since.': 'Desde entonces no entró nada.',
-    '{amount} was just paid. It counts once it’s confirmed.': 'Acaban de pagar {amount}. Cuenta cuando se confirme.',
-    '{amount} was just paid and isn’t confirmed yet. If you close before it is, it goes into the next day.':
-      'Acaban de pagar {amount} y todavía no se confirmó. Si cerrás antes, va al día siguiente.',
+    '{amount} received. It counts once it’s confirmed.': 'Recibiste {amount}. Cuenta cuando se confirme.',
+    '{amount} received and not confirmed yet. If you close before it is, it goes into the next day.':
+      'Recibiste {amount} y todavía no se confirmó. Si cerrás antes, va al día siguiente.',
     'Every cent matches what came to your wallet.': 'Cada centavo coincide con lo que llegó a tu billetera.',
     'Closing…': 'Cerrando…',
     'Close the day': 'Cerrar el día',
