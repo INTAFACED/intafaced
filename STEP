@@ -1,5 +1,7 @@
 const out={};
-await page.getByRole('textbox',{name:'Email, phone or handle'}).fill('trader_521f10f02fbb'); await page.getByRole('button',{name:'Passkey'}).click(); await t.draws(15); await new Promise(r=>setTimeout(r,4000)); await t.draws(8);
-let s=await page.locator('body').innerText(); out.url=new URL(page.url()).pathname; out.s=s.slice(0,1500);
-await t.snap('l-signed-frozen');
+await t.go('/money'); await t.draws(12); await t.snap('l-frozen-money');
+let s=await page.locator('body').innerText(); const i=s.indexOf('Between you'); out.list= i>=0? s.slice(i,i+300): s.slice(0,600);
+out.paused=(s.match(/[^\n]*Paused[^\n]*/g)||[]);
+await page.getByRole('button',{name:/every week/}).first().click().catch(e=>out.e=e.message.slice(0,200)); await t.draws(8); await t.snap('l-frozen-weekly');
+s=await page.locator('body').innerText(); out.w=(s.match(/[^\n]*(Paused|frozen|goes by itself)[^\n]*/gi)||[]); out.url=new URL(page.url()).pathname;
 return out;
