@@ -1,2 +1,7 @@
-const code = await me.mailedCode(me.who.email, 'signup-code');
-return cut(await watch(() => me.page.keyboard.type(code, { delay: 100 }), 6000, '06'));
+await me.page.getByLabel('Full legal name').fill('TEST Walk Person');
+await me.page.getByLabel(/Birth date/).first().click();
+await me.page.keyboard.type('01051990', { delay: 60 });
+await me.page.getByLabel('Nationality').selectOption({ label: 'Philippines' });
+await me.page.waitForTimeout(700);
+await me.snap('07');
+return 'ok';
