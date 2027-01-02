@@ -274,6 +274,7 @@ export default {
     '{day} a {day2}, desde el primer depósito. Solo perpetuos en la billetera {name}. Puede que también opere con otras billeteras.',
   '{n} trades · Max drawdown {n2}. Net loss in this period.': '{n} operaciones · Caída máxima {n2}. Pérdida neta en este periodo.',
   '{name}, seller since {day}': '{name}, vende desde el {day}',
+  '{name}, seller since {clock}': '{name}, vende desde las {clock}',
   '{name} invited you. Loading your first payment date.': '{name} te invitó. Cargando la fecha de tu primer pago.',
   '{name} invited you. Open your wallet to see your first payment date before you authorize anything.':
     '{name} te invitó. Abre tu billetera para ver la fecha de tu primer pago antes de autorizar nada.',
@@ -1773,6 +1774,8 @@ export default {
     'Te roban la clave principal. Firman los {n} amigos en {n2} días. Después de {n3} días sin ellos puede salir todo. No sale nada durante {n4} días, y luego vuelve a ser tuya.',
   'Your membership is paid until {day}. The first {cash} is charged that day, and nothing before it.':
     'Tu membresía está pagada hasta el {day}. Los primeros {cash} se cobran ese día, y nada antes.',
+  'Your membership is paid until {clock}. The first {cash} is charged that day, and nothing before it.':
+    'Tu membresía está pagada hasta las {clock}. Los primeros {cash} se cobran ese día, y nada antes.',
   'Your money moves to an address of its own. Your everyday wallet pays out of it, up to your limit. The main key stays on your phone, and your friends bring you back. Key lost: {n} of {n2} bring you back. Key stolen: it takes {n3} of {n4}, so one can be away. ':
     'Tu dinero pasa a una dirección propia. Tu billetera diaria paga desde ahí, hasta tu límite. La clave principal se queda en tu teléfono, y tus amigos te traen de vuelta. Clave perdida: {n} de {n2} te traen de vuelta. Clave robada: hacen falta {n3} de {n4}, así que uno puede faltar. ',
   'Your open trades can spare up to {n} {name}.': 'Tus operaciones abiertas pueden ceder hasta {n} {name}.',
@@ -1938,6 +1941,7 @@ export default {
   'closed, not paid': 'cerrado, sin pagar',
   'once you confirm, after the fee': 'cuando confirmes, después de la comisión',
   'Seller since {day}': 'Vende desde el {day}',
+  'Seller since {clock}': 'Vende desde las {clock}',
   'Withdraw {n} {name} to your everyday wallet {name2}': 'Retirar {n} {name} a tu billetera diaria {name2}',
   'No name{a}': 'Sin nombre{a}',
   'Transfer {n}': 'Transferencia {n}',
