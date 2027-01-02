@@ -1,6 +1,0 @@
-print(await t.book());
-const p = await open('phone');
-await p.page.goto(`${kit.PUBLIC}/uc/account`);
-await p.page.getByText(/Frozen|frozen/).first().waitFor({timeout:10000}).catch(()=>{});
-await p.page.waitForTimeout(3000);
-print('stops left', await p.page.getByRole('button', { name: /Your stop loss on/ }).count(), (await kit.squash(p.page.locator('body'))).slice(0,500));
