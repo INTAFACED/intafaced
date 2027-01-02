@@ -1,4 +1,12 @@
-const { mm } = S; const p = mm.t.page;
-print((await p.locator('body').innerText()).slice(0, 260)); 
-await mm.t.go('/my/notices'); await kit.wait(1500); print(p.url()); print((await p.locator('body').innerText()).slice(60, 900));
-await mm.t.go('/you/notifications'); await kit.wait(1500); print(p.url()); print((await p.locator('body').innerText()).slice(60, 900));
+const { mm } = S; const p = mm.t.page, b = S.b, bp = b.page ?? b.t.page;
+const text = async (x, n = 500) => (await x.locator('body').innerText()).replace(/\n+/g, ' · ').slice(60, 60 + n);
+await mm.t.go('/my/get-paid/into'); await kit.wait(1500);
+await p.getByRole('button', { name: 'Stop this change' }).click(); await kit.wait(2500);
+await mm.t.snap('21-stopped'); print('STOPPED', await text(p));
+await p.getByRole('button', { name: 'Pause all my links' }).click(); await kit.wait(2500);
+await mm.t.snap('22-paused'); print('PAUSED', await text(p));
+await mm.t.go('/my/get-paid'); await kit.wait(1500); await mm.t.snap('23-room-paused');
+await bp.goto('about:blank'); await bp.goto(S.pay); await kit.wait(2000); await (b.snap ? b : b.t).snap('24-buyer-paused'); print('BUYER', (await bp.locator('body').innerText()).replace(/\n+/g, ' · ').slice(0, 500));
+await mm.t.go('/my/get-paid/into'); await kit.wait(1200);
+await p.getByRole('button', { name: 'Resume my links' }).click(); await kit.wait(2000); print('RESUMED', await text(p));
+await bp.reload(); await kit.wait(2000); print('BUYER', (await bp.locator('body').innerText()).replace(/\n+/g, ' · ').slice(0, 300));
