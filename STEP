@@ -1,5 +1,19 @@
 globalThis.say = print;
-globalThis.seen = []; const on = async (r) => { const u = r.url(); if (/get-paid/.test(u) && /\/v1\//.test(u)) { const b = await r.text().catch(() => ''); seen.push([r.request().method(), u, b.length, b]); } };
-p.on('response', on); await opens(); await kit.wait(4000); p.off('response', on);
-for (const [m, u, n] of seen) say(m, u, n);
-const s = seen.find(([, , , b]) => b.includes('"came"') && b.includes(code)); say(s?.[1], s?.[3].slice(0, 2500));
+globalThis.own = { back: null, sign: null, signed: false };
+const J = (r, b) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+const mark = (b) => { for (const c of b.came ?? []) if (c.code === code) { c.ownBack = true; if (own.signed) { c.left = '4.4'; c.toSend = { back: own.back.id, amount: '1.1', until: new Date(own.until * 1000).toISOString(), over: false }; } } return b; };
+await p.route(/get-paid\/v1\//, async (r) => {
+  const u = r.request().url(), m = r.request().method();
+  if (m === 'POST' && /\/sign$/.test(u) && /backs/.test(u)) { own.sig = r.request().postDataJSON().signatures[0].signature; own.signed = true; return J(r, own.back); }
+  if (m === 'POST' && /\/send$/.test(u)) { const t = own.sign.typedData.message, w = (x) => (String(x).startsWith('0x') ? String(x).slice(2) : BigInt(x).toString(16)).padStart(64, '0').toLowerCase(); const sig = own.sig.slice(2);
+    const data = '0xcf092995' + [t.from, t.to, t.value, t.validAfter, t.validBefore, t.nonce, 224, sig.length / 2].map(w).join('') + sig.padEnd(Math.ceil(sig.length / 64) * 64, '0');
+    return J(r, { back: own.back, send: { payment: own.sign.id, chainId: 84532, to: own.sign.typedData.domain.verifyingContract, data } }); }
+  const a = await r.fetch(); let b; try { b = await a.json(); } catch { return r.fulfill({ response: a }); }
+  if (m === 'POST' && b.toSign) { own.back = b.back; own.sign = b.toSign[0]; own.until = Number(b.toSign[0].typedData.message.validBefore); }
+  return r.fulfill({ response: a, json: mark(b) });
+});
+await opens(); await ask('1.10'); say('1 ASKS', (await mm.asks())?.slice(0, 90)); say(await line());
+say('yes to signing', !!(await mm.yes())); await kit.wait(6000);
+say('2 ASKS', (await mm.asks())?.slice(0, 700)); await text(p, 900); say('line', await line()); await mm.t.snap('7-own-wallet-asks');
+await p.getByRole('button', { name: 'Get paid' }).last().click(); await kit.wait(2000); await text(p, 250);
+await p.getByRole('button', { name: /Lunch/ }).first().click(); await kit.wait(3000); say('back at the sale', await line()); await mm.t.snap('8-own-wallet-back');
