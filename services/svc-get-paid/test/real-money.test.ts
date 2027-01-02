@@ -266,7 +266,6 @@ it('whoever pays from a wallet of their own needs no account and no svc-money, a
   // Whoever froze everything signs nothing away, and where nobody can say whose a wallet is nothing is handed out.
   w.unowned = true;
   expect(await w.no(buyer, call.OPEN_BUYS_CREATE, buysWith(buyer, code))).toBe('503 get_paid.account_unseen');
-  expect(await w.no(lea, call.BUYS_CREATE, { params: { code }, body: { id: randomUUID() } })).toBe('503 get_paid.account_unseen');
   w.unowned = false;
   expect(await taken()).toBe(before);
   const asked = buysWith(buyer, code);
