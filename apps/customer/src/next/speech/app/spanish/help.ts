@@ -324,6 +324,21 @@ export default {
     'Lo que llega en menos de un día está al final del eje, y en el teléfono debajo del gráfico.',
   'The dates are the publishers’ own. One that was moved says so, and so does one that we couldn’t confirm. Forecasts and company results aren’t here.':
     'Las fechas son las de quien publica. Una que se movió lo dice, y también una que no pudimos confirmar. Los pronósticos y los resultados de empresas no están aquí.',
+  'Lines, levels, areas and patterns on a market’s chart. They stand on every chart of that market, and on the phone.':
+    'Líneas, niveles, zonas y patrones en el gráfico de un mercado. Están en todos los gráficos de ese mercado, y en el móvil.',
+  'Draw something': 'Dibujar algo',
+  'Tools with more than two points, or with figures': 'Herramientas con más de dos puntos, o con cifras',
+  'a trend line that says the change, the distance, the candles and the time.':
+    'una línea de tendencia que dice el cambio, la distancia, las velas y el tiempo.',
+  'two presses, on the first and the last candle. The line lies closest to their closes, with two standard deviations on each side. R² says how much of the move it explains.':
+    'dos pulsaciones, en la primera vela y en la última. La línea es la más cercana a sus cierres, con dos desviaciones estándar a cada lado. R² dice cuánto del movimiento explica.',
+  'press each turn. Press the last one again, or Enter, and it ends.': 'pulsa cada giro. Pulsa otra vez el último, o Intro, y termina.',
+  'press the candle, then where the words stand.': 'pulsa la vela y después el lugar de las palabras.',
+  'Elliott impulse and correction': 'Impulso y corrección de Elliott',
+  'press where the move began, then each turn. They are named 1 to 5, or A to C.':
+    'pulsa donde empezó el movimiento y después cada giro. Se llaman de 1 a 5, o de A a C.',
+  'five presses. It says how far each leg goes back over the one before, and D over X to A.':
+    'cinco pulsaciones. Dice cuánto retrocede cada tramo sobre el anterior, y D sobre el tramo de X a A.',
   'Open **Draw** and pick a tool, or name it in Search: `draw a horizontal ray`. Press once for each point, or pull from the first to the last. The star keeps a tool beside the chart’s other buttons.':
     'Abre **Dibujar** y elige una herramienta, o nómbrala en Buscar: `draw a horizontal ray`. Pulsa una vez por cada punto, o arrastra del primero al último. La estrella deja una herramienta junto a los demás botones del gráfico.',
   Snapping: 'Imán',

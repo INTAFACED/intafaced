@@ -6,7 +6,7 @@
 import { anchored, type Anchored, type Before, startOf } from '@intafaced/conditions/anchored';
 import type { Candle, MarketId, Plug, Time } from '../../../plug.ts';
 import { thin } from '../look/chart.ts';
-import { type Drawing, isAnchor, type Paper } from './drawings.ts';
+import { type Drawing, type Paper, toolFor } from './drawings.ts';
 import { type Fine, FineCandles, stepsAbove } from './profile.ts';
 import { type Interval, isHole, lasts, opens } from './steps.ts';
 import { type Columns, columns, type Line } from './studies.ts';
@@ -52,7 +52,10 @@ export class Anchors {
     return (
       !!first &&
       !!last &&
-      all.some((d) => isAnchor(d) && !!d.at[0] && opens(d.at[0].t, iv) < first.t && (last.t - d.at[0].t) / lasts(iv) <= OWN)
+      all.some((d) => {
+        const from = toolFor(d).counts?.(d.at)?.[0];
+        return from !== undefined && opens(from, iv) < first.t && (last.t - from) / lasts(iv) <= OWN;
+      })
     );
   }
   of(d: Drawing, here: Here): Ran {

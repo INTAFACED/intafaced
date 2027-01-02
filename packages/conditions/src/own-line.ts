@@ -222,21 +222,28 @@ const EXAMPLE: Readonly<Record<string, string>> = {
   supertrend: '10, 3',
 };
 
+export type OwnFormula =
+  | {
+      readonly is: Formula;
+      /** A condition: 1 while it holds, 0 while it doesn't. */
+      readonly yes: boolean;
+      readonly on: Study['on'];
+    }
+  | { readonly wrong: string };
 export type OwnLine = { readonly is: Formula; readonly on: Study['on'] } | { readonly wrong: string };
-const read = new Map<string, OwnLine>();
+const read = new Map<string, OwnFormula>();
 /** What a formula says, or in words why it can't be read. The same text is read once. */
-export function ownLine(text: string): OwnLine {
+export function ownFormula(text: string): OwnFormula {
   const known = read.get(text);
   if (known) return known;
-  let one: OwnLine;
+  let one: OwnFormula;
   try {
     if (!text.trim()) wrong('Write a formula, as ema(close, 20) - ema(close, 50).');
     if (text.length > FORMULA_LENGTH) wrong(`A formula has up to ${FORMULA_LENGTH} characters.`);
     const { is, kind } = parse(text);
-    if (kind.yes) wrong('This is a condition. A line needs a number: put “? 1 : 0” behind it.');
     // "close * 1.05" is a price too, five percent higher. Twice a price would squeeze the candles flat.
     const price = kind.level !== null && kind.level > 0.5 && kind.level < 1.5;
-    one = { is, on: price ? 'price' : 'lane' };
+    one = { is, yes: kind.yes, on: price ? 'price' : 'lane' };
   } catch (error) {
     if (!(error instanceof Wrong)) throw error;
     one = { wrong: error.message };
@@ -245,6 +252,11 @@ export function ownLine(text: string): OwnLine {
   if (read.size > 200) read.clear();
   read.set(text, one);
   return one;
+}
+/** The same for a line on a chart, which needs a number. */
+export function ownLine(text: string): OwnLine {
+  const one = ownFormula(text);
+  return 'yes' in one && one.yes ? { wrong: 'This is a condition. A line needs a number: put “? 1 : 0” behind it.' } : one;
 }
 
 const NONE = Number.NaN;
@@ -344,7 +356,7 @@ export function workedOut(is: Formula, c: Columns): Line {
 }
 
 /** So many candles before the first one in sight a formula needs there: an average that weighs what is past carries its beginning three lengths far. */
-function needs(e: Formula): number {
+export function needs(e: Formula): number {
   if ('num' in e || 'price' in e) return 0;
   if ('op' in e) return Math.max(needs(e.a), needs(e.b));
   if ('neg' in e) return needs(e.neg);
@@ -357,6 +369,32 @@ function needs(e: Formula): number {
   const long = e.fn === 'atr' || e.fn === 'supertrend' ? e.args[0] : e.args[1];
   return under + 3 * (long && 'num' in long ? Number(long.num) : 0);
 }
+
+const under = (e: Formula): readonly Formula[] =>
+  'op' in e
+    ? [e.a, e.b]
+    : 'neg' in e
+      ? [e.neg]
+      : 'not' in e
+        ? [e.not]
+        : 'when' in e
+          ? [e.when, e.so, e.else]
+          : 'of' in e
+            ? [e.of]
+            : 'fn' in e
+              ? e.args
+              : [];
+const lengthOf = (e: Formula): number => {
+  if (!('fn' in e) || e.fn === 'abs' || isOne(TWO, e.fn)) return 0;
+  const long = e.fn === 'atr' || e.fn === 'supertrend' ? e.args[0] : e.args[1];
+  return long && 'num' in long ? Number(long.num) : 0;
+};
+/** So many candles pass before every part of it is known. Until then a condition says no where nobody can tell. */
+export const startsAt = (e: Formula): number =>
+  Math.max(0, ...under(e).map(startsAt)) + lengthOf(e) + ('of' in e ? e.ago : 'fn' in e && e.fn.startsWith('cross') ? 1 : 0);
+/** How many candles are looked at again for each one: these two go back over their whole length every time. */
+export const looksBack = (e: Formula): number =>
+  under(e).reduce((sum, one) => sum + looksBack(one), 'fn' in e && (e.fn === 'wma' || e.fn === 'stdev') ? lengthOf(e) : 0);
 
 /** A line of somebody's own as a study, drawn like any other. Undefined: it can't be read. */
 export function ownStudy(id: string): (Study & { readonly needs: number }) | undefined {

@@ -2,7 +2,7 @@
  * One drawing tool: its name, its points, how it looks, how it is held and how it moves. Each has a file of its own here, `index.ts` lists them, and the desk
  * and the phone both take all they know of a tool from its record. So a new tool is one file and one line in that list.
  */
-import type { Dec } from '../../../../plug.ts';
+import type { Dec, Time } from '../../../../plug.ts';
 import type { Drawing, First, Spot } from '../drawings.ts';
 import type { Profile } from '../profile.ts';
 import type { Interval } from '../steps.ts';
@@ -45,7 +45,7 @@ export interface Tool<S extends string = string> {
   /** The same for the narrow row under a thumb. */
   readonly short?: string;
   readonly icon: string;
-  readonly group: 'Lines' | 'Areas' | 'Measure' | 'Plan a trade';
+  readonly group: 'Lines' | 'Areas' | 'Patterns' | 'Measure' | 'Plan a trade';
   /** With Alt held, while the chart has the keyboard. */
   readonly key?: string;
   /** Another tool of the phone says this already. What was drawn with it on the desk stands there too. */
@@ -53,6 +53,8 @@ export interface Tool<S extends string = string> {
 
   /** How many points a hand sets. */
   readonly spots: number;
+  /** It goes on through as many more as somebody wants, until the last one is pressed again, or Enter. */
+  readonly more?: true;
   /** The older shape it is kept as, for an app that doesn't know it: the one that says the least wrong there (`as` in `drawings.ts`). */
   readonly of?: First;
   /** One that is set with one press gets what an older app needs of it beside. */
@@ -61,6 +63,8 @@ export interface Tool<S extends string = string> {
   readonly hand?: true;
   /** What its points stand on, where that isn't the price under the hand: the candle, or the line between two. */
   readonly on?: 'candle' | 'border';
+  /** It is worked out from the candles between these two moments. From the first on they are fetched, and while the newest is among them it is drawn anew. */
+  readonly counts?: (at: readonly Spot[]) => readonly [from: Time, to: Time] | null;
   /** A trade that isn't made yet, bought or sold: a press sets its entry, and its stop and target come along. */
   readonly plan?: 1 | -1;
 
@@ -84,6 +88,8 @@ export interface Tool<S extends string = string> {
   readonly lined?: true;
   /** It can carry words. */
   readonly worded?: true;
+  /** It is nothing without them: they are asked for as soon as it stands, and without any it goes away again. */
+  readonly asks?: true;
   /** A price can meet it, so an alert can stand on it. */
   readonly alerts?: true;
   /** It stands at a time: in a list that says more than its price. */

@@ -685,6 +685,15 @@ export const en = {
     'It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
   'notify.alert.watch.crossed.touched.note.body':
     '{message} It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.true_closed.body': 'It became true on the {frame} close. The price was {markPrice}.',
+  'notify.alert.watch.crossed.true_closed.note.body': '{message} It became true on the {frame} close. The price was {markPrice}.',
+  'notify.alert.watch.crossed.true_closed.late.body':
+    'It became true on the {frame} close at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.true_closed.late.note.body':
+    '{message} It became true on the {frame} close at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.true_touched.body': 'It is true on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.true_touched.note.body':
+    '{message} It is true on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
   'notify.alert.watch.crossed.price.body': 'The price is {reading}. {other} is at {than}.',
   'notify.alert.watch.crossed.price.note.body': '{message} The price is {reading}. {other} is at {than}.',
   'notify.alert.watch.crossed.fact.body': 'It is at {reading} now. The price is {markPrice}.',
