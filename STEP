@@ -1,6 +1,7 @@
 const p = await home('phone');
-await p.go('/money');
-await p.snap('19-phone-money');
-const pg = p.page ?? page;
-const body = await pg.locator('body').innerText();
-return Object.keys(p).join(',') + '\n' + body.split('\n').map((l,i,a)=>/Cottage|on its way|On its way|Pay/.test(l)? a.slice(Math.max(0,i-1),i+3).join(' | '):null).filter(Boolean).slice(0,14).join('\n') + '\n' + JSON.stringify((await pg.getByRole('button').allInnerTexts()).slice(0,30));
+const pg = p.page;
+await p.ask('pay an invoice');
+await pg.waitForTimeout(1000);
+await p.snap('20-phone-ask');
+const opts = await pg.getByRole('option').allInnerTexts();
+return JSON.stringify(opts.filter(Boolean)) + '\n' + (await pg.locator('body').innerText()).slice(-700);
