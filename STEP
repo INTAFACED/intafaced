@@ -1,1 +1,1 @@
-for(const [a,n] of [[60000,'Ayam'],[30000,'Teh']]){ const c=await sellR(AP,a,n); print(n,!!c,(await payR(c)).slice(-150)); } 
+const c=await sellR(AP,15000,'Kopi'); print('Kopi open',!!c); await O.goto('about:blank'); await AP.getByRole('button',{name:/Nasi/}).first().click(); await AP.waitForTimeout(1800); print('ANA sale',(await S(AP,420,40)),'|',(await BT(AP))); const r=AP.getByRole('button',{name:/^Ask for a refund/}).first(); await r.click(); await AP.waitForTimeout(1500); print('ASK',(await S(AP,520,40)),'|',await IN(AP),'|',(await BT(AP)).slice(0,300));
