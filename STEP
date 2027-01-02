@@ -1,4 +1,8 @@
-for (const size of ['laptop','phone']) { const x = await home(size); 
- print(size, (await x.ask('set aside a bill')).slice(0,400)); await x.page.keyboard.press('Enter'); await kit.wait(3000);
- const text = (await x.page.evaluate(() => document.body.innerText)).replace(/\s+/g,' '); const i = text.indexOf('This is for dollars in Spending');
- print(size, x.page.url(), i, text.slice(i, i+260), await x.snap('manual')); }
+// How loud the old tone and the new bell are, worked out by the browser itself.
+const r = await page.evaluate(async () => {
+  const play = async (make) => { const a = new OfflineAudioContext(1, 48000 * 3, 48000); make(a); const d = (await a.startRendering()).getChannelData(0); let peak = 0, sum = 0, long = 0; for (const x of d) { peak = Math.max(peak, Math.abs(x)); sum += x * x; } const w = 2400; let best = 0; for (let i = 0; i + w < d.length; i += w) { let s = 0; for (let j = i; j < i + w; j++) s += d[j] * d[j]; const v = Math.sqrt(s / w); best = Math.max(best, v); if (v > 0.02) long += 0.05; } return { peak: +peak.toFixed(3), loudest50msDb: +(20 * Math.log10(best)).toFixed(1), energyDb: +(10 * Math.log10(sum / 48000)).toFixed(1), audibleS: +long.toFixed(2) }; };
+  const old = (a) => { const n = a.createOscillator(), v = a.createGain(), t = 0; n.frequency.value = 880; n.frequency.exponentialRampToValueAtTime(1320, t + 0.08); v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.12, t + 0.012); v.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); n.connect(v).connect(a.destination); n.start(t); n.stop(t + 0.24); };
+  const neu = (a) => { const out = a.createDynamicsCompressor(), now = 0.01; out.threshold.value = -12; out.ratio.value = 12; out.attack.value = 0.002; out.connect(a.destination); for (const [at, pitch] of [[0, 1046.5], [0.24, 1568], [0.9, 1046.5], [1.14, 1568]]) for (const [times, loud] of [[1, 0.6], [2, 0.35], [3, 0.2]]) { const n = a.createOscillator(), v = a.createGain(), f = now + at; n.frequency.value = pitch * times; v.gain.setValueAtTime(0.0001, f); v.gain.exponentialRampToValueAtTime(loud, f + 0.008); v.gain.exponentialRampToValueAtTime(0.0001, f + 0.85); n.connect(v).connect(out); n.start(f); n.stop(f + 0.87); } };
+  return { old: await play(old), neu: await play(neu) };
+});
+print('LOUD ' + JSON.stringify(r));
