@@ -1,5 +1,5 @@
 const s = Date.now();
-await me.page.getByRole('button', { name: 'Review' }).click({ timeout: 8000 });
+await me.page.getByText('All figures').last().click({ timeout: 8000 });
 await me.page.waitForTimeout(700);
-await me.snap('14');
+await me.snap('15');
 return Date.now() - s;
