@@ -1,3 +1,5 @@
-print(s.page.url(), globalThis.inv ? 'invoice link kept' : 'no link');
-await s.snap('s44b-now');
-print((await s.page.locator('body').innerText()).slice(100,900));
+await f.page.goto(globalThis.inv); await kit.wait(7000);
+await f.page.getByRole('button',{name:'Pay with your INTAFACED account'}).click().catch(e=>print('x',e.message.slice(0,80))); await kit.wait(7000);
+await f.snap('s45-friend-invoice');
+print('FRIEND', (await f.page.locator('body').innerText()).slice(100,1200));
+print(JSON.stringify(await kit.pressable(f.page)).slice(200,900));
