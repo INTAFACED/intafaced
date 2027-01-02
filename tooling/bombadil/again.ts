@@ -73,6 +73,8 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
     return !!MouseDrag || /^(Review|Confirm)\b/.test(called((Click ?? DoubleClick)?.fingerprint ?? ({} as Fingerprint)));
   };
   let paused = false;
+  // What is written into a page that is still opening is gone a moment later. So it has to stand there, with its buttons, for two moments.
+  let stands = 0;
   return offers(() => {
     const { now, soon, behind, waits, ready } = page.current;
     // The same look may be asked for twice.
@@ -80,7 +82,11 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
       [seen, since] = [now, since || now];
       began ||= now;
     }
-    if (!ready && now - began < 15_000) return [settle()];
+    if (stands < 3 && now - began < 15_000) {
+      stands = ready && steps.current.found.length > 2 ? stands + 1 : 0;
+      if (stands < 3) return [settle()];
+      since = now;
+    }
     for (; at < list.length; at++) {
       const next = possible(list[at]!);
       if (next && !paused && decides(list[at]!)) {
@@ -89,9 +95,10 @@ export function again(list: ActionTemplate[], { rule, as = null, quiet }: { rule
       }
       if (next) {
         [at, since, paused] = [at + 1, 0, false];
+        if (next === 'Reload' || next === 'Back' || next === 'Forward') [stands, began] = [0, now];
         return [next];
       }
-      if (now - since < (decides(list[at]!) ? 2500 : 300)) return ['Wait'];
+      if (now - since < (decides(list[at]!) ? 2500 : 600)) return ['Wait'];
       [since, paused] = [now, false];
     }
     const undecided = soon.includes(rule) || (as !== null && behind.includes(as)) || (rule === 'waitingEnds' && waits > 0);
