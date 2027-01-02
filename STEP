@@ -1,0 +1,26 @@
+const hold = async (who, b, pause, ms, name) => {
+  const before = JSON.stringify(await kit.venueBook(user));
+  const at = await b.boundingBox();
+  await kit.rest(); await kit.wait(pause); const from = performance.now(); await kit.wake(); const woke = Math.round(performance.now() - from);
+  const off = await b.evaluate((e) => e.disabled || e.ariaDisabled).catch(() => 'gone');
+  await who.page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await who.page.mouse.down(); await kit.wait(ms); await who.page.mouse.up();
+  let went = false;
+  for (let i = 0; i < 20 && !went; i++) { await kit.wait(500); went = JSON.stringify(await kit.venueBook(user)) !== before; }
+  print(name, pause, 'wake took', woke, 'off:', off, went ? 'SENT' : 'LOST');
+  if (!went) await who.snap(`lost-${name}-${pause}`);
+};
+const ph = await home('phone');
+for (const [coin, pause] of [['ETH', 15000], ['SOL', 25000]]) {
+  await ph.page.goto(kit.PUBLIC + '/coin/' + coin); await ph.settle();
+  await ph.page.getByRole('button', { name: 'Long', exact: true }).last().tap();
+  const sheet = ph.page.getByRole('dialog').last();
+  await sheet.getByRole('button', { name: /^\$100/ }).tap();
+  await sheet.getByRole('button', { name: 'Review', exact: true }).tap();
+  const b = ph.page.getByRole('button', { name: /^Hold to (long|buy)/i }).last();
+  const ask = ph.page.getByRole('button', { name: /^(Allow trading|Agree to the fee)/ }).last();
+  await b.or(ask).first().waitFor();
+  for (let i = 0; i < 20 && !(await kit.vis(b)); i++) { if (await kit.vis(ask)) await ask.tap().catch(() => {}); await kit.wait(500); }
+  await b.waitFor(); await ph.settle();
+  await hold(ph, b, pause, 1400, 'phone');
+}
