@@ -37,7 +37,7 @@ import {
   protectedMoves,
   protectedReads,
 } from './protected';
-import { askWallet, asOpen, credits, depositRoute, intoSpending, spending, theirWallets, wallet } from './reads';
+import { askWallet, asOpen, credits, depositRoute, intoSpending, spending, spendingKept, theirWallets, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
 
@@ -540,7 +540,8 @@ function seenNow(get: Get): Answer<Seen> {
     get,
     coins.map((one) => one.chainId),
   );
-  const moving = once(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
+  // Spending that was emptied is no place any more, and still one that money left.
+  const moving = once(whose, lyingNow(get, coins, bank ?? spendingKept(get), { behind, ideas, savings }), between(get));
   if (moving.asks) asksAgain(get, moving.asksFrom);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
   if (moving.apart && has(seen)) {
