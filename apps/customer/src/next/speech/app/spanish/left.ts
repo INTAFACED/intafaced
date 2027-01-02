@@ -1516,4 +1516,92 @@ export default {
   'Confirm move the {coin} coin orders up': 'Confirmar subir órdenes de {coin} al contado',
   'Confirm move the {coin} orders down': 'Confirmar bajar órdenes de {coin}',
   'Confirm move the {coin} coin orders down': 'Confirmar bajar órdenes de {coin} al contado',
+  'With your trades open, {missing} is missing for {names}, even with all that can leave trading.':
+    'Con tus operaciones abiertas, faltan {missing} para {names}, incluso con todo lo que puede salir de Trading.',
+  'With your trades open, {missing} is missing for {names}.': 'Con tus operaciones abiertas, faltan {missing} para {names}.',
+  'With your trades open, {missing} is missing for {names}, {dueIn}, even with all that can leave trading.':
+    'Con tus operaciones abiertas, faltan {missing} para {names}, {dueIn}, incluso con todo lo que puede salir de Trading.',
+  'With your trades open, {missing} is missing for {names}, {dueIn}.':
+    'Con tus operaciones abiertas, faltan {missing} para {names}, {dueIn}.',
+  'With your trades open, something is missing for {names}, even with all that can leave trading.':
+    'Con tus operaciones abiertas, falta algo para {names}, incluso con todo lo que puede salir de Trading.',
+  'With your trades open, something is missing for {names}.': 'Con tus operaciones abiertas, falta algo para {names}.',
+  'With your trades open, something is missing for {names}, {dueIn}, even with all that can leave trading.':
+    'Con tus operaciones abiertas, falta algo para {names}, {dueIn}, incluso con todo lo que puede salir de Trading.',
+  'With your trades open, something is missing for {names}, {dueIn}.': 'Con tus operaciones abiertas, falta algo para {names}, {dueIn}.',
+  'With this trade open, {missing} is missing for {names}, even with all that can leave trading.':
+    'Con esta operación abierta, faltan {missing} para {names}, incluso con todo lo que puede salir de Trading.',
+  'With this trade open, {missing} is missing for {names}.': 'Con esta operación abierta, faltan {missing} para {names}.',
+  'With this trade open, {missing} is missing for {names}, {dueIn}, even with all that can leave trading.':
+    'Con esta operación abierta, faltan {missing} para {names}, {dueIn}, incluso con todo lo que puede salir de Trading.',
+  'With this trade open, {missing} is missing for {names}, {dueIn}.': 'Con esta operación abierta, faltan {missing} para {names}, {dueIn}.',
+  'With this trade open, something is missing for {names}, even with all that can leave trading.':
+    'Con esta operación abierta, falta algo para {names}, incluso con todo lo que puede salir de Trading.',
+  'With this trade open, something is missing for {names}.': 'Con esta operación abierta, falta algo para {names}.',
+  'With this trade open, something is missing for {names}, {dueIn}, even with all that can leave trading.':
+    'Con esta operación abierta, falta algo para {names}, {dueIn}, incluso con todo lo que puede salir de Trading.',
+  'With this trade open, something is missing for {names}, {dueIn}.': 'Con esta operación abierta, falta algo para {names}, {dueIn}.',
+  'The {length} stop losses of your longs stay there.': 'Los {length} stop loss de tus longs se quedan ahí.',
+  'The {length} stop losses of your shorts stay there.': 'Los {length} stop loss de tus shorts se quedan ahí.',
+  'The {length} stop losses of your trades stay there.': 'Los {length} stop loss de tus operaciones se quedan ahí.',
+  'sells for more now': 'se vende por más ahora',
+  'costs less now': 'cuesta menos ahora',
+  'costs more now': 'cuesta más ahora',
+  'worth less now': 'vale menos ahora',
+  'After that the old stop loss at {px} is cancelled.': 'Después se cancela el stop loss anterior en {px}.',
+  'After that the old take profit at {px} is cancelled.': 'Después se cancela el take profit anterior en {px}.',
+  'After that the stop losses at {px} are cancelled.': 'Después se cancelan los stop loss en {px}.',
+  'After that the stop losses at {px} and {px2} are cancelled.': 'Después se cancelan los stop loss en {px} y {px2}.',
+  'After that the stop losses at {px}, {px2} and {px3} are cancelled.': 'Después se cancelan los stop loss en {px}, {px2} y {px3}.',
+  'After that the take profits at {px} are cancelled.': 'Después se cancelan los take profits en {px}.',
+  'After that the take profits at {px} and {px2} are cancelled.': 'Después se cancelan los take profits en {px} y {px2}.',
+  'After that the take profits at {px}, {px2} and {px3} are cancelled.': 'Después se cancelan los take profits en {px}, {px2} y {px3}.',
+  'After that the old stop losses at {px} are cancelled.': 'Después se cancelan los stop loss anteriores en {px}.',
+  'After that the old stop losses at {px} and {px2} are cancelled.': 'Después se cancelan los stop loss anteriores en {px} y {px2}.',
+  'After that the old stop losses at {px}, {px2} and {px3} are cancelled.':
+    'Después se cancelan los stop loss anteriores en {px}, {px2} y {px3}.',
+  'After that the old take profits at {px} are cancelled.': 'Después se cancelan los take profits anteriores en {px}.',
+  'After that the old take profits at {px} and {px2} are cancelled.': 'Después se cancelan los take profits anteriores en {px} y {px2}.',
+  'After that the old take profits at {px}, {px2} and {px3} are cancelled.':
+    'Después se cancelan los take profits anteriores en {px}, {px2} y {px3}.',
+  'at one stop loss, one stays open': 'en un stop loss, una sigue abierta',
+  'at one stop loss, {m} stay open': 'en un stop loss, {m} siguen abiertas',
+  'at one stop loss, one not confirmed': 'en un stop loss, uno sin confirmar',
+  'at one stop loss, one not confirmed, one stays open': 'en un stop loss, uno sin confirmar, una sigue abierta',
+  'at one stop loss, one not confirmed, {m} stay open': 'en un stop loss, uno sin confirmar, {m} siguen abiertas',
+  'at one stop loss, {k} not confirmed': 'en un stop loss, {k} sin confirmar',
+  'at one stop loss, {k} not confirmed, one stays open': 'en un stop loss, {k} sin confirmar, una sigue abierta',
+  'at one stop loss, {k} not confirmed, {m} stay open': 'en un stop loss, {k} sin confirmar, {m} siguen abiertas',
+  'at {n} stop losses, one stays open': 'en {n} stop loss, una sigue abierta',
+  'at {n} stop losses, {m} stay open': 'en {n} stop loss, {m} siguen abiertas',
+  'at {n} stop losses, one not confirmed': 'en {n} stop loss, uno sin confirmar',
+  'at {n} stop losses, one not confirmed, one stays open': 'en {n} stop loss, uno sin confirmar, una sigue abierta',
+  'at {n} stop losses, one not confirmed, {m} stay open': 'en {n} stop loss, uno sin confirmar, {m} siguen abiertas',
+  'at {n} stop losses, {k} not confirmed': 'en {n} stop loss, {k} sin confirmar',
+  'at {n} stop losses, {k} not confirmed, one stays open': 'en {n} stop loss, {k} sin confirmar, una sigue abierta',
+  'at {n} stop losses, {k} not confirmed, {m} stay open': 'en {n} stop loss, {k} sin confirmar, {m} siguen abiertas',
+  'at one take profit, one stays open': 'en un take profit, una sigue abierta',
+  'at one take profit, {m} stay open': 'en un take profit, {m} siguen abiertas',
+  'at {n} take profits, one stays open': 'en {n} take profits, una sigue abierta',
+  'at {n} take profits, {m} stay open': 'en {n} take profits, {m} siguen abiertas',
+  'With your trades open, {missing} is missing for {name} and {name2}, even with all that can leave trading.':
+    'Con tus operaciones abiertas, faltan {missing} para {name} y {name2}, incluso con todo lo que puede salir de Trading.',
+  'With your trades open, {missing} is missing for {name} and {name2}.':
+    'Con tus operaciones abiertas, faltan {missing} para {name} y {name2}.',
+  'With your trades open, something is missing for {name} and {name2}, even with all that can leave trading.':
+    'Con tus operaciones abiertas, falta algo para {name} y {name2}, incluso con todo lo que puede salir de Trading.',
+  'With your trades open, something is missing for {name} and {name2}.': 'Con tus operaciones abiertas, falta algo para {name} y {name2}.',
+  'With this trade open, {missing} is missing for {name} and {name2}, even with all that can leave trading.':
+    'Con esta operación abierta, faltan {missing} para {name} y {name2}, incluso con todo lo que puede salir de Trading.',
+  'With this trade open, {missing} is missing for {name} and {name2}.':
+    'Con esta operación abierta, faltan {missing} para {name} y {name2}.',
+  'With this trade open, something is missing for {name} and {name2}, even with all that can leave trading.':
+    'Con esta operación abierta, falta algo para {name} y {name2}, incluso con todo lo que puede salir de Trading.',
+  'With this trade open, something is missing for {name} and {name2}.': 'Con esta operación abierta, falta algo para {name} y {name2}.',
+  'With {open} open, {missing} is missing for {name} and {name2}, even with all that can leave trading.':
+    'Con {open} en curso, faltan {missing} para {name} y {name2}, incluso con todo lo que puede salir de Trading.',
+  'With {open} open, {missing} is missing for {name} and {name2}.': 'Con {open} en curso, faltan {missing} para {name} y {name2}.',
+  'With {open} open, something is missing for {name} and {name2}, even with all that can leave trading.':
+    'Con {open} en curso, falta algo para {name} y {name2}, incluso con todo lo que puede salir de Trading.',
+  'With {open} open, something is missing for {name} and {name2}.': 'Con {open} en curso, falta algo para {name} y {name2}.',
 };
