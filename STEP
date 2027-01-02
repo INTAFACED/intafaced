@@ -1,2 +1,19 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"minutes":5,"start":"day","mood":"storm"}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsNrJNx1e9jAJf06tqsil\ncNLiIcYIKN1yL58bmRawdlOtgf9lTQuNGAIouqSdGw9nG3/Ve/RRMOvTR0grS6Xw\nutbotRFxPi8ywQT+VnPxwO58X6cmQwaRI1vZ3++WMv5aZt6vpLli5o3axmj5w99S\nKo/Xy/AF+vBPJe+QFHuaHTzNYzETKATud0pNVsmWuFRJrKgaHrvAzn4tEujBpOtn\n6TfNUq9sfkDjyC3UdWCBoTmIKY7N9tRKD1AX3WSMFq1EQ7j/wl4CJzKn9eQ261jW\nRt30JUIJ5vVzxV/wiOl7UjCzODGqPYJ8goLOgSsBqPCm6PcsgMVkljufPqkKkV9g\nHgqkoCEgZ4mHkJzmlblQI+pPiLAFEHHKCnxF3OFDTqYMQvlhxirXmBKROybud+Z7\nmrToWYWEqivA+GYmE3VMH0MZguuNHo+bGQXPjL7K01SOAQJKMbwzy1Q0LdYVvJ9b\nMOEv4aLcD1KgBPi+Pk5MeuAjyG91sxZwfCwn7PZn4ObvOiic5yHYQkkd4l4Aa7tI\noLR4124x9Kx33SrVjfVtSDSyDwdfUw5GeH4aCRhaglmv5EPE2JmEcRwMp++G9p/Y\nLwNW+pfvtvcTcRmOy6SWO2i1oWFpZyH/atfs6u0Y73DBLVwDfNAaPd+lkozW9I1u\n9cTFIJ0F4uFCmaPFmvHA6eECAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+await t.long('BTC', 1000);
+const T = await home('phone');
+await T.page.goto(`${kit.PUBLIC}/coin/BTC`); await T.settle();
+const say = async () => (await kit.squash(T.page.getByRole('dialog').last())).slice(0, 700);
+await kit.btn(T.page, 'More').filter({ visible: true }).last().tap();
+await kit.wait(600);
+await T.page.getByRole('button', { name: /^Close part/ }).filter({ visible: true }).last().tap();
+await kit.wait(800);
+const sheet = T.page.getByRole('dialog').last(), box = sheet.getByRole('textbox', { name: 'Close', exact: true });
+for (const amount of ['0.05', '1', '0.001']) {
+  await box.tap(); await box.fill(amount); await kit.wait(500);
+  print(`typing ${amount}:`, await kit.squash(sheet.locator('.f-go')));
+  await T.snap(`typing-${amount}`);
+  await box.blur(); await kit.wait(700);
+  const go = sheet.locator('.f-go button.go');
+  print(`after ${amount}:`, await kit.squash(sheet.locator('.f-go')), '| off:', await go.getAttribute('aria-disabled'));
+  await T.snap(`after-${amount}`);
+}
+print(await say());
