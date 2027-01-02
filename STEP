@@ -1,2 +1,6 @@
 globalThis.say = print;
-await owed('start'); await borrow(); say(p.url()); await home(); say(p.url()); await mm.t.snap('left-b'); await text(p,200); say('no', (await mm.no?.())?.slice(0,80));
+globalThis.away = async () => { await p.getByRole('tab',{name:'Money',exact:true}).first().click(); await kit.wait(2000); say('now at', p.url()); };
+globalThis.rep = async () => { await p.locator('.bo-back input').first().fill('50'); await kit.wait(1000); out.length = 0; await p.getByRole('button',{name:/^Repay \$/}).click(); await kit.wait(4500); say('ASK', ((await mm.asks())||'none').slice(150,175)); };
+await owed('start'); await borrow(); await away(); await yesAll('LATE',20); await kit.wait(6000); say('calls', sent()); await owed('borrow, left, late yes');
+await borrow(); await yesAll('yes',20); await kit.wait(5000); await owed('borrow, yes');
+await rep(); await away(); await yesAll('LATE',20); await kit.wait(6000); say('calls', sent()); await owed('repay, left, late yes');
