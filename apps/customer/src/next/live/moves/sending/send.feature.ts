@@ -32,6 +32,8 @@ export default {
     'apps/customer/src/next/ui/columns/can-pay.ts#firstFor',
     'apps/customer/src/next/ui/columns/money-asked.ts#useFirst',
     'apps/customer/src/next/ui/room-command.ts',
+    'apps/customer/src/next/ui/desk/Commands.tsx',
+    'apps/customer/src/next/base/command/deeds.ts#sendMoney',
     'apps/customer/src/next/live/moves/sending/send.ts#heldBy',
     'apps/customer/src/next/live/moves/sending/send.ts#leave',
     'apps/customer/src/next/live/moves/sending/pay.ts#became',
