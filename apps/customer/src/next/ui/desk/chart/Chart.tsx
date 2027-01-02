@@ -1,6 +1,7 @@
 import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
+import { DateMarks } from '../../columns/dates-way';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { pricesOf } from './profile';
 import { useAskAhead } from '../../../base/ask-ahead';
@@ -492,6 +493,7 @@ function View({
             <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} drawings={drawings} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
+            <DateMarks plug={plug} m={m} stage={stage} names={!played && m.id === shell.market} />
             {!menu && <Beside stage={stage} m={m} />}
             <Picked
               stage={stage}

@@ -928,7 +928,7 @@ export class Stage implements Drawn {
         }
         if (this.range) this.ruler = new Ruler(this.setup.scale, this.range, this.top, this.bottom);
       }
-      if ((from < 40 + reachOf(this.setup) || this.anchors.wants(this.drawings, this.here)) && this.state.read().is !== 'loading')
+      if ((from < 40 + reachOf(this.setup) || this.anchors.wants(this.visible, this.here)) && this.state.read().is !== 'loading')
         void this.feed.older();
     }
     // The last candle walks to its new price instead of jumping there.
@@ -1253,7 +1253,10 @@ export class Stage implements Drawn {
     });
     this.lanesOn(c, from, to);
     this.times(c, from);
+    this.view.set(this.view.read() + 1);
   }
+  /** Counts the pictures of the candles: what lies over the time axis moves with them (`xAt`), and nothing in here knows of it. */
+  readonly view = new Slot(0);
   /** How much was traded at each price, behind the candles. */
   private traded(c: CanvasRenderingContext2D, from: number, to: number): void {
     const how = this.setup.profile,
@@ -1769,7 +1772,7 @@ export class Stage implements Drawn {
   /** The price of a line that is worked out, where somebody points at it. Null: none runs there. */
   lineNear(x: number, y: number, near = 6): Dec | null {
     if (x > this.X || y > this.bottom + 8) return null;
-    for (const d of this.drawings.toReversed()) {
+    for (const d of this.visible.toReversed()) {
       const v = isAnchor(d) ? lineAt(d, this.paper(), x, y, near) : null;
       if (v !== null) return this.exact(v);
     }
@@ -3246,6 +3249,7 @@ export class Stage implements Drawn {
     if (!d || !r || isAnchor(d)) return null;
     const again = {
       ...d,
+      hidden: false,
       id: newId(),
       at: d.at.map((a) => ({ t: a.t, p: Number(this.exact(a.p + (r.hi - r.lo) * 0.05)) })),
     };

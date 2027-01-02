@@ -2,7 +2,7 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'You can spend',
-  called: ['spendable', 'how much can i spend', 'spending money', 'available to spend'],
+  called: ['spendable', 'how much can i spend', 'what can i spend', 'spending money', 'available to spend'],
   for: 'Says how much can be spent now without touching a trade, a bill or safe money.',
   never: [
     'It is asked again when the payment is made, even if the figure looks the same.',

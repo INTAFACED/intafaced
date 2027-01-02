@@ -5,7 +5,7 @@ import { fullTime } from './scale.ts';
 import type { Stage } from './stage.ts';
 
 const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
-  LOCK = 'M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 ';
+  LOCK = 'M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 ';
 export const GLYPHS = {
   shown: EYE,
   hidden: EYE + 'M4 3l16 18',

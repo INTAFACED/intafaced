@@ -1,6 +1,7 @@
 import { incomingBook } from './incoming.mjs';
 import { wordBook, wordFor } from './partner-words.mjs';
 import { RUPIAH_PER_DOLLAR, fits, isClosed, readShopCode, sampleCodes, shopOf } from './shops.mjs';
+import { rateBook } from './rates.mjs';
 import { refundBook } from './refunds.mjs';
 import { dateOf, dayOf, rupiahBook } from './rupiah.mjs';
 import { tillBook } from './tills.mjs';
@@ -47,6 +48,7 @@ export function bankBook(db, clock, wallet) {
   const rupiah = rupiahBook(db, clock);
   const refunds = refundBook(db, clock);
   const words = wordBook(db);
+  const rates = rateBook(db);
   /** Its word on a payment whose dollars wait for it: made, or sure never to be. Until then it says none. */
   const withWord = (said) => {
     const payment = said && words.of(said.ref);
@@ -56,7 +58,18 @@ export function bankBook(db, clock, wallet) {
   /** What it promises about our numbers: under one that it has had, nothing moves a second time, however much later it comes. */
   const promise = () => ({ numbers: 'ever', day: dateOf(dayOf(clock())) });
   const atTill = (token) => shopOf(token) ?? tills.of(token);
-  const targetOf = (token) => directory.find((x) => x.token === token) ?? atTill(token);
+  const targetOf = (token) => {
+    const target = directory.find((x) => x.token === token) ?? atTill(token);
+    return target?.currency === 'IDR' ? { ...target, perDollar: rates.perDollar() } : target;
+  };
+  /** What a payment costs that comes now: a price this partner has said holds, and so does one from before its rate could move. */
+  const costs = (q) => {
+    const target = targetOf(q.token);
+    const now = quote(target, q);
+    if (!now || now.debit === q.debit || target.currency !== 'IDR') return now;
+    const first = quote({ ...target, perDollar: RUPIAH_PER_DOLLAR }, q);
+    return rates.holds(q) || first?.debit === q.debit ? { ...now, debit: q.debit } : now;
+  };
   const readCode = (code) => readShopCode(code) ?? tills.read(code);
   const read = db.prepare('SELECT terms,started FROM orders WHERE ref=?');
   const cancelled = db.prepare('SELECT 1 FROM cancelled WHERE ref=?');
@@ -113,6 +126,7 @@ export function bankBook(db, clock, wallet) {
       return shop ? { match: 'exact', ...shop, taken: Boolean(payerOf.get(q.code)) } : { match: 'unknown' };
     }
     if (q?.op === 'rupiah') return atomic(() => rupiah.status());
+    if (q?.op === 'rate') return atomic(() => rates.hear(q.market));
     if (q?.op === 'days') return atomic(() => rupiah.days());
     if (q?.op === 'daybook') return atomic(() => rupiah.daybook(q));
     // Asked before the customer's dollars move. What is short here is never sent.
@@ -169,6 +183,7 @@ export function bankBook(db, clock, wallet) {
       const target = targetOf(q.token);
       const price = quote(target, q);
       if (!price || !target) return null;
+      if (target.currency === 'IDR') rates.said(price);
       const said = { ...price, perDollar: String(target.perDollar), ...(wallet ? { wallet } : {}) };
       // `margin`: whether this partner lets us keep a part of what a guest pays. One that says nothing doesn't.
       return atTill(q.token) ? atomic(() => ({ ...said, enough: rupiah.enough(q.minor), margin: 'allowed' })) : said;
@@ -199,7 +214,7 @@ export function bankBook(db, clock, wallet) {
           .map((x) => lookup(x.ref)),
       }));
     if (q?.op !== 'submit' || !valid(q.ref)) return null;
-    const terms = quote(targetOf(q.token), q);
+    const terms = costs(q);
     if (terms && q.reference !== undefined) {
       if (typeof q.reference !== 'string' || !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(q.reference)) return null;
       terms.reference = q.reference;
