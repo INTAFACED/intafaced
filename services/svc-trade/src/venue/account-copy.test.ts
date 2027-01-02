@@ -48,6 +48,7 @@ function desk() {
     accountCopy: answer,
     undoCopy: async () => (stand('1', false), answer()),
     copyAccount: async () => (stand('3', true), answer()),
+    readForCopy: answer,
   });
   const closed = vi.fn(async (_copy: CopyClosed) => undefined);
   const came = vi.fn(async (_who: { userId: string; owner: string }) => undefined);
@@ -75,9 +76,12 @@ it('ends what was kept for "You can go" when another account takes its place, an
   const here = start();
   await here.get({ owner: OWNER });
   expect(came).not.toHaveBeenCalled();
+  // An untraded copy is replaced by the reading alone.
+  await here.read({ owner: OWNER, address: `0x${'b'.repeat(40)}` });
+  expect(came).toHaveBeenCalledTimes(1);
   await here.take({ owner: OWNER, reading: 'r', over: null });
   await here.clear({ owner: OWNER, stands: '3', evenTraded: true });
-  expect(came).toHaveBeenCalledTimes(2);
+  expect(came).toHaveBeenCalledTimes(3);
   expect(came).toHaveBeenLastCalledWith(expect.objectContaining({ userId: PERSON, owner: OWNER }));
 });
 
