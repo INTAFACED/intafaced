@@ -1,6 +1,10 @@
-const a = await t.long('BTC', 1000, { stop: 44517 }).catch(e => e.message);
-const b = await t.long('ETH', 1500, { stop: 1437 }).catch(e => e.message);
-await t.go('/');
-await page.waitForTimeout(4000);
-await t.snap('home-2');
-return { a, b, home: (await page.locator('body').innerText()).slice(0,1800) };
+const out = {};
+for (const [k, q] of [['lose', 'how much can I lose'], ['safe', 'Am I safe?'], ['last', 'my last trade']]) {
+  await t.ask(q);
+  await page.waitForTimeout(3000);
+  await t.snap('ask-' + k);
+  out[k] = (await page.locator('[role=dialog]').last().innerText().catch(() => 'no dialog')).slice(0, 700);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
+}
+return out;
