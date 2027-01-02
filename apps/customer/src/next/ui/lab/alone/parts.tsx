@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNod
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { ARRIVES, holdingOf, isBooked, madeCents } from '../../../base/also-said.ts';
+import { ARRIVES, hasCents, holdingOf, isBooked, liesIn, madeCents } from '../../../base/also-said.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
@@ -413,7 +413,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
     isOver = run.state === 'over',
     made = run.inAll && madeCents(run, run.inAll),
     // Nobody can count what it made, and still its money is there.
-    lies = run.made === null && run.worth !== null ? `Strategy balance ${exact(noBetter(run.worth), false)}. ` : '',
+    lies = run.made === null && run.worth !== null ? `Strategy balance ${exact(liesIn(run)!, false)}. ` : '',
     may = run.permission,
     // While it still closes something, no number of it is the last one.
     done = isDone(run),
@@ -803,11 +803,11 @@ export function StopIt({
           {alone.busy === back ? 'Waiting for your wallet' : 'Close its position and withdraw its balance'}
         </button>
       );
-    const stands = run.worth && noBetter(run.worth),
+    const stands = liesIn(run),
       // Its trade was kept, it can still get one, or nobody can say. It stands in an account of its own, so this is where it can be closed.
       closes = holds || run.leaving,
       // Without a figure the button names none. The exchange knows what lies there, and also says when that is nothing.
-      brings = !run.leaving && !run.holds?.length && (stands ? sign(stands) > 0 : run.unread),
+      brings = !run.leaving && !run.holds?.length && (run.worth ? hasCents(run.worth) : run.unread),
       // The exchange is asked once more, and says also when that permission is gone already.
       ends = !brings && !closes && run.left?.arrives == null && !!run.left && run.left.permission !== false;
     return (
@@ -966,9 +966,7 @@ export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; mos
   const all = alone.list ?? [],
     on = all.filter((one) => one.state !== 'over' || one.closing),
     // Where money still lies is never cut off the end of the list.
-    lies = all.filter(
-      (one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && !isZero(noBetter(one.worth)))),
-    ),
+    lies = all.filter((one) => !on.includes(one) && (one.unread || !!one.holds?.length || (one.worth !== null && hasCents(one.worth)))),
     first = [...on, ...lies],
     shown = [...first, ...all.filter((one) => !first.includes(one))].slice(0, Math.max(first.length, most)),
     now = known(alone.now),
