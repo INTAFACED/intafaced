@@ -1,7 +1,4 @@
-await page.getByRole('button',{name:'Set the alert'}).click({timeout:5000}); await kit.wait(2000);
-await t.snap('07-alert-set');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await kit.wait(300);
-// right click close to the last value of the first line: find y from scale by asking the menu's own price
-const ask=async(x,y)=>{await page.mouse.click(x,y,{button:'right'});await kit.wait(350);const h=await page.evaluate(()=>document.querySelector('.here h4')?.innerText);await page.keyboard.press('Escape');await kit.wait(150);return h};
-const out=[];for(let y=440;y<=476;y+=4) out.push(y+': '+await ask(730,y));
-print(out.join('\n'));
+await t.snap('07b');
+await page.setViewportSize({width:5120,height:1440}); await kit.wait(2500);
+await t.snap('08-wide');
+await page.setViewportSize({width:1710,height:980}); await kit.wait(1500);
