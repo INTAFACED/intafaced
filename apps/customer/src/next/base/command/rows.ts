@@ -55,14 +55,31 @@ import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
 import { ownSale, ownThing, plainSale } from './own-sale.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
-import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
+import {
+  BEGUN,
+  EXACT,
+  GAPPED,
+  INSIDE,
+  NEAR,
+  type Names,
+  type Tier,
+  WORDS,
+  fits,
+  inBoth,
+  namedOnce,
+  plain,
+  speaksOf,
+  typedOf,
+} from './match.ts';
 import { examplesOf, isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
+import { alsoCalled, heard } from './heard.ts';
 import { asksHow, asksToDo, inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { billRow } from './bill-said.ts';
+import { dateRows, isDate } from './date-said.ts';
 import { closeBy } from './close-by.ts';
 import { feltRow } from './felt.ts';
 import { several } from './several.ts';
@@ -1153,7 +1170,8 @@ function namedFirst(s: Seen, place: Place, title: string, rest: readonly Group[]
     }),
   ];
 }
-export function find(s: Seen, words: string): readonly Group[] {
+export function find(s: Seen, typed: string): readonly Group[] {
+  const words = heard(typed);
   const found = findAll(s, words),
     id = manualTitled(words),
     page = id === null ? undefined : s.places().find((p) => p.id === id);
@@ -1181,6 +1199,8 @@ function findAll(s: Seen, words: string): readonly Group[] {
   // A whole morning in one sentence: none of its parts is done from the list.
   const morning = morningRow(s, words);
   if (morning) return [{ title: 'Do', rows: [morning] }];
+  const dates = dateRows(s, words);
+  if (dates) return [{ title: TITLES.answer, rows: dates }];
   // What isn't here is said plainly, before a reader makes another order out of half of the words.
   if (lacking(s, words)) return closeBy(s, words);
   // A bill to keep in mind is no payment, and no question about what was paid.
@@ -1539,8 +1559,14 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   for (const p of s.places()) {
     // Its own words as somebody typed them, before ours take their place: "spread" is asked of the fees, and not of the order book alone.
     const own = p.kind === 'manual' && manualNamed(p.id, words);
-    if (p.kind === 'manual' && !own && !manualFits(p.id, typed)) continue;
-    const f = own ? EXACT : fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
+    if (
+      p.kind === 'manual' &&
+      !own &&
+      !manualFits(p.id, typed) &&
+      !(alsoCalled(p.title) && (fits(q, namedOnce(alsoCalled(p.title)!)) ?? NEAR) < INSIDE)
+    )
+      continue;
+    const f = own ? EXACT : fits(q, inBoth(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
     // The page of all of them stands under them, and in their place while there are none.
     const all = p.id === 'activity' && (asWhole || asksLast);
     if ((f !== null && (!p.exactScan || f === EXACT)) || all || wanted(`place:${p.id}`))
@@ -1548,7 +1574,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
   for (const r of any) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
-  for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
+  for (const x of steps(s)) hit('do', x.row, fits(q, inBoth(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
   for (const x of offers)
     hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, x.about && !speaksOf(q, x.about) ? null : fits(q, x.names));
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
@@ -1695,7 +1721,12 @@ const wholly = (text: string): string => {
 /** The place these words are the whole name of, where it may stand above everything else. */
 const wholePlace = (s: Seen, said: string): Place | undefined => {
   return said
-    ? s.places().find((p) => p.matches?.(said) || (p.whole && [p.title, ...p.whole].some((name) => wholly(name) === said)))
+    ? s
+        .places()
+        .find(
+          (p) =>
+            p.matches?.(said) || (p.whole && [p.title, alsoCalled(p.title) ?? p.title, ...p.whole].some((name) => wholly(name) === said)),
+        )
     : undefined;
 };
 /** The words were the whole name of the place this row leads to, or of what it does: a screen puts nothing of its own above it. */
@@ -2094,7 +2125,7 @@ export function byId(s: Seen, names: Shelf, id: string): Row | null {
 }
 /** The same row as it is now, for a text that didn't change. Null: it is gone. */
 export function again(s: Seen, r: Row, typed: string): Row | null {
-  const raw = inOurWords(typed),
+  const raw = inOurWords(heard(typed)),
     text = reads(s, raw);
   if (r.id === 'question') return accountQuestion(s, marketsOf(s.plug), raw);
   if (r.id === 'line') {
@@ -2104,6 +2135,7 @@ export function again(s: Seen, r: Row, typed: string): Row | null {
   }
   if (r.id === 'said') return saidRow(s, text);
   if (r.id === 'bill') return billRow(s, typed);
+  if (isDate(r)) return dateRows(s, typed)?.find(({ id }) => id === r.id) ?? null;
   if (r.typed) {
     const names = marketsOf(s.plug),
       one = typedRow(s, names, expand(s, text));

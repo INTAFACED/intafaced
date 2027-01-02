@@ -1010,7 +1010,9 @@ test.each([
   const why = 'Pay only uses your INTAFACED wallet, and MetaMask is open.',
     times = () => box.textContent!.split(why).length - 1,
     plug = (most: string | null, problems: ReturnType<Pay['look']> = []) =>
-      plugOf(payOf({ now: live({ most, off: null, links: true, brought: 'MetaMask' }), look: () => problems, find: async () => ana }));
+      plugOf(
+        payOf({ now: live({ most, off: null, links: true, brought: 'MetaMask', cant: why }), look: () => problems, find: async () => ana }),
+      );
   for (const most of ['0', null]) {
     await show(plug(most), <Fragment key={String(most)}>{form({})}</Fragment>);
     expect(times()).toBe(1);
@@ -1024,6 +1026,20 @@ test.each([
   await vi.waitFor(() => expect(box.textContent).toContain(why));
   expect(times()).toBe(1);
   expect(box.textContent).not.toContain('Bring $');
+});
+
+// Catches: the wallet we made named over dollars that leave MetaMask, and a repeat offered that MetaMask can't sign.
+test.each([
+  ['the phone', (asked: object) => <PhonePay asked={asked} at={0} />],
+  ['the Mac', (asked: object) => <GlassPay asked={asked} address={() => undefined} flows={() => undefined} />],
+] as const)('a wallet they brought that pays says what lies in it, on %s', async (_face, form) => {
+  const plug = (more: object) =>
+    plugOf(payOf({ now: live({ most: '50', off: null, links: false, brought: 'MetaMask', ...more }), find: async () => ana }));
+  await show(plug({}), form({}));
+  expect(box.textContent).toContain('$50.00 in MetaMask');
+  expect(box.textContent).not.toContain('Every week');
+  await show(plug({ connects: true }), <Fragment key="first">{form({})}</Fragment>);
+  expect(box.textContent).toContain('$50.00 in MetaMask. MetaMask asks twice the first time: to connect it, and to pay.');
 });
 
 // Catches: a fee for bringing money over, for a payment to somebody who can't be found by that name.
@@ -1193,6 +1209,42 @@ test('whoever can’t be found yet reads it as far in as the title of the card, 
       );
       const line = [...box.querySelectorAll('p')].find((p) => p.textContent?.includes('Others can’t find @test_mia yet'))!;
       expect(Number.parseFloat(getComputedStyle(line).paddingLeft || '0'), around).toBe(Number.parseFloat(inset));
+    }
+  } finally {
+    look.remove();
+  }
+});
+
+// Catches: "@trader_0123456789ab, every we…": the words that say what a row is stand behind the name, and every new account has a long one (#23010).
+test('a row on the phone goes on under a long name instead of cutting off what it is', async () => {
+  const look = document.head.appendChild(document.createElement('style'));
+  // The phone's rows stay on one line. What the payments say of their own comes after it.
+  look.textContent = `.ph .ln-row { white-space: nowrap; }\n${
+    readFileSync(join(import.meta.dirname, 'lines.css'), 'utf8')
+      .match(/^\.ph \.pay-line:not[^{}]*\{[^{}]*\}/gm)
+      ?.join('\n') ?? ''
+  }`;
+  const who: Payee = { handle: 'trader_0123456789ab', was: null, lastPaid: 1 },
+    lineOf = async (some: Partial<PayItem>): Promise<HTMLElement> => {
+      await show(
+        plugOf(payOf({})),
+        <div className="ph">
+          <PayLine x={item({ who, way: 'out', may: [], note: null, ...some })} />
+        </div>,
+      );
+      return box.querySelector<HTMLElement>('.ln b')!;
+    };
+  try {
+    for (const [some, words, wraps] of [
+      [{ kind: 'repeat', state: 'runs', every: 'week' }, '@trader_0123456789ab, every week', 'normal'],
+      [{ kind: 'link', state: 'collected' }, '@trader_0123456789ab collected your link', 'normal'],
+      [{ way: 'in', may: ['yes'] }, '@trader_0123456789ab asks you', 'normal'],
+      // A bill is called by a note of any length, so it stays on one line.
+      [{ kind: 'bill', who: null, note: 'Dinner', parts: [] }, 'Dinner', 'nowrap'],
+    ] as const) {
+      const line = await lineOf(some as Partial<PayItem>);
+      expect(line.textContent).toBe(words);
+      expect(getComputedStyle(line).whiteSpace, words).toBe(wraps);
     }
   } finally {
     look.remove();

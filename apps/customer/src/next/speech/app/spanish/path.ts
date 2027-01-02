@@ -58,7 +58,7 @@ export default {
   'We can’t check right now whether Protected money is available.': 'Ahora no podemos comprobar si el dinero protegido está disponible.',
   '{key} or Ctrl': '{key} o Ctrl',
   'Backtest an idea': 'Probar una idea con datos pasados',
-  'Check historical performance after costs.': 'Comprueba el rendimiento histórico después de costes.',
+  'Check historical performance after costs.': 'Comprueba el rendimiento histórico después de costos.',
   'See everything that trades without you, and stop it in one press.': 'Mira todo lo que opera sin ti, y detenlo con una sola pulsación.',
   Risk: 'Riesgo',
   'Your loss at the stop loss, fees included.': 'Tu pérdida en el stop loss, comisiones incluidas.',
@@ -656,7 +656,7 @@ export default {
   Ideas: 'Ideas',
   'You can’t undo it.': 'No puedes deshacerlo.',
   'The {asset} in your wallet can’t be read right now.': 'Ahora no se puede leer el {asset} de tu billetera.',
-  'You pay $0. The sender pays the network fee': 'Pagas $0. Quien envía paga la comisión de la red',
+  'You pay $0. The sender pays the network fee': 'Pagas $0. La red la paga quien envía',
   'The network takes a fee': 'La red cobra una comisión',
   'The network’s fee is paid in {gas}': 'La comisión de la red se paga en {gas}',
   '{str} {dollar} to {exchange}. What {label} takes isn’t known before':
@@ -676,7 +676,7 @@ export default {
     'El exchange puede liquidar una posición si el margen baja del requisito de mantenimiento.',
   'The liquidation price is an estimate. Other cross-margin positions can change it.':
     'El precio de liquidación es una estimación. Otras posiciones con margen cruzado pueden cambiarlo.',
-  'Trading costs': 'Costes de trading',
+  'Trading costs': 'Costos de trading',
   'Review shows the estimated fee. Fills show actual fees.':
     'La revisión muestra la comisión estimada. Las ejecuciones muestran las comisiones reales.',
   'You may also pay or receive funding on perpetuals.': 'En perpetuos también puedes pagar o recibir funding.',
@@ -929,7 +929,7 @@ export default {
   'Ask for your passkey': 'Pedir tu llave de acceso',
   'Your mail': 'Tu correo',
   'Your password': 'Tu contraseña',
-  'This device, unlocked': 'Este dispositivo, desbloqueado',
+  'This device, unlocked': 'Dispositivo desbloqueado',
   'The freeze': 'El bloqueo',
   'You froze it for a break.': 'La bloqueaste para tomarte un descanso.',
   'You froze it.': 'La bloqueaste tú.',
@@ -1403,6 +1403,10 @@ export default {
   'Lower exchange fees': 'Comisiones más bajas en el exchange',
   'Set INTAFACED as your referrer: the exchange takes {pct} off its fees for you, and pays us {pct2} of the fees you pay there. This can be set only once and can’t be changed later.':
     'Pon a INTAFACED como tu referente: el exchange te descuenta {pct} de sus comisiones y nos paga {pct2} de las comisiones que pagues allí. Solo se puede poner una vez y no se puede cambiar después.',
+  'What changes: of every $100 in exchange fees you pay {cash}. Your trades, your money and our own fee stay the same.':
+    'Qué cambia: de cada $100 en comisiones del exchange pagas {cash}. Tus operaciones, tu dinero y nuestra propia comisión siguen igual.',
+  'Nothing now': 'Nada ahora',
+  'You can spend: nothing now': 'Puedes gastar: nada ahora',
   'Asking your wallet…': 'Preguntando a tu billetera…',
   'Yes, use it': 'Sí, usarlo',
   'No, don’t ask again': 'No, no volver a preguntar',

@@ -8,6 +8,7 @@
  * Whoever needs a field that is missing adds it here, optional, with a comment, and says so in the report. Nobody renames
  * or removes one alone: this file is the same in the app and in the design ground.
  */
+import type { BigDates } from './plug/big-dates.ts';
 import type { CopyPart } from './plug/copy.ts';
 import type { FollowPart } from './plug/follow.ts';
 import type { LabPart } from './plug/lab.ts';
@@ -981,6 +982,11 @@ export interface Preview {
    * In cents already, so that together they are the figure for all of them as it is written.
    * `ahead`: counted from the price of now, as for a trade that is open. */
   targets?: readonly { at: Dec; size: Dec; makes: Dec | null; ahead?: true }[];
+  /**
+   * Only for `protect`: which of the two it moves, where the exchange keeps the order and changes its price. One that isn't named here is set anew, also
+   * where an old one goes for it. Every heading and every "not yet" asks this, so that none says "set" over a sentence that says "move".
+   */
+  shifts?: readonly ('stop' | 'target')[];
   /** The stop follows the price: `exits.stop` is where it begins. */
   trail?: Trail;
   /**
@@ -1418,6 +1424,8 @@ export interface Plug {
    * desk is open. A market that can't be told is missing. Empty: this exchange notes none.
    */
   interestSince?: Live<Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>>;
+  /** When rate decisions, inflation and jobs are published (`base/big-dates.ts` says them). Null: this stack asks no publisher. */
+  dates?: Live<BigDates | null>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;

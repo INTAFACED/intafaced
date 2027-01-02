@@ -214,7 +214,7 @@ export function GlassPay({
         />
       </label>
       {f.paidBefore ? <p className="m-warn">{f.paidBefore}</p> : null}
-      {f.way === 'pay' && !f.link && !f.supplier ? <Often f={f} /> : null}
+      {f.way === 'pay' && !f.link && !f.supplier && f.oftens ? <Often f={f} /> : null}
       {f.bad && !f.stopped && !(f.who[0]?.noWallet && f.bad.field === 'to') ? (
         // Where the way to bring it stands right under this, a room that shows what the wallet has over the form needn't say it again (`has`).
         <p className={`${stops && !onItsWay ? 'm-warn' : 'm-note'}${lack !== null && bring && !onItsWay ? ' has' : ''}`}>
@@ -234,7 +234,7 @@ export function GlassPay({
         {f.way !== 'pay'
           ? `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`
           : ((f.now?.off ? speech.heard(f.now.off, 'Payments can’t go out right now.') : null) ??
-            (f.now?.brought ? (
+            (f.now?.cant ? (
               // The form says it already, as soon as it is filled in.
               f.bad?.field === 'account' ? (
                 ''
@@ -531,7 +531,7 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
         ) : (
           <Hold
             off={!s.ready || s.state !== 'read'}
-            unsent={s.state === 'read' ? unsent : undefined}
+            unsent={s.state === 'read' && !s.missing ? unsent : undefined}
             why={s.missing ? say('Accept the line above first.') : undefined}
             go={s.go}
           >

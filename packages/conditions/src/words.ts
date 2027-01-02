@@ -1,6 +1,7 @@
 /** A condition in words, the same in the list, in the message on the phone and in Search. */
 import type { MarketFact, Watch, WatchSide } from '@intafaced/contracts/alert-watch';
 import { formatScaledDecimal } from '@intafaced/contracts/compact-decimals';
+import { ANCHORED_VWAP } from './anchored.js';
 import { studyOf } from './studies.js';
 
 const FACTS: Readonly<Record<MarketFact, string>> = { funding: 'funding', interest: 'open interest', move: 'move in 24 hours' };
@@ -48,6 +49,12 @@ export function levelWords(side: WatchSide, value: string): string {
   return `$${written(formatScaledDecimal(digits, rest.length))}`;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "VWAP from 2 Jan 14:00 UTC", "VWAP +2σ from 2 Jan 14:00 UTC". The message on the phone is written where nobody knows the person's own clock. */
+function anchoredName([from = 0, far = 1]: readonly number[], line: number): string {
+  const at = new Date(from);
+  return `VWAP${line ? ` ${line === 1 ? '+' : '−'}${far}σ` : ''} from ${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]} ${at.toISOString().slice(11, 16)} UTC`;
+}
 /** "RSI 14", "BB 20 2 Upper", "price", "your line". */
 export function sideName(side: WatchSide): string {
   switch (side.is) {
@@ -62,6 +69,7 @@ export function sideName(side: WatchSide): string {
     case 'study': {
       const study = studyOf(side.id);
       if (!study) return side.id;
+      if (side.id === ANCHORED_VWAP.id) return anchoredName(side.set, side.line);
       const name = [study.short, ...side.set].join(' ');
       const line = study.traces[side.line]?.name;
       return study.traces.length > 1 && line !== undefined && line !== study.short ? `${name} ${line}` : name;

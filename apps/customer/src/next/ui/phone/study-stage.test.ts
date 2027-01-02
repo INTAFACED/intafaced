@@ -280,3 +280,24 @@ it('draws in one pull or point by point, and leaves nothing behind when somethin
   expect(drawn).toHaveLength(2);
   expect(drawn![1]!.at.map((x) => x.t / 900_000)).toEqual([195, 210]);
 });
+// Catches: a brush that waits for a second tap on the phone, or whose line is only its first and last point.
+it('draws by hand under a finger, whether it rested first or not', () => {
+  for (const rested of [false, true]) {
+    drawn = null;
+    stage = make();
+    stage.frame(16);
+    stage.take('brush');
+    const hand = stage.hand(60, 120)!;
+    if (rested) hand.rests!();
+    for (let i = 1; i <= 40; i++) hand.go(60 + 4 * i, 120 + 40 * Math.sin(i / 6), rested);
+    hand.end(220, 120 + 40 * Math.sin(40 / 6), true);
+    expect(drawn).toHaveLength(1);
+    expect(drawn![0]).toMatchObject({ shape: 'line', as: 'brush' });
+    expect(drawn![0]!.run!.length).toBeGreaterThan(4 * 5);
+    expect(stage.aim.read()).toBeNull();
+    stage.take('brush');
+    expect(stage.hand(60, 200)!.end(60, 200, false)).toBe(false);
+    expect(drawn).toHaveLength(1);
+    if (!rested) stage.end();
+  }
+});

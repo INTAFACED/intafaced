@@ -7,6 +7,7 @@ import { useScheduledOrders } from '../../base/use-scheduled-orders.ts';
 import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
+import { offersToWait } from '../../base/command/breakout-words.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { asksWatch, trails } from '../../base/command/newer-lines.ts';
 import { lacking, overTime } from '../../base/command/over-time.ts';
@@ -20,6 +21,7 @@ import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
+import { heard as inEnglish } from '../../base/command/heard.ts';
 import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } from '../../base/command/our-words.ts';
 import {
   asksLeverage,
@@ -149,7 +151,7 @@ const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () =>
  */
 export function useAskedTime(plug: Plug, text: string): object {
   // Nothing typed is no question, and it stands on Home from the first picture: none of the ways to ask is looked for in it.
-  const t = text.trim() && inOurWords(text).trim(),
+  const t = text.trim() && inOurWords(inEnglish(text)).trim(),
     made = t ? madeIn(plug, t) : null,
     paid = t && !made ? feesIn(plug, t) : null;
   // Since when they were away. Null: they weren't. Undefined: it is another question.
@@ -442,7 +444,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 }
 /** "Use my trades" brings an account here, and asks nothing about the trades that are open. */
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
-export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
+export function asked(plug: Plug, typed: string, known_: boolean, row?: Row): Asked | null {
+  const text = inEnglish(typed);
   // The security page by its own title: its row opens it, also while the account is still being read.
   if (row?.acts?.[0]?.id === 'closed' || namesSecurity(text)) return null;
   // Home and the phone have room for the figures beside "nobody knows".
@@ -453,7 +456,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
       ...NOTHING,
       title: row.title,
       ...(row.exact && { exact: row.exact }),
-      lines: [],
+      lines: row.note ? [{ words: row.note }] : [],
       go: null,
       foot: '',
       ...(row.picture && { picture: row.picture }),
@@ -474,6 +477,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (row?.thing.is === 'line' && ordinary(text, (w) => shelf.calls.has(w) || shelf.said.has(w))) return null;
   // "Long btc 1000 and sell half at 70000": the line says that it holds two sides. The price of Bitcoin would stand in place of that.
   if (row?.thing.is === 'line' && row.off?.startsWith('Two sides:')) return null;
+  // "Long sol $1500 at 61", with the price at 60: the line asks whether to wait or go in now.
+  if (row?.thing.is === 'line' && row.off && offersToWait(row.thing.said.next)) return null;
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();
@@ -595,7 +600,16 @@ export function ToldSum({ x }: { x: Asked }): JSX.Element {
   const { manual: page } = x;
   return (
     <>
-      {x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />}
+      {x.reads ? <ReadSum /> : x.picture ? null : <Lines x={x} />}
+      {/* What is said beside a picture stands right under the answer, as on the desk. */}
+      {x.picture && !x.reads
+        ? x.lines.map(({ words }) => (
+            <p key={words} className="a-words">
+              {words}
+            </p>
+          ))
+        : null}
+      {x.picture && !x.reads ? <Drawn of={x.picture} /> : null}
       {page ? (
         <button type="button" className="manual-more" onPointerDown={(e) => e.preventDefault()} onClick={() => manual.open(page)}>
           Read more

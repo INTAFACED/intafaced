@@ -10,12 +10,14 @@ import type {
   Chat,
   Every,
   Group,
+  Loose,
   Member,
   Morning,
   MyTrading,
   Needs,
   Offer,
   Page,
+  PaidInto,
   Payment,
   PracticeChat,
   Purchase,
@@ -29,6 +31,7 @@ import type {
 import type { Dec, Live, Refused } from '../../plug';
 
 export type {
+  PaidInto,
   Ahead,
   Arrived,
   Back,
@@ -36,6 +39,7 @@ export type {
   Chat,
   Every,
   Group,
+  Loose,
   Member,
   Morning,
   MyTrading,
@@ -142,8 +146,16 @@ export interface GetPaidPart {
   /** Everybody who opens a link of theirs sees what they made or lost with the wallet that is open here. It signs that it is theirs. */
   showTrading(): Promise<Done<MyTrading>>;
   hideTrading(): Promise<Done<MyTrading>>;
+  /** Lets them choose which of their wallets is open here. */
+  otherWallet(): void;
+  /** What they sell is paid into the wallet that is open here. It signs that it is theirs, and older links say that they are old. */
+  payInto(): Promise<Done<PaidInto>>;
+  /** Into the wallet that the app gave them again. */
+  payIntoOurs(): Promise<Done<PaidInto>>;
   /** Never more than `Came.left`. The same amount of what was left goes back once, on however many devices it is pressed. */
   giveBack(payment: Came, amount: Dec): Promise<Done<Back>>;
+  /** What dollars were for that came without a link (`Sale.loose`). Saying it again changes nothing. */
+  byHand(code: string, one: Loose, as: 'paid' | 'stray'): Promise<Done<{ readonly payment: string }>>;
   /** One that they signed and their own wallet hasn't sent yet (`Came.toSend`). However often it is pressed, it goes back once. */
   sendBack(payment: Came): Promise<Done<Back>>;
 

@@ -3,7 +3,6 @@ import { useCallback, useContext, useRef, useState, type JSX, type ReactNode } f
 import { saysOf, WAYS, type SpendState } from '@intafaced/money-contract/ways';
 import type { AbroadPrice, AbroadShop } from '@intafaced/personal-pay-contract';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
-import { otherOpen } from '../../../base/brought.ts';
 import { nearest, usd } from '../../../base/cents.ts';
 import { add, cmp, isZero, places, sub } from '../../../base/dec.ts';
 import { money } from '../../../base/format.ts';
@@ -23,7 +22,7 @@ import { Bring, useTopUp } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, bringFor, FromBoth, limitNo, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, fromSays, limitNo, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -168,15 +167,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
     limit = price && limitNo(now, price.amount),
-    stops = frozen
-      ? FROZEN
-      : now?.halted
-        ? HALTED
-        : now?.stopped
-          ? 'You stopped payments, so nothing goes out.'
-          : now?.brought
-            ? otherOpen(now.brought)
-            : null,
+    stops = frozen ? FROZEN : now?.halted ? HALTED : now?.stopped ? 'You stopped payments, so nothing goes out.' : (now?.cant ?? null),
     ready = !!price && !busy && frozen === false && !stops && !over && !limit && has !== undefined && has !== null && !lacks,
     brings = bringFor(now, lacks),
     isShort = !!lacks && !stops && !over && !limit,
@@ -230,7 +221,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
           {both ? (
             <FromBoth of={both} />
           ) : (
-            <Row name="From your wallet">{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
+            <Row name={fromSays(now)}>{price && !lacks ? afterSays(has, price.amount).words : canUse(has)}</Row>
           )}
         </dl>
       ) : null}

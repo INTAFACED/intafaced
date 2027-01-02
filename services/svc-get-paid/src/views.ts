@@ -23,6 +23,8 @@ import { nowOf, sees } from './app.js';
 import { stateOfPayment, type Verdict } from './judge.js';
 import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
+import { likelyFor } from './by-hand.js';
+import { paidIntoOf } from './paid-into.js';
 import type { Row, Who } from './people.js';
 import { saidNo } from './promises.js';
 import { freeAt, liesNow } from './purse.js';
@@ -184,6 +186,9 @@ export function shutOf(
   offer: OfferRow,
   { group, paid }: { group: Pick<GroupRow, 'chat_id' | 'trouble'> | null; paid: 'paid' | 'busy' | null },
 ): Page['shut'] {
+  if (isOnlyOnce(offer) && paid === 'paid') return paid;
+  // Also while somebody has signed it and hasn't sent it: nothing goes to the old wallet any more.
+  if (offer.state !== 'ended' && offer.moved_at !== null) return 'moved';
   if (isOnlyOnce(offer) && paid !== null) return paid;
   if (offer.state !== 'open') return offer.state;
   if (offer.due_at !== null && offer.due_at.getTime() <= Date.now()) return 'overdue';
@@ -460,6 +465,7 @@ export async function offerViews(app: App, offers: readonly OfferRow[], known?: 
       paid: isOnlyOnce(o) && came.length > 0,
       wallet: o.to_wallet,
       signed: o.signed !== null,
+      ...(o.moved_at === null ? {} : { moved: true as const }),
       members: o.kind === 'member' ? mine.filter((w) => isMember(app, w)).length : mine.filter((w) => w.payments.some(isSold)).length,
       got: toAmount(sumOf(came.map(cameUnits)) - sumOf(back.map(cameUnits))),
       createdAt: o.created_at.toISOString(),
@@ -488,6 +494,7 @@ function toSendOf(app: App, own: PaymentRow | null): Came['toSend'] {
     amount: toAmount(BigInt(own.units)),
     until: iso(own.valid_before),
     over: !isToSend(own) || (now !== null && own.valid_before <= now),
+    ...(own.from_wallet === null ? {} : { from: own.from_wallet }),
   };
 }
 export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: Line): Came => ({
@@ -510,6 +517,7 @@ export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: 
   at: iso(at),
   stray: isStray(p),
   final: p.outcome !== null,
+  ...(p.hand_tx === null ? {} : { byHand: true as const }),
   transaction: transactionOf(app, p.seen_tx),
   left: toAmount(cameUnits(p) - back - coming - kept),
   ...(sellerSends(app) && p.how === 'wallet' ? { ownBack: true as const } : {}),
@@ -693,7 +701,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     came,
     more: lines.length - came.length,
     undone: undoneOf(app, mine).filter(({ at }) => Date.parse(at) >= since.getTime()),
-    needs: needsOf(judged, { groups, lines }),
+    needs: [...needsOf(judged, { groups, lines }), ...(await byHandOf(app, me))],
     short: judged
       .filter(({ v }) => v.state === 'short' && v.inUntil !== null)
       .map(({ w, v }) => ({
@@ -716,10 +724,19 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     practice: app.practice !== null,
     example: app.practice?.example ?? null,
     trading: (await app.trading?.read(me)) ?? null,
+    paidInto: await paidIntoOf(app, me),
     network: networkOf(app),
   };
 }
 
+const byHandOf = async (app: App, me: string): Promise<Needs[]> =>
+  (await likelyFor(app, me)).map((l) => ({
+    what: 'by_hand',
+    words: `$${toAmount(BigInt(l.units))} came from ${l.from.slice(0, 6)}…${l.from.slice(-4)} by transfer. Is it for “${l.title}”?`,
+    payment: null,
+    group: null,
+    offer: l.offer,
+  }));
 function needsOf(
   judged: readonly { w: Whole; v: Verdict }[],
   { groups, lines }: { groups: readonly GroupRow[]; lines: readonly Line[] },

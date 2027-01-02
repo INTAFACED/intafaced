@@ -1049,6 +1049,17 @@ describe('one press is one transaction', () => {
     void plug.send(again);
     expect(await plug.out(again)).toBe(false);
   });
+  // Catches: somebody who lives on the everyday wallet, whose heir has asked, and who is sent to look for the main key.
+  it('says with the everyday wallet that they are there, where the main key isn’t', async () => {
+    nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    await alone();
+    await owns(friends[0]!.address);
+    const reviewed = await plug.review({ do: 'alive', account: SAFE });
+    expect(reviewed).toMatchObject({ signs: 'everyday wallet', waits: null });
+    expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'done' });
+    expect(walletSent.at(-1)).toMatchObject({ data: callData({ do: 'alive', safe: SAFE }), urgent: true });
+    expect(sent).toHaveLength(0);
+  });
   // Catches: "the network has the stop" when our service never answered, and the freeze behind it signs this device out.
   it('says that a stop is out only once our service took it', async () => {
     nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };

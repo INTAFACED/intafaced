@@ -34,6 +34,9 @@ export interface RoomDeps {
   readonly userId: Store<string | null>;
   /** The wallet that is open in this tab, in lower case. */
   readonly address: Store<string | null>;
+  /** Its name, where it is one they brought, and what connects that one to their account. */
+  readonly brought?: Store<string | null>;
+  readonly connect?: (address: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly detail: string | null }>;
   /** The services that run now, as the front door names them. */
   readonly running: Live<readonly NextDoor[]>;
   readonly sign: typeof sign;
@@ -63,6 +66,8 @@ export interface RoomDeps {
   readonly lends: Store<boolean>;
   /** Opens their wallet where it isn't. One made with their account asks nothing. */
   readonly opens: () => Promise<Refused | null>;
+  /** Lets them choose which of their wallets is open here. */
+  readonly choose: () => void;
   /** In basis points: our fee on a trade now and the most of it on any order, whether this wallet agreed to that (null: nobody could say), and the one signature that does. */
   readonly fee: {
     now(): { readonly bps: Dec; readonly most: Dec; readonly agreed: boolean } | null;
@@ -239,14 +244,12 @@ export const ROOMS: readonly RoomOf[] = [
   roomOf<GroupPart>({
     name: 'group',
     title: ROOM_NAMES.group,
-    called: ['my group', 'trading group', 'leave my group'],
-    also: 'invitation leader join leave community',
-    tells: 'Who leads it, what a trade costs, and the way out.',
+    called: ['my group', 'trading group', 'leave my group', 'start a group', 'lead a group'],
+    also: 'invitation leader join leave community markets scans sessions lessons results',
+    tells: 'Its markets, scans, sessions and the leader’s results. Or start one of your own.',
     sign: 'person',
     under: 'trade',
     needs: [],
-    // Only a leader's link leads there, or the group they are in.
-    emptyFor: (deps) => lazyLive(() => import('./group').then((m) => m.groupOf(deps).none)),
     engine: (deps) => import('./group').then((m) => m.groupOf(deps)),
     goes: (group) => group.waits,
   }),

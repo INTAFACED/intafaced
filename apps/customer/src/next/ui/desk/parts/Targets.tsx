@@ -5,3 +5,4 @@ const rows = () => import('./TargetRows');
 export const TargetRow = later(() => rows().then((m) => m.TargetRow)),
   TargetsLeft = later(() => rows().then((m) => m.TargetsLeft)),
   TargetResults = later(() => rows().then((m) => m.TargetResults));
+export const TARGETS = [TargetRow.prefetch, TargetsLeft.prefetch, TargetResults.prefetch];
