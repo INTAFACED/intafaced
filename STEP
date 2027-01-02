@@ -1,2 +1,2 @@
 t = await open('phone'); const p = t.page ?? page;
-print(p.url()); print((await p.locator('body').innerText()).slice(-700)); await t.snap('ph-lab');
+await p.getByRole('button', {name:'Stop it'}).click(); await p.waitForTimeout(3000); await t.snap('ph-stop'); print((await kit.pressable(p)).slice(-500));
