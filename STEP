@@ -1,7 +1,5 @@
 const { g } = globalThis; const p = g.page; const u = g.user; const T = Date.now();
-await p.getByRole('button', { name: 'Close this page', exact: true }).last().tap(); await kit.wait(900);
-print('coin page', (await p.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(-1100)); await g.snap('11-open');
-print('half:', await g.close('SOL', { half: true }), Date.now() - T); print('says', (await kit.squash(p.getByRole('dialog').last())).slice(0, 800)); await g.snap('12-half');
-const b = await kit.venueBook(u); print('after half', JSON.stringify(b.positions.map((x) => [x.symbol, x.size])), JSON.stringify(b.orders.map((o) => [o.side, o.remaining, o.trigger?.price, o.trigger?.role])));
-print('rest:', await g.close('SOL'), Date.now() - T); print('says', (await kit.squash(p.getByRole('dialog').last())).slice(0, 900)); await g.snap('13-closed');
-const e = await kit.venueBook(u); print('after all', JSON.stringify([e.positions.length, e.orders.length]), 'money', String(await kit.venueMoney(u)));
+globalThis.book = async () => { const b = await kit.venueBook(u); return JSON.stringify({ pos: b.positions.map((x) => [x.symbol, x.side, x.size, x.entryPrice]), ord: b.orders.map((o) => [o.symbol, o.side, o.type, o.remaining, o.price, o.reduceOnly ? 'reduce' : 'open', o.trigger?.role ?? '', o.trigger?.price ?? '', o.parentClientOrderId ? 'child' : '']) }); };
+await p.goto(kit.PUBLIC + '/home'); await g.settle();
+print('answer', (await g.ask('long sol $1000 stop 3%')).slice(0, 900)); await g.snap('14-say-market');
+print(JSON.stringify(await kit.pressable(p)).slice(0, 700));
