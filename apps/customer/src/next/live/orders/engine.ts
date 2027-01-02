@@ -121,6 +121,7 @@ import {
   ANOTHER_ACCOUNT,
   bothFirst,
   brokeUnsent,
+  partWay,
   EXCHANGE_AWAY,
   feeFirst,
   MOVE_UNFINISHED,
@@ -1831,9 +1832,11 @@ export function createOrders(deps: OrdersDeps) {
       const not = several ? stops() : null;
       const sent = not
         ? turnedDown(not)
-        : await sendStep(sized(step), facts, note, judgedAt, last ? flat : undefined).catch((why: unknown): Sent =>
-            hold.sent.length > before ? { is: 'unanswered' } : { is: 'refused', refusal: brokeUnsent(why, step.rung ? 'it' : 'anything') },
-          );
+        : await sendStep(sized(step), facts, note, judgedAt, last ? flat : undefined).catch((why: unknown): Sent => {
+            if (hold.sent.length > before) return { is: 'unanswered' };
+            const broke = brokeUnsent(why, step.rung ? 'it' : 'anything');
+            return { is: 'refused', refusal: main !== null || cancelled ? partWay(broke) : broke };
+          });
       if (step.do === 'sweep' && !(sent.is === 'taken' && sent.parts?.length === 0)) cancelled = true;
       if (sent.is === 'unanswered') {
         // What was still to come never goes out by itself, so the person hears what isn't there.
@@ -1961,7 +1964,7 @@ export function createOrders(deps: OrdersDeps) {
       return refused({ ...none, words: [none.words, ...kept].join(' ') });
     }
     if (stopped && failedAll) {
-      const { refused: code, words } = stopped;
+      const { refused: code, words } = went().length > 0 ? partWay(stopped) : stopped;
       return refused({ refused: code, words: [words, ...before(went()), ...failed().filter((one) => !words.includes(one))].join(' ') });
     }
     if (mine.draft.do === 'margin') own.delete(olderKey(facts));

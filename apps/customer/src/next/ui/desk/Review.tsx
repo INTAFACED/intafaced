@@ -1801,6 +1801,7 @@ const LATE: ReadonlySet<string> = new Set([
   'next.turn_passed',
   'next.busy',
   'next.not_loaded',
+  'next.broke_part_way',
 ]);
 /** So long after a review was read again in its place, a press still means the one before it: that is what was read. */
 const READ_MS = 400;
