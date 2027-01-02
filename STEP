@@ -1,8 +1,4 @@
 const txt = async () => (await page.evaluate(() => document.body.innerText)).replace(/\n+/g,' | ').split('Desk |').pop();
 const out = {};
-const b = page.getByRole('button', { name: 'Hold to pay $2.47' }); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(60000); await t.draws(30); await t.snap('l-kopi-paid'); out.a = (await txt()).slice(0,800);
-const done = page.getByRole('button', { name: /^(Done|Close|Back to Pay)$/ }).first(); if (await done.count()) { await done.click(); await page.waitForTimeout(3000); }
-await page.getByRole('button', { name: /^Scan a shop’s code/ }).click(); await page.waitForTimeout(3000); await t.draws(20); await t.snap('l-lately'); const a = await txt(); out.lately = a.slice(a.indexOf('Paid lately'), a.indexOf('Recent payments'));
-out.recent = a.slice(a.indexOf('Recent payments'), a.indexOf('Recent payments')+400);
+await t.snap('l-lately'); await page.getByRole('button', { name: /^K ?Kopi Satu · Rp 45,000/ }).first().click().catch(async()=>{ await page.getByText('Kopi Satu · Rp 45,000').first().click(); }); await page.waitForTimeout(5000); await t.draws(30); await t.snap('l-lately-receipt'); out.a = (await txt()).slice(0,400);
 return JSON.stringify(out);
