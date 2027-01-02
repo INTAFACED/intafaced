@@ -37,8 +37,8 @@ function world() {
   };
   /** Another market trades, so the line is alive and everything before is there. */
   const beat = (tape: TradeTape, timeMs: number) => {
-    at.now = timeMs + 5_000;
-    tape.onEach('BEAT', [trade(timeMs + 5_000)]);
+    at.now = timeMs + 1_500;
+    tape.onEach('BEAT', [trade(timeMs + 1_500)]);
   };
   const read = (fromMs: number, toMs: number, seconds = 1, coin = 'BTC') => tapeCandles(dir, { coin, seconds, fromMs, toMs }, at.now);
   return { dir, at, warned, start, beat, read };
@@ -185,6 +185,41 @@ it.each([
   expect(candles.every((c) => c.openMs < from || !c.whole || c.openMs >= to)).toBe(true);
   expect(tape.status().lost).toBeGreaterThan(0);
   expect(warned).toHaveLength(1);
+});
+
+// Catches: a record that takes the last room from the accounts beside it, and time without room that looks like a quiet market.
+it('adds nothing while the disk is nearly full, keeps what it has, and goes on after that', async () => {
+  const { start, beat, read } = world();
+  let free = 100e9;
+  const files: number[] = [];
+  const tape = start({
+    freeBytes: async () => free,
+    append: async (file, text) => {
+      files.push(text.length);
+      await appendFile(file, text);
+    },
+  });
+  await tape.tidy();
+  tape.onHears('BTC', H);
+  tape.onEach('BTC', [trade(H + 1_000)]);
+  beat(tape, H + 10_000);
+  await tape.write();
+  free = 4e9;
+  await tape.tidy();
+  const before = files.length;
+  tape.onEach('BTC', [trade(H + 15_000)]);
+  await tape.write();
+  await tape.write();
+  expect(files).toHaveLength(before);
+  expect(tape.status()).toMatchObject({ lost: 1, problem: 'less than 5 GB are free on the disk' });
+  free = 100e9;
+  await tape.tidy();
+  tape.onEach('BTC', [trade(H + 25_000)]);
+  beat(tape, H + 40_000);
+  await tape.close();
+  const { candles, gaps } = await read(H, H + 40_000);
+  expect(candles.map((c) => c.openMs - H)).toEqual([1_000, 25_000]);
+  expect(gaps).toEqual([[H + 10_000, H + 15_001]]);
 });
 
 it('packs an old hour into the same answer, and deletes the oldest whole days at the limit', async () => {
