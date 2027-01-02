@@ -1,20 +1,16 @@
 const out = [];
-const at = async (name) => { const b = await me.page.getByRole('button', { name }).last().boundingBox(); return b && [b.x + b.width/2, b.y + b.height/2]; };
-// Press Review with a raw mouse ten times, going back each time.
-for (let i = 0; i < 8; i++) {
-  const p = await at(/^Review/);
-  if (!p) { out.push('no review button'); break; }
-  await me.page.evaluate(() => { log.length = 0; });
-  // as a person does: first into the amount field, then to the button
-  if (i % 2) await me.page.getByRole('textbox').last().click();
-  await me.page.waitForTimeout(200);
-  await me.page.mouse.click(p[0], p[1]);
-  await me.page.waitForTimeout(900);
-  const open = await me.page.getByRole('button', { name: /Change it/ }).count();
-  const text = await me.page.getByRole('button').allInnerTexts();
-  out.push([i, open, text.slice(-3), JSON.stringify(await me.page.evaluate(() => log))]);
-  if (i === 0) await me.snap('03');
-  if (open) await me.page.getByRole('button', { name: /Change it/ }).click(); 
-  await me.page.waitForTimeout(700);
-}
-return out.map((x) => JSON.stringify(x)).join('\n');
+await me.page.getByRole('button', { name: /^Review/ }).last().click();
+await me.page.waitForTimeout(900);
+await me.page.getByRole('button', { name: /^Allow trading/ }).click();
+await me.page.waitForTimeout(2500);
+// What the hold button says and whether it can be held, twenty times a second, for 75 seconds without a touch.
+await me.page.evaluate(() => {
+  globalThis.seen = []; let was = '';
+  globalThis.eye = setInterval(() => {
+    const b = document.querySelector('button.hold'), s = b ? `${b.innerText.split('\n')[0]} | off ${b.getAttribute('aria-disabled')} | ${document.querySelector('.hold')?.closest('section,div[class]')?.parentElement?.innerText.match(/\$[\d.,]+/)?.[0]}` : 'no button';
+    if (s !== was) { seen.push([Math.round(performance.now()), s]); was = s; }
+  }, 20);
+});
+await me.page.waitForTimeout(75000);
+await me.snap('04');
+return JSON.stringify(await me.page.evaluate(() => seen), null, 0).replaceAll('],[', '],\n[');
