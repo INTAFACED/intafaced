@@ -59,13 +59,19 @@ export const publicMarks: LiveRead<VenueTickersRead> = {
     if (update.ch !== 'marks') return undefined;
     const readAt = Date.parse(read.asOf);
     let next: Record<string, VenueTickersRead['value'][string]> | null = null;
-    for (const [symbol, row] of Object.entries(read.value)) {
-      const mark = update.marks.get(symbol);
-      if (mark === undefined && !update.whole) continue;
-      if (mark !== undefined && (update.times?.get(symbol) ?? update.at) < readAt) continue;
-      if ((mark ?? null) === (row.mark ?? null)) continue;
+    const applyOne = (symbol: string, row: VenueTickersRead['value'][string], mark: string | null | undefined) => {
+      if (mark !== undefined && (update.times?.get(symbol) ?? update.at) < readAt) return;
+      if ((mark ?? null) === (row.mark ?? null)) return;
       next ??= { ...read.value };
       next[symbol] = { ...row, mark: mark ?? null };
+    };
+    if (update.whole) {
+      for (const symbol in read.value) applyOne(symbol, read.value[symbol]!, update.marks.get(symbol));
+    } else {
+      for (const [symbol, mark] of update.marks) {
+        const row = read.value[symbol];
+        if (row !== undefined) applyOne(symbol, row, mark);
+      }
     }
     if (update.at < readAt) return next === null ? undefined : { ...read, value: next };
     return { ...read, asOf: new Date(update.at).toISOString(), ...(next === null ? {} : { value: next }) };
@@ -318,18 +324,28 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   const own: Answer<readonly VenueMarket[]> = ended && last.at > day.at ? { ...last, late: true } : listed;
   const mine = byName(has(own) ? own.value : NOBODY);
   const facts = byName(has(now) ? now.value.value.markets : NOBODY);
+  const dayRows = day.value.value;
   const value: Record<MarketId, Quote> = {};
-  const away: (number | null)[] = [];
-  for (const symbol of new Set([...Object.keys(day.value.value), ...mine.keys()])) {
-    const row = day.value.value[symbol];
+  let totalWithMark = 0;
+  let awayCount = 0;
+  let maxAway = -Infinity;
+  let sameAsPrior = prior !== undefined;
+  let priorCount = 0;
+  const visit = (symbol: MarketId) => {
+    const row = dayRows[symbol];
     const listed = mine.get(symbol);
     const state = facts.get(symbol);
     const published = listed?.mark.known ? listed.mark.value : (row?.mark ?? null);
     const isCoin = (state?.kind ?? listed?.kind) === 'spot';
     const mark = published ?? (isCoin && row ? coinPrice(row) : null);
     // no mark, no quote: a screen then says that the price is not known
-    if (mark === null) continue;
-    away.push(awaySince(get, state, listed));
+    if (mark === null) return;
+    totalWithMark += 1;
+    const sinceAway = awaySince(get, state, listed);
+    if (sinceAway !== null) {
+      awayCount += 1;
+      if (sinceAway > maxAway) maxAway = sinceAway;
+    }
     if (
       prior &&
       prior.mine.get(symbol) === listed &&
@@ -338,8 +354,10 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       prior.value[symbol]
     ) {
       value[symbol] = prior.value[symbol];
-      continue;
+      priorCount += 1;
+      return;
     }
+    sameAsPrior = false;
     const held = listed?.openInterest?.known ? dec(listed.openInterest.value.size) : null;
     const funding = listed ? (listed.funding.known ? listed.funding.value : null) : comingFunding(state);
     value[symbol] = {
@@ -360,14 +378,16 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
         next: Date.parse(funding.nextFundingAt),
       },
     };
-  }
-  previousQuotes = { mine, facts, rows: day.value.value, value };
+  };
+  for (const symbol in dayRows) visit(symbol);
+  for (const symbol of mine.keys()) if (!(symbol in dayRows)) visit(symbol);
+  const finalValue = sameAsPrior && prior && priorCount === Object.keys(prior.value).length ? prior.value : value;
+  previousQuotes = { mine, facts, rows: dayRows, value: finalValue };
   // While the line to the real market is silent every price is one of before, and each room says of when.
-  const since = away.filter((one) => one !== null);
-  if (since.length > 0 && since.length === away.length) return { value, at: Math.max(...since), late: true };
+  if (awayCount > 0 && awayCount === totalWithMark) return { value: finalValue, at: maxAway, late: true };
   const at = has(own) ? own.at : day.at;
   const late = day.late || (has(own) ? own.late : missed || ended);
-  return { value, at, ...(late ? { late: true } : {}) };
+  return { value: finalValue, at, ...(late ? { late: true } : {}) };
 });
 
 export const best = perKeyLately((symbol) =>
@@ -401,6 +421,7 @@ const near = cell<MarketId | null>({ is: 'known', value: null, at: 0 });
 const FRONT_CLEAR_MS = 400;
 const activeFronts: MarketId[] = [];
 let clearFrontTimer: ReturnType<typeof setTimeout> | undefined;
+let unclaimedFrontTimer: ReturnType<typeof setTimeout> | undefined;
 const look = (market: MarketId | null, fromWatcher = false) => {
   if (market !== null) {
     if (fromWatcher && clearFrontTimer !== undefined) {
@@ -420,7 +441,17 @@ const look = (market: MarketId | null, fromWatcher = false) => {
  */
 const named = (market: MarketId): void =>
   queueMicrotask(() => {
-    if (!activeFronts.includes(market)) look(market);
+    if (activeFronts.includes(market)) return;
+    look(market);
+    // If a hidden <Activity> pre-render or aborted render named a market without ever mounting a front watcher,
+    // release it after FRONT_CLEAR_MS so Home doesn't keep Desk-only book/trades/candles streams pinned forever.
+    if (activeFronts.length === 0 && clearFrontTimer === undefined) {
+      clearTimeout(unclaimedFrontTimer);
+      unclaimedFrontTimer = setTimeout(() => {
+        unclaimedFrontTimer = undefined;
+        if (activeFronts.length === 0) look(null, true);
+      }, FRONT_CLEAR_MS);
+    }
   });
 const watchFront = <T>(market: MarketId, source: Live<T>): Live<T> => ({
   read: source.read,
@@ -429,6 +460,10 @@ const watchFront = <T>(market: MarketId, source: Live<T>): Live<T> => ({
     if (clearFrontTimer !== undefined) {
       clearTimeout(clearFrontTimer);
       clearFrontTimer = undefined;
+    }
+    if (unclaimedFrontTimer !== undefined) {
+      clearTimeout(unclaimedFrontTimer);
+      unclaimedFrontTimer = undefined;
     }
     let gone = false;
     queueMicrotask(() => {
@@ -460,14 +495,21 @@ export const inFront = (): MarketId | null => {
 };
 
 /** One market's prices, for the one in front of the person with the best bid and ask of the live book and the newest print. */
-export const quote = perKeyLately((market): Live<Quote> =>
-  live(
+export const quote = perKeyLately((market): Live<Quote> => {
+  let lastStable: { readonly value: Quote; readonly at: Time } | null = null;
+  return live(
     () => market,
     (get) => {
       const every = asKnown(get(quotes));
-      if (!has(every)) return every;
+      if (!has(every)) {
+        lastStable = null;
+        return every;
+      }
       const one = every.value[market];
-      if (!one) return { missing: 'unread', why: 'There is no price for this market.' };
+      if (!one) {
+        lastStable = null;
+        return { missing: 'unread', why: 'There is no price for this market.' };
+      }
       const front = get(near);
       const [own, now] = [ownListing(get), get(states)];
       const since = awaySince(
@@ -476,7 +518,15 @@ export const quote = perKeyLately((market): Live<Quote> =>
         has(own) ? byName(own.value).get(market) : undefined,
       );
       const late = since === null ? {} : { at: since, late: true as const };
-      if (front.is !== 'known' || front.value !== market) return { ...every, value: one, ...late };
+      if (front.is !== 'known' || front.value !== market) {
+        // When another market ticked and this coin's Quote object is unchanged while live, keep its last stable timestamp
+        // so unchanged coins do not wake downstream React subscribers at 10 Hz.
+        if (since === null && !every.late && lastStable && lastStable.value === one) return { value: one, at: lastStable.at };
+        const out = { ...every, value: one, ...late };
+        lastStable = out.late ? null : { value: one, at: out.at };
+        return out;
+      }
+      lastStable = null;
       const top = answered(get(best(market)));
       const print = answered(get(tape(market)));
       const stands = has(print) && print.late ? print.at : get(standing(market));
@@ -491,8 +541,8 @@ export const quote = perKeyLately((market): Live<Quote> =>
       };
       return { ...every, value, ...late };
     },
-  ),
-);
+  );
+});
 
 // ---------------------------------------------------------------- the book, the prints and the candles
 

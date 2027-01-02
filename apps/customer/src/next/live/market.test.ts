@@ -292,6 +292,20 @@ describe('a chart whose candles did not come', () => {
     expect(inFront()).toBe('ETH-PERP');
     for (const end of [...ends, stopForm, stopDesk]) end();
   });
+
+  // Catches: hidden <Activity> pre-rendering Desk calling book()/prints() without mounting a watcher, pinning inFront() to BTC-PERP on Home forever.
+  it('releases inFront when a market is named during render but no front watcher ever mounts', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    vi.resetModules();
+    const { book, inFront } = await import('./market');
+
+    book('BTC-PERP');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inFront()).toBe('BTC-PERP');
+    await vi.advanceTimersByTimeAsync(450);
+    expect(inFront()).toBeNull();
+  });
 });
 
 describe('the prices of all markets', () => {

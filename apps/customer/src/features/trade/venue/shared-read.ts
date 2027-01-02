@@ -61,6 +61,7 @@ type Entry = {
   live: { readonly read: LiveRead<unknown>; stop: () => void; up: boolean; heardAt: number; sinceRead: LiveUpdate | null } | null;
   parked: boolean;
   pausedHidden: boolean;
+  livePausedHidden: boolean;
   reconcileSoon: boolean;
   startedFromKept: boolean;
   awaitingSeed: boolean;
@@ -103,6 +104,8 @@ const AHEAD_AT_ONCE = 4;
 const WAKE_COALESCE_MS = 250;
 /** Brief head start for an already-open live stream to deliver a full snapshot before firing a redundant HTTP fallback. */
 const WS_SEED_WAIT_MS = 150;
+/** Once a tab stays hidden this long, pause non-alert live streams so background windows stop decoding and diffing market ticks. */
+const HIDE_LIVE_MS = 2_000;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
@@ -330,6 +333,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       live: null,
       parked: false,
       pausedHidden: false,
+      livePausedHidden: false,
       reconcileSoon: false,
       startedFromKept: false,
       awaitingSeed: false,
@@ -356,7 +360,14 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
   const before = own.snapshot;
   const keptGoodAt = own.goodAt;
   const live = subscriber.current.live;
-  if (own.live === null && live) watch(own, live);
+  if (own.live === null && live) {
+    if (liveHidden && pageAway() && !readUnseen.has(key)) {
+      own.live = { read: live, up: false, heardAt: 0, sinceRead: null, stop: () => undefined };
+      own.livePausedHidden = true;
+    } else {
+      watch(own, live);
+    }
+  }
   // Register listener after watch() so a synchronous cached replay updates snapshot without re-entering derive/link before unsub is stored.
   own.listeners.add(listener);
   if (own.snapshot !== before) {
@@ -393,6 +404,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
     clearTimeout(own.doubts);
     own.live?.stop();
     own.live = null;
+    own.livePausedHidden = false;
     own.paint.drop();
     if (entries.get(key) === own) {
       entries.delete(key);
@@ -411,6 +423,10 @@ export function keepsReadingUnseen(...keys: string[]): () => void {
   for (const key of keys) {
     readUnseen.set(key, (readUnseen.get(key) ?? 0) + 1);
     const entry = entries.get(key);
+    if (entry?.livePausedHidden && entry.live) {
+      entry.livePausedHidden = false;
+      watch(entry, entry.live.read);
+    }
     if (entry?.pausedHidden && entry.controller !== null) restart(entry);
   }
   let ended = false;
@@ -884,17 +900,29 @@ async function read(entry: Entry, signal: AbortSignal) {
 }
 
 type Marks = Extract<LiveUpdate, { ch: 'marks' }>;
+type MutableMarks = {
+  readonly ch: 'marks';
+  whole: boolean;
+  readonly marks: Map<string, string | null>;
+  readonly times: Map<string, number>;
+  at: number;
+};
 /** All that the stream says of the marks now, each with the moment it is from. A whole list without a mark that was there has taken that mark back. */
 function mergeSinceRead(known: Marks | null, next: Marks): Marks {
-  const marks = new Map(known?.marks);
-  const times = new Map(known?.times);
+  // `live.sinceRead` is owned exclusively by this entry; mutate in place instead of cloning two ~400-entry Maps on every tick.
+  const target: MutableMarks =
+    known && known.marks instanceof Map && known.times instanceof Map
+      ? (known as MutableMarks)
+      : { ch: 'marks', whole: false, marks: new Map(known?.marks), times: new Map(known?.times), at: next.at };
   const put = (symbol: string, mark: string | null) => {
-    marks.set(symbol, mark);
-    times.set(symbol, next.at);
+    target.marks.set(symbol, mark);
+    target.times.set(symbol, next.at);
   };
-  if (next.whole) for (const symbol of known?.marks.keys() ?? []) put(symbol, null);
+  if (next.whole) for (const symbol of target.marks.keys()) put(symbol, null);
   for (const [symbol, mark] of next.marks) put(symbol, mark);
-  return { ch: 'marks', whole: next.whole || known?.whole === true, marks, times, at: next.at };
+  target.whole = next.whole || target.whole;
+  target.at = next.at;
+  return target;
 }
 
 function watch(entry: Entry, read: LiveRead<unknown>) {
@@ -1051,8 +1079,63 @@ function arm(entry: Entry) {
 }
 
 let unlink: (() => void) | null = null;
+let liveHidden = false;
+function pauseHiddenLive() {
+  if (!pageAway()) return;
+  liveHidden = true;
+  for (const entry of entries.values()) {
+    if (!entry.live || entry.livePausedHidden || readUnseen.has(entry.key)) continue;
+    entry.livePausedHidden = true;
+    entry.live.stop();
+    entry.live.stop = () => undefined;
+    entry.live.up = false;
+    entry.live.sinceRead = null;
+    entry.unpainted = null;
+    entry.paint.drop();
+  }
+}
+
+function resumeHiddenLive() {
+  liveHidden = false;
+  const now = Date.now();
+  for (const entry of entries.values()) {
+    if (!entry.livePausedHidden) continue;
+    entry.livePausedHidden = false;
+    // Never let a price from before the live stream paused look live on the first frame back: date it immediately
+    // until a fresh full snapshot or HTTP catch-up arrives.
+    if (entry.snapshot.data !== null && !entry.unsure) {
+      entry.unsure = true;
+      publish(entry, newestOf(entry), entry.snapshot.failure);
+    }
+    const read = entry.live?.read;
+    if (!read) continue;
+    watch(entry, read);
+    if (entry.controller === null || justStarted(entry, now)) continue;
+    if (entry.live && !entry.live.up) {
+      // Give the newly re-subscribed socket WS_SEED_WAIT_MS to deliver a snapshot before firing an HTTP fallback,
+      // unless the read is already past QUIET_LIVE_MS (in which case catchUp / resumeHidden refreshes immediately).
+      if (entry.goodAt !== null && now - entry.goodAt < QUIET_LIVE_MS) {
+        entry.live.heardAt = now - QUIET_LIVE_MS + WS_SEED_WAIT_MS;
+        entry.pausedHidden = true;
+      } else {
+        entry.live.heardAt = 0;
+        entry.pausedHidden = true;
+      }
+    }
+  }
+}
+
 function watchTheLink(): () => void {
   let hiddenAt: number | null = pageAway() ? Date.now() : null;
+  let hideLiveTimer: ReturnType<typeof setTimeout> | undefined;
+  const armHideLive = () => {
+    if (hideLiveTimer !== undefined || liveHidden) return;
+    hideLiveTimer = setTimeout(() => {
+      hideLiveTimer = undefined;
+      pauseHiddenLive();
+    }, HIDE_LIVE_MS);
+  };
+  if (pageAway()) armHideLive();
   const visibilityChanged = () => {
     if (pageAway()) {
       hiddenAt ??= Date.now();
@@ -1063,11 +1146,15 @@ function watchTheLink(): () => void {
           entry.pausedHidden = true;
         }
       }
+      armHideLive();
       return;
     }
+    clearTimeout(hideLiveTimer);
+    hideLiveTimer = undefined;
     // shorter than the wait between two reads, nothing was missed
     if (hiddenAt !== null && Date.now() - hiddenAt >= VENUE_POLL_MS) lookAgain();
     hiddenAt = null;
+    resumeHiddenLive();
     resumeHidden();
     catchUp();
   };
@@ -1081,6 +1168,9 @@ function watchTheLink(): () => void {
   });
   const stopMoves = watchAccountMoves(readMoved);
   return () => {
+    clearTimeout(hideLiveTimer);
+    hideLiveTimer = undefined;
+    liveHidden = false;
     stopMoves();
     page?.removeEventListener('visibilitychange', visibilityChanged);
     stopLink();

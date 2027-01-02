@@ -1,19 +1,17 @@
 import { parseAmount } from '../../shared/money';
 
-const AMOUNT = /^(-)?(\d+)(?:\.(\d+))?$/;
-const PLACES = 18;
-const WHOLE_LIMIT = 10n ** 20n;
-
 type Levels = [string, string][];
 type ParsedLevel = { readonly priceKey: bigint; readonly price: string; readonly quantity: string; readonly qtyScaled: bigint };
 
-function isUnsignedDecimal(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const m = AMOUNT.exec(value.trim());
-  if (!m) return false;
-  const [, sign, whole = '0', frac = ''] = m;
-  if (frac.length > PLACES || BigInt(whole) >= WHOLE_LIMIT) return false;
-  return !(sign === '-' && /[1-9]/.test(whole + frac));
+/** Single-pass validation and fixed-point scaling via `parseAmount` (fits numeric(38,18) and rejects negatives/malformed strings). */
+function parseUnsignedDecimal(value: unknown): bigint | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const parsed = parseAmount(value);
+    return parsed < 0n ? null : parsed;
+  } catch {
+    return null;
+  }
 }
 
 function parseSide(raw: unknown): ParsedLevel[] | null {
@@ -24,10 +22,11 @@ function parseSide(raw: unknown): ParsedLevel[] | null {
     if (!Array.isArray(row) || row.length !== 2) return null;
     const price = row[0];
     const quantity = row[1];
-    if (!isUnsignedDecimal(price) || !isUnsignedDecimal(quantity)) return null;
-    const priceKey = parseAmount(price);
-    if (priceKey <= 0n) return null;
-    out.push({ priceKey, price, quantity, qtyScaled: parseAmount(quantity) });
+    const priceKey = parseUnsignedDecimal(price);
+    if (priceKey === null || priceKey <= 0n) return null;
+    const qtyScaled = parseUnsignedDecimal(quantity);
+    if (qtyScaled === null) return null;
+    out.push({ priceKey, price: price as string, quantity: quantity as string, qtyScaled });
   }
   return out;
 }

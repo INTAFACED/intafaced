@@ -1637,6 +1637,55 @@ describe('visibility pause and account reads', () => {
     }
   });
 
+  // Catches: hidden tabs keeping live WebSocket subscriptions decoding and diffing market ticks, or returning with stale prices looking live.
+  it('unsubscribes live streams after staying hidden, dates the last value on return, and clears unsure once fresh data arrives', async () => {
+    let activeSubs = 0;
+    let push: LiveWatcher | undefined;
+    const was = setLiveMarketForTests({
+      watch: (_channel: LiveChannel, watcher: LiveWatcher) => {
+        activeSubs += 1;
+        push = watcher;
+        return () => {
+          activeSubs -= 1;
+        };
+      },
+    });
+    const load = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 100 }));
+    const live: LiveRead<number> = {
+      channel: { ch: 'book', market: 'BTC-PERP' },
+      apply: (_prev, update) => (update.ch === 'book' ? Number(update.bids[0]?.[0] ?? 100) : undefined),
+    };
+    function LiveBook() {
+      seen.set('live-hidden', useRead(load, 'vis:live-hidden', VENUE_POLL_MS, live));
+      return null;
+    }
+    try {
+      await act(async () => root.render(<LiveBook />));
+      await flush();
+      expect(activeSubs).toBe(1);
+      act(() => push?.update({ ch: 'book', bids: [['101', '1']], asks: [], at: Date.now() }));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+      expect(seen.get('live-hidden')).toMatchObject({ data: 101, live: true });
+
+      // Staying hidden past HIDE_LIVE_MS (2s) unsubscribes the WS channel.
+      await act(async () => setHidden(true));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2_500)));
+      expect(activeSubs).toBe(0);
+
+      // Returning immediately re-subscribes and marks the cached price unsure until a fresh snapshot lands.
+      await act(async () => setHidden(false));
+      expect(activeSubs).toBe(1);
+      expect(seen.get('live-hidden')).toMatchObject({ data: 101, unsure: true });
+
+      act(() => push?.update({ ch: 'book', bids: [['102', '1']], asks: [], at: Date.now() }));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
+      expect(seen.get('live-hidden')).toMatchObject({ data: 102, live: true });
+      expect(seen.get('live-hidden')?.unsure).toBeUndefined();
+    } finally {
+      setLiveMarketForTests(was);
+    }
+  });
+
   // Catches: money that came or went elsewhere shown beside positions, orders and fills from before it, until each is asked for on its own turn.
   it('asks again at once for all else about a flat account when its balance changes', async () => {
     const owner = '0xflatbalance';
