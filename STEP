@@ -1,3 +1,2 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Import from Hyperliquid' }).click(); await page.waitForTimeout(4000); await t.snap('a-laptop-import');
-return (await page.locator('body').innerText()).slice(0,1500);
+await page.getByRole('button', { name: 'View a public account' }).last().click(); await page.waitForTimeout(6000); await t.snap('a-laptop-public');
+return (await page.locator('body').innerText()).slice(0,1500) + '\n=== ' + JSON.stringify(await kit.pressable(page)).slice(0,1500);
