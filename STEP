@@ -1,4 +1,5 @@
 const p = mm.t.page;
-await p.getByRole('button',{name:'Sign in'}).or(p.getByRole('link',{name:'Sign in'})).first().click(); await kit.wait(2500);
-print(p.url(), await mm.t.snap('b'));
-print((await p.locator('button:visible, a:visible, input:visible').evaluateAll(a=>a.map(e=>(e.innerText||e.placeholder||e.ariaLabel||'').replace(/\n/g,' ').slice(0,50)))).join(' | ').slice(0,2500));
+await p.goto('/login'); await kit.wait(1500);
+await p.getByRole('button',{name:'Create an account'}).or(p.getByRole('link',{name:'Create an account'})).first().click(); await kit.wait(2000);
+print(p.url(), await mm.t.snap('c'));
+print((await p.locator('main, [role=dialog], body').last().innerText()).slice(-900));
