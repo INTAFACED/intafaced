@@ -1,4 +1,5 @@
-const lines = (await page.evaluate(() => document.body.innerText)).split('\n').filter(l => /payday|ready|pay yourself|win|Friday|Move to/i.test(l));
-await page.getByRole('button', { name: /Pay yourself What/ }).click(); await page.waitForTimeout(3000);
-await t.snap('friday-payyourself');
-return lines.join(' | ') + '\n' + (await page.getByRole('dialog').innerText()).replace(/\n+/g, ' | ').slice(0, 900);
+await t.snap('friday-ready');
+await page.getByRole('button', { name: /Move \$95\.55 to wallet/ }).click(); await page.waitForTimeout(3000);
+await t.snap('friday-move-review');
+const pressable = JSON.stringify(await kit.pressable(page));
+return pressable.slice(pressable.indexOf('Export as'), pressable.indexOf('Export as') + 500);
