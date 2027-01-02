@@ -1,13 +1,8 @@
 globalThis.say = print;
-globalThis.opens = async () => { await p.goto(kit.PUBLIC + '/my/get-paid'); await kit.wait(4500); await p.getByText('Recent payments').first().waitFor(); await p.getByRole('button', { name: /Lunch/ }).first().click(); await kit.wait(2500); };
-globalThis.ask = async (amount) => { await p.getByRole('button', { name: 'Refund', exact: true }).last().click(); await kit.wait(800); await p.getByRole('textbox').last().fill(amount); await kit.wait(800); await hold(p, /Hold to refund/); await kit.wait(3500); };
-globalThis.line = () => p.locator('.wallet-asks:visible, .rk-warn:visible').allInnerTexts();
-await opens();
-await ask('0.70'); say('ASKS', (await mm.asks())?.slice(0, 200)); say('line', await line()); await mm.t.snap('1-asks');
-await p.getByRole('button', { name: 'Cancel' }).last().click(); await kit.wait(1200); say('after Cancel', await line()); await mm.t.snap('2-cancelled');
-say('LATE YES', !!(await mm.yes())); await kit.wait(6000); say('line', await line()); await text(p, 700); await mm.t.snap('3-after-late-yes');
-await opens(); await ask('1.10'); say('ASKS', !!(await mm.asks()));
-await p.getByRole('button', { name: 'Get paid' }).last().click(); await kit.wait(1500); say(p.url(), 'after leaving', await line()); await mm.t.snap('4-left');
-say('LATE YES', !!(await mm.yes())); await kit.wait(6000); say('line', await line());
-await opens(); await text(p, 700);
-say('sign calls', out.filter(([u]) => /backs\/.*\/sign/.test(u)).length, 'shop', await usdc(addr));
+await opens(); await ask('0.50'); say('ASKS', !!(await mm.asks()));
+await p.getByRole('button', { name: 'Cancel' }).last().click(); await kit.wait(1200);
+await ask('0.90'); say('line with two', await line()); await mm.t.snap('5-two-questions');
+await yesAll('yes', 700); await kit.wait(4000); await text(p, 800); await mm.t.snap('6-newest-only');
+say('sign calls', out.filter(([u]) => /backs\/.*\/sign/.test(u)).length);
+for (let i = 0; i < 6; i++) { await kit.wait(8000); say('shop', await usdc(addr)); }
+await opens(); await text(p, 800);
