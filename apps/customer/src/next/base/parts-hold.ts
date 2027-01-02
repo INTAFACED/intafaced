@@ -61,6 +61,8 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   payPlan: null,
   // what somebody asks to pay with a card of theirs: the dollars lie in the wallet
   cardAsks: null,
+  // a cashier asks for a refund: what it moves lies with the shop
+  shopAsks: null,
   previewBill: null,
   editPayday: null,
   payFills: null,

@@ -66,6 +66,10 @@ it('adds and takes off the indicators it names', () => {
   expect(say('remove rsi')?.off).toBe('RSI isn’t on your chart.');
   say('hide volume')!.keep();
   expect(readChoice(plug).volume).toBe(false);
+  say('session volume profile')!.keep();
+  expect(readChoice(plug).sessions).toBe(true);
+  say('hide the session volume')!.keep();
+  expect(readChoice(plug).sessions).toBe(false);
 });
 // Catches: a promise the phone can't keep, and a trade or an order that is taken for a chart.
 it('leaves alone what the phone’s chart doesn’t have, and what isn’t about a chart', () => {
