@@ -790,6 +790,9 @@ it.each(['sale/' + code, ''])(
     expect(leaveAsked).toHaveBeenCalledOnce();
     expect(draw({ name: 'MetaMask', older: false, left: true })).toEqual([]);
     expect(host.textContent).toContain('MetaMask still shows a question you went back from. A yes to it now does nothing.');
+    // A refund that their own wallet sends ends only there, so no Cancel stands beside it.
+    expect(draw({ name: 'MetaMask', older: false, stays: true })).toEqual([]);
+    expect(host.textContent).toContain('Waiting for MetaMask. Confirm there.');
     act(() => root.unmount());
   },
 );

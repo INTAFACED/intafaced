@@ -267,6 +267,8 @@ export interface PayAsking {
   readonly older: boolean;
   /** They went back from it. It still stands in that wallet, and a yes to it does nothing. */
   readonly left?: true;
+  /** Going back doesn't end it: only a no in that wallet does, as for what it sends to the network by itself. */
+  readonly stays?: true;
 }
 export interface Pay {
   /** Null: no wallet of theirs is asked for anything. */

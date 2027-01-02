@@ -9,7 +9,7 @@ export function Asks({ plug: { pay } }: { plug: Plug }): JSX.Element | null {
   const now = useKnown(pay?.asking ?? NOT_YET),
     { say } = useSpeech();
   if (!now) return null;
-  const { name, older, left } = now;
+  const { name, older, left, stays } = now;
   return (
     <>
       <p role="status">
@@ -19,7 +19,7 @@ export function Asks({ plug: { pay } }: { plug: Plug }): JSX.Element | null {
             ? say('{name} still shows an older question. Reject that one, then confirm this.', { name })
             : say('Waiting for {name}. Confirm there.', { name })}
       </p>
-      {left ? null : (
+      {left || stays ? null : (
         <button type="button" className="till-back" onClick={() => pay?.leaveAsked?.()}>
           {say('Cancel')}
         </button>
