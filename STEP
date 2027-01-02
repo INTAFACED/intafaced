@@ -1,8 +1,28 @@
-const pg=t.page; 
-for (const b of await pg.getByRole('button',{name:'Close',exact:true}).all()) if(await b.isVisible()) {await b.click(); break}
-const c=pg.locator('.workArea .chart canvas[role=application]').first(); const b=await c.boundingBox();
-await pg.mouse.click(b.x+b.width*.2,b.y+b.height*.8); await pg.waitForTimeout(300);
-const r=[]; for(let i=0;i<5;i++){await pg.keyboard.press('Control+z'); await pg.waitForTimeout(500); r.push(await pg.evaluate(()=>document.querySelector('.deskSaid span')?.textContent+' @'+document.activeElement.tagName))}
-await t.snap('hand-undone');
-await pg.keyboard.press('Control+y'); await pg.waitForTimeout(400); r.push(await pg.evaluate(()=>document.querySelector('.deskSaid span')?.textContent));
-print(JSON.stringify(r,null,1));
+const t = await kit.another();
+await t.long('SOL', 300, { limit: 100, stop: 90 });
+const calls = [];
+t.page.on('request', (r) => { const p = new URL(r.url()).pathname; if (p.startsWith('/api/')) { const one = { p, q: (r.postData() ?? new URL(r.url()).search).slice(0, 0), at: Date.now() }; r.__one = one; calls.push(one); } });
+const end = (how) => async (r) => { const one = r.__one; if (!one) return; one.ms = Date.now() - one.at; one.how = how ?? (await r.response().catch(() => null))?.status(); };
+t.page.on('requestfinished', end()); t.page.on('requestfailed', end('failed'));
+t.page.on('response', (r) => { const one = r.request().__one; if (one) { one.first = Date.now() - one.at; one.how = r.status(); } });
+const waits = () => t.page.evaluate(() => (document.body.innerText.match(/Checking your account…|Reading your account…|Connecting…/g) ?? []).join()).catch(() => 'nav');
+const go = async (name) => t.page.locator('nav a, nav button').filter({ hasText: new RegExp('^' + name + '$') }).first().click({ timeout: 1500 }).catch(() => print('no ' + name));
+for (let n = 0; n < 11; n++) {
+  const walks = n % 2 === 1;
+  calls.length = 0;
+  const from = Date.now();
+  await t.page.goto(kit.PUBLIC + '/money', { waitUntil: 'commit' });
+  const todo = walks ? [[1500, 'Home'], [2800, 'Money'], [4200, 'Home'], [5200, 'Money']] : [];
+  let free = null; const log = [];
+  let was = null;
+  while (Date.now() - from < 24000) {
+    if (todo.length && Date.now() - from > todo[0][0]) await go(todo.shift()[1]);
+    const now = await waits();
+    if (now !== was) { log.push(`${((Date.now() - from) / 1000).toFixed(1)}:${now || 'ok'}`); was = now; }
+    if (!now) { free ??= Date.now() - from; if (Date.now() - from > 7000 && Date.now() - from - free > 2500) break; } else free = null;
+    await kit.wait(100);
+  }
+  const slow = free === null || free > 7000;
+  print(`${n} ${walks ? 'walks' : 'stays'} settled ${free === null ? 'never' : (free / 1000).toFixed(1)} | ${log.join(' ')}`);
+  if (slow) print(calls.filter((c) => /venue|account|trade/.test(c.p)).map((c) => `${((c.at - from) / 1000).toFixed(1)} ${c.p.replace('/api/', '')} ${c.how ?? 'open'} ${c.first ?? '-'}`).join('\n'));
+}
