@@ -1,9 +1,9 @@
-const say = async (input, raw) => { await input.fill(raw); await t.page.waitForTimeout(700); print(raw, '→', await input.inputValue(), '|', (await t.page.locator('.which-number:visible').allInnerTexts()).join(' ').replace(/\n/g,' ')); };
-await t.page.getByRole('button', { name: 'Retirar', exact: true }).first().click(); await t.page.waitForTimeout(1500);
-const f = t.page.locator('.f-amount input:visible').first();
+const p = await home('phone');
+const say = async (input, raw) => { await input.fill(raw); await p.page.waitForTimeout(700); print(raw, '→', await input.inputValue(), '|', (await p.page.locator('.which-number:visible').allInnerTexts()).join(' ').replace(/\n/g,' ')); };
+await p.page.getByRole('button', { name: 'Retirar', exact: true }).first().click(); await p.page.waitForTimeout(1500);
+const f = p.page.locator('.f-amount input:visible').first();
 for (const raw of ['1.000,50','0,5','58.068','1.000']) await say(f, raw);
-await t.snap('es-retirar');
-print('buttons', (await t.page.locator('button:visible').allInnerTexts()).slice(-8).join(' | ').replace(/\n/g,' '));
-await t.page.locator('.which-number:visible button').nth(1).click(); await t.page.waitForTimeout(700);
-print('picked', await f.inputValue(), '|', (await t.page.locator('button:visible').allInnerTexts()).slice(-6).join(' | ').replace(/\n/g,' '));
-await t.page.getByRole('button', { name: /^Revisar/ }).last().click(); await t.page.waitForTimeout(3000); await t.snap('es-retirar-review');
+await p.snap('es-retirar');
+await p.page.locator('.which-number:visible button').nth(1).click(); await p.page.waitForTimeout(700);
+print('picked', await f.inputValue(), '|', (await p.page.locator('button:visible').allInnerTexts()).slice(-6).join(' | ').replace(/\n/g,' '));
+await p.page.getByRole('button', { name: /^Revisar/ }).last().click(); await p.page.waitForTimeout(3000); await p.snap('es-retirar-review');
