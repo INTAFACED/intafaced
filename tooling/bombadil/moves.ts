@@ -87,6 +87,7 @@ const steps = extract((state) => {
     if (who !== null && Date.now() - window.__truth.since > 8000) {
       add('account', all('button[aria-label="Trading account"], button[aria-label="Your account"]'));
       add('leaves', named('Sign out'));
+      add('account', named('Account and security'));
     }
     if (who === null && !all('input[name=username]').some((e) => e.checkVisibility())) add('door', named('Sign in'));
   }
@@ -326,8 +327,11 @@ const filling = offers(() =>
       ]
     : [],
 );
-/** Where two people share the browser each has an amount that only they type (play.mjs), so that it is known whose half-written order stands there. */
-const amounts = () => (mood('two people') ? [['1391.37', '1577.73'][steps.current.who ?? 0]] : ['250', '1000', '4000']);
+/**
+ * Where two people share the browser each has an amount that only they type (play.mjs), so that it is known whose half-written order stands there. Somebody
+ * who isn't signed in has one too: whoever signs in next may have typed it.
+ */
+const amounts = () => (mood('two people') ? [steps.current.who === null ? '1223.19' : ['1391.37', '1577.73'][steps.current.who]] : ['250', '1000', '4000']);
 const drafts = offers(() =>
   writes()
     ? ['long', 'short'].flatMap((side) =>

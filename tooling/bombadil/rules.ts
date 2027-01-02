@@ -129,11 +129,12 @@ const look = extract((state) => {
       ? between(everything, whole - Number(truth.wallet.paying), whole, 1 + whole * 0.0005)
       : null;
   const moving = Number(truth?.wallet?.way ?? 0) > 8;
+  // What is typed at the door is the name of whoever signs in, and not read here.
   // Two people at one browser: what of the one who is in the page shows, and what of the other. In a text, in a field, or painted on a chart.
   const two = window.sessionStorage.getItem('two people') !== null;
   const told = !heard?.strangers
     ? ''
-    : [body, document.title, ...shown('input, textarea').map((e) => e.value), ...shown('[aria-label]').map((e) => e.ariaLabel)]
+    : [body, document.title, ...shown('input:not([name=username]), textarea').map((e) => e.value), ...shown('[aria-label]').map((e) => e.ariaLabel)]
         .join(' ')
         .replace(/,/g, '');
   const shows = (marks, since) => {

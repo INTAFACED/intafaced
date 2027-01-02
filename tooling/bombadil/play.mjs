@@ -47,8 +47,8 @@ export const TWO = { mood: 'two people' };
 
 const quoted = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** What only this one may see. `find` is held against the page without its commas. */
-const marksOf = ({ who, user }, { half, level, rings }) => [
-  { what: 'name', find: quoted(who.handle) },
+const marksOf = ({ who, user }, { half, level, rings }, handle) => [
+  { what: 'name', find: handle },
   { what: 'name', find: quoted(who.email) },
   { what: 'wallet', find: `${user.slice(0, 6)}(?:${user.slice(6, -4)}|[^0-9a-z]{1,3})${user.slice(-4)}` },
   { what: 'half-written order', find: quoted(half) },
@@ -112,7 +112,9 @@ async function twoPeople(kit, room) {
         { id: `own${people.length}`, shape: 'level', at: [{ t: Date.now(), p: 60100 + people.length * 100 }], words: own.level },
       ]),
     });
-    people.push({ id, owner: t.user, sign, marks: marksOf(t, own) });
+    const [handle] = /trader_[0-9a-f]{12}/.exec(JSON.stringify(mine)) ?? [];
+    if (!handle) throw new Error('the name that others see of this person stands nowhere');
+    people.push({ id, owner: t.user, sign, marks: marksOf(t, own, handle) });
   }
   return { t, kept, people };
 }
