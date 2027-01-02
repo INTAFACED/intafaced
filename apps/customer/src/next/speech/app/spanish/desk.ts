@@ -1792,6 +1792,8 @@ export default {
   'No candles': 'Sin velas',
   'Remove the volume profile': 'Quitar el perfil de volumen',
   '{a}Copy price': '{a}Copiar precio',
+  'Open in TradingView': 'Abrir en TradingView',
+  '{a}Open in TradingView': '{a}Abrir en TradingView',
   'Remove the drawing': 'Quitar el dibujo',
   'Remove set {name}': 'Quitar conjunto {name}',
   'Stop waits': 'Stop en espera',

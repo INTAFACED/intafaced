@@ -332,7 +332,9 @@ export function connection({ db, format, clock, samples = () => null }) {
       if (!theirs || (theirs.minor !== null && theirs.minor !== read.minor)) return { match: 'unknown' };
       const token = `shop_${read.number.toLowerCase()}`;
       db.prepare('INSERT OR IGNORE INTO shops VALUES(?,?)').run(token, read.number);
-      const paid = read.once && db.prepare("SELECT 1 FROM orders WHERE code=? AND state NOT IN ('failed','refused','back')").get(code);
+      const paid =
+        read.once &&
+        db.prepare("SELECT 1 FROM orders WHERE code=? AND state NOT IN ('failed','refused','back','returning','kept')").get(code);
       return { match: 'exact', token, ...read, name: theirs.name, taken: Boolean(paid), closed: false };
     },
     async quote(q) {

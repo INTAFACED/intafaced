@@ -14,6 +14,8 @@ export default {
     'own window',
     'multi window',
     'second screen',
+    'wide desk',
+    'ultrawide',
     'tabs',
     'resize',
     'undo',
@@ -34,10 +36,13 @@ export default {
   on: { desktop: 'apps/customer/src/next/ui/desk/boxes/Boxes.tsx', phone: 'not on the phone' },
   code: [
     'apps/customer/src/next/ui/desk/boxes/store.ts#Store',
-    'apps/customer/src/next/ui/desk/boxes/desks.ts',
+    'apps/customer/src/next/ui/desk/boxes/desks.ts#widthOf',
+    'apps/customer/src/next/ui/desk/boxes/desks.ts#beginsOn',
+    'apps/customer/src/next/ui/desk/boxes/desks.ts#comesTo',
     'apps/customer/src/next/ui/desk/boxes/window.ts',
     'apps/customer/src/next/ui/desk/boxes/say.ts',
   ],
+  decides: ['widthOf', 'beginsOn', 'comesTo'],
   proof: [
     'apps/customer/src/next/ui/desk/boxes/store.test.ts',
     'apps/customer/src/next/ui/desk/boxes/workspaces.test.ts',

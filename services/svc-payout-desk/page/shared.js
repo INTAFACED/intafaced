@@ -129,6 +129,16 @@ export const isAmount = (t) => /^\d+(\.\d+)?$/.test(t ?? ''),
   least = (own, all) => (own !== null && isLess(own, all) ? own : all),
   same = (a, b) => a.toLowerCase() === b.toLowerCase(),
   some = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+/** The first line of each person. Two lines with one address are two payments to one person; a line without an address stands for itself. */
+export const oncePerPerson = (lines) => {
+    const seen = new Set();
+    return lines.filter((l) => {
+      const who = l.address.trim().toLowerCase() || `line ${l.line}`;
+      return !seen.has(who) && seen.add(who);
+    });
+  },
+  /** How many people these lines are. What the service calls `people` are the lines, so that number is said as payments. */
+  peopleIn = (lines) => oncePerPerson(lines).length;
 /** "today", "yesterday" or "24 Dec", for something that was paid. */
 export const dayWord = (iso, now = Date.now()) => {
   const day = (t) => new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate(), 12).getTime(),
