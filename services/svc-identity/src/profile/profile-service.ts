@@ -89,7 +89,7 @@ export class ProfileService {
   }): Promise<ProfileRow> {
     if (input.region !== undefined) throw new ProfileError('identity.region_change_requires_review');
     const nextName = input.displayName === undefined ? undefined : normaliseDisplayName(input.displayName);
-    if (input.displayName !== undefined && nextName === null) throw new ProfileError('identity.display_name_invalid');
+    if (nextName === null) throw new ProfileError('identity.display_name_invalid');
     if (input.locale !== undefined && !isSupportedLocale(input.locale)) throw new ProfileError('identity.locale_unsupported');
 
     return transaction(
