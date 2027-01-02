@@ -35,7 +35,12 @@ describe('our own wallet', () => {
   // Catches: "Nothing was signed or sent." about something that may be on its way.
   it('never says that nothing was sent when nobody knows', async () => {
     const lost = await run(oursThat(async () => ({ ok: false, failure: 'down' })));
-    expect(lost).toMatchObject({ status: 'failed', reason: 'wallet_error', message: expect.stringContaining('is not known') });
+    expect(lost).toMatchObject({
+      status: 'failed',
+      reason: 'wallet_error',
+      unanswered: true,
+      message: expect.stringContaining('is not known'),
+    });
     vi.useFakeTimers();
     const silent = run(
       oursThat(() => new Promise(() => {})),

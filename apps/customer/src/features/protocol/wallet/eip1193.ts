@@ -19,6 +19,8 @@ export type SignResult =
       /** `not_sent`: our own wallet says why, and that nothing left. */
       reason: 'timeout' | 'wallet_error' | 'busy' | 'chain_mismatch' | 'not_connected' | 'invalid_request' | 'not_sent';
       message: string;
+      /** Our own wallet was asked and its answer never came: what it did there isn't known. */
+      unanswered?: true;
     };
 
 export type SignRequest =
@@ -157,6 +159,7 @@ export async function runSignRequest(
           status: 'failed',
           reason: told === 'not known' ? 'wallet_error' : isLimitExceeded(error) ? 'busy' : 'not_sent',
           message: error.message,
+          ...(told === 'not known' && { unanswered: true }),
         };
       if (isLimitExceeded(error))
         return {
