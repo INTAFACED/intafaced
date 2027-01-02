@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { checkAccess, type KycTier } from '@intafaced/config';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { countryCode } from '../auth/sign-up.js';
 import { capabilitiesOfLevel, grantOnApproval, markRequested, type KycCapabilityMap } from './capabilities.js';
 import type { KycCapability } from '@intafaced/contracts';
@@ -47,8 +48,6 @@ export interface SanctionsPerson {
 
 export interface SanctionsPersonList {
   readonly label: string;
-  /** The same for the same people, in whatever order they are listed. */
-  readonly digest: string;
   readonly entries: readonly SanctionsPerson[];
 }
 
@@ -86,11 +85,15 @@ export function parseSanctionsPersonsList(raw: string | undefined, appEnv: strin
       throw new Error(`${setting}: entry ${i + 1} needs a legalName, a dateOfBirth (YYYY-MM-DD) and a country`);
     return { legalName: name, dateOfBirth: r.dateOfBirth, country };
   });
-  const people = entries.map((e) => JSON.stringify([e.legalName, e.dateOfBirth, e.country]));
-  const digest = createHash('sha256')
+  return { label: value.label.trim(), entries };
+}
+
+/** The same for the same people, in whatever order they are listed. */
+function digestOf(list: SanctionsPersonList): string {
+  const people = list.entries.map((e) => JSON.stringify([e.legalName, e.dateOfBirth, e.country]));
+  return createHash('sha256')
     .update([...new Set(people)].sort().join('\n'))
     .digest('hex');
-  return { label: value.label.trim(), digest, entries };
 }
 
 function screenPerson(list: SanctionsPersonList, person: SanctionsPerson): 'clear' | 'hit' {
@@ -148,6 +151,8 @@ export interface TradingChecksDeps {
   readonly kycTier: (userId: string, sql: Queryable) => Promise<KycTier>;
   readonly now?: () => Date;
 }
+
+const keptName = z.object({ legalName: z.string() });
 
 type Row = { outcome: 'cleared' | 'held'; record_id: string };
 
@@ -228,7 +233,7 @@ export class TradingChecksDesk {
       const name = encryptDocument(key, Buffer.from(JSON.stringify({ legalName }), 'utf8'));
       await tx`
         INSERT INTO trading_checks (user_id, business_key, outcome, country, record_id, name_ciphertext, name_nonce, created_at, screened_list)
-        VALUES (${userId}, ${tradingCheckKey(userId)}, ${result}, ${country}, ${recordId}, ${name.ciphertext}, ${name.nonce}, ${now}, ${list.digest})`;
+        VALUES (${userId}, ${tradingCheckKey(userId)}, ${result}, ${country}, ${recordId}, ${name.ciphertext}, ${name.nonce}, ${now}, ${digestOf(list)})`;
       return { outcome: result, recordId, fresh: true, jurisdiction: country };
     });
     return { outcome: outcome.outcome, recordId: outcome.recordId, fresh: outcome.fresh };
@@ -242,16 +247,17 @@ export class TradingChecksDesk {
     const { list, key } = this.deps;
     const done = { screened: 0, held: 0, unreadable: 0 };
     if (!list || !key) return done;
+    const today = { list, digest: digestOf(list) };
     let after = '00000000-0000-0000-0000-000000000000';
     for (;;) {
       const due = await this.sql<Array<{ user_id: string }>>`
         SELECT user_id FROM trading_checks
-        WHERE outcome = 'cleared' AND screened_list IS DISTINCT FROM ${list.digest} AND user_id > ${after}
+        WHERE outcome = 'cleared' AND screened_list IS DISTINCT FROM ${today.digest} AND user_id > ${after}
         ORDER BY user_id LIMIT ${limit}`;
       if (due.length === 0) return done;
       for (const { user_id: userId } of due) {
         after = userId;
-        const said = await this.screenOneAgain(userId, list, key);
+        const said = await this.screenOneAgain(userId, today, key);
         if (said === 'held') done.held++;
         if (said === 'unreadable') done.unreadable++;
         else if (said !== 'not_due') done.screened++;
@@ -261,14 +267,14 @@ export class TradingChecksDesk {
 
   private async screenOneAgain(
     userId: string,
-    list: SanctionsPersonList,
+    { list, digest }: { readonly list: SanctionsPersonList; readonly digest: string },
     key: Buffer,
   ): Promise<'cleared' | 'held' | 'not_due' | 'unreadable'> {
     return inTurn(this.sql, async (tx) => {
       await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       const [row] = await tx<Array<{ country: string; name_ciphertext: Buffer; name_nonce: Buffer }>>`
         SELECT country, name_ciphertext, name_nonce FROM trading_checks
-        WHERE user_id = ${userId} AND outcome = 'cleared' AND screened_list IS DISTINCT FROM ${list.digest} FOR UPDATE`;
+        WHERE user_id = ${userId} AND outcome = 'cleared' AND screened_list IS DISTINCT FROM ${digest} FOR UPDATE`;
       if (!row) return 'not_due';
       const [birth] = await tx<
         Array<{ ciphertext: Buffer; nonce: Buffer }>
@@ -276,13 +282,13 @@ export class TradingChecksDesk {
       if (!birth) return 'unreadable';
       let person: SanctionsPerson;
       try {
-        const name = JSON.parse(decryptDocument(key, row.name_ciphertext, row.name_nonce).toString('utf8')) as { legalName: string };
+        const name = keptName.parse(JSON.parse(decryptDocument(key, row.name_ciphertext, row.name_nonce).toString('utf8')));
         person = { legalName: assertLegalName(name.legalName), dateOfBirth: openBirthDate(key, birth), country: row.country };
       } catch {
         return 'unreadable';
       }
       if (screenPerson(list, person) === 'clear') {
-        await tx`UPDATE trading_checks SET screened_list = ${list.digest} WHERE user_id = ${userId}`;
+        await tx`UPDATE trading_checks SET screened_list = ${digest} WHERE user_id = ${userId}`;
         return 'cleared';
       }
       const now = this.deps.now?.() ?? new Date();
@@ -292,10 +298,11 @@ export class TradingChecksDesk {
       const [record] = await tx<Array<{ id: string; created_at: Date }>>`
         INSERT INTO kyc_records (user_id, tier, jurisdiction, status) VALUES (${userId}, 'basic', ${row.country}, 'pending')
         RETURNING id, created_at`;
-      const caseId = await openKycCase(tx, { id: record!.id, userId, tier: 'basic', createdAt: record!.created_at });
+      if (!record) throw new Error('the case of a hit was not written');
+      const caseId = await openKycCase(tx, { id: record.id, userId, tier: 'basic', createdAt: record.created_at });
       await markRequested(tx, tradingCapabilityMap(this.deps.capabilities), { userId, tier: 'basic', heldTier: 'none', caseId, at: now });
       await tx`
-        UPDATE trading_checks SET outcome = 'held', record_id = ${record!.id}, screened_list = ${list.digest} WHERE user_id = ${userId}`;
+        UPDATE trading_checks SET outcome = 'held', record_id = ${record.id}, screened_list = ${digest} WHERE user_id = ${userId}`;
       return 'held';
     });
   }
