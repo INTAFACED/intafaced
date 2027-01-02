@@ -189,11 +189,11 @@ export async function bring(
  */
 export async function inviteAgain(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
   const offer = await transact(app.sql, async (tx) => {
-    const [first] = await wholes(tx, tx`m.id::text = ${id} AND o.owner = ${who.id} AND m.brought`, 1);
+    const [first] = await wholes(tx, tx`m.id::text = ${id} AND o.owner = ${who.id} AND m.brought AND o.kind = 'member'`, 1);
     if (!first) throw notFound();
     await oneAtATime(tx, `offer:${first.offer.id}`);
     await tx`SELECT 1 FROM members WHERE id = ${first.member.id} FOR UPDATE`;
-    const [now] = await wholes(tx, tx`m.id = ${first.member.id} AND m.brought`, 1);
+    const [now] = await wholes(tx, tx`m.id = ${first.member.id} AND m.brought AND o.kind = 'member'`, 1);
     if (!now) throw notFound();
     const { member } = now;
     if (now.payments.some((p) => p.seen === 'paid' || p.outcome === 'paid')) throw over('Somebody has paid for this place already.');
