@@ -1,4 +1,14 @@
-await page.getByRole('textbox',{name:/Size/}).first().fill('2000'); 
-await page.getByRole('checkbox',{name:/Trailing/}).first().check(); await page.waitForTimeout(1500); await t.snap('tr-trail');
-await page.getByRole('button',{name:/Review/}).first().click(); await page.waitForTimeout(3000); await t.snap('tr-review');
-print((await page.evaluate(()=>document.body.innerText)).match(/(Confirm|Trail)[^\n]*/g)?.slice(0,8).join(' | '));
+const mm = globalThis.mm = await kit.metamask(); const p=mm.t.page;
+await kit.signUp(mm.t, kit.freshTester()); await mm.t.go('/home'); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Your account',exact:true}).click(); await p.waitForTimeout(2500);
+await p.getByRole('button',{name:/^Your wallet .*Open$/}).click(); await p.waitForTimeout(3000);
+const card=()=>kit.squash(p.locator('[role=dialog]:visible, dialog[open]').last());
+await mm.lock();
+await p.getByRole('button',{name:'MetaMask Connect'}).click(); await p.waitForTimeout(2500); print('PRESS1', (await card()).slice(0,200)); await mm.t.snap('w-locked1');
+await p.getByRole('button',{name:'Close',exact:true}).last().click(); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:/^Your wallet .*Open$/}).click().catch(()=>{}); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'MetaMask Connect'}).click().catch(e=>print('second press', e.message.slice(0,80))); await p.waitForTimeout(2500); print('PRESS2', (await card()).slice(0,200));
+await mm.unlock(); await p.waitForTimeout(2000);
+for (let i=0;i<4;i++){ const q=await mm.asks(); print('ask',i,q&&q.slice(0,100)); if(!q) break; await mm.yes(); await p.bringToFront(); await p.waitForTimeout(3000); }
+await p.bringToFront(); await p.waitForTimeout(3000); await mm.t.snap('w-connected'); print('CARD', (await card().catch(()=>'' )).slice(0,300));
+await mm.t.go('/home'); await p.waitForTimeout(4000); print('HOME', (await kit.squash(p.locator('body'))).slice(0,400));
