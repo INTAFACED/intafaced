@@ -1,9 +1,2 @@
 t = globalThis.ph; const p=t.page;
-await p.goto('https://app.local-test.invalid/coin/BTC');
-const seen=new Set(); for(let i=0;i<20;i++){ for(const m of (await p.evaluate(()=>document.body.innerText)).matchAll(/^.*…$/gm)) seen.add(m[0]); await p.waitForTimeout(200);} print([...seen]);
-await p.getByRole('button',{name:'Long',exact:true}).last().click(); await p.waitForTimeout(2000);
-const sw=p.getByRole('switch',{name:/^Pro:/}).last(); if((await sw.getAttribute('aria-checked'))!=='true') await sw.click(); await p.waitForTimeout(3000);
-const s=p.getByLabel('Tamaño',{exact:true}).last();
-for (const x of ['1.000,50','0,5','58.068','1,000.00','1.000']) { await s.click(); await s.fill(x); await p.waitForTimeout(900); print(x+' => '+(await p.evaluate(()=>([...document.querySelectorAll('.which-number')].map(e=>e.innerText.replace(/\n/g,' / ')).join()||'sin pregunta')+' · '+([...document.querySelectorAll('.ph input')].filter(i=>i.getAttribute('aria-label')==='Tamaño').pop()?.closest('label,div')?.parentElement?.innerText||'').replace(/\n/g,' ').slice(0,80)))); }
-print(await p.evaluate(()=>{const l=[...document.querySelectorAll('.p-lever')].pop(); return [...l.children].map(c=>Math.round(c.getBoundingClientRect().right))+' of '+innerWidth}));
-await t.snap('pro');
+print(await p.evaluate(()=>[...document.querySelectorAll('option')].map(o=>o.textContent).join(' | ')));
