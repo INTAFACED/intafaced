@@ -237,7 +237,7 @@ const rows = {
     });
   },
   async 'One is sent away'(row) {
-    const { ph, lt, at, part, proof, user, print } = row;
+    const { ph, lt, at, part, user, print } = row;
     await after.saves(row);
     await part('The other is disconnected with its payment pending, and can do nothing any more', async () => {
       const was = await standsNow(ph, at, user());
