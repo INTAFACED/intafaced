@@ -1,4 +1,10 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3500);
-await t.snap('pay-link-review');
-const tx = await page.locator('body').innerText();
-return { tail: tx.slice(-900), btns: (await page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-8) };
+const seen = [];
+const f = r => { if (r.method() !== 'GET') { const u = new URL(r.url()); seen.push(r.method()+' '+u.host.slice(0,30)+u.pathname); } };
+page.on('request', f);
+const b = page.getByRole('button', { name: 'Hold to make the link' });
+const box = await b.boundingBox();
+await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(1600); await page.mouse.up();
+await page.waitForTimeout(9000);
+page.off('request', f);
+await t.snap('pay-link-done');
+return seen;
