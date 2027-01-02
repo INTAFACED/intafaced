@@ -413,7 +413,8 @@ function View({
   /** One step over everything that was done on this chart, and a line that says what came or went. False: there is none. */
   const turn = (way: Way): boolean => {
     const words = stage && goes([...(steps ? [steps] : []), stage.lines(drawn)], way);
-    if (words) shell.tell(`${way === 'back' ? 'Undo' : 'Redo'} · ${words}`);
+    // On the desk's own quiet line: the other one is for warnings.
+    if (words) (steps?.tell ?? shell.tell)(`${way === 'back' ? 'Undo' : 'Redo'} · ${words}`);
     return !!words;
   };
   const ma = chosen.studies.find((u) => u.key === 'ma20');

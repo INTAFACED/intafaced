@@ -86,6 +86,7 @@ export class ChartSteps {
     return {
       next: (way) => Math.max(stands(way)?.n ?? 0, store.chose(id, way)?.n ?? 0),
       fresh: () => this.at(id).fresh,
+      tell: (words) => store.tell(words),
       go: (way) => {
         const one = stands(way),
           before = boxOf(store.read(), id)?.chosen,

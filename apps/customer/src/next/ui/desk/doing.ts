@@ -10,6 +10,8 @@ export interface Steps {
   fresh(): number;
   /** Goes that step and says what came or went. Null: nothing was left of it. */
   go(way: Way): string | null;
+  /** Where the desk says what just happened. */
+  tell?(words: string): void;
 }
 /** One step over all of them, in the order it was done. Null: there was none. */
 export function goes(all: readonly Steps[], way: Way): string | null {
