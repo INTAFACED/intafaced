@@ -1867,6 +1867,10 @@ export default {
   'with an email code': 'con un código por correo',
   'Authenticator removed': 'Autenticador eliminado',
   'Passkey removed': 'Llave de acceso eliminada',
+  'Sign-in method added': 'Forma de iniciar sesión añadida',
+  'Sign-in method removed': 'Forma de iniciar sesión eliminada',
+  'Passkey asked for at sign-in': 'Se pide la llave de acceso al iniciar sesión',
+  'Passkey no longer asked for at sign-in': 'Ya no se pide la llave de acceso al iniciar sesión',
   'Protected balance can’t be read right now': 'Ahora no se puede leer el saldo protegido',
   '{much} inside, no friends for recovery': '{much} dentro, sin amigos para la recuperación',
   'Our warnings for it aren’t on yet, not even with the app open.':

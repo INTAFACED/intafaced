@@ -157,6 +157,10 @@ export const en = {
   'notify.identity.security.recovery_codes_renewed.title': 'New recovery codes made',
   'notify.identity.security.passkey_added.title': 'Passkey added',
   'notify.identity.security.passkey_removed.title': 'Passkey removed',
+  'notify.identity.security.signin_method_added.title': 'Sign-in method added',
+  'notify.identity.security.signin_method_removed.title': 'Sign-in method removed',
+  'notify.identity.security.passkey_step_on.title': 'Passkey asked for at sign-in',
+  'notify.identity.security.passkey_step_off.title': 'Passkey no longer asked for at sign-in',
   'notify.identity.security.password_changed.title': 'Password changed',
   'notify.identity.security.password_changed.body':
     'The password of your account was changed. If this was not you, reset it now, open Security, sign out everywhere and contact Support.',
