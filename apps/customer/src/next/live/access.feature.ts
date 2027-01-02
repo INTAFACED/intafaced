@@ -2,7 +2,7 @@ import type { Feature } from '../feature';
 
 export default {
   name: 'Trading permission',
-  called: ['allow trading', 'agent', 'session key', 'approve', 'builder fee', 'enable trading'],
+  called: ['allow trading', 'agent', 'session key', 'approve', 'approval', 'builder fee', 'enable trading'],
   for: 'Lets this device send orders for the wallet, and agrees to our fee, once and on purpose.',
   never: [
     'It can never take money out.',
