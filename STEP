@@ -1,1 +1,1 @@
-print('O',O.isClosed(),'G',G.isClosed(),'M',M.isClosed(),'time',now()); globalThis.N=M; await N.goto(IV2).catch(e=>print(e.message.slice(0,80))); await N.waitForTimeout(6000); print((await S(N,1500)).replace(/^.*?seller.s wallet/,'…').slice(0,400)); print(await BT(N));
+await UN(N,/Pay with your INTAFACED/,55); print(now(),'free again',(await BT(N)).slice(0,200));
