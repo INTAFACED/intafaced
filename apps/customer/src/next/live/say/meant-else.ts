@@ -23,7 +23,7 @@ const N = String.raw`\$?(\d+(?:[.,]\d+)*)(?![\d%])(?!\s*(?:%|x\b|percent|prozent
     'iu',
   ),
   OWN_BEFORE = new RegExp(
-    String.raw`(?<!\p{L})(?:my\s+own|eigene[mnrs]?|(?:einsatz|stake)(?:\s+(?:is|ist|of|von|sind))?)\s*:?\s+${N}(?!\p{L})`,
+    String.raw`(?<!\p{L})(?:my\s+own|eigene[mnrs]?|i(?:['’]?m|\s+am)?\s+(?:bring(?:ing)?|put(?:ting)?\s+(?:in|up))|${OWN_WORDS}(?:\s+(?:is|ist|of|von|sind))?)\s*:?\s+${N}(?!\p{L})`,
     'iu',
   ),
   MOST = String.raw`(?:(?:at\s+most|max(?:imum|imal)?|up\s+to|only|just|about|around|h(?:ö|oe)chstens|nur|etwa|von|of)\s+)*`,
