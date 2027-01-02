@@ -1,12 +1,13 @@
-const h=await home('phone'); const q=h.page??h; await q.goto(new URL(q.url()).origin+'/coin/SOL'); await q.waitForTimeout(4500);
-await q.getByRole('button',{name:'Make the chart large'}).first().tap(); await q.waitForTimeout(2500);
-const see=()=>q.evaluate(()=>{const cs=[...document.querySelectorAll('canvas')].filter(c=>{const r=c.getBoundingClientRect();return r.width>250&&r.height>300}); const o=[]; for(const c of cs){const r=c.getBoundingClientRect(),k=c.height/r.height,W=Math.round(95*k); let d; try{d=c.getContext('2d').getImageData(Math.round((r.width-97)*k),0,W,c.height).data}catch{continue} let s=-1; for(let y=0;y<c.height;y++){let n=0;for(let i=0;i<W;i++){const p=(y*W+i)*4,R=d[p],G=d[p+1],B=d[p+2],A=d[p+3]; if(A>120&&R>150&&R-G>60&&B>G&&B-G<50)n++;} if(n>1&&s<0)s=y; if(n<=1&&s>=0){if(y-s>=6*k&&y-s<40*k) o.push([+(r.y+(s+y)/2/k).toFixed(1),Math.round(r.x+r.width-45)]); s=-1;}}} return o});
-const cdp=await q.context().newCDPSession(q); const T=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
-const cb=q.getByRole('button',{name:'Candles',exact:true}).filter({visible:true}).first(); if(await cb.count()) { await cb.tap(); await q.waitForTimeout(2500);} await h.snap('pp0'); print('rest',await see());
-
-const press=async(re)=>{const b=q.getByRole('button',{name:re}).filter({visible:true}).last(); const r=await b.boundingBox(); print('press',(await b.innerText()).replace(/\s+/g,' ')); await T('touchStart',r.x+r.width/2,r.y+r.height/2); await q.waitForTimeout(2600); await T('touchEnd'); };
-for(const d of [-12,-15]){ const [y,x]=(await see()).at(-1); await T('touchStart',x,y); await q.waitForTimeout(120); for(let i=1;i<=10;i++){await T('touchMove',x,y+d*i/10); await q.waitForTimeout(40);} await q.waitForTimeout(150); const a=await see(); await T('touchEnd'); await q.waitForTimeout(1500);
- const al=q.getByRole('button',{name:'Allow trading'}).filter({visible:true}); if(await al.count()){ await al.first().tap(); await q.waitForTimeout(5000);} print((await q.getByRole('button').filter({visible:true}).allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(-4).join(' | '));
- await press(/hold|move/i); await q.waitForTimeout(3500); await h.snap('py'+d); for(const n of ['Done','Close this page']){ } 
- const done=q.getByRole('button',{name:'Done'}).filter({visible:true}); if(await done.count()) await done.first().tap(); await q.waitForTimeout(1500); const b=await see(); await h.snap('pz'+d);
- print('finger',d,'at',y+d,'hand',a,'after yes',b,(await kit.venueBook(user)).orders.map(o=>o.trigger?.price)); }
+const pg=page; await pg.setViewportSize({width:1710,height:980});
+await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+const F=()=>pg.evaluate(()=>{const a=document.activeElement;return a.tagName+' '+(a.getAttribute('aria-label')||a.className||'').slice(0,60)});
+const bar=()=>pg.locator('.chart').getByRole('button',{name:'Remove',exact:true}).count();
+await pg.getByRole('button',{name:'Trend line tool'}).first().click().catch(async()=>{await pg.getByRole('button',{name:/Trend/}).first().click()});
+await pg.mouse.click(400,300); await pg.mouse.move(600,420); await pg.mouse.click(600,420); await pg.waitForTimeout(600); print('drawn',await F(),await bar());
+await pg.keyboard.press('Escape'); await pg.mouse.click(480,500); await pg.waitForTimeout(300); print('let go',await F(),await bar());
+await pg.mouse.click(500,360); await pg.waitForTimeout(600); print('picked',await F(),await bar());
+await pg.keyboard.press('Delete'); await pg.waitForTimeout(900); print('deleted',await F(),await bar()); await t.snap('d1');
+await pg.getByRole('button',{name:'Draw',exact:true}).first().click(); await pg.waitForTimeout(400); await pg.locator('[popover]:popover-open').getByText('Callout',{exact:true}).first().click(); await pg.waitForTimeout(300);
+await pg.mouse.click(600,300); await pg.mouse.move(450,250); await pg.mouse.click(450,250); await pg.waitForTimeout(500); await pg.keyboard.type('abc'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500); print('words',await F(),await bar());
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.mouse.click(540,280); await pg.waitForTimeout(600); print('picked',await F(),await bar());
+await pg.keyboard.press('Delete'); await pg.waitForTimeout(900); print('deleted',await F(),await bar()); await t.snap('d2');
