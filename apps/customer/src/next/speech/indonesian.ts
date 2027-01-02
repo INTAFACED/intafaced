@@ -60,6 +60,10 @@ export const SHARED = {
   'The whole bill is paid: {amount}': 'Tagihan sudah lunas: {amount}',
   'The whole bill was paid: {amount}. {back} of it went back.': 'Sudah dibayar: {amount}. Di-refund {back}.',
   'Nobody can pay this code any more.': 'QRIS ini sudah tidak bisa dibayar.',
+  'Refunds for this sale: cash only.': 'Refund untuk transaksi ini: hanya tunai.',
+  'The last payment didn’t arrive. This code can be paid again.': 'Pembayaran terakhir tidak masuk. QRIS ini masih bisa dibayar lagi.',
+  'This payment was reversed after it arrived. Check your account before you hand anything over.':
+    'Pembayaran ini dibatalkan setelah masuk. Cek rekening Anda sebelum menyerahkan barang.',
   'Can’t check this sale right now. It may have been paid: don’t charge again.':
     'Status pembayaran belum bisa dicek. Mungkin sudah dibayar, jangan tagih lagi.',
   'Back to the bill': 'Kembali ke tagihan',
@@ -80,7 +84,11 @@ export const SHARED = {
   Cash: 'Tunai',
   'One code takes up to {amount}. Split the bill, or take cash.': 'Satu QRIS maksimal {amount}. Pisah bayar atau terima tunai.',
   // Giving back.
-  '{amount} on its way back. No response yet, so don’t give it back another way.':
+  '{amount} is on its way to the guest. Usually there within a minute.':
+    'Refund {amount} sedang dikirim ke pelanggan. Biasanya sampai dalam satu menit.',
+  '{amount} is on its way to the guest and takes longer than usual. It arrives by itself, so don’t give it back another way.':
+    'Refund {amount} sedang dikirim ke pelanggan, lebih lama dari biasanya. Uangnya akan sampai sendiri, jadi jangan kembalikan tunai atau dengan cara lain.',
+  'Giving back {amount}. No response yet, so don’t give it back another way.':
     'Refund {amount} sedang diproses. Belum ada konfirmasi, jadi jangan kembalikan tunai atau dengan cara lain.',
   'Give money back': 'Refund',
   'Give back': 'Jumlah refund',
@@ -370,6 +378,8 @@ export const RUPIAH = {
   'Open the drawer first. Cash goes back out of it.': 'Isi kas awal dulu. Uang refund diambil dari laci.',
   'By the book only {amount} lies in the drawer.': 'Menurut laporan, uang di laci hanya {amount}.',
   'This sale isn’t paid yet, so there is nothing to give back.': 'Transaksi ini belum dibayar, jadi tidak ada yang bisa di-refund.',
+  'This sale can’t be given back here. Give the money back in cash.':
+    'Transaksi ini tidak bisa di-refund di sini. Kembalikan uangnya secara tunai.',
   'This sale is older than seven days. It can’t be given back here.':
     'Transaksi ini sudah lebih dari tujuh hari, jadi tidak bisa di-refund di sini.',
   'This can’t be given back. Nothing has moved.': 'Refund tidak bisa dilakukan. Tidak ada uang yang keluar.',

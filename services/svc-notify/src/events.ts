@@ -143,6 +143,10 @@ const FACTOR_CHANGED_TITLE_KEYS: Record<PayloadOf<'securityFactorChanged'>['chan
   recovery_codes_renewed: 'notify.identity.security.recovery_codes_renewed.title',
   passkey_added: 'notify.identity.security.passkey_added.title',
   passkey_removed: 'notify.identity.security.passkey_removed.title',
+  signin_method_added: 'notify.identity.security.signin_method_added.title',
+  signin_method_removed: 'notify.identity.security.signin_method_removed.title',
+  passkey_step_on: 'notify.identity.security.passkey_step_on.title',
+  passkey_step_off: 'notify.identity.security.passkey_step_off.title',
   password_changed: 'notify.identity.security.password_changed.title',
   new_device: 'notify.identity.security.new_device.title',
   api_key_revoked: 'notify.identity.security.api_key_revoked.title',
@@ -486,7 +490,8 @@ export async function subscribeNotificationEvents(
 
   pendingAttachments.push(
     attach(bus, 'moneyNotice', moneyNotice.subject, 'notify-money-notice', async ({ noticeKey, userId, kind, amount, holdsFrom }) => {
-      const guards = kind === 'higher_limit' || kind === 'payments_on';
+      const sells = kind === 'paid_into_asked' || kind === 'paid_into_counts' || kind === 'links_paused';
+      const guards = sells || kind === 'higher_limit' || kind === 'payments_on';
       const named = guards ? `money.guard.${kind}` : `money.${kind}`;
       nakIfRetryable(
         await notify.create({
@@ -498,7 +503,8 @@ export async function subscribeNotificationEvents(
             ...(amount === null ? {} : { amount: inDollars(amount) }),
             ...(holdsFrom === null ? {} : { holdsFrom: holdsFrom.slice(0, 16).replace('T', ' ') }),
           },
-          href: guards ? '/my/limits' : kind === 'card_asks' ? '/my/card' : '/money/activity',
+          // The page where one press stops it.
+          href: sells ? '/my/get-paid/into' : guards ? '/my/limits' : kind === 'card_asks' ? '/my/card' : '/money/activity',
           severity: guards || kind === 'card_asks' ? 'action' : 'info',
           sourceSubject: moneyNotice.subject,
           sourceIdempotencyKey: noticeKey,

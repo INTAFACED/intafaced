@@ -470,6 +470,14 @@ export class World {
     const time = await this.chain.wait(seconds);
     await until('the service to see the new time', () => this.app.head?.time ?? 0n, { good: (now) => now >= time, everyMs: 5 });
   }
+  /** They were told of the wallet they asked for and a day went by, so it counts. */
+  async nextWalletCounts({ id }: Human): Promise<void> {
+    const { sql } = this.app;
+    await sql`UPDATE notices SET told_at = now() WHERE user_id = ${id} AND told_at IS NULL`;
+    await sql`UPDATE paid_into_asks SET counts_at = now() WHERE user_id = ${id} AND ended_at IS NULL`;
+    const open = () => sql`SELECT 1 FROM paid_into_asks WHERE user_id = ${id} AND ended_at IS NULL`;
+    await until('the next wallet to count', open, { good: (rows) => rows.length === 0 });
+  }
   /** One round of the service that began after this. */
   async rounds(count = 2): Promise<void> {
     const { app } = this;

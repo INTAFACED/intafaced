@@ -4,7 +4,8 @@ import { emptyOverview, paidTo, payment, toSign } from '@intafaced/personal-pay-
 import type { Overview, ToSign } from '@intafaced/personal-pay-contract';
 import { nonceOf } from '@intafaced/personal-pay-vault';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { SignResult } from '../../../features/protocol/plain';
+import { runSignRequest, type SignRequest } from '../../../features/protocol/plain';
+import type { Eip1193Provider } from '../../../shared/eip1193';
 import type { ApiResult } from '../../../shared/api';
 import type { PayDraft, PayReviewed } from '../../plug/pay';
 import { cell } from '../cell';
@@ -43,9 +44,10 @@ function stand({
   const calls: Call[] = [],
     address = box<string | null>(THEIRS),
     name = box<string | null>('MetaMask'),
+    shut = box<{ name: string; asks: boolean } | null>(null),
     live = { connected: true, knows: true },
     connect = vi.fn(async () => ((live.connected = true), { ok: true as const })),
-    sign = vi.fn(async (): Promise<SignResult> => ({ status: 'signed', signature: `0x${'22'.repeat(65)}` }));
+    sign = vi.fn<PayDeps['sign']>(async () => ({ status: 'signed', signature: `0x${'22'.repeat(65)}` }));
   const overviewOf = (path: string): Overview => {
     const from = path.split('?from=')[1];
     if (from === undefined || !live.knows) return { ...emptyOverview, sent, free: '3' };
@@ -81,6 +83,7 @@ function stand({
     sign,
     asksThem: () => name.read() !== null,
     brought: name,
+    shut,
     connect,
     read: <T>(key: string) =>
       derive((): Reading<T> => ({
@@ -95,7 +98,7 @@ function stand({
     runs: box(true),
     wait: async () => undefined,
   } as PayDeps);
-  return { pay, calls, address, name, connect, sign, live, waits };
+  return { pay, calls, address, name, shut, connect, sign, live, waits };
 }
 const draft: PayDraft = { do: 'pay', to: { handle: 'nina', was: null, lastPaid: null }, amount: '20', opened: 7 };
 const reviewed = async (s: ReturnType<typeof stand>): Promise<PayReviewed> => {
@@ -228,4 +231,60 @@ it('says which wallet has to be open to stop what it pays', async () => {
     words: '0xb2b2…b2b2 pays this one. Open that wallet to stop it. Nothing changed.',
   });
   expect(s.sign).not.toHaveBeenCalled();
+});
+// Catches: "Your wallet has Balance unavailable", and nothing that says whose connection was cut or leads on.
+it('says that MetaMask isn’t connected any more, sends nothing, and pays the same review once it is back', async () => {
+  const s = stand(),
+    r = await reviewed(s),
+    cut = (asks = false) => (s.address.set(null), s.name.set(null), s.shut.set({ name: 'MetaMask', asks }));
+  cut();
+  const shut = now(s);
+  expect(shut).toMatchObject({ brought: 'MetaMask', shut: true, most: null, ours: '3', links: false });
+  expect(shut).toMatchObject({ cant: 'MetaMask isn’t connected any more.' });
+  const refused = { words: 'MetaMask isn’t connected any more. Nothing was sent.' };
+  expect(await s.pay.send(r, [])).toMatchObject({ result: 'refused', ...refused });
+  expect(await s.pay.review(draft)).toMatchObject(refused);
+  expect(s.sign).not.toHaveBeenCalled();
+  cut(true);
+  expect(now(s)).toMatchObject({ cant: 'Waiting for MetaMask. Confirm there.' });
+  s.shut.set(null);
+  s.name.set('MetaMask');
+  s.address.set(THEIRS);
+  expect(now(s)).not.toHaveProperty('cant');
+  expect(await s.pay.send(r, [])).toMatchObject({ result: 'accepted' });
+  expect(to(s, '/sign')).toHaveLength(1);
+});
+// Catches: a second payment out of a question that stayed open in MetaMask after the page had said that nothing was sent.
+it.each([
+  ['before', 1],
+  ['after', 2],
+])('pays once when the yes comes after the page gave up, and they press again %s it', async (pressed, questions) => {
+  vi.useFakeTimers({ now: NOW });
+  const s = stand(),
+    open: (() => void)[] = [],
+    chain = toSign(1).typedData.domain.chainId,
+    request = async ({ method }: { method: string }): Promise<unknown> =>
+      method === 'eth_chainId'
+        ? `0x${chain.toString(16)}`
+        : method === 'eth_accounts'
+          ? [THEIRS]
+          : new Promise((yes) => open.push(() => yes(`0x${'22'.repeat(65)}`))),
+    metamask = partial<Eip1193Provider>({ request: request as Eip1193Provider['request'] });
+  s.sign.mockImplementation((asked: SignRequest, on: number) => runSignRequest(metamask, THEIRS, asked, 5_000, on));
+  const r = await reviewed(s),
+    first = s.pay.send(r, []);
+  await vi.waitFor(() => expect(open).toHaveLength(1));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(await first).toMatchObject({ result: 'refused', code: 'next.wallet_failed' });
+  if (pressed === 'after') open[0]!();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(to(s, '/sign')).toHaveLength(0);
+  const again = s.pay.send(r, []);
+  await vi.waitFor(() => expect(s.sign).toHaveBeenCalledTimes(2));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(open).toHaveLength(questions);
+  for (const yes of open) yes();
+  expect(await again).toMatchObject({ result: 'accepted' });
+  await s.pay.send(r, []);
+  expect(to(s, '/sign')).toHaveLength(1);
 });

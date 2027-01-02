@@ -120,7 +120,7 @@ export function Entries({ money, read, spend, pay, person, payPlan }: Sources): 
     stopped = !frozen && (free.stopped || send.value.stopped || send.value.off),
     checked = checkCash(entry, free, send.value, frozen, !bank || bank.day?.everything === true);
   if ('why' in checked) return <p>{checked.why}</p>;
-  const { payable, held, more, promised, freeWallet } = checked,
+  const { payable, held, more, promised, places } = checked,
     total = all.value.sums,
     fees = moves.value.sums.fees;
   const beside = [
@@ -151,9 +151,9 @@ export function Entries({ money, read, spend, pay, person, payPlan }: Sources): 
       {isZero(free.now) ? <p>No free cash outside trading.</p> : null}
       {entry.underCent ? <p>Savings earned less than a cent today.</p> : null}
       <dl>
-        <Pair words="Spending" amount={entry.spendingCash} />
-        <Pair words="Wallet" amount={freeWallet} />
-        <Pair words="Savings" amount={entry.savingsCash} />
+        <Pair words="Spending" amount={places.spending} />
+        <Pair words="Wallet" amount={places.wallet} />
+        <Pair words="Savings" amount={places.savings} />
         <Pair words={stopped ? 'Spending only now' : 'You can pay now'} amount={payable} strong />
         {!isZero(held) ? (
           <Pair

@@ -649,6 +649,10 @@ export default {
   'No {b} is left here': 'Aquí no queda {b}',
   'It was sold or moved, so its stop loss has nothing left to sell.':
     'Se vendió o se movió, así que a su stop loss no le queda nada por vender.',
+  'Your stop loss sold': 'Tu stop loss vendió',
+  'Its price was reached.': 'Se alcanzó su precio.',
+  'The {b} left here is too little to sell.': 'El {b} que queda aquí es demasiado poco para venderlo.',
+  'The {b} still here has no stop loss.': 'El {b} que sigue aquí no tiene stop loss.',
   'The trade has ended, and its protection with it.': 'La operación terminó, y su protección con ella.',
   'Your {join} aren’t there': 'Tus {join} no están',
   'Your {join} isn’t there': 'Tu {join} no está',
@@ -1843,6 +1847,10 @@ export default {
   'with an email code': 'con un código por correo',
   'Authenticator removed': 'Autenticador eliminado',
   'Passkey removed': 'Llave de acceso eliminada',
+  'Sign-in method added': 'Forma de iniciar sesión añadida',
+  'Sign-in method removed': 'Forma de iniciar sesión eliminada',
+  'Passkey asked for at sign-in': 'Se pide la llave de acceso al iniciar sesión',
+  'Passkey no longer asked for at sign-in': 'Ya no se pide la llave de acceso al iniciar sesión',
   'Protected balance can’t be read right now': 'Ahora no se puede leer el saldo protegido',
   '{much} inside, no friends for recovery': '{much} dentro, sin amigos para la recuperación',
   'Our warnings for it aren’t on yet, not even with the app open.':

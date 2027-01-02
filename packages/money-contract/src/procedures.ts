@@ -393,13 +393,16 @@ export const MONEY_ON = defineProcedure({
   refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
   output: wardSchema,
 });
-/** A lower limit holds at once. A higher one, or none, a day later: whoever has the phone for an hour can't lift it. */
+/**
+ * A lower limit holds at once. A higher one, or none, a day later: whoever has the phone for an hour can't lift it. The owner is told of it everywhere they
+ * are told of anything, a freeze ends it, and nobody asks for more while their account is frozen.
+ */
 export const MONEY_DAY = defineProcedure({
   ...mine,
   name: 'money.ward.day',
   method: 'POST',
   path: '/v1/day',
-  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
+  refusals: { ...WHO, ...UNSEEN, 'money.input_invalid': 'BAD_REQUEST', 'money.frozen': 'CONFLICT' },
   input: z.object({ day: payAmountSchema.nullable() }).strict(),
   output: wardSchema,
   samples: [

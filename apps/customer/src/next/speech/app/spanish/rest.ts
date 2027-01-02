@@ -296,6 +296,7 @@ export default {
   'This card can’t pay this right now': 'Esta tarjeta no puede pagar esto ahora',
   'Confirmed. Hold again to pay.': 'Confirmado. Mantén pulsado otra vez para pagar.',
   'Your wallet card needs a second confirmation.': 'Tu tarjeta de la billetera necesita una segunda confirmación.',
+  'This card needs a second confirmation.': 'Esta tarjeta necesita una segunda confirmación.',
   'Spending has {amount} now': 'Spending tiene {amount} ahora',
   'Your wallet has {amount} now': 'Tu billetera tiene {amount} ahora',
   'This payment isn’t available.': 'Este pago no está disponible.',

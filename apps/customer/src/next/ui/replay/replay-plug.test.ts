@@ -3,6 +3,7 @@ import { atExit } from '../../base/exits';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { deskAt, metaOf, read as readDesks, type Kinds } from '../desk/boxes/desks';
 import { suggestedStop } from './prices';
+import { exitsOf } from '../../base/exits.ts';
 import { createReplayPlug } from './replay-plug';
 
 const START_MS = Date.parse('2026-12-24T18:15:00.000Z');
@@ -111,6 +112,23 @@ describe('createReplayPlug', () => {
     expect(plug.whatIf({ 'BTC-PERP': '49199' }).positions[0]?.profit).toBe('-1989.962');
     expect(plug.whatIf({ 'BTC-PERP': '49200' }).positions[0]?.profit).toBe('-1999.962');
     expect(plug.preview({ do: 'close all' }).fee).toBe('221.4');
+  });
+
+  // Catches: a review that says what the order costs and leaves out the stop it brings.
+  it('names the stop and the target of an order that opens a trade, now and at a limit', () => {
+    const plug = createReplayPlug({ scenario: { ...SAMPLE, positions: [] }, onDecision: async () => ({ ok: true }) }),
+      order = {
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '0.01' },
+        stop: '48000',
+        target: '51000',
+      } as const,
+      both = { stop: '48000', target: '51000' },
+      rest = { leverage: '10' } as const;
+    expect(exitsOf(plug.preview({ ...order, ...rest, kind: 'market' }))).toEqual(both);
+    expect(exitsOf(plug.preview({ ...order, ...rest, kind: 'limit', price: '49000' }))).toEqual(both);
   });
 
   // Catches: the account's own rate shown for a market that charges another, while the run itself takes the market's.

@@ -1,0 +1,176 @@
+import { randomBytes } from 'node:crypto';
+import { sure } from '@intafaced/feature-kit';
+import type { Terms } from '@intafaced/money-contract';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { Raises } from '../src/raises.js';
+import { Service } from './support/world.js';
+
+let s: Service;
+beforeAll(async () => {
+  s = await Service.start({ copies: 2, env: { MONEY_DAY_MOST: '1000', MONEY_DAY_RAISED_MOST: '5000' } });
+}, 120_000);
+afterAll(() => s.stop());
+
+const payment = (amount: string): Terms => ({
+  key: `payment:${randomBytes(8).toString('hex')}`,
+  amount,
+  to: s.wallet(),
+  toUser: null,
+  nonce: `0x${randomBytes(32).toString('hex')}`,
+  validFrom: null,
+  diesAt: new Date((Number(s.network.newest.ms) / 1000 + 3_600) * 1000).toISOString().replace(/\.\d+Z$/, '.000Z'),
+  what: { kind: 'person', title: 'Rent', payee: 'sam' },
+  refunds: null,
+});
+const rich = () => {
+  const [me, wallet] = [s.someone(), s.wallet()];
+  s.give(wallet, '100000');
+  const pays = async (amount: string) => (await s.door('people-pay').take({ userId: me, wallet, takes: [payment(amount)] })).ok;
+  const ward = async () => (await asks.open()).ward;
+  const asks = s.payer(me);
+  return { me, wallet, pays, asks, ward };
+};
+/** As if they had asked so many milliseconds ago. */
+const askedAgo = (me: string, ms: number) => s.running.app.sql`
+  UPDATE payers SET next_from = clock_timestamp() + interval '24 hours' - ${`${ms} milliseconds`}::interval WHERE user_id = ${me} AND next_from IS NOT NULL`;
+const DAY = 86_400_000;
+
+it('a rent of $1,500 goes a day after the raise was asked for, and not a cent above $1,000 before', async () => {
+  const { me, pays, asks, ward } = rich();
+  expect(await pays('1500')).toBe(false);
+  const asked = await asks.day('5000');
+  expect(asked).toMatchObject({ day: '1000', start: '1000', most: '5000', next: { day: '5000' } });
+  const wait = Date.parse(sure(asked.next).from) - Date.now();
+  expect(Math.abs(wait - DAY)).toBeLessThan(20_000);
+  expect([await pays('1000.01'), await pays('1000'), await pays('0.01')]).toEqual([false, true, false]);
+  await askedAgo(me, DAY);
+  expect([await pays('1500'), await pays('2500.01'), await pays('2500'), await pays('0.01')]).toEqual([true, false, true, false]);
+  expect(await ward()).toMatchObject({ day: '5000', used: '5000', left: '0', next: null });
+  expect((await asks.day('90000')).day).toBe('5000');
+});
+
+// Catches: a second too early anywhere, in any part of the app and at any copy of the service.
+it('at any time around the 24 hours every part of the app goes by the same limit', async () => {
+  const at = [-DAY, -3_600_000, -60_000, -20_000, 0, 1, 1_000, 60_000, 3_600_000, 30 * DAY];
+  const random = Array.from({ length: 14 }, () => Math.round((Math.random() - 0.5) * 2 * DAY)).filter((ms) => Math.abs(ms) > 20_000);
+  await Promise.all(
+    [...at, ...random].map(async (off, i) => {
+      const { me, wallet, pays, asks } = rich();
+      await asks.day('5000');
+      await askedAgo(me, DAY + off);
+      const ask = [
+        () => pays('1500'),
+        async () =>
+          (
+            await s.leaves().ask({
+              userId: me,
+              send: {
+                from: 'wallet',
+                coin: { chainId: 84532, token: '0x000000000000000000000000000000000000d011' },
+                wallet,
+                nonce: 0,
+                to: s.wallet(),
+                amount: '1500',
+              },
+            })
+          ).no === null,
+        async () => {
+          await new Raises(sure(s.others[0]).running.app).look();
+          const said = await s
+            .spending()
+            .take({ userId: me, key: `card:${me}`, asset: 'USDC', amount: '1500', counts: 'day', happened: false });
+          return said.ok;
+        },
+      ][i % 3];
+      expect([off, await sure(ask)()]).toEqual([off, off >= 0]);
+    }),
+  );
+});
+
+it('two browsers at once: one raise waits, its day begins once, and asking again or for another never shortens it', async () => {
+  for (let round = 0; round < 6; round++) {
+    const { me, asks, ward } = rich();
+    const both = await Promise.all([asks.day('5000'), asks.day('5000')]);
+    expect(both[0].next).toEqual(both[1].next);
+    await askedAgo(me, DAY - 60_000);
+    const waits = sure((await ward()).next);
+    expect((await asks.day('5000')).next).toEqual(waits);
+    const [higher, lower] = await Promise.all([asks.day('4000'), asks.day('1000')]);
+    // Whichever came last. If it is the raise, its whole day is still ahead.
+    const { next } = await ward();
+    expect([higher.day, lower.day]).toEqual(['1000', '1000']);
+    if (next !== null) expect(Date.parse(next.from) - Date.now()).toBeGreaterThan(DAY - 20_000);
+    expect((await asks.day('1000')).next).toBeNull();
+    const again = await asks.day('5000');
+    expect(Date.parse(sure(again.next).from) - Date.now()).toBeGreaterThan(DAY - 20_000);
+  }
+  const [told] = await s.running.app.sql<
+    { most: number }[]
+  >`SELECT max(n)::int AS most FROM (SELECT count(*) AS n FROM notices WHERE kind = 'higher_limit' GROUP BY user_id, holds_from) its`;
+  expect(told?.most).toBe(1);
+});
+
+it('a raise whose day is over is lowered at once, and raised again it waits a whole day', async () => {
+  const { me, pays, asks, ward } = rich();
+  await asks.day('5000');
+  await askedAgo(me, DAY);
+  expect(await pays('1200')).toBe(true);
+  expect(await asks.day('1000')).toMatchObject({ day: '1000', left: '0', next: null });
+  expect(await pays('1')).toBe(false);
+  await asks.day('5000');
+  expect([await pays('1'), (await ward()).day]).toEqual([false, '1000']);
+});
+
+it('a freeze ends a raise that waits, also one that was over before anybody looked, and a frozen account asks for nothing more', async () => {
+  const { me, pays, asks, ward } = rich();
+  await asks.day('5000');
+  s.freeze(me, true);
+  expect((await ward()).next).toBeNull();
+  await expect(asks.day('5000')).rejects.toThrow('money.frozen');
+  // Less is never refused.
+  expect((await asks.day('700')).day).toBe('700');
+  s.freeze(me, false);
+  // A minute of it, that nobody of us saw.
+  const other = rich();
+  await other.asks.day('5000');
+  s.freeze(other.me, true);
+  s.freeze(other.me, false);
+  const { sql } = s.running.app;
+  // Its day is over, and the freeze lay within it.
+  await sql`UPDATE payers SET next_from = clock_timestamp() WHERE user_id = ${other.me}`;
+  expect(await other.pays('1500')).toBe(false);
+  expect(await other.ward()).toMatchObject({ day: '1000', next: null });
+  expect(await pays('700.01')).toBe(false);
+});
+
+it('while nobody can say whether an account is frozen, the lower limit goes on and the raise isn’t lost', async () => {
+  const { me, pays, asks, ward } = rich();
+  await asks.day('3000');
+  await askedAgo(me, DAY + 5_000);
+  s.identity(false);
+  try {
+    await expect(rich().asks.day('3000')).rejects.toThrow('money.unseen');
+    expect(await ward()).toMatchObject({ day: '1000', next: { day: '3000' } });
+    expect((await s.spending().read({ userId: me, asset: 'USDC' })).day.left).toBe('1000');
+  } finally {
+    s.identity(true);
+  }
+  expect(await pays('3000')).toBe(true);
+});
+
+// Catches: a page that got no answer, asks again, and so begins the day anew or tells the owner twice.
+it('an answer that got lost and the service ending in the middle change nothing of the day', async () => {
+  const { asks, ward } = rich();
+  await asks.day('5000').catch(() => undefined);
+  const first = sure((await ward()).next);
+  await s.again();
+  expect((await asks.day('5000')).next).toEqual(first);
+});
+
+it('says how far somebody can raise it, and from when one counts', async () => {
+  const { me, asks } = rich();
+  const read = async () => (await s.spending().read({ userId: me, asset: 'USDC' })).day;
+  expect((await read()).raise).toEqual({ to: '5000', next: null });
+  const { next } = await asks.day('2000');
+  expect((await read()).raise).toEqual({ to: '5000', next });
+});

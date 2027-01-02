@@ -36,11 +36,16 @@ const USDC = withdrawalAssetOf({}, PERP_COLLATERAL_ASSET);
 const signer: VenueSigner = { role: 'owner', address: OWNER };
 
 type Answer = object | 'lost';
-async function real({ endsAt = '2027-01-11T12:00:00Z', accounts = [OWNER], appEnv = 'prod' } = {}) {
+async function real({
+  endsAt = '2027-01-11T12:00:00Z',
+  accounts = [OWNER],
+  appEnv = 'prod',
+  allows = ['trade'] as ('trade' | 'send')[],
+} = {}) {
   const text = releaseText({
     commit: COMMIT,
     network: 'mainnet',
-    allows: ['trade'],
+    allows,
     accounts,
     largest: a('100'),
     largestPerDay: a('150'),
@@ -269,6 +274,36 @@ describe('the real exchange, behind the lock', () => {
     ];
     for (const intent of out) await go(intent);
     expect(world.sent.map(({ action }) => action.type)).toEqual(['order', 'cancelByCloid', 'cancelByCloid', 'withdraw3']);
+  });
+
+  // Catches: money that leaves for somebody else's address under the name of a withdrawal, while the lock lets nothing be sent.
+  it('money always goes home to the own wallet, and to no other address without a release to send', async () => {
+    const chain = REAL.circle.chains[0];
+    if (chain === undefined) throw new Error('TEST no network to withdraw to');
+    const withdrawal = (destination: string, amount: string, key: string, over: { readonly viaCircle?: boolean } = {}): VenueIntent => ({
+      kind: 'withdraw',
+      asset: USDC,
+      amount: a(amount),
+      destination,
+      withdrawalKey: `withdraw:real:${key}`,
+      ...(over.viaCircle ? { route: { chainId: chain.chainId, networkFee: a('1'), openingFee: a('0') } } : {}),
+    });
+    const stranger = strangerKey.address;
+    const shut = await real();
+    for (const viaCircle of [false, true])
+      expect(await locked(shut.go(withdrawal(stranger, '5', `a${viaCircle}`, { viaCircle })))).toMatch(/does not allow/);
+    shut.world.file = null;
+    for (const viaCircle of [false, true]) {
+      expect(await locked(shut.go(withdrawal(stranger, '5', `b${viaCircle}`, { viaCircle })))).toMatch(/there is no release/);
+      await shut.go(withdrawal(OWNER, '5000', `c${viaCircle}`, { viaCircle }));
+    }
+    expect(shut.world.sent.map(({ action }) => action.type)).toEqual(['withdraw3', 'sendToEvmWithData']);
+
+    const sends = await real({ allows: ['send'] });
+    expect(await locked(sends.go(withdrawal(stranger, '101', 'd')))).toMatch(/largest single amount/);
+    await sends.go(withdrawal(stranger, '100', 'e'));
+    expect(await locked(sends.go(withdrawal(stranger, '51', 'f', { viaCircle: true })))).toMatch(/largest total/);
+    expect(sends.world.sent).toHaveLength(1);
   });
 
   it('a file that is taken away or changed shuts at once, without a restart', async () => {

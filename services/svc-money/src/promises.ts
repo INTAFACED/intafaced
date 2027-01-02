@@ -28,8 +28,10 @@ import type { App } from './app.js';
 import { alsoFor, keptOf, write, type Db, type PromiseRow } from './db.js';
 import { nameOf } from './network.js';
 import { proven, sawTime } from './network-state.js';
-import { allowed, dayLeft, leftOf, onePerson } from './payers.js';
+import { allowed, dayLeft, leftOf } from './payers.js';
+import { settleRaise } from './raises.js';
 import { announcedFor } from './refunds.js';
+import { onePerson } from './said.js';
 
 const WHY: Record<TakeNo, string> = {
   'money.not_enough': 'There isn’t enough in the wallet for this.',
@@ -154,6 +156,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
   const underKeys = (db: Db) => db<PromiseRow[]>`SELECT * FROM promises WHERE room = ${room} AND key IN ${db(keys)}`;
   const kept = (rows: readonly PromiseRow[]) => rows.map((row) => keptOf(row, network.chainId));
 
+  await settleRaise(app, userId, { dueOnly: true });
   for (let left = LOOKS; ; left--) {
     const seen = await look(app, wallet, numbers);
     const { frozen, asked } = await frozenNow(app, userId);

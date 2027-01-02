@@ -52,6 +52,39 @@ it('says that money came and that a limit was raised, each once and in words', a
   expect(categoryFromKind('money.got')).toBe('orders');
 });
 
+// Catches: a seller who isn't told that their sales go elsewhere, or reads it where they can't stop it, or whoever holds their phone switching it off.
+it('tells only the seller that their sales go to another wallet, from when, on every way, and opens where one press stops it', async () => {
+  const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-get-paid')];
+  await subscribeNotificationEvents(bus, new NotifyService(store));
+  const say = (noticeKey: string, kind: 'paid_into_asked' | 'paid_into_counts' | 'links_paused', holdsFrom: string | null = null) =>
+    bus.publish(
+      'moneyNotice',
+      { noticeKey, userId: ALICE, kind, amount: null, holdsFrom, at: AT },
+      { idempotencyKey: crypto.randomUUID() },
+    );
+  for (const _ of [1, 2]) await say('into:1:asked', 'paid_into_asked', '2027-01-03T10:05:00.000Z');
+  await say('into:1:counts', 'paid_into_counts');
+  await say('paused:1', 'links_paused');
+  const { items } = await store.list({ userId: ALICE, limit: 50, unreadOnly: false });
+  const of = (kind: string) => items.filter((one) => one.kind === `money.guard.${kind}`);
+  expect(of('paid_into_asked').map((one) => renderInboxCopy(one, 'en'))).toEqual([
+    {
+      title: 'Your sales go to another wallet from 2027-01-03 10:05 (UTC)',
+      body: 'Until then your links pay the wallet you have now. If this wasn’t you, stop it and freeze your account.',
+    },
+  ]);
+  expect(items.map((one) => renderInboxCopy(one, 'es')).every(({ title, body }) => !/\{|notify\./.test(title + body))).toBe(true);
+  expect(items.map(({ href, severity }) => [href, severity])).toEqual(Array(3).fill(['/my/get-paid/into', 'action']));
+  expect(items.every(({ kind }) => categoryFromKind(kind) === 'security')).toBe(true);
+  expect(
+    items
+      .filter(({ kind }) => isPushAlwaysKind(kind))
+      .map(({ kind }) => kind)
+      .sort(),
+  ).toEqual(['money.guard.paid_into_asked', 'money.guard.paid_into_counts']);
+  expect((await store.list({ userId: BOB, limit: 50, unreadOnly: false })).items).toEqual([]);
+});
+
 // Catches: somebody at a till whose question nobody hears of in time, or hears of twice, and an amount on the screen of whoever hides them.
 it('tells only the owner of a shared card that a payment waits for their yes, once, also with fills switched off', async () => {
   const [store, bus] = [new MemoryNotifyStore(), new MemoryEventBus('svc-money')];

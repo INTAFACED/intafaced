@@ -6,7 +6,8 @@ import type { Hands } from '../desk/parts.ts';
 import { reachOf, type Ears } from '../desk/chart/stage.ts';
 import type { Drawings } from '../desk/chart/drawings.ts';
 import type { Used } from '../desk/chart/studies.ts';
-import { PhoneStage } from './study-stage.ts';
+import { plotInk } from '../desk/look/chart.ts';
+import { PhoneStage, phoneInks } from './study-stage.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T,
   live = <T>(value: T): Live<T> => {
@@ -324,4 +325,17 @@ it('draws by hand under a finger, whether it rested first or not', () => {
     expect(drawn).toHaveLength(1);
     if (!rested) stage.end();
   }
+});
+
+it('the chart that stays keeps the phone’s colours when another one goes', () => {
+  // Catches: the chart of a replay in the desk's green and orange, because the sheet it came from closed after it stood.
+  const desk = plotInk.up,
+    sheet = phoneInks(),
+    room = phoneInks(),
+    phone = plotInk.up;
+  expect(phone).not.toBe(desk);
+  sheet();
+  expect(plotInk.up).toBe(phone);
+  room();
+  expect(plotInk.up).toBe(desk);
 });
