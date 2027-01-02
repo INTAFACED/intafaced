@@ -1,1 +1,1 @@
-for(const p of [X,H,K]) await p.goto('about:blank').catch(()=>{}); await kit.clock('2027-01-03T14:24:30Z'); await E.waitForTimeout(12000); print(await SEE()); await kit.clock('2027-01-03T15:21:00Z'); await E.waitForTimeout(14000); print(await SEE());
+print(((await (async()=>{await GO(E,'/my/limits',/can leave/,12); await E.waitForTimeout(2000); return S(E,220,60);})()))); await K.goto(B+'/my/shop'); await UN(K,/Today/,10); await K.getByRole('button',{name:/Lunch C/}).first().click().catch(()=>{}); await K.waitForTimeout(2000); print((await S(K,330,60)));
