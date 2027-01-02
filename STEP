@@ -1,6 +1,3 @@
-await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(()=>{});
-await page.waitForTimeout(500);
-await t.go('/money'); await page.waitForTimeout(2500);
-print(page.url());
-await t.snap('p05-money');
-print((await page.locator('body').innerText()).slice(0,1800));
+await t.ask('pay a shop'); await page.waitForTimeout(2000);
+await t.snap('p06-ask');
+print((await page.locator('body').innerText()).slice(-1200));
