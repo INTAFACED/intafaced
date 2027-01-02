@@ -106,6 +106,8 @@ export const SENTENCES = {
     'Checking the refund…': 'Revisando el reembolso…',
     'Your refund of {amount} isn’t sent yet. You can send it until {time}.':
       'Tu reembolso de {amount} todavía no se envió. Podés enviarlo hasta las {time}.',
+    '{wallet} may still ask to send this refund. To stop it, reject it there.':
+      '{wallet} todavía puede pedirte que envíes este reembolso. Para frenarlo, rechazalo ahí.',
     'Your refund of {amount} wasn’t sent. You can start it again in a few minutes.':
       'Tu reembolso de {amount} no se envió. En unos minutos podés empezarlo de nuevo.',
     'Hold to send {amount}': 'Mantené apretado para enviar {amount}',
