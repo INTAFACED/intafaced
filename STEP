@@ -1,8 +1,6 @@
 const out={};
-const shim=()=>{ if(window.__prf) return; window.__prf=1; for(const n of ['create','get']){ const o=navigator.credentials[n].bind(navigator.credentials); navigator.credentials[n]=async(opts)=>{ const c=await o(opts); if(c&&opts?.publicKey?.extensions?.prf){ const was=c.getClientExtensionResults.bind(c); const b=new Uint8Array(32).fill(7).buffer; c.getClientExtensionResults=()=>({...was(),prf:{enabled:true,results:{first:b}}}); } return c; }; } };
-await page.addInitScript(shim); await page.evaluate(shim);
+try{ await globalThis.usbcdp.send('WebAuthn.removeVirtualAuthenticator',{authenticatorId:globalThis.usb}); out.removed=true; }catch(e){out.r=e.message.slice(0,100)}
+await page.evaluate(()=>{ const o=navigator.credentials.create.bind(navigator.credentials); navigator.credentials.create=async(x)=>{ try{ return await o(x); }catch(e){ window.__err=e.name+': '+e.message; throw e; } }; });
 await page.getByRole('button',{name:'Create main key'}).click(); for(let k=0;k<14;k++){await t.draws(5); await new Promise(r=>setTimeout(r,900));}
-let s=await page.locator('body').innerText(); out.s=s.slice(s.search(/Protect your money/)).slice(0,1500); await t.snap('p-mainkey3');
-out.b=(await page.getByRole('button').allInnerTexts()).filter(x=>x&&x.length<60).slice(-12);
-out.in=await page.locator('input:visible').evaluateAll(els=>els.map(e=>e.closest('label')?.innerText||e.placeholder||e.getAttribute('aria-label')));
+let s=await page.locator('body').innerText(); out.s=s.slice(s.search(/Protect your money/)).slice(0,1500); out.err=await page.evaluate(()=>window.__err||null); await t.snap('p-mainkey4');
 return out;
