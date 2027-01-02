@@ -1,6 +1,2 @@
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(3000);
-const close = page.getByRole('button', {name:'Close the manual'}); if (await close.count()) await close.click();
-await page.getByRole('textbox', {name:/Your idea/}).fill('Buy BTC every night at 2, sell after 1 day, stop 5%'); await t.draws(4);
-await page.getByRole('button', {name:'Review strategy'}).click(); await page.waitForTimeout(3000);
-const run = page.getByRole('button', {name:/backtest|Run/i}); print(await run.allInnerTexts()); await run.first().click(); await page.waitForTimeout(15000);
-print((await kit.pressable(page)).slice(0,1800)); await t.snap('lab-run');
+await page.getByRole('button', {name:'Automate anyway'}).click(); await page.waitForTimeout(4000);
+print((await page.locator('main').last().innerText()).slice(-1500)); print((await kit.pressable(page)).split('Delete this idea')[0].slice(-200)); print((await kit.pressable(page)).slice(300,1600)); await t.snap('lab-auto');
