@@ -1,9 +1,13 @@
 for (const size of ['laptop','phone']) {
-  if (size === 'phone') t = await home('phone');
+  t = await home('laptop'); if (size === 'phone') { t = await open('phone'); }
+  const pg = t.page || page;
   await t.go('/money');
-  await page.getByRole('button', { name: /^Get paid/ }).first().click();
-  await t.draws(20);
-  await t.snap(size[0]+'-getpaid');
-  const boxes = await page.$$eval('input, textarea', els => els.filter(e=>e.offsetParent).map(e => e.getAttribute('aria-label')||e.placeholder));
-  console.log(size, 'fields', JSON.stringify(boxes));
+  if (!await pg.getByRole('textbox', { name: 'Product and price' }).count()) await pg.getByRole('button', { name: /Get paid/ }).first().click();
+  const box = pg.getByRole('textbox', { name: 'Product and price' });
+  for (const [i, line] of ['Trading group fifty a month','2 a week coaching 50','Trading group monthly'].entries()) {
+    await box.fill(line); await t.draws(30);
+    await t.snap(size[0]+'-line'+i);
+    console.log(size, line, '::', (await pg.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+  }
+  await box.fill('');
 }
