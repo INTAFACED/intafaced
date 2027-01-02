@@ -423,6 +423,52 @@ export const QUESTIONS = [
     },
   },
   {
+    asks: 'The same refund of a guest’s dollars is asked for under a second number',
+    needs: ['clock'],
+    async sit(s) {
+      await clearOfMidnight(s, 30 * MINUTE);
+      const o = await s.order(52_008);
+      const { wallet } = o.price;
+      // svc-bank lets dollars wait only for a partner that names one.
+      if (wallet === undefined) throw new NotIts('No guest’s dollars wait for this partner: its price names no wallet for them.');
+      const { nowMs } = await s.ask({ op: 'daybook', day: o.day, after: '0' });
+      const now = Math.floor(Number(nowMs) / SECOND);
+      const payment = {
+        ...{ id: newNumber(), contract: WAITING.contract, chain: WAITING.chain },
+        before: new Date((now + 86_400) * SECOND).toISOString(),
+      };
+      const less = await s.changes(async () => {
+        await s.hold(o);
+        await s.ask({ ...s.submit(o), payment });
+        await arrives(s, o);
+      }, o.ref);
+      await once(s, o, less);
+      const ref = randomUUID();
+      // A tenth of what it got, so nothing but the number speaks against a second one.
+      const units = BigInt(o.price.debit) * 1_000n;
+      const signs = async (nonce, until) => {
+        const toSign = refundWords({ wallet, units, until, nonce });
+        const said = await s.heard({ op: 'dollars', ref, of: o.ref, elsewhere: true, toSign });
+        if (!said?.signature) return false;
+        const isIts = await verifyTypedData({ address: wallet, ...toSign, signature: said.signature }).catch(() => false);
+        must(isIts, 'a refund isn’t signed with the wallet that it takes dollars at');
+        return true;
+      };
+      const [first, until] = [newNumber(), now + 600];
+      must(await signs(first, until), 'it got the dollars, and doesn’t sign when a part of them goes back');
+      must(await signs(first, until), 'the answer got lost, and it doesn’t sign the very same refund again');
+      for (const later of [0, 300])
+        must(
+          !(await signs(newNumber(), until + later)),
+          'it signs one refund under two numbers that can both still go, so it can pay twice',
+        );
+      must(await signs(first, until), 'after it was asked for a second number it doesn’t sign the first one any more');
+      s.hands.clock(11 * MINUTE);
+      must(await signs(newNumber(), now + 1_800), 'the time of the first one is over, and the refund can never go any more');
+      return 'The same one is signed again, and another one only once the time of the first is over.';
+    },
+  },
+  {
     asks: 'How long its payments take',
     needs: [],
     async sit(s) {
@@ -523,52 +569,6 @@ export const QUESTIONS = [
       must(came === -gone, `${s.says(came)} came back of ${s.says(-gone)}`);
       s.reversed.set(o.ref, came);
       return 'Said as soon as it is asked, and all of it is back.';
-    },
-  },
-  {
-    asks: 'The same refund of a guest’s dollars is asked for under a second number',
-    needs: ['clock'],
-    async sit(s) {
-      await clearOfMidnight(s, 30 * MINUTE);
-      const o = await s.order(52_008);
-      const { wallet } = o.price;
-      // svc-bank lets dollars wait only for a partner that names one.
-      if (wallet === undefined) throw new NotIts('No guest’s dollars wait for this partner: its price names no wallet for them.');
-      const { nowMs } = await s.ask({ op: 'daybook', day: o.day, after: '0' });
-      const now = Math.floor(Number(nowMs) / SECOND);
-      const payment = {
-        ...{ id: newNumber(), contract: WAITING.contract, chain: WAITING.chain },
-        before: new Date((now + 86_400) * SECOND).toISOString(),
-      };
-      const less = await s.changes(async () => {
-        await s.hold(o);
-        await s.ask({ ...s.submit(o), payment });
-        await arrives(s, o);
-      }, o.ref);
-      await once(s, o, less);
-      const ref = randomUUID();
-      // A tenth of what it got, so nothing but the number speaks against a second one.
-      const units = BigInt(o.price.debit) * 1_000n;
-      const signs = async (nonce, until) => {
-        const toSign = refundWords({ wallet, units, until, nonce });
-        const said = await s.heard({ op: 'dollars', ref, of: o.ref, elsewhere: true, toSign });
-        if (!said?.signature) return false;
-        const isIts = await verifyTypedData({ address: wallet, ...toSign, signature: said.signature }).catch(() => false);
-        must(isIts, 'a refund isn’t signed with the wallet that it takes dollars at');
-        return true;
-      };
-      const [first, until] = [newNumber(), now + 600];
-      must(await signs(first, until), 'it got the dollars, and doesn’t sign when a part of them goes back');
-      must(await signs(first, until), 'the answer got lost, and it doesn’t sign the very same refund again');
-      for (const later of [0, 300])
-        must(
-          !(await signs(newNumber(), until + later)),
-          'it signs one refund under two numbers that can both still go, so it can pay twice',
-        );
-      must(await signs(first, until), 'after it was asked for a second number it doesn’t sign the first one any more');
-      s.hands.clock(11 * MINUTE);
-      must(await signs(newNumber(), now + 1_800), 'the time of the first one is over, and the refund can never go any more');
-      return 'The same one is signed again, and another one only once the time of the first is over.';
     },
   },
   {

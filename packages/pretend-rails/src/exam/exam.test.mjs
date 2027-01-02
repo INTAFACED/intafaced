@@ -38,17 +38,17 @@ describe('the exam for payment partners', { concurrency: 4 }, () => {
     no: [[4], /after a late cancel it says “stopped”/],
     yes: [[5, 18], /have left it for a payment that was cancelled/],
     refund: [[6, 18], /Rp 80,005 came back for two parts of Rp 50,003/],
-    second: [[11], /it signs one refund under two numbers that can both still go/],
+    second: [[7], /it signs one refund under two numbers that can both still go/],
     empty: [[12, 13], /it has Rp 10,000 and says yes to Rp 10,001/],
     last: [[13], /the same rupiah are set aside for both/],
     file: [[18], /the lines of .* come to/],
     twice: [[18], /its file has 2 lines for .*, not 1/],
     unasked: [[18], /-Rp 5,000 under .*, and nobody asked for that/],
-    slow: [[7], /the slowest tenth (69|7\d) s or more, and after 20 s it is in doubt, so people would pay twice\. It needs (90|100) s/],
-    margin: [[8], /it gives Rp 18,336 for a dollar, and the market Rp 18,522/],
-    fixed: [[8], /Rp 20,000 cost 27\.8% more than at the market’s rate/],
-    stranger: [[9], /a stranger said that it is paid, and it believed that/],
-    silentback: [[10, 18], /its rupiah are back, and it says “arrived”/],
+    slow: [[8], /the slowest tenth (69|7\d) s or more, and after 20 s it is in doubt, so people would pay twice\. It needs (90|100) s/],
+    margin: [[9], /it gives Rp 18,336 for a dollar, and the market Rp 18,522/],
+    fixed: [[9], /Rp 20,000 cost 27\.8% more than at the market’s rate/],
+    stranger: [[10, 13], /a stranger said that it is paid, and it believed that/],
+    silentback: [[11, 18], /its rupiah are back, and it says “arrived”/],
     unread: [[19], /what you paid is your loss/],
     nameless: [ALL.filter((n) => n !== 19), /doesn’t say which national number the shop has/],
   };
@@ -64,7 +64,7 @@ describe('the exam for payment partners', { concurrency: 4 }, () => {
     const said = await sits(t, pretend, 'ever', ['clock']);
     assert.deepEqual(
       numbersOf(said, null).filter((n) => ALL.includes(n)),
-      [2, 3, 4, 5, 11],
+      [2, 3, 4, 5, 7],
     );
     assert.deepEqual(numbersOf(said, false), []);
   });
