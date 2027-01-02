@@ -1,6 +1,10 @@
-await o.page.getByText('Set aside a bill').click();
-await o.page.waitForTimeout(3000);
-const dlg = o.page.locator('[role=dialog]').last();
-const inputs = await o.page.locator('input,select').evaluateAll(a => a.filter(e=>e.offsetParent).map(e => `${e.tagName} ${e.type} ${e.labels?.[0]?.innerText?.replace(/\n/g,' ')} | ${e.getAttribute('aria-label')||''}`));
-await o.snap('older-billform-laptop');
-return [inputs, await kit.pressable(o.page)];
+const f = async (n, v) => o.page.getByRole('textbox', { name: n }).fill(v);
+await f('Bill name','Rent'); await f('Recipient name','Test Apartment'); await f('Account or IBAN','0000000001'); await f('Bank code','000000000'); await f('Amount with currency','$5.00');
+await o.page.getByLabel('Due date').fill('2027-01-05');
+await o.page.getByRole('button',{name:'Every month'}).click();
+await o.page.waitForTimeout(2000);
+await o.snap('older-billform-filled-laptop');
+await o.page.getByRole('button',{name:'Review bill'}).click({timeout:8000}).catch(()=>{});
+await o.page.waitForTimeout(9000);
+await o.snap('older-billreview-laptop');
+return [(await o.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Set aside a bill.{0,900}/)?.[0], await kit.pressable(o.page)];
