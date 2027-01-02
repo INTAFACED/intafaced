@@ -1,9 +1,4 @@
 const p = old.page;
-await p.getByRole('link',{name:'Activity'}).or(p.getByRole('button',{name:'Activity'})).first().click();
-await p.waitForTimeout(6000);
-print(p.url(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1200), await p.locator('details').count());
-const d = p.locator('details.cash-day').first();
-if (await d.count()) { await d.locator('summary').first().click();
-for (let i=0;i<12;i++){ await p.waitForTimeout(2000); if (/Free cash now|unknown/.test(await d.innerText())) break; }
-print('STATEMENT', (await d.innerText()).replace(/\s+/g,' ')); }
-await old.snap('statement');
+print(p.url(), (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));
+print(JSON.stringify(await p.locator('nav a, nav button, [role=tab]').evaluateAll(x=>x.map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.innerText)).slice(0,20))));
+await old.snap('stuck');
