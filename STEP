@@ -1,3 +1,6 @@
 const g = globalThis.g; await g.bringToFront();
-const m = await kit.mailedCode({ email: globalThis.mailTo }).catch(e=>'ERR '+e.message.slice(0,150));
-return (typeof m)+' '+String(m).replace(/token=[^\s"&]+/g,'token=…').replace(/walk-guest-\d+@/g,'…@').replace(/\b\d{6}\b/g,'••••••').slice(0,200);
+const shot = async n => await g.screenshot({path:'/tmp/look-733f1e327/pics/'+n, animations:'disabled', timeout:15000}).then(()=>n+' ok').catch(e=>n+' '+e.message.slice(0,80));
+await g.goto('https://app.local-test.invalid/findPwd?at=locked-out'); await g.waitForTimeout(5000);
+print(await shot('guest-phone.png'));
+await g.setViewportSize({width:1440,height:900}); await g.waitForTimeout(3000);
+print(await shot('guest-laptop.png'));
