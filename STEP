@@ -1,12 +1,9 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('tab', { name: 'People' }).click(); await page.waitForTimeout(800);
-const ta = page.getByRole('button', { name: 'To an address' }); if (await ta.count()) await ta.click(); await page.waitForTimeout(800);
-const change = page.getByRole('button', { name: 'Change', exact: true }); if (await change.count()) await change.click();
-await page.getByRole('textbox', { name: 'To', exact: true }).first().fill('0x2222222222222222222222222222222222222222');
-await page.waitForTimeout(1000);
-await page.getByRole('radio').last().click();
+await page.getByText('Change', { exact: true }).last().click(); await page.waitForTimeout(1000);
+await page.getByRole('textbox', { name: 'To', exact: true }).last().fill('0x2222222222222222222222222222222222222222');
+await page.waitForTimeout(1500);
+await page.getByRole('radio', { name: /Dollars/ }).last().click().catch(()=>{});
 await page.getByRole('textbox', { name: /Amount/ }).last().fill('25');
 await page.waitForTimeout(6000);
 const b = await page.locator('body').innerText();
 await t.snap('savings-form');
-return { panel: b.slice(b.lastIndexOf('Pay by name'), b.lastIndexOf('Pay by name')+900), press: (await kit.pressable(page)).slice(-500) };
+return { panel: b.slice(b.lastIndexOf('Pay by name'), b.lastIndexOf('Pay by name')+900) };
