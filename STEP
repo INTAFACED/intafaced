@@ -1,3 +1,2 @@
 globalThis.say = print;
-const d = p.getByRole('button',{name:/Verify your wallet/}); await d.click(); await kit.wait(3000); await yesAll('verify',120); await kit.wait(4000);
-await p.getByRole('button',{name:'Limit',exact:true}).last().click().catch(e=>say('limit',kit.why(e))); await kit.wait(1000); await mm.t.snap('fw1');
+say((await mm.asks())?.slice(0,700)); await text(p,100);
