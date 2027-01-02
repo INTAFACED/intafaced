@@ -36,7 +36,7 @@ export default {
           steps: [
             'Press **Create an account** on the sign-in page and type your email.',
             'Type the 6 digits from the mail.',
-            'Answer what is asked about you, and choose a password.',
+            'Answer what is asked about you. A password is your choice: a code from your mail signs you in too.',
           ],
         },
         'We make a [wallet](wallets) for you. You can connect your own later.',

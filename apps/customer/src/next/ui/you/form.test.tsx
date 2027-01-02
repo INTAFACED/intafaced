@@ -241,7 +241,14 @@ it('goes back to the passwords when the old one didn’t fit after the proof', a
   const over = vi.fn(),
     nothing = { read: () => ({ is: 'loading' as const }), watch: () => () => undefined },
     person = partial<PersonHere>({
-      security: still({ is: 'known', value: partial<Security>({ ways: [], open: [] }), at: 0 }),
+      security: still({
+        is: 'known',
+        value: partial<Security>({
+          ways: [{ id: 'password', kind: 'password', words: 'Password', added: null, for: ['sign in'] }],
+          open: [],
+        }),
+        at: 0,
+      }),
       standing: nothing,
       devices: nothing,
       me: nothing,
@@ -272,6 +279,34 @@ it('goes back to the passwords when the old one didn’t fit after the proof', a
   expect(document.body.textContent).toContain('Wrong password.');
   expect(document.querySelector('[name="now"]')?.getAttribute('aria-invalid')).toBe('true');
   expect(over).toHaveBeenCalledOnce();
+});
+
+// Catches: somebody who signs in by a mailed code and is asked for a current password they never had.
+it('lets somebody without a password choose one over their mail', async () => {
+  const nothing = { read: () => ({ is: 'loading' as const }), watch: () => () => undefined },
+    person = partial<PersonHere>({
+      security: still({
+        is: 'known',
+        value: partial<Security>({
+          ways: [{ id: 'mail', kind: 'mailed code', words: 'so•••@example.com', added: null, for: ['sign in'] }],
+          open: [],
+        }),
+        at: 0,
+      }),
+      standing: nothing,
+      devices: nothing,
+      me: nothing,
+      before: () => ({ refused: null, takes: [] }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({ person }) })}>
+        <AccountForm act={{ do: 'change password' }} back={() => undefined} go={() => undefined} />
+      </HouseIs.Provider>,
+    ),
+  );
+  expect([...document.querySelectorAll('input')].map(({ name }) => name)).toEqual(['password']);
+  expect(document.body.textContent).toContain('Confirm it with the code we email you.');
 });
 
 // Catches: signing out clearing session and unmounting the form before p.do() resolves, skipping the reload to Home (#18759).

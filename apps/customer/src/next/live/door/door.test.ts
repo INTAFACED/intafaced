@@ -412,6 +412,14 @@ describe('the door', () => {
       expect(one.at().at).toBe('about you');
     });
 
+    it('sends no password where somebody chose none', async () => {
+      const one = await fresh(signedUp);
+      const { password: _, ...without } = ME_NEW;
+      await one.enter(without);
+      expect(one.finished()).toHaveLength(1);
+      expect(JSON.stringify(one.finished()[0])).not.toContain('password');
+    });
+
     it('says at the field what our service refuses, and keeps the card', async () => {
       const one = await fresh(() => no('auth.password_breached'));
       expect(await one.enter(ME_NEW)).toMatchObject({ result: 'refused', field: 'password' });

@@ -33,6 +33,7 @@ export async function newPerson(who, { lead, spki, code }) {
   await field('Birth date · DDMMYYYY').fill('01051990');
   for (const list of ['Nationality', 'Country of residence']) await field(list).selectOption('DE');
   await page.getByRole('radio', { name: 'No', exact: true }).check();
+  await button('Choose a password').click();
   await field('Choose a password').fill(who.password);
   await button('Create account').click();
   await page.waitForURL((u) => !/^\/(login|register)/.test(u.pathname));

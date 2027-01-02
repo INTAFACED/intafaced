@@ -14,11 +14,13 @@ import {
 } from '@intafaced/contracts/identity-account-closure-procedures';
 import {
   IDENTITY_AUTH_CHANGE_PASSWORD,
+  IDENTITY_AUTH_LOGIN_CODE_REQUEST,
   IDENTITY_AUTH_SELF_FREEZE,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
 } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_AFFILIATES_MAKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
+import { IDENTITY_FACTOR_STATUS } from '@intafaced/contracts/identity-factor-status-procedures';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
 import { IDENTITY_MFA_RESET_CANCEL } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { IDENTITY_DEVELOPER_KEYS_CREATE } from '@intafaced/contracts/identity-developer-keys-records';
@@ -37,6 +39,7 @@ import {
 } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
 import { IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK } from '@intafaced/contracts/identity-security-lock-procedures';
 import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idle-signout-procedures';
+import { IDENTITY_SIGNIN_METHODS } from '@intafaced/contracts/identity-signin-methods-procedures';
 import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
 import {
   IDENTITY_TOTP_MANAGE_DISABLE,
@@ -73,6 +76,7 @@ import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, lockOf, secondStep, type Facts } from './facts';
 import { canUnfreeze, ONLY_SUPPORT } from './standing';
 import { CAN } from './can';
+import { mailLang } from '../mail-lang';
 import { addPasskey, alone, needsProof, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, SIGN_IN_COPY, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
@@ -220,17 +224,51 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       });
     return step;
   }
-  /** What stops everything is proved with the password or a passkey: whoever has no second step must be able to stop it too. */
-  function owned(
+  const fresh = async <T>(asking: Promise<ApiResult<T>>): Promise<T | null> => {
+    const got = await asking.catch(() => null);
+    return got?.ok ? got.data : null;
+  };
+  /** Where our mail goes, in full. */
+  const address = async (): Promise<string | null> =>
+    (now('methods') ?? (await fresh(api().call(IDENTITY_SIGNIN_METHODS, {}))))?.emailCode.address ?? null;
+  /**
+   * What stops everything is proved with the password or a passkey: whoever has no second step must be able to stop it too. Whoever has neither of them
+   * proves it with a code we mail them.
+   */
+  async function owned(
     words: string,
     run: (
-      proof: { password: string } | { passkey: Extract<Awaited<ReturnType<typeof requestOwnerPasskey>>, { ok: true }>['data'] },
+      proof:
+        | { password: string }
+        | { passkey: Extract<Awaited<ReturnType<typeof requestOwnerPasskey>>, { ok: true }>['data'] }
+        | { flowId: string; code: string },
     ) => Promise<Answer>,
-  ): Answer {
+  ): Promise<Answer> {
+    // Read here when the page hasn't yet: a password is never asked of somebody who has none. If it can't be read, the password is the likelier way.
+    const ways = now('factors') ?? (await fresh(api().call(IDENTITY_FACTOR_STATUS, undefined)));
     const good: Proof[] = [
-      ...((now('factors')?.passkeys.count ?? 0) > 0 ? (['passkey'] as const) : []),
-      ...(now('factors')?.password === false ? [] : (['password'] as const)),
+      ...((ways?.passkeys.count ?? 0) > 0 ? (['passkey'] as const) : []),
+      ...(ways?.password === false ? [] : (['password'] as const)),
     ];
+    if (!good.length) {
+      const identifier = await address();
+      if (!identifier) return refused('no_mail', 'This needs your email address, which can’t be read right now. Try again in a minute.');
+      let flowId = '';
+      const send = async (): Promise<Answer | null> => {
+        const sent = await api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier, ...mailLang() });
+        if (!sent.ok) return notYet(sent);
+        flowId = sent.data.flowId;
+        return null;
+      };
+      const no = await send();
+      if (no) return no;
+      const asked = asks(words, ['mailed code'], (proof) => run({ flowId, code: (proof.code ?? '').trim() }), {
+        sentTo: hiddenMail(identifier),
+        until: Date.now() + MAIL_MS,
+      });
+      if (asked.result === 'asks') open.get(asked.ask.id)!.send = send;
+      return asked;
+    }
     return asks(words, good, async (proof) => {
       if (proof.with === 'password') return run({ password: proof.code ?? '' });
       const signed = await requestOwnerPasskey(api());
@@ -670,7 +708,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     },
     'renew password': async ({ next }) => {
       const wrong = passwordIssue(next, next),
-        email = now('methods')?.emailCode.address;
+        email = wrong ? null : await address();
       if (wrong) return refused('password', PASSWORD[wrong], { field: 'password' });
       if (!email) return refused('no_mail', 'This needs your email address, which can’t be read right now. Try again in a minute.');
       const send = async (): Promise<Answer | null> => {
@@ -700,7 +738,9 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           );
         return told(
           answer,
-          'Password changed. Every device was signed out, including this one. Sign in with it, then unfreeze your account.',
+          standing()?.is === 'frozen'
+            ? 'Password changed. Every device was signed out, including this one. Sign in with it, then unfreeze your account.'
+            : 'Password saved. Every device was signed out, including this one. Sign in with it.',
           'code',
         );
       };

@@ -288,6 +288,17 @@ export function withOwnerProof<Shape extends z.core.$ZodLooseShape>(shape: Shape
   ]);
 }
 
+/**
+ * What stops everything: whoever has neither a password nor a passkey proves it with a code that `auth.loginCodeRequest` mailed them. The service takes
+ * that from nobody else.
+ */
+export function withOwnerProofOrMail<Shape extends z.core.$ZodLooseShape>(shape: Shape) {
+  return z.union([
+    ...withOwnerProof(shape).options,
+    z.object({ ...shape, flowId: z.string().guid(), code: z.string().trim().min(1).max(12) }).strict(),
+  ]);
+}
+
 export const completeInput = z
   .object({
     challengeId: z.string().guid(),

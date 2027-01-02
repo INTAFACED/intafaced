@@ -288,6 +288,18 @@ if (!available) {
       expect(await db.sql`SELECT id FROM kyc_records WHERE user_id = ${blank.userId}`).toEqual([]);
     });
 
+    // Catches: an account without a password that says it has one, or that somebody opens with an empty one.
+    it('makes an account without a password, which the mailed code opens and no password does', async () => {
+      const email = newEmail();
+      const { userId } = await anon().auth.signUpFinish({ ...(await prove(email)), ...details({ password: undefined }) });
+      expect(await db.sql`SELECT password_set FROM users WHERE id = ${userId}`).toEqual([{ password_set: false }]);
+      for (const password of [' ', PASSWORD, 'undefined'])
+        expect((await refusal(anon().auth.login({ identifier: email, password }))).code).toBe('auth.invalid_credentials');
+      nowMs += 120_000;
+      const { flowId } = await anon().auth.loginCodeRequest({ identifier: email });
+      await expect(anon().auth.loginWithCode({ flowId, code: sent.at(-1)!.code })).resolves.toMatchObject({ userId });
+    });
+
     it('a ticket finishes only the address it proved, and only for an hour', async () => {
       const proved = await prove();
       expect((await refusal(anon().auth.signUpFinish({ ...proved, email: newEmail(), ...details() }))).code).toBe(

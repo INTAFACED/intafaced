@@ -63,7 +63,8 @@ export interface SignUpTicket {
 export interface SignUpDetails {
   readonly email: string;
   readonly handle?: string | undefined;
-  readonly password: string;
+  /** Left out: the account has no password. */
+  readonly password?: string | undefined;
   readonly country: string;
   readonly subdivision?: string | undefined;
   readonly nationality?: string | undefined;
@@ -76,6 +77,8 @@ export interface SignUpAccount {
   readonly handle: string;
   readonly email: string;
   readonly passwordHash: string;
+  /** False: the hash is of something nobody knows. */
+  readonly passwordSet: boolean;
   readonly country: string;
 }
 
@@ -203,14 +206,16 @@ export async function finishSignUp(
   const handle = input.handle ?? `trader_${randomBytes(6).toString('hex')}`;
   if (readsAsOurs(handle)) throw new SignUpError('That handle is taken', 'auth.handle_taken');
   try {
-    assertPasswordShape(input.password);
-    assertPasswordNotIdentity(input.password, { handle, email });
-    assertPasswordNotBreached(input.password);
+    if (input.password !== undefined) {
+      assertPasswordShape(input.password);
+      assertPasswordNotIdentity(input.password, { handle, email });
+      assertPasswordNotBreached(input.password);
+    }
   } catch (err) {
     if (err instanceof WeakPasswordError) throw new SignUpError(err.message, err.code);
     throw err;
   }
-  const account: SignUpAccount = { handle, email, passwordHash: await hashPassword(input.password), country };
+  const account: SignUpAccount = { handle, email, ...(await keptPassword(input.password)), country };
   const write = accountWriter(deps, input, now);
 
   const userId = await transaction(
@@ -225,6 +230,12 @@ export async function finishSignUp(
   );
   return { userId, account };
 }
+
+/** An account without a password keeps the hash of something nobody knows, as one whose password was removed. */
+const keptPassword = async (password: string | undefined): Promise<Pick<SignUpAccount, 'passwordHash' | 'passwordSet'>> => ({
+  passwordHash: await hashPassword(password ?? randomBytes(32).toString('base64url')),
+  passwordSet: password !== undefined,
+});
 
 type CreateAccount = (tx: Queryable, account: SignUpAccount) => Promise<string>;
 
@@ -243,12 +254,11 @@ type TestPerson = { readonly country: string; readonly dateOfBirth: string };
 
 /**
  * The TEST person's answers, for an address whose owner passed the outer login. They go through the same age, country and
- * list checks as anybody's, so a blank list refuses here too. Nobody knows the password; a password reset gives one.
+ * list checks as anybody's, so a blank list refuses here too. They have no password until they add one.
  */
 export const testPersonDetails = (email: string, person: TestPerson): SignUpDetails => ({
   ...person,
   email,
-  password: randomBytes(32).toString('base64url'),
   usPerson: false,
   accountType: 'individual',
 });
@@ -263,7 +273,7 @@ export async function openOuterLoginAccount(
   const details = testPersonDetails(email, person);
   const country = assertEligible(deps, details, now);
   const handle = `trader_${randomBytes(6).toString('hex')}`;
-  const account: SignUpAccount = { handle, email, passwordHash: await hashPassword(details.password), country };
+  const account: SignUpAccount = { handle, email, ...(await keptPassword(details.password)), country };
   const write = accountWriter(deps, details, now);
   const userId = await transaction(deps.sql, async (tx) => write(tx, await create(tx, account)), { isolation: 'read committed' });
   return { userId, account };

@@ -251,7 +251,8 @@ export function Ways({ go }: { go: Go }): JSX.Element {
   const wordsOf = (w: WayIn): string => {
     if (second && (w.kind === 'password' || w.kind === 'mailed code')) return `the first step, then your ${second}`;
     if (w.kind === 'password') return 'signs you in';
-    if (w.kind === 'mailed code') return 'signs you in, without the password';
+    if (w.kind === 'mailed code')
+      return s.ways.some((one) => one.kind === 'password') ? 'signs you in, without the password' : 'signs you in';
     if (w.kind === 'wallet') return 'signs you in';
     if (w.kind === 'authenticator')
       return s.recoveryCodesLeft === null

@@ -57,6 +57,8 @@ const type = (name: string, value: string) =>
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(one), 'value')!.set!.call(one, value);
     one.dispatchEvent(new Event(one.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
   });
+const ownPassword = () =>
+  act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Choose a password')!.click());
 const close = () => act(async () => root.unmount());
 
 // "5 3 1994" became "53 19 94" under the hand of a new person, and the sign-up refused it.
@@ -95,10 +97,13 @@ it('keeps the answers of somebody who closed the form, but never their password,
   await show(about('a@example.com'));
   await type('legal name', 'TEST Person');
   await type('nationality', 'DE');
+  expect(field('password')).toBeNull();
+  await ownPassword();
   await type('password', 'TEST-secret-password');
   await close();
   await show(about('a@example.com'));
   expect([field('legal name').value, field('nationality').value, field('country').value]).toEqual(['TEST Person', 'DE', 'ID']);
+  await ownPassword();
   expect(field('password').value).toBe('');
   expect(JSON.stringify(typed)).not.toContain('TEST-secret-password');
   await close();

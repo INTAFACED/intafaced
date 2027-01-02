@@ -405,6 +405,8 @@ export default {
   'Verify your email to place new orders.': 'Verifica tu correo para poner órdenes nuevas.',
   'Confirm the change with the code we email you. Your old password won’t restore access.':
     'Confirma el cambio con el código que te enviamos por correo. Tu contraseña anterior no devolverá el acceso.',
+  'Confirm it with the code we email you. It signs out every device.':
+    'Confírmala con el código que te enviamos por correo. Cierra la sesión en todos los dispositivos.',
   'Make my passkey': 'Crear mi llave de acceso',
   'Call it': 'Ponle un nombre',
   'My laptop': 'Mi portátil',

@@ -617,6 +617,13 @@ function signUpTrpcError(err: unknown): TRPCError {
   }
 }
 
+/** A wrong code beside something the signed-in person does. It is no reason to sign them out, so it isn't UNAUTHORIZED. */
+export function mailedProofTrpcError(err: LoginCodeError): TRPCError {
+  return err.code === 'auth.code_invalid' || err.code === 'auth.code_expired'
+    ? new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err })
+    : loginCodeTrpcError(err);
+}
+
 function loginCodeTrpcError(err: unknown): TRPCError {
   if (!(err instanceof LoginCodeError)) return toTrpcError(err);
   switch (err.code) {
@@ -1621,6 +1628,7 @@ export function createIdentityRouter(
             });
             return { frozen: done.frozen, reason: done.reason, since: done.since.toISOString(), changed: done.changed };
           } catch (err) {
+            if (err instanceof LoginCodeError) throw mailedProofTrpcError(err);
             if (err instanceof AuthError && err.code === 'auth.invalid_credentials') {
               throw new TRPCError({ code: 'FORBIDDEN', message: userCopy(err.code), cause: err });
             }

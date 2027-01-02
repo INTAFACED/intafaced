@@ -19,7 +19,7 @@ import {
   walletChallengeInput,
   walletChallengeOutput,
   walletAnswerFields,
-  withOwnerProof,
+  withOwnerProofOrMail,
 } from './identity-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
@@ -115,7 +115,7 @@ export const IDENTITY_AUTH_SELF_FREEZE = defineProcedure({
   path: 'auth.selfFreeze',
   access: { caller: 'signedIn' },
   refusals: {},
-  input: withOwnerProof({ reason: z.enum(SELF_FREEZE_REASONS) }),
+  input: withOwnerProofOrMail({ reason: z.enum(SELF_FREEZE_REASONS) }),
   output: z.object({ frozen: z.literal(true), reason: z.enum(SELF_FREEZE_REASONS), since: z.string(), changed: z.boolean() }),
   samples: [
     { verdict: 'accept', input: { reason: 'compromise', password: 'placeholder' } },
@@ -323,7 +323,8 @@ export const IDENTITY_AUTH_SIGN_UP_FINISH = defineProcedure({
       .string()
       .regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores')
       .optional(),
-    password: z.string().max(200),
+    /** Left out, the account has none: they sign in with a mailed code, and can add a password or a passkey later. */
+    password: z.string().max(200).optional(),
     country: z.string().trim().length(2),
     subdivision: z.string().trim().min(4).max(6).optional(),
     nationality: z.string().trim().min(2).max(6).optional(),

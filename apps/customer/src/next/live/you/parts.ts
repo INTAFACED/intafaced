@@ -102,6 +102,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.device_not_found': 'That device is no longer on the list.',
   'identity.confirm_from_another_device': 'Approve it from a device you used before, not from the new one.',
   'auth.code_expired': 'Timed out. Nothing changed.',
+  'auth.code_invalid': 'That code didn’t match. Use the one from the newest email.',
   'auth.email_confirm_code_invalid': 'That code didn’t match. Use the one from the newest email.',
   'auth.email_confirm_code_locked': 'Too many wrong codes. Open the link in the newest email, or request a new one later.',
   'auth.email_confirm_expired': 'Code expired. Send a new one.',

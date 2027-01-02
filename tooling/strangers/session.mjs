@@ -289,6 +289,7 @@ async function preCreateUntouchedAccount(browser, profile, who) {
     await page.getByLabel('Nationality', { exact: true }).selectOption(who.country);
     await page.getByLabel('Country of residence', { exact: true }).selectOption(who.country);
     await page.getByRole('radio', { name: 'No', exact: true }).check();
+    await page.getByRole('button', { name: 'Choose a password', exact: true }).click();
     await page.getByLabel('Choose a password', { exact: true }).fill(who.password);
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
     await page.waitForURL((u) => !/^\/(login|register)/.test(u.pathname), { timeout: 45_000 });
