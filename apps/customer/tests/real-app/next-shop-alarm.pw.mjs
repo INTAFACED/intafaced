@@ -93,14 +93,16 @@ test('a staff member settles a shop alarm and the phones stop', async ({ page, b
     .toBe(true);
   const gaveUp = await me.post('/api/bank/trpc/bankPay.shopElsewhere', { id });
   console.log(`paid another way: ${gaveUp.status} ${gaveUp.body?.result?.data?.stage ?? JSON.stringify(gaveUp.body).slice(0, 200)}`);
+  // The partner speaks again: the payment had reached the shop, and the customer has their dollars back.
   await expect
-    .poll(async () => (await sql`SELECT count(*)::int AS n FROM bank.shop_alarms WHERE ref = ${id} AND ended_ms IS NULL`)[0].n, {
-      timeout: 60_000,
-    })
-    .toBe(1);
-  const before = JSON.stringify(
-    await sql`SELECT * FROM bank.shop_parts WHERE paid IN (SELECT id FROM bank.bank_orders WHERE plan = ${id}::uuid)`,
-  );
+    .poll(
+      async () => {
+        const one = (await call('get', 'bankPay.orders')).find((order) => order.id === id);
+        return [one?.stage, one?.elsewhere, one?.backCents];
+      },
+      { timeout: 60_000 },
+    )
+    .toEqual(['arrived', true, expect.any(String)]);
   const rang = await phones();
   console.log('before:', rang);
   expect(rang.filter((one) => one.startsWith('alarm'))).toHaveLength(1);
@@ -121,7 +123,16 @@ test('a staff member settles a shop alarm and the phones stop', async ({ page, b
     await desk.screenshot({ path: info.outputPath(`${name}.png`) });
     await list.screenshot({ path: info.outputPath(`${name}-list.png`) });
   };
+  // What the staff reads of the shops' money, line by line.
+  const books = async () => {
+    await open();
+    const rows = desk.getByTestId('read-bank.shop-money').getByRole('row');
+    await expect(rows.nth(1)).toBeVisible();
+    return (await rows.allInnerTexts()).join('\n');
+  };
   const rowOf = (list) => list.getByRole('row').filter({ hasText: id }).first();
+  const before = await books();
+  console.log('the books:', before);
   let list = await open();
   await rowOf(list).getByRole('button', { name: 'Open' }).click();
   const settled = list.getByRole('button', { name: 'Settled', exact: true });
@@ -140,10 +151,7 @@ test('a staff member settles a shop alarm and the phones stop', async ({ page, b
   // The bank looks at the payment again meanwhile.
   for (let i = 0; i < 3; i += 1) await call('post', 'bankPay.shopElsewhere', { id });
   expect(await phones()).toEqual([]);
-  const after = JSON.stringify(
-    await sql`SELECT * FROM bank.shop_parts WHERE paid IN (SELECT id FROM bank.bank_orders WHERE plan = ${id}::uuid)`,
-  );
-  expect(after).toBe(before);
+  expect(await books()).toBe(before);
 
   list = await open();
   await rowOf(list).getByRole('button', { name: 'Open' }).click();
