@@ -1,0 +1,1 @@
+print(await t.snap('j0')); print((await page.getByRole('button', { name: /eplay/ }).evaluateAll((l) => l.map((b) => b.outerHTML.slice(0, 160)))).join('\n'));
