@@ -27,6 +27,7 @@ import {
   theTrade,
   windowsAway,
 } from './next-front.mjs';
+import { reviewedAndSent } from './next-hl-trade.mjs';
 import { answersOf, asksOf } from './gathered.mjs';
 
 // A page opened in the first 15 seconds after money came sums nothing up until it reads the wallet's list again, up to 20 seconds later.
@@ -189,6 +190,24 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   await afterClosing(page, owner, START);
   await told();
   await honestMoney(page, owner);
+});
+
+test('probe: the walk waits for a lost answer', async ({ page }) => {
+  test.setTimeout(300_000);
+  const trade = { market: 'BTC-PERP', side: 'short', size: '0.01', stop: '62000', target: '57000' };
+  const { privateKey, owner } = await wallet(trade.market);
+  await openToTrade(page, run.read().listed, privateKey, 15_000);
+  await fillTicket(page, trade);
+  let lost = 0;
+  await page.route('**/api/v1/venue/submit', async (route) => {
+    const response = await route.fetch();
+    if ((await entries(owner)) === 0) return route.fulfill({ response });
+    lost++;
+    await route.abort('connectionreset');
+  });
+  await reviewedAndSent(page, theTrade(page), [trade.size, trade.stop, trade.target]);
+  expect(lost).toBeGreaterThan(0);
+  expect(await entries(owner)).toBe(1);
 });
 
 // Catches: a lost acknowledgement leading to another short, or a changed exit protecting the wrong side. The happy path only buys.
