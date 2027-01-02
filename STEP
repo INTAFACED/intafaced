@@ -1,2 +1,75 @@
-const { step } = await import(process.cwd() + '/tooling/bombadil/step.mjs');
-await step({ kit, print, job: {"plants":["dollars on their way that stand nowhere"]}, pub: "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAmzPmEVBAnYinXJE+fQqq\nQN5zRKmquiZm6KjYSD8nLEZLZaEMSJZEc0Y/ymZyXgUjyOioYnjqvtd7Ia0YZR3g\n5UbXK7OmvzhPYlQvJYNuROAK3L+sSpj72bB9yIv3DzCQJo2lrCCJlcs6/Px6FWeR\nIBQcJdZFAdpcQ3FSmM3ztylcvqqd82jkP567JPT0MFBxk9waApWERLMLHK36/Op8\n9PXdap0yLWur2FjeYtIJUHerK+wcEbGrr+VTwRbq1iVkIV/D0DQ2hGfSepT25qgy\nBLtElOQqQ45DKT3NbCOQb51GnFzTYwQsGsJAQXjZJbZ/BV0flVMbT6mxlSiZaWbZ\nEGoCd/EZQ1pj/9c/pS3914jGhq17heHktNV33aLO2NrmxXlwQA3Ng5ctmX99nPhF\nKIVRCCQA6V6P4eWr9IVPYmmZzFeMQBLJVanD5TCyJ++kVTkCIBWBjUF9YcBXIHCz\nNX46Ci1rEQKfj7WvtovHmf92jyf7ICwu4Mjr51CiU628mQzPr14kj2aEpES9Smwj\nlw7PYfa/99yIjUqt7CauSuE0TIuHoIt0pTX2P0Q8PGUcWHvBbff6BUh3MXVJW5Ke\nJI28dzaNZJJMN6PpyThI6M6ngMh4wCpNoqNzkNDLUsdEKedjxUzB4XYMeXsal9a1\nC+R8mn92TGKXKiJqg3qUliUCAwEAAQ==\n-----END PUBLIC KEY-----\n" });
+const say = (x) => String(x).replace(/ifc_[\w.-]+/g, 'ifc_…');
+const ask = async (key, path, method = 'GET', body) => {
+  const headers = { authorization: 'Bearer ' + key, 'intafaced-version': '2026-11-20', ...(body && { 'content-type': 'application/json', 'idempotency-key': 'key-walk-1' }) };
+  const r = await kit.askedFor({
+    url: () => new URL(path, p0.url()).href, method: () => method, headers: () => headers,
+    postDataBuffer: () => (body ? Buffer.from(JSON.stringify(body)) : null),
+    frame: () => ({ page: () => ({ context: () => ({ cookies: async () => [] }) }) }),
+  });
+  return [method, path.replace(/0x[0-9a-f]{40}/i, '0x…'), r.status, say(r.body.toString().slice(0, 260)).replace(/0x[0-9a-f]{40}/gi, '0x…')];
+};
+const p0 = t.page;
+const press = (name) => p0.getByRole('button', { name, exact: true }).first().click();
+const out = {};
+await t.long('BTC', 1000);
+await p0.goto('/uc/safe/api-keys');
+await p0.getByText('No program has a key.').waitFor();
+await t.snap('1-none');
+await press('Make a key for a program');
+await p0.getByLabel('Which program', { exact: true }).fill('My spreadsheet');
+await t.snap('2-name');
+await press('Make the key');
+await p0.waitForTimeout(1500);
+// The account of a walk may have no passkey yet: then the form leads to one.
+if (await p0.getByRole('button', { name: 'Add a passkey', exact: true }).count()) {
+  out.without = say(await p0.locator('.y-form').last().innerText());
+  await t.snap('3-no-passkey');
+  await press('Add a passkey');
+  await p0.getByLabel('Call it', { exact: true }).fill('Laptop');
+  await press('Make my passkey');
+  await p0.getByText('Your passkey is ready.', { exact: true }).waitFor();
+  await p0.goto('/uc/safe/api-keys');
+  await press('Make a key for a program');
+  await p0.getByLabel('Which program', { exact: true }).fill('My spreadsheet');
+  await press('Make the key');
+}
+await press('Confirm with my passkey');
+const code = p0.locator('code.y-key');
+await code.waitFor();
+const key = await code.innerText();
+out.shown = say(await p0.locator('.y-form').last().innerText());
+await code.evaluate((n) => (n.textContent = 'ifc_' + 'x'.repeat(n.textContent.length - 4)));
+await t.snap('4-key');
+out.reads = [];
+const own = t.madeWallet()?.address ?? t.user;
+const q = '?owner=' + own;
+for (const path of ['positions' + q, 'balances' + q, 'orders/open' + q, 'fills' + q + '&since=2027-01-01T00:00:00Z']) out.reads.push(await ask(key, '/api/v1/venue/' + path));
+out.otherWallet = await ask(key, '/api/v1/venue/positions?owner=0x' + '11'.repeat(20));
+const order = { owner: own, symbol: 'BTC', side: 'buy', type: 'market', amount: '0.001' };
+out.writes = [];
+for (const path of ['orders/preview', 'orders/prepare', 'orders']) out.writes.push(await ask(key, '/api/v1/venue/' + path, 'POST', order));
+out.stranger = await ask('ifc_nothing', '/api/v1/venue/positions' + q);
+await press('I kept it');
+await press('See your keys');
+await p0.getByText('My spreadsheet').first().waitFor();
+await t.snap('5-list');
+out.list = say(await p0.locator('.y-form').last().innerText());
+await press('Make a key for a program');
+await p0.getByLabel('Which program', { exact: true }).fill('My spreadsheet');
+await press('Make the key');
+await press('Confirm with my passkey');
+await p0.getByRole('alert').waitFor();
+out.sameName = await p0.getByRole('alert').innerText();
+print(JSON.stringify(out, null, 1));
+await p0.goto('/uc/safe/api-keys');
+await p0.getByText('My spreadsheet').first().waitFor();
+await p0.locator('button.y-row.two', { hasText: 'My spreadsheet' }).click();
+const hold = p0.getByRole('button', { name: 'Hold to end it' });
+const b = await hold.boundingBox();
+await p0.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+await p0.mouse.down();
+await p0.waitForTimeout(2500);
+await p0.mouse.up();
+await p0.getByText('That key no longer works.').waitFor();
+print('ended', JSON.stringify(await ask(key, '/api/v1/venue/positions' + q)));
+await t.snap('6-ended');
