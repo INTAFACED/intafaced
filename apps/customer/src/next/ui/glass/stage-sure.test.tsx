@@ -750,7 +750,7 @@ test('a close shows what the trade made after fees, and never its size in that p
   // With its costs told the figure is explained right under it, and no other sum of a part stands beside it.
   const [ended] = (trades.read() as { value: readonly Trade[] }).value;
   act(() => trades.set([{ ...ended!, costs: { fees: '-0.191376', funding: '0' } }]));
-  expect(box.textContent).toContain('Price move+$0.0396Fees−$0.19Entry60.327');
+  expect(box.textContent).toContain('Price move+$0.04Fees−$0.19Entry60.327');
   for (const gone of ['Closing fee', 'Close PnL after fee']) expect(box.textContent).not.toContain(gone);
 });
 

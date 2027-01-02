@@ -6892,10 +6892,12 @@ ui/columns/made.ts
   .alone → brings
   .amount → brings
   .says → value | least
+  =cents → nearest#0:result
   =closed → did ×2
   =closedSince → did ×3 | from
   =ended → did ×2
-  =least → value | result
+  =exact → value
+  =least → result
   =left → many·8 | open
   =main → asked.trigger
   =near → size ×2
@@ -6907,6 +6909,7 @@ ui/columns/made.ts
   Net PnL # after fees and funding → amount
   Price move .value → sub#0:result | add#0:fees | add#1:funding
   Realized PnL # after closing fees. → net | amount
+  whyOf() map#0 → nearest#0:x
   whyOf() → costs
 ui/columns/margin.ts
   .after → liquidation.after | liquidation

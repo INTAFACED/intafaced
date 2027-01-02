@@ -68,7 +68,12 @@ it('says what the price brought and what it cost, and the parts come to the resu
   const trade = (result: string, fees: string, funding = '0', more: Partial<Trade> = {}): Trade =>
     ({ market: 'SOL-PERP', closingFillId: 'x', result, costs: { fees, funding }, ...more }) as Trade;
   const says = (one: Trade | undefined) => whyOf(one).map((x) => `${x.name} ${x.says}`);
-  expect(says(trade('-0.0529', '-0.1393'))).toEqual(['Price move +$0.0864', 'Fees −$0.1393']);
+  expect(says(trade('-0.0529', '-0.1393'))).toEqual(['Price move +$0.09', 'Fees −$0.14']);
+  // +0.02 and −0.14 would come to −0.12 beside a result of −0.11.
+  expect(says(trade('-0.114459', '-0.138839'))).toEqual(['Price move +$0.03', 'Fees −$0.14']);
+  // A part that is there is never written as nothing.
+  expect(says(trade('-0.1368', '-0.14'))).toEqual(['Price move +$0.0032', 'Fees −$0.14']);
+  expect(says(trade('0.996', '-0.004'))).toEqual(['Price move +$1.00', 'Fees −$0.004']);
   expect(says(trade('-8.61', '-6.48'))).toEqual(['Price move −$2.13', 'Fees −$6.48']);
   expect(says(trade('11.5', '-1', '0.5'))).toEqual(['Price move +$12.00', 'Fees −$1.00', 'Funding +$0.50']);
   // Costs that nobody told are never said to be none.
