@@ -177,6 +177,39 @@ it('gives each amount the cents of its bar, also in an answer that was kept befo
   expect(saysInCents({ ...kept, says: before })).toEqual([cost, avoided, before[2]]);
 });
 
+// Catches: "They themselves lost 62.6%, which is $626.39" copied beside 62.7% and $626.40, in an answer kept from before the sentences were reworded (#23811).
+it('gives a kept answer in the older wording the amounts of the screen, and leaves its words', () => {
+  const kept = {
+    ...EXAMPLES.holder.answer!,
+    money: '1000',
+    trader: { made: '-0.626394', onYourMoney: '-626.394' },
+    began: '373.606',
+    left: '971.566',
+    steps: [
+      { step: 'not_followed' as const, amount: '-302.9757' },
+      { step: 'limits' as const, amount: '900.9459' },
+      { step: 'app_fee' as const, amount: '-0.0102' },
+    ],
+  };
+  const others = [
+    'Following them 10 seconds later with $1,000 for 90 days would have left you $971.56 after costs, and between $960.10 and $980.20 by the worst and the best price each of your orders can have got.',
+    'The same money in Bitcoin, bought once and left alone, would have become $1,287.19.',
+    'On the way you would have been down 12.4% from the highest point.',
+  ];
+  const lines = (percent: string, ...[lost, took, spared]: readonly string[]) => [
+    ...others,
+    `They themselves lost ${percent}, which is ${lost} on your money.`,
+    `What took the most on the way to you: what they made with money and markets you can’t follow, ${took}.`,
+    `What spared you the most: your own limits, ${spared}.`,
+  ];
+  const now = lines('62.7%', '$626.40', '$302.98', '$900.95');
+  expect(saysInCents({ ...kept, says: lines('62.6%', '$626.39', '$302.97', '$900.94') })).toEqual(now);
+  // Opened once more it stays as it is, and a gain was always cut as the screen cuts it.
+  expect(saysInCents({ ...kept, says: now })).toEqual(now);
+  const gain = 'They themselves made 16.1%, which is $161.88 on your money.';
+  expect(saysInCents({ ...kept, trader: { made: '0.16188', onYourMoney: '161.882' }, says: [gain] })).toEqual([gain]);
+});
+
 // Catches: "they made no trade" about somebody who trades ten thousand times an hour (a real one, 30 Dec 2026), or a trader who is still to be read
 // and is sent away without an answer.
 it('settles only what the trades and the money alone decide', () => {

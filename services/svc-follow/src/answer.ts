@@ -306,14 +306,22 @@ function largestOf({ steps, money, began, left }: Pick<FollowAnswer, 'steps' | '
     spared: spared && spared.amount * 100n > least ? { step: spared.step, words: dollars(spared.cents) } : null,
   };
 }
-const [TOOK, SPARED] = ['Largest cost to you:', 'Largest loss avoided:'];
-/** An answer from before those two were told in the cents of the bars keeps its words, and gets their amounts. */
+const [TOOK, SPARED, LOST] = ['Largest cost to you:', 'Largest loss avoided:', 'The trader lost'];
+/** How the same three began until 1 January 2027. Kept answers still have them, so a sentence that is worded anew leaves its old beginning here. */
+const [TOOK_ONCE, SPARED_ONCE, LOST_ONCE] = ['What took the most on the way to you:', 'What spared you the most:', 'They themselves lost'];
+/** An answer from before its sentences were told in the cents of the screen keeps its words, and gets those amounts. */
 export function saysInCents(answer: FollowAnswer): string[] {
   const { took, spared } = largestOf(answer);
-  const amount = (line: string): string | undefined => (line.startsWith(TOOK) ? took : line.startsWith(SPARED) ? spared : null)?.words;
+  const { made, onYourMoney } = answer.trader;
+  const lost =
+    made === null || onYourMoney === null
+      ? null
+      : { part: percentLost(-parseAmount(made)), dollars: dollarsLost(-parseAmount(onYourMoney)) };
   return answer.says.map((line) => {
-    const now = amount(line);
-    return now === undefined ? line : line.replace(/\$[\d,]+(?:\.\d\d)?\.$/, () => `${now}.`);
+    const begins = (...all: readonly string[]): boolean => all.some((one) => line.startsWith(one));
+    if (lost && begins(LOST, LOST_ONCE)) return line.replace(/[\d.]+%/, () => lost.part).replace(/\$[\d,]+(?:\.\d\d)?/, () => lost.dollars);
+    const now = begins(TOOK, TOOK_ONCE) ? took : begins(SPARED, SPARED_ONCE) ? spared : null;
+    return now ? line.replace(/\$[\d,]+(?:\.\d\d)?\.$/, () => `${now.words}.`) : line;
   });
 }
 export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): string[] {
@@ -360,7 +368,7 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
     out.push(
       theyMade >= ZERO
         ? `The trader made ${percent(theyMade)}, or ${dollars(mul(money, theyMade, 'floor'))} on your money.`
-        : `The trader lost ${percentLost(-theyMade)}, or ${dollarsLost(-mul(money, theyMade, 'floor'))} on your money.`,
+        : `${LOST} ${percentLost(-theyMade)}, or ${dollarsLost(-mul(money, theyMade, 'floor'))} on your money.`,
     );
   const instead = inBitcoin(got, rests);
   if (instead !== null) out.push(`Buying and holding Bitcoin would have left you ${dollars(instead)}.`);
