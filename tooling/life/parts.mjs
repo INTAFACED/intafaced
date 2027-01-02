@@ -122,6 +122,16 @@ export const LIFE = [
     after: (s) => s.parts.wallet >= dollars(800),
   },
   {
+    name: 'and move a part of it to Spending',
+    tells: { what: 'the wallet to Spending', dollars: '500.00' },
+    seconds: 120,
+    async run({ me }) {
+      await move(me, 'Your wallet', 'Spending', '500');
+    },
+    // Their 1,001 from before and these.
+    after: (s) => s.parts['Spending, free'] === dollars(1501),
+  },
+  {
     name: 'rent is set aside',
     async run({ me, ids }) {
       ids.rent ??= {
