@@ -1,2 +1,5 @@
-await t.snap('l04-savings-review');
-return {text:(await page.locator('body').innerText()).slice(0,2000), buttons: await page.getByRole('button').allInnerTexts()};
+await t.snap('l05-savings');
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('l06-money-savings');
+const m=(await page.locator('body').innerText());
+await t.go('/'); await page.waitForTimeout(2000); await t.snap('l07-home-savings');
+return {money:m.slice(0,2300), home:(await page.locator('body').innerText()).slice(0,900)};
