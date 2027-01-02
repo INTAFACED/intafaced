@@ -245,7 +245,7 @@ test('the choice stands only where the wallet can trade that coin, and nothing o
 
 // Catches: an amount that is gone because the service answered, or fell silent, while somebody typed (#23713).
 test('a sale keeps its form and the typed amount when it becomes known, or stops being known, that the wallet can trade the coin', async () => {
-  const sells = cell<Known<WalletNow>>({ is: 'loading' }),
+  const sells = cell<WalletNow>({ is: 'loading' }),
     base = plugOf(wallet({ now: sells })),
     plug: Plug = { ...base, daily: partial<NonNullable<Plug['daily']>>({ ...base.daily, swap: () => ({ problems: [] }) as never }) },
     form = <PhoneSwap id="ETH" way="sell" at={0} alone={<SellForm id="ETH" at={0} />} />,
