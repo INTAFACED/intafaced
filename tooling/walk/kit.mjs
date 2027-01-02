@@ -17,8 +17,6 @@ export const WEB_SHOP = 'http://127.0.0.1:8099';
 export const TELEGRAM = 'http://127.0.0.1:8098';
 export const nameHere = (text) => text.replaceAll('beta.intafaced.com', HOST).replaceAll('.intafaced.com', `.${ZONE}`);
 export const PUBLIC = `https://${HOST}`;
-/** Who passed the login in front of the beta, as this machine's own front door is told it (machine.mjs). It means nothing anywhere else. */
-export const PASSED_COOKIE = 'walk-passed';
 export const LONG = 60_000;
 export const SIZES = {
   laptop: { viewport: { width: 1440, height: 900 } },
@@ -568,23 +566,13 @@ export async function wake() {
   stopped = [];
   await Promise.all([now, ...others].filter((one) => one && !wait.includes(one.pid)).map((one) => one.goesOn()));
 }
-/**
- * One person's browser at one size. `state` and `credentials` come from another one's keep(). `invited`: somebody who passed the login in front of the
- * beta, as everybody does whom we send its address. Their account is made on one press; without it a person meets the whole form for signing up.
- */
-export async function openTester({
-  size = 'laptop',
-  state = null,
-  credentials = [],
-  invited = null,
-  shotName = (x) => `${size}-${x}.webp`,
-} = {}) {
+/** One person's browser at one size. `state` and `credentials` come from another one's keep(). */
+export async function openTester({ size = 'laptop', state = null, credentials = [], shotName = (x) => `${size}-${x}.webp` } = {}) {
   if (!SIZES[size]) fail(`no screen size ${size}`);
   // One after the other: a window is known by the one id that is new.
   const made = opening.catch(noop).then(() => windowOf({ ...SIZES[size], baseURL: PUBLIC, ...(state && { storageState: state }) }));
   opening = made;
   const { ctx, page, cdp, draws } = await made;
-  if (invited) await ctx.addCookies([{ name: PASSED_COOKIE, value: invited.email, url: PUBLIC, secure: true, httpOnly: true }]);
   // Nothing else runs on this machine: what isn't there after 20 seconds isn't coming, and the step says so at once.
   page.setDefaultTimeout(20_000);
   page.setDefaultNavigationTimeout(LONG);
