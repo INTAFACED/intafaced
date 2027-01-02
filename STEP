@@ -1,7 +1,7 @@
-const p = globalThis.op, d = p.locator('dialog.pd-sheet');
-const b = d.getByRole('button', { name: 'Hold to set aside' }); const at = await b.boundingBox(); await p.mouse.move(at.x + at.width / 2, at.y + at.height / 2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); await p.waitForTimeout(8000);
-print('after: ' + (await d.innerText()).slice(0, 900).replace(/\n+/g, ' · '));
-print('phone: ' + JSON.stringify(kit.phone().slice(globalThis.n), null, 1));
-await globalThis.tg2.reload(); const said = await globalThis.tg2.locator('p.bot').allInnerTexts(); print('chat: ' + said.at(-1));
-globalThis.link = said.at(-1)?.match(/https?:\S+/)?.[0]; print('links in the chat: ' + (said.at(-1)?.match(/\S+\.\S+\/\S*|https?:\S+/g) ?? []).join(' , '));
-await globalThis.old.snap('bill-set');
+const p = globalThis.op;
+await p.goto(new URL(globalThis.link).pathname); await p.waitForTimeout(6000);
+const b = p.locator('.py-bill'); print('page: ' + (await b.innerText()).replace(/\n+/g, ' · ')); await globalThis.old.snap('stop-page');
+await b.getByRole('button', { name: 'Cancel bill' }).click(); await p.waitForTimeout(6000);
+print('after: ' + (await b.innerText()).replace(/\n+/g, ' · ')); await globalThis.old.snap('stopped');
+await p.goto('/money'); await p.waitForTimeout(5000); print('spending: ' + (await p.locator('body').innerText()).match(/Spending\s+\$[\d,.]+/g)?.join(' | '));
+print('more told: ' + kit.phone().slice(globalThis.n).length);
