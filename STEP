@@ -1,2 +1,7 @@
-await t.snap('a8-there');
-print((await page.locator('body').innerText()).match(/Every month[\s\S]{0,400}/)?.[0]);
+await page.keyboard.press('Escape');
+const p = globalThis.p = await home('phone'); await kit.wait(2500);
+await p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(2500);
+await p.page.getByRole('textbox',{name:'To'}).fill(fname);
+await p.page.getByRole('textbox',{name:'They get'}).fill('200'); await kit.wait(4000);
+await p.snap('a9-phone-short');
+print((await p.page.locator('body').innerText()).match(/Every month[\s\S]{0,300}/)?.[0]);
