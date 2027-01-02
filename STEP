@@ -1,20 +1,13 @@
-const p = old.page;
-const move = async (from, to, amount, title) => {
-  await old.go('/money');
-  await p.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click().catch(()=>{});
-  await p.getByRole('radiogroup',{name:'From',exact:true}).getByRole('radio',{name:from,exact:true}).click();
-  await p.waitForTimeout(500);
-  await p.getByRole('radiogroup',{name:'To',exact:true}).getByRole('radio',{name:to,exact:true}).click();
-  const pane = p.getByRole('region', { name: 'Move, send, add', exact: true });
-  const box = pane.getByRole('textbox', { name: /^Amount/ });
-  await box.fill(amount); await p.waitForTimeout(1500);
-  await pane.getByRole('button',{name:/^Review\b/}).click(); await p.waitForTimeout(1500);
-  for (const r of await p.getByRole('checkbox').all()) await r.check().catch(()=>{});
-  const hold = p.getByRole('button',{name:/^Hold to/}).last();
-  print(await hold.innerText().catch(()=>'no hold'));
-  const b = await hold.boundingBox(); await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(1600); await p.mouse.up();
-  await p.waitForTimeout(20000);
-  print(from, (await p.locator('body').innerText()).replace(/\s+/g,' ').slice(0,500));
+globalThis.read = async (t, name) => {
+  const p = t.page;
+  await t.go('/activity'); await p.waitForTimeout(4000);
+  const d = p.locator('details.cash-day').filter({visible:true}).first();
+  await d.scrollIntoViewIfNeeded();
+  if (!(await d.getAttribute('open') !== null)) await d.locator('summary').first().click();
+  for (let i=0;i<15;i++){ await p.waitForTimeout(2000); if (/Free cash now|unknown/.test(await d.innerText())) break; }
+  print(name, (await d.innerText()).replace(/\s+/g,' '));
+  await d.scrollIntoViewIfNeeded(); await t.snap(name);
 };
-await move('Spending','Your wallet','894.490001');
-await old.snap('after-1');
+await read(old,'statement-laptop');
+globalThis.oldPhone = await kit.sameAt('phone', old, old.who, { shotName: (x) => `older-phone-${x}.webp` });
+await read(oldPhone,'statement-phone');
