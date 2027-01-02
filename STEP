@@ -1,8 +1,4 @@
 const pg = t.page || page;
-await pg.getByRole('button', { name: 'Isolated', exact: true }).first().click().catch(async()=>{ await pg.getByRole('radio', { name: 'Isolated' }).click(); });
-await pg.getByRole('button', { name: '5×', exact: true }).first().click().catch(()=>{});
-await t.draws(30); await pg.keyboard.press('Escape');
-const out = [await t.long('BTC', 1000, { leverage: 5 })];
-await t.draws(30); await t.snap('l-isolated-pos');
-out.push(await pg.$$eval('button', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||'').trim().replace(/\s+/g,' ').slice(0,50)).filter(x=>/margin|BTC|isol/i.test(x)).join(' | ')));
-return JSON.stringify(out);
+await pg.getByRole('button', { name: 'Edit BTC margin' }).click(); await t.draws(30); await new Promise(r=>setTimeout(r,2000)); await t.draws(30);
+await t.snap('l-margin-edit');
+return JSON.stringify(await pg.$$eval('button, input, [role=tab]', els => els.filter(e=>e.offsetParent).map(e => (e.getAttribute('aria-label')||e.innerText||e.placeholder||'').trim().replace(/\s+/g,' ').slice(0,60)).filter(x=>/margin|most|take|add|remove|max|amount|review|confirm|all/i.test(x))));
