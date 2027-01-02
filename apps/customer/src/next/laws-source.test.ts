@@ -1885,6 +1885,7 @@ live/money/index.ts
   .everything → everything
   .free → free ×2
   .in → value ×2
+  .of → add#1:value
   .orders → value
   .out → value
   .price → mark
@@ -1893,8 +1894,9 @@ live/money/index.ts
   .stays → up | value
   .takes → add#0:asked | add#1:fee.value | add#1:fee | amount ×5
   .value → value ×3
+  .wallet → add#0:wallet | add#1:held
   .words → symbol ×2 | remaining
-  =amount → amount
+  =amount → amount | add#0:amount | add#1:amount
   =behind → asset | value
   =blocks → to
   =coinsBehind → value.moved | value | one ×2
@@ -1912,7 +1914,6 @@ live/money/index.ts
   =left → value.moved | value
   =lends → value ×2 | owed
   =lying → value ×2 | onItsWay
-  =made → onItsWay | value
   =margins → value | margin
   =match → value | amount
   =mayLeave → value
