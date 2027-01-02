@@ -1,9 +1,8 @@
 const p = mm.t.page;
-await p.getByRole('button',{name:'Your account'}).first().click(); await kit.wait(1200);
-await p.getByText('Your wallet',{exact:false}).filter({hasText:'Open'}).last().click({timeout:3000}).catch(()=>p.locator('button:visible, a:visible').filter({hasText:/^\s*Your wallet/}).first().click());
-await kit.wait(2000);
-await p.getByRole('button',{name:/^MetaMask/}).last().click(); await kit.wait(2000);
-for (let i=0;i<4;i++){ const a = await mm.asks(); if(!a) break; print('ASK', a.slice(0,80)); await mm.yes(); await p.bringToFront(); await kit.wait(1500);}
-await p.bringToFront(); await p.goto('/home');
-let was=''; const t0=Date.now(); while (Date.now()-t0<12000){ const c=await card(p); if(c!==was) print(Date.now()-t0, c); was=c; await kit.wait(60); }
-print(await mm.t.snap('2-metamask'));
+await p.setViewportSize({width:390,height:844}); await p.goto('/home'); await kit.wait(6000);
+print('phone width:', await card(p), '|| has $0.00:', /\$0\.00/.test(await p.locator('body').innerText()));
+await p.locator('.while').first().scrollIntoViewIfNeeded().catch(()=>{}); print(await mm.t.snap('3-phone'));
+await p.setViewportSize({width:1440,height:900}); await p.goto('/home'); await kit.wait(4000);
+const use = p.getByRole('button',{name:'Use your INTAFACED wallet'}).first();
+await use.click().catch(e=>print('E',String(e).slice(0,200))); await kit.wait(6000);
+print('after switching back:', await card(p)); print(await mm.t.snap('4-connected'));
