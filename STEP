@@ -1,41 +1,28 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-await page.locator('button,a').filter({ hasText: /^Desk$/ }).last().click();
-await page.waitForSelector('.summit .chart .plot canvas', { timeout: 30000 });
-await page.waitForTimeout(4000);
-const chart = () => page.locator('.summit .chart').first();
-const cdp = await page.context().newCDPSession(page);
-await cdp.send('Performance.enable');
-const m = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
-const measure = async (name) => {
-  const b = await chart().locator('.plot').boundingBox();
-  for (const what of ['hover', 'pan']) {
-    const runs = [];
-    for (let r = 0; r < 3; r++) {
-      await page.mouse.move(b.x + 100, b.y + 200);
-      if (what === 'pan') await page.mouse.down();
-      const a = await m();
-      const deltas = await page.evaluate(() => { const d = (window.__d = []); let l = performance.now(); window.__run = true; const f = (n) => { d.push(n - l); l = n; if (window.__run) requestAnimationFrame(f); }; requestAnimationFrame(f); return 0; });
-      for (let i = 0; i < 100; i++) await page.mouse.move(b.x + 100 + (i % 50) * 7, b.y + 200 + (i % 25) * 6);
-      const z = await m();
-      if (what === 'pan') await page.mouse.up();
-      const d = await page.evaluate(() => { window.__run = false; return window.__d.sort((x, y) => x - y); });
-      runs.push({ script: +((z.ScriptDuration - a.ScriptDuration) * 10).toFixed(2), frames: d.length, p95: +d[Math.floor(d.length * .95)].toFixed(1) });
-      await page.waitForTimeout(300);
-    }
-    print(name, what, 'ms of script per move', JSON.stringify(runs));
-  }
-};
-await measure('0 drawings');
-const key = await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /\.desk:/.test(x)); return k.replace(/desk:.*/, 'desk:drawings:BTC-PERP'); });
-const px = Number((await chart().locator('.ohlc').innerText()).match(/C\s*([\d,.]+)/)[1].replace(/,/g, ''));
-await page.evaluate(({ key, px }) => {
-  const kinds = [['line', 2], ['ray', 2], ['level', 1], ['channel', 3], ['box', 2], ['fib', 2], ['measure', 2], ['text', 1]], H = 36e5, now = Math.floor(Date.now() / H) * H;
-  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const list = Array.from({ length: 200 }, (_, i) => { const [shape, n] = kinds[i % kinds.length], t = now - Math.floor(rnd() * 300) * H, p = px * (0.96 + rnd() * 0.12);
-    return { id: 'perf' + i, shape, at: Array.from({ length: n }, (_, k) => ({ t: t + k * 9 * H, p: Math.round(p * (1 + k * 0.01)) })), ...(shape === 'text' ? { words: 'note ' + i } : {}) }; });
-  localStorage.setItem(key, JSON.stringify(list));
-}, { key, px });
+const chart = page.locator('.summit .chart').first(), b = await chart.locator('.plot').boundingBox();
+const P = (x, y) => [b.x + b.width * x, b.y + b.height * y];
+const kept = () => page.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.includes('drawings:BTC'))[1]).filter((d) => !d.told));
+const menu = async () => { await chart.locator('[aria-label="Draw"]').first().click(); await page.waitForTimeout(250); };
+await menu(); await chart.locator('.drawn .head button', { hasText: 'Remove all' }).click(); await page.waitForTimeout(300);
+print('left', (await kept()).length);
+await page.keyboard.press('Alt+t'); await page.mouse.click(...P(.1,.7)); await page.mouse.click(...P(.45,.35)); await page.waitForTimeout(200);
+await chart.locator('.picked [aria-label="sky"]').click();
+await chart.locator('.picked [aria-label^="Line style"]').click();
+await chart.locator('.picked [aria-label^="Line width"]').click();
+await t.snap('picked');
+await chart.locator('.plot canvas').last().focus();
+await page.keyboard.press('Control+c'); await page.keyboard.press('Control+v'); await page.waitForTimeout(200);
+print('copied', JSON.stringify((await kept()).map((d) => [d.shape, d.dash, d.wide, d.ink, d.at[0].p])));
+await page.keyboard.press('Alt+j'); await page.mouse.click(...P(.2,.25));
+await page.keyboard.press('Alt+f'); await page.mouse.click(...P(.5,.3)); await page.mouse.click(...P(.68,.7));
+await page.keyboard.press('Alt+v'); await page.mouse.click(...P(.3,.5)); await page.waitForTimeout(200);
+await chart.locator('.picked [aria-label="Lock"]').click();
+await menu(); await t.snap('list');
+await chart.locator('.drawn .head button', { hasText: 'Hide all' }).click(); await page.waitForTimeout(200); await page.keyboard.press('Escape');
+await page.mouse.move(...P(.9,.95)); await page.waitForTimeout(300); await t.snap('hidden');
+await chart.locator('[aria-label^="Show hidden drawings"]').click(); await page.waitForTimeout(200);
+print('shown', (await kept()).filter((d) => !d.hidden).length);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type('hide drawings'); await page.waitForTimeout(900); await t.snap('search');
+await page.keyboard.press('Enter'); await page.waitForTimeout(500);
+print('hidden by search', (await kept()).filter((d) => d.hidden).length);
 await page.reload(); await page.waitForTimeout(6000);
-if (!(await page.locator('.summit .chart .plot canvas').count())) { await page.locator('button,a').filter({ hasText: /^Desk$/ }).last().click(); await page.waitForTimeout(5000); }
-await t.snap('two-hundred');
-await measure('200 drawings');
+print('after reload', JSON.stringify((await kept()).map((d) => [d.as ?? d.shape, d.hidden, d.locked, d.dash])));
