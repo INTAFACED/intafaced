@@ -4,11 +4,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-/** One fault keeps one name without what was typed, the amounts, prices and file names that change each time. */
+/** One fault keeps one name without what was typed, the amounts, prices, file names, order names and wallets that change each time. */
 export const plain = (words) =>
   words
     .replace(/\(https?:[^)]*\)|https?:\S+/g, '')
     .replace(/"[^"]*"/g, '"…"')
+    .replace(/\([a-z0-9]{8,}/g, '(…')
+    .replace(/\b0x\d*[a-f][\da-f]*/gi, '0x…')
     .replace(/\d[\d.,]*/g, '#')
     .replace(/\s+/g, ' ');
 

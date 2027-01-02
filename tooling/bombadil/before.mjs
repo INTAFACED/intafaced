@@ -74,7 +74,8 @@ export function judged(here, compared, onMain) {
     // What the example doesn't show was never played on main. One sight of it can be the weather, as everywhere.
     const beside = (fault.names ?? []).flat().filter((one) => !fault.example?.names.includes(one));
     if (how === 'same' && beside.some((one, i) => beside.indexOf(one) !== i)) how = 'more';
-    const tries = on?.games.length ? ` (played there ${on.games.length === 1 ? 'once' : `${on.games.length} times`})` : '';
+    const played = on?.games.filter((one) => one !== 'failed').length ?? 0;
+    const tries = played ? ` (played there ${played === 1 ? 'once' : `${played} times`})` : '';
     const met =
       how !== 'same' && onMain.some((one) => one.rule === fault.rule)
         ? ". Main's own games broke this rule too, which may be something else"

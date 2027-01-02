@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from '../features/feature.mjs';
 import { counts, judged, picks, table } from './before.mjs';
-import { replays } from './compare.mjs';
+import { plain, replays } from './compare.mjs';
 
 const world = await load(process.cwd());
 const at = (...files) => picks(files, world);
@@ -74,6 +74,14 @@ const fails = () => {
 test('a fault that main has at the same presses stops nobody, even if it takes a second game', async () => {
   const one = await against([held(), broke(example.names, [list[0], click('Confirm close 0.03 BTC')])]);
   assert.deepEqual([one.how, one.stops], ['same', false]);
+});
+// Catches: the same fault taken for two, because each game gives its orders and its people new names (walk 53293880488).
+test('the name of an order and a wallet of that day do not tell two faults apart', () => {
+  const left = (coin, name) => plain(`buy 0.0211 ${coin} left without a press of its own (${name}-again)`);
+  assert.equal(left('BTC-PERP', 'myeddjg3'), left('BTC-PERP', 'myedezts'));
+  assert.notEqual(left('BTC-PERP', 'myeddjg3'), left('SOL-PERP', 'myeddjg3'));
+  const went = (to) => plain(`12.5 from trading to ${to} left once more than this person sent it`);
+  assert.equal(went('0x1f4aC09be1'), went('0xe09d11fa27'));
 });
 // Catches: a fault let in because main's own games broke the same rule at something else.
 test('a fault that the same presses do not bring on main stops the change, whatever else main met', async () => {
