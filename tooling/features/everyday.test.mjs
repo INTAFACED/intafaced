@@ -193,3 +193,46 @@ test('new records whose sentences share a question’s words by chance don’t c
       assert.doesNotMatch(near(5)[0], /Harbour tides/, asked);
     }
 });
+
+test('money a friend should have got is a payment, and a limit that was asked for by name comes before a word it shares', () => {
+  leads(
+    [
+      'did my friend get the money, the wallet never answered',
+      'I sent my friend money and the wallet went silent, has it been paid',
+      'has the money reached my friend, the wallet stopped responding',
+      'my friend says the money never came',
+    ],
+    'Pay a person',
+    /live\/pay\/index\.ts#deliver \(line \d+\)/,
+    /live\/pay\/index\.ts#itemOfWaiting \(line \d+\)/,
+    /proof: .*(live\/pay\/pay|svc-personal-pay\/test\/paying)\.test\.ts\n/,
+  );
+  // Nobody said which daily limit, so the payments' and the vault's both stand, before the price after a stopped order.
+  for (const asked of ['How much of my daily limit is left', 'have I used up my daily limit', 'remaining daily limit'])
+    assert.deepEqual(names(asked).slice(0, 2).sort(), ['Protected money', 'What can leave'], asked);
+  leads(['how much of my daily loss limit is left'], 'Own rules');
+  leads(['how much is left on my card limit'], 'Card');
+});
+
+test('the vault, a blocked trade, a lost wallet answer and getting back in keep their own records', () => {
+  leads(
+    [
+      'daily limit of my vault',
+      'how much of my vault allowance is left',
+      'put money in a vault with a friend as guardian',
+      'a friend agrees to my vault limit',
+      'is my protected money safe',
+    ],
+    'Protected money',
+  );
+  leads(
+    [
+      'what did my daily limit save me',
+      'what happened to the trade my daily limit blocked',
+      'how far did the price go after my limit stopped the order',
+    ],
+    'Held back by your limit',
+  );
+  leads(['the wallet never answered after I sent usdc to an address'], 'Send to an address');
+  leads(['I forgot my password and my money is in there'], 'Get back in');
+});

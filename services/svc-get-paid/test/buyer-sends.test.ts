@@ -130,9 +130,13 @@ it('whoever signed first has the sale, a second wallet reads so before it opens,
     body: { id: early, wallet: second.wallet.address, name: '@two' },
   });
   const id = await signs(first, code);
-  const { shut, busyUntil } = await w.ok(null, call.PAGE_READ, { params: { code } }),
+  const { shut, busyUntil, opensAt } = await w.ok(null, call.PAGE_READ, { params: { code } }),
     { payments } = await w.ok(first, call.OPEN_BUY_READ, { params: { id } });
   expect([shut, busyUntil]).toEqual(['busy', payments[0]?.payBefore]);
+  // Nobody else can pay at the end of their time, but once that is there for good: a minute or so here, and not the hours that this network stood still.
+  const after = Date.parse(opensAt ?? '') - Date.parse(busyUntil ?? '');
+  expect(after).toBeGreaterThan(0);
+  expect(after).toBeLessThanOrEqual(120_000);
   expect(await w.no(second, call.OPEN_BUY_SIGN, { params: { id: early }, body: await w.signed(second.wallet, toSign) })).toBe(
     '409 get_paid.over',
   );
@@ -141,7 +145,9 @@ it('whoever signed first has the sale, a second wallet reads so before it opens,
   await w.wait(601n);
   await until('their time to be over', () => w.read(first, id), { good: (p) => p.state === 'over' });
   // The network could still go back to before its end, so for now the sale is nobody else's.
-  expect((await w.ok(null, call.PAGE_READ, { params: { code } })).shut).toBe('busy');
+  const held = await w.ok(null, call.PAGE_READ, { params: { code } });
+  expect([held.shut, held.busyUntil]).toEqual(['busy', null]);
+  expect(Date.parse(held.opensAt ?? '')).toBeGreaterThan(Date.parse(busyUntil ?? ''));
   await w.finish();
   await until('the sale to be free', () => w.ok(null, call.PAGE_READ, { params: { code } }), {
     good: (p) => p.shut === null && p.busyUntil === null,

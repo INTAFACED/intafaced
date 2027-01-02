@@ -60,6 +60,7 @@ import {
 import { cash, many, pct, priced, tone } from '../columns/figure.ts';
 import { gets, makes } from '../columns/cents.ts';
 import { costs } from '../columns/cents-of.ts';
+import { unsureIn, withoutDoubt } from '../../base/command/field-number.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { baseOf, known } from '../columns/trail.ts';
@@ -121,6 +122,7 @@ function End({
   none,
   go,
   wrong,
+  near,
 }: {
   what: 'Stop' | 'Take profit';
   label?: string;
@@ -132,8 +134,9 @@ function End({
   none: boolean;
   go(): void;
   wrong: boolean;
+  /** The price of now. */ near: string | null | undefined;
 }): JSX.Element {
-  const typed = useTyped(none ? '' : price, set);
+  const typed = useTyped(none ? '' : price, set, false, { near });
   const shown = label ?? what;
   return (
     <div className={`end ${what.toLowerCase()}${none ? ' none' : ''}${wrong ? ' wrong' : ''}`}>
@@ -514,6 +517,7 @@ export function TradeForm({
       <Big
         label={begins ? firstQuestion(side) : 'Worth'}
         dollars
+        counts="dollars"
         value={share && v?.value ? nearest(v.value).replace(/\.\d$/, (x) => `${x}0`) : text}
         set={set}
         go={go}
@@ -569,6 +573,7 @@ export function TradeForm({
               label={when === 'stop entry' ? 'Trigger price' : 'Limit price'}
               dollars
               value={rest}
+              near={mark}
               set={lay}
               go={go}
               placeholder={m ? priced(m, mark) : ''}
@@ -629,6 +634,7 @@ export function TradeForm({
         <div className="ends">
           <End
             what="Stop"
+            near={mark}
             label={stopCap(side)}
             brings={brings}
             price={stop === 'none' ? '' : stop || (stopAt ?? '')}
@@ -645,6 +651,7 @@ export function TradeForm({
           {targets.fields.length === 0 ? (
             <End
               what="Take profit"
+              near={mark}
               brings={wins}
               price={target || (targetAt ?? '')}
               away={far(targetAt)}
@@ -663,7 +670,7 @@ export function TradeForm({
           ) : null}
         </div>
       )}
-      {less || targets.fields.length === 0 ? null : <TargetList targets={targets} parts={v?.targets} />}
+      {less || targets.fields.length === 0 ? null : <TargetList targets={targets} near={mark} parts={v?.targets} />}
       {less || simple ? null : <MoreTargets targets={targets} at={targetAt} />}
       {blocked ? <Say warn>{blocked}</Say> : null}
       {unread ? (
@@ -920,6 +927,7 @@ function Exchange({
     <>
       <Big
         said
+        counts={inCoins ? { most: buys ? (quote?.mark ? div(buysWith(account) ?? '0', quote.mark, 'floor') : null) : here } : 'dollars'}
         label={buys ? (inCoins ? 'You get' : 'You pay') : inCoins ? 'You sell' : 'You get'}
         dollars={!inCoins && !text.trim().startsWith('$')}
         value={text}
@@ -996,7 +1004,15 @@ function Exchange({
       <div className="f-when">
         <Lens<When> label="When" of={WHEN} on={kind} set={start} />
         {kind === 'at' ? (
-          <Small label="Limit price" dollars value={at} set={wait} go={go} placeholder={m ? priced(m, quote?.mark) : ''} />
+          <Small
+            label="Limit price"
+            dollars
+            value={at}
+            near={quote?.mark}
+            set={wait}
+            go={go}
+            placeholder={m ? priced(m, quote?.mark) : ''}
+          />
         ) : (
           <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
         )}
@@ -1066,10 +1082,10 @@ function Sell({ id, amount, ask: review }: { id: string; amount?: string; ask(s:
     sym = a?.symbol ?? id;
   useLive(plug.holdings);
   useLive(a ? plug.quote(a.main) : NO_QUOTE);
-  const said = /^\s*(\$)?\s*([\d.,]*)\s*(\$|usdc|usd|dollars?|[a-z]+)?\s*$/i.exec(text),
+  const said = /^\s*(\$)?\s*([\d.,]*)\s*(\$|usdc|usd|dollars?|[a-z]+)?\s*$/i.exec(withoutDoubt(text)),
     word = said?.[3]?.toLowerCase(),
     dollars = said?.[1] || (word && /^(\$|usdc?|dollars?)$/.test(word)) ? true : word === sym.toLowerCase() ? false : usd,
-    n = good(plainly(said?.[2] ?? ''));
+    n = unsureIn(text) ? null : good(plainly(said?.[2] ?? ''));
   const price = plug.money!.sale!.look({ asset: sym, amount: 'all' }).price,
     ask: SaleAsk | null = !n
       ? null
@@ -1089,6 +1105,7 @@ function Sell({ id, amount, ask: review }: { id: string; amount?: string; ask(s:
     <>
       <Big
         said
+        counts={dollars ? 'dollars' : { most: plug.money!.sale!.look({ asset: sym, amount: 'all' }).amount }}
         label="You sell"
         dollars={dollars && !said?.[1]}
         value={text}
@@ -1389,12 +1406,13 @@ function One({
         />
       ) : null}
       {several ? (
-        <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
+        <TargetList targets={targets} near={mark} parts={v?.targets} on={{ standing }} />
       ) : (
         <Big
           key={trail ? 'follows' : 'price'}
           label={trail ? trailLabel(p.side) : stays ? `First of ${split.length} stop losses` : endLabel(what, up, !p.coin)}
           {...(trail?.by === 'percent' ? { unit: '%' } : { dollars: true })}
+          counts={trail ? undefined : { near: mark }}
           value={value}
           set={trail ? (x) => follows.away(x) : set}
           go={go}
@@ -1583,6 +1601,7 @@ function Behind({
       <Big
         label={adds ? 'Put into this trade' : 'Take out of this trade'}
         dollars
+        counts="dollars"
         value={f.text}
         set={f.set}
         go={go}
@@ -1806,6 +1825,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
           <Big
             label={`When ${a?.name ?? id} reaches`}
             dollars
+            counts={{ near: mark }}
             value={value}
             set={put}
             go={() => void go()}
@@ -1947,6 +1967,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
       <Big
         label={breaks ? 'Trigger price' : 'Limit price'}
         dollars
+        counts={{ near: mark }}
         value={value}
         set={set}
         go={go}

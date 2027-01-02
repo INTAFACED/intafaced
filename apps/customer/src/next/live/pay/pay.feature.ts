@@ -4,7 +4,7 @@ export default {
   name: 'Pay a person',
   called: [
     'pay',
-    'send to a friend',
+    'send money to a friend',
     'paying a friend',
     'sending to a friend',
     'split a bill',

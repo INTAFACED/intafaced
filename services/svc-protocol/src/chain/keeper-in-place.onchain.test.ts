@@ -19,6 +19,7 @@ import { renewKeeper, SAME_STORAGE } from './keeper-in-place.js';
 import firstOne from './account-keeper-first.json' with { type: 'json' };
 import secondOne from './account-keeper-second.json' with { type: 'json' };
 import thirdOne from './account-keeper-third.json' with { type: 'json' };
+import fourthOne from './account-keeper-fourth.json' with { type: 'json' };
 
 const chainUp = await devChainReachable();
 const safeCode = JSON.parse(readFileSync(new URL('../../contracts/keeper/safe-1.4.1.json', import.meta.url), 'utf8')) as Record<
@@ -29,10 +30,11 @@ const parts = [safeCode.factory, safeCode.singleton, safeCode.fallbackHandler] a
 const codeOf = ({ bytecode }: { bytecode: string }): Hex => (isHex(bytecode) ? bytecode : '0x');
 
 describe.skipIf(!chainUp && !devChainRequired()).each([
-  ['the first', codeOf(firstOne), false],
-  ['the second', codeOf(secondOne), true],
-  ['the third', codeOf(thirdOne), true],
-] as const)('protected accounts on a practice network that were made with %s contract', (_, first, hadAllowances) => {
+  ['the first', codeOf(firstOne), false, false],
+  ['the second', codeOf(secondOne), true, false],
+  ['the third', codeOf(thirdOne), true, false],
+  ['the fourth', codeOf(fourthOne), true, true],
+] as const)('protected accounts on a practice network that were made with %s contract', (_, first, hadAllowances, hadAgreed) => {
   const now = loadArtifact('AccountKeeper');
   const { abi, bytecode } = now;
   const coin = loadArtifact('TestToken');
@@ -46,16 +48,17 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
   ];
   const places = parts.map((one) => one.address);
   const waits = { recovery: 90n, appeal: 60n, overrule: 150n, silence: 120n, notice: 100n };
-  /** The earlier ones know one wait for all that gives more away, and no friend makes it shorter. */
-  const before = [...places, { slow: 60n, ...waits }];
-  const args = [...places, { slow: 420n, agreed: 60n, ...waits }];
+  /** The first three know one wait for all that gives more away, and no friend makes it shorter. None of them knows when the main key was last used. */
+  const before = [...places, { slow: 60n, ...(hadAgreed ? { agreed: 20n } : {}), ...waits }];
+  const args = [...places, { slow: 420n, agreed: 60n, ...waits, key: 900n }];
+  const later = ['key', ...(hadAgreed ? [] : ['agreed'])];
   const abiBefore = abi.map((one) =>
     one.type !== 'constructor'
       ? one
       : {
           ...one,
           inputs: one.inputs.map((input) =>
-            'components' in input ? { ...input, components: input.components.filter(({ name }) => name !== 'agreed') } : input,
+            'components' in input ? { ...input, components: input.components.filter(({ name }) => !later.includes(name ?? '')) } : input,
           ),
         },
   );
@@ -80,9 +83,22 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     const hash = await wallet.sendTransaction({ to: keeper, data, gas: 2_000_000n, account: by, chain: wallet.chain });
     return (await clients.publicClient.waitForTransactionReceipt({ hash })).status === 'success';
   };
+  /** An account as an earlier contract gives it: `keySeen` stands last, and none of them has it. */
+  const accountAbi = abi.map((one) =>
+    one.type !== 'function' || one.name !== 'accountOf'
+      ? one
+      : {
+          ...one,
+          outputs: one.outputs.map((output) =>
+            'components' in output ? { ...output, components: output.components.filter(({ name }) => name !== 'keySeen') } : output,
+          ),
+        },
+  );
   /** Without `gifts`, which the first contract doesn't have. */
   const everything = async () => ({
-    ...((await read('accountOf', safe)) as { owner: Address }),
+    ...((await clients.publicClient.readContract({ address: keeper, abi: accountAbi, functionName: 'accountOf', args: [safe] })) as {
+      owner: Address;
+    }),
     gifts: null,
     limit: await read('limitOf', safe, usd),
     cap: await read('capOf', safe, usd, app.address),
@@ -150,7 +166,7 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     expect(await everything()).toEqual(was);
     expect([await read('slowWait'), await read('agreedWait')]).toEqual([420n, 60n]);
     expect(await read('allowancesOf', safe)).toEqual([]);
-    expect(await read('accountOf', safe)).toMatchObject({ gifts: 0n });
+    expect(await read('accountOf', safe)).toMatchObject({ gifts: 0n, keySeen: 0 });
 
     // From now on paying says that somebody is there, and so does the everyday wallet by itself.
     const seen = async () => ((await read('accountOf', safe)) as { lastSeen: number }).lastSeen;
@@ -158,6 +174,17 @@ describe.skipIf(!chainUp && !devChainRequired()).each([
     const before = await seen();
     expect(await send(daily, 'alive', safe)).toBe(true);
     expect(await seen()).toBeGreaterThan(before);
+
+    // Nobody wrote down when the main key was last used, so the time begins with the first use of either key. After it the everyday wallet only pays.
+    const first_ = await seen();
+    expect(await read('accountOf', safe)).toMatchObject({ keySeen: first_ });
+    const here = await tester().snapshot();
+    await tester().increaseTime({ seconds: 901 });
+    expect(await send(daily, 'pay', safe, usd, app.address, 1n)).toBe(true);
+    expect(await seen()).toBe(first_);
+    expect(await send(owner, 'alive', safe)).toBe(true);
+    expect(await seen()).toBeGreaterThan(first_ + 900);
+    await tester().revert({ id: here });
 
     // What was paid before still counts today, and what was asked for before goes out once, after the wait it was told then.
     expect(await send(daily, 'pay', safe, usd, app.address, 181n)).toBe(false);

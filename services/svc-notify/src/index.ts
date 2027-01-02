@@ -5,6 +5,7 @@ import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/a
 import { edgeTrustFromEnv } from '@intafaced/config';
 import { MOST_WATCHED_SCANS } from '@intafaced/contracts/notify-scan-procedures';
 import { createIdentityLiveSignInsRead, createIdentityTakenBackRead } from '@intafaced/contracts/identity-live-sign-ins-client';
+import { registerWaysGone } from './ways-gone.js';
 import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -275,10 +276,11 @@ const identityRead = {
   s2s: s2sKey,
 } as const;
 const takenBackAt = createIdentityTakenBackRead(identityRead);
+const liveSignIns = createIdentityLiveSignInsRead(identityRead);
 const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
   maxAttempts,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
-  liveSignIns: createIdentityLiveSignInsRead(identityRead),
+  liveSignIns,
   takenBackAt,
   disabledChannels: () => channelSettings.disabled(),
   mutePrefsOf: (userId) => muteStore.get(userId),
@@ -525,6 +527,13 @@ const ready = () => ({
 });
 registerPublicReadApi(app, { notices, health, ready });
 
+registerWaysGone(app, {
+  sql,
+  targets,
+  liveSignIns,
+  auth: { legacySecret: process.env.INTERNAL_SERVICE_SECRET, verifier: s2s.serviceVerifier, mode: s2s.s2sMode },
+  readSecret: env.NOTIFY_WAYS_READ_SECRET,
+});
 registerTestAgeDoor(app, {
   open: testAgeDoorOpen(process.env),
   internalSecret: process.env.INTERNAL_SERVICE_SECRET,

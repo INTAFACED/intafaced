@@ -3,12 +3,14 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { dayDate } from '../../../shared/time.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { activityOf, rowsOf } from '../../live/money/activity.ts';
 import { hash, month, none, NOW, passed, price } from '../../live/money/month.testkit.ts';
 import { movedOf, type Left, type Lists } from '../../live/money/moved.ts';
 import { movesOf } from '../../live/money/moves.ts';
+import { spentOf } from '../../live/money/spent.ts';
 import type { Row } from '../../live/moves/sending/rows.ts';
 import { Moves } from '../columns/below.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -290,6 +292,43 @@ test('both receipts drop an unspent quote and keep a network fee that was paid',
   const gas = cost(sent.hash, '0.00005183', 1, { failed: true });
   check({ ...none, passed: [sent] }, 'The network’s own');
   check({ ...none, passed: [sent], costs: [gas] }, '0.00005183 ETH');
+});
+
+// Catches: a bill set aside for the 5th whose last step says "now", as if it were leaving this moment (#23440).
+test('a bill that waits for its day shows that day on every page, never "now"', () => {
+  const due = NOW + 3 * 86_400_000,
+    bill = (dueMs: string | null) =>
+      spentOf({
+        id: 'bill:1',
+        kind: 'bill',
+        atMs: String(NOW),
+        name: 'Rent',
+        asset: 'USDC',
+        cents: '80000',
+        gone: '0',
+        waits: '80000',
+        stage: 'set_aside',
+        reference: null,
+        dueMs,
+      });
+  for (const [dueMs, day] of [
+    [String(due), dayDate(due)],
+    [null, ''],
+  ] as const) {
+    const moved = [bill(dueMs)],
+      [m] = movesOf(moved, NOW),
+      plug = plugOf({ is: 'known', value: [m!], at: NOW }, []),
+      story = { ...line(m!.id), at: NOW };
+    for (const page of [
+      <MoveCard key="mac" id={m!.id} />,
+      <MoveIs key="phone" id={m!.id} />,
+      <Story key="story" of={[story]} trade={undefined} />,
+    ]) {
+      draw(plug, page);
+      const last = [...box.querySelectorAll('.m-steps li, .fact, .s-fact')].find((one) => one.textContent!.startsWith('It goes to Rent'))!;
+      expect(last.textContent).toBe(`It goes to Rent${day}`);
+    }
+  }
 });
 
 // Catches: "No money has moved yet" on a page that couldn't read what moved, or hasn't read all of it yet (the beta with slowed reads, 25 Dec 2026).

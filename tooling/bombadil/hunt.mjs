@@ -63,6 +63,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       noUnhandledPromiseRejections: look0?.rejected,
       ourStepsWork: look0?.broken,
       waitingEnds: look0?.waiting,
+      nothingOfAnother: look0?.strangers?.join(', '),
       unknownIsNoZero: look0?.falseZero,
     };
     const error = own[rule] || thrown(states, at);
@@ -103,6 +104,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
       yes: upTo(log.yes),
       sent: upTo(log.sent),
       path: look.path,
+      strangers: look.strangers,
       positions: look.positions,
       orders: look.orders,
       free: look.free,
@@ -132,9 +134,10 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
     states: games.reduce((n, one) => n + one.states, 0),
     games: games.length,
     tested,
-    untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where)),
+    untested: Object.keys(tested).filter((rule) => !tested[rule] && belongs(rule, where, how.mood === 'two people')),
     orders: sum(games.map((one) => one.orders)),
     transfers: sum(games.map((one) => one.transfers)),
+    people: sum(games.map((one) => one.people)),
     weather: sum(games.map((one) => one.weather)),
     longest: games.reduce((most, one) => {
       for (const [what, n] of Object.entries(one.longest)) most[what] = Math.max(most[what] ?? 0, n);
@@ -144,6 +147,7 @@ export async function hunt({ kit, into, minutes = 4, within = 8, game = 1, print
   const report = [
     faults.length ? `${faults.length} broken` : 'Nothing broken',
     `${facts.states} steps in ${facts.games} games, orders ${JSON.stringify(facts.orders)}, transfers ${JSON.stringify(facts.transfers)}, weather ${JSON.stringify(facts.weather)}`,
+    ...(how.mood === 'two people' ? [`People at this browser, in how many games: ${JSON.stringify(facts.people)}`] : []),
     `Put to the test, by rule: ${Object.entries(facts.tested)
       .map(([rule, n]) => `${rule} ${n}`)
       .join(', ')}`,

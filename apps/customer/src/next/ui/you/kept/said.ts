@@ -135,7 +135,7 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
         ...(account && endsClaim(account) ? ['This also ends your friends’ claim'] : []),
       ].join('. ');
     case 'alive':
-      return 'End the heir’s claim. You are still active';
+      return account && !account.heir?.opens ? 'Show that you are active' : 'End the heir’s claim. You are still active';
     case 'leave':
       return `The whole account goes to ${short(it.to)}`;
     case 'bring back':

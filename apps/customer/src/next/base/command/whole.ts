@@ -45,13 +45,14 @@ export function wholeOf(p: Plug, now: number): WholeMoney | null {
     others = valueOf(p.money?.elsewhere?.read());
   return {
     total,
-    // While a place is silent Home shows the last whole total with its time.
+    // While a place is silent Home shows the last total with its time.
     had:
       read.is !== 'old'
         ? null
         : new Date(read.at).toDateString() === new Date(now).toDateString()
           ? { at: clockTime(read.at, shownZone(), { bare: true }) }
           : { on: dayDate(read.at, shownZone(), now) },
+    ...(read.is === 'old' && read.value.part ? { part: true } : {}),
     unread: list
       ? unreadOf(list)
           .filter((g) => !g.aside)

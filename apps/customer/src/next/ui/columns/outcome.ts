@@ -102,7 +102,8 @@ const liesIn = (m: Move): string | null => (m.now.where in AT ? AT[m.now.where a
 export const hasLeft = (m: Move): boolean =>
   m.state === 'arrived' || m.state === 'not credited' || (m.state === 'moving' && liesIn(m) === null);
 
-const deliveryOf = (m: Move, inWords = sumIn) =>
+/** What the other side gets, in its own money. Null: nobody knows it. */
+export const deliveryOf = (m: Move, inWords = sumIn): string | null =>
   m.bankDelivery ? bankAmount(m.bankDelivery.currency, m.bankDelivery.minor) : m.arrives === null ? null : inWords(m.asset, m.arrives);
 
 /** The exchange keeps its quote even on a failed withdrawal. A wallet can still have paid the network separately. */
