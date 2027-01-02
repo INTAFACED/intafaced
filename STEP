@@ -1,3 +1,4 @@
 const p = await home('phone');
-await p.snap('p4-now');
-return [p.page.url(), p.page.context().pages().map(x=>x.url()), (await p.page.locator('button:visible').allInnerTexts()).slice(-15)];
+for (const x of p.page.context().pages()) if (x !== p.page) await x.close();
+await p.ask('long btc risk 100 stop 46000'); await p.page.waitForTimeout(2500); await p.snap('p5-risk');
+return [(await p.page.locator('body').innerText()).slice(-800), (await p.page.locator('button:visible').allInnerTexts()).slice(-8)];
