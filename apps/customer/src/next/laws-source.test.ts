@@ -15659,7 +15659,7 @@ ui/glass/candles.tsx → 3 | 1
 ui/glass/cost-rows.ts → 3 | 1
 ui/glass/deal-chart.tsx → 1 | 3
 ui/glass/door.tsx → 1 | 1
-ui/glass/found.tsx → 24 | 5
+ui/glass/found.tsx → 25 | 5
 ui/glass/hero-ink.ts → 2 | 0
 ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1

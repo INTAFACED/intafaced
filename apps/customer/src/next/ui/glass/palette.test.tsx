@@ -494,17 +494,19 @@ test.each([
       find: () => [],
       asset: () => cell(known(btc)),
     },
-    say: createSay({
-      markets: plug.markets,
-      quotes: cell(known({ 'BTC-PERP': { mark: '50000', bid: '50000', ask: '50000' } })),
-      account: cell(known({ equity: '10000', free: '10000' })),
-      positions,
-      orders: plug.orders,
-      holdings: plug.holdings,
-      watchlist: plug.watchlist,
-      setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
-      lastRisk: () => null,
-    } as unknown as Parameters<typeof createSay>[0]),
+    say: createSay(
+      partial<Parameters<typeof createSay>[0]>({
+        markets: plug.markets,
+        quotes: cell(known({ 'BTC-PERP': { mark: '50000', bid: '50000', ask: '50000' } })),
+        account: cell(known({ equity: '10000', free: '10000' })),
+        positions,
+        orders: plug.orders,
+        holdings: plug.holdings,
+        watchlist: plug.watchlist,
+        setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+        lastRisk: () => null,
+      }),
+    ),
   });
   type(words);
   await comes();
