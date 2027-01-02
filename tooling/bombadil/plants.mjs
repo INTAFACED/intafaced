@@ -68,6 +68,15 @@ export const PLANTS = {
     phone: true,
   },
   'a trade that is not listed, on the phone': { ...answer('positionsAreReal', (o) => (isTrade(o) ? undefined : o)), phone: true },
+  // Ten trades, eight lines and "1 more trade": the tenth is nowhere.
+  'a folded trade that is not counted, on the phone': {
+    ...page(
+      'positionsAreReal',
+      `setInterval(() => { for (const e of document.querySelectorAll('.trades .ln-row.others .ln b')) { const n = /^(\\d+) more trades?$/.exec(e.textContent)?.[1]; if (!n || e.__told === e.textContent) continue; const t = document.createTreeWalker(e, 4); if (t.nextNode()) t.currentNode.data = e.__told = n - 1 + ' more trades'; } }, 50)`,
+    ),
+    phone: true,
+    start: 'ten trades',
+  },
   'a waiting order that is not listed, on the phone': {
     ...answer('ordersAreReal', (o) => (isOrder(o) && !o.trigger ? undefined : o)),
     phone: true,
