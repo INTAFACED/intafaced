@@ -67,6 +67,7 @@ import {
   doneTitle,
   draftTitle,
   notYet,
+  useShifts,
   entryReview,
   priceIs,
   sendReviewed,
@@ -291,6 +292,8 @@ export const Review = (p: OrderAsk): JSX.Element => (
   </Anew>
 );
 function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
       useState<Draft | null>(null),
@@ -305,6 +308,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     about = useDraftMarket(draft),
     m = useMarket(about),
     b = about ? baseOf(plug, about) : '',
+    shifts = useShifts(plug, draft),
     {
       r,
       old,
@@ -313,7 +317,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, notYet(draft) ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => openReview(plug, d), state !== 'read', 0, notYet(draft, shifts(null)) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect',
     danger = useDanger(plug, draft, m, state !== 'read');
@@ -343,7 +347,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     entry = entryReview(draft, m, b, cuts),
-    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one), shifts(r)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
     sized = draft.do !== 'protect' && draft.do !== 'cancel',
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
@@ -482,7 +486,13 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} red={red} go={go}>
+          <Hold
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            red={red}
+            go={go}
+          >
             {state === 'read' ? `Hold to ${low(title)}` : GOING[state]}
           </Hold>
         )}
@@ -498,6 +508,8 @@ export const ReviewSale = (p: { ask: SaleAsk; back?: () => void }): JSX.Element 
   </Anew>
 );
 function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const plug = usePlug(),
     sale = plug.money!.sale!,
     after = useAfter(),
@@ -575,7 +587,12 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
             {null}
           </Press>
         ) : (
-          <Hold off={!r || !awake || state !== 'read'} why={state === 'read' ? NOT_READY : undefined} go={go}>
+          <Hold
+            off={!r || !awake || state !== 'read'}
+            why={state === 'read' ? NOT_READY : undefined}
+            unsent={state === 'read' ? unsent : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? 'Selling…'
               : state === 'sent'

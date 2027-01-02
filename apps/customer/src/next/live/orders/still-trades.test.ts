@@ -133,6 +133,24 @@ it('allows reductions first, capped at the open size, and never nets other direc
   for (const part of ['up to 0.7 BTC', 'below 45,000', 'turn your short into a long', 'add to your short']) expect(mixed).toContain(part);
 });
 
+// Catches: one reduce-only order said with all that is left of it, 0.02108 BTC, beside a long of 0.0021 that it can only bring to flat.
+it('says the same most for one reduce-only order as for two that make up the same size', () => {
+  const sell = { ...buys, side: 'sell', filled: null, closesOnly: true } as const;
+  const long = { side: 'long', size: '0.0021' } as const;
+  const words = (rows: OverTime[]) =>
+    afterClosing(rows, BTC, long)
+      .map((x) => x.words)
+      .join(' ');
+  expect(words([{ ...sell, size: '0.02108' }])).toBe('A TWAP still sells up to 0.0021 BTC, and makes your long smaller.');
+  expect(words([1, 2].map((id) => ({ ...sell, id: `${id}`, size: '0.01054' })))).toBe(
+    '2 TWAPs can sell up to 0.0021 BTC together and can make your long smaller.',
+  );
+  expect(words([{ ...sell, size: '0.001' }]), 'less than is open').toContain('sells up to 0.001 BTC');
+  expect(words([{ ...sell, size: '0.02108', closesOnly: false }]), 'one that can turn it').toBe(
+    'A TWAP still sells up to 0.02108 BTC, and can turn your long into a short.',
+  );
+});
+
 // Catches: the fill reaches one read first. Equal figures from different reads don't prove that the position ends flat.
 it('keeps a stop and a partial close honest whichever read catches up first', async () => {
   const { forReview } = await import('./over-time');

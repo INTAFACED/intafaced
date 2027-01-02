@@ -431,7 +431,7 @@ export default {
   'What you made on the {symbol} you sold isn’t known': 'No se sabe lo que ganaste con el {symbol} que vendiste',
   'some of it wasn’t bought here': 'una parte no se compró aquí',
   'Fees and what else was booked': 'Comisiones y lo demás que se registró',
-  'Your {symbol} trades {made} {words}, costs inside': 'Tus operaciones de {symbol} {made} {words}, costes incluidos',
+  'Your {symbol} trades {made} {words}, costs inside': 'Tus operaciones de {symbol} {made} {words}, costos incluidos',
   'Nothing was booked on {symbol} {words}': 'No se registró nada en {symbol} {words}',
   'You bought {symbol} {words} and sold none': 'Compraste {symbol} {words} y no vendiste nada',
   'You bought {symbol} and have sold none': 'Compraste {symbol} y no has vendido nada',
@@ -494,8 +494,8 @@ export default {
   '{name} was your best {by} {words}, {usd}': '{name} fue tu mejor {by} {words}, {usd}',
   '{name} was your best {by}, {usd}': '{name} fue tu mejor {by}, {usd}',
   'Nothing was booked {words}': 'No se registró nada {words}',
-  'Your trades lost {usd} {words}, costs inside': 'Tus operaciones perdieron {usd} {words}, costes incluidos',
-  'Your trades made {usd} {words}, costs inside': 'Tus operaciones ganaron {usd} {words}, costes incluidos',
+  'Your trades lost {usd} {words}, costs inside': 'Tus operaciones perdieron {usd} {words}, costos incluidos',
+  'Your trades made {usd} {words}, costs inside': 'Tus operaciones ganaron {usd} {words}, costos incluidos',
   'You lost {usd} since {day}': 'Perdiste {usd} desde el {day}',
   'You made {usd} since {day}': 'Ganaste {usd} desde el {day}',
   'When the next funding comes isn’t known now': 'Ahora no se sabe cuándo llega el próximo funding',
@@ -727,7 +727,7 @@ export default {
   'To do something: “buy 200 of eth”, “close half of btc”, “stop btc at 45,000”, “send 50 to mara”, “undo”. You see a review before anything is sent.':
     'Para hacer algo: “buy 200 of eth”, “close half of btc”, “stop btc at 45,000”, “send 50 to mara”, “undo”. Ves una revisión antes de que se envíe nada.',
   'To ask something: “why am i down”, “how much can i lose”, “worst day”, “what if btc drops 10%”, “is gold up”.':
-    'Para preguntar algo: “why am i down”, “how much can i lose”, “worst day”, “what if btc drops 10%”, “is gold up”.',
+    'Para preguntar algo: “por qué estoy perdiendo”, “cuánto puedo perder”, “mi peor día”, “y si btc cae 10%”, “está subiendo gold”.',
   'Your history': 'Tu historial',
   'Activity holds every trade, fee and payment, day by day.': 'Actividad guarda cada operación, comisión y pago, día a día.',
   'See what is at risk': 'Ver lo que está en riesgo',

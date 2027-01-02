@@ -264,6 +264,7 @@ export const AROUND = {
   'Payment refused. Nobody can pay this code before {time}. Cancel it and show a new one.':
     'Pembayaran ditolak. QRIS ini tidak bisa dibayar sebelum pukul {time}. Batalkan dan tampilkan yang baru.',
   'Keep holding until it is full': 'Tahan terus sampai penuh',
+  'Not sent.': 'Belum terkirim.',
   'No confirmation yet. Check again in a moment.': 'Belum ada konfirmasi. Cek kembali sebentar lagi.',
 } as const satisfies Partial<Record<Sentence, string>>;
 

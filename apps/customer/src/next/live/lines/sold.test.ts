@@ -73,10 +73,10 @@ const says = (fills: readonly VenueFill[], mark: string | null, is?: 'known' | '
 
 describe('what a stop sold', () => {
   // Catches: an amount for one coin, or for another size than the person's own.
-  it('says where it sold and how much lower the price is now for exactly that size, to the cent', () => {
+  it('says where it sold and the price now, and how much less exactly that size is worth at it, to the cent', () => {
     // 1.5 BTC at $49,000 are $73,500, and at $48,840 they are $73,260.
     expect(says([part('a', '1.5', '49000')], '48840')).toBe(
-      'Your stop loss sold at $49,000. The price is now $240.00 lower for your 1.5 BTC.',
+      'Your stop loss sold at $49,000. The price is now $48,840: 1.5 BTC is worth $240.00 less.',
     );
     const line = told([part('a', '1.5', '49000')], '48840').read();
     expect(line).toMatchObject({ moment: 'sold', button: 'OK', press: { open: 'dismiss' }, stake: '240', market: 'BTC-PERP' });
@@ -84,23 +84,25 @@ describe('what a stop sold', () => {
 
     // Several prices: every part counts at its own. 1 at $49,000 and 0.5 at $48,970 are $73,485, $225 more than now.
     const parts = [part('a', '1', '49000', { positionBefore: '1.5' }), part('b', '0.5', '48970')];
-    expect(says(parts, '48840')).toBe('Your stop loss sold at $48,990 on average. The price is now $225.00 lower for your 1.5 BTC.');
+    expect(says(parts, '48840')).toBe(
+      'Your stop loss sold at $48,990 on average. The price is now $48,840: 1.5 BTC is worth $225.00 less.',
+    );
     // Never more than it is: 0.37 SOL from $60.4449 to $60.4 is $0.016613.
     const sol = { symbol: 'SOL-PERP' };
     expect(says([part('a', '0.37', '60.4449', sol)], '60.4')).toBe(
-      'Your stop loss sold at $60.44. The price is now $0.01 lower for your 0.37 SOL.',
+      'Your stop loss sold at $60.44. The price is now $60.40: 0.37 SOL is worth $0.01 less.',
     );
     // A coin that was sold.
     const hype = part('a', '1200.5', '68.717', { symbol: 'HYPE-USDC', positionBefore: undefined });
-    expect(says([hype], '68')).toBe('Your stop loss sold at $68.717. The price is now $860.75 lower for your 1,200.5 HYPE.');
+    expect(says([hype], '68')).toBe('Your stop loss sold at $68.717. The price is now $68.000: 1,200.5 HYPE is worth $860.75 less.');
   });
 
   // Catches: a short's stop that says nothing, "sold" or "lower" for it, an amount at one price for all its parts, and one rounded up.
-  it('says of a short where it bought back and how much higher the price is now for exactly that size, to the cent', () => {
+  it('says of a short where it bought back and the price now, and how much more exactly that size costs at it, to the cent', () => {
     // 1.5 BTC at $49,000 are $73,500, and at $49,160 they are $73,740.
     const line = told([back('a', '1.5', '49000')], '49160').read();
     expect(line).toMatchObject({
-      words: 'Your stop loss bought back at $49,000. The price is now $240.00 higher for your 1.5 BTC.',
+      words: 'Your stop loss bought back at $49,000. The price is now $49,160: 1.5 BTC costs $240.00 more.',
       stake: '240',
       side: 'short',
       button: 'OK',
@@ -111,11 +113,11 @@ describe('what a stop sold', () => {
 
     // By hand: 4.56 × 75.693 + 5.28 × 75.692 + 0.73 × 75.683 = 800.06243. 10.57 × 76.5 = 808.605, which is 8.54257 more.
     expect(says(recorded('SOL-PERP'), '76.5')).toBe(
-      'Your stop loss bought back at $75.69 on average. The price is now $8.54 higher for your 10.57 SOL.',
+      'Your stop loss bought back at $75.69 on average. The price is now $76.50: 10.57 SOL costs $8.54 more.',
     );
     // By hand: 0.00112 × 46220 + 0.00023 × 46219 + 0.00065 × 46218 = 92.43847. 0.002 × 47000 = 94, which is 1.56153 more.
     expect(says(recorded('BTC-PERP'), '47000')).toBe(
-      'Your stop loss bought back at $46,219 on average. The price is now $1.56 higher for your 0.002 BTC.',
+      'Your stop loss bought back at $46,219 on average. The price is now $47,000: 0.002 BTC costs $1.56 more.',
     );
     // The order in which the exchange lists the parts changes nothing.
     expect(says([...recorded('SOL-PERP')].reverse(), '76.5')).toBe(says(recorded('SOL-PERP'), '76.5'));
@@ -128,9 +130,9 @@ describe('what a stop sold', () => {
     expect(says(fills, '49160', 'old')).toBeNull();
     // 800.06243 / 10.57 = 75.69180…: at 75.692 the same size costs $0.00201 more, and at 75.693 $0.01258.
     expect(says(recorded('SOL-PERP'), '75.692')).toBeNull();
-    expect(says(recorded('SOL-PERP'), '75.693')).toContain('$0.01 higher');
+    expect(says(recorded('SOL-PERP'), '75.693')).toContain('costs $0.01 more');
     const live = told(fills, '49160');
-    expect(live.words()).toContain('$240.00 higher');
+    expect(live.words()).toContain('costs $240.00 more');
     live.price.set({ is: 'known', value: quoteAt('48990'), at: NOW });
     expect(live.words()).toBeNull();
   });
@@ -156,9 +158,9 @@ describe('what a stop sold', () => {
     expect(says(fills, '48840', 'old')).toBeNull();
 
     const live = told(fills, '48840');
-    expect(live.words()).toContain('$240.00 lower');
+    expect(live.words()).toContain('is worth $240.00 less');
     live.price.set({ is: 'known', value: quoteAt('48800'), at: NOW });
-    expect(live.words()).toContain('$300.00 lower');
+    expect(live.words()).toContain('$48,800: 1.5 BTC is worth $300.00 less');
     live.price.set({ is: 'known', value: quoteAt('49010'), at: NOW });
     expect(live.words()).toBeNull();
   });
@@ -167,9 +169,9 @@ describe('what a stop sold', () => {
   it('tells the newest stop only, for twelve hours', () => {
     const older = part('a', '1', '52000', { venueClientOrderId: '0xolder' }, 5);
     const newest = part('b', '1', '48000');
-    expect(says([older], '48500')).toContain('$3,500.00 lower');
+    expect(says([older], '48500')).toContain('is worth $3,500.00 less');
     expect(says([older, newest], '48500')).toBeNull();
-    expect(says([part('a', '1', '52000', {}, 11)], '48500')).toContain('$3,500.00 lower');
+    expect(says([part('a', '1', '52000', {}, 11)], '48500')).toContain('is worth $3,500.00 less');
     expect(says([part('a', '1', '52000', {}, 12)], '48500')).toBeNull();
     // A short's stop is a stop like any other, whichever came last.
     const [long, short] = [
@@ -183,7 +185,7 @@ describe('what a stop sold', () => {
     expect(says([long, later], '48500')).toBeNull();
     // Sold in two parts around that hour: both count or none does, never the size of one.
     const parts = [part('a', '1', '52000', { positionBefore: '3' }, 12.01), part('b', '2', '52000', {}, 11.99)];
-    expect(says(parts, '48500')).toContain('$10,500.00 lower for your 3 BTC');
+    expect(says(parts, '48500')).toContain('3 BTC is worth $10,500.00 less');
   });
 
   // Catches: a trade that was closed by hand, at its target or by the exchange, or half a trade told as one that the stop sold.
@@ -291,7 +293,7 @@ describe('“What did my stop save me?”', () => {
     'has my stop loss helped me?',
   ])('answers “%s” in the words of Home, with nothing to press', (question) => {
     const { says, acts, home, before } = search(question, lower, '48840');
-    expect(says).toBe('Your stop loss sold at $49,000. The price is now $240.00 lower for your 1.5 BTC.');
+    expect(says).toBe('Your stop loss sold at $49,000. The price is now $48,840: 1.5 BTC is worth $240.00 less.');
     expect(says).toBe(home);
     expect(says).not.toMatch(/saved/i);
     expect(acts).toEqual([]);
@@ -307,7 +309,7 @@ describe('“What did my stop save me?”', () => {
     'Was hat mir mein Stop-Loss gespart?',
   ])('answers “%s” in German', (question) => {
     expect(search(question, lower, '48840').says).toBe(
-      'Dein Stop-Loss hat bei 49.000 USD verkauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD niedriger.',
+      'Dein Stop-Loss hat bei 49.000 USD verkauft. Der Kurs ist jetzt 48.840 USD: 1,5 BTC sind 240,00 USD weniger wert.',
     );
     expect(search(question, lower, '49000').says).toBe(
       'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.',
@@ -320,15 +322,15 @@ describe('“What did my stop save me?”', () => {
   it('answers for a short in its own words', () => {
     const [en, de, fills] = ['What did my stop save me?', 'hat mein Stop geholfen', recorded('SOL-PERP')];
     const higher = search(en, fills, '76.5');
-    expect(higher.says).toBe('Your stop loss bought back at $75.69 on average. The price is now $8.54 higher for your 10.57 SOL.');
+    expect(higher.says).toBe('Your stop loss bought back at $75.69 on average. The price is now $76.50: 10.57 SOL costs $8.54 more.');
     expect(higher.says).toBe(higher.home);
     expect([higher.acts, [...new Set(higher.asked)]]).toEqual([[], ['SOL-PERP']]);
     const one = [back('a', '1.5', '49000')];
     for (const [question, mark, words] of [
       [en, '49000', 'Your stop loss bought back 1.5 BTC at $49,000. The price isn’t higher now.'],
       [en, '48000', 'Your stop loss bought back 1.5 BTC at $49,000. The price isn’t higher now.'],
-      [en, '49000.001', 'Your stop loss bought back 1.5 BTC at $49,000. The price is now less than a cent higher for that size.'],
-      [de, '49160', 'Dein Stop-Loss hat bei 49.000 USD zurückgekauft. Der Kurs ist jetzt für deine 1,5 BTC um 240,00 USD höher.'],
+      [en, '49000.001', 'Your stop loss bought back 1.5 BTC at $49,000. The price is higher now, by less than a cent for that size.'],
+      [de, '49160', 'Dein Stop-Loss hat bei 49.000 USD zurückgekauft. Der Kurs ist jetzt 49.160 USD: 1,5 BTC kosten 240,00 USD mehr.'],
       [de, '49000', 'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD zurückgekauft. Der Kurs ist jetzt nicht höher.'],
     ] as const)
       expect(search(question, one, mark).says).toBe(words);
@@ -350,14 +352,14 @@ describe('“What did my stop save me?”', () => {
     [en, lower, '49000', 'Your stop loss sold 1.5 BTC at $49,000. The price isn’t lower now.'],
     [en, lower, '52000', 'Your stop loss sold 1.5 BTC at $49,000. The price isn’t lower now.'],
     [en, parts, '50000', 'Your stop loss sold 1.5 BTC at $48,990 on average. The price isn’t lower now.'],
-    [en, lower, '48999.999', 'Your stop loss sold 1.5 BTC at $49,000. The price is now less than a cent lower for that size.'],
+    [en, lower, '48999.999', 'Your stop loss sold 1.5 BTC at $49,000. The price is lower now, by less than a cent for that size.'],
     [de, lower, '49000', 'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
     [de, parts, '50000', 'Dein Stop-Loss hat 1,5 BTC im Schnitt bei 48.990 USD verkauft. Der Kurs ist jetzt nicht niedriger.'],
     [
       de,
       lower,
       '48999.999',
-      'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt für diese Menge um weniger als einen Cent niedriger.',
+      'Dein Stop-Loss hat 1,5 BTC bei 49.000 USD verkauft. Der Kurs ist jetzt niedriger, für diese Menge um weniger als einen Cent.',
     ],
   ])('says what it sold and at what price: “%s”, %#', (question, fills, mark, words) => {
     expect(search(question, fills, mark).says).toBe(words);

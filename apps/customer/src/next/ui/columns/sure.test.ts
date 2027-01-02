@@ -182,4 +182,14 @@ it('names a stop that isn’t at the exchange yet, and one that stands by its na
   expect(notYet(protect('50661', 'keep'))).toBe('Stop loss not set yet.');
   expect(notYet(protect('50661', '47550'))).toBe('Stop loss and take profit not set yet.');
   expect(notYet(protect('none', 'keep'))).toBeNull();
+  // Catches: "Not set yet" and "Set stop loss" over a stop that stands and is moved.
+  const says = (stop: string, target: string, ...shifts: ('stop' | 'target')[]) => {
+    const draft = protect(stop, target);
+    return [draftTitle(draft, 'BTC', false, (one) => one, shifts), notYet(draft, shifts)];
+  };
+  expect(says('50661', 'keep', 'stop')).toEqual(['Move stop loss', 'Stop loss not moved yet.']);
+  expect(says('keep', '47550', 'target')).toEqual(['Move take profit', 'Take profit not moved yet.']);
+  expect(says('50661', '47550', 'stop', 'target')).toEqual(['Move stop loss and take profit', 'Stop loss and take profit not moved yet.']);
+  expect(says('50661', '47550', 'stop')).toEqual(['Change stop loss and take profit', 'Stop loss and take profit not changed yet.']);
+  expect(says('50661', 'none', 'stop')).toEqual(['Change stop loss and take profit', 'Stop loss not moved yet.']);
 });

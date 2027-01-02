@@ -1812,6 +1812,17 @@ function stoodAt(position: VenuePosition, f: Facts, whole: (makes: Scaled | null
   return { stood: { stop: one.at, makes: whole(guardedAt(position, f, 'stop_loss')) } };
 }
 
+/** The stop or the target whose every new price is an order that moves there. */
+function shiftsIn(changes: readonly ExitChange[]): Pick<Preview, 'shifts'> {
+  const shifts = (['stop_loss', 'take_profit'] as const).flatMap((role) => {
+    const puts = changes.filter((one) => one.role === role && one.kind !== 'drop');
+    return puts.length > 0 && puts.every((one) => one.kind === 'move')
+      ? [role === 'stop_loss' ? ('stop' as const) : ('target' as const)]
+      : [];
+  });
+  return shifts.length > 0 ? { shifts } : {};
+}
+
 export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   // Whatever is written beside a trail, the stop changes, and where it begins is worked out below.
   const draft: Protect = asked.trail ? { ...asked, stop: '0' } : asked;
@@ -1932,6 +1943,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
       exits: { stop: stop.at, target: target.at },
       ...(each.length > 0 ? { targets: each.map(({ at, size }) => ({ at, size, ...partMakes(position, bps, at, size) })) } : {}),
       ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
+      ...(refused ? {} : shiftsIn(changes)),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),
