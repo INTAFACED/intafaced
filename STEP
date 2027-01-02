@@ -1,9 +1,5 @@
-await me.page.getByLabel('Nationality').first().selectOption({ label: 'Kenya' });
-await me.page.waitForTimeout(500);
-await me.snap('10a');
-await me.page.getByLabel('Country of residence').first().selectOption({ label: 'Kenya' });
 const k = me.page.viewportSize().width/1170;
-await me.page.getByText('No', { exact: true }).last().click({ timeout: 5000 });
+await me.page.mouse.click(828*k, 1816*k);
 await me.page.mouse.click(400*k, 1985*k);
 await me.page.keyboard.type(me.who.password);
 await me.page.waitForTimeout(700);
