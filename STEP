@@ -1,10 +1,7 @@
-print(new Date().toISOString(), 'contract |', await (async()=>{await K.p2.page.goto(`${kit.PUBLIC}/money`); await kit.wait(5000); return (await kit.squash(K.p2.page.locator('body'))).slice(60, 200)})());
-for (const [n, k, pick] of [['kembali', K.one, 'Rp 60,000'], ['langsung', K.two, 'Rp 60,000']]) {
-  const got = [];
-  k.s.page.on('response', async (r) => { if (/tillSales|tillBook|tillDays/.test(r.url())) got.push(r.url().slice(-90) + ' ' + (await r.text().catch(() => '')).slice(0, 1500)); });
-  await k.s.page.goto(`${kit.PUBLIC}/my/shop`); await kit.wait(6000);
-  print(n, got.slice(0, 2).join('\n'));
-  await k.s.page.getByText(pick).last().click().catch((e) => print('no click', e.message.slice(0, 80))); await kit.wait(3000);
-  print(n, '|', (await kit.squash(k.s.page.locator('.till-box').first())).slice(0, 700));
-  await k.s.snap('shop-' + n);
-}
+await kit.clock(new Date(Date.now() + 56 * 60000).toISOString());
+for (let i = 0; i < 8; i++) { await kit.wait(20000); const r = await K.g3.read(); print(new Date().toISOString(), 'spending |', r); if (/reversed/.test(r)) break; }
+await K.old.snap('guest-spending-back');
+await K.old.page.goto(`${kit.PUBLIC}/money`); await kit.wait(6000);
+print('spending money |', (await kit.squash(K.old.page.locator('body'))).slice(0, 420));
+await K.p2.page.goto(`${kit.PUBLIC}/money`); await kit.wait(5000);
+print('contract money |', (await kit.squash(K.p2.page.locator('body'))).slice(0, 260));
