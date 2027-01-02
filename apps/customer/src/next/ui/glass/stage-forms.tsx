@@ -530,7 +530,7 @@ export function TradeForm({
         under={
           <>
             <span>{v?.size ? `${many(v.size)} ${a?.symbol ?? ''}` : ' '}</span>
-            <span>{youCanUse(account, free)}</span>
+            <span>{signsUp ? null : youCanUse(account, free)}</span>
           </>
         }
       />
