@@ -1,9 +1,8 @@
-/** The networks a wallet may never have heard of, as it has to be told them (EIP-3085). To know a network lets nothing be signed on it. */
+/** The networks a wallet may never have heard of, as it has to be told them (EIP-3085). Only ones where money is worth nothing are listed. */
 import { networkLabel } from '@intafaced/contracts/protocol-blockers';
 import { toHexChainId } from '../../../shared/eip1193';
 
 const AT: Readonly<Record<number, { readonly rpc: string; readonly explorer: string }>> = {
-  8453: { rpc: 'https://mainnet.base.org', explorer: 'https://basescan.org' },
   84532: { rpc: 'https://sepolia.base.org', explorer: 'https://sepolia.basescan.org' },
   421614: { rpc: 'https://sepolia-rollup.arbitrum.io/rpc', explorer: 'https://sepolia.arbiscan.io' },
 };
