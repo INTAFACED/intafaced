@@ -892,6 +892,31 @@
     border-radius: 1px;
   }
 }
+.you .y-warns {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 11px;
+  padding: 12px 13px;
+  border-radius: calc(5px * var(--k, 1));
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 0.7px rgba(var(--t1), 0.5);
+  & p {
+    color: var(--w1);
+    font-size: 13px;
+    font-weight: 580;
+    line-height: 19px;
+    text-wrap: pretty;
+    user-select: text;
+  }
+  & .y-mark {
+    margin-top: 2px;
+    color: var(--w1);
+  }
+  & .press {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
 .you .y-wrong {
   color: var(--down);
 }
