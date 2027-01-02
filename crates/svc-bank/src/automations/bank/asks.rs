@@ -1,5 +1,5 @@
-//! A cashier who typed too much asks the shop's owner to give it back. Asking moves nothing. The owner gives back as always, under the number of the
-//! ask, so that pressing yes on two devices gives back once. Or they say no.
+//! Somebody at the till who typed too much asks to have it given back. Asking moves nothing. Whoever may give it back does so as always, under the number
+//! of the ask, so that pressing yes on two devices gives back once. Or they say no.
 use super::{Bank, DAY, Deps, Json, Refusal, dollars, invalid, pg, positive, refund};
 use super::{refuse, staff::At, text, with};
 use crate::{door::Ctx, spaces::space::in_tx, transfers::notices::RefundAsked};
@@ -8,7 +8,7 @@ use crate::{door::Ctx, spaces::space::in_tx, transfers::notices::RefundAsked};
 const SINCE: &str = "NOT EXISTS (SELECT 1 FROM bank.till_refunds r WHERE r.user_id=a.user_id AND r.sale=a.sale
       AND NOT r.new_guest AND r.refused_ms IS NULL AND r.made_ms>=a.asked_ms)
     AND NOT EXISTS (SELECT 1 FROM bank.till_cash c WHERE c.user_id=a.user_id AND c.sale=a.sale AND c.kind='back' AND c.at_ms>=a.asked_ms)";
-const ASKS: &str = "SELECT a.id::text,a.sale::text,a.minor,w.name,a.asked_ms,a.no_ms IS NOT NULL,a.user_id,a.agreed_ms IS NOT NULL FROM bank.till_refund_asks a
+const ASKS: &str = "SELECT a.id::text,a.sale::text,a.minor,w.name,a.asked_ms,a.no_ms IS NOT NULL,a.user_id,a.agreed_ms IS NOT NULL,a.staff::text FROM bank.till_refund_asks a
     JOIN bank.till_staff w ON w.id=a.staff";
 
 fn no(message: impl Into<String>) -> Refusal {
@@ -25,18 +25,28 @@ fn view(r: &postgres::Row) -> Json {
         ("agreed", Json::Bool(r.get(7))),
     ])
 }
-/// What waits for the owner. A cashier reads their own, also those the owner said no to or has signed already.
+/// What waits for an answer, and of their own (`mine`) also what was declined or is signed already. A cashier reads only those.
 pub(super) fn at_till(d: &Deps<'_>, at: &At) -> Result<Json, Refusal> {
     let since = d.now().0 - refund::DAYS * DAY;
     with(d.store(), |c| {
         c.query(
             &format!(
-                "{ASKS} WHERE a.user_id=$1 AND a.asked_ms>$3 AND (a.staff=$2::text::uuid OR $2::text IS NULL)
-                 AND (a.no_ms IS NULL AND a.agreed_ms IS NULL OR $2::text IS NOT NULL) AND {SINCE} ORDER BY a.asked_ms DESC,a.id LIMIT 100"
+                "{ASKS} WHERE a.user_id=$1 AND a.asked_ms>$3 AND (a.staff=$4::text::uuid OR $4::text IS NULL)
+                 AND (a.no_ms IS NULL AND a.agreed_ms IS NULL OR a.staff=$2::text::uuid) AND {SINCE} ORDER BY a.asked_ms DESC,a.id LIMIT 100"
             ),
-            &[&at.shop, &at.staff, &since],
+            &[&at.shop, &at.staff, &since, &at.only()],
         )
-        .map(|rows| Json::Array(rows.iter().map(view).collect()))
+        .map(|rows| {
+            let one = |r: &postgres::Row| {
+                let mut ask = view(r);
+                if let Json::Object(fields) = &mut ask {
+                    let mine = at.staff.as_deref() == Some(r.get(8));
+                    fields.push(("mine".to_owned(), Json::Bool(mine)));
+                }
+                ask
+            };
+            Json::Array(rows.iter().map(one).collect())
+        })
         .map_err(|e| pg(&e))
     })
 }
@@ -115,8 +125,8 @@ impl Bank {
             // Two asks for one sale wait for each other here.
             let sold = tx
                 .query_opt(
-                    "SELECT minor,arrived_ms,given IS NOT NULL FROM bank.till_sales WHERE user_id=$1 AND id=$2::text::uuid AND staff=$3::text::uuid FOR UPDATE",
-                    &[&at.shop, &sale, &staff],
+                    "SELECT minor,arrived_ms,given IS NOT NULL FROM bank.till_sales WHERE user_id=$1 AND id=$2::text::uuid AND (staff=$3::text::uuid OR $3::text IS NULL) FOR UPDATE",
+                    &[&at.shop, &sale, &at.only()],
                 )
                 .map_err(|e| pg(&e))?
                 .ok_or_else(invalid)?;
@@ -188,13 +198,15 @@ impl Bank {
         });
         at_till(d, at)
     }
-    /// The owner's no. It can be said again, and never takes back what went back already.
-    pub(super) fn till_ask_no(d: &Deps<'_>, shop: &str, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+    /// The first no stands. It can be said again, and never takes back what went back already.
+    pub(super) fn till_ask_no(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
+        at.same_hand(ctx)?;
         let (id, now) = (text(&ctx.input, "id"), d.now().0);
         let found = with(d.store(), |c| {
             c.execute(
-                "UPDATE bank.till_refund_asks SET no_ms=COALESCE(no_ms,$3) WHERE user_id=$1 AND id=$2::text::uuid",
-                &[&shop, &id, &now],
+                "UPDATE bank.till_refund_asks SET no_ms=COALESCE(no_ms,$3),no_staff=CASE WHEN no_ms IS NULL THEN $4::text::uuid ELSE no_staff END
+                 WHERE user_id=$1 AND id=$2::text::uuid",
+                &[&at.shop, &id, &now, &at.staff],
             )
             .map_err(|e| pg(&e))
         })?;

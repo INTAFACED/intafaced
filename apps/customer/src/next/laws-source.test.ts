@@ -15535,14 +15535,23 @@ ui/rooms/shop/ask.tsx
   Asked() named#1 → by
 ui/rooms/shop/back.tsx
   =leftOf → sub#0:minor
+  by=<GaveIt → by
 ui/rooms/shop/book.tsx
   .amount → ours
+  .by → by ×2
+  .cash → cash ×2
+  .counts → cash
+  .open → open
+  .openedBy → cash
+  .since → cash
   =diff → ours | theirs
   =empty → cash
   =refund → ours | theirs
+  BookPage() named#1 → by
   BookPage() signed#0 → net
   Lines() show#0 → gross | fee
   Open() signed#0 → net ×2 | sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
+  by=<GaveIt → by
   disabled=<button → cash
   drawer=<CashOf → cash
   drawer=<CountToClose → cash
