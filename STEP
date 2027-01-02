@@ -1,8 +1,9 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('combobox').first().click(); await page.keyboard.type('Escríbenos', {delay:30}); await page.waitForTimeout(3000); await t.snap('05-es-search');
-print('LAPTOP', (await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Abr|Escr/.test(x)).slice(0,6));
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-const p = await home('phone'); await p.page.keyboard.press('Escape'); await p.page.waitForTimeout(800);
-await p.page.getByRole('combobox').first().click(); await p.page.keyboard.type('Escríbenos', {delay:30}); await p.page.waitForTimeout(3000); await p.snap('06-es-phone-search');
-print('PHONE', (await p.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/Abr|Escr/.test(x)).slice(0,6));
-await p.page.keyboard.press('Escape'); await p.page.keyboard.press('Escape');
+const p = await home('phone'); const pg = p.page;
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(600);
+const openPay = async () => { await pg.getByRole('tab',{name:/^(Inicio|Home)$/}).or(pg.getByRole('button',{name:/^(Inicio|Home)$/})).first().click(); await pg.waitForTimeout(1200); await pg.getByRole('button',{name:/^(Pagar|Pay)$/}).first().click(); await pg.waitForTimeout(4000); };
+await openPay();
+const measure = async () => pg.evaluate(() => { const el = [...document.querySelectorAll('input[placeholder]')].find(e => e.offsetParent && /nombre|name/i.test(e.placeholder)); if (!el) return null; const cs = getComputedStyle(el, '::placeholder'), base = getComputedStyle(el); const c = document.createElement('canvas').getContext('2d'); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; const room = el.clientWidth - parseFloat(base.paddingLeft) - parseFloat(base.paddingRight); return { hint: el.placeholder, size: cs.fontSize, width: Math.round(c.measureText(el.placeholder).width), room: Math.round(room) }; });
+globalThis.hintOf = measure; globalThis.openPay = openPay;
+const vp = pg.viewportSize(); globalThis.vp = vp;
+for (const w of [430,390,375,360,320]) { await pg.setViewportSize({ width:w, height:vp.height }); await pg.waitForTimeout(700); print(w, await measure()); await p.snap('07-pay-es-'+w); }
+await pg.setViewportSize(vp);
