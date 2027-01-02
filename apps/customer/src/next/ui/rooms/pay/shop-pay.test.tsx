@@ -768,6 +768,17 @@ it('says how far a payment out of the wallet is', async () => {
   expect(await at('cancelled')).toContain('Nothing left your wallet.');
   expect(await at('arrived')).toContain('$2.43 left your wallet, $0.04 of it for us.');
   expect(await at('arrived', { backCents: '81' })).toContain('The shop gave back $0.81, and it is in your wallet.');
+  // Catches: a guest who was told at the till that the rest went back, and reads nothing of it.
+  const since = (ms: number) => ({ cents: '162', sinceMs: String(Date.now() - ms) });
+  expect(await at('arrived', { backCents: '81', backOnWay: since(5_000) })).toContain(
+    'The shop gave back $0.81, and it is in your wallet. $1.62 is on its way to your wallet. Usually there within a minute.',
+  );
+  const late = await at('arrived', { backOnWay: since(600_000) });
+  expect(late).toContain('$1.62 is on its way to your wallet and takes longer than usual. It arrives by itself.');
+  expect(late).not.toContain('gave back');
+  expect(await at('arrived', { elsewhere: true })).toContain(
+    'This reached the shop after you paid another way. $2.43 is on its way to your wallet.',
+  );
 });
 // Met at a till: one screen said "Nothing was paid", "Your wallet can't be read" and "It may have gone through".
 it('says one thing when the line drops right after the hold', async () => {

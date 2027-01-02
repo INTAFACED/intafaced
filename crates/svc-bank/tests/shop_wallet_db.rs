@@ -39,6 +39,8 @@ struct Book {
     /// The next answers to this get lost: it is done, and nobody hears of it.
     lose: Option<(&'static str, u32)>,
     offers: u32,
+    /// The network takes its time: so many more times a refund is asked about before it is there. None: it is there at once.
+    slow: Option<u32>,
 }
 /// What a wallet and the contract do, without either.
 #[derive(Clone, Default)]
@@ -184,7 +186,8 @@ impl Book {
                 let known = waits.back.iter().position(|one| one.0 == refund);
                 let n = known.unwrap_or(waits.back.len());
                 if known.is_none() {
-                    if waits.state != "paid" {
+                    // One after the other, as the real service has it.
+                    if waits.state != "paid" || waits.back.iter().any(|one| one.2 != "arrived") {
                         return no(409, "personal_pay.not_refundable");
                     }
                     if waits.gone_back() + cents > waits.amount() {
@@ -197,14 +200,27 @@ impl Book {
                     cents,
                     "the same number for another amount"
                 );
-                (200, self.refund_to_sign(&id, n))
+                let said = self.refund_to_sign(&id, n);
+                let one = self.all.get_mut(&id).unwrap().back.get_mut(n).unwrap();
+                if one.2 == "sending" {
+                    self.slow = self.slow.map(|left| left.saturating_sub(1));
+                    if self.slow == Some(0) {
+                        one.2 = "arrived";
+                    }
+                }
+                (200, said)
             }
             "/refund-signed" => {
                 assert!(text(ask, "signature").starts_with("0x"));
                 let refund = text(ask, "refund");
+                let state = if self.slow.is_some() {
+                    "sending"
+                } else {
+                    "arrived"
+                };
                 let mut all = self.all.values_mut().flat_map(|one| &mut one.back);
-                all.find(|one| one.0 == refund).unwrap().2 = "arrived";
-                (200, Json::obj([("state", Json::str("arrived"))]))
+                all.find(|one| one.0 == refund).unwrap().2 = state;
+                (200, Json::obj([("state", Json::str(state))]))
             }
             _ => no(404, "nothing"),
         }
@@ -664,6 +680,89 @@ fn whoever_paid_another_way_gets_this_one_back_once() {
     assert_eq!(wallet.gone(&id), 0);
     let waits = wallet.0.lock().unwrap();
     assert!(waits.all.get(&id).unwrap().back.len() <= 1);
+}
+
+fn paid_45000(k: &Kit, wallet: &Wallet) -> (String, Bill) {
+    joins(k, OTHER, "Kopi Satu", "Ubud").ok();
+    let (id, one) = (uuid(), bill(k, "45000"));
+    assert_eq!(text(&pays(k, wallet, &id, &one), "stage"), "arrived");
+    assert!(is_paid(k, &one.sale));
+    (id, one)
+}
+fn asks_again(k: &Kit) {
+    k.db.client()
+        .execute("UPDATE bank.shop_refunds SET retry_ms=0", &[])
+        .unwrap();
+    tick(k);
+}
+
+/// Catches: dollars that go back twice, because the first time took longer than anybody waited and the next try went out under another number.
+#[test]
+fn a_refund_that_takes_long_never_gets_a_second_number() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let (id, one) = paid_45000(&k, &wallet);
+    let whole = wallet.gone(&id);
+    // It arrives at the very moment in which the service stops waiting for it.
+    wallet.0.lock().unwrap().slow = Some(7);
+    gives_back(&k, &one, &uuid(), "15000");
+    for _ in 0..3 {
+        asks_again(&k);
+    }
+    let sent = wallet.0.lock().unwrap().all.get(&id).unwrap().back.clone();
+    assert_eq!(sent.len(), 1, "one refund, sent once: {sent:?}");
+    assert_eq!(wallet.gone(&id), whole - whole / 3);
+}
+
+/// Catches: "given back" on the shop's side while the guest has nothing yet, and a guest who reads nothing of what is on its way.
+#[test]
+fn nobody_reads_given_back_before_the_dollars_are_in_the_wallet() {
+    let bank = PretendBank::start();
+    let Some((k, wallet)) = start(&bank) else {
+        return;
+    };
+    let (id, one) = paid_45000(&k, &wallet);
+    let whole = text(&order(&k, &id), "debit").parse::<i64>().unwrap();
+    wallet.0.lock().unwrap().slow = Some(u32::MAX);
+    let parts = [uuid(), uuid()];
+    for (part, minor) in parts.iter().zip(["15000", "30000"]) {
+        let said = gives_back(&k, &one, part, minor);
+        assert_eq!(
+            text(&said, "state"),
+            "checking",
+            "the partner has its rupiah"
+        );
+        assert!(text(&said, "onWayMs").parse::<i64>().unwrap() > 0);
+    }
+    let of_sale = || sales(&k, OTHER).1.first().unwrap().clone();
+    assert_eq!(text(&of_sale(), "refunded"), "0");
+    let mine = order(&k, &id);
+    assert_eq!(mine.get("backCents"), None);
+    let going = mine.get("backOnWay").unwrap();
+    assert_eq!(text(going, "cents"), whole.to_string());
+    assert!(text(going, "sinceMs").parse::<i64>().unwrap() > 0);
+
+    // The first is there, and then the second can go.
+    wallet.0.lock().unwrap().slow = Some(1);
+    for _ in 0..3 {
+        asks_again(&k);
+    }
+    let (sale, mine) = (of_sale(), order(&k, &id));
+    assert_eq!(text(&sale, "refunded"), "45000");
+    let Some(Json::Array(all)) = sale.get("refunds") else {
+        panic!("no refunds")
+    };
+    for part in all {
+        assert_eq!(text(part, "state"), "done");
+        assert_eq!(part.get("onWayMs"), None);
+    }
+    assert_eq!(text(&mine, "backCents"), whole.to_string());
+    assert_eq!(mine.get("backOnWay"), None);
+    assert_eq!(wallet.gone(&id), 0);
+    let sent = wallet.0.lock().unwrap().all.get(&id).unwrap().back.len();
+    assert_eq!(sent, 2, "each part once");
 }
 
 /// Catches: a partner without its dollars that rings for ever, or one that is called settled and no longer stands in the day's differences.
