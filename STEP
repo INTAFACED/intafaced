@@ -1,1 +1,2 @@
-console.log((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,3000));
+console.log('HELLO');
+return (await page.locator('body').innerText()).slice(0,300);
