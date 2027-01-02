@@ -1,6 +1,8 @@
 const key = globalThis.__key;
 const dlg = key.getByRole('dialog', { name: 'Protected money' });
-await dlg.getByRole('button', { name: 'Deposit', exact: true }).click();
-await kit.wait(2500);
-print((await kit.squash(dlg)).slice(0, 900));
+await dlg.getByRole('textbox', { name: 'Amount to deposit' }).fill('1500');
+await dlg.getByRole('button', { name: 'Review', exact: true }).click();
+await kit.wait(6000);
+await key.screenshot({ path: '/tmp/home/.t3/scratch/wish5859-57c0/gh/dep-before.png' });
+print((await kit.squash(key.locator('body'))).match(/Deposit.{0,900}/)?.[0]);
 print(JSON.stringify(await kit.pressable(key)).slice(0, 900));
