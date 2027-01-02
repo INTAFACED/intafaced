@@ -1,5 +1,6 @@
 import { JetStreamEventBus } from '@intafaced/events';
 import { readSettings } from './env.js';
+import { Raises } from './raises.js';
 import { build } from './server.js';
 import { Teller } from './tell.js';
 
@@ -21,13 +22,15 @@ const events = (servers: string) => (): Promise<JetStreamEventBus> =>
 const teller = env.NATS_URL === undefined ? null : new Teller(app, events(env.NATS_URL));
 await server.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 watch.start();
+const raises = new Raises(app);
+raises.start();
 if (teller) teller.start();
 else app.log.warn('NATS_URL is blank, so nobody is told of their money');
 for (const signal of ['SIGTERM', 'SIGINT'] as const)
   process.once(
     signal,
     () =>
-      void Promise.resolve(teller?.stop())
+      void Promise.all([teller?.stop(), raises.stop()])
         .then(() => bus?.then((one) => one.close()).catch(() => undefined))
         .then(close)
         .then(() => process.exit(0)),

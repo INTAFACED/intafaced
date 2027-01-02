@@ -6,7 +6,7 @@ import type { App } from './app.js';
 import type { Db, PromiseRow } from './db.js';
 import { nameOf } from './network.js';
 import { proven } from './network-state.js';
-import { onePerson } from './payers.js';
+import { onePerson } from './said.js';
 import { oneAtATime, owned } from './promises.js';
 
 /** Money that somebody paid in a shop and that goes back to them. No limit on what the seller pays stands in its way, so nothing else may pass for it. */
