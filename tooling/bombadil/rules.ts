@@ -200,7 +200,8 @@ const look = extract((state) => {
   const lets = truth?.free
     ? { at: truth.at, least: Number(truth.free) * 0.998 - 1, most: Number(truth.free) * 1.002 + 1 + worthOf(truth.positions) / 10 }
     : null;
-  const fits = (one) => Number(free) >= one.least - held && Number(free) <= one.most + held;
+  // The page to withdraw offers less, and says why: what the open trades may still need stays behind them (live/money/spared.ts). Never more.
+  const fits = (one) => (top?.dataset.page === 'shift' || Number(free) >= one.least - held) && Number(free) <= one.most + held;
   const agrees = {
     positions: small
       ? truth && !hidden && lines
