@@ -4790,6 +4790,14 @@
         ["role", 579],
         ["till", 563]
       ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["one", 554],
+        ["day", 554],
+        ["till", 563]
+      ]
     }
   ],
   "inputs": {
@@ -4924,6 +4932,7 @@
     "bankPay.tillSales": 566,
     "bankPay.tillDays": 566,
     "ops.settleShopAlarm": 573,
-    "bankPay.tillRole": 580
+    "bankPay.tillRole": 580,
+    "bankPay.tillLimits": 581
   }
 }
