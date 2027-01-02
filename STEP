@@ -1,6 +1,3 @@
 const ph = await open('phone'); const p = ph.page;
-await ph.go('/money'); await p.waitForTimeout(3000);
-const before = (await p.locator('body').innerText()).match(/You can spend[\s\S]{0,60}/)?.[0];
-await p.goto(new URL(kit.helper.room, p.url()).href); await p.waitForTimeout(6000); await ph.snap('s-ai-draft');
-await p.getByRole('button', { name: 'Continue in Pay' }).click(); await p.waitForTimeout(5000); await ph.snap('s-pay-review');
-return before + '\n' + (await p.getByRole('dialog').last().innerText().catch(() => p.locator('body').innerText())).slice(0,700) + '\n' + JSON.stringify(await kit.pressable(p)).slice(0,600);
+await p.goto(new URL('/my/ai', p.url()).href); await p.waitForTimeout(6000); await ph.snap('s-ai-list');
+return (await p.locator('body').innerText()).slice(0,900) + '\n' + JSON.stringify(await kit.pressable(p)).slice(0,600) + '\nkit.helper ' + typeof kit.helper + ' globalThis ' + typeof globalThis.helper;
