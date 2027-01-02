@@ -1,6 +1,13 @@
-const r = globalThis.n1;
-const p = r.page;
-await p.getByRole('button', { name: /^Hold to/ }).first().click({ delay: 2500 });
-const states = [];
-for (let i=0;i<12;i++){ await p.waitForTimeout(900); const s = (await p.locator('body').innerText()).split('\n').filter(l=>/No action|covers|Loss at|Loss if|Filled|is open/i.test(l)).slice(-10).join(' / '); if (states[states.length-1]!==s) { states.push(s); await r.snap('first-done-'+states.length); } }
-return states;
+await globalThis.n1?.ctx?.close().catch(()=>{});
+const origin = new URL(page.url()).origin;
+const ctx = await page.context().browser().newContext({ viewport: { width: 390, height: 844 } });
+const p = await ctx.newPage();
+globalThis.vis = p;
+await p.goto(origin + '/'); await p.waitForTimeout(7000);
+const s = p.getByRole('button', { name: 'Skip' }); if (await s.count()) await s.first().click({timeout:5000}).catch(()=>{});
+const si = p.getByRole('button', { name: 'Sign in', exact: true }).filter({ visible: true });
+const n = await si.count();
+if (n) await si.first().click({timeout:8000}).catch(()=>{});
+await p.waitForTimeout(3000);
+const c = await p.locator('button:visible, [role=tab]:visible, input:visible').evaluateAll(es=>es.map(e=>(e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.innerText||'').trim().replace(/\n/g,' ')).filter(Boolean));
+return { n, c: c.slice(-10), l: (await p.locator('body').innerText()).split('\n').filter(l=>/wallet|new|account|email/i.test(l)).slice(0,14) };
