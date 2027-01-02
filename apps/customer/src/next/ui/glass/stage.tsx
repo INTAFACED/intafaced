@@ -2,6 +2,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import { leadsAtOnce } from '../../base/press.ts';
+import { useShutBeside } from '../../base/shut.ts';
 import type { Live, Dec, MarketId, Plug } from '../../plug.ts';
 import { WAY, useSpan, type Span } from '../columns/chart.tsx';
 import { contractOf } from '../columns/contract.ts';
@@ -101,6 +102,7 @@ export function Stage(p: Props): JSX.Element {
     id = useCoin(p.trail, false),
     // Read while it is drawn: a field in it takes the focus before anything here runs.
     [from] = useState(openedFrom);
+  useShutBeside(lens.ref);
   useOn([], () => {
     if (!lens.ref.current?.contains(document.activeElement)) lens.ref.current?.focus({ preventScroll: true });
     return () => goBack(from);

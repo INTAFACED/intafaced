@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, type RefObject } from 'react';
 
 /**
  * What lies behind a window or a sheet is shut: no finger, no key and no screen reader gets into it.
@@ -50,14 +50,16 @@ function onTabDown(e: KeyboardEvent): void {
   tabbed = e.key === 'Tab' ? (e.shiftKey ? 'back' : 'on') : null;
 }
 const onKeyUp = (): void => void (tabbed = null);
-/** Tab goes round in the topmost window. */
+/** Tab goes round in the topmost window, or in the sheet somebody stands in: past its last button the browser would leave the page. */
 function onTab(e: KeyboardEvent): void {
-  const top = layers.at(-1);
-  if (!top || e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || nativeOver()) return;
+  if (e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || nativeOver()) return;
+  const at = document.activeElement,
+    top = layers.at(-1) ?? at?.closest('[role=dialog],dialog');
+  if (!top) return;
   const all = stopsOf(top),
-    at = document.activeElement,
-    end = all.at(e.shiftKey ? 0 : -1);
-  if (at && at !== end && top.contains(at)) return;
+    way = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  // The sheet itself has the focus when it opens, and it is no stop: back from there is out of it too.
+  if (at && top.contains(at) && all.some((one) => one !== at && !one.contains(at) && at.compareDocumentPosition(one) & way)) return;
   e.preventDefault();
   all.at(e.shiftKey ? -1 : 0)?.focus();
 }
@@ -94,6 +96,27 @@ export function useShutBehind(on: boolean): void {
     if (at instanceof HTMLElement && at.closest('[data-shut]')) at.blur();
     return guard();
   }, [on]);
+}
+
+/** For a sheet that is drawn beside the page it covers: that page is shut for as long as the sheet stands. What lies beside both stays open to a press. */
+export function useShutBeside(sheet: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const pages = [...(sheet.current?.parentElement?.children ?? [])].filter((one) => one.matches('main') && !isShut(one));
+    for (const page of pages) {
+      page.setAttribute('data-shut', '');
+      page.setAttribute('aria-hidden', 'true');
+    }
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at.closest('[data-shut]')) at.blur();
+    const free = guard();
+    return () => {
+      free();
+      for (const page of pages) {
+        page.removeAttribute('data-shut');
+        page.removeAttribute('aria-hidden');
+      }
+    };
+  }, [sheet]);
 }
 
 /** Whether this browser can lay a window over everything and still close it with Escape or its back button, without `showModal()`. */
