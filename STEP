@@ -1,8 +1,10 @@
 const out={};
-await page.getByRole('button',{name:'Stop now'}).click(); await t.draws(4);
-if(await page.getByRole('button',{name:/Hold/}).count()) await globalThis.hold(page,/Hold/);
-await t.draws(10); await t.snap('l-stopped');
-let a=await page.locator('body').innerText(); out.leave=a.slice(a.indexOf('In one day'),a.length).slice(0,900);
-await globalThis.people(); await t.draws(6); await t.snap('l-pay-stopped');
-a=await page.locator('body').innerText(); out.pay=a.slice(a.indexOf('You stopped')-200, a.indexOf('You stopped')+300); out.top=a.slice(a.indexOf('You can spend'),a.indexOf('You can spend')+160);
+await page.getByRole('button',{name:/^Let them go again/}).click(); await t.draws(8);
+out.url=page.url(); let a=await page.locator('body').innerText(); out.still=a.includes('you stopped new payments'); await t.snap('l-let-go-leads');
+await t.go('/home'); await t.go('/money'); await page.getByRole('button',{name:/^Savings/}).first().click(); await t.draws(8);
+// put more in while stopped: keep less in the wallet
+await page.locator('input:visible').nth(1).fill('900'); await t.draws(6);
+a=await page.locator('body').innerText(); out.form=a.slice(a.indexOf('Keep in wallet'), a.indexOf('Deposits and withdrawals'));
+out.btns=(await page.getByRole('button').allInnerTexts()).filter(x=>x && x.length<60).slice(-10);
+await t.snap('l-savings-stopped');
 return out;
