@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { add, compare, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/money-math';
 import { RealMoneyRefusedError } from './refused.js';
@@ -9,14 +9,13 @@ export const TALLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export interface TallyEntry {
   readonly purpose: RealMoneyPurpose;
-  /**
-   * Which signed move this is, the same on every try of it: the payment's own name, or an order's id at the exchange with the nonce it was
-   * signed for. Never random, and never the same for two that can both happen.
-   */
+  /** What this move is for, the same on every try: an order's own id at the exchange, or the payment's. Never random. */
   readonly key: string;
   readonly account: string;
   readonly usd: Amount;
   readonly atMs: number;
+  /** The signature it goes out with. A second one under the same name is never let through: the first may have gone out. */
+  readonly signed?: string;
 }
 
 /**
@@ -40,14 +39,15 @@ export interface Tally {
 export type CountedBefore = 'never' | 'counted' | 'longer_ago';
 
 /** What an entry under the same key says about this try. For every tally, wherever it is kept. */
-export function countedBefore(row: Pick<TallyEntry, 'account' | 'usd' | 'atMs'> | null, entry: TallyEntry): CountedBefore {
+export function countedBefore(row: Pick<TallyEntry, 'account' | 'usd' | 'atMs' | 'signed'> | null, entry: TallyEntry): CountedBefore {
   if (row === null) return 'never';
-  if (row.account !== entry.account || compare(row.usd, entry.usd) !== 0) throw new RealMoneyRefusedError('key_reused');
+  if (row.account !== entry.account || row.signed !== entry.signed || compare(row.usd, entry.usd) !== 0)
+    throw new RealMoneyRefusedError('key_reused');
   return row.atMs > entry.atMs - TALLY_WINDOW_MS ? 'counted' : 'longer_ago';
 }
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS taken (
-  purpose TEXT NOT NULL, key TEXT NOT NULL, account TEXT NOT NULL, usd TEXT NOT NULL, at_ms INTEGER NOT NULL,
+  purpose TEXT NOT NULL, key TEXT NOT NULL, account TEXT NOT NULL, usd TEXT NOT NULL, at_ms INTEGER NOT NULL, signed TEXT,
   PRIMARY KEY (purpose, key)) STRICT;
 CREATE INDEX IF NOT EXISTS taken_at ON taken (purpose, at_ms);`;
 
@@ -56,8 +56,10 @@ export class TallyFile implements Tally {
 
   constructor(path: string) {
     try {
-      if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      this.db = new DatabaseSync(path, { timeout: 5_000 });
+      // External: SQLite reads `file:…` as an address, and some of those keep nothing. Written out from the root it is always a file.
+      const at = path === ':memory:' ? path : resolve(path);
+      if (at !== ':memory:') mkdirSync(dirname(at), { recursive: true, mode: 0o700 });
+      this.db = new DatabaseSync(at, { timeout: 5_000 });
       this.db.exec('PRAGMA synchronous = FULL');
       this.db.exec(SCHEMA);
     } catch (error) {
@@ -72,10 +74,10 @@ export class TallyFile implements Tally {
       this.hasRoom(entry, atMost);
       this.db
         .prepare(
-          `INSERT INTO taken (purpose, key, account, usd, at_ms) VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO taken (purpose, key, account, usd, at_ms, signed) VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (purpose, key) DO UPDATE SET at_ms = excluded.at_ms`,
         )
-        .run(entry.purpose, entry.key, entry.account, formatAmount(entry.usd), entry.atMs);
+        .run(entry.purpose, entry.key, entry.account, formatAmount(entry.usd), entry.atMs, entry.signed ?? null);
       return before === 'never';
     });
   }
@@ -99,9 +101,18 @@ export class TallyFile implements Tally {
   }
 
   private before(entry: TallyEntry): CountedBefore {
-    const row = this.db.prepare('SELECT account, usd, at_ms FROM taken WHERE purpose = ? AND key = ?').get(entry.purpose, entry.key);
+    const row = this.db
+      .prepare('SELECT account, usd, at_ms, signed FROM taken WHERE purpose = ? AND key = ?')
+      .get(entry.purpose, entry.key);
     return countedBefore(
-      row === undefined ? null : { account: String(row.account), usd: parseAmount(String(row.usd)), atMs: Number(row.at_ms) },
+      row === undefined
+        ? null
+        : {
+            account: String(row.account),
+            usd: parseAmount(String(row.usd)),
+            atMs: Number(row.at_ms),
+            ...(row.signed === null ? {} : { signed: String(row.signed) }),
+          },
       entry,
     );
   }

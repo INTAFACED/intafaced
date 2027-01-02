@@ -48,15 +48,15 @@ export async function realMoneyMoves(signed: WhatIsSigned, facts: MarketFacts): 
   const account = owner.toLowerCase();
   if (NEVER_ASKS.has(type)) return [];
   if (type === 'order') {
-    const legs = await Promise.all(
-      arr(action.orders, 'orders').map((order, leg) => orderMove(order, { account, facts, signed: { nonce, leg } })),
-    );
-    return legs.filter((leg) => leg !== null);
+    const legs = await Promise.all(arr(action.orders, 'orders').map((order) => orderMove(order, { account, facts, nonce })));
+    const opens = legs.filter((leg) => leg !== null);
+    // Two under one name would count as one. Nobody sends such a list, so its size isn't known.
+    return new Set(opens.map((leg) => leg.key)).size === opens.length ? opens : opens.map((leg) => ({ ...leg, usd: null }));
   }
   if (type === 'modify') {
-    // A changed order is counted beside what it was: the smaller one may have traded already.
-    const leg = await orderMove(obj(action.order, 'order'), { account, facts, signed: { nonce, leg: 0 } });
-    return leg === null ? [] : [leg];
+    const leg = await orderMove(obj(action.order, 'order'), { account, facts, nonce });
+    // A changed order keeps its id, and is counted beside what it was: the smaller one may have traded already.
+    return leg === null ? [] : [String(action.oid) === leg.key ? { ...leg, key: `${leg.key}:${nonce}` } : leg];
   }
   // A stop that follows the price only ever closes: nothing else goes out under this name (`trailWire`).
   if (type === 'trailingStop' && action.reduceOnly === true) return [];
@@ -78,24 +78,16 @@ function goesHome(type: string, action: Readonly<Record<string, Json>>, account:
 const isInDollars = (type: string, action: Readonly<Record<string, Json>>): boolean =>
   type === 'usdSend' || type === 'withdraw3' || (type === 'sendToEvmWithData' && action.token === 'USDC');
 
-/** Where in which signature an order goes out. */
-export interface OrderSigned {
-  readonly nonce: string;
-  readonly leg: number;
-}
-
-/** The client id alone isn't enough: once its order has ended, the exchange takes another one under it. */
-export const orderMoveKey = (clientId: string, { nonce, leg }: OrderSigned): string => `${clientId.toLowerCase()}:${nonce}:${leg}`;
-
+/** External: once an order has ended, Hyperliquid may take another under its client id. So its signature is counted with it, by its nonce. */
 async function orderMove(
   raw: Json,
-  { account, facts, signed }: { readonly account: string; readonly facts: MarketFacts; readonly signed: OrderSigned },
+  { account, facts, nonce }: { readonly account: string; readonly facts: MarketFacts; readonly nonce: string },
 ): Promise<RealMoneyMove | null> {
   const order = obj(raw, 'order');
   if (order.r === true) return null;
   const market = await facts.market(Number(order.a));
   if (market.kind === 'spot' && order.b === false) return null;
-  return { purpose: 'trade', key: orderMoveKey(str(order.c, 'client id'), signed), account, usd: await worth(order, market, facts) };
+  return { purpose: 'trade', key: str(order.c, 'client id'), signed: nonce, account, usd: await worth(order, market, facts) };
 }
 
 /**

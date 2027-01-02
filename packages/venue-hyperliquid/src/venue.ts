@@ -68,7 +68,7 @@ import { HyperliquidMarketStream } from './market-stream.js';
 import { unpack } from './unpack.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
 import { HyperliquidReads, marginAccountOf } from './reads.js';
-import { orderMoveKey, realMoneyMoves, type WhatIsSigned } from './real-money.js';
+import { realMoneyMoves, type WhatIsSigned } from './real-money.js';
 import type { RealMoneyLock, RealMoneyMove } from '@intafaced/real-money-lock';
 import { HL_TESTNET, type HlMainnet, type HlTestnet } from './network.js';
 import {
@@ -1350,7 +1350,7 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
     const counted = await this.takeFromLock({ action: built.action, owner: prepared.account.owner, nonce: prepared.nonce });
     if (counted === 'maybe_sent') return { definite: false, reason: 'already_submitted' };
     const outcome = await this.sendAndRead(prepared, { body, accounts, type: String(built.action.type) });
-    await this.giveBackRefused(prepared, counted, outcome);
+    await this.giveBackRefused(prepared.intent, counted, outcome);
     return outcome;
   }
 
@@ -1450,19 +1450,13 @@ export class HyperliquidUserVenue extends HyperliquidReads implements UserVenue 
   }
 
   /** Only what the exchange definitely refused frees its room again. A lost answer stays counted. */
-  private async giveBackRefused(
-    { intent, nonce }: PreparedVenueAction,
-    taken: readonly RealMoneyMove[],
-    outcome: VenueSubmitOutcome,
-  ): Promise<void> {
+  private async giveBackRefused(intent: VenueIntent, taken: readonly RealMoneyMove[], outcome: VenueSubmitOutcome): Promise<void> {
     if (!outcome.definite) return;
     if (!outcome.accepted) return await this.giveBack(taken);
     const { legs } = outcome;
     if (intent.kind !== 'place_orders' || legs === undefined) return;
     const refused = new Set(
-      intent.orders.flatMap((order, leg) =>
-        legs[leg]?.accepted === false ? [orderMoveKey(venueClientOrderId(this.venue.id, order.clientOrderKey), { nonce, leg })] : [],
-      ),
+      intent.orders.filter((_, i) => legs[i]?.accepted === false).map((order) => venueClientOrderId(this.venue.id, order.clientOrderKey)),
     );
     await this.giveBack(taken.filter((move) => refused.has(move.key)));
   }
