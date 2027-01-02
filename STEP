@@ -1,10 +1,4 @@
 const q = mm.t.page;
-await q.getByRole('button', { name: 'Allow trading', exact: true }).first().click(); await q.waitForTimeout(5000);
-const out=[];
-for (let i=0;i<5;i++) { const a = await mm.asks().catch(()=>null); if (!a) { await q.waitForTimeout(2000); const b = await mm.asks().catch(()=>null); if(!b) break; } out.push((await mm.asks().catch(()=>'')||'').slice(0,120)); await mm.yes(); await q.waitForTimeout(5000); }
-await q.waitForTimeout(5000);
-await mm.t.snap('m13-allowed');
-const btn = q.getByRole('button', { name: /^Allow trading/ });
-if (await btn.count()) { await btn.first().click(); await q.waitForTimeout(5000); for (let i=0;i<4;i++){ const a = await mm.asks().catch(()=>null); if(!a) break; out.push(a.slice(0,120)); await mm.yes(); await q.waitForTimeout(5000);} }
-out.push((await q.locator('button:visible').allInnerTexts()).slice(0,14), (await q.locator('body').innerText()).slice(0,500));
-return out;
+await q.getByRole('button', { name: 'Transfer from Trading', exact: true }).first().click(); await q.waitForTimeout(4000);
+await mm.t.snap('m14-transfer');
+return [(await q.locator('input:visible').evaluateAll(e=>e.map(x=>x.type+':'+(x.getAttribute('aria-label')||x.labels?.[0]?.innerText||x.placeholder||x.name)+'='+x.value))), (await q.getByRole('dialog').allInnerTexts()).join('\n').slice(0,700), (await q.locator('button:visible').allInnerTexts()).slice(-6)];
