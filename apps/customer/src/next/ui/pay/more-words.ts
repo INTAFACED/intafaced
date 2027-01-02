@@ -98,6 +98,41 @@ export function runsSay(x: PayItem, id: string, speech: Speech = ENGLISH): strin
   const what = { name: withOf(x, speech), amount: money(sum(x.amount)), often: say(x.every ? EVERY[x.every] : 'again and again') };
   return `${next ? say('You pay {name} {amount} {often} already, next on {day}.', { ...what, day: day(next.at) }) : say('You pay {name} {amount} {often} already.', what)} ${say('This one goes on top of that.')}`;
 }
+/** Before somebody is paid: that the wallet isn't the one of last time, and that they have the money they ask for already. Nothing has to be agreed to. */
+export function tellsOf(r: PayReviewed, speech: Speech = ENGLISH): readonly string[] {
+  const { say, money, date } = speech,
+    { otherWallet: other, sentAlready: sent } = r,
+    name = withOf({ who: r.to, ...(r.once ? { once: r.once } : {}) }, speech);
+  return [
+    ...(other
+      ? [
+          other.here
+            ? say(
+                'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.',
+                {
+                  name,
+                  is: other.is,
+                  was: other.was,
+                },
+              )
+            : say('Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.', {
+                name,
+                is: other.is,
+                was: other.was,
+              }),
+        ]
+      : []),
+    ...(sent
+      ? [
+          say('You already sent them {amount} on {day}, {time}.', {
+            amount: money(sum(sent.amount)),
+            day: date(dateWords(sent.at, { day: 'numeric', month: 'short' }), sent.at),
+            time: timeWords(sent.at, { hour: '2-digit', minute: '2-digit' }),
+          }),
+        ]
+      : []),
+  ];
+}
 const settlesIn = (x: PayItem, { say }: Speech = ENGLISH): string =>
   x.settles
     ? `${x.settles === 1 ? say('Usually settled within a minute.') : say('Usually settled within {n} minutes.', { n: x.settles })} `

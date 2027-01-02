@@ -797,6 +797,28 @@
     margin-top: 6px;
   }
 }
+/* Two lines at most, in white: they are true of this payment, and nothing is wrong with the form. */
+.pay-mac .pay-tells,
+.ph .pay-sure .pay-tells {
+  margin: 10px 0 12px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid rgba(var(--t3), 0.5);
+  color: var(--w1);
+  font-size: 13px;
+  line-height: 1.45;
+  & p {
+    margin: 0;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  & p + p {
+    margin-top: 6px;
+  }
+}
+.ph .pay-sure .pay-tells {
+  margin-inline: var(--pad);
+  font-size: 15px;
+}
 .ph .pay-before {
   display: grid;
   gap: 8px;

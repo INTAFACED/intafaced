@@ -62,7 +62,8 @@ import { asksSavings } from '../rooms/savings/reading';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { isBack, itemsOf, ofBill, ofLink, ofPayment, ofRepeat, onceOf, paidBy, payee, peopleOf, undoableOf, unsignedOf } from './items';
-import { tellBetween, tellLinksAt } from './whose-payment';
+import { forElse, otherThanLast, paidBefore, sentSince, withArrived, withSigned, type PaidAt, type Sent } from './paid-at';
+import { between, tellBetween, tellLinksAt } from './whose-payment';
 import {
   linksAt,
   numberOfLink,
@@ -89,6 +90,8 @@ const WAITS_MS = [800, 2500];
 /** For so long nothing is offered: what was sent is most likely still on its way. That it can't be paid twice rests on the id and never on this. */
 const SETTLES_MS = 20_000;
 const ASKED_MS = 4000;
+/** So long a review waits for the network's list. It is good to know, and nothing is held up by it. */
+const LISTS_MS = 3000;
 const GONE = 'personal_pay.not_found';
 
 export interface PayDeps {
@@ -114,6 +117,10 @@ export interface PayDeps {
   readonly waits: Keeps<readonly Waiting[]>;
   /** What was made in this browser. Of one that isn't here nobody can say whether it was confirmed on another device. */
   readonly made: Keeps<readonly MadeHere[]>;
+  /** At which wallet each friend was paid from this browser. */
+  readonly paidAt: Keeps<readonly PaidAt[]>;
+  /** What left their own wallets in those dollars, as the network's list has it. */
+  readonly sent?: (on: { readonly chainId: number; readonly token: string }, open: string) => Promise<readonly Sent[]>;
   /** The front door says that its service runs. */
   readonly runs: Store<boolean>;
   /** The same of the savings. Where they run, what can come out of them this second can be paid with too. */
@@ -288,8 +295,20 @@ export function createPay(deps: PayDeps): Pay {
   /** A freeze kept it back after this was sent: what was confirmed then counts no more, and only a new yes does. */
   const isPast = (w: Waiting, x: PayItem): boolean => !!x.heldBack && !signedIn(x) && (!!w.heard || !w.payNow);
   const isSettled = (x: PayItem): boolean => x.final || !['on its way', 'unsure', 'arrived'].includes(x.state);
+  /** What this browser keeps is there from the first moment on. */
+  const paidRows = (): readonly PaidAt[] => {
+    const kept = deps.paidAt.read();
+    return 'value' in kept ? kept.value : [];
+  };
+  const seeArrived = (listed: readonly PayItem[]): void => {
+    deps.paidAt.look?.();
+    const was = paidRows(),
+      now = withArrived(was, listed);
+    if (now !== was) deps.paidAt.set(now);
+  };
   function settle(listed: readonly PayItem[]): void {
     lookInBrowser();
+    seeArrived(listed);
     const all = valueOf(deps.waits.read()) ?? [],
       still = all.filter(
         (w) => !listed.some((x) => x.id === w.id && (isPast(w, x) || (signedIn(x) && isSettled(x)))) && Date.now() < w.ends + SETTLES_MS,
@@ -923,6 +942,7 @@ export function createPay(deps: PayDeps): Pay {
       readNow = () => call(overviewSchema, 'GET', pathOf(from));
     let reads = d.do === 'link' && !helps ? null : readNow();
     const split = helps && takes !== null && reads ? withSavingsNow(takes, reads) : null;
+    const lists = d.do === 'link' ? null : listsFor(reads, [to, asked?.who].flatMap(namesOf), asked?.kind === 'ask', stands, address);
     let one = await make(user, d, to?.saw);
     // The first time it signs twice: that this wallet is theirs, and then the payment.
     if (!one.ok && one.code === 'personal_pay.not_your_wallet' && from !== null && name !== null && deps.connect && !moved()) {
@@ -1006,6 +1026,8 @@ export function createPay(deps: PayDeps): Pay {
       most = free !== null && aside ? str(sumOf([dec(free)!, dec(m.amount)!])) : free,
       total = m.times ? str(dec(m.amount)! * BigInt(m.times.length)) : undefined,
       after = most === null ? null : sub(dec(most)!, dec(m.amount)!);
+    const wallet = m.kind === 'links' ? null : await walletSays(m, who, asked, lists);
+    if (userId.read() !== user) return OTHER;
     const result = {
       id: m.id,
       draft: d,
@@ -1019,6 +1041,7 @@ export function createPay(deps: PayDeps): Pay {
       ...shared,
       must: mustOf(who),
       ...openTo(who, m, list?.ok ? list.data : null),
+      ...wallet,
       ...(m.times && total ? { times: m.times, total } : {}),
       ends: m.ends,
       asks: deps.asksThem() ? m.toSign.length : 0,
@@ -1037,6 +1060,44 @@ export function createPay(deps: PayDeps): Pay {
       going: null,
     });
     return result;
+  }
+  /** What they are called, and what they were called the last time. Another person under the same name was never paid. */
+  const namesOf = (who: Payee | null | undefined): readonly string[] =>
+    !who || who.other ? [] : [who.handle, ...(who.was ? [who.was] : [])].map((one) => one.toLowerCase());
+  /** The list of the service, and the network's own where somebody was paid before or asks for it. Without an answer in time nothing is said of it. */
+  async function listsFor(
+    reads: Promise<ApiResult<Overview>> | null,
+    names: readonly string[],
+    isAsked: boolean,
+    on: { readonly chainId: number; readonly token: string },
+    open: string,
+  ): Promise<{ readonly o: Overview | null; readonly sent: readonly Sent[] }> {
+    const list = await reads,
+      o = list?.ok ? list.data : null;
+    if (!deps.sent || !o || !(isAsked || paidBefore(o, names).size)) return { o, sent: [] };
+    const late = new Promise<readonly Sent[]>((go) => setTimeout(() => go([]), LISTS_MS));
+    return { o, sent: await Promise.race([deps.sent(on, open).catch(() => []), late]) };
+  }
+  /** What the payer should know of the wallet that the words really pay, and of what it has had from them already. */
+  async function walletSays(
+    m: Made,
+    who: Payee | null,
+    asked: PayItem | null,
+    lists: ReturnType<typeof listsFor> | null,
+  ): Promise<Pick<PayReviewed, 'otherWallet' | 'sentAlready'>> {
+    const to = m.toSign[0]?.typedData.message['to'],
+      names = who ? namesOf(who) : m.once ? [m.once.toLowerCase()] : [],
+      { o, sent } = (await lists) ?? { o: null, sent: [] };
+    if (!to) return {};
+    if (o) seeArrived(itemsOf(o, () => null));
+    const rows = paidRows(),
+      otherWallet = otherThanLast(to, names, { rows, sent, before: o ? paidBefore(o, names) : new Set() }),
+      theirs = [to, ...rows.flatMap((x) => (x.came && names.includes(x.who) ? [x.to] : []))],
+      others = o ? forElse(o) : new Set<string>(),
+      bought = between.read(),
+      sentAlready =
+        asked?.kind === 'ask' ? sentSince(asked, theirs, sent, (tx) => others.has(tx) || typeof (bought[tx] ?? '') !== 'string') : null;
+    return { ...(otherWallet ? { otherWallet } : {}), ...(sentAlready ? { sentAlready } : {}) };
   }
   const standing = live(whose, (get) => map(overview(get), (o) => o.standing));
 
@@ -1154,6 +1215,12 @@ export function createPay(deps: PayDeps): Pay {
       const signed = await signAll(s.toSign, s.user, s.address);
       if ('refused' in signed) return refuse(signed);
       s.signed = signed;
+    }
+    const [pays, name] = [s.toSign[0]?.typedData.message['to'], r.to?.handle ?? r.once];
+    if (s.kind !== 'links' && pays && name) {
+      deps.paidAt.look?.();
+      const repeats = s.kind === 'repeats' ? { repeats: true as const } : {};
+      deps.paidAt.set(withSigned(paidRows(), { id: r.id, who: name.toLowerCase(), to: pays.toLowerCase(), at: Date.now(), ...repeats }));
     }
     const outcome = await deliver(s.user, {
       kind: s.kind,

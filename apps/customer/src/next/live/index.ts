@@ -101,6 +101,7 @@ import { createUnsent } from './orders/unsent';
 import { bothFirst, coinOf, feeAgreedTo, NO_ROOM, notLoaded, roomWords } from './orders/words';
 import { mostOfOurs } from './our-fee';
 import type { MadeHere, Waiting } from './pay';
+import type { PaidAt } from './pay/paid-at';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
@@ -657,6 +658,8 @@ const pay = payLater(
         secrets: kept<Readonly<Record<string, `0x${string}`>>>('pay-links', {}),
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),
+        paidAt: kept<readonly PaidAt[]>('pay-paid-at', []),
+        sent: (on, open) => import('./pay/own-sent').then(({ ownSent }) => ownSent(on, open)),
         runs: payRuns,
         saves: savesNow,
       }),

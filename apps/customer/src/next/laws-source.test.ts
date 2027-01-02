@@ -1013,7 +1013,7 @@ live/index.ts
   .copyAccount → value
   .count → value
   .crossAvailable → crossAvailable.value | crossAvailable
-  .decimals → value ×2 | value.decimals
+  .decimals → value ×2
   .everything → everything
   .fees → fees
   .gaps → value
@@ -4243,6 +4243,7 @@ live/pay/index.ts
   =lookInBrowser → waits | made
   =made → made
   =most → amount
+  =namesOf → was
   =out → from
   =over → sub#0:a | sub#1:b
   =own → need
@@ -4253,6 +4254,7 @@ live/pay/index.ts
   =sent → waits
   =shares → from | amount
   =short → amount
+  =theirs → to
   =to → to
   =today → raise
   =total → amount
@@ -4279,6 +4281,7 @@ live/pay/index.ts
   lookForCut() valueOf#0 → made
   review() → add#0:id
   settle() → waits
+  to → to
 live/pay/items.ts
   .amount → amount ×4 | total
   .saw → changed
@@ -4316,6 +4319,17 @@ live/pay/may-sign.ts
   .sender → from
   =isCancel → from
   =isPart → amount ×2
+live/pay/own-sent.ts
+  .amount → amount
+  .to → to
+live/pay/paid-at.ts
+  .amount → amount
+  .at → max#0:at
+  =mineOf → sent | from
+  =needs → amount
+  =one → to | amount
+  =times → each
+  otherThanLast() endsOf#0 → to ×2
 live/pay/payouts-moved.ts
   steady() → by
 live/pay/spend.ts
@@ -12843,9 +12857,10 @@ ui/pay/limit-words.ts
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/more-words.ts
-  .amount → amount ×3
+  .amount → amount ×4
   .waits → waits
-  .was → was ×2
+  .was → was ×4
+  .who → to
   =last → each
   =missed → each
   =next → each
@@ -16651,10 +16666,11 @@ live/orders/still-trades.ts → 3 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 6
-live/pay/index.ts → 30 | 15
+live/pay/index.ts → 31 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 0
+live/pay/paid-at.ts → 1 | 0
 live/pay/pay.feature.ts → 0 | 1
 live/pay/payouts-moved.ts → 3 | 0
 live/pay/spend.ts → 2 | 2

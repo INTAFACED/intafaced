@@ -628,6 +628,11 @@ export const SENTENCES = {
     'You pay {name} {amount} {often} already.': 'Ya le pagás {amount} a {name} {often}.',
     'You pay {name} {amount} {often} already, next on {day}.': 'Ya le pagás {amount} a {name} {often}; el próximo sale: {day}.',
     'This one goes on top of that.': 'Este pago se suma a ese.',
+    'Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.':
+      'Otra billetera: …{is}. La última vez le pagaste a {name} en …{was}. Primero confirmalo por teléfono o en persona.',
+    'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.':
+      'Otra billetera: …{is}. La última vez que le pagaste a {name} desde este dispositivo fue en …{was}. Primero confirmalo por teléfono o en persona.',
+    'You already sent them {amount} on {day}, {time}.': 'Ya le enviaste {amount} el {day}, {time}.',
   },
   /** One payment to a supplier, from the first second to the last. */
   payment: {

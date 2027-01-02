@@ -691,6 +691,57 @@ test.each([
   },
 );
 
+// Catches: a payment to a wallet that somebody put in a friend's place, and the same money sent twice, without a word before the yes.
+test.each([
+  ['the phone', PhoneSurePay],
+  ['the Mac', GlassSurePay],
+] as const)('another wallet and what they were sent already are said before the yes, which stays one press, on %s', async (_face, Sure) => {
+  const draft = { do: 'answer', item: 'p1' } as const,
+    plain = { id: 'p1', draft, to: ana, amount: '20', note: null, fee: '0', have: null, must: [], open: [], asks: 0 },
+    r = (more: Partial<PayReviewed>) => partial<PayReviewed>({ ...plain, ends: Date.now() + 1e6, until: Date.now() + 60_000, ...more }),
+    sentAlready = { amount: '20', at: new Date(2027, 0, 2, 14, 3).getTime() },
+    lines = () => [...box.querySelectorAll('.pay-tells p')].map((p) => p.textContent ?? ''),
+    sees = async (is: PayReviewed) => {
+      await show(plugOf(payOf({ review: async () => is })), <Sure draft={draft} at={0} key={JSON.stringify(is)} />);
+      await vi.waitFor(() =>
+        expect([...box.querySelectorAll('button')].map((b) => b.textContent ?? '')).toEqual([expect.stringMatching(/^Hold to pay/)]),
+      );
+      return lines();
+    };
+  expect(await sees(r({}))).toEqual([]);
+  const both = await sees(r({ otherWallet: { was: '9f3a', is: '77b1' }, sentAlready }));
+  expect(both).toEqual([
+    'Different wallet: …77b1. You last paid @test_ana at …9f3a. Check with them by phone or in person first.',
+    'You already sent them $20.00 on 2 Jan, 14:03.',
+  ]);
+  const [here] = await sees(r({ otherWallet: { was: '9f3a', is: '77b1', here: true } }));
+  expect(here).toBe(
+    'Different wallet: …77b1. From this device you last paid @test_ana at …9f3a. Check with them by phone or in person first.',
+  );
+  const [{ said: spanish }, { said: indonesian }] = await Promise.all([
+    import('../../speech/app/spanish/said.ts'),
+    import('../../speech/app/indonesian/index.ts'),
+  ]);
+  for (const [say, wallet, sent, device] of [
+    [
+      spanish,
+      'Otra billetera: …77b1. La última vez le pagaste a @test_ana en …9f3a.',
+      'Ya le enviaste $20.00 el 2 ene, 14:03.',
+      'dispositivo',
+    ],
+    [
+      indonesian,
+      'Dompetnya berbeda: …77b1. Terakhir kali Anda membayar @test_ana ke …9f3a.',
+      'Anda sudah mengirim $20.00 kepadanya pada 2 Jan, 14:03.',
+      'perangkat',
+    ],
+  ] as const) {
+    expect(say(both[0]!)).toContain(wallet);
+    expect(say(both[1]!)).toBe(sent);
+    expect(say(here!)).toContain(device);
+  }
+});
+
 // Catches: the missed time of a repeat, paid by hand, called a payment on top of that repeat.
 test.each([
   ['the phone', PhoneSurePay, true],

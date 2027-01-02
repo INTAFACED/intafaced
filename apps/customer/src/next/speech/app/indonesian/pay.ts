@@ -66,6 +66,12 @@ export default {
   // What it is paid with.
   'Pay from': 'Bayar dari',
   'Your wallet': 'Dompet Anda',
+  // Paying a friend: what is said before the yes.
+  'Different wallet: …{is}. You last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Dompetnya berbeda: …{is}. Terakhir kali Anda membayar {name} ke …{was}. Pastikan dulu lewat telepon atau langsung.',
+  'Different wallet: …{is}. From this device you last paid {name} at …{was}. Check with them by phone or in person first.':
+    'Dompetnya berbeda: …{is}. Terakhir kali dari perangkat ini Anda membayar {name} ke …{was}. Pastikan dulu lewat telepon atau langsung.',
+  'You already sent them {amount} on {day}, {time}.': 'Anda sudah mengirim {amount} kepadanya pada {day}, {time}.',
   Spending: 'Spending',
   'From your wallet': 'Dari dompet Anda',
   'From {name}': 'Dari {name}',

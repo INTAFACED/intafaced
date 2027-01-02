@@ -46,6 +46,8 @@ const GOES = [
   'loan-to-pay',
   'pay-links',
   'pay-made',
+  // At which wallet each friend was paid last. Without it the wallet's own list of transfers says so.
+  'pay-paid-at',
   'pay-waits',
   'main-key',
   'main-key-shown',

@@ -95,6 +95,7 @@ function stand({
     secrets: keptOf({}),
     waits,
     made: keptOf([]),
+    paidAt: keptOf([]),
     runs: box(true),
     wait: async () => undefined,
   } as PayDeps);
