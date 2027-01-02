@@ -1,4 +1,5 @@
 const pg = mm.t.page;
-await mm.t.go('/money'); await pg.waitForTimeout(6000);
-await mm.t.snap('mm-21-money');
-return { press: (await kit.pressable(pg)).slice(0,1500), text: (await pg.locator('body').innerText()).slice(0,1500) };
+await pg.getByRole('button', { name: /^Trading of your INTAFACED wallet/ }).first().click();
+await pg.waitForTimeout(3000);
+await mm.t.snap('mm-22-switch');
+return { url: pg.url(), dlg: (await pg.locator('[role=dialog]').allInnerTexts()).join(' | ').slice(0,900), press: (await kit.pressable(pg)).slice(0,600) };
