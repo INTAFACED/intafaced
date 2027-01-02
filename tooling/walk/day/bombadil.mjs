@@ -2,7 +2,9 @@
 // each rule, as in the rest of the day. Of what is wrong near money it says only that it is there: whoever repairs it plays the same again for themselves (tell.mjs).
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { hunt, sealed, startsAfter } from '../../bombadil/hunt.mjs';
+import { counts } from '../../bombadil/before.mjs';
+import { examplesIn, keep, replays } from '../../bombadil/compare.mjs';
+import { hunt, playExample, sealed, startsAfter } from '../../bombadil/hunt.mjs';
 import { MONEY, PHONE, TWO } from '../../bombadil/play.mjs';
 import { RULES } from '../../bombadil/tested.mjs';
 import * as kit from '../kit.mjs';
@@ -10,6 +12,8 @@ import * as kit from '../kit.mjs';
 const minutes = Number(process.env.BOMBADIL_MINUTES ?? 8);
 // Before a change goes in, one machine plays one row and somebody waits for it (bombadil-play.yml).
 const only = process.env.BOMBADIL_ROW;
+// Where the games of a change lie, while main is played in its place. What they met is played here first, and then main has games of its own.
+const ofChange = process.env.BOMBADIL_EXAMPLES;
 // What the last night reached (tell.mjs), when this one could read it.
 const starts = startsAfter(JSON.parse(process.env.BOMBADIL_LAST || 'null'));
 const row =
@@ -17,11 +21,19 @@ const row =
   async ({ part, print }) => {
     const folder = `${size?.size ? 'phone-' : ''}${mood.replace(' ', '-')}`;
     const into = path.join(process.env.RUNNER_TEMP, 'hunt', folder);
+    if (ofChange) {
+      const examples = examplesIn(path.join(ofChange, folder), counts);
+      const ends = Date.now() + 6 * 60_000;
+      const left = () => (ends - Date.now()) / 60_000;
+      const replay = (example) => playExample({ kit, how: { mood, ...size }, minutes: Math.min(2, left()), example });
+      print(`${examples.length} met by the change, played again here`);
+      keep(into, await replays(examples, replay, () => left() > 0.7));
+    }
     const found = await hunt({ kit, into, minutes, within: only ? minutes + 3 : minutes + 20, mood, print, starts, ...size });
     mkdirSync(kit.here.out, { recursive: true });
     // What anybody may read, for tell.mjs: the whole of a fault on the screen, and of one near money only that it is there.
     // What the exchange held at that moment (`seen`) stays out of both kinds: it also says what the judge thought of the orders.
-    const open = found.faults.filter((one) => !one.private).map(({ seen: _ours, ...one }) => one);
+    const open = found.faults.filter((one) => !one.private).map(({ seen: _ours, example: _presses, names: _all, ...one }) => one);
     for (const one of open)
       for (const name of one.pictures) copyFileSync(path.join(into, name), path.join(kit.here.out, `${folder}-${name}`));
     const ours = found.faults.some((one) => one.private) ? [{ private: true }] : [];
